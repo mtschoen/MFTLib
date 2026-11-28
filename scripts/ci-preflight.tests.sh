@@ -726,8 +726,28 @@ Cache NuGet packages: skip_build
 Verify Linux init Release x64 output: skip_build
 Compute the native build cache key: skip_build
 Cache the native coverage build: skip_build
+Fetch pinned timing reporter: skip_build
+Stamp job start: skip_build
 Run coverage: skip_build
+Write test timings even if tests failed: skip_build
+Upload test timings: skip_build
 Upload coverage artifact: skip_build' "$(step_guards linux)"
+block="$(workflow_job linux)"
+assert_contains "$block" "id: timing_fetch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true"
+assert_contains "$block" "REPORTER_SHA: \${{ vars.TIMING_REPORT_SHA }}"
+assert_contains "$block" "id: timing_start
+        if: steps.timing_fetch.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'"
+assert_contains "$block" "id: timing_report
+        if: always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'"
+assert_contains "$block" "JOB_CONTEXT: \${{ github.workflow }} / linux (\${{ github.event_name }})"
+assert_contains "$block" '--artifact-dir coverage-report/managed/test-results'
+assert_contains "$block" "--trx-glob 'managed.trx'"
+assert_contains "$block" "if: always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: ci-timings-linux"
 assert_equal 'Test Linux native acceptance checks: run_linux_package_tests
 Compute the native build cache key: skip_build
 Cache the native Release library: skip_build
@@ -744,7 +764,8 @@ root="$scratch/negative"
 sed "0,/^        if: steps.changed-files.outputs.skip_build != 'true'\$/s//        if: true/" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
 assert_equal 'Setup MSBuild: unguarded' "$(step_guards windows | head -n 1)"
 sed 's/always() && //' "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal 'Upload coverage artifact: skip_build without always()' "$(step_guards linux | grep '^Upload')"
+assert_equal 'Upload test timings: skip_build without always()
+Upload coverage artifact: skip_build without always()' "$(step_guards linux | grep '^Upload')"
 sed 's/outputs\.run_build_script /outputs.run_build_scripts /' "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
 assert_equal 'Test Windows build script: run_build_scripts' "$(unemitted_guards windows)"
 sed "s/if: steps.changed-files.outputs.run_build_script/if: false \&\& steps.changed-files.outputs.run_build_script/" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"

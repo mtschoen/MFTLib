@@ -286,9 +286,53 @@ jobs:
           path: build/linux-coverage
           key: ${{ steps.native-key.outputs.key }}
 
+      - name: Fetch pinned timing reporter
+        id: timing_fetch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          REPORTER_SHA: ${{ vars.TIMING_REPORT_SHA }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -eu
+          [[ "$REPORTER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          directory=$(mktemp -d "${RUNNER_TEMP:-$PWD}/timings.XXXXXXXX")
+          curl --fail --silent --show-error \
+            "$SERVER_URL/schoen/schoen-lab/raw/commit/$REPORTER_SHA/ci/timing_report.py" \
+            --output "$directory/timing_report.py"
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp job start
+        id: timing_start
+        if: steps.timing_fetch.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        env:
+          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
+        run: python3 "$DIRECTORY/timing_report.py" --write-start-stamp "$DIRECTORY/start.json"
+
       - name: Run coverage
         if: steps.changed-files.outputs.skip_build != 'true'
         run: bash scripts/coverage-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+
+      - name: Write test timings even if tests failed
+        id: timing_report
+        if: always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        env:
+          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
+          JOB_CONTEXT: ${{ github.workflow }} / linux (${{ github.event_name }})
+        run: |
+          python3 "$DIRECTORY/timing_report.py" \
+            --artifact-dir coverage-report/managed/test-results \
+            --trx-glob 'managed.trx' --job-name "$JOB_CONTEXT" \
+            --start-stamp "$DIRECTORY/start.json" --output "$DIRECTORY/ci-timings.json"
+
+      - name: Upload test timings
+        if: always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: ci-timings-linux
+          path: ${{ steps.timing_fetch.outputs.directory }}/ci-timings.json
+          retention-days: 7
 
       - name: Upload coverage artifact
         if: always() && steps.changed-files.outputs.skip_build != 'true'
