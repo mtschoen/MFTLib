@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Text;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -71,10 +70,10 @@ public sealed class BrokerHardLinkWatchTests
     [TestMethod]
     public async Task Host_BatchWithoutHardLinkChanges_LooksNothingUp()
     {
-        var lookups = 0;
+        var lookups = new int[1];
         await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
         {
-            ReadFileNames = (_, _, _, _) => Interlocked.Increment(ref lookups)
+            ReadFileNames = (_, _, _, _) => Interlocked.Increment(ref lookups[0])
         });
         var (reader, run) = await StartReadingAsync(harness);
         await using var _ = reader.ConfigureAwait(false);
@@ -83,18 +82,19 @@ public sealed class BrokerHardLinkWatchTests
         var batch = await WatchReads.NextBatchAsync(reader);
 
         Assert.IsEmpty(batch.FileNames);
-        Assert.AreEqual(0, Volatile.Read(ref lookups));
+        Assert.AreEqual(0, Volatile.Read(ref lookups[0]));
     }
 
     /// <summary>A lookup that throws, or answers only part of a batch, leaves the rest unreadable and the watch running.</summary>
     [TestMethod]
     [DataRow(true, DisplayName = "lookup throws")]
     [DataRow(false, DisplayName = "lookup answers one file")]
-    public async Task Host_LookupThatFails_ShipsTheUnansweredFilesUnreadable(bool throws)
+    [DataRow(false, true, DisplayName = "lookup has no source")]
+    public async Task Host_LookupThatFails_ShipsTheUnansweredFilesUnreadable(bool throws, bool useDefault = false)
     {
         await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
         {
-            ReadFileNames = (_, requests, sink, _) =>
+            ReadFileNames = useDefault ? null : (_, requests, sink, _) =>
             {
                 if (throws)
                 {
@@ -114,7 +114,7 @@ public sealed class BrokerHardLinkWatchTests
         var batch = await WatchReads.NextBatchAsync(reader);
         run.Push(40, "after.txt", nextUsn: 120);
 
-        Assert.AreEqual(throws ? FileNameLookupOutcome.Unreadable : FileNameLookupOutcome.Superseded,
+        Assert.AreEqual(throws || useDefault ? FileNameLookupOutcome.Unreadable : FileNameLookupOutcome.Superseded,
             batch.FileNames[0].Outcome);
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, batch.FileNames[1].Outcome);
         Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader)).Entries.Single().FileName,

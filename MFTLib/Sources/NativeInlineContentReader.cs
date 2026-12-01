@@ -107,7 +107,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
         }
     }
 
-    /// <summary>What one <see cref="Read" /> reuses across its batches and native calls.</summary>
+    /// <summary>What one read reuses across its batches and native calls.</summary>
     sealed class ReadState(int batchLength, MftInlineKind kind, IntPtr control, InlineContentSink sink,
         CancellationToken cancellationToken)
     {

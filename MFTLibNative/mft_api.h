@@ -152,7 +152,7 @@ enum MftInlineOutcome : uint8_t {
 };
 
 // What a request asks of its record.
-enum MftInlineKind : uint32_t {
+enum MftInlineKind : uint8_t {
     // The unnamed resident $DATA, judged as MftInlineOutcome describes.
     MftInlineKindContent = 0,
     // The name and parent a scan gives the file: the first non-DOS $FILE_NAME of the in-use base record or, when
