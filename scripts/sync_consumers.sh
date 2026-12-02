@@ -298,7 +298,7 @@ pull_request_body() {
 	# pull request that links no issue; without it the reviewer holds an
 	# otherwise A-graded bump at Grade B (git-wizard#272, file-wizard#520).
 	local detail="$1"
-	printf '## Problem\n\nMFTLib `main` moved to %s and this consumer still pinned the previous commit, so its build and tests ran against a stale library. The pin follows MFTLib `main` so consumer CI exercises the current library.\n\n## Summary\n\nAutomated update of the %s submodule gitlink to %s by sync-consumers.' \
+	printf '## Problem\n\nMFTLib `main` moved to %s and this consumer still pinned the previous commit. The pin follows MFTLib `main`.\n\n## Summary\n\nAutomated update of the %s submodule gitlink to %s by sync-consumers.' \
 		"$NEW_SHA" "$detail" "$NEW_SHA"
 }
 

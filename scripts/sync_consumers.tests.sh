@@ -389,6 +389,12 @@ assert_contains "$(cat "$UPDATE_PR_LOG")" \
 assert_contains "$(cat "$UPDATE_PR_LOG")" \
 	"Automated update of the external/MFTLib submodule gitlink to $NEW_SHA by sync-consumers." \
 	"the refreshed body names the new sha"
+assert_contains "$(cat "$UPDATE_PR_LOG")" 'The pin follows MFTLib `main`.' \
+	"the refreshed body states only that the pin follows MFTLib main"
+assert_not_contains "$(cat "$UPDATE_PR_LOG")" "consumer CI exercises" \
+	"the refreshed body makes no claim about consumer CI coverage"
+assert_not_contains "$(cat "$UPDATE_PR_LOG")" "its build and tests ran against a stale library" \
+	"the refreshed body makes no claim about consumer build and test coverage"
 assert_contains "${SUMMARY[*]}" "updated" "records the refresh as updated"
 assert_contains "${SUMMARY[*]}" "#42" "names the pull request index in the summary"
 assert_contains "$(cat "$FINALIZE_LOG")" "consumer-refresh|main|42|" \
