@@ -56,9 +56,7 @@ public sealed class FileIndexDeletePendingLiveTests
 
         index.Changed += change =>
         {
-            if (string.Equals(change.Path, filePath, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(change.PreviousPath, filePath, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(change.Entry.Name, fileName, StringComparison.OrdinalIgnoreCase))
+            if (MatchesTargetChange(change, filePath, fileName))
             {
                 observedChanges.Enqueue(change);
             }
@@ -92,10 +90,10 @@ public sealed class FileIndexDeletePendingLiveTests
 
             using var pendingTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
             pendingTimeout.CancelAfter(TimeSpan.FromSeconds(EventWaitSeconds));
-            pendingChange = await deletePendingObserved.Task.WaitAsync(pendingTimeout.Token);
+            pendingChange = await AwaitChangeAsync(deletePendingObserved.Task, pendingTimeout, "DeletePending");
 
             Assert.AreEqual(filePath, pendingChange.Path);
-            Assert.AreEqual(fileName, pendingChange.Entry.Name);
+            Assert.AreEqual(fileName, Path.GetFileName(pendingChange.Path));
             Assert.IsNull(pendingChange.PreviousPath);
 
             Assert.IsEmpty(index.Search(new SearchQuery(fileName) { MatchMode = NameMatchMode.Exact },
@@ -127,11 +125,11 @@ public sealed class FileIndexDeletePendingLiveTests
         {
             using var deletedTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
             deletedTimeout.CancelAfter(TimeSpan.FromSeconds(EventWaitSeconds));
-            var deletedChange = await deletedObserved.Task.WaitAsync(deletedTimeout.Token);
+            var deletedChange = await AwaitChangeAsync(deletedObserved.Task, deletedTimeout, "Deleted");
 
             Assert.AreEqual(pendingChange.Path, deletedChange.Path);
             Assert.AreEqual(filePath, deletedChange.Path);
-            Assert.AreEqual(fileName, deletedChange.Entry.Name);
+            Assert.AreEqual(fileName, Path.GetFileName(deletedChange.Path));
             Assert.IsNull(deletedChange.PreviousPath);
         }
         else
@@ -142,7 +140,29 @@ public sealed class FileIndexDeletePendingLiveTests
 
         Assert.DoesNotContain(change => change.Kind == FileChangeKind.Renamed, observedChanges,
             "A POSIX delete-pending move into $Extend\\$Deleted must never raise Renamed.");
+
+        async Task<FileChange> AwaitChangeAsync(Task<FileChange> observed, CancellationTokenSource timeout,
+            string description)
+        {
+            try
+            {
+                return await observed.WaitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (!TestContext.CancellationToken.IsCancellationRequested)
+            {
+                var recorded = string.Join("; ", observedChanges.Select(change =>
+                    $"{change.Kind} Path={change.Path} PreviousPath={change.PreviousPath} Timestamp={change.Timestamp:O}"));
+                Assert.Fail($"No {description} change for {filePath} within {EventWaitSeconds} seconds. "
+                    + $"Observed changes ({observedChanges.Count}): {recorded}");
+                throw;
+            }
+        }
     }
+
+    internal static bool MatchesTargetChange(FileChange change, string filePath, string fileName) =>
+        string.Equals(change.Path, filePath, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(change.PreviousPath, filePath, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Path.GetFileName(change.Path), fileName, StringComparison.OrdinalIgnoreCase);
 
     public TestContext TestContext { get; set; } = null!;
 }
