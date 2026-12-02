@@ -811,7 +811,34 @@ for job in linux docs linux-package; do
 done
 root="$real_root"
 
-if [[ "$OSTYPE" == msys* ]] && command -v pwsh > /dev/null; then
+# The Actions runner exports RUNNER_OS=windows (any casing) only in the Windows job; the post-clean fixture is required there.
+# Prints what is missing when that job cannot run the fixture; prints nothing otherwise.
+post_clean_fixture_gap() {
+    local runner_os="$1" shell_type="$2" pwsh_path="$3"
+    [[ "${runner_os,,}" == windows ]] || return 0
+    [[ ( "$shell_type" == msys* || "$shell_type" == cygwin* ) && -n "$pwsh_path" ]] && return 0
+    printf 'Windows post-clean fixture cannot run: OSTYPE=%s (needs msys* or cygwin*), pwsh=%s' "$shell_type" "${pwsh_path:-not found on PATH}"
+}
+assert_equal '' "$(post_clean_fixture_gap Linux linux-gnu '')"
+assert_equal '' "$(post_clean_fixture_gap '' linux-gnu '')"
+assert_equal '' "$(post_clean_fixture_gap Windows msys /c/pwsh.exe)"
+assert_equal '' "$(post_clean_fixture_gap windows msys /c/pwsh.exe)"
+assert_equal '' "$(post_clean_fixture_gap Windows cygwin /c/pwsh.exe)"
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' \
+    "$(post_clean_fixture_gap windows msys '')"
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' \
+    "$(post_clean_fixture_gap Windows msys '')"
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=linux-gnu (needs msys* or cygwin*), pwsh=/usr/bin/pwsh' \
+    "$(post_clean_fixture_gap Windows linux-gnu /usr/bin/pwsh)"
+fixture_gap="$(post_clean_fixture_gap "${RUNNER_OS:-}" "$OSTYPE" "$(command -v pwsh || true)")"
+if [[ -n "$fixture_gap" ]]; then
+    checks=$((checks + 1))
+    failures=$((failures + 1))
+    printf 'FAIL: %s\n' "$fixture_gap" >&2
+fi
+
+if [[ ( "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ) ]] && command -v pwsh > /dev/null; then
+    fixture_failures="$failures"
     fixture="$(mktemp -d)"
     git -C "$fixture" init -q
     printf 'exit 0\n' > "$fixture/init.ps1"
@@ -853,6 +880,9 @@ POWERSHELL
     assert_equal 1 "$?"
     assert_contains "$output" 'git status exited with code'
     rm -rf "$fixture"
+    if [[ "$failures" -eq "$fixture_failures" ]]; then
+        printf 'PASS: post-clean fixture\n'
+    fi
 fi
 
 printf 'ci-preflight.tests.sh: %s checks, %s failures\n' "$checks" "$failures"
