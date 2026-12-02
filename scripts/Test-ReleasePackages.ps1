@@ -91,7 +91,12 @@ function Get-WindowsNativeDependencies {
 }
 
 function Assert-PackagedWindowsRuntime {
-    param([Parameter(Mandatory)] [IO.Compression.ZipArchive] $Archive)
+    param(
+        [Parameter(Mandatory)] [IO.Compression.ZipArchive] $Archive,
+        # The extracted DLL embeds the absolute path of the PDB it was linked with, which a restored
+        # native build cache or a relocated build no longer has; dumpbin then finds the PDB beside the DLL.
+        [string] $SymbolPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'x64/Release/MFTLibNative.pdb')
+    )
 
     $entryName = 'runtimes/win-x64/native/MFTLibNative.dll'
     $entry = $Archive.GetEntry($entryName)
@@ -101,6 +106,9 @@ function Assert-PackagedWindowsRuntime {
     try {
         $libraryPath = Join-Path $directory 'MFTLibNative.dll'
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $libraryPath)
+        if (Test-Path -LiteralPath $SymbolPath -PathType Leaf) {
+            Copy-Item -LiteralPath $SymbolPath -Destination (Join-Path $directory 'MFTLibNative.pdb')
+        }
         $dependencies = @(Get-WindowsNativeDependencies $libraryPath)
         $forbidden = @($dependencies | Where-Object { $_ -match '^(MSVCP|VCRUNTIME)' })
         Assert-True ($forbidden.Count -eq 0) "$entryName imports the Visual C++ redistributable: $($forbidden -join ', '). Build Release|x64 with MultiThreaded."
