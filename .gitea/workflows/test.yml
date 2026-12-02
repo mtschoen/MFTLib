@@ -99,8 +99,8 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/benchmark-report.tests.ps1
 
-      # The native build cache key is computed in the shell for the same reason as the NuGet key below. The key is
-      # exact (no restore-keys), so a hit is the binary built from identical native inputs; any other outcome builds.
+      # The native build cache key is computed in the shell because hashFiles() can evaluate to an empty string on
+      # act_runner. The key is exact (no restore-keys), so a hit is the binary built from identical native inputs.
       - name: Compute the native build cache key
         id: native-key
         continue-on-error: true
@@ -236,25 +236,6 @@ jobs:
           dotnet restore scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --locked-mode
           dotnet run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj -c Release -p:Platform=x64 --no-restore -- --adapters .
 
-      # The hash is computed in the shell: hashFiles() can evaluate to an empty
-      # string on act_runner, which freezes the cache at its first snapshot. CACHE_EPOCH is hashed in too: a raw epoch
-      # containing a comma makes the actions/cache key invalid.
-      - name: Compute NuGet cache key
-        id: nuget-hash
-        if: steps.changed-files.outputs.skip_build != 'true'
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: echo "sha=$({ git ls-files '*.csproj' | sort | xargs sha256sum; printf 'epoch %s\n' "$CACHE_EPOCH"; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache NuGet packages
-        if: steps.changed-files.outputs.skip_build != 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: linux-nuget-${{ steps.nuget-hash.outputs.sha }}
-          restore-keys: |
-            linux-nuget-
-
       - name: Verify Linux init Release x64 output
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: bash
@@ -350,20 +331,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - name: Compute NuGet cache key
-        id: nuget-hash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: echo "sha=$({ git ls-files '*.csproj' | sort | xargs sha256sum; printf 'epoch %s\n' "$CACHE_EPOCH"; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: linux-nuget-${{ steps.nuget-hash.outputs.sha }}
-          restore-keys: |
-            linux-nuget-
 
       - name: Restore, build and run agent instruction tests (managed only)
         run: bash scripts/test-agent-instructions.sh
