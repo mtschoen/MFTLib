@@ -72,7 +72,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
     public async Task Accuracy_MissingMisplacedAndMisSizedRows_FailWithExampleOfEachAndExitCodeThree()
     {
         WriteVolume();
-        File.WriteAllBytes(At("unlisted.txt"), new byte[8]);
+        await File.WriteAllBytesAsync(At("unlisted.txt"), new byte[8]);
         SyntheticRow[] rows =
         [
             new(5, ".", 5) { IsDirectory = true },
