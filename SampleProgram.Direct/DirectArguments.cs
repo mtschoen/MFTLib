@@ -1,6 +1,6 @@
 namespace SampleProgram.Direct;
 
-enum DirectVerb { Scan, Search, Tree, Children, Open, Largest, DuplicateNames, Content }
+enum DirectVerb { Scan, Search, Tree, Children, Open, Largest, DuplicateNames, Content, Accuracy }
 
 /// <summary>Where the index gets its MFT: the live volume of this elevated process, or a saved MFT file.</summary>
 enum SourceKind { Local, Dump }
@@ -11,6 +11,7 @@ sealed partial record DirectArguments(DirectVerb Verb, string Drive)
     internal const int DefaultLimit = 50;
     const int DefaultCount = 10;
     const int DefaultDepth = 2;
+    const int DefaultExamples = 5;
 
     static readonly Dictionary<string, DirectVerb> Verbs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -21,7 +22,8 @@ sealed partial record DirectArguments(DirectVerb Verb, string Drive)
         ["open"] = DirectVerb.Open,
         ["largest"] = DirectVerb.Largest,
         ["duplicate-names"] = DirectVerb.DuplicateNames,
-        ["content"] = DirectVerb.Content
+        ["content"] = DirectVerb.Content,
+        ["accuracy"] = DirectVerb.Accuracy
     };
 
     internal static string Usage => string.Join(Environment.NewLine,
@@ -32,8 +34,10 @@ sealed partial record DirectArguments(DirectVerb Verb, string Drive)
         "  tree DRIVE [--path P] [--depth N]    open DRIVE --path P    largest DRIVE [--count N] [--under P]",
         "  children DRIVE [--path P]    duplicate-names DRIVE [--count N]    scan DRIVE",
         "  content DRIVE --path P               read the file's resident data from its MFT record; print the outcome, byte count and a console preview",
+        "  accuracy DRIVE [--examples N] [--report PATH] [--compare-last-write]",
+        "                                       compare a directory walk of the volume with MFTLib's rows; exit 3 when a difference is unexplained",
         "  exclude-defender                     add this executable to the Windows Defender process exclusions (needs elevation; takes no drive)",
-        "  --source and --dump-file apply to every verb; --include-freed applies to every verb but is a parse error with --source dump; any other flag a verb does not list is refused.");
+        "  --source and --dump-file apply to every verb, except accuracy refuses --source dump; --include-freed applies to every verb but is a parse error with --source dump; any other flag a verb does not list is refused.");
 
     // The flags every verb reads (the source and the scan it asks for), and the ones each verb adds.
     static readonly string[] CommonFlags = ["--source", "--dump-file", "--include-freed"];
@@ -47,7 +51,8 @@ sealed partial record DirectArguments(DirectVerb Verb, string Drive)
         [DirectVerb.Open] = ["--path"],
         [DirectVerb.Largest] = ["--count", "--under"],
         [DirectVerb.DuplicateNames] = ["--count"],
-        [DirectVerb.Content] = ["--path"]
+        [DirectVerb.Content] = ["--path"],
+        [DirectVerb.Accuracy] = ["--examples", "--report", "--compare-last-write"]
     };
 
     internal SourceKind Source { get; private init; } = SourceKind.Local;
@@ -67,6 +72,9 @@ sealed partial record DirectArguments(DirectVerb Verb, string Drive)
     internal string? Path { get; private init; }
     internal int Depth { get; private init; } = DefaultDepth;
     internal int Count { get; private init; } = DefaultCount;
+    internal int Examples { get; private init; } = DefaultExamples;
+    internal string? ReportFile { get; private init; }
+    internal bool CompareLastWrite { get; private init; }
 
     /// <summary>A local scan reads the volume itself, so the process must be elevated; a dump file needs nothing.</summary>
     internal bool RequiresElevation => Source is SourceKind.Local;

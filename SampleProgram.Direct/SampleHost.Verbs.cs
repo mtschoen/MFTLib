@@ -5,24 +5,30 @@ namespace SampleProgram.Direct;
 
 partial class SampleHost
 {
-    Task RunVerbAsync(DirectArguments parsed, CancellationToken cancellationToken)
+    Task<int> RunVerbAsync(DirectArguments parsed, CancellationToken cancellationToken)
     {
         var source = CreateSourceNative(parsed);
         RootKey? root = parsed.Source is SourceKind.Dump ? null : new VolumeKey(parsed.Drive[0]);
         return RunSourceAsync(parsed, source, root, options => options, cancellationToken);
     }
 
-    internal async Task RunSourceAsync(DirectArguments parsed, MftIndexSource source,
+    /// <summary>Opens the index and runs the verb; the result is the exit code, nonzero only for an accuracy check that found an unexplained difference.</summary>
+    internal async Task<int> RunSourceAsync(DirectArguments parsed, MftIndexSource source,
         RootKey? root, Func<FileIndexOptions, FileIndexOptions> prepareOptions, CancellationToken cancellationToken)
     {
+        var scanStart = _timeProvider.GetUtcNow().UtcDateTime;
         await using var index = await OpenIndexAsync(source, root, prepareOptions, cancellationToken).ConfigureAwait(false);
-        if (parsed.Verb is DirectVerb.Content)
+        switch (parsed.Verb)
         {
-            await ReadContentAsync(index, parsed, cancellationToken).ConfigureAwait(false);
-            return;
+            case DirectVerb.Content:
+                await ReadContentAsync(index, parsed, cancellationToken).ConfigureAwait(false);
+                return 0;
+            case DirectVerb.Accuracy:
+                return await CheckAccuracyAsync(index, parsed, scanStart, cancellationToken).ConfigureAwait(false);
+            default:
+                WriteVerb(index, parsed, cancellationToken);
+                return 0;
         }
-
-        WriteVerb(index, parsed, cancellationToken);
     }
 
     void WriteVerb(FileIndex index, DirectArguments parsed, CancellationToken cancellationToken)

@@ -1,0 +1,214 @@
+using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SampleProgram.Direct;
+
+namespace MFTLib.Tests;
+
+// The accuracy verb end to end with no real volume: a scripted MFT source whose root is a temporary directory, the real
+// directory walk of that directory and the real restat. The clock is fixed after every file's timestamps, so nothing
+// counts as volatile unless a test moves a timestamp past it. Runs on every platform.
+[TestClass]
+[DoNotParallelize]
+public sealed class DirectAccuracyVerbTests : IDisposable
+{
+    static readonly DateTimeOffset ScanStart = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    readonly TempDirectory _volume = new("mftlib-accuracy");
+    readonly TempDirectory _reports = new("mftlib-accuracy-report");
+
+    public void Dispose()
+    {
+        _volume.Dispose();
+        _reports.Dispose();
+    }
+
+    string At(params string[] segments) => Path.Combine([_volume.Path, .. segments]);
+
+    void WriteVolume()
+    {
+        Directory.CreateDirectory(At("docs"));
+        File.WriteAllBytes(At("docs", "a.txt"), new byte[100]);
+        File.WriteAllBytes(At("b.txt"), new byte[3]);
+    }
+
+    // The rows MFTLib would read from the tree WriteVolume made, last-write times included.
+    SyntheticRow[] AgreeingRows() =>
+    [
+        new(5, ".", 5) { IsDirectory = true },
+        new(20, "docs", 5) { IsDirectory = true, LastWriteTime = Directory.GetLastWriteTimeUtc(At("docs")) },
+        new(21, "a.txt", 20) { Size = 100, LastWriteTime = File.GetLastWriteTimeUtc(At("docs", "a.txt")) },
+        new(22, "b.txt", 5) { Size = 3, LastWriteTime = File.GetLastWriteTimeUtc(At("b.txt")) }
+    ];
+
+    async Task<(int ExitCode, string Output)> RunAsync(SyntheticRow[] rows, params string[] flags)
+    {
+        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C", .. flags], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart));
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => rows));
+        var exitCode = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'),
+            options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options), CancellationToken.None);
+        return (exitCode, output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Accuracy_ATreeMatchingItsRows_PassesWithExitCodeZero()
+    {
+        WriteVolume();
+
+        var (exitCode, output) = await RunAsync(AgreeingRows());
+
+        Assert.AreEqual(0, exitCode, output);
+        Assert.Contains("Read 4 MFTLib rows; walking ", output);
+        Assert.Contains($"{"matched",-30} {3,12}  agreement", output);
+        Assert.Contains($"{"ntfs-metafile",-30} {1,12}  explained", output);
+        Assert.Contains("Result: PASS, no unexplained differences.", output);
+    }
+
+    [TestMethod]
+    public async Task Accuracy_MissingMisplacedAndMisSizedRows_FailWithExampleOfEachAndExitCodeThree()
+    {
+        WriteVolume();
+        File.WriteAllBytes(At("unlisted.txt"), new byte[8]);
+        SyntheticRow[] rows =
+        [
+            new(5, ".", 5) { IsDirectory = true },
+            new(20, "docs", 5) { IsDirectory = true },
+            new(21, "a.txt", 20) { Size = 99 },
+            new(22, "b.txt", 5) { Size = 3 },
+            new(23, "phantom.txt", 5) { Size = 1 }
+        ];
+
+        var (exitCode, output) = await RunAsync(rows, "--examples", "1");
+
+        Assert.AreEqual(SampleHost.UnexplainedDifferencesExitCode, exitCode, output);
+        Assert.Contains($"    {At("unlisted.txt")} (8 bytes)", output);
+        Assert.Contains($"    {At("phantom.txt")}: record 23, file, absent now", output);
+        Assert.Contains($"    {At("docs", "a.txt")}: size walk 100, MFTLib 99, now 100;", output);
+        Assert.Contains("Result: FAIL, 3 unexplained differences.", output);
+    }
+
+    [TestMethod]
+    public async Task Accuracy_AFileChangedAfterTheScanStarted_IsVolatileNotADefect()
+    {
+        WriteVolume();
+        File.SetLastWriteTimeUtc(At("b.txt"), ScanStart.UtcDateTime.AddMinutes(1));
+        var rows = AgreeingRows();
+        rows[3] = new SyntheticRow(22, "b.txt", 5) { Size = 2 };
+
+        var (exitCode, output) = await RunAsync(rows);
+
+        Assert.AreEqual(0, exitCode, output);
+        Assert.Contains($"{"volatile",-30} {1,12}  explained", output);
+    }
+
+    [TestMethod]
+    public async Task Accuracy_WithAReportPath_WritesTheSameReportToThatFile()
+    {
+        WriteVolume();
+        var reportPath = Path.Combine(_reports.Path, "accuracy.txt");
+
+        var (exitCode, output) = await RunAsync(AgreeingRows(), "--report", reportPath, "--compare-last-write");
+
+        Assert.AreEqual(0, exitCode, output);
+        var report = await File.ReadAllTextAsync(reportPath);
+        Assert.Contains("last-write compared: yes", report);
+        Assert.Contains(report, output);
+        Assert.Contains($"Report written to {reportPath}", output);
+    }
+
+    [TestMethod]
+    public void Accuracy_RootDirectoryThatCannotBeListed_FailsWithTheListingErrorInsteadOfPassing()
+    {
+        WriteVolume();
+        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C"], out var parsed, out var error), error);
+        using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider(ScanStart)) { _isElevated = () => true };
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
+        {
+            Directory.Delete(_volume.Path, recursive: true);
+            return
+            [
+                new SyntheticRow(5, ".", 5) { IsDirectory = true },
+                new SyntheticRow(22, "b.txt", 5) { Size = 3 }
+            ];
+        }));
+
+        var exitCode = host.RunWithElevation(["accuracy", "C"], ElevationNeed.SelfElevate, () =>
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'),
+                options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options), CancellationToken.None)
+                .GetAwaiter().GetResult());
+
+        var log = File.ReadAllText(host.OutputLogPath);
+        Assert.AreEqual(1, exitCode, log);
+        Assert.Contains("Error: DirectoryNotFoundException:", log);
+        Assert.DoesNotContain("Result: PASS", log);
+    }
+
+    [TestMethod]
+    public void Walk_ListsHiddenEntriesCountsInaccessibleChildDirectoriesAndThrowsOnUnreadableRoot()
+    {
+        WriteVolume();
+        File.SetAttributes(At("b.txt"), FileAttributes.Hidden);
+        var locked = Directory.CreateDirectory(At("locked")).FullName;
+        var vanished = Directory.CreateDirectory(At("vanished")).FullName;
+        var missing = At("missing");
+
+        var walk = DirectoryWalk.Run(_volume.Path, directory => directory == locked
+            ? throw new UnauthorizedAccessException("denied")
+            : DirectoryWalk.List(directory == vanished ? missing : directory), CancellationToken.None);
+
+        Assert.AreSequenceEqual([At("b.txt"), At("docs"), At("docs", "a.txt"), locked, vanished],
+            walk.Entries.Select(entry => entry.Path).Order(StringComparer.Ordinal).ToArray());
+        Assert.AreEqual(100, walk.Entries.Single(entry => entry.Path == At("docs", "a.txt")).Size);
+        Assert.AreSequenceEqual([locked, vanished],
+            walk.Inaccessible.Select(entry => entry.Path).Order(StringComparer.Ordinal).ToArray());
+        Assert.AreEqual("UnauthorizedAccessException: denied", walk.Inaccessible.Single(entry => entry.Path == locked).Reason);
+        Assert.StartsWith("DirectoryNotFoundException: ", walk.Inaccessible.Single(entry => entry.Path == vanished).Reason);
+        Assert.ThrowsExactly<DirectoryNotFoundException>(() => DirectoryWalk.Run(missing, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void Walk_ACancelledToken_StopsBeforeListing()
+    {
+        Assert.ThrowsExactly<OperationCanceledException>(() => DirectoryWalk.Run(_volume.Path, new CancellationToken(canceled: true)));
+    }
+
+    [TestMethod]
+    public void Probe_ReportsAFileADirectoryAndAnAbsentPath()
+    {
+        WriteVolume();
+
+        var file = EntryProbe.Probe(At("docs", "a.txt"));
+        var directory = EntryProbe.Probe(At("docs"));
+
+        Assert.IsNotNull(file);
+        Assert.AreEqual((false, 100L, 1u), (file.IsDirectory, file.Size, file.LinkCount));
+        Assert.AreEqual(OperatingSystem.IsWindows(), file.RecordNumber is not null);
+        Assert.IsTrue(file.LatestChangeUtc >= file.LastWriteTimeUtc);
+        Assert.AreEqual(true, directory?.IsDirectory);
+        Assert.IsNull(EntryProbe.Probe(At("absent.txt")));
+        Assert.IsNull(EntryProbe.ProbeManaged(At("absent.txt")));
+        Assert.AreEqual((true, 0L), (EntryProbe.ProbeManaged(At("docs"))!.IsDirectory, EntryProbe.ProbeManaged(At("docs"))!.Size));
+    }
+
+    [TestMethod]
+    public void Parse_AccuracyFlags_AreReadAndADumpSourceIsRefused()
+    {
+        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
+        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "E"], out var defaults, out _));
+
+        Assert.AreEqual((DirectVerb.Accuracy, "E", 9, "out.txt", true), (parsed!.Verb, parsed.Drive, parsed.Examples, parsed.ReportFile, parsed.CompareLastWrite));
+        Assert.AreEqual((5, null, false, true), (defaults!.Examples, defaults.ReportFile, defaults.CompareLastWrite, defaults.RequiresElevation));
+        Assert.IsFalse(DirectArguments.TryParse(["accuracy", "E", "--source", "dump", "--dump-file", "v.mft"], out _, out var dumpError));
+        Assert.AreEqual("accuracy needs --source local: a dump has no directory tree to walk.", dumpError);
+        Assert.IsFalse(DirectArguments.TryParse(["accuracy", "E", "--count", "3"], out _, out var strayError));
+        Assert.AreEqual("Option --count does not apply to accuracy.", strayError);
+        Assert.IsFalse(DirectArguments.TryParse(["search", "E", "--examples", "3"], out _, out var searchError));
+        Assert.AreEqual("Option --examples does not apply to search.", searchError);
+        Assert.Contains("accuracy refuses --source dump", DirectArguments.Usage);
+    }
+}

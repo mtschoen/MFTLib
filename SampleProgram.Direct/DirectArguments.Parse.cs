@@ -37,7 +37,10 @@ sealed partial record DirectArguments
             Limit = reader.Integer("--limit") ?? DefaultLimit,
             Path = reader.Text("--path"),
             Depth = reader.Integer("--depth") ?? DefaultDepth,
-            Count = reader.Integer("--count") ?? DefaultCount
+            Count = reader.Integer("--count") ?? DefaultCount,
+            Examples = reader.Integer("--examples") ?? DefaultExamples,
+            ReportFile = reader.Text("--report"),
+            CompareLastWrite = reader.Flag("--compare-last-write")
         };
         var positionals = reader.Positionals();
         error = reader.Error ?? Validate(candidate, source, directories && files, positionals) ?? NotApplicable(verb, arguments[0], reader.Supplied);
@@ -70,6 +73,7 @@ sealed partial record DirectArguments
             _ when bothKinds => "--directories and --files exclude each other.",
             _ when candidate is { Verb: DirectVerb.Open, Path: null } => "open needs --path P.",
             _ when candidate is { Verb: DirectVerb.Content, Path: null } => "content needs --path P.",
+            _ when candidate is { Verb: DirectVerb.Accuracy, Source: SourceKind.Dump } => "accuracy needs --source local: a dump has no directory tree to walk.",
             _ => null
         };
     }

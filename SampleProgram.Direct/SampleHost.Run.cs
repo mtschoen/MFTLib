@@ -71,8 +71,7 @@ partial class SampleHost
         try
         {
             // aislop-ignore-next-line csharp-sync-over-async -- the console entry point has no synchronization context, so blocking cannot deadlock
-            RunVerbAsync(parsed, CancellationToken.None).GetAwaiter().GetResult();
-            return 0;
+            return RunVerbAsync(parsed, CancellationToken.None).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {
