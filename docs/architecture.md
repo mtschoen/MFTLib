@@ -134,7 +134,7 @@
     - **Consumer cache identity**: `FileIndexOptions.CacheTag` carries an opaque
       four-ASCII-character code plus a `uint` version; default is all zeros and
       compares exactly, not as a wildcard. The tag carries only meaning the consumer
-      owns. The block stores the two values at offsets 104 and 108 in a 168-byte
+      owns. The block stores the two values at offsets 104 and 108 in a 172-byte
       declared header, and the block's root key text (the volume letter or the normalized
       directory path) in page 0 after it. The volume serial is the full 64-bit serial the file
       system reports, resolved once per open without elevation, stored at header offset 16 and

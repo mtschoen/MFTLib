@@ -50,7 +50,9 @@ public sealed partial class FileIndex
 
             var result = _lastResult ?? throw new InvalidOperationException(
                 $"Root {Root} has a block without its adopted result.");
-            ref readonly var header = ref rootBlock.Block.Header;
+            var block = rootBlock.Block;
+            ref readonly var header = ref block.Header;
+            var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
             return new RootStatus(root, RootState.Ready)
             {
                 VolumeSerial = serial,
@@ -61,9 +63,10 @@ public sealed partial class FileIndex
                 {
                     Origin = result.Origin,
                     CacheLocation = result.CacheLocation,
-                    LiveRowCount = header.LiveRowCount,
+                    LiveRowCount = liveRowCount,
+                    LiveFileCount = liveFileCount,
                     ScanTimestamp = header.ScanTimestampUtc,
-                    Generation = rootBlock.Block.Generation,
+                    Generation = block.Generation,
                     IsCapacityExhausted = header.IsCapacityExhausted,
                     SkippedRecordCount = result.SkippedRecordCount,
                     AccessDeniedSubtreeCount = (int)Math.Min(header.AccessDeniedSubtreeCount, int.MaxValue)

@@ -106,6 +106,7 @@ public sealed class BlockCopierTests
         Assert.AreEqual(expected.UsnNextUsn, actual.UsnNextUsn);
         Assert.AreEqual(expected.Generation, actual.Generation);
         Assert.AreEqual(expected.LiveRowCount, actual.LiveRowCount);
+        Assert.AreEqual(expected.LiveFileCount, actual.LiveFileCount);
         Assert.AreEqual(expected.CacheTagFourCc, actual.CacheTagFourCc);
         Assert.AreEqual(expected.CacheTagVersion, actual.CacheTagVersion);
         Assert.AreEqual(expected.ScanShape, actual.ScanShape);

@@ -205,7 +205,15 @@ sealed partial class BlockWriter
         var marksDeleted = (additionalFlags & FileRow.DeletedFlags) != 0;
         if (marksDeleted && (flags & RowFlags.InUse) != 0 && (flags & FileRow.DeletedFlags) == 0)
         {
-            Block.Header.LiveRowCount--;
+            ref var header = ref Block.Header;
+            var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
+            liveRowCount--;
+            if ((flags & RowFlags.Directory) == 0)
+            {
+                liveFileCount--;
+            }
+
+            BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
         }
 
         if (marksDeleted && (flags & FileRow.DeletedFlags) == 0)

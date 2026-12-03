@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace MFTLib.Index;
@@ -55,16 +56,16 @@ struct BlockHeader
     ///     Rows that are in use and not tombstoned. <see cref="RowCount" /> is the highest used
     ///     slot plus one, so on a block whose rows are dense by record number it counts free
     ///     slots and deleted files too. Maintained by <see cref="BlockWriter" />, the only writer
-    ///     of rows, so both producers and the journal mutator get it without their own bookkeeping.
+    ///     of rows, and published together with <see cref="LiveFileCount" /> as one 8-byte-aligned word.
     /// </summary>
     [FieldOffset(88)] public uint LiveRowCount;
 
     /// <summary>
-    ///     Row index of the indexed root. An enumeration block writes its configured starting
-    ///     directory, which can be any directory, at row 0, so zero is the correct value there. An MFT block sets 5, the NTFS root directory
-    ///     record, because record 0 is $MFT.
+    ///     The rows <see cref="LiveRowCount" /> counts that are not directories. <see cref="BlockWriter" /> keeps it
+    ///     in the high half of the 8-byte-aligned word at offset 88 beside <see cref="LiveRowCount" />, so both counts
+    ///     are published and sampled together without a pass over the rows.
     /// </summary>
-    [FieldOffset(92)] public uint RootRow;
+    [FieldOffset(92)] public uint LiveFileCount;
     /// <summary>Byte offset of the per-row NTFS sequence-number region.</summary>
     [FieldOffset(96)] public ulong SequenceRegionOffset;
     /// <summary>Packed four-character consumer cache identity.</summary>
@@ -97,6 +98,33 @@ struct BlockHeader
     [FieldOffset(160)] public uint DeltaEntryCount;
     /// <summary>Number of allocatable delta entries, excluding reserved entry zero.</summary>
     [FieldOffset(164)] public uint DeltaCapacity;
+    /// <summary>
+    ///     Row index of the indexed root. An enumeration block writes its configured starting
+    ///     directory, which can be any directory, at row 0, so zero is the correct value there. An MFT block sets 5, the NTFS root directory
+    ///     record, because record 0 is $MFT.
+    /// </summary>
+    [FieldOffset(168)] public uint RootRow;
+
+    /// <summary>
+    ///     Reads <see cref="LiveRowCount" /> and <see cref="LiveFileCount" /> as one 64-bit value. The pair sits at
+    ///     8-byte-aligned offset 88 and MFTLib targets x64 only, so a concurrent status read never mixes counts from
+    ///     before and after a journal write.
+    /// </summary>
+    internal static (uint LiveRowCount, uint LiveFileCount) ReadLiveCounts(ref readonly BlockHeader header)
+    {
+        var word = Volatile.Read(ref Unsafe.As<uint, ulong>(ref Unsafe.AsRef(in header).LiveRowCount));
+        return ((uint)word, (uint)(word >> 32));
+    }
+
+    /// <summary>
+    ///     Publishes <see cref="LiveRowCount" /> and <see cref="LiveFileCount" /> as one atomic 64-bit store so a
+    ///     concurrent status read observes both counts from the same row transition.
+    /// </summary>
+    internal static void WriteLiveCounts(ref BlockHeader header, uint liveRowCount, uint liveFileCount)
+    {
+        var word = liveRowCount | ((ulong)liveFileCount << 32);
+        Volatile.Write(ref Unsafe.As<uint, ulong>(ref header.LiveRowCount), word);
+    }
     /// <summary>Consumer cache identity reconstructed from its on-disk fields.</summary>
     public readonly CacheTag CacheTag => CacheTag.FromStorage(CacheTagFourCc, CacheTagVersion);
 

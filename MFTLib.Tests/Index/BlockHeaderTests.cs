@@ -63,9 +63,9 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void Header_DeclaresOneHundredSixtyEightBytesIncludingNameAndPostingRegions()
+    public void Header_DeclaresOneHundredSeventyTwoBytesIncludingNameAndPostingRegions()
     {
-        Assert.AreEqual(168, Marshal.SizeOf<BlockHeader>());
+        Assert.AreEqual(172, Marshal.SizeOf<BlockHeader>());
         Assert.AreEqual(112, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanShape)));
         Assert.AreEqual(120, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.AccessDeniedSubtreeCount)));
         Assert.AreEqual(124, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCount)));
@@ -194,9 +194,9 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void RootRow_SitsAtHeaderOffsetNinetyTwo()
+    public void RootRow_SitsAtHeaderOffsetOneHundredSixtyEight()
     {
-        Assert.AreEqual(92, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RootRow)));
+        Assert.AreEqual(168, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RootRow)));
     }
 
     [TestMethod]
@@ -227,7 +227,20 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void FormatVersion_IsTwelve()
+    public void LiveFileCount_SitsAtHeaderOffsetNinetyTwoInsideTheAlignedLiveCountWord()
+    {
+        Assert.AreEqual(92, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LiveFileCount)));
+
+        var header = default(BlockHeader);
+        BlockHeader.WriteLiveCounts(ref header, 0x0403_0201, 0x0807_0605);
+        var bytes = MemoryMarshal.AsBytes(new ReadOnlySpan<BlockHeader>(in header));
+
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, bytes.Slice(88, 8).ToArray());
+        Assert.AreEqual((0x0403_0201u, 0x0807_0605u), BlockHeader.ReadLiveCounts(in header));
+    }
+
+    [TestMethod]
+    public void FormatVersion_IsThirteen()
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
@@ -235,7 +248,7 @@ public class BlockHeaderTests
         using var block = builder.OpenForReading(out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.AreEqual(12u, block.Header.FormatVersion);
+        Assert.AreEqual(13u, block.Header.FormatVersion);
     }
 
     [TestMethod]

@@ -126,14 +126,26 @@ sealed partial class BlockWriter
         row.ModifiedTicks = columns.ModifiedTicks;
         FileRow.WriteDescriptorWord(ref row, nameId, columns.Flags);
 
-        ref var header = ref Block.Header;
-        if (isLive && !wasLive)
+        // A rewrite can change the directory flag of a row that stays live, so the file count compares its own
+        // before and after rather than following the live row count. Both counts sit in one 8-byte-aligned header
+        // word and move together so a concurrent status read never mixes generations.
+        var wasLiveFile = wasLive && (previousFlags & RowFlags.Directory) == 0;
+        var isLiveFile = isLive && (columns.Flags & RowFlags.Directory) == 0;
+        if (isLive != wasLive || isLiveFile != wasLiveFile)
         {
-            header.LiveRowCount++;
-        }
-        else if (!isLive && wasLive)
-        {
-            header.LiveRowCount--;
+            ref var header = ref Block.Header;
+            var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
+            if (isLive != wasLive)
+            {
+                liveRowCount = isLive ? liveRowCount + 1 : liveRowCount - 1;
+            }
+
+            if (isLiveFile != wasLiveFile)
+            {
+                liveFileCount = isLiveFile ? liveFileCount + 1 : liveFileCount - 1;
+            }
+
+            BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
         }
 
         if (rowIndex >= Block.RowCount)

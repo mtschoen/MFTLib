@@ -1620,3 +1620,20 @@ consumer does next: take the bytes, open the file, drop the entry, or report a d
 
 **Revisit only if:** NTFS terminology or a second kind of inline data (for example in an attribute list) makes the name
 ambiguous.
+
+## The block carries a live file count beside the live row count
+
+**Decision (owner ruling 2026-12-02, file-wizard issue 926):** `RootBlockStatus.LiveFileCount` reports the live rows
+that are not directories, read from the block header (`live file count`, offset 92, format version 13) in one
+8-byte-aligned atomic word with `LiveRowCount` (offset 88). `BlockWriter` publishes the pair together on every row
+transition, for both producers, the journal mutator and block growth; it is never computed by a pass over the rows, at
+scan end or on open. A block of an earlier format version is discarded and the root cold-scans. `RootRow` moves to
+offset 168 and the root key text moves to offset 172, so the longest directory root key is 1961 UTF-16 code units.
+
+**Reason:** file-wizard prints "Index current, N files". Its CLI computed N with a synchronous pass over every row of
+every drive after each scan (about 28.6 million live rows on the owner's machine), and its UI could not afford that pass,
+so it showed the directory-including `LiveRowCount` instead and the two front ends disagreed. A header count gives both
+the same quantity for free, and a pass of that size defeats MFTLib's purpose as the fastest way to enumerate a volume.
+
+**Revisit only if:** a consumer needs a count by another row property (for example by attribute or by subtree), which a
+header field cannot answer.

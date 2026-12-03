@@ -316,6 +316,7 @@ MFTLib.Index.RootBlockStatus :: property public AccessDeniedSubtreeCount { get; 
 MFTLib.Index.RootBlockStatus :: property public CacheLocation { get; init; } : MFTLib.Index.CacheLocation?
 MFTLib.Index.RootBlockStatus :: property public Generation { get; init; } : ulong
 MFTLib.Index.RootBlockStatus :: property public IsCapacityExhausted { get; init; } : bool
+MFTLib.Index.RootBlockStatus :: property public LiveFileCount { get; init; } : uint
 MFTLib.Index.RootBlockStatus :: property public LiveRowCount { get; init; } : uint
 MFTLib.Index.RootBlockStatus :: property public Origin { get; init; } : MFTLib.Index.BlockOrigin
 MFTLib.Index.RootBlockStatus :: property public ScanTimestamp { get; init; } : System.DateTime

@@ -156,6 +156,7 @@ sealed class SyntheticBlockBuilder : IDisposable
     {
         ref var header = ref _block.Header;
         var liveRowCount = 0u;
+        var liveFileCount = 0u;
         for (var rowIndex = 0u; rowIndex < header.RowCount; rowIndex++)
         {
             var flags = FileRow.DescriptorFlags(
@@ -163,10 +164,14 @@ sealed class SyntheticBlockBuilder : IDisposable
             if ((flags & RowFlags.InUse) != 0 && (flags & RowFlags.Tombstone) == 0)
             {
                 liveRowCount++;
+                if ((flags & RowFlags.Directory) == 0)
+                {
+                    liveFileCount++;
+                }
             }
         }
 
-        header.LiveRowCount = liveRowCount;
+        BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
         PostingBuilder.Build(_block, null, CancellationToken.None);
         header.ScanTimestampTicks = scanTimestampUtc.Ticks;
         _block.PublishGeneration(1);

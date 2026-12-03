@@ -116,7 +116,7 @@ public sealed class WatchHostModeTests : IDisposable
         var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, ResolveOptions, CancellationToken.None);
 
         Assert.AreEqual(0, result);
-        Assert.Contains("Index holds 2 rows; 0 records skipped", lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains("Index holds 2 rows, 1 files; 0 records skipped", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("Catch-up held; watch supported: True", lines);
         Assert.Contains(line => line.StartsWith("  C: Finished: ", StringComparison.Ordinal), lines);
         Assert.Contains("=== Root C: done ===", lines);

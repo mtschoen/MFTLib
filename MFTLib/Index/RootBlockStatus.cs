@@ -33,6 +33,12 @@ public sealed record RootBlockStatus
     public uint LiveRowCount { get; init; }
 
     /// <summary>
+    ///     The rows <see cref="LiveRowCount" /> counts that are not directories: the block's file count, read from the
+    ///     header without a pass over the rows. Like <see cref="LiveRowCount" />, it covers the shared block.
+    /// </summary>
+    public uint LiveFileCount { get; init; }
+
+    /// <summary>
     ///     UTC time at which the current block's production completed, stamped into its header.
     ///     A block adopted from the cache keeps its original time, so this is the block's age,
     ///     not the time the index opened.

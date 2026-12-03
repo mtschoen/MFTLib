@@ -85,6 +85,35 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     }
 
     [TestMethod]
+    public async Task RootStatus_ReportsLiveFileCountFromTheHeaderAfterAWalkAndAWarmStart()
+    {
+        Directory.Delete(Path.Combine(TreeRoot, "Documents"), recursive: true);
+        var nested = Path.Combine(TreeRoot, "nested");
+        Directory.CreateDirectory(nested);
+        Directory.CreateDirectory(Path.Combine(TreeRoot, "empty"));
+        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "one.txt"), "1", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(nested, "two.txt"), "2", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(nested, "three.txt"), "3", TestContext.CancellationToken);
+        var options = new FileIndexOptions
+        {
+            CacheDirectory = CacheDirectoryPath
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration));
+
+        await using (var walked = await FileIndex.OpenAsync(options, TestContext.CancellationToken))
+        {
+            var block = walked.Status.Block!;
+            Assert.AreEqual(BlockOrigin.ProducedByScan, block.Origin);
+            Assert.AreEqual(6u, block.LiveRowCount);
+            Assert.AreEqual(3u, block.LiveFileCount);
+            Assert.AreEqual(LiveFileCountTests.CountLiveFiles(walked.CurrentBlock!.Block), block.LiveFileCount);
+        }
+
+        await using var warm = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        Assert.AreEqual(BlockOrigin.WarmStartedFromCache, warm.Status.Block!.Origin);
+        Assert.AreEqual(3u, warm.Status.Block.LiveFileCount);
+    }
+
+    [TestMethod]
     public async Task RescanAsync_OfflineRoot_ReportsFailureBecauseItHasNoBlock()
     {
         var options = new FileIndexOptions

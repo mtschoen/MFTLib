@@ -59,15 +59,15 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
     }
 
     /// <summary>
-    ///     A version 11 block was written by a scan that may not have checked the volume serial on its scan handle, so
-    ///     its header serial proves nothing about the volume its rows came from: the version check rejects it.
+    ///     A version 12 block has no live file count in its header, so offset 92 holds its root row and offset 168
+    ///     holds its root key text: the version check rejects it and the root cold-scans.
     /// </summary>
     [TestMethod]
-    public async Task FormatVersionEleven_ColdScans()
+    public async Task FormatVersionTwelve_ColdScans()
     {
         await SeedCacheAsync();
         var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
-        BitConverter.GetBytes(11u).CopyTo(bytes, 4);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 4);
         await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
 
         await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);

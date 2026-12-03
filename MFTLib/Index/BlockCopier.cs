@@ -151,6 +151,7 @@ static class BlockCopier
     internal static void CarryHeader(BlockFile source, BlockFile target)
     {
         var from = source.Header;
+        var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in source.Header);
         ref var to = ref target.Header;
         to.ProducerKind = from.ProducerKind;
         to.VolumeSerial = from.VolumeSerial;
@@ -158,7 +159,7 @@ static class BlockCopier
         to.ScanTimestampTicks = from.ScanTimestampTicks;
         to.UsnJournalIdentifier = from.UsnJournalIdentifier;
         to.UsnNextUsn = from.UsnNextUsn;
-        to.LiveRowCount = from.LiveRowCount;
+        BlockHeader.WriteLiveCounts(ref to, liveRowCount, liveFileCount);
         to.CacheTagFourCc = from.CacheTagFourCc;
         to.CacheTagVersion = from.CacheTagVersion;
         to.ScanShape = from.ScanShape;

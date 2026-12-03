@@ -159,7 +159,7 @@ Little-endian throughout. Every region boundary is 4096-byte aligned.
 
 | Region | Offset | Size |
 | --- | --- | --- |
-| Header | 0 | 4096 (168-byte declared header, including alignment padding) |
+| Header | 0 | 4096 (172-byte declared header, including alignment padding) |
 | Rows | 4096 | `slot capacity * 32`, rounded up to a page |
 | Sequence region | after rows | `slot capacity * 2`, rounded up to a page |
 | Name entry table | after sequence region | `(entry capacity + 1) * 12`, rounded up to a page |
@@ -196,8 +196,8 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 64 | generation | u64 | Change version: bumped once per applied mutation batch; a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
 | 72 | row region offset | u64 | |
 | 80 | name pool offset | u64 | |
-| 88 | live row count | u32 | Rows in use and not tombstoned; maintained by `BlockWriter` |
-| 92 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
+| 88 | live row count | u32 | Rows in use and not tombstoned; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
+| 92 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
 | 96 | sequence region offset | u64 | |
 | 104 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
 | 108 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
@@ -212,8 +212,9 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 156 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count |
 | 160 | delta entry count | u32 | Published delta entries, excluding entry zero; at most `D` |
 | 164 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
+| 168 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
 
-The format version is 12. The declared header ends at byte 168 within a
+The format version is 13. The declared header ends at byte 172 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
 before any later field is trusted: normal opens rebuild it, and cache-only opens decline the root and leave the block in
 place. The capacity-exhausted flag means a change could not be stored ([Capacity](#capacity)). Every MFT block of this
@@ -222,23 +223,34 @@ serial matched the header's volume serial, checked before the first row was acce
 the volume the rows came from. A dump block opens no volume and obtains no serial (its header serial is zero): its
 provenance is the dump file it was parsed from, which the block holds open until it is released.
 
+`BlockWriter` is the only writer of row flags, so it keeps both live counts exact as it writes. The two counts sit
+together at 8-byte-aligned offset 88 and are published and read as one atomic 64-bit word (`BlockHeader.WriteLiveCounts`
+and `BlockHeader.ReadLiveCounts`), so a `FileIndex.Status` read overlapping a journal write never mixes counts from
+different row transitions. A row write compares
+the row's flags before and after: a slot that becomes live, or stops being live, moves the live row count, and a slot
+that becomes or stops being a live non-directory row moves the live file count, including a live row rewritten in place
+with a different directory flag. Marking a live row deleted (tombstone or delete-pending) lowers the live row count and,
+for a non-directory row, the live file count in the same store. Every other writer member (rename, detach, metadata, scanned size,
+subtree skipped) leaves the in-use, deleted and directory flags as they were. A copy into a grown block carries both
+counts from the source header. Nothing computes either count by visiting the rows.
+
 ## Root key text
 
 Page 0 holds the block's root key after the declared header, for every block:
 
 | Offset | Field | Type | Notes |
 | --- | --- | --- | --- |
-| 168 | key text length | u16 | UTF-16 code units, 1 to 1963 |
-| 170 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
+| 172 | key text length | u16 | UTF-16 code units, 1 to 1961 |
+| 174 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
 
-A reader accepts the key only when the count fits the page (`170 + 2 * count <= 4096`), the text
+A reader accepts the key only when the count fits the page (`174 + 2 * count <= 4096`), the text
 parses to a root key whose own text is exactly the stored text, and the file name equals the name derived from that key
 and the header's volume serial. Malformed text reports `InconsistentRegions`; a name that is not the derived one reports
 `WrongRootDirectory`. Either discards the block and cold-scans. The text is written once when the block is created and
 never changes.
 
 The path length limit follows from the page: `RootKey.FromDirectory` throws `ArgumentException` for a normalized
-directory path longer than 1963 UTF-16 code units, so no walked root can produce a block whose key does not fit.
+directory path longer than 1961 UTF-16 code units, so no walked root can produce a block whose key does not fit.
 
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
@@ -364,7 +376,7 @@ query excludes every row flagged last-write-unknown, as a size range query exclu
 
 A deleted row has the in-use and tombstone flags together, whatever deleted it: a journal delete sets
 tombstone on a live row, and a scan that imports freed records writes the same two flags, so
-`LiveRowCount` excludes both. A freed row whose parent chain verified at scan time keeps its parent
+`LiveRowCount` and `LiveFileCount` exclude both. A freed row whose parent chain verified at scan time keeps its parent
 row. Any other freed row is detached: its parent column holds `uint.MaxValue`, no row has that index,
 so it is nobody's child, its parent walk ends at once and its path is its bare name.
 Every descendant of a detached row also renders without the root prefix: `detached/child.bin`
@@ -376,7 +388,7 @@ included, so this rejects exactly a slot no producer wrote, whose zero parent co
 otherwise lead to row 0, and a live file a child still names, while the walk keeps passing
 through tombstoned, delete-pending and trusted freed directories. The rule applies at read time,
 so blocks already on disk render this way without a rescan.
-A held-handle delete into `$Extend\$Deleted` interns the pre-move full path into the row's name column and sets the delete-pending flag (64), hiding the row from every query and `LiveRowCount`, and completes to a tombstone on the later `FileDelete` record (materializing the deleted path verbatim from that column and restoring the bare file name from its last segment without walking the parent chain); a row is delete-pending only when its name column holds the full pre-move path, and if interning fails, or the posting delta has no room for the new name's association, the writer refuses the transition without changing the row (the journal caller flags or grows the block and emits no `DeletePending`). Each name change here, the full path on the way in and the restored bare name on the tombstone, appends a delta entry like a rename, so a tombstoned row stays reachable by its name even after a posting rebuild while it was pending; the integrity check still skips delete-pending rows. Only a create
+A held-handle delete into `$Extend\$Deleted` interns the pre-move full path into the row's name column and sets the delete-pending flag (64), hiding the row from every query, `LiveRowCount` and `LiveFileCount`, and completes to a tombstone on the later `FileDelete` record (materializing the deleted path verbatim from that column and restoring the bare file name from its last segment without walking the parent chain); a row is delete-pending only when its name column holds the full pre-move path, and if interning fails, or the posting delta has no room for the new name's association, the writer refuses the transition without changing the row (the journal caller flags or grows the block and emits no `DeletePending`). Each name change here, the full path on the way in and the restored bare name on the tombstone, appends a delta entry like a rename, so a tombstoned row stays reachable by its name even after a posting rebuild while it was pending; the integrity check still skips delete-pending rows. Only a create
 reuses a deleted row's slot; the journal never edits or renames a delete-pending or tombstoned row, and never deletes a tombstoned row again.
 
 Freed records are opt-in: `MftScanOptions.IncludeFreed` (default false) makes a cold scan of a
@@ -808,7 +820,9 @@ Rows are dense by NTFS record number: row i is record i, with unused slots left
 empty and the volume root at row 5 (`BlockHeader.RootRow`). `RowCount` is the
 highest written slot plus one. `LiveRowCount` counts records that are in use and
 not tombstoned, excluding free slots and deleted files. Use the live count when
-displaying a file count; `RootBlockStatus.LiveRowCount` reads it from the header. A
+displaying a row count; `RootBlockStatus.LiveRowCount` reads it from the header. `LiveFileCount` counts
+the live rows that are not directories; use it when displaying a file count, and `RootBlockStatus.LiveFileCount`
+reads it from the header. A
 size-unknown row carries `RowFlags.SizeUnknown` and a zero size when no usable data size was
 found in the base record, including data in an extension record that the parser
 does not follow or a negative non-resident data size. A known zero size means an
@@ -895,7 +909,7 @@ the channel is connected and the start request is written; catch-up is observed 
 
 The source captures the journal tip for the arm. Backlog batches between the persisted
 cursor and that tip are streamed and applied to the block in place, advancing the header's
-`USN next USN` and updating `LiveRowCount` and file rows under the volume's write gate. A
+`USN next USN` and updating `LiveRowCount`, `LiveFileCount` and file rows under the volume's write gate. A
 `VolumeCaughtUp` item transitions `RootWatchStatus.State` from
 `WatchState.CatchingUp` to `WatchState.CaughtUp`. Live mutations continue on
 the same watch instance.
