@@ -54,10 +54,33 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         await producers.BothEnteredAsync();
         producers.Release('T');
         producers.Release('U');
-        await Task.WhenAll(rescanT, rescanU).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await producers.BothCompletedAsync(rescanT, indexT, rescanU, indexU, TestContext.CancellationToken);
 
         Assert.AreEqual(new VolumeKey('T'), indexT.CurrentBlock!.Root);
         Assert.AreEqual(new VolumeKey('U'), indexU.CurrentBlock!.Root);
+    }
+
+    [TestMethod]
+    public async Task ConcurrentBlocklessAdoption_ExpiredWait_NamesEachDriveAndNestsTheTimeout()
+    {
+        var producers = new GatedProducers(this);
+        await using var indexT = await FileIndex.OpenAsync(producers.CacheOnlyOptions('T'), Token);
+        await using var indexU = await FileIndex.OpenAsync(producers.CacheOnlyOptions('U'), Token);
+
+        var rescanT = indexT.RescanAsync(Token);
+        var rescanU = indexU.RescanAsync(Token);
+        await producers.BothEnteredAsync();
+        producers.Release('T');
+        await rescanT.WaitAsync(HangGuard, TestContext.CancellationToken);
+
+        var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
+            producers.BothCompletedAsync(rescanT, indexT, rescanU, indexU, TestContext.CancellationToken, TimeSpan.Zero));
+        producers.Release('U');
+        await rescanU.WaitAsync(HangGuard, TestContext.CancellationToken);
+
+        StringAssert.Contains(timeout.Message, "T: rescan RanToCompletion, root Ready, last producer step 'block written'");
+        StringAssert.Contains(timeout.Message, "U: rescan WaitingForActivation, root Failed, last producer step 'entered, waiting for release'");
+        Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
     }
 
     [TestMethod]
@@ -210,6 +233,12 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         readonly ConcurrentDictionary<char, Exception> _failures = [];
 
+        readonly ConcurrentDictionary<char, string> _reached = new()
+        {
+            ['T'] = "producer not entered",
+            ['U'] = "producer not entered"
+        };
+
         public void Fail(char driveLetter, Exception failure) => _failures[driveLetter] = failure;
 
         public void Release(char driveLetter) => _gates[driveLetter].Release();
@@ -232,6 +261,29 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             }
         }
 
+        /// <summary>
+        ///     Completes once both rescans finish. On a timeout the error names each rescan's task
+        ///     status, each index's root state and the last producer step each drive reached.
+        /// </summary>
+        public async Task BothCompletedAsync(Task rescanT, FileIndex indexT, Task rescanU, FileIndex indexU,
+            CancellationToken cancellationToken, TimeSpan? timeout = null)
+        {
+            var wait = timeout ?? HangGuard;
+            try
+            {
+                await Task.WhenAll(rescanT, rescanU).WaitAsync(wait, cancellationToken);
+            }
+            catch (TimeoutException inner)
+            {
+                throw new TimeoutException(
+                    $"Rescans unfinished after {wait}: {Describe('T', rescanT, indexT)}; {Describe('U', rescanU, indexU)}.",
+                    inner);
+            }
+        }
+
+        string Describe(char driveLetter, Task rescan, FileIndex index) =>
+            $"{driveLetter}: rescan {rescan.Status}, root {index.Status.State}, last producer step '{_reached[driveLetter]}'";
+
         public FileIndexOptions CacheOnlyOptions(char driveLetter) => new FileIndexOptions
         {
 
@@ -245,15 +297,19 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         {
             var driveLetter = char.ToUpperInvariant((request.Volume).Letter);
             var gate = _gates[driveLetter];
+            _reached[driveLetter] = "entered, waiting for release";
             gate.MarkEntered();
             await gate.WaitForReleaseAsync(cancellationToken);
+            _reached[driveLetter] = "released";
             if (_failures.TryGetValue(driveLetter, out var failure))
             {
+                _reached[driveLetter] = "threw its configured failure";
                 throw failure;
             }
 
             SeededBlocks.Write(request.BlockPath, request.VolumeSerial,
                 journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+            _reached[driveLetter] = "block written";
             return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
                 SkippedRecordCount: 0);
         }
