@@ -215,7 +215,7 @@ try {
         $passed++
     }
 
-    foreach ($symbol in @('memcpy', 'memset', 'wcsnlen', 'log10')) {
+    foreach ($symbol in @('memcpy', 'memset', 'strnlen', 'wcslen', 'wcsnlen', 'log10')) {
         $script:disassemblyOutput = $script:baselineDisassembly + @(
             "${symbol}:",
             '  0000000180001030: C5 F8 77           vzeroupper'

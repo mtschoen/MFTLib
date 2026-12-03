@@ -8,7 +8,7 @@ function Assert-WindowsDisassembly {
 
     $runtimeSymbols = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($name in @(
-        'memcpy', 'memmove', 'memset', 'wcsnlen', 'log10',
+        'memcpy', 'memmove', 'memset', 'strnlen', 'wcslen', 'wcsnlen', 'log10',
         '`anonymous namespace''::__std_find_trivial_impl<`anonymous namespace''::_Find_traits_8,unsigned __int64>',
         '`anonymous namespace''::__std_minmax_disp<1,`anonymous namespace''::_Minmax_traits_8,0>',
         '`anonymous namespace''::__std_minmax_element_impl<2,`anonymous namespace''::_Minmax_traits_d_avx>',

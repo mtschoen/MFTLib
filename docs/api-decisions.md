@@ -94,6 +94,22 @@ Intel Jasper Lake. That CPU restriction has no demonstrated benefit here.
 approved baseline change, or separately dispatched optimized paths retain the
 plain-x64 baseline and demonstrate a repeatable improvement.
 
+## Windows native builds pin one Windows SDK
+
+**Decision (2026-12-03):** `MFTLibNative.vcxproj` pins `WindowsTargetPlatformVersion`
+to `10.0.28000.0`, and every Windows builder installs that SDK. The static C runtime
+comes from the SDK's `libucrt.lib`, so an unpinned `10.0` (newest installed SDK) let
+runners link different runtime code. SDK 28000 adds CPU-dispatched `strnlen` and
+`wcslen` to the DLL; both read `__isa_available` and reach their AVX2 loops only at
+the AVX2 level, with SSE2 and plain-C fallbacks, so they join the reviewed list.
+
+**Reason:** a runner with SDK 28000 failed the plain-x64 check while another runner, on
+26100, passed; the owner chose one pinned SDK over per-machine drift, and the newer
+SDK once its dispatched routines were verified.
+
+**Revisit only if:** a newer SDK is adopted; reverify every unreviewed routine the
+instruction check reports for it before moving the pin.
+
 ## Metadata reports observations and freshness without hidden reads
 
 **Decision:**

@@ -260,7 +260,8 @@ to skip every prompt.
 
 On Windows:
 
-- Install Visual Studio 2022 with the Desktop development with C++ workload, and the .NET 10 SDK.
+- Install Visual Studio 2022 with the Desktop development with C++ workload, Windows SDK
+  10.0.28000 (the native project pins it), and the .NET 10 SDK.
 - Run `.\init.ps1 -Build`, or `.\scripts\build-windows.ps1` to build without checkout
   initialization. The default is Release|x64; pass `-Configuration Debug` for Debug|x64.
 - Run `.\scripts\run-coverage.ps1 -NonInteractive` for the tests with coverage. See
