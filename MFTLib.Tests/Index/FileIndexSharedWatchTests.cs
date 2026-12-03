@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -16,24 +17,89 @@ public sealed class FileIndexSharedWatchTests
         await using var volume = await fixture.OpenAsync(fixture.Volume);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
         await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
-        var volumeFaults = new List<WatchFault>();
-        var sourceFaults = new List<WatchFault>();
-        var workFaults = new List<WatchFault>();
-        volume.WatchFaulted += volumeFaults.Add;
-        source.WatchFaulted += sourceFaults.Add;
-        work.WatchFaulted += workFaults.Add;
+        var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
 
         watches.Watches.Single().FailVolume(new IOException("synthetic volume failure"));
-        await watches.WaitForStartAsync(fixture.Volume, 2, CancellationToken.None).WaitAsync(HangGuard);
-        await volume.WaitForCatchUpAsync(CancellationToken.None);
+        await probe.WaitForReplacementHandoutAsync();
+        await probe.WaitForReplacementCatchUpAsync();
 
+        var volumeFaults = probe.VolumeFaults.ToArray();
+        var sourceFaults = probe.SourceFaults.ToArray();
         Assert.AreEqual(2, fixture.ProductionCount);
         Assert.HasCount(1, volumeFaults);
         Assert.HasCount(1, sourceFaults);
         Assert.AreEqual(WatchFaultKind.Volume, sourceFaults[0].Kind);
-        Assert.IsEmpty(workFaults);
+        Assert.IsEmpty(probe.WorkFaults);
+    }
+
+    [TestMethod]
+    public async Task VolumeFault_ReplacementHandoutTimeout_ReportsStageAndPreHandoutState_Issue1039()
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = true };
+        using var fixture = new SharedScanFixture(watches);
+        await using var volume = await fixture.OpenAsync(fixture.Volume);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work);
+        await volume.StartWatchingAsync(CancellationToken.None);
+        await source.StartWatchingAsync(CancellationToken.None);
+
+        var hold = new TestGate();
+        watches.HoldStart(hold, observeToken: false);
+        TimeoutException timeout;
+        try
+        {
+            watches.Watches.Single().FailVolume(new IOException("synthetic volume failure"));
+            await hold.Entered.WaitAsync(HangGuard);
+            timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
+                probe.WaitForReplacementHandoutAsync(TimeSpan.Zero));
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        await probe.WaitForReplacementHandoutAsync();
+        await probe.WaitForReplacementCatchUpAsync();
+
+        Assert.AreEqual(
+            "Timed out after 00:00:00 waiting for 'replacement watch #2 handed out' (wait=WaitingForActivation): " +
+            "faultDelivered(volume=true (1: Volume), source=true (1: Volume)), recoveryBeforeLifecycleGateReached=true, " +
+            "starts=2, handouts=1, watch #2 handed out=false, " +
+            "volumeWatch=CatchingUp, sourceWatch=CatchingUp, catchUp=CatchingUp (wait not started).",
+            timeout.Message);
+        Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
+    }
+
+    [TestMethod]
+    public async Task VolumeFault_ReplacementCatchUpTimeout_ReportsStageAndSecondHandoutState_Issue1039()
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = false };
+        using var fixture = new SharedScanFixture(watches);
+        await using var volume = await fixture.OpenAsync(fixture.Volume);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work);
+        await volume.StartWatchingAsync(CancellationToken.None);
+        await source.StartWatchingAsync(CancellationToken.None);
+        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync();
+
+        watches.Watches.Single().FailVolume(new IOException("synthetic volume failure"));
+        var replacement = await probe.WaitForReplacementHandoutAsync();
+        var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
+            probe.WaitForReplacementCatchUpAsync(TimeSpan.Zero));
+        await replacement.PublishCaughtUpAsync();
+        await probe.WaitForReplacementCatchUpAsync();
+
+        Assert.AreEqual(
+            "Timed out after 00:00:00 waiting for 'replacement catch-up' (wait=WaitingForActivation): " +
+            "faultDelivered(volume=true (1: Volume), source=true (1: Volume)), recoveryBeforeLifecycleGateReached=true, " +
+            "starts=2, handouts=2, watch #2 handed out=true, " +
+            "volumeWatch=CatchingUp, sourceWatch=CatchingUp, catchUp=CatchingUp (wait WaitingForActivation).",
+            timeout.Message);
+        Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
     }
 
     [TestMethod]
@@ -368,5 +434,99 @@ public sealed class FileIndexSharedWatchTests
         Assert.AreEqual(1, changes);
         Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Failure);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
+    }
+
+    sealed class VolumeFaultDiagnostics
+    {
+        readonly ScriptedWatchSource _watches;
+        readonly VolumeKey _volumeKey;
+        readonly FileIndex _volume;
+        readonly FileIndex _source;
+        int _recoveryBeforeLifecycleGateReached;
+
+        public VolumeFaultDiagnostics(
+            ScriptedWatchSource watches,
+            VolumeKey volumeKey,
+            FileIndex volume,
+            FileIndex source,
+            FileIndex work)
+        {
+            _watches = watches;
+            _volumeKey = volumeKey;
+            _volume = volume;
+            _source = source;
+            volume.WatchFaulted += VolumeFaults.Enqueue;
+            source.WatchFaulted += SourceFaults.Enqueue;
+            work.WatchFaulted += WorkFaults.Enqueue;
+            volume.Hooks.RecoveryBeforeLifecycleGate = (_, _) =>
+            {
+                Interlocked.Exchange(ref _recoveryBeforeLifecycleGateReached, 1);
+                return Task.CompletedTask;
+            };
+        }
+
+        public ConcurrentQueue<WatchFault> VolumeFaults { get; } = [];
+        public ConcurrentQueue<WatchFault> SourceFaults { get; } = [];
+        public ConcurrentQueue<WatchFault> WorkFaults { get; } = [];
+
+        public Task<ScriptedVolumeWatch> WaitForReplacementHandoutAsync(TimeSpan? timeout = null) =>
+            WaitAsync("replacement watch #2 handed out",
+                _watches.WaitForStartAsync(_volumeKey, 2, CancellationToken.None),
+                catchUpWait: null,
+                timeout);
+
+        public Task<RootOperationResult> WaitForReplacementCatchUpAsync(TimeSpan? timeout = null)
+        {
+            var wait = _volume.WaitForCatchUpAsync(CancellationToken.None);
+            return WaitAsync("replacement catch-up", wait, wait, timeout);
+        }
+
+        async Task<TResult> WaitAsync<TResult>(
+            string waitName,
+            Task<TResult> wait,
+            Task<RootOperationResult>? catchUpWait,
+            TimeSpan? timeout)
+        {
+            var limit = timeout ?? HangGuard;
+            try
+            {
+                return await wait.WaitAsync(limit);
+            }
+            catch (TimeoutException inner)
+            {
+                throw new TimeoutException(Describe(waitName, limit, wait, catchUpWait), inner);
+            }
+        }
+
+        string Describe(string waitName, TimeSpan limit, Task wait, Task<RootOperationResult>? catchUpWait)
+        {
+            var starts = _watches.Starts.Count(start => start.Volume == _volumeKey);
+            var handouts = _watches.Watches.Count(watch => watch.Volume == _volumeKey);
+            var replacementHandedOut = handouts >= 2;
+            var recoveryBeforeLifecycleGateReached = Volatile.Read(ref _recoveryBeforeLifecycleGateReached) != 0;
+            var volumeWatch = _volume.Status.Watch.State;
+            var sourceWatch = _source.Status.Watch.State;
+            return $"Timed out after {limit} waiting for '{waitName}' (wait={wait.Status}): " +
+                   $"faultDelivered(volume={FormatFaults(VolumeFaults)}, source={FormatFaults(SourceFaults)}), " +
+                   $"recoveryBeforeLifecycleGateReached={FormatFlag(recoveryBeforeLifecycleGateReached)}, " +
+                   $"starts={starts}, handouts={handouts}, watch #2 handed out={FormatFlag(replacementHandedOut)}, " +
+                   $"volumeWatch={volumeWatch}, sourceWatch={sourceWatch}, " +
+                   $"catchUp={FormatCatchUp(catchUpWait, volumeWatch)}.";
+        }
+
+        static string FormatFlag(bool value) => value ? "true" : "false";
+
+        static string FormatFaults(ConcurrentQueue<WatchFault> faults)
+        {
+            var snapshot = faults.ToArray();
+            return snapshot.Length == 0
+                ? "false (0)"
+                : $"true ({snapshot.Length}: {string.Join(",", snapshot.Select(static fault => fault.Kind))})";
+        }
+
+        static string FormatCatchUp(Task<RootOperationResult>? catchUpWait, WatchState watchState) =>
+            catchUpWait is null
+                ? $"{watchState} (wait not started)"
+                : $"{watchState} (wait {catchUpWait.Status})";
     }
 }
