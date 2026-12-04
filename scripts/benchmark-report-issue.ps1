@@ -34,7 +34,8 @@ function Find-BenchmarkNeededIssue {
     param([Parameter(Mandatory)][scriptblock] $InvokeApi)
     $pageSize = 50
     for ($page = 1; $page -le 40; $page++) {
-        $issues = @(& $InvokeApi 'GET' "/issues?state=open&type=issues&limit=$pageSize&page=$page" $null | Where-Object { $null -ne $_ })
+        $response = & $InvokeApi 'GET' "/issues?state=open&type=issues&limit=$pageSize&page=$page" $null
+        $issues = @($response | Where-Object { $null -ne $_ })
         foreach ($issue in $issues) {
             if ($issue.title -ceq $script:BenchmarkNeededIssueTitle) { return $issue }
         }

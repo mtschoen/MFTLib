@@ -159,15 +159,21 @@ function New-FakeApi($OpenIssues = @()) {
         if ($Method -eq 'GET') {
             if ($Path -match 'page=(\d+)') {
                 $start = ([int] $Matches[1] - 1) * 50
-                if ($start -lt $OpenIssues.Count) { return @($OpenIssues[$start..([Math]::Min($start + 49, $OpenIssues.Count - 1))]) }
+                if ($start -lt $OpenIssues.Count) {
+                    Write-Output -NoEnumerate @($OpenIssues[$start..([Math]::Min($start + 49, $OpenIssues.Count - 1))])
+                    return
+                }
             }
-            return @()
+            Write-Output -NoEnumerate @()
+            return
         }
         if ($Method -eq 'POST' -and $Path -eq '/issues') { return [pscustomobject]@{ number = 77 } }
         $null
     }.GetNewClosure()
     [pscustomobject]@{ Invoke = $api; Calls = $calls; Bodies = $bodies }
 }
+$firstPageRequest = 'GET /issues?state=open&type=issues&limit=50&page=1'
+$secondPageRequest = 'GET /issues?state=open&type=issues&limit=50&page=2'
 $title = 'Benchmark needed when the box is quiet'
 $api = New-FakeApi
 $outcome = Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'peak CPU 80 percent' -Date '2026-11-27' -RunUrl 'https://forge.example/run/1'
@@ -182,13 +188,32 @@ $existing = @([pscustomobject]@{ number = 5; title = 'Benchmark needed when the 
 $api = New-FakeApi $existing
 $outcome = Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'peak CPU 80 percent' -Date '2026-11-28'
 Assert-Equal 'commented' $outcome.Action 'an open issue gets a comment'
+Assert-Equal $false ($outcome.Number -is [array]) 'issue 1064: mixed-page publish number is scalar'
 Assert-Equal 6 $outcome.Number 'the exact-title issue is the one commented'
+Assert-Equal "$firstPageRequest|POST /issues/6/comments" ($api.Calls -join '|') 'issue 1064: mixed-page publish requests'
 Assert-Equal 0 (@($api.Calls | Where-Object { $_ -eq 'POST /issues' }).Count) 'no second issue is opened'
 Assert-Contains $api.Bodies[$api.Bodies.Count - 1].body '2026-11-28' 'comment carries the date'
+$api = New-FakeApi $existing
+$outcome = Close-BenchmarkNeededIssue -InvokeApi $api.Invoke -ReportName '2026-11-28-abcd1234.txt'
+Assert-Equal 'closed' $outcome.Action 'issue 1064: mixed-page close action'
+Assert-Equal $false ($outcome.Number -is [array]) 'issue 1064: mixed-page close number is scalar'
+Assert-Equal 6 $outcome.Number 'issue 1064: mixed-page close number'
+Assert-Equal "$firstPageRequest|POST /issues/6/comments|PATCH /issues/6" ($api.Calls -join '|') 'issue 1064: mixed-page close requests'
 $near = @([pscustomobject]@{ number = 5; title = 'benchmark needed when the box is quiet' })
 Assert-Equal 'created' (Publish-BenchmarkNeededIssue -InvokeApi (New-FakeApi $near).Invoke -Observation 'x' -Date '2026-11-27').Action 'a near-miss title is not the marker'
 $crowded = @(1..50 | ForEach-Object { [pscustomobject]@{ number = $_; title = "other $_" } }) + @([pscustomobject]@{ number = 90; title = $title })
-Assert-Equal 90 (Publish-BenchmarkNeededIssue -InvokeApi (New-FakeApi $crowded).Invoke -Observation 'x' -Date '2026-11-27').Number 'the issue is found on a later page'
+$api = New-FakeApi $crowded
+$outcome = Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'x' -Date '2026-11-27'
+Assert-Equal 'commented' $outcome.Action 'issue 1064: later-page publish comments on the open marker'
+Assert-Equal $false ($outcome.Number -is [array]) 'issue 1064: later-page publish number is scalar'
+Assert-Equal 90 $outcome.Number 'the issue is found on a later page'
+Assert-Equal "$firstPageRequest|$secondPageRequest|POST /issues/90/comments" ($api.Calls -join '|') 'issue 1064: later-page publish fetches page 2 and comments only on 90'
+$api = New-FakeApi $crowded
+$outcome = Close-BenchmarkNeededIssue -InvokeApi $api.Invoke -ReportName '2026-11-27-abcd1234.txt'
+Assert-Equal 'closed' $outcome.Action 'issue 1064: later-page close closes the open marker'
+Assert-Equal $false ($outcome.Number -is [array]) 'issue 1064: later-page close number is scalar'
+Assert-Equal 90 $outcome.Number 'issue 1064: later-page close number'
+Assert-Equal "$firstPageRequest|$secondPageRequest|POST /issues/90/comments|PATCH /issues/90" ($api.Calls -join '|') 'issue 1064: later-page close fetches page 2, comments and closes 90'
 $api = New-FakeApi @([pscustomobject]@{ number = 6; title = $title })
 $outcome = Close-BenchmarkNeededIssue -InvokeApi $api.Invoke -ReportName '2026-11-27-abcd1234.txt'
 Assert-Equal 'closed' $outcome.Action 'a capture closes the open issue'
