@@ -147,16 +147,22 @@ breakableControl: true);
     public async Task WatchChannel_ClientPipeReadFails_CancelsTheWatchAndClosesTheChannel()
     {
         using var readBreaker = new ReadBreaker();
+        var watchEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var watchStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var host = BrokerHostFactory.Create(new()
         {
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
-            WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchStopped, token)
+            WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchEntered, watchStopped, token)
         });
         await using var harness = new HostChannelHarness(host, wrapVolumePipe: readBreaker.Wrap);
         var pipe = await harness.OpenWatchChannelAsync('C', Armed);
         Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
+
+        // The leading CaughtUp is written before the watch's first MoveNextAsync, so the frame does not
+        // prove the iterator started. An async iterator disposed before its first MoveNextAsync never
+        // runs its finally block, so the break waits until the body has been entered.
+        await watchEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         // The client's end is gone the way a broken named pipe reports it: the read throws.
         readBreaker.BreakReads();
@@ -164,6 +170,41 @@ breakableControl: true);
         await watchStopped.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host closes the channel.");
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
+    }
+
+    [TestMethod]
+    public async Task WatchChannel_ClientPipeReadFailsBeforeTheWatchIterationStarts_ClosesTheChannel()
+    {
+        using var readBreaker = new ReadBreaker();
+        var watchEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watchStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = BrokerHostFactory.Create(new()
+        {
+            ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
+            QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
+            WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchEntered, watchStopped, token)
+        });
+        await using var harness = new HostChannelHarness(host, wrapVolumePipe: readBreaker.WrapBreakingOnFirstWrite);
+
+        // The leading CaughtUp write is the first write: the read breaks during it, and the write is
+        // interrupted by the resulting cancellation, before the watch iterator's first MoveNextAsync.
+        var pipe = await harness.OpenWatchChannelAsync('C', Armed);
+
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host closes the channel.");
+        Assert.IsFalse(watchEntered.Task.IsCompleted, "The watch iteration never started, so its finally block has nothing to run.");
+        Assert.IsFalse(watchStopped.Task.IsCompleted);
+        Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
+    }
+
+    // Its first write breaks the client's reads without writing, then waits for the channel's
+    // cancellation, which the broken read raises, so the cancellation interrupts that write.
+    sealed class BreakReadsOnFirstWriteStream(Stream inner, ReadBreaker breaker) : DelegatingStream(inner)
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            breaker.BreakReads();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
     }
 
     [TestMethod]
@@ -204,11 +245,13 @@ breakableControl: true);
     }
 
     static async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> ParkedUntilCancelled(
+        TaskCompletionSource entered,
         TaskCompletionSource stopped,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         try
         {
+            entered.TrySetResult();
             await Task.Delay(Timeout.Infinite, cancellationToken);
         }
         finally
@@ -285,6 +328,9 @@ breakableControl: true);
         readonly CancellationTokenSource _broken = new();
 
         public Stream Wrap(string pipeName, Stream inner) => new ReadBreakingStream(inner, _broken.Token);
+
+        public BreakReadsOnFirstWriteStream WrapBreakingOnFirstWrite(string pipeName, Stream inner) =>
+            new BreakReadsOnFirstWriteStream(Wrap(pipeName, inner), this);
 
         public void BreakReads() => _broken.Cancel();
 
