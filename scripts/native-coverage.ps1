@@ -45,7 +45,6 @@ Write-Host "`n=== Running tests with coverage collection ===" -ForegroundColor C
     --settings $settings `
     --output $coberturaOutput `
     --output-format cobertura `
-    --include-files MFTLibNative.dll `
     -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug
 $collectionExitCode = $LASTEXITCODE
 if ($collectionExitCode -ne 0) {
