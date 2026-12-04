@@ -4,7 +4,7 @@ Runs the benchmark report refresh: decide whether main moved, wait for a quiet b
 .DESCRIPTION
 Action Decide writes run=true or run=false to GITHUB_OUTPUT: false when the committed report already measures main's
 head, or when every commit since the measured revision is the report bot's own (report commits never trigger
-another capture). Action Refresh waits for a quiet box (scripts/benchmark-quiet-gate.ps1). A box that never quiets
+another capture). Action Refresh first checks that the token can read issues, then waits for a quiet box (scripts/benchmark-quiet-gate.ps1). A box that never quiets
 files or updates the "benchmark needed" issue and ends successfully. A quiet box is captured
 (scripts/benchmark-report-capture.ps1), committed as the report bot and pushed to main following the TEST-REPORT
 publication rules (nothing is committed when main has advanced), and a published report closes the issue
@@ -99,6 +99,7 @@ function New-BenchmarkCommitMessage {
 
 function Invoke-BenchmarkRefresh {
     param(
+        [Parameter(Mandatory)][scriptblock] $InvokeApi,
         [Parameter(Mandatory)][scriptblock] $WaitForQuiet,
         [Parameter(Mandatory)][scriptblock] $Capture,
         [Parameter(Mandatory)][scriptblock] $Publish,
@@ -107,6 +108,8 @@ function Invoke-BenchmarkRefresh {
         [Parameter(Mandatory)][string] $Volume,
         [Parameter(Mandatory)][string] $SourceShortSha
     )
+    # A token without issue access is found now, not after the whole quiet wait.
+    Assert-BenchmarkIssueAccess -InvokeApi $InvokeApi
     $gate = & $WaitForQuiet
     $gateSummary = Format-BenchmarkGateSummary -Result $gate -Volume $Volume
     if (-not $gate.Quiet) {
@@ -189,7 +192,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $runUrl = if ($env:WORKFLOW_RUN) { "$($serverUrl.TrimEnd('/'))/$($env:REPOSITORY)/actions/runs/$($env:WORKFLOW_RUN)" } else { '' }
     $scratch = Join-Path $temporaryDirectory ('mftlib-release-benchmark-' + [guid]::NewGuid().ToString('N'))
     try {
-        $result = Invoke-BenchmarkRefresh -Volume $volume -SourceShortSha $shortSha `
+        $result = Invoke-BenchmarkRefresh -Volume $volume -SourceShortSha $shortSha -InvokeApi $issueApi `
             -WaitForQuiet {
                 Wait-BenchmarkQuietBox -ReadSample { Read-BenchmarkLoadSample -Volume $volume } @gateSettings
             } `

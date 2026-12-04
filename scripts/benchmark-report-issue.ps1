@@ -43,6 +43,15 @@ function Find-BenchmarkNeededIssue {
     $null
 }
 
+function Assert-BenchmarkIssueAccess {
+    param([Parameter(Mandatory)][scriptblock] $InvokeApi)
+    try {
+        $null = & $InvokeApi 'GET' '/issues?state=open&type=issues&limit=50&page=1' $null
+    } catch {
+        throw [InvalidOperationException]::new("Issue read before the quiet wait failed (GET requires read:issue access): $($_.Exception.Message)", $_.Exception)
+    }
+}
+
 function Publish-BenchmarkNeededIssue {
     param(
         [Parameter(Mandatory)][scriptblock] $InvokeApi,

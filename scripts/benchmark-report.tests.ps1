@@ -213,7 +213,7 @@ function Invoke-FakeRefresh([bool] $Quiet, [string] $PublishOutcome = 'published
     $publishStep = { param($Message) $events.Add("publish:$Message"); $PublishOutcome }.GetNewClosure()
     $fileIssueStep = { param($Observation) $events.Add("issue:$Observation") }.GetNewClosure()
     $closeIssueStep = { param($ReportName) $events.Add("close:$ReportName") }.GetNewClosure()
-    $result = Invoke-BenchmarkRefresh -Volume 'C:' -SourceShortSha 'abcd1234' -WaitForQuiet $waitForQuiet `
+    $result = Invoke-BenchmarkRefresh -Volume 'C:' -SourceShortSha 'abcd1234' -InvokeApi (New-FakeApi).Invoke -WaitForQuiet $waitForQuiet `
         -Capture $captureStep -Publish $publishStep -FileIssue $fileIssueStep -CloseIssue $closeIssueStep
     [pscustomobject]@{ Result = $result; Events = @($events) }
 }
@@ -229,6 +229,30 @@ Assert-Contains $run.Events[1] 'Compare against 2026-11-18-98df2955.txt: 1 passe
 Assert-Equal 'close:2026-11-27-abcd1234.txt' $run.Events[2] 'publication closes the issue'
 $run = Invoke-FakeRefresh $true 'main-advanced'
 Assert-Equal 2 $run.Events.Count 'a lost race publishes nothing and keeps the issue'
+
+# Stop at the quiet wait to inspect only the requests made before it.
+$api = New-FakeApi $crowded
+$neverStep = { throw 'unexpected step' }
+$preflight = @{
+    Volume = 'C:'; SourceShortSha = 'abcd1234'
+    WaitForQuiet = { $api.Calls.Add('wait'); throw 'reached quiet wait' }.GetNewClosure()
+    Capture = $neverStep; Publish = $neverStep; FileIssue = $neverStep; CloseIssue = $neverStep
+}
+try {
+    Invoke-BenchmarkRefresh @preflight -InvokeApi $api.Invoke | Out-Null
+} catch { if ($_.Exception.Message -ne 'reached quiet wait') { throw } }
+Assert-Equal 'GET /issues?state=open&type=issues&limit=50&page=1,wait' ($api.Calls -join ',') 'one read before the wait even with a full page'
+Assert-Equal $true ($null -eq $api.Bodies[0]) 'the access probe sends no body'
+
+foreach ($failure in '403 Forbidden', '503 Service Unavailable') {
+    $api.Calls.Clear()
+    $message = $null
+    try {
+        Invoke-BenchmarkRefresh @preflight -InvokeApi { throw $failure } | Out-Null
+    } catch { $message = $_.Exception.Message }
+    Assert-Equal 0 $api.Calls.Count "the quiet wait never starts after $failure"
+    Assert-Equal "Issue read before the quiet wait failed (GET requires read:issue access): $failure" $message 'report the failed read and its cause'
+}
 
 # Repository hygiene for the new scripts.
 foreach ($name in @('benchmark-quiet-gate.ps1', 'benchmark-report-capture.ps1', 'benchmark-report-issue.ps1',

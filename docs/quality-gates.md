@@ -268,7 +268,9 @@ Steps, all in `scripts/benchmark-report-refresh.ps1`:
    commit after that revision is by `test-report-bot` (TEST-REPORT and report commits). A revision missing from the
    history runs. Manual dispatch with `force` true runs regardless.
 2. **Build** Release x64 with `scripts/build-windows.ps1`.
-3. **Quiet gate** (`scripts/benchmark-quiet-gate.ps1`). It samples every 5 seconds and requires every sample in a
+3. **Quiet gate** (`scripts/benchmark-quiet-gate.ps1`). Before the wait starts, the refresh requests the first page of
+   open issues to check read access. If that request fails, the run stops and reports the error.
+   The gate samples every 5 seconds and requires every sample in a
    60 second window to be at or under 15 percent total CPU and 10 percent busy on the volume that holds the temporary
    folder the walk benchmark writes to (a disk-activity check precedes every quiet-box measurement). One busy sample
    restarts the window; after 30 minutes without a quiet window the gate gives up. All five values are script
