@@ -63,7 +63,7 @@ have Syntax as their baseline coverage.
 | `scripts/native-build-cache-key.sh` | Compute the exact CI cache key for a native build output | CI, agent | Syntax; Windows, Linux and Linux package key steps; Linux native-build-cache.tests.sh |
 | `scripts/native-build-cache.tests.sh` | Pin the key input list and regress key sensitivity and the supplied-output build inputs | agent, CI | Syntax; Linux Test the native build cache |
 | `scripts/native-coverage-elevated.ps1` | Elevate native coverage and stream its result | attended, agent | Syntax; Windows test-native-coverage-elevated.ps1 |
-| `scripts/native-coverage.ps1` | Build and instrument Debug native code and report coverage | attended, agent | Syntax; Windows build-windows.tests.ps1 caller fixtures |
+| `scripts/native-coverage.ps1` | Build and instrument Debug native code, report coverage and assert the report holds an `MFTLibNative` package with covered lines; `-TestFilter` narrows the collected tests | attended, agent, CI | Syntax; Windows build-windows.tests.ps1 caller and report fixtures; Windows Smoke the native coverage collector |
 | `scripts/post-coverage-status.ps1` | Publish coverage verdict to the forge | CI | Syntax; Windows test-coverage-status.ps1 tests delegated logic; Post coverage status runs the adapter |
 | `scripts/release.ps1` | Build, validate, package and optionally publish a release | release | Syntax; Windows test-release-notes.ps1, test-release-package-validation.ps1 and build-windows.tests.ps1 |
 | `scripts/run-coverage.ps1` | Collect managed coverage with optional elevated tests | attended, agent, release, CI | Syntax; Windows test-native-coverage-elevated.ps1 and Run coverage |

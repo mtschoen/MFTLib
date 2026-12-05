@@ -5,16 +5,57 @@
 #   .\scripts\native-coverage.ps1
 #   .\scripts\native-coverage.ps1 -HtmlReport   # also generate HTML report
 
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [switch]$HtmlReport
+    [switch]$HtmlReport,
+    [string]$TestFilter,
+    [Parameter(ValueFromRemainingArguments)]
+    [string[]]$RunnerArguments = @()
 )
 
-if (-not $HtmlReport -and ($args -contains '-HtmlReport')) {
-    $HtmlReport = [switch]::new($true)
+function Assert-NativeCoverageReport([string]$ReportPath) {
+    try {
+        [xml]$coverage = Get-Content -LiteralPath $ReportPath -Raw
+        if ($null -eq $coverage.DocumentElement) { throw 'XML has no root element' }
+    } catch {
+        throw "Invalid native coverage XML at ${ReportPath}: $($_.Exception.Message)"
+    }
+    $nativePackages = @($coverage.SelectNodes("/coverage/packages/package[@name='MFTLibNative']"))
+    if ($nativePackages.Count -ne 1) {
+        throw "Expected one MFTLibNative package in $ReportPath; found $($nativePackages.Count)"
+    }
+    $package = $nativePackages[0]
+    foreach ($attribute in @('line-rate', 'branch-rate')) {
+        $rate = 0.0
+        $validRate = [double]::TryParse(
+            $package.GetAttribute($attribute),
+            [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$rate)
+        if (-not $validRate -or [double]::IsNaN($rate) -or [double]::IsInfinity($rate) -or $rate -lt 0 -or $rate -gt 1) {
+            throw "Invalid native coverage $attribute in $ReportPath"
+        }
+    }
+    $coveredLineCount = @($package.SelectNodes('.//line[@hits>0]')).Count
+    if ($coveredLineCount -lt 1) {
+        throw "MFTLibNative package in $ReportPath has no covered lines"
+    }
+    [pscustomobject]@{ Package = $package; CoveredLineCount = $coveredLineCount }
 }
+
+if ($MyInvocation.InvocationName -eq '.') { return }
 
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
+
+# The shared coverage child runner passes switch names and values as array elements.
+if ($RunnerArguments -contains '-HtmlReport') { $HtmlReport = $true }
+for ($index = 0; $index -lt $RunnerArguments.Count; $index++) {
+    if ($RunnerArguments[$index] -eq '-TestFilter' -and -not $TestFilter) {
+        if ($index + 1 -eq $RunnerArguments.Count) { throw 'Missing value for -TestFilter' }
+        $TestFilter = $RunnerArguments[$index + 1]
+    }
+}
 
 . "$PSScriptRoot/windows-tools.ps1"
 $coverageTool = Get-WindowsCodeCoverage
@@ -22,6 +63,7 @@ $solutionRoot = Split-Path -Parent $PSScriptRoot
 $nativeDll = Join-Path $solutionRoot "MFTLib.Tests\bin\x64\Debug\net10.0\MFTLibNative.dll"
 $testProject = Join-Path $solutionRoot "MFTLib.Tests\MFTLib.Tests.csproj"
 $coberturaOutput = Join-Path $solutionRoot "native-coverage.cobertura.xml"
+$filterArguments = if ($TestFilter) { @('--filter', $TestFilter) } else { @() }
 $settings = Join-Path $solutionRoot "native-coverage.runsettings"
 $htmlOutput = Join-Path $solutionRoot 'native-coverage-html'
 $evidencePaths = @($coberturaOutput)
@@ -45,7 +87,7 @@ Write-Host "`n=== Running tests with coverage collection ===" -ForegroundColor C
     --settings $settings `
     --output $coberturaOutput `
     --output-format cobertura `
-    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug
+    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug @filterArguments
 $collectionExitCode = $LASTEXITCODE
 if ($collectionExitCode -ne 0) {
     Write-Warning "Coverage collection failed with exit code $collectionExitCode"
@@ -54,28 +96,7 @@ if ($collectionExitCode -ne 0) {
 if (-not (Test-Path -LiteralPath $coberturaOutput -PathType Leaf)) {
     throw "Coverage output not found at $coberturaOutput"
 }
-try {
-    [xml]$coverage = Get-Content -LiteralPath $coberturaOutput -Raw
-    if ($null -eq $coverage.DocumentElement) { throw 'XML has no root element' }
-} catch {
-    throw "Invalid native coverage XML at ${coberturaOutput}: $($_.Exception.Message)"
-}
-$nativePackages = @($coverage.SelectNodes("/coverage/packages/package[@name='MFTLibNative']"))
-if ($nativePackages.Count -ne 1) {
-    throw "Expected one MFTLibNative package in $coberturaOutput; found $($nativePackages.Count)"
-}
-$package = $nativePackages[0]
-foreach ($attribute in @('line-rate', 'branch-rate')) {
-    $rate = 0.0
-    $validRate = [double]::TryParse(
-        $package.GetAttribute($attribute),
-        [Globalization.NumberStyles]::Float,
-        [Globalization.CultureInfo]::InvariantCulture,
-        [ref]$rate)
-    if (-not $validRate -or [double]::IsNaN($rate) -or [double]::IsInfinity($rate) -or $rate -lt 0 -or $rate -gt 1) {
-        throw "Invalid native coverage $attribute in $coberturaOutput"
-    }
-}
+$package = (Assert-NativeCoverageReport $coberturaOutput).Package
 
 Write-Host "`n=== Native Coverage Results ===" -ForegroundColor Cyan
 $lineRate = [math]::Round([double]$package.'line-rate' * 100, 1)

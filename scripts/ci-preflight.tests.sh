@@ -777,6 +777,7 @@ Test benchmark report tooling: skip_build
 Compute the native build cache key: skip_build
 Cache the native build output: skip_build
 Run coverage: skip_build
+Smoke the native coverage collector: skip_build
 Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
 Upload coverage artifact: skip_build

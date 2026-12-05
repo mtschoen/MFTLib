@@ -102,6 +102,8 @@ alone: managed tests load the native library, Linux native line coverage comes
 from the managed suite, and the package job runs the managed Smoke tier, so
 native-relevant paths gate nothing separately.
 
+The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 10-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
+
 The `docs` job always runs without an early exit. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
 
 The [maintained-tools inventory](maintained-developer-tools.md) names every

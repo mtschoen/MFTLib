@@ -178,6 +178,40 @@ jobs:
           }
           exit $process.ExitCode
 
+      # Runs the real Microsoft.CodeCoverage.Console over an instrumented Debug MFTLibNative.dll and fails on an empty
+      # native report (issue 1067). The filter is the non-admin dump-parse tests on synthetic input.
+      - name: Smoke the native coverage collector
+        id: native-collector-smoke
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stdout = 'MFTLib.Tests/native-collector-smoke.stdout.log'
+          $stderr = 'MFTLib.Tests/native-collector-smoke.stderr.log'
+          $smokeArguments = @('-NoProfile', '-File', 'scripts/native-coverage.ps1',
+            '-TestFilter', 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests')
+          # Wait for the script's own process only, as the Run coverage step does.
+          $process = Start-Process -FilePath (Get-Command pwsh).Source `
+            -ArgumentList $smokeArguments `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
+            -NoNewWindow -PassThru
+          $null = $process.Handle
+          $guardMinutes = 10
+          $finished = $process.WaitForExit([TimeSpan]::FromMinutes($guardMinutes))
+          if (-not $finished -and -not $process.HasExited) {
+            try { $process.Kill($true) } catch [System.InvalidOperationException] {
+              if (-not $process.HasExited) { throw }
+            }
+          }
+          Get-Content -LiteralPath $stdout
+          Get-Content -LiteralPath $stderr
+          if (-not $finished) {
+            Write-Host "::error::native-coverage.ps1 exceeded the $guardMinutes-minute guard."
+            exit 1
+          }
+          exit $process.ExitCode
+
       - name: Run query instrumentation tests
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh

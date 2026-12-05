@@ -337,10 +337,14 @@ exit $global:WindowsCallerBuildExit
 function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
 '@
 
-    $validXml = '<coverage><packages><package name="MFTLibNative" line-rate="1" branch-rate="1"><classes /></package></packages></coverage>'
+    $validXml = '<coverage><packages><package name="MFTLibNative" line-rate="1" branch-rate="1"><classes><class name="c"><lines><line number="1" hits="1" /></lines></class></classes></package></packages></coverage>'
     $cases = @(
         @{ Name = 'native-success'; Xml = $validXml },
         @{ Name = 'native-html'; Xml = $validXml; Html = $true },
+        @{ Name = 'native-filter'; Xml = $validXml; Filter = 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests' },
+        @{ Name = 'native-named-filter'; Xml = $validXml; Filter = 'TestCategory=Smoke'; Named = $true },
+        @{ Name = 'issue-1067-empty-report'; Xml = '<coverage line-rate="0" branch-rate="0"><sources /><packages /></coverage>'; Exit = 1; Error = 'Expected one MFTLibNative package' },
+        @{ Name = 'issue-1070-no-covered-lines'; Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0" branch-rate="0"><classes /></package></packages></coverage>'; Exit = 1; Error = 'no covered lines' },
         @{ Name = 'issue-541-build-failure'; BuildExit = 23; Exit = 1; Error = 'Build failed' },
         @{ Name = 'issue-592-stale-evidence'; Stale = $true; Exit = 1; Error = 'Coverage output not found' }
     )
@@ -376,13 +380,19 @@ function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
             }
             $request = @{
                 Target = (Join-Path $fixtureScripts 'native-coverage.ps1')
-                Arguments = $(if ($case.Html) { @('-HtmlReport') } else { @() })
+                Arguments = @(if ($case.Html) { '-HtmlReport' }; if ($case.Filter) { '-testfilter'; $case.Filter })
                 WorkingDirectory = $callerRoot
                 LogPath = (Join-Path $callerRoot 'native-fixture.log')
                 DonePath = (Join-Path $callerRoot 'native-fixture.done')
                 Environment = @{}
             }
-            $actualExit = Invoke-CoverageTarget $request
+            $TestFilter = 'CallerScopeOnly'
+            if ($case.Named) {
+                & $request.Target -testfilter $case.Filter *> $request.LogPath
+                $actualExit = $LASTEXITCODE
+            } else {
+                $actualExit = Invoke-CoverageTarget $request
+            }
             $text = Get-Content -LiteralPath $request.LogPath -Raw
             Assert-Equal $actualExit ([int]$case.Exit) "$($case.Name) status"
             if ($case.Error) { Assert-Equal $text.Contains($case.Error) $true "$($case.Name) diagnostic" }
@@ -391,6 +401,12 @@ function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
             if (-not $case.BuildExit) { $expectedTools += 'coverage', 'coverage' }
             if ($case.Html) { $expectedTools += 'reportgenerator' }
             Assert-Equal (($global:WindowsCallerEvents | ForEach-Object Tool) -join '|') ($expectedTools -join '|') "$($case.Name) tool sequence"
+            if (-not $case.BuildExit -and -not $case.Stale) {
+                $collectEvent = @($global:WindowsCallerEvents | Where-Object { $_.Tool -eq 'coverage' -and $_.Arguments[0] -ceq 'collect' })[0]
+                $collectTail = ($collectEvent.Arguments | Select-Object -Last 2) -join '|'
+                $expectedTail = if ($case.Filter) { "--filter|$($case.Filter)" } else { '-c|Debug' }
+                Assert-Equal $collectTail $expectedTail "$($case.Name) collected test filter"
+            }
         }
     }
 }
@@ -401,6 +417,37 @@ finally {
     if ($savedBuildExit) { Set-Variable WindowsCallerBuildExit $savedBuildExit.Value -Scope Global }
     else { Remove-Variable WindowsCallerBuildExit -Scope Global -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $callerRoot -Recurse -Force
+}
+
+# The offline assertion over a native Cobertura report: the empty report of issue 1067 must fail it.
+$reportAssertionRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib native report ' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $reportAssertionRoot | Out-Null
+try {
+    & {
+        . (Join-Path $PSScriptRoot 'native-coverage.ps1')
+        $reportCases = @(
+            @{ Name = 'empty report'; Error = 'Expected one MFTLibNative package'
+               Xml = '<?xml version="1.0" encoding="utf-8"?><coverage line-rate="0" branch-rate="0" version="1" timestamp="0"><sources /><packages /></coverage>' },
+            @{ Name = 'other package only'; Error = 'Expected one MFTLibNative package'
+               Xml = '<coverage><packages><package name="Other" line-rate="1" branch-rate="1"><classes><class name="c"><lines><line number="1" hits="2" /></lines></class></classes></package></packages></coverage>' },
+            @{ Name = 'package without covered lines'; Error = 'no covered lines'
+               Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0" branch-rate="0"><classes><class name="c"><lines><line number="1" hits="0" /></lines></class></classes></package></packages></coverage>' },
+            @{ Name = 'package with a covered line'; Covered = 1
+               Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0.5" branch-rate="0"><classes><class name="c"><lines><line number="1" hits="0" /><line number="2" hits="3" /></lines></class></classes></package></packages></coverage>' }
+        )
+        foreach ($reportCase in $reportCases) {
+            $reportFile = Join-Path $reportAssertionRoot 'report.cobertura.xml'
+            Set-Content -LiteralPath $reportFile -Value $reportCase.Xml
+            if ($reportCase.Error) {
+                Assert-Throws { Assert-NativeCoverageReport $reportFile } $reportCase.Error
+            } else {
+                $summary = Assert-NativeCoverageReport $reportFile
+                Assert-Equal $summary.CoveredLineCount $reportCase.Covered "$($reportCase.Name) covered lines"
+            }
+        }
+    }
+} finally {
+    Remove-Item -LiteralPath $reportAssertionRoot -Recurse -Force
 }
 
 $tokens = $null
@@ -416,8 +463,8 @@ $collectCommands = @($nativeSyntax.FindAll({
 }, $true))
 Assert-Equal $collectCommands.Count 1 'one coverage collection command'
 Assert-Equal (($collectCommands[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|') `
-    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug' 'native collect executable tokens'
-Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug') $true 'native platform argument remains contiguous'
+    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|@filterArguments' 'native collect executable tokens'
+Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug @filterArguments') $true 'native platform argument remains contiguous'
 $htmlCommands = @($nativeSyntax.FindAll({
     param($node)
     $node -is [Management.Automation.Language.CommandAst] -and
