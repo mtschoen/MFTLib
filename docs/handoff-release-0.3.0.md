@@ -43,10 +43,12 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    CHANGELOG section as its notes. A missing version heading fails before publishing;
    the temporary notes file is deleted after release creation.
 6. **Owner only:** after the NuGet integrations of file-wizard and git-wizard are
-   verified, put the [consumer pin-bump workflow](#consumer-pin-bump-workflow) to sleep:
-   reduce `scripts/expected_consumers.txt` to its comment header in one pull request,
-   then dispatch `sync-consumers` on `main` and confirm its log prints the dormant
-   line and the run succeeds.
+   verified, update `scripts/expected_consumers.txt` in a pull request to retain every
+   repository that still pins MFTLib by submodule. The fate of schoen-lab's
+   `satellites/mftlib` is an [open owner decision](/schoen/MFTLib/issues/1149).
+   Only when no MFTLib gitlinks remain, reduce the list to its comment header, then
+   dispatch `sync-consumers` on `main` and confirm the [consumer pin-bump workflow](#consumer-pin-bump-workflow)
+   succeeds and logs its dormant line.
 
 ## Consumer pin-bump workflow
 
@@ -79,7 +81,7 @@ A consumer that builds MFTLib from a git submodule follows this recipe; with no 
 consumer the pin-bump workflow is dormant and nothing here applies:
 
 1. Declare a submodule URL resolving to the canonical MFTLib repository on the consumer's forge.
-   Both consumers use `external/MFTLib` with the relative URL `../MFTLib.git`, keeping
+   file-wizard and git-wizard use `external/MFTLib` with the relative URL `../MFTLib.git`, keeping
    the same Gitea instance and owner. The gitlink is the only stored MFTLib revision.
 2. Pin bumps are automatic: a bump pull request that does not compile is expected, and
    its CI and the review crew fix it. `sync-consumers.yml` runs on every push to `main`

@@ -13,7 +13,7 @@ name: sync-consumers
 # force-pushing, so the fix survives the next main push.
 # Convention: a consumer repo pins MFTLib with a git submodule whose url
 # resolves to this repository, declared in .gitmodules on its default branch.
-# Both consumers declare it at external/MFTLib with the relative url
+# file-wizard and git-wizard declare it at external/MFTLib with the relative url
 # ../MFTLib.git. The submodule gitlink is the pin, so this workflow bumps that
 # gitlink across every consumer on each run. scripts/expected_consumers.txt
 # names the repositories expected to pin MFTLib: a run that finds exactly those

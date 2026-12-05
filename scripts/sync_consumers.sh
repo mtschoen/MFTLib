@@ -12,8 +12,9 @@
 # private ones and the push/PR-create calls below will 403.
 #
 # Convention: a consumer repository pins MFTLib with a git submodule whose url
-# resolves to this repository. Both consumers declare that submodule at
-# external/MFTLib with the relative url ../MFTLib.git; the path is read from
+# resolves to this repository. file-wizard and git-wizard declare that submodule at
+# external/MFTLib with the relative url ../MFTLib.git (schoen-lab at
+# satellites/mftlib); the path is read from
 # .gitmodules rather than assumed. The gitlink is the single source of truth
 # for the pin, so the bump commits the new sha into the gitlink and opens a
 # pull request. A repository with no such submodule is not a consumer.

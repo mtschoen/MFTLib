@@ -6,3 +6,4 @@
 # MFTLib submodule.
 file-wizard
 git-wizard
+schoen-lab
