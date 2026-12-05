@@ -27,7 +27,7 @@ public readonly partial record struct FileEntry
         }
     }
 
-    /// <summary>The parent directory, or null for the index's root: the volume root, or the directory a view is rooted at.</summary>
+    /// <summary>The parent directory, or null for the index's root (the volume root, or the directory a view is rooted at) and for a detached row whose parent link is broken (out of range or not a directory).</summary>
     /// <exception cref="ObjectDisposedException">The owning index has been disposed and this handle's root block released.</exception>
     /// <exception cref="InvalidOperationException">A newer file has reused this entry's row slot.</exception>
     public FileEntry? Parent
@@ -46,7 +46,8 @@ public readonly partial record struct FileEntry
     }
 
     /// <summary>
-    ///     Direct children, materialized into an allocated list by scanning the parent column of
+    ///     Live direct children only (deleted and delete-pending rows are omitted; the list is empty for a
+    ///     handle that is not an in-use directory), materialized into an allocated list by scanning the parent column of
     ///     every row in the root, so the cost is linear in the root's row count. Being a whole-root scan rather than a single-row read, this holds a borrow on the handle's
     ///     root block for its duration, the same claim a <see cref="FileIndex" /> query takes, so a
     ///     release cannot unmap the rows it is walking; a disposal that arrives mid-scan waits

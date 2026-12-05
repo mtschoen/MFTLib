@@ -27,7 +27,7 @@ namespace MFTLib;
 ///         use throws <see cref="InvalidOperationException" /> naming it. The session never relaunches behind
 ///         the indexes that still reference the dead process: the owner closes those indexes, disposes this
 ///         session and creates a new one. <see cref="Ended" /> reports only a broker that ended: disposing the
-///         session never completes it, and every use after disposal throws <see cref="ObjectDisposedException" />.
+///         session never ends it by itself (a process end that happened before disposal is still published with its own reason), and every use after disposal throws <see cref="ObjectDisposedException" />.
 ///     </para>
 ///     <para>
 ///         <see cref="Connecting" /> and <see cref="Connected" /> run on the launching thread-pool thread, outside
@@ -68,7 +68,8 @@ public sealed class BrokerSession : IAsyncDisposable
     ///     was declined. Production passes <see cref="BrokerLauncher.Launch" />.
     /// </param>
     /// <param name="connectTimeout">
-    ///     How long to wait for the launched broker to connect; null waits the default 30 seconds.
+    ///     How long to wait for the launched broker to connect; null waits the default 30 seconds. A negative value other
+    ///     than <c>Timeout.InfiniteTimeSpan</c> makes the first launch throw <see cref="ArgumentOutOfRangeException" />.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="launchBroker" /> is null.</exception>
     [SupportedOSPlatform("windows")]
@@ -154,6 +155,7 @@ public sealed class BrokerSession : IAsyncDisposable
     ///     The process ended, the launch did not start, or the broker reported an argument or Windows failure.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    /// <exception cref="ArgumentException"><paramref name="volume" /> is the default key.</exception>
     /// <exception cref="IOException">The process ended first. <see cref="Ended" /> says why.</exception>
     /// <exception cref="TimeoutException">The broker never connected, or did not answer within the reply timeout.</exception>
     public async Task<UsnJournalGrowthResult> GrowUsnJournalAsync(

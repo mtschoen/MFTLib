@@ -30,7 +30,7 @@ public readonly record struct UsnJournalSettings
     /// <returns>The maximum recommended journal size in bytes before clamping.</returns>
     /// <exception cref="ArgumentException"><paramref name="volume" /> is the default (uninitialized) value.</exception>
     /// <exception cref="Win32Exception">Windows refused the volume disk-space query.</exception>
-    /// <exception cref="InvalidOperationException">Windows reported unusable volume geometry or the byte count overflowed.</exception>
+    /// <exception cref="InvalidOperationException">Windows reported unusable volume geometry, the byte count overflowed, or the volume is too small for a positive cap.</exception>
     public static long QueryMaximumRecommendedSize(VolumeKey volume) =>
         UsnJournalVolume.QueryMaximumRecommendedSize(MFTUtilities.GetVolumePath(volume.Validated()));
 }

@@ -35,6 +35,7 @@ public sealed partial class FileIndex
     ///     thereafter, so a cancelled query leaves the mapping promptly.
     /// </param>
     /// <returns>The entry matching the path, or null when no entry matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path" /> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     public FileEntry? Find(string path, CancellationToken cancellationToken = default)

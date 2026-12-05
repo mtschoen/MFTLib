@@ -7,7 +7,8 @@ public sealed partial record WindowsVolume
     /// <summary>
     ///     Reports every volume root with an <see cref="IsIndexable" /> flag and, when false, a display reason.
     ///     A volume is indexable when <c>ProducerSelection.Automatic</c> would scan its MFT: a ready, local
-    ///     (fixed or removable) NTFS volume, the format matching ordinally and ignoring case. A root that vanishes or
+    ///     (fixed or removable) NTFS volume, the format matching ordinally and ignoring case, given an
+    ///     <see cref="FileIndexOptions.MftSource" />. A root that vanishes or
     ///     refuses access mid-read is reported as not ready.
     /// </summary>
     [SupportedOSPlatform("windows")]

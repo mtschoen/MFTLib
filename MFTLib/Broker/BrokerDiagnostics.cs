@@ -104,7 +104,7 @@ public static class BrokerDiagnostics
     ///     <c>broker-diagnostics.&lt;role&gt;.log</c> in the supplied directory.
     /// </summary>
     /// <param name="role">The nonempty role tag and file-name segment: ASCII letters, digits, dash and underscore only.</param>
-    /// <param name="logDirectory">The caller-owned log directory. The caller creates it before logging.</param>
+    /// <param name="logDirectory">The caller-owned log directory; it must not be null. The caller creates it before logging.</param>
     /// <exception cref="ArgumentException">The role is not a valid file-name segment.</exception>
     public static void Enable(string role, string logDirectory)
     {

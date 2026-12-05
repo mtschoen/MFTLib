@@ -3,14 +3,14 @@ namespace MFTLib;
 /// <summary>
 ///     Shared dispatch for the elevated broker child process. When the process was
 ///     relaunched with <c>--broker</c>, <see cref="RunBrokerIfRequested(string[])" /> parses the arguments,
-///     runs the broker, and returns <c>true</c> so the caller short-circuits its normal
-///     startup. A normal launch does not pass <c>--broker</c> and returns <c>false</c>.
+///     runs the broker session and then ends the process (exit code 0, or 1 when the pipe or the
+///     diagnostics arguments are rejected), so the call does not return. A normal launch does not pass <c>--broker</c> and returns <c>false</c>.
 /// </summary>
 public static class ElevatedEntryPoint
 {
     /// <summary>
     ///     Dispatch the <c>--broker</c> flag in <paramref name="arguments" />, if present, by running the
-    ///     elevated broker. Returns <c>true</c> if the broker was handled, <c>false</c> for a normal
+    ///     elevated broker, which ends the process instead of returning. Returns <c>false</c> for a normal
     ///     launch. The caller passes the full process arguments; a leading executable path (as in
     ///     <see cref="System.Environment.GetCommandLineArgs" />) is simply skipped because it matches
     ///     no flag.
@@ -24,7 +24,7 @@ public static class ElevatedEntryPoint
     ///     diagnostics rather than rejecting an otherwise valid session.
     /// </summary>
     /// <param name="arguments">The process arguments.</param>
-    /// <returns><c>true</c> when the broker child was handled, including rejected diagnostics arguments.</returns>
+    /// <returns><c>false</c> for a normal launch; the broker path ends the process and does not return.</returns>
     public static bool RunBrokerIfRequested(string[] arguments)
     {
         return RunBrokerIfRequested(arguments, new DefaultElevatedEntryRunner().RunBroker, Environment.Exit);

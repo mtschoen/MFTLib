@@ -31,7 +31,7 @@ What a clean removes and how each comes back:
 `init.ps1` (Windows) and `init.sh` (Linux) at the repository root do the two things a clean does not undo by itself - the NuGet restore and the generated agent files - and report any prerequisite they cannot install for you:
 
 ```powershell
-git clean -ffxd && .\init.ps1          # restore only, a few seconds
+git clean -ffxd && .\init.ps1          # restore and agent files
 git clean -ffxd && .\init.ps1 -Build   # also build the solution Release|x64
 ```
 
@@ -46,12 +46,13 @@ Keep the `.\` prefix. On systems with `NoDefaultCurrentDirectoryInExePath=1`, `c
 
 ```bash
 git clean -ffxd && ./init.sh           # restore only
-git clean -ffxd && ./init.sh --build   # also build native (cmake/ninja) + managed
+git clean -ffxd && ./init.sh --build   # also build native (cmake/ninja) + managed and run the Smoke tier
 ```
 
 The solution and project configuration lists contain only x64. Linux
-`./init.sh --build` builds the native Release library with CMake/Ninja and the
-managed projects with `-c Release -p:Platform=x64`. Managed outputs are under
+`./init.sh --build` builds the native Release library with CMake/Ninja, runs the
+managed Smoke tier through `scripts/build-linux.sh` (a failing Smoke test fails
+init), and builds the managed projects with `-c Release -p:Platform=x64`. Managed outputs are under
 each project's `bin/x64/Release/net10.0` directory. After initialization, run
 `bash scripts/test-agent-instructions.sh` from the repository root to build
 and run the instruction checks with the same configuration and platform.
@@ -60,7 +61,7 @@ Both are idempotent, so they are safe to run at any time, not only after a clean
 
 ### Worktree-only mode (pr-crew review worktrees)
 
-`.\init.ps1 -WorktreeOnly -Build` and `./init.sh --worktree-only --build` prepare a bare review worktree: NuGet restore and, with the build flag, the same native and managed Release|x64 build as normal mode, and nothing else. Worktree-only mode writes no git configuration, runs no `git` command, installs no agent instruction files (`aislop hook install`), and never restores or runs the optional-provisioning helper or a provisioner, so it touches nothing outside the worktree beyond package-manager caches. A missing prerequisite (the dotnet SDK; with build, also amd64 MSBuild with the MSVC workload on Windows, or cmake, ninja and g++ on Linux) exits non-zero with one line naming it, and nothing prompts. Without the build flag it restores only. `init.bat` forwards `-WorktreeOnly` like any other argument. Normal mode is unchanged.
+`.\init.ps1 -WorktreeOnly -Build` and `./init.sh --worktree-only --build` prepare a bare review worktree: NuGet restore and, with the build flag, the same native and managed Release|x64 build as normal mode (on Linux including the managed Smoke tier), and nothing else. Worktree-only mode writes no git configuration, runs no `git` command, installs no agent instruction files (`aislop hook install`), and never restores or runs the optional-provisioning helper or a provisioner, so it touches nothing outside the worktree beyond package-manager caches. A missing prerequisite (the dotnet SDK; with build, also amd64 MSBuild with the MSVC workload on Windows, or cmake, ninja and g++ on Linux) exits non-zero with one line naming it, and nothing prompts. Without the build flag it restores only. `init.bat` forwards `-WorktreeOnly` like any other argument. Normal mode is unchanged.
 
 The repository root `.pr-crew.toml` declares both commands under `[review.setup]`, so pr-crew runs them in each review worktree and reports whether the worktree was built. Both platforms are declared because both build the native library the tests load (MFTLibNative.dll with MSVC on Windows, libMFTLibNative.so with cmake and Ninja on Linux). The adapter regressions below assert the mode's no-git, no-provisioner contract.
 
@@ -89,13 +90,15 @@ CI verification: the `windows` job in `.gitea/workflows/test.yml` runs `scripts/
 
 The Linux CI job also runs `./init.sh --build` before coverage. It starts
 without the Release/x64 test assembly, verifies init creates that assembly,
-and runs `AgentInstructionsTests` with `--no-build` before invoking the
-shared agent-instructions script.
+and then runs `AgentInstructionsTests` with `--no-build`. The separate `docs`
+job runs `scripts/test-agent-instructions.sh`.
 
 ### Init regression and acceptance checks
 
-The Windows and Linux CI jobs run offline init/provisioning regressions on pull
-requests and pushes when the build job is selected. The harness uses an owned
+When enabled, the Windows and Linux CI jobs run the offline init/provisioning regressions on main and merge-train pushes
+and on scheduled runs. On pull requests they run the regressions when the [path rules](quality-gates.md#path-scopes)
+select `init`. Workflow edits and globally unclassified paths select all scopes, including `init`.
+The Windows job also runs the in-process Pester tests whenever its build steps are selected. The harness uses an owned
 temporary checkout layout and executable command doubles; it never invokes the
 installed provisioner. Run the same host gate with:
 
@@ -142,8 +145,8 @@ documented dependencies beforehand, and run:
     dotnet run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj -c Release -p:Platform=x64 -- --acceptance .
 
 This creates and cleans its own disposable local clone, shadows both provisioner
-names, and runs each platform entry point twice for restore and build, once with
-a successful optional command and once with a failed one. Windows covers
+names, and runs each platform entry point four times: restore only and with the
+build flag, each once with a successful optional command and once with a failed one. Windows covers
 `init.ps1`, `init.bat`, and their `-Build` forwarding; Linux covers `init.sh` and
 `--build`. It checks clean tracked state and native/managed build outputs.
 The existing Windows main-push-only post-clean verification remains a separate

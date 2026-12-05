@@ -115,15 +115,16 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task RescanAsync_AfterAllRetiredHandlesAreCollected_ReleasesTheRetiredBlockWhileIndexLives()
     {
-        var index = await OpenAndRescanWithoutRetainingThePreviousSnapshotAsync();
-        var retiredBlockPath = Directory.EnumerateFiles(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*").Single();
+        var (index, retiredRelease, retiredBlockPath) =
+            await OpenAndRescanWithoutRetainingThePreviousSnapshotAsync();
+        Assert.IsNotNull(retiredBlockPath, "the rescan never renamed the previous block aside, so this proves nothing");
 
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
 
+        Assert.IsTrue(retiredRelease.IsReleaseComplete, "the unreachable retired snapshot was never released");
         BlockFileHoldAssertions.AssertNotHeld(retiredBlockPath);
         Assert.IsFalse(File.Exists(retiredBlockPath));
 
@@ -416,14 +417,26 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         return index;
     }
 
+    /// <summary>
+    ///     Rescans an index whose previous snapshot nothing retains. The retired file is observed
+    ///     inside the publish step, while the index still holds the previous snapshot, so a
+    ///     collection triggered by another test cannot remove it before it is seen.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    async Task<FileIndex> OpenAndRescanWithoutRetainingThePreviousSnapshotAsync()
+    async Task<(FileIndex Index, RootBlockRelease RetiredRelease, string? RetiredPath)>
+        OpenAndRescanWithoutRetainingThePreviousSnapshotAsync()
     {
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
+        var retiredRelease = ReleaseStateOf(index);
+        var retiredFilePattern = CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*";
+        string? retiredPath = null;
+        index.Hooks.PublishInsideWriteGate = () =>
+            retiredPath = Directory.EnumerateFiles(CacheDirectoryPath, retiredFilePattern).SingleOrDefault();
         await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second",
             TestContext.CancellationToken);
         await index.RescanAsync(CancellationToken.None);
-        return index;
+        index.Hooks.PublishInsideWriteGate = null;
+        return (index, retiredRelease, retiredPath);
     }
 
     public TestContext TestContext { get; set; } = null!;

@@ -199,7 +199,7 @@ public static partial class CacheDirectory
     ///     to identify it, and a selected one falls back to its selected root when that key cannot be read. Under
     ///     an unavailable lock, only an unselected directory-shaped name, which carries just a hash, has its stored
     ///     key read. An unselected directory-shaped file whose key cannot be read is left in place and has no result.
-    ///     Results describe each attempt, not a reservation against later cache creation.
+    ///     The returned results do not reserve a slot against later cache creation.
     ///     Filenames this class did not write are silently excluded.
     ///     Each returned result carries the deletion outcome and a failure reason when applicable.
     /// </summary>
@@ -224,7 +224,7 @@ public static partial class CacheDirectory
     ///     to identify it, and a selected one falls back to its selected root when that key cannot be read. Under
     ///     an unavailable lock, only an unselected directory-shaped name, which carries just a hash, has its stored
     ///     key read. An unselected directory-shaped file whose key cannot be read is left in place and has no result.
-    ///     Results describe each attempt, not a reservation against later cache creation.
+    ///     The returned results do not reserve a slot against later cache creation.
     ///     Each returned result carries the deletion outcome and a failure reason when applicable.
     /// </summary>
     /// <param name="cacheDirectoryPath">The cache directory to clear.</param>

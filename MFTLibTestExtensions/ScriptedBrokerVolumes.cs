@@ -4,7 +4,7 @@ using MFTLib.Index;
 namespace MFTLibTestExtensions;
 
 /// <summary>
-///     The fake volumes an in-process broker serves. A null ScanDrive, WatchDrive or
+///     The fake volumes an in-process broker serves. A null ScanVolume, WatchVolume or
 ///     GrowUsnJournal configures the fake to refuse that operation; a null ReadJournal
 ///     configures an unchanged cursor.
 /// </summary>
