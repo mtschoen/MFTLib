@@ -16,7 +16,6 @@ namespace MFTLib.Tests.Index;
 ///     signals; no clock, no sleeps.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public class FileIndexCallbackReentrancyTests
 {
     [ThreadStatic] static bool _insideHandlerStack;

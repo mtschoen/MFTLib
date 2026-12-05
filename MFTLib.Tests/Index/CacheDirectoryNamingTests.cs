@@ -8,6 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
+// Sets RootKind._directoryCaseSensitiveOverride, a process-wide static other classes read.
 [DoNotParallelize]
 public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
 {

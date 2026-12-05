@@ -11,7 +11,6 @@ namespace MFTLib.Tests;
 ///     unverified one is detached, and only a search that asks for deleted rows returns either.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public sealed class FreedRowsIndexTests : IndexTreeTestBase
 {
     static readonly NtfsVolumeInformation Volume = new(1024 * 1000, 1024);

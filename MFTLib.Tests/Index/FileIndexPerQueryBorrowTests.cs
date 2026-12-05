@@ -11,7 +11,6 @@ namespace MFTLib.Tests.Index;
 ///     borrows every current block.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
 {
     const int CollectionPassLimit = 50;

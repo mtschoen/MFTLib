@@ -11,7 +11,6 @@ namespace MFTLib.Tests.Index;
 ///     unrelated record that was deleted and whose row slot a newer file reused makes every column getter throw.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public class FileChangeEventFactsTests
 {
     const uint DirectoryRow = 6;

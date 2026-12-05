@@ -7,7 +7,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests;
 
 [TestClass]
-[DoNotParallelize]
 public sealed class LocalMftBlockProducerCursorTests : IndexTreeTestBase
 {
     public TestContext TestContext { get; set; } = null!;

@@ -5,9 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public class BrokerIndexWatchSourceTests
 {
     [TestMethod]

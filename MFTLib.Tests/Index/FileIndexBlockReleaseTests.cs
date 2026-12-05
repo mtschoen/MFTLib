@@ -13,7 +13,6 @@ namespace MFTLib.Tests.Index;
 ///     without invoking the garbage collector.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 {
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);

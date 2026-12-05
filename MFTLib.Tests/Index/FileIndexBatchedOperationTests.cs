@@ -14,7 +14,6 @@ namespace MFTLib.Tests.Index;
 ///     with <see cref="TestGate" /> holds and scripted producers, never with time.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public class FileIndexBatchedOperationTests
 {
     [ThreadStatic] static bool _settlingPumpFault;

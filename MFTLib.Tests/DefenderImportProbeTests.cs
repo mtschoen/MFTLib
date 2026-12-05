@@ -11,7 +11,6 @@ namespace MFTLib.Tests;
 ///     never changes an exclusion.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public class DefenderImportProbeTests
 {
     [TestMethod]

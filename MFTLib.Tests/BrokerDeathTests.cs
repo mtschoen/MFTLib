@@ -9,9 +9,7 @@ namespace MFTLib.Tests;
 ///     <see cref="BrokerProcess.Ended" />, and every volume's channel reads the host's closed pipe as
 ///     its own loss, naming the volume.
 /// </summary>
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public class BrokerDeathTests
 {
     [TestMethod]

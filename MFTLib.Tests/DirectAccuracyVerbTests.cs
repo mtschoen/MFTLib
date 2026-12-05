@@ -11,7 +11,6 @@ namespace MFTLib.Tests;
 // directory walk of that directory and the real restat. The clock is fixed after every file's timestamps, so nothing
 // counts as volatile unless a test moves a timestamp past it. Runs on every platform.
 [TestClass]
-[DoNotParallelize]
 public sealed class DirectAccuracyVerbTests : IDisposable
 {
     static readonly DateTimeOffset ScanStart = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);

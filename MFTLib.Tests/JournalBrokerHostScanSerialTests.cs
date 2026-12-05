@@ -9,7 +9,6 @@ namespace MFTLib.Tests;
 // The check itself, on matching and mismatching handle queries, is LiveVolumeAccessIncludeFreedTests; these tests
 // cover that the broker host asks for it with the requested serial and reports a refusal.
 [TestClass]
-[DoNotParallelize]
 public sealed class JournalBrokerHostScanSerialTests
 {
     static readonly UsnJournalCursor Armed = new(7, 1000);

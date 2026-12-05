@@ -8,9 +8,7 @@ namespace MFTLib.Tests;
 ///     The broker-side half of per-volume fault isolation: each volume's watch is its own pipe, so a
 ///     fault or a lost pipe on one volume reaches that volume's handle and no other.
 /// </summary>
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public class BrokerIndexWatchSourceFaultTests
 {
     [TestMethod]

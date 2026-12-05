@@ -10,7 +10,6 @@ namespace MFTLib.Tests.Index;
 ///     producer selection, a dump asked to walk. Every rejection leaves the cache directory uncreated and calls no producer.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
 {
     public TestContext TestContext { get; set; } = null!;

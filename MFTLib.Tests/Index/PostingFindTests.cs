@@ -7,6 +7,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>Path lookup through postings equals the old descent, which scanned every row for each segment.</summary>
 [TestClass]
+// Sets RootKind._directoryCaseSensitiveOverride, a process-wide static other classes read.
 [DoNotParallelize]
 public sealed class PostingFindTests
 {

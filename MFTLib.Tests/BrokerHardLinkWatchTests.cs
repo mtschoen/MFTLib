@@ -14,9 +14,7 @@ namespace MFTLib.Tests;
 ///     record read is the synthetic seam: it answers in the native reader's shape, a parent file reference followed
 ///     by the name's UTF-16 units.
 /// </summary>
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public sealed class BrokerHardLinkWatchTests
 {
     const uint RootRecord = 5;

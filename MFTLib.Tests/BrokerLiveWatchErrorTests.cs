@@ -9,9 +9,7 @@ namespace MFTLib.Tests;
 ///     faults only that volume's handle, and a frame a watch does not carry, a stall report or a
 ///     closed pipe loses only that volume's channel.
 /// </summary>
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public class BrokerLiveWatchErrorTests
 {
     [TestMethod]

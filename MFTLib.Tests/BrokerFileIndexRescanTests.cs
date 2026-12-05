@@ -11,9 +11,7 @@ namespace MFTLib.Tests;
 ///     index scans and watches every volume through its own pipes, so rescanning one volume
 ///     reopens that volume's watch channel and touches no other.
 /// </summary>
-// The host's arm query consults JournalCheckpointCheck, whose override other classes install.
 [TestClass]
-[DoNotParallelize]
 public sealed class BrokerFileIndexRescanTests
 {
     [TestMethod]

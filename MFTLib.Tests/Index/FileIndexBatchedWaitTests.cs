@@ -11,7 +11,6 @@ namespace MFTLib.Tests.Index;
 ///     watching is <see cref="RootOperationOutcome.NotApplicable" />.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public class FileIndexBatchedWaitTests
 {
     public TestContext TestContext { get; set; } = null!;

@@ -6,7 +6,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-[DoNotParallelize]
 public class RootKeyLifecycleTests
 {
     [TestMethod]

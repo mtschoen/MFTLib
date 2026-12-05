@@ -9,7 +9,6 @@ namespace MFTLib.Tests;
 // The host's side of an inline content channel, spoken to in raw frames: the batches, the completion, the errors, the
 // cancellation a closed pipe causes, and the liveness a frame write counts as.
 [TestClass]
-[DoNotParallelize]
 public sealed class JournalBrokerHostInlineContentTests
 {
     static readonly byte[] SmallContent = [1, 2, 3];

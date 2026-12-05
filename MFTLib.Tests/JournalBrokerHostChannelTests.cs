@@ -8,7 +8,6 @@ namespace MFTLib.Tests;
 
 // Control requests, channel lifetime, watch streaming and parse-thread allocation over HostChannelHarness.
 [TestClass]
-[DoNotParallelize]
 public partial class JournalBrokerHostChannelTests
 {
     static readonly UsnJournalCursor Armed = new(7, 1000);
