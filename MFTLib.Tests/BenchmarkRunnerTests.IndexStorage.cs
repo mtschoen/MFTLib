@@ -1,9 +1,23 @@
+using System.Reflection;
+using Benchmark;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
 public partial class BenchmarkRunnerTests
 {
+    [TestMethod]
+    public void Median_EvenLongSample_TruncatesMidpoint_Issue1079()
+    {
+        var method = typeof(BenchmarkRunner).GetMethod(
+            "Median",
+            BindingFlags.NonPublic | BindingFlags.Static,
+            [typeof(IEnumerable<long>)]);
+        Assert.IsNotNull(method);
+        var median = method.CreateDelegate<Func<IEnumerable<long>, long>>();
+        Assert.AreEqual(6L, median([20L, 5L, 2L, 8L]));
+    }
+
     [TestMethod]
     public async Task Run_IndexPipeline_ReportsCompletionAndBothRowPasses_Issue882()
     {

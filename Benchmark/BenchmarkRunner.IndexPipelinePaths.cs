@@ -56,9 +56,8 @@ public partial class BenchmarkRunner
         }
         _output.WriteLine("--- rows-paths ---");
         _output.WriteLine("  Separate nested tree, directory depths 6-12, mixed ASCII/UTF-16; one warmup then repeated full row passes.");
-        _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"  Median: {Median(samples, static (left, right) => (left + right) / 2):F3} ms"));
-        _output.WriteLine($"Path allocated bytes: {Median(allocations, static (left, right) => (left + right) / 2)}; Path Checksum: {checksum}");
+        _output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Median: {Median(samples):F3} ms"));
+        _output.WriteLine($"Path allocated bytes: {Median(allocations)}; Path Checksum: {checksum}");
     }
 
     static long ReadPipelinePaths(RootBlock root)

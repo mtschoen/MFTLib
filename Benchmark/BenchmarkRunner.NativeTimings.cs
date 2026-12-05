@@ -100,10 +100,10 @@ public partial class BenchmarkRunner
             usedRecords = result.UsedRecords;
         }
 
-        var io = Median(samples.Select(timings => timings.NativeIo), static (left, right) => (left + right) / 2);
-        var fixup = Median(samples.Select(timings => timings.NativeFixup), static (left, right) => (left + right) / 2);
-        var parse = Median(samples.Select(timings => timings.NativeParse), static (left, right) => (left + right) / 2);
-        var total = Median(samples.Select(timings => timings.NativeTotal), static (left, right) => (left + right) / 2);
+        var io = Median(samples.Select(timings => timings.NativeIo));
+        var fixup = Median(samples.Select(timings => timings.NativeFixup));
+        var parse = Median(samples.Select(timings => timings.NativeParse));
+        var total = Median(samples.Select(timings => timings.NativeTotal));
         log("--- native-parse-timings ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {total.TotalMilliseconds:F3} ms"));
         log($"  Records: {totalRecords} examined, {usedRecords} returned (median of {iterations} runs)");

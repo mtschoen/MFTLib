@@ -4,8 +4,17 @@ namespace Benchmark;
 
 public partial class BenchmarkRunner
 {
-    // Callers supply a nonempty sample set; midpoint preserves each value type's arithmetic.
-    static T Median<T>(IEnumerable<T> samples, Func<T, T, T> midpoint)
+    // Callers supply a nonempty sample set; each overload preserves its value type's midpoint arithmetic.
+    static double Median(IEnumerable<double> samples) =>
+        SelectMedian(samples, static (lower, upper) => (lower + upper) / 2);
+
+    static long Median(IEnumerable<long> samples) =>
+        SelectMedian(samples, static (lower, upper) => (lower + upper) / 2);
+
+    static TimeSpan Median(IEnumerable<TimeSpan> samples) =>
+        SelectMedian(samples, static (lower, upper) => (lower + upper) / 2);
+
+    static T SelectMedian<T>(IEnumerable<T> samples, Func<T, T, T> midpoint)
     {
         var ordered = samples.Order().ToList();
         var middle = ordered.Count / 2;

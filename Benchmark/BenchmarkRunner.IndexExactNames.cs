@@ -24,7 +24,7 @@ public partial class BenchmarkRunner
             samples[iteration] = _timeProvider.GetElapsedTime(started).TotalMilliseconds;
         }
 
-        var median = Median(samples, static (left, right) => (left + right) / 2);
+        var median = Median(samples);
         var matches = results.Sum(list => list.Count);
         log(string.Create(CultureInfo.InvariantCulture,
             $"  Multi-name exact ({MultiNameQueryNames.Length} names): median {median:F3} ms; Matches: {matches}; Differing rows vs per-name search: {differing}"));

@@ -66,7 +66,7 @@ public partial class BenchmarkRunner
             foreach (var (label, timings) in labels.Zip(samples))
             {
                 _output.WriteLine($"--- {label} ---");
-                var median = Median(timings, static (left, right) => (left + right) / 2);
+                var median = Median(timings);
                 _output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms"));
             }
             _output.WriteLine($"Metadata Checksum: {metadataChecksum}; Name Checksum: {nameChecksum}");

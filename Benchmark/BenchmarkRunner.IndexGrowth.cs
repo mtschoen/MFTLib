@@ -159,7 +159,7 @@ public partial class BenchmarkRunner
     void LogMedian(string label, IEnumerable<double> samples)
     {
         var values = samples.ToArray();
-        var median = Median(values, static (left, right) => (left + right) / 2);
+        var median = Median(values);
         _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"  {label} median: {median:F3} ms (minimum {values.Min():F3}; maximum {values.Max():F3}; n={values.Length})"));
     }

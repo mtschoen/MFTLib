@@ -41,7 +41,7 @@ public partial class BenchmarkRunner
             foreach (var (label, values) in labels.Zip(timings))
             {
                 Array.Sort(values);
-                var median = (values[(iterations - 1) / 2] + values[iterations / 2]) / 2;
+                var median = Median(values);
                 _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"{label} median: {median:F3} ms (minimum {values[0]:F3}; maximum {values[^1]:F3}; n={iterations})"));
             }

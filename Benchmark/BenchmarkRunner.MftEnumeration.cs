@@ -152,7 +152,7 @@ public partial class BenchmarkRunner
 
         for (var scenario = 0; scenario < MftEnumerationScenarios.Length; scenario++)
         {
-            var median = Median(samples[scenario], static (left, right) => (left + right) / 2);
+            var median = Median(samples[scenario]);
             var covered = scenario == 0 ? examined : slots;
             log($"--- {MftEnumerationScenarios[scenario]} ---");
             var suffix = scenario switch

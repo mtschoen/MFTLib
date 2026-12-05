@@ -182,7 +182,7 @@ public partial class BenchmarkRunner
 
     static double PrintEnumerationMedian(string mode, double[] samples, uint rows, Action<string> log)
     {
-        var median = Median(samples, static (left, right) => (left + right) / 2);
+        var median = Median(samples);
         log($"--- enumeration-walk-{mode} ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Rows: {rows}"));
         return median;

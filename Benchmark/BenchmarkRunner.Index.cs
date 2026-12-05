@@ -290,7 +290,7 @@ public partial class BenchmarkRunner
             matches = query().Count;
             samples[iteration] = _timeProvider.GetElapsedTime(started).TotalMilliseconds;
         }
-        var median = Median(samples, static (left, right) => (left + right) / 2);
+        var median = Median(samples);
         log($"--- {label} ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Matches: {matches}"));
     }
