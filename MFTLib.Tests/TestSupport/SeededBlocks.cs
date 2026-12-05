@@ -30,6 +30,21 @@ static class SeededBlocks
     }
 
     /// <summary>
+    ///     Builds the block <see cref="Write" /> writes and returns it open, so the caller decides
+    ///     when it closes; <paramref name="created" /> sees the block before any row is written.
+    /// </summary>
+    public static BlockFile BuildObserved(string path, ulong volumeSerial, ulong journalIdentifier, long nextUsn,
+        DateTime moment, Action<BlockFile> created)
+    {
+        return SyntheticBlock.Build(path, RootFor(path), volumeSerial, deleteOnClose: false, new SyntheticBlockOptions
+        {
+            JournalCursor = new SyntheticJournalCursor(journalIdentifier, nextUsn),
+            ScanTimestamp = moment,
+            Created = created
+        }, RootRows(moment));
+    }
+
+    /// <summary>
     ///     Builds the block for <paramref name="request" /> and returns the open live handle, the way
     ///     a producer is expected to transfer ownership.
     /// </summary>

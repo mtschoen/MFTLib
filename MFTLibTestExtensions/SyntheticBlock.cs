@@ -145,6 +145,7 @@ public static class SyntheticBlock
         });
         try
         {
+            options.Created?.Invoke(block);
             var writer = new BlockWriter(block);
             foreach (var row in planned)
             {

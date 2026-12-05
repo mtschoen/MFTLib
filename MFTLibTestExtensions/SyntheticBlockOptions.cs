@@ -32,6 +32,12 @@ public sealed record SyntheticBlockOptions
     /// </summary>
     internal BlockCapacities? Capacities { get; init; }
 
+    /// <summary>
+    ///     Sees the new block before any row is written, so a test can observe the flush that
+    ///     completing the block performs; null observes nothing.
+    /// </summary>
+    internal Action<BlockFile>? Created { get; init; }
+
     /// <summary>The shape stamped into the header: <see cref="ScanShape" />, or the default for the producer kind.</summary>
     internal ulong ResolveScanShape() => ScanShape ?? SyntheticScanShape.Default(ProducerKind);
 }

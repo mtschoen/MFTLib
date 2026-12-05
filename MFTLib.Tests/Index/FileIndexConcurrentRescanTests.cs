@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -64,6 +65,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
     public async Task ConcurrentBlocklessAdoption_ExpiredWait_NamesEachDriveAndNestsTheTimeout()
     {
         var producers = new GatedProducers(this);
+        producers.ScriptOneLockViolation('T');
         await using var indexT = await FileIndex.OpenAsync(producers.CacheOnlyOptions('T'), Token);
         await using var indexU = await FileIndex.OpenAsync(producers.CacheOnlyOptions('U'), Token);
 
@@ -72,6 +74,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         await producers.BothEnteredAsync();
         producers.Release('T');
         await rescanT.WaitAsync(HangGuard, TestContext.CancellationToken);
+        // Windows flushes the view and retries the scripted lock violation once; Unix syncs each range once.
+        var flushesOfT = OperatingSystem.IsWindows()
+            ? "completed native flush calls 2 (1 failed, last error 33), flush retry pauses 1"
+            : "completed native flush calls 1 (0 failed, last error 0), flush retry pauses 0";
 
         var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
             producers.BothCompletedAsync(rescanT, indexT, rescanU, indexU, TestContext.CancellationToken, TimeSpan.Zero));
@@ -79,7 +85,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         await rescanU.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         StringAssert.Contains(timeout.Message, "T: rescan RanToCompletion, root Ready, last producer step 'block written'");
+        StringAssert.Contains(timeout.Message, $"{flushesOfT}, root failure none; U:");
         StringAssert.Contains(timeout.Message, "U: rescan WaitingForActivation, root Failed, last producer step 'entered, waiting for release'");
+        StringAssert.Contains(timeout.Message, "completed native flush calls 0 (0 failed, last error 0), flush retry pauses 0, root failure CacheDeclined 'Root U:");
+        StringAssert.Contains(timeout.Message, "queued work items.");
         Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
     }
 
@@ -227,13 +236,16 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         readonly ConcurrentDictionary<char, Exception> _failures = [];
 
-        readonly ConcurrentDictionary<char, string> _reached = new()
+        readonly ConcurrentDictionary<char, ProducerTrace> _traces = new()
         {
-            ['T'] = "producer not entered",
-            ['U'] = "producer not entered"
+            ['T'] = new ProducerTrace(),
+            ['U'] = new ProducerTrace()
         };
 
         public void Fail(char driveLetter, Exception failure) => _failures[driveLetter] = failure;
+
+        /// <summary>Scripts <paramref name="driveLetter" />'s block flushes; see <see cref="ProducerTrace.ScriptsOneLockViolation" />.</summary>
+        public void ScriptOneLockViolation(char driveLetter) => _traces[driveLetter].ScriptsOneLockViolation = true;
 
         public void Release(char driveLetter) => _gates[driveLetter].Release();
 
@@ -257,7 +269,9 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         /// <summary>
         ///     Completes once both rescans finish. On a timeout the error names each rescan's task
-        ///     status, each index's root state and the last producer step each drive reached.
+        ///     status, each index's root state and recorded failure, the last producer step each drive
+        ///     reached and how long ago, that drive's native flush calls and retry pauses, and the
+        ///     thread pool's thread count and queued work items.
         /// </summary>
         public async Task BothCompletedAsync(Task rescanT, FileIndex indexT, Task rescanU, FileIndex indexU,
             CancellationToken cancellationToken, TimeSpan? timeout = null)
@@ -270,13 +284,18 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             catch (TimeoutException inner)
             {
                 throw new TimeoutException(
-                    $"Rescans unfinished after {wait}: {Describe('T', rescanT, indexT)}; {Describe('U', rescanU, indexU)}.",
+                    $"Rescans unfinished after {wait}: {Describe('T', rescanT, indexT)}; {Describe('U', rescanU, indexU)}. " +
+                    $"Thread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} queued work items.",
                     inner);
             }
         }
 
-        string Describe(char driveLetter, Task rescan, FileIndex index) =>
-            $"{driveLetter}: rescan {rescan.Status}, root {index.Status.State}, last producer step '{_reached[driveLetter]}'";
+        string Describe(char driveLetter, Task rescan, FileIndex index)
+        {
+            var status = index.Status;
+            var failure = status.Failure is { } recorded ? $"{recorded.Kind} '{recorded.Message}'" : "none";
+            return $"{driveLetter}: rescan {rescan.Status}, root {status.State}, {_traces[driveLetter].Describe()}, root failure {failure}";
+        }
 
         public FileIndexOptions CacheOnlyOptions(char driveLetter) => new FileIndexOptions
         {
@@ -291,21 +310,142 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         {
             var driveLetter = char.ToUpperInvariant((request.Volume).Letter);
             var gate = _gates[driveLetter];
-            _reached[driveLetter] = "entered, waiting for release";
+            var trace = _traces[driveLetter];
+            trace.Reach("entered, waiting for release");
             gate.MarkEntered();
             await gate.WaitForReleaseAsync(cancellationToken);
-            _reached[driveLetter] = "released";
+            trace.Reach("released");
             if (_failures.TryGetValue(driveLetter, out var failure))
             {
-                _reached[driveLetter] = "threw its configured failure";
+                trace.Reach("threw its configured failure");
                 throw failure;
             }
 
-            SeededBlocks.Write(request.BlockPath, request.VolumeSerial,
-                journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
-            _reached[driveLetter] = "block written";
+            trace.Reach("creating the block file");
+            using (SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial, journalIdentifier: 7,
+                       nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe))
+            {
+                trace.Reach("closing the completed block, which flushes its view again");
+            }
+
+            trace.Reach("block written");
             return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
                 SkippedRecordCount: 0);
+        }
+    }
+
+    /// <summary>
+    ///     One drive's producer progress for a timeout report: the step it last reached and when,
+    ///     and the native flush calls, failed calls and retry pauses of the block it builds. The
+    ///     view flush that closing the block performs runs inside the runtime and is not counted.
+    /// </summary>
+    sealed class ProducerTrace
+    {
+        const int ErrorLockViolation = 33;
+
+        readonly Lock _gate = new();
+        string _step = "producer not entered";
+        long _stepReachedAt = Stopwatch.GetTimestamp();
+        int _flushCalls;
+        int _failedFlushCalls;
+        int _lastFlushError;
+        int _flushPauses;
+
+        /// <summary>
+        ///     Replaces the block's native flushes with a scripted run: on Windows the first view
+        ///     flush reports a lock violation and every later one succeeds, on Unix every range sync
+        ///     succeeds, and retry pauses return at once. Set before the producer is released.
+        /// </summary>
+        public bool ScriptsOneLockViolation { get; set; }
+
+        public void Reach(string step)
+        {
+            lock (_gate)
+            {
+                if (_step == step)
+                {
+                    return;
+                }
+
+                _step = step;
+                _stepReachedAt = Stopwatch.GetTimestamp();
+            }
+        }
+
+        /// <summary>Counts the new block's flushes from before its first row is written.</summary>
+        public void Observe(BlockFile block)
+        {
+            Reach("block file created, writing rows and postings");
+            var flushViewRange = block.Hooks._flushViewRange;
+            var synchronizeViewRange = block.Hooks._synchronizeViewRange;
+            var pauseMilliseconds = block.Hooks._pauseMilliseconds;
+            if (ScriptsOneLockViolation)
+            {
+                var viewFlushes = 0;
+                flushViewRange = (_, _) => Interlocked.Increment(ref viewFlushes) == 1 ? ErrorLockViolation : 0;
+                synchronizeViewRange = (_, _, _) => 0;
+                pauseMilliseconds = _ => { };
+            }
+
+            block.Hooks._flushViewRange = (start, end) =>
+            {
+                Reach("flushing the completed block");
+                return RecordFlush(flushViewRange(start, end));
+            };
+            block.Hooks._synchronizeViewRange = (start, end, flag) =>
+            {
+                Reach("flushing the completed block");
+                return RecordFlush(synchronizeViewRange(start, end, flag));
+            };
+            block.Hooks._pauseMilliseconds = milliseconds =>
+            {
+                lock (_gate)
+                {
+                    _flushPauses++;
+                }
+
+                pauseMilliseconds(milliseconds);
+            };
+        }
+
+        /// <summary>Records one native flush call after it returned; the call itself runs outside the lock.</summary>
+        int RecordFlush(int error)
+        {
+            lock (_gate)
+            {
+                _flushCalls++;
+                if (error != 0)
+                {
+                    _failedFlushCalls++;
+                    _lastFlushError = error;
+                }
+            }
+
+            return error;
+        }
+
+        /// <summary>The step and every counter, read together in one snapshot so the report is never torn.</summary>
+        public string Describe()
+        {
+            string step;
+            long reachedAt;
+            int flushCalls;
+            int failedFlushCalls;
+            int lastFlushError;
+            int flushPauses;
+            lock (_gate)
+            {
+                step = _step;
+                reachedAt = _stepReachedAt;
+                flushCalls = _flushCalls;
+                failedFlushCalls = _failedFlushCalls;
+                lastFlushError = _lastFlushError;
+                flushPauses = _flushPauses;
+            }
+
+            return $"last producer step '{step}' reached {Stopwatch.GetElapsedTime(reachedAt)} ago, " +
+                   $"completed native flush calls {flushCalls} ({failedFlushCalls} failed, last error {lastFlushError}), " +
+                   $"flush retry pauses {flushPauses}";
         }
     }
 }
