@@ -269,6 +269,20 @@ The nightly run is not a receipt for both Windows checks. Only `test.yml` has a 
 `aislop.yml` runs on `pull_request`, `push` and `workflow_dispatch`, with no schedule. The
 nightly confirms the Windows tests and report publication only, never the aislop gate.
 
+### Nightly switch
+
+The repository variable `NIGHTLY_CI` set to `off` skips every job of a scheduled run of `test.yml` and
+`benchmark-report.yml`. Unset, or any other value, does not suppress an otherwise eligible scheduled
+job: `WINDOWS_CI` set to `off` still skips the Windows jobs. Pushes and pull requests are unaffected.
+
+### Timing reporter pin
+
+The repository variable `TIMING_REPORT_SHA` is the 40-character commit of `ci/timing_report.py` in the
+`schoen-lab` repository that the main-push timing steps of `test.yml` fetch. When it is unset or is not a
+full lowercase commit id, the fetch step fails. Only that fetch step is `continue-on-error`, so the
+failure is nonfatal and the dependent timing steps are skipped; once the fetch succeeds, an error in a later
+stamp, report or upload step can fail the Linux job.
+
 ## Benchmark report refresh
 
 `.gitea/workflows/benchmark-report.yml` refreshes the one committed release report under `Benchmark/baselines/`

@@ -125,7 +125,7 @@
       full 64-bit volume serial read from the opened handle, which must equal the nonzero serial the block records,
       or the block's own dump file), so a source refused at its open or identity check before the first answer fails
       with no handler call. A direct or dump read checks once, before that answer; a broker read checks again for each
-      chunk of up to 1,677,720 record reads, after the earlier chunks' answers were delivered, so a later chunk's refusal
+      chunk of record reads ([chunking](broker-lifetime.md#inline-content-protocol)), after the earlier chunks' answers were delivered, so a later chunk's refusal
       fails the call after those answers (and the decided ones). The chunks follow the sorted reads, so the answered
       prefix is a prefix of the reads in record order, not necessarily the first entries of the caller's list; a
       refusal at the first open still answers nothing. A record whose own read fails after the source opened is answered `Unreadable`, and

@@ -66,10 +66,14 @@ ownership; block operations still follow the locks described below.
       human-readable `Message`. Omitting the callback silently excludes rejected names. `DeleteCached`
       keeps an internal overload accepting `Action<CachedBlockRejection>? rejectedFile`;
       rejected-name reporting is not part of its public API. Canonical result lists contain only filenames the
-      library recognizes. Reporting happens synchronously
-      during eager enumeration, before root filtering and any inspection/deletion lock, including for empty
-      selections; callback exceptions propagate before canonical work. Rejected files are never opened, locked,
-      or deleted. Consumers can collect these reports to
+      library recognizes. A malformed file name ("Invalid block filename.")
+      is reported synchronously during eager enumeration, before root filtering and any inspection/deletion
+      lock, including for empty selections; callback exceptions propagate before canonical work, and such a
+      file is never opened, locked, or deleted. A hashed directory-shaped name that no selected root claims is
+      identified later, and only in an unfiltered call (`roots: null`): a call with an explicit root selection
+      skips a hashed name that matches no selected root before its lock or key is touched. The unfiltered call
+      attempts the slot lock and reads the file's stored key, and only when that key cannot be read or does not
+      derive the file name does it report "Unreadable block root key." and leave the file untouched. Consumers can collect these reports to
       preserve their own corruption diagnostics without globbing the cache directory themselves.
       A scan into the canonical slot that fails or is cancelled without producing a block deletes its
       partial file itself, while `VolumeScan` still holds the owner lock, and logs the delete (or the

@@ -34,7 +34,7 @@ public sealed partial class FileIndex
     ///         so a failure before the first answer (a source that cannot be opened, or cannot be confirmed as the one
     ///         the index scanned) fails the call with no answer delivered. A direct volume or dump read opens and checks
     ///         its source once, before that first answer. A broker read opens and checks the volume again for each chunk
-    ///         of up to 1,677,720 record reads and streams each chunk's answers before the next chunk opens, so a refusal of
+    ///         of record reads, bounded by the broker's frame size, and streams each chunk's answers before the next chunk opens, so a refusal of
     ///         a later chunk fails the call after the earlier chunks' answers (and the answers decided without I/O) were
     ///         delivered. The chunks follow the reads in record order, so those earlier answers belong to the entries
     ///         with the lowest record numbers, not necessarily the first entries of the list. The guarantee covers the

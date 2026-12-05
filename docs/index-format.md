@@ -149,9 +149,13 @@ reason as above, so a `*.mlix.lock` file survives every outcome. Consumers rende
 `Action<CachedBlockRejection>? rejectedFile` after the root selection.
 Rejected entries never become deletion results and are always left untouched.
 Supplying a null rejection callback disables reporting. The public two-parameter
-method supplies null. Rejection callbacks run during eager enumeration, before
-root filtering and canonical deletion; a callback exception aborts the call
-before any canonical block is locked or deleted.
+method supplies null. A malformed file name is reported during eager enumeration, before
+root filtering and canonical deletion, and a callback exception there aborts the call
+before any canonical block is locked or deleted. A hashed directory-shaped name that no
+selected root claims is identified only in an unfiltered call (`roots: null`); an explicit root selection
+skips it before its lock or key is touched. The unfiltered call attempts the slot lock and reads the
+file's stored key, and reports "Unreadable block root key." only when that key cannot be read or does not
+derive the file name.
 
 ## Layout
 
@@ -576,7 +580,7 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 
 | Stage | Checks |
 | --- | --- |
-| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker runs the same set on a private header copy. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
+| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, volume serial, cache tag, root key, file name, producer and scan shape, which only file open checks. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
 | Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S`; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Not run in production | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the internal integrity checkers `NamePoolIntegrity` and `PostingIntegrity` |

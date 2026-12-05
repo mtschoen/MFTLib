@@ -46,9 +46,8 @@ public readonly partial record struct FileEntry
     }
 
     /// <summary>
-    ///     Direct children, materialized into an allocated list by scanning the parent column. A
-    ///     compressed-sparse-row children table is a measured follow-up, so this is linear in
-    ///     the root's row count. Being a whole-root scan rather than a single-row read, this holds a borrow on the handle's
+    ///     Direct children, materialized into an allocated list by scanning the parent column of
+    ///     every row in the root, so the cost is linear in the root's row count. Being a whole-root scan rather than a single-row read, this holds a borrow on the handle's
     ///     root block for its duration, the same claim a <see cref="FileIndex" /> query takes, so a
     ///     release cannot unmap the rows it is walking; a disposal that arrives mid-scan waits
     ///     for it to finish. A superseded handle, whose row slot a newer file has reused, has no children:
