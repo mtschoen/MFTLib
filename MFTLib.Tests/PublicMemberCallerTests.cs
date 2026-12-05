@@ -71,7 +71,7 @@ public class PublicMemberCallerTests
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNamePatterns : System.Collections.Generic.IReadOnlyCollection`1<System.Text.RegularExpressions.Regex>"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs (git-wizard issue 441, lands in git-wizard's 0.3.0 pin-bump pull request) prunes .git directories case-insensitively across platforms",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNames : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "no consumer sets it; the library's own walk reads it (DirectoryWalkOptions, EnumerationDirectoryReader, ScanShape), and api-decisions.md keeps it as the exact-name hash lookup beside PrunedDirectoryNamePatterns",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryPaths : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories",
         ["property MFTLib.Index.FileIndexOptions.DirectoryWalk : MFTLib.Index.DirectoryWalkOptions"] =
