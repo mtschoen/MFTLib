@@ -17,7 +17,8 @@ public static partial class CacheDirectory
     ///     not null. Nothing is opened: a candidate's root is the volume its name carries, or the selected root whose
     ///     stem its name carries, and is null only for an unselected directory-shaped name. Enumeration never reads
     ///     that name's key page: the caller reads it later, after attempting the slot lock, whether or not the
-    ///     attempt acquired it.
+    ///     attempt acquired it. A missing directory yields no candidates. A malformed file name is reported to
+    ///     <paramref name="rejectedFile" /> as it is met, before any root filtering, and is not a candidate.
     /// </summary>
     static List<CacheCandidate> EnumerateCandidates(string cacheDirectoryPath,
         Action<CachedBlockRejection>? rejectedFile, Dictionary<string, RootKey>? selected)
@@ -57,11 +58,15 @@ public static partial class CacheDirectory
 
     /// <summary>
     ///     Inspects selected cached blocks while holding each block's slot lock. A missing
-    ///     directory returns an empty list. A lock that is held or cannot be opened reports
-    ///     InUse without reading or validating block bytes (only an unselected directory-shaped name, which
-    ///     carries just a hash, has its stored key read to identify it); an unreadable or rejected block reports
-    ///     Invalid using the reason the block failed validation.
-    ///     Inspection creates a persistent .lock sibling when absent and never unlinks it.
+    ///     directory returns an empty list. A lock that is held by another owner or cannot be opened or created
+    ///     reports InUse without reading or validating block bytes (only an unselected directory-shaped name, which
+    ///     carries just a hash, has its stored key read to identify it). Under a held lock, every directory-shaped
+    ///     name, selected or not, has its stored key read to identify it, and a selected one falls back to its
+    ///     selected root when that key cannot be read; an unreadable or rejected block then reports Invalid using
+    ///     the reason the block failed validation. An unselected directory-shaped file whose stored key cannot be
+    ///     read has no identity, so it is excluded from the list and reported only through
+    ///     <paramref name="rejectedFile" />.
+    ///     Inspection creates a persistent .lock sibling when absent, where it can, and never unlinks it.
     ///     The block is disposed before its lock is released, after the root name has been
     ///     copied into a managed string. Results describe inspection time, not a reservation.
     ///     Rejected filenames are silently excluded unless <paramref name="rejectedFile" /> is supplied.
@@ -118,9 +123,11 @@ public static partial class CacheDirectory
     }
 
     /// <summary>
-    ///     Names a candidate whose slot lock another owner holds. A selected or volume-shaped candidate already has its
-    ///     root. An unselected directory-shaped one has only a hash, so its key page is read to say which root is in
-    ///     use; when that cannot be read the file is reported as rejected, since it has no identity to report.
+    ///     Names a candidate whose slot lock this call could not acquire, whether another owner holds it or the lock
+    ///     file could not be opened or created. A selected or volume-shaped candidate already has its root. An
+    ///     unselected directory-shaped one has only a hash, so its key page is read to say which root it is; when that
+    ///     cannot be read or does not derive the file name, the file is reported as rejected and null is returned,
+    ///     since it has no identity to report.
     /// </summary>
     static CachedBlockFile? IdentifyContended(CacheCandidate candidate, Action<CachedBlockRejection>? rejectedFile)
     {
@@ -135,8 +142,10 @@ public static partial class CacheDirectory
     }
 
     /// <summary>
-    ///     Names a candidate whose slot lock this call holds: the stored key when it reads and derives the file name,
-    ///     else the selected or volume root; an unselected directory-shaped file with no readable key is rejected.
+    ///     Names a candidate whose slot lock this call holds. A directory-shaped name takes its stored key when that
+    ///     reads and derives the file name, else the selected root; a volume-shaped name is not read and takes its
+    ///     volume. An unselected directory-shaped file with no readable key is reported as rejected and null is
+    ///     returned.
     /// </summary>
     static CachedBlockFile? IdentifyHeld(CacheCandidate candidate, Action<CachedBlockRejection>? rejectedFile)
     {
@@ -183,9 +192,13 @@ public static partial class CacheDirectory
 
     /// <summary>
     ///     Eagerly deletes selected canonical cached blocks under their non-blocking slot locks.
-    ///     Missing directories return an empty list. Unavailable locks report InUse; deletion
-    ///     I/O and access failures report Failed with a reason, without stopping other attempts.
-    ///     Lock files are created when needed and never deleted. Block contents are not validated.
+    ///     Missing directories return an empty list. A lock that is held by another owner or cannot be opened or
+    ///     created reports InUse; deletion I/O and access failures report Failed with a reason, without stopping
+    ///     other attempts. Lock files are created when needed, where possible, and never deleted. Block contents are
+    ///     not validated. Under a held lock, every directory-shaped name, selected or not, has its stored key read
+    ///     to identify it, and a selected one falls back to its selected root when that key cannot be read. Under
+    ///     an unavailable lock, only an unselected directory-shaped name, which carries just a hash, has its stored
+    ///     key read. An unselected directory-shaped file whose key cannot be read is left in place and has no result.
     ///     Results describe each attempt, not a reservation against later cache creation.
     ///     Filenames this class did not write are silently excluded.
     ///     Each returned result carries the deletion outcome and a failure reason when applicable.
@@ -204,9 +217,13 @@ public static partial class CacheDirectory
 
     /// <summary>
     ///     Eagerly deletes selected canonical cached blocks under their non-blocking slot locks.
-    ///     Missing directories return an empty list. Unavailable locks report InUse; deletion
-    ///     I/O and access failures report Failed with a reason, without stopping other attempts.
-    ///     Lock files are created when needed and never deleted. Block contents are not validated.
+    ///     Missing directories return an empty list. A lock that is held by another owner or cannot be opened or
+    ///     created reports InUse; deletion I/O and access failures report Failed with a reason, without stopping
+    ///     other attempts. Lock files are created when needed, where possible, and never deleted. Block contents are
+    ///     not validated. Under a held lock, every directory-shaped name, selected or not, has its stored key read
+    ///     to identify it, and a selected one falls back to its selected root when that key cannot be read. Under
+    ///     an unavailable lock, only an unselected directory-shaped name, which carries just a hash, has its stored
+    ///     key read. An unselected directory-shaped file whose key cannot be read is left in place and has no result.
     ///     Results describe each attempt, not a reservation against later cache creation.
     ///     Each returned result carries the deletion outcome and a failure reason when applicable.
     /// </summary>
