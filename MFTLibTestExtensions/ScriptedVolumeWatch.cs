@@ -6,8 +6,8 @@ namespace MFTLibTestExtensions;
 
 /// <summary>
 ///     One volume's watch as <see cref="ScriptedWatchSource" /> hands it to the index. The test
-///     scripts what its read yields and how it ends; the watch counts its disposals so a test can
-///     prove the index disposed it exactly once.
+///     scripts what its read yields and how it ends; a second disposal by the index throws, and
+///     <see cref="ScriptedWatchSource" /> refuses to start another watch for the volume while this one is undisposed.
 /// </summary>
 public sealed class ScriptedVolumeWatch
 {
