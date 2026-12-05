@@ -116,11 +116,15 @@ request, and returns the root's running watch. The watch source, the root
 watch handle and the block producer are internal to MFTLib; a consumer holds
 only the opaque `MftIndexSource`.
 
-A process with no MFT source leaves `FileIndexOptions.MftSource` null. With `ProducerSelection.Automatic`, an
-open that needs a scan walks the directory tree and reports `RootStatus.MftUnavailable` of `NoMftSource`. With `MftOnly`, and for a
-rescan that needs the source, the root fails with kind `RootFailureKind.MftUnavailable` and reason `NoMftSource`
+A process with no MFT source leaves `FileIndexOptions.MftSource` null. For an otherwise MFT-eligible root, with
+`ProducerSelection.Automatic` an open that needs a scan walks the directory tree and reports `RootStatus.MftUnavailable`
+of `NoMftSource`. With `MftOnly`, and for a rescan that needs the source, the root fails with kind
+`RootFailureKind.MftUnavailable` and reason `NoMftSource`
 and its library message is `Volume {volume}: no MFT source is available to scan this volume.`
 The application maps the kind to its own display text using its known context.
+A root the volume itself rules out (a platform without an MFT, a non-local volume, a volume that is not ready or
+not NTFS) reports that earlier volume reason instead, under `Automatic` and under `MftOnly`, whether or not a source
+is present; `NoMftSource` is the last eligibility fact, so it names a missing source only where a source could help.
 A rescan cannot recover the root while the source remains null. Usable cached
 blocks still open, and a failed rescan retains an existing block. Enumeration
 roots ignore the source. Watch start reports `NotApplicable`, carries no
