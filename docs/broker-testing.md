@@ -82,7 +82,7 @@ await using var broker = BrokerTestHarness.StartInProcess(new ScriptedBrokerVolu
 });
 ```
 
-`InProcessBrokerHandle.Scans` lists every scan the host served, in order, as an
+`InProcessBrokerHandle.Scans` lists every scan the host began, in start order, including scans whose cursor query or scan source failed or was refused, as an
 `InProcessBrokerScan` carrying the requested volume, so a test asserts which scans ran.
 The harness does not offer the section lifetime or the write path: those are MFTLib's own,
 and `MFTLib.Tests` covers them. A consumer asserts the outcome it owns, such as the block
@@ -91,8 +91,8 @@ Consumers read its public `Volume` property; record copies retain the validated 
 property contract.
 
 The handle owns the harness session from the client side. Disposing the handle
-disposes the process: it closes the control pipe, ends the host, closes the volume pipes, waits for
-the session task, and then releases the block sections the scans wrote into. Disposal is
+disposes the process: it closes the control pipe, waits for the host's session task to end, closes the client's volume
+channels, and then releases the block sections the scans wrote into. Disposal is
 safe to repeat. The harness has no separate fault event or stored host
 exception. A host failure reaches the test through the production surfaces:
 
@@ -125,14 +125,14 @@ setting and environment-controlled enablement. Reset does not clear environment
 variables; tests restore any switches they changed.
 
 Child-dispatch tests reject missing or valueless `--diag-log`, relative or nonnormalized
-paths, directory-only arguments (including an existing directory named `broker-diagnostics.ui.log`),
+paths, directory-only arguments (including an existing directory named `broker-diagnostics.client.log`),
 names other than `broker-diagnostics.<role>.log` or invalid role segments, `.` or `..`
 components, invalid characters, and reserved device directory names in the ordinary Windows namespace. Each rejection
 handles broker mode, skips the runner, and exits with code 1. Client-produced paths in
 owned directories containing spaces, including Windows extended-length paths, remain valid.
 Extended-length cases create literal `NUL`, `CON`, `COM1`, `NUL.txt` and `LPT` followed by
 superscript one directories, verify both client and broker log writes, and clean up through
-their extended-length paths. These cases run only on Windows. Child-dispatch tests use fresh owned directories. Occupied broker-output tests preserve sentinel bytes through real Windows hardlinks and Linux symbolic links, including dangling links. They exercise the production dispatcher and file sink without spawning an elevated process or reading a live journal. In-library teardown awaits `BrokerDiagnosticsTestSupport.DrainAsync` before deleting directories. Tests retaining a replaced writer complete it and await its `Completion` independently.
+their extended-length paths. These cases run only on Windows. Child-dispatch tests use owned temporary directories: one per test for the accepted-path and occupied-log cases and one class-owned directory for the rejection cases. Occupied broker-output tests preserve sentinel bytes through real Windows hardlinks and Linux symbolic links, and a dangling link is refused without creating its target. They exercise the production dispatcher and file sink without spawning an elevated process or reading a live journal. In-library teardown awaits `BrokerDiagnosticsTestSupport.DrainAsync` before deleting directories. Tests retaining a replaced writer complete it and await its `Completion` independently.
 
 The client clock, per-pipe connection failures, held host writes, the host clock and the
 processor count are not exposed: no consumer drives them. They stay internal seams that

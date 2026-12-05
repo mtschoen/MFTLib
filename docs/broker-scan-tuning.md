@@ -14,10 +14,12 @@ shape and minimum capacities from it.
 
 `MFTLib/Sources/MftBlockCapacity.cs` (`MftBlockCapacity.Plan`) estimates rows from `MftRecordCount`, with a minimum of
 65,536 when information is absent or smaller. Slot capacity adds 25 percent or
-65,536 rows, whichever is larger. The default name estimate is 48 bytes per
-slot, then name-pool headroom adds 25 percent or one mebibyte, whichever is
-larger. Capacity exhaustion sets the header flag and reports skipped
-records. Treat that as a reason to rescan.
+65,536 rows, whichever is larger. The name pool reserves 24 bytes per slot, at
+least one mebibyte, rounded up to a page. Name entries are one per slot up to
+2,000,000 slots and one per five slots beyond that. The producer re-runs a scan
+that exhausts name entries or the name pool, with those regions enlarged. A
+block published with the capacity-exhausted flag, from row exhaustion or a
+region at its limit, reports skipped records. Treat that as a reason to rescan.
 
 The broker protocol carries only `MftValidDataLength` and `BytesPerFileRecordSegment`
 for that query. The internal client derives `MftRecordCount` from that geometry.
