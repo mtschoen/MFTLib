@@ -20,7 +20,7 @@ public sealed record RootWatchStatus
     ///     <see cref="FileIndex.StopWatchingAsync" />, a start its own caller
     ///     cancelled, or disposal. A <see cref="FileIndex.RescanAsync" />
     ///     starts the root's watch on the replacement block only while this is true; a rescan never
-    ///     starts a root whose watch was not requested. A root a batched start answered
+    ///     starts a root whose watch was not requested. A root whose StartWatchingAsync answered
     ///     <see cref="RootOperationOutcome.NotApplicable" /> is not requested.
     /// </summary>
     public bool IsRequested { get; init; }

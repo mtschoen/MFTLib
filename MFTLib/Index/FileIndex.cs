@@ -135,12 +135,13 @@ public sealed partial class FileIndex : IAsyncDisposable
     /// <returns>The opened index, which the caller disposes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     <paramref name="options" /> specifies an undefined <see cref="FileIndexOptions.CacheMode" /> or an
-    ///     undefined <see cref="FileIndexOptions.Producer" />.
+    ///     <paramref name="options" /> specifies an undefined <see cref="FileIndexOptions.Producer" />, or an undefined
+    ///     <see cref="FileIndexOptions.CacheMode" /> for a non-dump source.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     Cache configuration is missing, dump options are invalid (including <see cref="ProducerSelection.WalkOnly" />),
-    ///     or <see cref="FileIndexOptions.Root" /> is null or invalid.
+    ///     Cache configuration is missing, dump options are invalid (including <see cref="ProducerSelection.WalkOnly" />
+    ///     and any explicit <see cref="FileIndexOptions.CacheMode" />), <see cref="FileIndexOptions.DirectoryWalk" /> is
+    ///     null or invalid, or <see cref="FileIndexOptions.Root" /> is null or invalid.
     /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled before the open finished.</exception>
     public static Task<FileIndex> OpenAsync(FileIndexOptions options,

@@ -26,7 +26,7 @@ public static class BrokerDiagnosticsIsolation
 
     /// <summary>
     ///     Queues one diagnostics line on <paramref name="channel" />, as a broker under test would.
-    ///     Forwards to the broker's diagnostics log.
+    ///     Forwards to the broker's diagnostics log when diagnostics are enabled; does nothing otherwise.
     /// </summary>
     /// <param name="channel">The channel tag of the line.</param>
     /// <param name="message">The line.</param>

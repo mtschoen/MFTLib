@@ -35,7 +35,7 @@ public readonly ref struct IndexRow
         }
     }
 
-    /// <summary>The configured logical volume key, including for virtual dump roots.</summary>
+    /// <summary>The configured root key, including for virtual dump roots.</summary>
     public RootKey Root => _pinned.RootBlock.Root;
 
     /// <summary>

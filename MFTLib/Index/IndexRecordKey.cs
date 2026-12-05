@@ -11,6 +11,6 @@ namespace MFTLib.Index;
 /// </summary>
 public readonly record struct IndexRecordKey(RootKey Root, ulong RecordNumber, ProducerKind ProducerKind)
 {
-    /// <summary>Identifies the row's volume independently of its record number; default keys are rejected.</summary>
+    /// <summary>Identifies the row's root independently of its record number; default keys are rejected.</summary>
     public RootKey Root { get; init => field = value.Validated(); } = Root.Validated();
 }

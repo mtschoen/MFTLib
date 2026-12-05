@@ -50,6 +50,7 @@ public sealed class SyntheticBlockEditor
     /// <summary>Replaces the NTFS attributes of a row in use.</summary>
     /// <param name="row">The row number.</param>
     /// <param name="attributes">The new attributes.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row" /> is not in use.</exception>
     public void SetAttributes(uint row, FileAttributes attributes)
     {
         RequireRow(row);

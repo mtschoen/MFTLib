@@ -90,6 +90,18 @@ the measurements included managed materialization rather than isolating native
 parse time. An unconditional AVX2 build can fault on AVX-less x64 CPUs, including
 Intel Jasper Lake. That CPU restriction has no demonstrated benefit here.
 
+**Reaffirmed (2026-12-05, owner, on the 0.3 workloads):** the 2026-12-04 measurement on
+the owner's workstation compared the plain build against an `/arch:AVX2` rebuild from the same commit on
+the native parse, the dump-source full scan and inline content reads over synthetic dumps.
+In the uncontaminated phases, the direction varied between runs and no workload showed a
+repeatable improvement. In the quietest run the native parse stage took 395.0 ms
+(median) plain and 378.3 ms AVX2, and the native total 785.8 and 782.0 ms. The repository
+has no hand-written vector code, so the flag only changes compiler auto-vectorization of
+the native parser, and in that run the read stage (about 730 ms, overlapping the parse)
+bounded the native total. Broker streaming and live-volume scans
+were not measured; they add transport and disk I/O on top of the same parse, so the owner
+ruled without them. Evidence: counts above and issue 1059.
+
 **Revisit only if:** new representative measurements justify an explicitly
 approved baseline change, or separately dispatched optimized paths retain the
 plain-x64 baseline and demonstrate a repeatable improvement.

@@ -21,7 +21,7 @@ removes one terminal CR per record for CRLF input, and ignores empty records.
 Matching is case-sensitive: only `.aislop/fork-commit`, nonempty paths under
 `docs/`, and root filenames with a nonempty stem ending in `.md` qualify.
 Literal spaces are
-preserved. Backslashes, absolute paths, dot/dot-dot components, empty path
+preserved. Backslashes, absolute paths, leading or interior dot and dot-dot components, empty path
 components, trailing separators, and control characters are rejected rather
 than normalized into allowed paths. `README.md` and `docs/UPPER.MD` qualify;
 `README.MD`, `Docs/page.md`, `nested/README.md`, and `docs\page.md` do not.
@@ -56,7 +56,7 @@ the scope was not selected; `skip_build` never overrides a selected scope (a
 tracked `docs/Example.csproj` still selects `build-script`). A failed fetch,
 diff or classification writes
 `skip_build=false` and every
-`run_<scope>=true`. Tooling steps are guarded by
+`run_<scope>=true`. Tooling steps with a path scope are guarded by
 `steps.changed-files.outputs.run_<scope> != 'false'`, so a missing output
 also runs the step. Main pushes, merge-train pushes and nightly runs execute
 all tooling self-tests and product suites as a backstop for missed inputs.
@@ -205,7 +205,7 @@ After shipping coverage succeeds (and after Linux `gcovr` reporting and `ci-timi
 Three guards keep query test instrumentation out of shipped artifacts:
 
 1. `RejectQueryTestInstrumentationPackOrPublish` in `Directory.Build.targets` (`BeforeTargets="_IntermediatePack;GenerateNuspec;Pack;PrepareForPublish;ComputeFilesToPublish;PublishOnly;Publish"`) fails any managed pack or publish when `QueryTestInstrumentation=true` or when `QUERY_TEST_INSTRUMENTATION` appears as an exact token in `DefineConstants`.
-2. `scripts/QueryInstrumentationMetadata.cs` inspects raw PE/CLI metadata (`PEReader` and `MetadataReader`) of an `MFTLib.dll` byte array or stream without loading it, requiring assembly identity `MFTLib` and the seven expected index owner types and rejecting any of the three counter fields/properties/getters, the two counter helper `MethodDef`s, any `System.Action` field on `NamePool+ChainWalker`, `NameQueryMatches`, `PostingCandidates` or `CandidateCheckpoint`, or any overload divergence from the seven observer-free shipping signatures.
+2. `scripts/QueryInstrumentationMetadata.cs` inspects raw PE/CLI metadata (`PEReader` and `MetadataReader`) of an `MFTLib.dll` byte array or stream without loading it, requiring assembly identity `MFTLib` and the seven expected index owner types and rejecting any of the three counter fields/properties/getters, the two counter helper `MethodDef`s, any `System.Action` field on `NamePool+ChainWalker`, `NameQueryMatches`, `PostingCandidates` or `CandidateCheckpoint`, or any overload divergence from the eight observer-free shipping signatures of seven methods.
 3. Both the shipping test suite (`QueryInstrumentationTests`, inspecting `MFTLib.UninstrumentedOutput`) and `scripts/Test-ReleasePackages.ps1` (inspecting the single `lib/net10.0/MFTLib.dll` ZIP entry) execute `QueryInstrumentationMetadata.AssertClean`, backed by negative controls over the real instrumented `MFTLib.dll` in the companion sentinel and in `scripts/test-release-package-validation.ps1`.
 
 ## Generated test summary
@@ -279,7 +279,7 @@ job: `WINDOWS_CI` set to `off` still skips the Windows jobs. Pushes and pull req
 
 The repository variable `TIMING_REPORT_SHA` is the 40-character commit of `ci/timing_report.py` in the
 `schoen-lab` repository that the main-push timing steps of `test.yml` fetch. When it is unset or is not a
-full lowercase commit id, the fetch step fails. Only that fetch step is `continue-on-error`, so the
+full lowercase commit id, the fetch step fails. Among the timing steps only that fetch step is `continue-on-error`, so the
 failure is nonfatal and the dependent timing steps are skipped; once the fetch succeeds, an error in a later
 stamp, report or upload step can fail the Linux job.
 
@@ -292,7 +292,7 @@ start another refresh. `runs-on: benchmark-quiet-host` selects the owner's quiet
 there must advertise that label, and no other runner may. The job runs only on main and is skipped while the
 `WINDOWS_CI` variable is `off`.
 
-Steps, all in `scripts/benchmark-report-refresh.ps1`:
+Steps (the build is a separate workflow step; the rest run through `scripts/benchmark-report-refresh.ps1` and the scripts it loads):
 
 1. **Decide.** The run is skipped when the committed report's short sha already prefixes main's head, or when every
    commit after that revision is by `test-report-bot` (TEST-REPORT and report commits). A revision missing from the
