@@ -198,7 +198,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 48 | USN journal identifier | u64 | Zero for enumeration blocks |
 | 56 | USN next USN | i64 | |
 | 64 | generation | u64 | Change version: bumped once per applied mutation batch; a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
-| 72 | live row count | u32 | Rows in use and not tombstoned; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
+| 72 | live row count | u32 | Rows in use and neither tombstoned nor delete-pending; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
 | 76 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
 | 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
 | 84 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
