@@ -219,7 +219,33 @@ sealed unsafe partial class BlockFile : IDisposable
             options.NamePoolCapacity);
         var (mappedFile, view) = OpenMapping(options.Path, FileMode.Create, length, length,
             options.DeleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        return BuildAndInitialize(options, length, mappedFile, view);
+        var block = BuildAndInitialize(options, length, mappedFile, view);
+        if (options.DeleteOnClose && !OperatingSystem.IsWindows())
+        {
+            UnlinkWhileOpen(block, options.Path);
+        }
+
+        return block;
+    }
+
+    /// <summary>
+    ///     Removes the directory entry of a delete-on-close block that is already created and mapped.
+    ///     Outside Windows the runtime emulates <see cref="FileOptions.DeleteOnClose" /> by unlinking
+    ///     when the handle is released, which a killed process never reaches; unlinking now leaves the
+    ///     open descriptor and mapping valid and nothing for a kill to strand. The later emulated
+    ///     unlink of the missing path is ignored by the runtime.
+    /// </summary>
+    static void UnlinkWhileOpen(BlockFile block, string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+            block.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

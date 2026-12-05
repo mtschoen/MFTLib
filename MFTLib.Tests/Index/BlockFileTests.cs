@@ -165,10 +165,28 @@ public class BlockFileTests
         var path = Path.Combine(directory, "volatile.mlix");
         using (TestBlocks.Create(path, namePoolCapacity: 256, volumeSerial: 1, deleteOnClose: true))
         {
-            Assert.IsTrue(File.Exists(path));
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(path));
         }
 
         Assert.IsFalse(File.Exists(path));
+    }
+
+    [TestMethod]
+    public void DeleteOnClose_OnNonWindows_LeavesNoFileInTheDirectoryWhileTheBlockStaysUsable()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Windows removes the file through FILE_FLAG_DELETE_ON_CLOSE; only other platforms unlink after creating.");
+        }
+
+        using var directoryOwner = new TempDirectory("mftlib-index");
+        var path = Path.Combine(directoryOwner.Path, "volatile.mlix");
+        using var block = TestBlocks.Create(path, slotCapacity: 64, namePoolCapacity: 256, volumeSerial: 1, deleteOnClose: true);
+
+        Assert.IsEmpty(Directory.GetFileSystemEntries(directoryOwner.Path));
+        block.Rows[3] = default;
+        block.SequenceNumbers[5] = 42;
+        Assert.AreEqual((ushort)42, block.SequenceNumbers[5]);
     }
 
     [TestMethod]
