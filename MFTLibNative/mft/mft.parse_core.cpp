@@ -131,10 +131,6 @@ constexpr uint64_t kCancelCheckRecords = 4096;
 
 enum class ParseOutcome : uint8_t { Completed, Failed, Cancelled, Incomplete };
 
-bool IsCancelRequested(const MftParseControl* control) {
-    return ShouldForceCancel() || (control != nullptr && LoadSharedInt32(&control->cancelRequested) != 0);
-}
-
 // Apply USA fixups to every FILE record in buffer[range.start, range.end). A record whose fixup
 // is invalid is never decoded: its signature is cleared, so the record scan passes over it.
 // Returns how many of those records were allocated.
@@ -359,26 +355,19 @@ MftParseResult* FinishIncomplete(ParseState& state, MftParseResult* result, cons
 
 }  // namespace
 
-MftParseResult* CreateParseResult(const wchar_t* message) {
+MftParseResult* CreateParseResult() {
     auto* result = ShouldFailAllocation() ? nullptr : static_cast<MftParseResult*>(calloc(1, sizeof(MftParseResult)));
     if (result == nullptr) {
         return nullptr;
     }
     result->entryStride = sizeof(MftCompactEntry);
-    if (message != nullptr) {
-        SetErrorMessage(result->errorMessage, message);
-    }
     return result;
 }
 
-MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request) {
+MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result) {
     auto wallStart = SteadyClock::now();
     ParseThreadRecording threadRecording;
 
-    auto* result = CreateParseResult();
-    if (result == nullptr) {
-        return nullptr;
-    }
     ParseState state = {};
     state.threadRecording = &threadRecording;
     std::array<uint8_t*, 2> chunkBuffers = {};

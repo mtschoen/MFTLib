@@ -209,7 +209,6 @@ bool ApplyFixup(uint8_t* record, uint32_t recordSize) {
 
 namespace {
 constexpr uint64_t kMaximumVolumeOffset = static_cast<uint64_t>((std::numeric_limits<int64_t>::max)());
-constexpr size_t kNonresidentAttributeHeaderSize = 0x40;
 constexpr size_t kMaximumRunFieldBytes = sizeof(uint64_t);
 
 bool TryMultiply(uint64_t factor, uint64_t multiplier, uint64_t* product) {

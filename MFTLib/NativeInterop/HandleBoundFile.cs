@@ -10,13 +10,9 @@ namespace MFTLib.NativeInterop;
 /// </summary>
 static partial class HandleBoundFile
 {
-    const uint FileReadAttributes = 0x80;
     const uint Delete = 0x10000;
-    const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
-    const uint OpenExisting = 3;
     const uint FileFlagDeleteOnClose = 0x04000000;
     const uint FileFlagOpenReparsePoint = 0x00200000;
-    const uint FileFlagBackupSemantics = 0x02000000;
     const uint FileNameNormalized = 0x0;
     const uint VolumeNameDos = 0x0;
 
@@ -121,7 +117,8 @@ static partial class HandleBoundFile
     /// <summary>An attributes-only handle on the same file, which takes no part in sharing checks.</summary>
     [SupportedOSPlatform("windows")]
     internal static SafeFileHandle ReopenForAttributes(SafeFileHandle handle) =>
-        Checked(ReOpenFile(handle, FileReadAttributes, ShareAll, 0), "Could not reopen the file by its handle.");
+        Checked(ReOpenFile(handle, Kernel32.FileReadAttributes, Kernel32.ShareAll, 0),
+            "Could not reopen the file by its handle.");
 
     /// <summary>
     ///     Marks the file behind <paramref name="handle" /> for deletion through a reopen of that handle, so no
@@ -130,7 +127,7 @@ static partial class HandleBoundFile
     [SupportedOSPlatform("windows")]
     internal static bool TryDeleteByHandle(SafeFileHandle handle)
     {
-        using var deleter = ReOpenFile(handle, Delete, ShareAll, FileFlagDeleteOnClose);
+        using var deleter = ReOpenFile(handle, Delete, Kernel32.ShareAll, FileFlagDeleteOnClose);
         return !deleter.IsInvalid;
     }
 
@@ -140,8 +137,8 @@ static partial class HandleBoundFile
     /// </summary>
     [SupportedOSPlatform("windows")]
     internal static SafeFileHandle OpenAttributesOnly(string path) =>
-        Checked(CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagOpenReparsePoint,
-            IntPtr.Zero), $"Could not open '{path}'.");
+        Checked(CreateFileW(path, Kernel32.FileReadAttributes, Kernel32.ShareAll, IntPtr.Zero, Kernel32.OpenExisting,
+            FileFlagOpenReparsePoint, IntPtr.Zero), $"Could not open '{path}'.");
 
     /// <summary>
     ///     A handle on the directory <paramref name="path" /> that follows junctions and symbolic links in every
@@ -149,8 +146,8 @@ static partial class HandleBoundFile
     /// </summary>
     [SupportedOSPlatform("windows")]
     internal static SafeFileHandle OpenDirectoryFollowingLinks(string path) =>
-        Checked(CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics,
-            IntPtr.Zero), $"Could not open '{path}'.");
+        Checked(CreateFileW(path, Kernel32.FileReadAttributes, Kernel32.ShareAll, IntPtr.Zero, Kernel32.OpenExisting,
+            Kernel32.FileFlagBackupSemantics, IntPtr.Zero), $"Could not open '{path}'.");
 
     static SafeFileHandle Checked(SafeFileHandle handle, string message)
     {

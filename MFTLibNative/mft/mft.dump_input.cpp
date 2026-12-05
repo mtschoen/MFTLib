@@ -191,7 +191,7 @@ size_t ReadDumpBytes(const MftInlineReader& reader, const uint64_t sourceOffset,
 }
 
 // Parses every record of an inspected input. The chunk buffer never exceeds the file.
-MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request) {
+MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request, MftParseResult* result) {
     const uint64_t totalRecords = input.lengthBytes / input.geometry.recordSize;
     const uint64_t largestChunk = (std::min)(totalRecords, uint64_t{(std::numeric_limits<uint32_t>::max)()});
     request.bufferSizeRecords = static_cast<uint32_t>(std::clamp<uint64_t>(request.bufferSizeRecords, 1, largestChunk));
@@ -201,6 +201,7 @@ MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request) {
             mftlib::platform::close_file(partFile);
         }
     });
+    ThrowInjectedException(ExceptionTestPoint::DumpSetup);
     for (size_t part = 1; part < kDumpReadParts; part++) {
         if (auto* partFile = mftlib::platform::reopen_read(input.file); partFile != nullptr) {
             context.partFiles.push_back(partFile);
@@ -208,7 +209,7 @@ MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request) {
     }
     const ParseSource source{ReadDumpChunk,      &context, totalRecords,           input.geometry,
                              DumpReadIncomplete, true,     kIncompleteReadMessage, true};
-    return ParseMFTImpl(source, request);
+    return ParseMFTImpl(source, request, result);
 }
 
 }  // namespace
@@ -260,14 +261,13 @@ EXPORT MftDumpInput* OpenMftDumpInput(const char* filePathUtf8, MftDumpInputInfo
 EXPORT MftParseResult* ParseMftDumpInput(const MftDumpInput* input, const uint32_t bufferSizeRecords,
                                          const MftParseControl* control, const MftProgressCallback callback,
                                          void* const callbackContext) {
-    return NativeBoundary(
-        [&] {
-            if (input == nullptr) {
-                return CreateParseResult(L"Dump input is invalid");
-            }
-            return ParseDump(*input, ParseRequest{false, bufferSizeRecords, control, callback, callbackContext});
-        },
-        [](const wchar_t*) -> MftParseResult* { return nullptr; });
+    return ParseAtBoundary([&](MftParseResult* result) {
+        if (input == nullptr) {
+            SetErrorMessage(result->errorMessage, L"Dump input is invalid");
+            return result;
+        }
+        return ParseDump(*input, ParseRequest{false, bufferSizeRecords, control, callback, callbackContext}, result);
+    });
 }
 
 // As ParseMftDumpInput, but hands each parsed slice to sink as soon as its chunk is parsed and
@@ -275,14 +275,14 @@ EXPORT MftParseResult* ParseMftDumpInput(const MftDumpInput* input, const uint32
 EXPORT MftParseResult* ParseMftDumpInputStreaming(const MftDumpInput* input, const uint32_t bufferSizeRecords,
                                                   const MftParseControl* control, const MftProgressCallback callback,
                                                   void* const callbackContext, const MftParseSink* sink) {
-    return NativeBoundary(
-        [&] {
-            if (input == nullptr || sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
-                return CreateParseResult(L"Dump input or sink is invalid");
-            }
-            return ParseDump(*input, ParseRequest{false, bufferSizeRecords, control, callback, callbackContext, sink});
-        },
-        [](const wchar_t*) -> MftParseResult* { return nullptr; });
+    return ParseAtBoundary([&](MftParseResult* result) {
+        if (input == nullptr || sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
+            SetErrorMessage(result->errorMessage, L"Dump input or sink is invalid");
+            return result;
+        }
+        return ParseDump(*input, ParseRequest{false, bufferSizeRecords, control, callback, callbackContext, sink},
+                         result);
+    });
 }
 
 // Opens a reader on the records of an opened dump: the whole file is one run of the MFT. The reader

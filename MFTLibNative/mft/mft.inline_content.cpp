@@ -28,9 +28,6 @@ namespace {
 constexpr uint32_t kReparsePointType = 0xC0;
 // FILE_ATTRIBUTE_REPARSE_POINT, in the file attributes word of $STANDARD_INFORMATION (value offset 32).
 constexpr uint32_t kReparsePointFileAttribute = 0x0400;
-constexpr size_t kStandardInformationAttributesEnd = 36;
-// The size of a nonresident attribute header up to and including its mapping pairs offset field.
-constexpr uint32_t kNonresidentAttributeHeaderSize = 0x40;
 
 // The longest file name answer: the 8-byte parent reference and the 255 UTF-16 units a $FILE_NAME holds at most.
 constexpr uint32_t kParentReferenceBytes = 8;
@@ -84,7 +81,7 @@ bool IsReparsePointInStandardInformation(const uint8_t* record, uint32_t recordS
     const auto attributeStart = static_cast<size_t>(reinterpret_cast<const uint8_t*>(information) - record);
     if (information->FormCode != 0 || valueOffset < kResidentAttributeHeaderSize ||
         valueOffset > information->RecordLength || valueLength > information->RecordLength - valueOffset ||
-        valueLength < kStandardInformationAttributesEnd || attributeStart + valueOffset + valueLength > recordSize) {
+        valueLength < kMinimumStandardInformationSize || attributeStart + valueOffset + valueLength > recordSize) {
         *readable = false;
         return false;
     }
@@ -136,15 +133,12 @@ AttributeSurvey SurveyAttributes(uint8_t* record, uint32_t recordSize) {
 // record alone does not say what the file's bytes are.
 void ClassifyInUseRecord(uint8_t* record, uint32_t recordSize, RecordEvaluation* evaluation) {
     const auto* header = reinterpret_cast<const FILE_RECORD_SEGMENT_HEADER*>(record);
-    const auto& base = header->BaseFileRecordSegment;
     const AttributeSurvey survey = SurveyAttributes(record, recordSize);
     if (!survey.readable) {
         return;
     }
-    const bool isBaseRecord =
-        base.SegmentNumberLowPart == 0 && base.SegmentNumberHighPart == 0 && base.SequenceNumber == 0;
-    if (!isBaseRecord || (header->Flags & kRecordDirectory) != 0 || survey.reparsePoint || survey.attributeList ||
-        survey.unnamedDataCount != 1) {
+    if (!IsBaseRecord(*header) || (header->Flags & kRecordDirectory) != 0 || survey.reparsePoint ||
+        survey.attributeList || survey.unnamedDataCount != 1) {
         evaluation->verdict = MftInlineNotInline;
         return;
     }
@@ -246,10 +240,6 @@ const Segment* FindSegment(const Call* call, uint64_t offset, uint64_t length) {
     return offset + length <= segment.mftOffset + segment.byteCount ? &segment : nullptr;
 }
 
-bool IsCancelRequested(const MftParseControl* control) {
-    return ShouldForceCancel() || (control != nullptr && LoadSharedInt32(&control->cancelRequested) != 0);
-}
-
 // The group that starts at the call's next request, which is below the end of the MFT.
 Group BuildGroup(const Call* call) {
     const uint64_t recordSize = call->RecordSize();
@@ -310,16 +300,6 @@ void KeepName(const FILE_NAME* name, RecordEvaluation* evaluation) {
     evaluation->verdict = MftInlineReturned;
 }
 
-bool IsBaseRecord(const FILE_RECORD_SEGMENT_HEADER& header) {
-    const auto& base = header.BaseFileRecordSegment;
-    return base.SegmentNumberLowPart == 0 && base.SegmentNumberHighPart == 0 && base.SequenceNumber == 0;
-}
-
-uint64_t SegmentNumberOf(const MFT_SEGMENT_REFERENCE& reference) {
-    return static_cast<uint64_t>(reference.SegmentNumberLowPart) |
-           (static_cast<uint64_t>(reference.SegmentNumberHighPart) << 32);
-}
-
 // The records other than the base that a resident attribute list names for $FILE_NAME, ascending and distinct. False
 // when an entry is shorter than the entry header or runs past the end of the list.
 bool NameExtensionRecords(const uint8_t* list, uint64_t listSize, uint64_t baseRecordNumber,
@@ -334,7 +314,7 @@ bool NameExtensionRecords(const uint8_t* list, uint64_t listSize, uint64_t baseR
         if (entry->RecordLength < kEntryHeaderSize || entry->RecordLength > listSize - offset) {
             return false;
         }
-        const uint64_t number = SegmentNumberOf(entry->SegmentReference);
+        const uint64_t number = SegmentNumber(entry->SegmentReference);
         if (entry->AttributeTypeCode == FileName && number != baseRecordNumber) {
             records->push_back(number);
         }
@@ -393,7 +373,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
         }
         auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
         if (header->MultiSectorHeader.Magic != kFileRecordMagic || !ApplyFixup(record, recordSize) ||
-            (header->Flags & kRecordInUse) == 0 || SegmentNumberOf(header->BaseFileRecordSegment) != baseRecordNumber ||
+            (header->Flags & kRecordInUse) == 0 || SegmentNumber(header->BaseFileRecordSegment) != baseRecordNumber ||
             header->BaseFileRecordSegment.SequenceNumber != baseSequence) {
             continue;
         }

@@ -12,12 +12,8 @@ namespace MFTLib.NativeInterop;
 /// </summary>
 static partial class WindowsFileById
 {
-    const uint FileReadAttributes = 0x80;
     const uint GenericRead = 0x80000000;
     const uint GenericWrite = 0x40000000;
-    const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
-    const uint OpenExisting = 3;
-    const uint FileFlagBackupSemantics = 0x02000000;
 
     [SupportedOSPlatform("windows")]
     internal static FileStream Open(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
@@ -29,8 +25,7 @@ static partial class WindowsFileById
                 $"The block of '{anyPathOnVolume}' records no volume serial, so the volume cannot be confirmed as the one scanned.");
         }
 
-        using var volumeHandle = Kernel32.Hooks._createFile(anyPathOnVolume, FileReadAttributes, ShareAll, IntPtr.Zero,
-            OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);
+        using var volumeHandle = Kernel32.OpenAttributesOnly(anyPathOnVolume);
         if (volumeHandle.IsInvalid)
         {
             throw new IOException(
@@ -45,7 +40,7 @@ static partial class WindowsFileById
             FileId = ((long)sequenceNumber << 48) | recordNumber
         };
 
-        var fileHandle = OpenFileById(volumeHandle, ref descriptor, ToDesiredAccess(access), ShareAll,
+        var fileHandle = OpenFileById(volumeHandle, ref descriptor, ToDesiredAccess(access), Kernel32.ShareAll,
             IntPtr.Zero, 0);
         if (fileHandle.IsInvalid)
         {

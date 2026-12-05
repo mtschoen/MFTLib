@@ -68,7 +68,16 @@ struct ByHandleFileInformation
 
 static partial class Kernel32
 {
+    internal const uint FileReadAttributes = 0x80;
+    internal const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+    internal const uint OpenExisting = 3;
+    internal const uint FileFlagBackupSemantics = 0x02000000;
+
     internal static readonly Win32Hooks Hooks = new();
+
+    internal static SafeFileHandle OpenAttributesOnly(string path) =>
+        Hooks._createFile(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics,
+            IntPtr.Zero);
 
     internal sealed class Win32Hooks
     {

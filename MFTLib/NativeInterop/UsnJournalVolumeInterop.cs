@@ -13,11 +13,6 @@ namespace MFTLib.NativeInterop;
 /// </summary>
 static class UsnJournalVolumeInterop
 {
-    const uint FileReadAttributes = 0x80;
-    const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
-    const uint OpenExisting = 3;
-    const uint FileFlagBackupSemantics = 0x02000000;
-
     /// <summary>CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 61, METHOD_BUFFERED, FILE_ANY_ACCESS).</summary>
     internal const uint FsctlQueryUsnJournal = 0x000900F4;
 
@@ -28,8 +23,7 @@ static class UsnJournalVolumeInterop
     internal static SafeFileHandle OpenVolumeRoot(VolumeKey volume, string purpose)
     {
         var rootDirectory = volume + @":\";
-        var handle = Kernel32.Hooks._createFile(rootDirectory, FileReadAttributes, ShareAll, IntPtr.Zero,
-            OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);
+        var handle = Kernel32.OpenAttributesOnly(rootDirectory);
         if (handle.IsInvalid)
         {
             handle.Dispose();

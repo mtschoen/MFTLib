@@ -97,8 +97,7 @@ static class PlatformVolumeFacts
     /// <exception cref="IOException">The volume refused every serial query open to its file system.</exception>
     internal static ulong ReadSerial(string volumePath, string format)
     {
-        using (var root = Kernel32.Hooks._createFile(volumePath, FileReadAttributes, ShareAll, IntPtr.Zero,
-                   OpenExisting, FileFlagBackupSemantics, IntPtr.Zero))
+        using (var root = Kernel32.OpenAttributesOnly(volumePath))
         {
             if (!root.IsInvalid && Kernel32.Hooks._readVolumeSerialByHandle(root, out var fullSerial))
             {
@@ -114,9 +113,4 @@ static class PlatformVolumeFacts
 
         throw new IOException($"Could not read the volume serial of '{volumePath}'.");
     }
-
-    const uint FileReadAttributes = 0x80;
-    const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
-    const uint OpenExisting = 3;
-    const uint FileFlagBackupSemantics = 0x02000000;
 }

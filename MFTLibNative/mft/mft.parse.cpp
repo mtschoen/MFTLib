@@ -169,8 +169,7 @@ bool CollectExtensionRecordNumbers(uint8_t* attributeListData, uint64_t attribut
     std::sort(dataEntries.begin(), dataEntries.end(),
               [](const auto* left, const auto* right) { return left->LowestVcn.QuadPart < right->LowestVcn.QuadPart; });
     for (const auto* entry : dataEntries) {
-        uint64_t recordNumber = static_cast<uint64_t>(entry->SegmentReference.SegmentNumberLowPart) |
-                                (static_cast<uint64_t>(entry->SegmentReference.SegmentNumberHighPart) << 32);
+        const uint64_t recordNumber = SegmentNumber(entry->SegmentReference);
         if (recordNumber != 0 &&
             std::find(extensionRecords.begin(), extensionRecords.end(), recordNumber) == extensionRecords.end()) {
             extensionRecords.push_back(recordNumber);
@@ -392,7 +391,7 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
 
 // Parses every allocated base record of a volume; request.includeFreed also emits freed base records,
 // and request.sink streams the slices instead of collecting them into the result.
-MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseResult*& result) {
+MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseResult* result) {
     VolumeLayout layout;
     if (!LoadVolumeLayout(volumeHandle, &layout, result->errorMessage)) {
         return result;
@@ -408,8 +407,6 @@ MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseR
         ClampChunkRecords(request.bufferSizeRecords, totalRecords, layout.geometry.recordSize);
     readContext.geometry = layout.geometry;
 
-    free(result);
-    result = nullptr;
     const ParseSource source{VolumeReadChunk,
                              &readContext,
                              totalRecords,
@@ -418,22 +415,7 @@ MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseR
                              false,
                              kIncompleteVolumeReadMessage};
     request.bufferSizeRecords = readContext.bufferSizeRecords;
-    return ParseMFTImpl(source, request);
-}
-
-// ParseVolume behind the native boundary: a thrown failure becomes the result's message.
-MftParseResult* ParseVolumeAtBoundary(HANDLE volumeHandle, const ParseRequest& request) {
-    auto* result = CreateParseResult();
-    if (result == nullptr) {
-        return nullptr;
-    }
-    return NativeBoundary([&]() { return ParseVolume(volumeHandle, request, result); },
-                          [&](const wchar_t* message) {
-                              if (result != nullptr) {
-                                  SetErrorMessage(result->errorMessage, message);
-                              }
-                              return result;
-                          });
+    return ParseMFTImpl(source, request, result);
 }
 
 }  // namespace
@@ -452,8 +434,11 @@ EXPORT void FreeMftResult(MftParseResult* result) {
 EXPORT MftParseResult* ParseMFTRecordsWithProgress(HANDLE volumeHandle, uint32_t includeFreed,
                                                    uint32_t bufferSizeRecords, const MftParseControl* control,
                                                    MftProgressCallback callback, void* callbackContext) {
-    return ParseVolumeAtBoundary(
-        volumeHandle, ParseRequest{includeFreed != 0, bufferSizeRecords, control, callback, callbackContext});
+    return ParseAtBoundary([&](MftParseResult* result) {
+        return ParseVolume(volumeHandle,
+                           ParseRequest{includeFreed != 0, bufferSizeRecords, control, callback, callbackContext},
+                           result);
+    });
 }
 
 // As ParseMFTRecordsWithProgress, but hands each parsed slice to sink as soon as its chunk is parsed
@@ -461,10 +446,14 @@ EXPORT MftParseResult* ParseMFTRecordsWithProgress(HANDLE volumeHandle, uint32_t
 EXPORT MftParseResult* ParseMFTRecordsStreaming(HANDLE volumeHandle, uint32_t includeFreed, uint32_t bufferSizeRecords,
                                                 const MftParseControl* control, MftProgressCallback callback,
                                                 void* callbackContext, const MftParseSink* sink) {
-    if (sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
-        return CreateParseResult(L"Parse sink is invalid");
-    }
-    return ParseVolumeAtBoundary(
-        volumeHandle, ParseRequest{includeFreed != 0, bufferSizeRecords, control, callback, callbackContext, sink});
+    return ParseAtBoundary([&](MftParseResult* result) {
+        if (sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
+            SetErrorMessage(result->errorMessage, L"Parse sink is invalid");
+            return result;
+        }
+        return ParseVolume(volumeHandle,
+                           ParseRequest{includeFreed != 0, bufferSizeRecords, control, callback, callbackContext, sink},
+                           result);
+    });
 }
 }

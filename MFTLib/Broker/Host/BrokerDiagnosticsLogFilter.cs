@@ -20,9 +20,6 @@ sealed class BrokerDiagnosticsLogFilter
 {
     readonly Func<string, ulong?> _resolveFileReference;
 
-    const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
-    const uint OpenExisting = 3;
-
     // Paths to resolve to file reference numbers. Resolution is evaluated on each
     // filtered batch, so a log file created after the watch armed or replaced mid-session
     // starts filtering from the next batch on while preserving rename handling for prior files.
@@ -121,7 +118,8 @@ sealed class BrokerDiagnosticsLogFilter
 
         // Desired access 0 still answers GetFileInformationByHandle; ShareAll keeps the
         // process appending to the log undisturbed.
-        using var handle = Kernel32.Hooks._createFile(path, 0, ShareAll, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        using var handle = Kernel32.Hooks._createFile(path, 0, Kernel32.ShareAll, IntPtr.Zero, Kernel32.OpenExisting,
+            0, IntPtr.Zero);
         if (handle.IsInvalid || !Kernel32.GetFileInformationByHandle(handle, out var info))
         {
             return null;

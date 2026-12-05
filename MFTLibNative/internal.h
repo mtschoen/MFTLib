@@ -135,7 +135,8 @@ enum class ExceptionTestPoint : int8_t {
     UsnAllocation = -3,
     WorkerFailure = -4,
     ReadWorker = -5,
-    UsnProcessing = -6
+    UsnProcessing = -6,
+    DumpSetup = -7
 };
 void ThrowInjectedException(ExceptionTestPoint point);
 bool ShouldFailRead();

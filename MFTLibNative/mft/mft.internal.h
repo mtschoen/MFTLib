@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../framework.h"
+#include "../ntfs.h"
 #include "../mft_api.h"
 #include "../core/exception_barrier.h"
 #include "../core/platform.h"
@@ -51,6 +52,22 @@ std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute);
 
 constexpr size_t kMinimumFirstAttributeOffset = 42;
 constexpr size_t kResidentAttributeHeaderSize = 0x18;
+constexpr size_t kNonresidentAttributeHeaderSize = 0x40;
+constexpr size_t kMinimumStandardInformationSize = 36;
+
+inline bool IsBaseRecord(const FILE_RECORD_SEGMENT_HEADER& header) {
+    const auto& base = header.BaseFileRecordSegment;
+    return base.SegmentNumberLowPart == 0 && base.SegmentNumberHighPart == 0 && base.SequenceNumber == 0;
+}
+
+inline uint64_t SegmentNumber(const MFT_SEGMENT_REFERENCE& reference) {
+    return static_cast<uint64_t>(reference.SegmentNumberLowPart) |
+           (static_cast<uint64_t>(reference.SegmentNumberHighPart) << 32);
+}
+
+inline bool IsCancelRequested(const MftParseControl* control) {
+    return ShouldForceCancel() || (control != nullptr && LoadSharedInt32(&control->cancelRequested) != 0);
+}
 
 // Steps through a record's attributes without leaving the record. *offset starts at the record's
 // FirstAttributeOffset and advances past each attribute returned. Malformed when an attribute header
@@ -312,13 +329,27 @@ struct ParseRequest {
     const MftParseSink* sink = nullptr;
 };
 
-// A zeroed result carrying the entry stride, and message when one is given.
-// Null when the allocation fails.
-MftParseResult* CreateParseResult(const wchar_t* message = nullptr);
+// A zeroed result carrying the entry stride. Null when the allocation fails.
+MftParseResult* CreateParseResult();
 
-// A parse stopped by control->cancelRequested returns a result with no entries, cancelled set
-// to 1 and errorMessage "Parse cancelled". A parse whose source reports incomplete input returns a
+// Allocates one result before the exception boundary and passes it to operation. A thrown
+// failure becomes the result's message without allocating; null when the result allocation fails.
+template <typename Operation>
+MftParseResult* ParseAtBoundary(Operation operation) noexcept {
+    auto* result = CreateParseResult();
+    if (result == nullptr) {
+        return nullptr;
+    }
+    return NativeBoundary([&]() { return operation(result); },
+                          [&](const wchar_t* message) {
+                              SetErrorMessage(result->errorMessage, message);
+                              return result;
+                          });
+}
+
+// A parse stopped by control->cancelRequested returns result with no entries, cancelled set
+// to 1 and errorMessage "Parse cancelled". A parse whose source reports incomplete input returns
 // result with no entries and incompleteMessage as its errorMessage; invalidInput is set to 1 when
 // the source says its content was rejected. A parse that rejects an invalid fixup stops at that
 // chunk and keeps the entries parsed before it, with errorMessage saying why.
-MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request);
+MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result);

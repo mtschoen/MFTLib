@@ -36,7 +36,6 @@ struct RecordAttributes {
 };
 
 bool TryExtractStandardInformation(const ATTRIBUTE_RECORD_HEADER* attribute, StandardInformationValues* values) {
-    constexpr size_t kMinimumStandardInformationSize = 36;
     if (attribute->Form.Resident.ValueOffset < kResidentAttributeHeaderSize ||
         static_cast<size_t>(attribute->Form.Resident.ValueOffset) + kMinimumStandardInformationSize >
             attribute->RecordLength) {
@@ -137,8 +136,7 @@ bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, ParseGeometry geom
 
 FileNameFacts FactsOf(const FILE_NAME* nameAttribute) {
     FileNameFacts facts;
-    facts.parentRecordNumber = static_cast<uint64_t>(nameAttribute->ParentDirectory.SegmentNumberLowPart) |
-                               (static_cast<uint64_t>(nameAttribute->ParentDirectory.SegmentNumberHighPart) << 32);
+    facts.parentRecordNumber = SegmentNumber(nameAttribute->ParentDirectory);
     facts.parentSequenceNumber = nameAttribute->ParentDirectory.SequenceNumber;
     facts.fileAttributes = nameAttribute->FileAttributes;
     facts.modifiedTime = static_cast<int64_t>(nameAttribute->ModificationTime);
@@ -184,9 +182,7 @@ void KeepExtensionRecord(PFILE_RECORD_SEGMENT_HEADER recordHeader, uint64_t reco
     if ((recordHeader->Flags & kRecordInUse) == 0 || !ScanRecordAttributes(recordHeader, scan.geometry, &attributes)) {
         return;
     }
-    const uint64_t baseReference =
-        static_cast<uint64_t>(recordHeader->BaseFileRecordSegment.SegmentNumberLowPart) |
-        (static_cast<uint64_t>(recordHeader->BaseFileRecordSegment.SegmentNumberHighPart) << 32);
+    const uint64_t baseReference = SegmentNumber(recordHeader->BaseFileRecordSegment);
     const uint16_t baseSequence = recordHeader->BaseFileRecordSegment.SequenceNumber;
     if (attributes.dataPresent) {
         slice->extensionDataSizes.push_back({baseReference, baseSequence, attributes.dataSize});
@@ -216,9 +212,7 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
         return false;
     }
 
-    if (recordHeader->BaseFileRecordSegment.SegmentNumberLowPart != 0 ||
-        recordHeader->BaseFileRecordSegment.SegmentNumberHighPart != 0 ||
-        recordHeader->BaseFileRecordSegment.SequenceNumber != 0) {
+    if (!IsBaseRecord(*recordHeader)) {
         KeepExtensionRecord(recordHeader, recordIndex, scan, slice);
         return false;
     }

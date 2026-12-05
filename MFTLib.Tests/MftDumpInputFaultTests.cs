@@ -117,6 +117,33 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
+    public void Parse_SetupThrowsOutOfMemory_PreservesTheBarrierMessage()
+    {
+        using var input = MftDumpInput.Open(_path);
+        NativeTestHooks.NativeSetAllocFailCountdown(-7);
+
+        var failure = MftDumpInputTests.ParseThrows<InvalidOperationException>(input);
+
+        Assert.AreEqual("Out of memory in native operation", failure.Message);
+    }
+
+    [TestMethod]
+    public void OpenSliceStream_SetupThrowsOutOfMemory_FinishPreservesTheBarrierMessage()
+    {
+        using var input = MftDumpInput.Open(_path);
+        NativeTestHooks.NativeSetAllocFailCountdown(-7);
+        using var stream = input.OpenSliceStream(null, null, CancellationToken.None);
+        foreach (var slice in stream.Slices())
+        {
+            slice.Return();
+        }
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => stream.Finish());
+
+        Assert.AreEqual("Out of memory in native operation", failure.Message);
+    }
+
+    [TestMethod]
     public void Open_NativeLibraryOfAnotherAbiVersion_ThrowsBeforeOpeningTheFile()
     {
         MFTLibNative.Hooks._getMftNativeAbiVersion = () => MFTLibNative.ExpectedMftNativeAbiVersion - 1;
