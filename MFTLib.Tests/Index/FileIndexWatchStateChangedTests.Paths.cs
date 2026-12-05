@@ -89,7 +89,7 @@ public partial class FileIndexWatchStateChangedTests
         var index = harness.Index;
         var recorder = new WatchStateRecorder(index);
         var recoveryHeld = harness.TrackGate();
-        index.Hooks.RecoveryBeforeLifecycleGate = async (_, token) =>
+        index.Hooks.RecoveryBeforeLifecycleGate = async token =>
         {
             recoveryHeld.MarkEntered();
             await recoveryHeld.WaitForReleaseAsync(token);
@@ -118,7 +118,7 @@ public partial class FileIndexWatchStateChangedTests
         await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         Task? stop = null;
-        index.Hooks.BeforeRestartDecision = _ => stop ??= index.StopWatchingAsync(CancellationToken.None);
+        index.Hooks.BeforeRestartDecision = () => stop ??= index.StopWatchingAsync(CancellationToken.None);
 
         await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         await stop!.WaitAsync(HangGuard, TestContext.CancellationToken);

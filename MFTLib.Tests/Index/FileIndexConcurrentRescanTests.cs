@@ -147,13 +147,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         using var harness = new WatchHarness('T', 'U');
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var commitOfU = harness.TrackGate();
-        harness.IndexFor('U').Hooks.PublishInsideWriteGate = driveLetter =>
+        harness.IndexFor('U').Hooks.PublishInsideWriteGate = () =>
         {
-            if (driveLetter == new VolumeKey('U'))
-            {
-                commitOfU.MarkEntered();
-                commitOfU.WaitForRelease();
-            }
+            commitOfU.MarkEntered();
+            commitOfU.WaitForRelease();
         };
         // Off the test's thread: the held commit blocks the thread that reaches it.
         var indexU = harness.IndexFor('U');
@@ -175,13 +172,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         using var harness = new WatchHarness('T', 'U');
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var batchOnT = harness.TrackGate();
-        harness.IndexFor('T').Hooks.ApplyJournalEntriesInsideWriteGate = driveLetter =>
+        harness.IndexFor('T').Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
-            if (driveLetter == new VolumeKey('T'))
-            {
-                batchOnT.MarkEntered();
-                batchOnT.WaitForRelease();
-            }
+            batchOnT.MarkEntered();
+            batchOnT.WaitForRelease();
         };
         var consumed = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await batchOnT.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -206,10 +200,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         var indexU = harness.IndexFor('U');
         bool? ownGateFree = null;
         bool? otherGatesFree = null;
-        indexT.Hooks.ApplyJournalEntriesInsideWriteGate = driveLetter =>
+        indexT.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
-            ownGateFree = indexT.AreRootGatesFreeForTest(driveLetter);
-            otherGatesFree = indexU.AreRootGatesFreeForTest(new VolumeKey('U'));
+            ownGateFree = indexT.AreRootGatesFreeForTest();
+            otherGatesFree = indexU.AreRootGatesFreeForTest();
         };
 
         await indexT.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "direct.txt")], WatchHarness.JournalIdentifier, 600);

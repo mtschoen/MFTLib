@@ -56,7 +56,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         var rescan = index.RescanAsync(rescanCancellation.Token);
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
         await producerEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await index.WaitForRootWriteGateForTest(new VolumeKey('T'), TestContext.CancellationToken);
+        await index.WaitForRootWriteGateForTest(TestContext.CancellationToken);
         gateHeld.TrySetResult();
         try
         {
@@ -76,7 +76,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         }
         finally
         {
-            index.ReleaseRootWriteGateForTest(new VolumeKey('T'));
+            index.ReleaseRootWriteGateForTest();
         }
     }
 
@@ -295,7 +295,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
 
             // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
             await producerEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-            await index.WaitForRootWriteGateForTest(new VolumeKey('T'), TestContext.CancellationToken);
+            await index.WaitForRootWriteGateForTest(TestContext.CancellationToken);
             gateHeld = true;
             // Cancel before the producer returns: the scan completes normally, and the
             // cancellation is observed by the commit's write-gate wait.
@@ -320,7 +320,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             producerMayReturn.TrySetResult();
             if (gateHeld)
             {
-                index.ReleaseRootWriteGateForTest(new VolumeKey('T'));
+                index.ReleaseRootWriteGateForTest();
             }
         }
     }

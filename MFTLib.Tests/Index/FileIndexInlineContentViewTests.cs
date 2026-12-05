@@ -88,7 +88,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
         var reader = new ScriptedInlineContentReader();
         await using var index = await OpenViewAsync(reader);
         var entry = index.Find(Path.Combine(SourcePath, "a.txt"), TestContext.CancellationToken)!.Value;
-        await index.ApplyJournalEntriesAsync(index.Status.Root,
+        await index.ApplyJournalEntriesAsync(
         [
             UsnJournalEntry.Create(new UsnJournalEntryOptions
             {

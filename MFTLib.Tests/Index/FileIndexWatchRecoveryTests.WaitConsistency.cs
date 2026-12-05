@@ -32,9 +32,9 @@ public partial class FileIndexWatchRecoveryTests
     {
         var observation = new RestartWindowObservation();
         var index = harness.IndexFor(driveLetter);
-        index.Hooks.BeforeRestartDecision = letter =>
+        index.Hooks.BeforeRestartDecision = () =>
         {
-            if (letter != new VolumeKey(driveLetter) || observation.Status is not null)
+            if (observation.Status is not null)
             {
                 return;
             }
@@ -223,9 +223,9 @@ public partial class FileIndexWatchRecoveryTests
         harness.ScriptScans('T', Lost('T'), Held());
         var pumpParked = harness.TrackGate();
         var parked = 0;
-        index.Hooks.BeforeWatchChanged = letter =>
+        index.Hooks.BeforeWatchChanged = () =>
         {
-            if (letter == new VolumeKey('T') && Interlocked.Exchange(ref parked, 1) == 0)
+            if (Interlocked.Exchange(ref parked, 1) == 0)
             {
                 pumpParked.MarkEntered();
                 pumpParked.WaitForRelease();

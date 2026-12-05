@@ -112,7 +112,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var decisionReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
-        index.Hooks.BeforeRestartDecision = _ =>
+        index.Hooks.BeforeRestartDecision = () =>
         {
             decisionReached.TrySetResult();
             TestGate.WaitSynchronously(flagSet.Task);
@@ -140,7 +140,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var decisionReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
-        index.Hooks.BeforeRestartDecision = _ =>
+        index.Hooks.BeforeRestartDecision = () =>
         {
             decisionReached.TrySetResult();
             TestGate.WaitSynchronously(flagSet.Task);
@@ -165,7 +165,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var index = harness.Index;
         await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? disposal = null;
-        index.Hooks.RestartRequested = _ => disposal ??= index.DisposeAsync().AsTask();
+        index.Hooks.RestartRequested = () => disposal ??= index.DisposeAsync().AsTask();
 
         await RootResultAssertions.FailureAsync<OperationCanceledException>(
             () => index.RescanAsync(Token)).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -182,7 +182,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var index = harness.Index;
         await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? disposal = null;
-        index.Hooks.RestartBeforeRegistration = _ =>
+        index.Hooks.RestartBeforeRegistration = () =>
         {
             disposal ??= index.DisposeAsync().AsTask();
             return Task.CompletedTask;

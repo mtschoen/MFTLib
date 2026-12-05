@@ -32,7 +32,7 @@ public class FileIndexWatchRescanHandoffTests
         var changes = new System.Collections.Concurrent.ConcurrentQueue<FileChange>();
         index.Changed += changes.Enqueue;
         await index.StartWatchingAsync(Token);
-        index.Hooks.BeforeWatchChanged = _ =>
+        index.Hooks.BeforeWatchChanged = () =>
         {
             delivering.MarkEntered();
             delivering.WaitForRelease();
@@ -78,7 +78,7 @@ public class FileIndexWatchRescanHandoffTests
         var original = index.Root(TestContext.CancellationToken).RootBlock;
         var catchUp = index.WaitForCatchUpAsync(Token);
         var applying = harness.TrackGate();
-        index.Hooks.ApplyJournalEntriesEntered = _ =>
+        index.Hooks.ApplyJournalEntriesEntered = () =>
         {
             applying.MarkEntered();
             applying.WaitForRelease();
@@ -86,7 +86,7 @@ public class FileIndexWatchRescanHandoffTests
         var queued = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "stale.txt", 700));
         await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         var publishing = harness.TrackGate();
-        index.Hooks.PublishInsideWriteGate = _ =>
+        index.Hooks.PublishInsideWriteGate = () =>
         {
             Assert.AreSame(original, index.Root(TestContext.CancellationToken).RootBlock);
             Assert.IsFalse(catchUp.IsCompleted, "retirement must wait until the locked commit");
@@ -115,7 +115,7 @@ public class FileIndexWatchRescanHandoffTests
             try
             {
                 using var queuedCancellation = new CancellationTokenSource();
-                var cancelledWait = index.WaitForRootWriteGateForTest(new VolumeKey('T'), queuedCancellation.Token);
+                var cancelledWait = index.WaitForRootWriteGateForTest(queuedCancellation.Token);
                 await queuedCancellation.CancelAsync();
                 await Assert.ThrowsAsync<OperationCanceledException>(() => cancelledWait);
             }
@@ -130,7 +130,7 @@ public class FileIndexWatchRescanHandoffTests
         Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock, "publication precedes the pump drain");
         Assert.IsFalse(rescan.IsCompleted);
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp);
-        await DrainRootWriteGateForTest(index, 'T', HangGuard, TestContext.CancellationToken);
+        await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
         applying.Release();
         await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
         await queued.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -178,7 +178,7 @@ public class FileIndexWatchRescanHandoffTests
         var index = harness.Index;
         await harness.IndexFor('T').StartWatchingAsync(Token);
         Task? disposal = null;
-        void BeginDisposal(RootKey _) => disposal = index.DisposeAsync().AsTask();
+        void BeginDisposal() => disposal = index.DisposeAsync().AsTask();
         if (afterDecision)
         {
             harness.Index.Hooks.RestartRequested = BeginDisposal;
@@ -218,7 +218,7 @@ public class FileIndexWatchRescanHandoffTests
         harness.Source.WatchFor('T').FailVolume(new IOException("fault before commit"));
         await faultSettled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         var restart = harness.TrackGate();
-        harness.Index.Hooks.BeforeRestartDecision = _ =>
+        harness.Index.Hooks.BeforeRestartDecision = () =>
         {
             restart.MarkEntered();
             restart.WaitForRelease();
@@ -226,11 +226,11 @@ public class FileIndexWatchRescanHandoffTests
         WatchState? stateAtFault = null;
         index.WatchFaulted += _ => stateAtFault = index.Status.Watch.State;
         var publishing = harness.TrackGate();
-        harness.Index.Hooks.PublishInsideWriteGate = _ => publishing.MarkEntered();
+        harness.Index.Hooks.PublishInsideWriteGate = () => publishing.MarkEntered();
         production.Release();
         // Publication can be observed while the faulted pump is held before queuing recovery.
         await publishing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await DrainRootWriteGateForTest(harness.Index, 'T', HangGuard, TestContext.CancellationToken);
+        await DrainRootWriteGateForTest(harness.Index, HangGuard, TestContext.CancellationToken);
         faultSettled.Release();
         await restart.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.AreNotSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock);
@@ -242,13 +242,13 @@ public class FileIndexWatchRescanHandoffTests
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }
 
-    static async Task DrainRootWriteGateForTest(FileIndex index, VolumeKey volume, TimeSpan timeout, CancellationToken cancellationToken)
+    static async Task DrainRootWriteGateForTest(FileIndex index, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var waitTask = index.WaitForRootWriteGateForTest(volume, cancellationToken);
+        var waitTask = index.WaitForRootWriteGateForTest(cancellationToken);
         try
         {
             await waitTask.WaitAsync(timeout, cancellationToken);
-            index.ReleaseRootWriteGateForTest(volume);
+            index.ReleaseRootWriteGateForTest();
         }
         catch
         {
@@ -256,7 +256,7 @@ public class FileIndexWatchRescanHandoffTests
             {
                 if (task.Status == TaskStatus.RanToCompletion)
                 {
-                    index.ReleaseRootWriteGateForTest(volume);
+                    index.ReleaseRootWriteGateForTest();
                 }
             }, TaskScheduler.Default);
             throw;

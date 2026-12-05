@@ -33,7 +33,7 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
         await using (var fixture = await WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial))
         {
             var cacheDirectory = fixture.CacheDirectory;
-            fixture.Index.Hooks.WatchGrowthStepReached = (_, step, _) =>
+            fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
             {
                 if (step == at)
                 {

@@ -150,9 +150,9 @@ public class FileIndexWatchPumpTests
     {
         using var harness = new WatchHarness();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Index.Hooks.ApplyJournalEntriesEntered = _ => entered.TrySetResult();
+        harness.Index.Hooks.ApplyJournalEntriesEntered = () => entered.TrySetResult();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.IndexFor('T').WaitForRootWriteGateForTest(new VolumeKey('T'), Token);
+        await harness.IndexFor('T').WaitForRootWriteGateForTest(Token);
         try
         {
             _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "held.txt"));
@@ -165,7 +165,7 @@ public class FileIndexWatchPumpTests
         }
         finally
         {
-            harness.IndexFor('T').ReleaseRootWriteGateForTest(new VolumeKey('T'));
+            harness.IndexFor('T').ReleaseRootWriteGateForTest();
         }
 
         Assert.IsEmpty(harness.Changes, "a batch still waiting for the gate when the stop arrived was applied");

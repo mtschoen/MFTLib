@@ -46,7 +46,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         var rescan = Task.FromResult(new RootOperationResult(new VolumeKey('T'), RootOperationOutcome.Succeeded, null));
         if (delayedOverlappingStop)
         {
-            index.Hooks.BeforeWatchChanged = _ => HoldSynchronously(delivery!);
+            index.Hooks.BeforeWatchChanged = () => HoldSynchronously(delivery!);
             index.Changed += FailSubscriber;
             index.WatchFaulted += _ => HoldSynchronously(faultAnnounced!);
             _ = handle.Queue(WatchHarness.Batch(10, "during.txt"));
@@ -60,7 +60,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         }
         else if (stage == "drain")
         {
-            index.Hooks.BeforeWatchChanged = _ => HoldSynchronously(held);
+            index.Hooks.BeforeWatchChanged = () => HoldSynchronously(held);
             var delivering = handle.Queue(WatchHarness.Batch(10, "during.txt"));
             await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
             var original = index.Root(TestContext.CancellationToken).RootBlock;
@@ -78,21 +78,21 @@ public class FileIndexWatchRescanFaultHandoffTests
             var original = index.Root(TestContext.CancellationToken).RootBlock;
             if (faultAfterRetirement)
             {
-                index.Hooks.BeforeWatchChanged = _ => HoldSynchronously(delivery!);
+                index.Hooks.BeforeWatchChanged = () => HoldSynchronously(delivery!);
                 index.Changed += FailSubscriber;
                 _ = handle.Queue(WatchHarness.Batch(10, "during.txt"));
                 await delivery!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-                index.Hooks.PublishInsideWriteGate = _ => published!.MarkEntered();
+                index.Hooks.PublishInsideWriteGate = () => published!.MarkEntered();
             }
 
             harness.SetNextProducedCursor('T', 13, 9000);
             switch (stage)
             {
                 case "restart decision":
-                    index.Hooks.BeforeRestartDecision = _ => HoldSynchronously(held);
+                    index.Hooks.BeforeRestartDecision = () => HoldSynchronously(held);
                     break;
                 case "registration":
-                    index.Hooks.RestartBeforeRegistration = _ =>
+                    index.Hooks.RestartBeforeRegistration = () =>
                     {
                         held.MarkEntered();
                         return held.WaitForReleaseAsync(Token);
@@ -228,9 +228,9 @@ public class FileIndexWatchRescanFaultHandoffTests
         handle.FailVolume(new IOException("watch failed during production"));
         await faultHandler.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.AreEqual(WatchState.Recovering, index.Status.Watch.State);
-        Assert.IsTrue(index.TryGetRecoveryCompletionForTest(new VolumeKey('T'), out var recovery));
+        Assert.IsTrue(index.TryGetRecoveryCompletionForTest(out var recovery));
         var publishing = harness.TrackGate();
-        index.Hooks.PublishInsideWriteGate = _ =>
+        index.Hooks.PublishInsideWriteGate = () =>
         {
             publishing.MarkEntered();
             if (cancelWhileQueued)
@@ -246,7 +246,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             try
             {
                 using var queuedCancellation = new CancellationTokenSource();
-                var cancelledWait = index.WaitForRootWriteGateForTest(new VolumeKey('T'), queuedCancellation.Token);
+                var cancelledWait = index.WaitForRootWriteGateForTest(queuedCancellation.Token);
                 await queuedCancellation.CancelAsync();
                 await Assert.ThrowsAsync<OperationCanceledException>(() => cancelledWait);
             }
@@ -256,14 +256,14 @@ public class FileIndexWatchRescanFaultHandoffTests
             }
         }
 
-        await DrainRootWriteGateForTest(index, 'T', HangGuard, TestContext.CancellationToken);
+        await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
 
         Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock);
         Assert.AreEqual(0, handle.DisposeCount, "the fault handler still holds the old pump");
         Assert.IsFalse(rescan.IsCompleted);
         Assert.AreEqual(WatchState.Faulted, index.Status.Watch.State,
             "a recovery for the replaced block cannot remain published during the drain");
-        Assert.IsFalse(index.TryGetRecoveryCompletionForTest(new VolumeKey('T'), out _));
+        Assert.IsFalse(index.TryGetRecoveryCompletionForTest(out _));
         Assert.IsFalse(recovery!.IsCompleted, "the superseded ticket still has to finish its own teardown");
         faultHandler.Release();
         await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -294,13 +294,13 @@ public class FileIndexWatchRescanFaultHandoffTests
         return result.Failure;
     }
 
-    static async Task DrainRootWriteGateForTest(FileIndex index, VolumeKey volume, TimeSpan timeout, CancellationToken cancellationToken)
+    static async Task DrainRootWriteGateForTest(FileIndex index, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var waitTask = index.WaitForRootWriteGateForTest(volume, cancellationToken);
+        var waitTask = index.WaitForRootWriteGateForTest(cancellationToken);
         try
         {
             await waitTask.WaitAsync(timeout, cancellationToken);
-            index.ReleaseRootWriteGateForTest(volume);
+            index.ReleaseRootWriteGateForTest();
         }
         catch
         {
@@ -308,7 +308,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             {
                 if (task.Status == TaskStatus.RanToCompletion)
                 {
-                    index.ReleaseRootWriteGateForTest(volume);
+                    index.ReleaseRootWriteGateForTest();
                 }
             }, TaskScheduler.Default);
             throw;

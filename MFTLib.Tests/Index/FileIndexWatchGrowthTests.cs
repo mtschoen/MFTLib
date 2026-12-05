@@ -104,7 +104,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         RootStatus? statusAtPublication = null;
         var retired = fixture.Block;
         var index = fixture.Index;
-        index.Hooks.WatchGrowthStepReached = (_, step, _) =>
+        index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
             if (step == FileIndex.WatchGrowthStep.Published)
             {
@@ -230,11 +230,11 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         await using var fixture = await OpenAsync();
         var before = fixture.Block;
         var lineage = fixture.RootBlock.Mapped;
-        fixture.Index.Hooks.WatchGrowthStepReached = (_, step, _) =>
+        fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
             if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
             {
-                _ = lineage.Seal();
+                lineage.Seal();
             }
         };
 
@@ -254,7 +254,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         await using var fixture = await OpenAsync();
 
         await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
-        await fixture.Index.GrowthFlushForTest(Volume).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await fixture.Index.GrowthFlushForTest().WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(fixture.CanonicalPath, fixture.Block.Path);
         Assert.IsFalse(fixture.Block.DeletesOnClose);

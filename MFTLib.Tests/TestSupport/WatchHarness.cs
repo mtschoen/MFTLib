@@ -212,9 +212,9 @@ sealed partial class WatchHarness : IDisposable
     {
         var gate = TrackGate();
         var held = 0;
-        IndexFor(driveLetter).Hooks.ApplyJournalEntriesEntered = letter =>
+        IndexFor(driveLetter).Hooks.ApplyJournalEntriesEntered = () =>
         {
-            if (letter == new VolumeKey(driveLetter) && Interlocked.Exchange(ref held, 1) == 0)
+            if (Interlocked.Exchange(ref held, 1) == 0)
             {
                 gate.MarkEntered();
                 gate.WaitForRelease();
@@ -311,7 +311,7 @@ sealed partial class WatchHarness : IDisposable
     {
         _faultStatuses.Record(index, fault);
         List<TaskCompletionSource<WatchFault>> matched = [];
-        _ = index.TryGetRecoveryCompletionForTest(new VolumeKey((fault.Volume).Letter), out var recovery);
+        _ = index.TryGetRecoveryCompletionForTest(out var recovery);
         lock (_faults)
         {
             _faults.Add(fault);

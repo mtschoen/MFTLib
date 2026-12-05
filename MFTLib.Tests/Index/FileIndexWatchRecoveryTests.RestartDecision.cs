@@ -18,15 +18,15 @@ public partial class FileIndexWatchRecoveryTests
         var index = harness.Index;
         await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? stop = null;
-        index.Hooks.RestartRequested = letter =>
+        index.Hooks.RestartRequested = () =>
         {
-            if (letter == new VolumeKey('T') && stop is null)
+            if (stop is null)
             {
                 stop = index.StopWatchingAsync(Token);
             }
         };
         var registrationsReached = 0;
-        harness.Index.Hooks.RestartBeforeRegistration = _ =>
+        harness.Index.Hooks.RestartBeforeRegistration = () =>
         {
             Interlocked.Increment(ref registrationsReached);
             return Task.CompletedTask;

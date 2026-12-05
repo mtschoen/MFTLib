@@ -47,7 +47,7 @@ public partial class FileIndexCatchUpLossTests
         var queued = await queuedRescan.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.IsFalse(queued.IsCompleted, "the queued rescan waits for the operation's lifecycle gate");
-        Assert.IsFalse(harness.Index.AreRootGatesFreeForTest(new VolumeKey('T')));
+        Assert.IsFalse(harness.Index.AreRootGatesFreeForTest());
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore, "the queued rescan has not scanned");
 
         heldRetry.Release();

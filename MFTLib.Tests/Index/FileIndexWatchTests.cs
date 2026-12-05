@@ -319,7 +319,10 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public async Task ApplyJournalEntries_UnknownRootThrows()
     {
-        await Assert.ThrowsExactlyAsync<ArgumentException>(() => _index!.ApplyJournalEntriesAsync('Q', [], 0, 0));
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => _index!.ApplyJournalEntriesAsync('Q', [], 0, 0));
+
+        Assert.AreEqual("root", exception.ParamName);
     }
 
     [TestMethod]

@@ -107,7 +107,7 @@ public class FileIndexWatchFailedRescanTests
         var rescan = harness.IndexFor('T').RescanAsync(cancellation.Token);
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
         await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.IndexFor('T').WaitForRootWriteGateForTest(new VolumeKey('T'), TestContext.CancellationToken);
+        await harness.IndexFor('T').WaitForRootWriteGateForTest(TestContext.CancellationToken);
         production.Release();
         try
         {
@@ -120,7 +120,7 @@ public class FileIndexWatchFailedRescanTests
         }
         finally
         {
-            harness.IndexFor('T').ReleaseRootWriteGateForTest(new VolumeKey('T'));
+            harness.IndexFor('T').ReleaseRootWriteGateForTest();
         }
 
         var stopFailure = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(

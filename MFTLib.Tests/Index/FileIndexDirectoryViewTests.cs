@@ -80,7 +80,7 @@ public sealed class FileIndexDirectoryViewTests : IndexTreeTestBase
         });
 
     static Task<IReadOnlyList<FileChange>> ApplyAsync(FileIndex index, params UsnJournalEntry[] entries) =>
-        index.ApplyJournalEntriesAsync(index.Status.Root, entries, JournalIdentifier, entries[^1].Usn + 1);
+        index.ApplyJournalEntriesAsync(entries, JournalIdentifier, entries[^1].Usn + 1);
 
     [TestMethod]
     public async Task Open_ADirectoryOnAnEligibleVolume_IsAnMftViewOfTheVolumeBlock()

@@ -99,7 +99,7 @@ public sealed partial class FileIndex
         {
             void Deliver(IReadOnlyList<RoutedChanges> routed)
             {
-                Hooks.BeforeWatchChanged?.Invoke(Root);
+                Hooks.BeforeWatchChanged?.Invoke();
                 DeliverChanges(routed, instance);
             }
 

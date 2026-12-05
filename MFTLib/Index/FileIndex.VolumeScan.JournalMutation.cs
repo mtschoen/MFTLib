@@ -39,7 +39,7 @@ public sealed partial class FileIndex
 
             if (instance is not null)
             {
-                Hooks.ApplyJournalEntriesEntered?.Invoke(Root);
+                Hooks.ApplyJournalEntriesEntered?.Invoke();
             }
 
             var batch = new BatchApplication(journalBatch);
@@ -77,7 +77,7 @@ public sealed partial class FileIndex
                             $"Volume {Root} was indexed by an enumeration producer and does not support journal mutation.");
                     }
 
-                    Hooks.ApplyJournalEntriesInsideWriteGate?.Invoke(Root);
+                    Hooks.ApplyJournalEntriesInsideWriteGate?.Invoke();
                     var changes = ApplyUntilParked(rootBlock, batch, cancellationToken, out park);
                     // Still under the write gate: a directory view follows its directory through renames, deletions and
                     // re-creations by rechecking its binding once per applied batch.

@@ -1,6 +1,5 @@
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MFTLib.Index;
 
 namespace MFTLib.Tests.Index;
 
@@ -38,7 +37,7 @@ public class FileIndexDisposalOrderTests
         Assert.AreEqual(1, watchOfV.DisposeCount, "disposal awaited V's pump, which disposed its handle");
         foreach (var driveLetter in "TUV")
         {
-            Assert.IsTrue(harness.IndexFor(driveLetter).AreRootGatesFreeForTest(new VolumeKey(driveLetter)),
+            Assert.IsTrue(harness.IndexFor(driveLetter).AreRootGatesFreeForTest(),
                 $"a gate of {driveLetter} is still held");
         }
     }
@@ -62,13 +61,10 @@ public class FileIndexDisposalOrderTests
     {
         using var harness = new WatchHarness('T', 'U');
         var batch = harness.TrackGate();
-        harness.Index.Hooks.ApplyJournalEntriesInsideWriteGate = driveLetter =>
+        harness.Index.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
-            if (driveLetter == new VolumeKey('T'))
-            {
-                batch.MarkEntered();
-                batch.WaitForRelease();
-            }
+            batch.MarkEntered();
+            batch.WaitForRelease();
         };
         var index = harness.Index;
         var apply = Task.Run(() => index.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "last.txt")],
@@ -80,7 +76,7 @@ public class FileIndexDisposalOrderTests
         var disposal = index.DisposeAsync().AsTask();
         await lifecycleGatesTaken.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
 
-        Assert.IsFalse(index.AreRootGatesFreeForTest(new VolumeKey('T')), "disposal holds every lifecycle gate");
+        Assert.IsFalse(index.AreRootGatesFreeForTest(), "disposal holds every lifecycle gate");
         Assert.IsFalse(disposal.IsCompleted, "disposal waits for the batch that holds T's write gate");
         batch.Release();
         var changes = await apply.WaitAsync(HangGuard, TestContext.CancellationToken);

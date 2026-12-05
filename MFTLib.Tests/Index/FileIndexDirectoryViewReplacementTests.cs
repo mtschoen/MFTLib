@@ -123,7 +123,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
     public async Task Find_AfterAnAbsenceRecordedOnARetiredMapping_ResolvesOnTheCurrentMapping()
     {
         await using var index = await OpenViewAsync();
-        await index.ApplyJournalEntriesAsync(index.Status.Root,
+        await index.ApplyJournalEntriesAsync(
             [Entry(SourceRow, RootRow, "src2", UsnReason.RenameNewName | UsnReason.Close, 5000)], JournalIdentifier, 5001);
         Assert.IsFalse(index.CurrentBlock!.View.IsPresent);
         Replace(index, (SourceRow, "src"));

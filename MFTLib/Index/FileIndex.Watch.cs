@@ -155,17 +155,25 @@ public sealed partial class FileIndex
     // No caller token: a direct apply has no stop of its own, and the index's disposal token would
     // let disposal turn a batch already queued for the gate into a cancellation instead of the
     // ObjectDisposedException a disposed index reports.
-    internal Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(VolumeKey volume,
-        IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn) =>
-        ApplyJournalEntriesAsync(_view.Scan.ServesVolume(volume) ? _view.Root : volume, entries, journalIdentifier,
-            nextUsn);
-
-    internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(RootKey root,
+    internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(VolumeKey root,
         IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(entries);
-        var runtime = GetVolumeScan(root);
+        if (!_view.Scan.ServesVolume(root) && _view.Root != root)
+        {
+            throw new ArgumentException($"Root {root} is not part of this index.", nameof(root));
+        }
+
+        return await ApplyJournalEntriesAsync(entries, journalIdentifier, nextUsn).ConfigureAwait(false);
+    }
+
+    internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(
+        IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(entries);
+        var runtime = _view.Scan;
         var delivered = new List<FileChange>();
         void DeliverRouted(IReadOnlyList<VolumeScan.RoutedChanges> routed)
         {

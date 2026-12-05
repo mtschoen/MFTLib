@@ -210,13 +210,13 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
             producedBlock = result.Block;
             return result;
         }, source.IndexSource, root: rootT), Token);
-        index.Hooks.PublishInsideWriteGate = _ => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
+        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
         try
         {
             Assert.AreEqual(ProducerKind.Mft, index.HeaderOf().ProducerKind, "the cached MFT block warm-started");
             await index.StartWatchingAsync(Token);
             Task<RootOperationResult>? wait = null;
-            index.Hooks.BeforeRestartDecision = _ => wait ??= index.WaitForCatchUpAsync(CancellationToken.None);
+            index.Hooks.BeforeRestartDecision = () => wait ??= index.WaitForCatchUpAsync(CancellationToken.None);
 
             await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));
 
@@ -256,7 +256,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
             producedBlock = result.Block;
             return result;
         }, source.IndexSource, root: rootT), Token);
-        index.Hooks.PublishInsideWriteGate = _ => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
+        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
         var channelFaulted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.WatchFaulted += fault =>
         {

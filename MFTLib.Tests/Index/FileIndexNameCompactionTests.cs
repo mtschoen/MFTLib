@@ -258,7 +258,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
         var storedBefore = before.NameEntryCount;
         var stop = new TaskCompletionSource<Task<RootOperationResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var index = fixture.Index;
-        index.Hooks.WatchGrowthStepReached = (_, step, cancellationToken) =>
+        index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
             if (step == at)
             {

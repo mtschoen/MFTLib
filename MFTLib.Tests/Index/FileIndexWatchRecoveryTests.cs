@@ -93,7 +93,7 @@ public partial class FileIndexWatchRecoveryTests
 
         Assert.AreSame(second, recoveryFault.Exception.InnerException);
         Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.Recovery], FaultKinds(harness, 'T'));
-        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(new VolumeKey('T'), out _), "no second recovery is queued");
+        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(out _), "no second recovery is queued");
         Assert.AreEqual(1, harness.RecoveryCount('T'));
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
@@ -141,7 +141,7 @@ public partial class FileIndexWatchRecoveryTests
         {
             if (fault.Kind == WatchFaultKind.Channel && fault.Volume == new VolumeKey('T'))
             {
-                recoveryQueuedWhenRaised.TrySetResult(index.TryGetRecoveryCompletionForTest(new VolumeKey('T'), out _));
+                recoveryQueuedWhenRaised.TrySetResult(index.TryGetRecoveryCompletionForTest(out _));
             }
         };
 
@@ -308,7 +308,7 @@ public partial class FileIndexWatchRecoveryTests
         await beforeGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(new VolumeKey('T'), out _), "the start clears the ticket");
+        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(out _), "the start clears the ticket");
         beforeGate.Release();
         await harness.WaitForRecoveryAsync('T');
 
@@ -388,7 +388,7 @@ public partial class FileIndexWatchRecoveryTests
         var observed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         index.WatchFaulted += fault =>
         {
-            if (fault.Kind == WatchFaultKind.Volume && index.TryGetRecoveryCompletionForTest(new VolumeKey('T'), out var completion))
+            if (fault.Kind == WatchFaultKind.Volume && index.TryGetRecoveryCompletionForTest(out var completion))
             {
                 _ = completion.ContinueWith(_ => observed.TrySetResult(_completingRecoveryTicket),
                     CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -409,9 +409,9 @@ public partial class FileIndexWatchRecoveryTests
     {
         var gate = harness.TrackGate();
         var held = 0;
-        harness.Index.Hooks.RecoveryBeforeLifecycleGate = async (letter, cancellationToken) =>
+        harness.IndexFor(driveLetter).Hooks.RecoveryBeforeLifecycleGate = async cancellationToken =>
         {
-            if (letter == new VolumeKey(driveLetter) && Interlocked.Exchange(ref held, 1) == 0)
+            if (Interlocked.Exchange(ref held, 1) == 0)
             {
                 gate.MarkEntered();
                 await gate.WaitForReleaseAsync(cancellationToken);

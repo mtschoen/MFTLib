@@ -136,7 +136,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var before = fixture.Block;
         Task<RootOperationResult>? stop = null;
         var index = fixture.Index;
-        index.Hooks.WatchGrowthStepReached = (_, step, cancellationToken) =>
+        index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
             if (step == FileIndex.WatchGrowthStep.ReplacementCreated)
             {
@@ -167,7 +167,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var watch = await fixture.StartWatchingAsync();
         Task<RootOperationResult>? stop = null;
         var index = fixture.Index;
-        index.Hooks.WatchGrowthStepReached = (_, step, cancellationToken) =>
+        index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
             if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
             {
@@ -203,7 +203,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
         var fixture = await OpenAsync();
         Task? disposal = null;
-        fixture.Index.Hooks.WatchGrowthStepReached = (_, step, cancellationToken) =>
+        fixture.Index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
             if (step == at)
             {

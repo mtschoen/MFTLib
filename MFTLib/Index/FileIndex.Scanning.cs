@@ -5,7 +5,7 @@ public sealed partial class FileIndex
     /// <summary>
     ///     Settles the configured root and returns once it has settled.
     /// </summary>
-    async Task SettleRootAsync(CancellationToken cancellationToken)
+    async Task SettleAsync(CancellationToken cancellationToken)
     {
         try
         {

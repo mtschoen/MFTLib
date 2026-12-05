@@ -9,9 +9,9 @@ static class IndexPublication
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var previous = index.Hooks.PublishInsideWriteGate;
-        index.Hooks.PublishInsideWriteGate = root =>
+        index.Hooks.PublishInsideWriteGate = () =>
         {
-            previous?.Invoke(root);
+            previous?.Invoke();
             entered.TrySetResult();
         };
         return AfterWriteGateAsync(index, entered.Task);
@@ -20,7 +20,7 @@ static class IndexPublication
     static async Task AfterWriteGateAsync(FileIndex index, Task entered)
     {
         await entered.WaitAsync(HangGuard);
-        await index.WaitForRootWriteGateForTest(index.RootKey).WaitAsync(HangGuard);
-        index.ReleaseRootWriteGateForTest(index.RootKey);
+        await index.WaitForRootWriteGateForTest().WaitAsync(HangGuard);
+        index.ReleaseRootWriteGateForTest();
     }
 }

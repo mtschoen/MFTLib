@@ -67,7 +67,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.HasCount(1, harness.Source.TargetsFor('T'));
 
         _ = harness.IndexFor('T').Status;
-        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(new VolumeKey('T'), out _), "reading the roots queues no recovery");
+        Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(out _), "reading the roots queues no recovery");
         Assert.AreEqual(1, harness.RecoveryCount('T'));
         Assert.AreEqual(3, harness.ProductionCount('T') - producedBefore);
     }

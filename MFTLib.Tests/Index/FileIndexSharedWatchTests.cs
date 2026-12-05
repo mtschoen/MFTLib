@@ -458,7 +458,7 @@ public sealed class FileIndexSharedWatchTests
             volume.WatchFaulted += VolumeFaults.Enqueue;
             source.WatchFaulted += SourceFaults.Enqueue;
             work.WatchFaulted += WorkFaults.Enqueue;
-            volume.Hooks.RecoveryBeforeLifecycleGate = (_, _) =>
+            volume.Hooks.RecoveryBeforeLifecycleGate = _ =>
             {
                 Interlocked.Exchange(ref _recoveryBeforeLifecycleGateReached, 1);
                 return Task.CompletedTask;

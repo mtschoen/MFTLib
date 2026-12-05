@@ -178,7 +178,7 @@ public sealed class LiveFileCountTests
         await index.StartWatchingAsync(CancellationToken.None);
         var watch = harness.Source.Watches.Single();
         var firstBatch = harness.TrackGate();
-        index.Hooks.ApplyJournalEntriesInsideWriteGate = _ =>
+        index.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
             if (!firstBatch.Entered.IsCompleted)
             {

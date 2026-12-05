@@ -89,7 +89,7 @@ public sealed class FileIndexSharedRoutingTests
         await using var volume = await fixture.OpenAsync(fixture.Volume);
         await volume.StartWatchingAsync(CancellationToken.None);
         var gate = new TestGate();
-        volume.Hooks.BeforeWatchChanged = _ =>
+        volume.Hooks.BeforeWatchChanged = () =>
         {
             gate.MarkEntered();
             gate.WaitForRelease();
@@ -143,7 +143,7 @@ public sealed class FileIndexSharedRoutingTests
         {
             await volume.StartWatchingAsync(CancellationToken.None);
             var gate = new TestGate();
-            volume.Hooks.ApplyJournalEntriesInsideWriteGate = _ =>
+            volume.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
             {
                 gate.MarkEntered();
                 gate.WaitForRelease();

@@ -83,7 +83,7 @@ sealed partial class WatchHarness
     void RecordRevivedRecovery(WatchStateChange change)
     {
         if (change.Watch.State != WatchState.Recovering ||
-            !IndexFor(change.Volume.Letter).TryGetRecoveryCompletionForTest(change.Volume, out var recovery))
+            !IndexFor(change.Volume.Letter).TryGetRecoveryCompletionForTest(out var recovery))
         {
             return;
         }

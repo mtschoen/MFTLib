@@ -69,7 +69,7 @@ public sealed partial class FileIndex
             var renamed = false;
             try
             {
-                Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.ReplacementCreated, cancellation.Token);
+                Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.ReplacementCreated, cancellation.Token);
                 if (plan.CompactsNames)
                 {
                     BlockCopier.CopyCompacting(source, replacement, references, cancellation.Token);
@@ -79,7 +79,7 @@ public sealed partial class FileIndex
                     BlockCopier.Copy(source, replacement, buildPostings: true, complete: true, cancellation.Token);
                 }
 
-                Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.Copied, cancellation.Token);
+                Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Copied, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (canonicalPath is not null)
                 {
@@ -87,7 +87,7 @@ public sealed partial class FileIndex
                     renamed = true;
                 }
 
-                Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.RenamedIntoPlace, cancellation.Token);
+                Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedIntoPlace, cancellation.Token);
                 PublishGrownBlock(rootBlock, replacement);
             }
             catch
@@ -104,7 +104,7 @@ public sealed partial class FileIndex
             }
 
             ReportGrowth(rootBlock, refusal, entry, capacities, plan.CompactsNames ? references.Usage : null);
-            Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.Published, cancellation.Token);
+            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
             if (!replacement.DeletesOnClose)
             {
                 Volatile.Write(ref _lastGrowthFlush, Task.Run(() => FlushGrownBlock(replacement), CancellationToken.None));
@@ -164,7 +164,7 @@ public sealed partial class FileIndex
             File.Move(canonicalPath, retiredPath);
             try
             {
-                Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.RenamedAside, cancellationToken);
+                Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedAside, cancellationToken);
                 File.Move(replacementPath, canonicalPath);
             }
             catch
@@ -246,7 +246,7 @@ public sealed partial class FileIndex
             finally
             {
                 replacement.ReturnAccess();
-                Hooks.WatchGrowthStepReached?.Invoke(Root, WatchGrowthStep.Flushed, CancellationToken.None);
+                Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Flushed, CancellationToken.None);
             }
         }
     }

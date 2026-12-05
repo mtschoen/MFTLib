@@ -138,7 +138,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var stateChanges = CountStateChanges(fixture.Index);
         var attempts = new GrowthAttempts();
         var failure = new IOException("the replacement could not be written");
-        fixture.Index.Hooks.WatchGrowthStepReached = (_, step, _) =>
+        fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
             if (step == FileIndex.WatchGrowthStep.ReplacementCreated && attempts.Count() == 1)
             {

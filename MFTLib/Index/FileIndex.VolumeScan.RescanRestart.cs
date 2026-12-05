@@ -138,7 +138,7 @@ public sealed partial class FileIndex
         /// </summary>
         Task RestartRequestedWatchAsync(RecoveryTicket? recovery)
         {
-            Hooks.BeforeRestartDecision?.Invoke(Root);
+            Hooks.BeforeRestartDecision?.Invoke();
             bool requested;
             lock (StateLock)
             {
@@ -152,7 +152,7 @@ public sealed partial class FileIndex
                 return Task.CompletedTask;
             }
 
-            Hooks.RestartRequested?.Invoke(Root);
+            Hooks.RestartRequested?.Invoke();
             return StartWatchingWithGateHeldAsync(restart: true, recovery, CancellationToken.None);
         }
 

@@ -159,7 +159,7 @@ public sealed partial class FileIndex
 
             if (restart && Hooks.RestartBeforeRegistration is { } beforeRegistration)
             {
-                await beforeRegistration(Root).ConfigureAwait(false);
+                await beforeRegistration().ConfigureAwait(false);
             }
 
             var registration = RegisterStartingInstance(armedBlock, restart, recovery, consumerStart);

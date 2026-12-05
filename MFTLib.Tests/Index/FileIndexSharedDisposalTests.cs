@@ -23,7 +23,7 @@ public sealed class FileIndexSharedDisposalTests
         var sourceChanges = 0;
         volume.Changed += _ => Interlocked.Increment(ref volumeChanges);
         source.Changed += _ => Interlocked.Increment(ref sourceChanges);
-        volume.Hooks.BeforeWatchChanged = _ =>
+        volume.Hooks.BeforeWatchChanged = () =>
         {
             held.MarkEntered();
             held.WaitForRelease();

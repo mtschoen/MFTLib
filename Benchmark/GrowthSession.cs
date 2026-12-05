@@ -24,7 +24,7 @@ sealed class GrowthSession : IAsyncDisposable
         _index = index;
         _diagnostics = diagnostics;
         _clock = clock;
-        index.Hooks.WatchGrowthStepReached = (_, step, _) => Observe(step);
+        index.Hooks.WatchGrowthStepReached = (step, _) => Observe(step);
     }
 
     /// <summary>The published block, read afresh: a growth publishes a replacement under the same root block.</summary>
@@ -73,7 +73,7 @@ sealed class GrowthSession : IAsyncDisposable
             changes += batch.Length;
         }
 
-        await _index.GrowthFlushForTest(GrowthSyntheticVolume.Volume).ConfigureAwait(false);
+        await _index.GrowthFlushForTest().ConfigureAwait(false);
         var block = Block;
         return new BurstResult(changes, _published.Skip(growthsBefore).ToArray(), GrowthLines()[linesBefore..],
             GrowthPauses(batchTimes), WatchGrowthPlan.CapacitiesOf(block), block.DeltaEntryCount,

@@ -112,7 +112,7 @@ public sealed partial class FileIndex
                 SubscribeToVolumeArrivals();
                 if (Hooks.RecoveryBeforeLifecycleGate is { } beforeGate)
                 {
-                    await beforeGate(Root, ticket.Cancellation.Token).ConfigureAwait(false);
+                    await beforeGate(ticket.Cancellation.Token).ConfigureAwait(false);
                 }
 
                 var retry = 0;

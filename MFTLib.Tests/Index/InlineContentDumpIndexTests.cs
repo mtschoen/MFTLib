@@ -335,7 +335,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         await File.WriteAllBytesAsync(path, MftDumpFixture.Build(1024, 16, replacement), token);
         if (failRescan)
         {
-            first.Hooks.PublishInsideWriteGate = _ => throw new IOException("Refuse replacement before commit");
+            first.Hooks.PublishInsideWriteGate = () => throw new IOException("Refuse replacement before commit");
             Assert.AreEqual(RootOperationOutcome.Failed, (await first.RescanAsync(token)).Outcome);
         }
         else

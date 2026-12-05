@@ -71,7 +71,7 @@ public sealed partial class FileIndex
             await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                Hooks.PublishInsideWriteGate?.Invoke(Root);
+                Hooks.PublishInsideWriteGate?.Invoke();
                 var rootBlock = BuildRootBlock(block);
                 var bindings = BindViews(rootBlock.Mapped);
                 lock (StateLock)

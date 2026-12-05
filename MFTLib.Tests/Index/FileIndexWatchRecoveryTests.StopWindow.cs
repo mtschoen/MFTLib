@@ -98,9 +98,9 @@ public partial class FileIndexWatchRecoveryTests
     {
         var gate = harness.TrackGate();
         var held = 0;
-        harness.Index.Hooks.RestartBeforeRegistration = async letter =>
+        harness.IndexFor(driveLetter).Hooks.RestartBeforeRegistration = async () =>
         {
-            if (letter == new VolumeKey(driveLetter) && Interlocked.Exchange(ref held, 1) == 0)
+            if (Interlocked.Exchange(ref held, 1) == 0)
             {
                 gate.MarkEntered();
                 await gate.WaitForReleaseAsync(CancellationToken.None).WaitAsync(HangGuard);

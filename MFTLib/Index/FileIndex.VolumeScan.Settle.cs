@@ -105,7 +105,7 @@ public sealed partial class FileIndex
                     }
                     if (needsSettle)
                     {
-                        await AddRootAsync(ClosingToken).ConfigureAwait(false);
+                        await SettleAsync(ClosingToken).ConfigureAwait(false);
                     }
                 }
                 finally

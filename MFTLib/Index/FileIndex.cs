@@ -11,6 +11,11 @@ public sealed partial class FileIndex : IAsyncDisposable
     readonly FileIndexOptions _options;
 
     /// <summary>
+    ///     The runtime for this index's configured root, created with the index and kept until it is disposed.
+    /// </summary>
+    readonly IndexView _view;
+
+    /// <summary>
     ///     Cancelled by <see cref="DisposeAsync" /> before it waits for anything. Every query's
     ///     effective token is linked to this one, so a scan in flight is told to stop rather than
     ///     holding disposal open for the rest of a whole-root pass. Every rescan's token is linked
@@ -170,7 +175,7 @@ public sealed partial class FileIndex : IAsyncDisposable
         var index = new FileIndex(options, resolved, cacheDirectoryPath, hooks);
         try
         {
-            await index.SettleRootAsync(cancellationToken).ConfigureAwait(false);
+            await index.SettleAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
