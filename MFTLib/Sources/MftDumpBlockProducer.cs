@@ -3,11 +3,12 @@ using MFTLib.Index;
 namespace MFTLib;
 
 /// <summary>
-///     Builds an index block from an MFT dump file, in process and without a broker. Each request
-///     opens the file once and takes the block's sizing and every record from that one open file,
-///     so a path replaced during a scan cannot mix two files, and the next request opens whatever
-///     the path then names. The block keeps that open file for its inline content reads until it
-///     is released. It never touches the live volume that shares the dump's drive letter: the
+///     Builds an index block from an MFT dump file, in process and without a broker. Each attempt
+///     opens the file once and takes the attempt's sizing and every record from that open file,
+///     so one attempt cannot mix two files. A name-capacity retry opens the path again and may
+///     build the final block from a replacement file. The block keeps the open file that produced
+///     it for its inline content reads until it is released. It never touches the live volume that
+///     shares the dump's drive letter: the
 ///     block carries a zero journal cursor and the request's volume serial.
 ///     Dump and local-volume scans share the process's parse-thread allocator; cancellation,
 ///     failure and completion release each request's registration.
