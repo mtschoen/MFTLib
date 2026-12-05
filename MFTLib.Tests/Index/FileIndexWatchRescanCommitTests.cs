@@ -40,8 +40,7 @@ public class FileIndexWatchRescanCommitTests
     [DataRow(true)]
     public async Task StopOrDisposal_DuringRestart_RecordsNoRescanFault(bool dispose)
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var starting = harness.TrackGate();
         harness.Source.HoldStartFor('T', starting, observeToken: true);
         var rescan = harness.IndexFor('T').RescanAsync(Token);
@@ -61,8 +60,7 @@ public class FileIndexWatchRescanCommitTests
     [DataRow(true)]
     public async Task FailedProduction_KeepsTheWatchAndPendingCatchUp(bool cancel)
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var handle = harness.Source.WatchFor('T');
         var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
         var caughtUp = harness.IndexFor('T').WaitForCatchUpAsync(Token);
@@ -144,8 +142,7 @@ public class FileIndexWatchRescanCommitTests
     [DataRow(true)]
     public async Task FaultDuringProduction_RecoversOnlyWhenTheScanFails(bool scanFails)
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var production = harness.HoldNextProduction('T');
         if (scanFails)
         {

@@ -177,7 +177,7 @@ public class LookupEngineTests
     }
 
     [TestMethod]
-    public async Task SearchExact_OverPartitionedBlock_MatchesTheSequentialScanExactly()
+    public async Task SearchExact_WithFewCandidates_MatchesTheSequentialScanExactly()
     {
         const int fileCount = (int)ScanPartitioning.SingleThreadedRowThreshold + 1024;
         using var builder = new SyntheticBlockBuilder(slotCapacity: (uint)fileCount + 8,
@@ -208,6 +208,44 @@ public class LookupEngineTests
                 [("T", 100u), ("T", 16000u), ("T", 33000u)], [.. partitioned.Select(entry => (entry.RecordKey.Root.ToString(), entry.RowIndex))]);
             Assert.AreSequenceEqual(
                 [.. reference.Select(entry => (entry.RecordKey.Root, entry.RowIndex))], [.. partitioned.Select(entry => (entry.RecordKey.Root, entry.RowIndex))]);
+        }
+        finally
+        {
+            await rootBlock.ReleaseNowAsync();
+        }
+    }
+
+    [TestMethod]
+    public async Task SearchExact_WithMoreCandidatesThanTheParallelThreshold_MatchesTheSequentialScanInAscendingRowOrder()
+    {
+        const int sharedCount = PostingCandidates.ParallelVerificationThreshold + 1024;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: sharedCount + 8, namePoolCapacity: 4096);
+        var root = builder.AddRoot();
+        for (var index = 0; index < sharedCount; index++)
+        {
+            // Every 1000th shared-name row is a tombstone and every 777th is not in use: both stay candidates, so
+            // verification must reject them.
+            var flags = index % 1000 == 0 ? RowFlags.InUse | RowFlags.Tombstone
+                : index % 777 == 0 ? RowFlags.None
+                : RowFlags.InUse;
+            builder.AddRow("shared.dat", root, flags, index, Moment, sequenceNumber: 0);
+        }
+
+        builder.Complete(Moment);
+        var block = builder.OpenForReading(out _)!;
+        var rootBlock = new RootBlock(new VolumeKey('T'), block);
+        try
+        {
+            var found = SearchEngine.Search(PinnedRootBlock.Current(rootBlock),
+                new SearchQuery("shared.dat", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken);
+            var reference = SequentialExactName(rootBlock, "shared.dat", caseSensitive: false);
+
+            Assert.IsGreaterThan(0, reference.Count);
+            Assert.IsLessThan(sharedCount, reference.Count);
+            Assert.AreSequenceEqual(
+                [.. reference.Select(entry => entry.RowIndex)], [.. found.Select(entry => entry.RowIndex)]);
+            Assert.IsTrue(found.Select(entry => entry.RowIndex).SequenceEqual(found.Select(entry => entry.RowIndex).Order()),
+                "results stay in ascending row order across the partitions");
         }
         finally
         {

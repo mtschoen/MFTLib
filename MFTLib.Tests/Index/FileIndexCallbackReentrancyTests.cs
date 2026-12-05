@@ -113,34 +113,28 @@ public class FileIndexCallbackReentrancyTests
     }
 
     [TestMethod]
-    public async Task WatchFaultedHandler_CallsRescanOfAnotherIndex_Throws()
+    [DataRow(nameof(FileIndex.RescanAsync), false, DisplayName = "WatchFaultedHandler_CallsRescanOfAnotherIndex_Throws")]
+    [DataRow(nameof(FileIndex.StartWatchingAsync), true, DisplayName = "WatchFaultedHandler_CallsStartOfAnotherIndex_Throws")]
+    public async Task WatchFaultedHandler_CallsALifecycleVerbOfAnotherIndex_Throws(string operation, bool callsStart)
     {
         using var harness = new WatchHarness('T', 'U');
         harness.HoldEveryRecovery();
         var index = harness.IndexFor('U');
         var outcome = NewSignal<Exception?>();
-        OnRootFault(harness, () => outcome.TrySetResult(BlockOn(() => index.RescanAsync(CancellationToken.None))));
-        await StartBothAsync(harness).WaitAsync(HangGuard, TestContext.CancellationToken);
+        OnRootFault(harness, () => outcome.TrySetResult(BlockOn(() => operation == nameof(FileIndex.RescanAsync)
+            ? index.RescanAsync(CancellationToken.None)
+            : index.StartWatchingAsync(CancellationToken.None))));
+        await (callsStart
+            ? harness.IndexFor('T').StartWatchingAsync(Token)
+            : StartBothAsync(harness)).WaitAsync(HangGuard, TestContext.CancellationToken);
 
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
 
-        AssertRejected(await outcome.Task.WaitAsync(HangGuard, TestContext.CancellationToken), "RescanAsync");
-    }
-
-    [TestMethod]
-    public async Task WatchFaultedHandler_CallsStartOfAnotherIndex_Throws()
-    {
-        using var harness = new WatchHarness('T', 'U');
-        harness.HoldEveryRecovery();
-        var index = harness.IndexFor('U');
-        var outcome = NewSignal<Exception?>();
-        OnRootFault(harness, () => outcome.TrySetResult(BlockOn(() => index.StartWatchingAsync(CancellationToken.None))));
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-
-        harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
-
-        AssertRejected(await outcome.Task.WaitAsync(HangGuard, TestContext.CancellationToken), "StartWatchingAsync");
-        Assert.IsEmpty(harness.Source.TargetsFor('U'), "the rejected start never reached the source");
+        AssertRejected(await outcome.Task.WaitAsync(HangGuard, TestContext.CancellationToken), operation);
+        if (callsStart)
+        {
+            Assert.IsEmpty(harness.Source.TargetsFor('U'), "the rejected start never reached the source");
+        }
     }
 
     [TestMethod]
@@ -226,40 +220,21 @@ public class FileIndexCallbackReentrancyTests
     }
 
     [TestMethod]
-    public async Task CatchUpLostHandler_CallsRescanOfItsOwnIndex_Throws()
+    [DataRow(false, DisplayName = "CatchUpLostHandler_CallsRescanOfItsOwnIndex_Throws")]
+    [DataRow(true, DisplayName = "CatchUpLostHandler_CallsRescanOfAnotherIndex_Throws")]
+    public async Task CatchUpLostHandler_CallsRescan_Throws(bool ofAnotherIndex)
     {
         using var harness = new WatchHarness('T', 'U');
         var index = harness.Index;
         await index.StartWatchingAsync(Token);
+        var target = ofAnotherIndex ? harness.IndexFor('U') : index;
         harness.ScriptScans('T', new WatchHarnessScan(CatchUpLoss: CatchUpLossTestSupport.StandardCatchUpLoss('T')));
         var outcome = NewSignal<Exception?>();
         index.WatchFaulted += fault =>
         {
             if (fault.Kind == WatchFaultKind.CatchUpLost)
             {
-                outcome.TrySetResult(BlockOn(() => index.RescanAsync(CancellationToken.None)));
-            }
-        };
-
-        await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-
-        AssertRejected(await outcome.Task.WaitAsync(HangGuard, TestContext.CancellationToken), "RescanAsync");
-    }
-
-    [TestMethod]
-    public async Task CatchUpLostHandler_CallsRescanOfAnotherIndex_Throws()
-    {
-        using var harness = new WatchHarness('T', 'U');
-        var index = harness.Index;
-        await index.StartWatchingAsync(Token);
-        var other = harness.IndexFor('U');
-        harness.ScriptScans('T', new WatchHarnessScan(CatchUpLoss: CatchUpLossTestSupport.StandardCatchUpLoss('T')));
-        var outcome = NewSignal<Exception?>();
-        index.WatchFaulted += fault =>
-        {
-            if (fault.Kind == WatchFaultKind.CatchUpLost)
-            {
-                outcome.TrySetResult(BlockOn(() => other.RescanAsync(CancellationToken.None)));
+                outcome.TrySetResult(BlockOn(() => target.RescanAsync(CancellationToken.None)));
             }
         };
 

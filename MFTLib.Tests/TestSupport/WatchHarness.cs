@@ -101,6 +101,25 @@ sealed partial class WatchHarness : IDisposable
     public static WatchHarness WithBlocklessRoots(char[] blocklessDrives, params char[] driveLetters) =>
         new(null, [.. blocklessDrives.Select(char.ToUpperInvariant)], driveLetters);
 
+    /// <summary>
+    ///     Stands up a single-drive harness and starts that drive's watch, bounded by the shared ten-second hang guard, so a
+    ///     test begins from a started watch.
+    /// </summary>
+    public static async Task<WatchHarness> StartedAsync(char driveLetter, CancellationToken token)
+    {
+        var harness = new WatchHarness(driveLetter);
+        try
+        {
+            await harness.IndexFor(driveLetter).StartWatchingAsync(token).WaitAsync(HangGuard, token);
+            return harness;
+        }
+        catch
+        {
+            harness.Dispose();
+            throw;
+        }
+    }
+
     public FileIndex Index { get; }
 
     public IReadOnlyCollection<FileIndex> Indices => _indicesByDrive.Values;

@@ -50,8 +50,7 @@ public class FileIndexWatchFaultTests
         const uint firstDirectoryRecord = 10;
         const int nestedDirectoryCount = 140;
         const uint shallowFileRecord = firstDirectoryRecord + nestedDirectoryCount;
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var entries = new List<UsnJournalEntry>();
         for (var level = 0u; level < nestedDirectoryCount; level++)
         {

@@ -104,8 +104,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ManualRescan_BetweenRetireAndRestart_ReadsCatchingUpAndTheWaitFollowsTheReplacement()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var observation = ObserveRestartWindow(harness, 'T');
 
         await harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -122,8 +121,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ManualRescan_WhoseReplacementCannotStart_FaultsTheWaitIssuedBetweenWatches()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var startFailure = new IOException("rearm failed");
         harness.Source.FailNextStartFor('T', startFailure);
         var observation = ObserveRestartWindow(harness, 'T');
@@ -140,9 +138,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopBetweenRetireAndRestart_CancelsTheWaitAndStartsNothing()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? stop = null;
         var observation = ObserveRestartWindow(harness, 'T', () => stop = index.StopWatchingAsync(Token));
 
@@ -160,9 +157,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task DisposalBetweenRetireAndRestart_CancelsTheWaitAndStartsNothing()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? disposal = null;
         var observation = ObserveRestartWindow(harness, 'T', () => disposal = index.DisposeAsync().AsTask());
 
@@ -182,9 +178,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopRacingAPumpFault_SettlesThePendingWaitWithTheWatchFailure()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         var producedBefore = harness.ProductionCount('T');
         var wait = index.WaitForCatchUpAsync(Token);
         var stop = new TaskCompletionSource<Task<RootOperationResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -216,9 +211,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task LostCatchUpAfterRetire_FaultsTheWaitIssuedBetweenWatches()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         harness.ScriptScans('T', Lost('T'), Held());
         var pumpParked = harness.TrackGate();

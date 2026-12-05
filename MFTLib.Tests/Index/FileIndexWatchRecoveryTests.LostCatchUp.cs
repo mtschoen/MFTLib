@@ -17,8 +17,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveryRescan_LosesCatchUpTwiceThenSucceeds_ReachesCaughtUp_NoRecoveryFault()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Held());
         var producedBefore = harness.ProductionCount('T');
 
@@ -43,8 +42,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveryRescan_CatchUpLostThreeTimes_StopsWithRecoveryStopped_StaysFaulted_NoFurtherRecovery()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'), Held());
         var producedBefore = harness.ProductionCount('T');
 
@@ -75,8 +73,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopDuringCatchUpRetry_CommitsWithoutRestartAndStopsRetrying()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.TrackGate();
         harness.ScriptScans('T', Lost('T', hold: held), Held());
         var producedBefore = harness.ProductionCount('T');
@@ -125,8 +122,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ManualRescanAfterCatchUpStop_RestoresWatchAndResetsCount()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'));
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
@@ -150,8 +146,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task WaitForCatchUp_WhileARescanRetriesALostCatchUp_FaultsAtOnceWithTheLoss()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var heldRetry = harness.TrackGate();
         harness.ScriptScans('T', Lost('T'), Held(heldRetry));
         var rescan = harness.IndexFor('T').RescanAsync(Token);

@@ -72,9 +72,8 @@ public class FileIndexWatchRescanHandoffTests
     [DataRow(true)]
     public async Task Commit_RetiresWithPublicationThenDrainsOutsideTheWriteGate(bool cancelWhileQueued = false)
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token);
         var original = index.Root(TestContext.CancellationToken).RootBlock;
         var catchUp = index.WaitForCatchUpAsync(Token);
         var applying = harness.TrackGate();
@@ -144,8 +143,7 @@ public class FileIndexWatchRescanHandoffTests
     [DataRow(true)]
     public async Task StopOrDisposal_DuringProduction_EndsTheOriginalWatch(bool dispose)
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var handle = harness.Source.WatchFor('T');
         var production = harness.HoldNextProduction('T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
@@ -174,9 +172,8 @@ public class FileIndexWatchRescanHandoffTests
     [DataRow(true)]
     public async Task FailedScan_HasNoRestartCheckpointAtWhichDisposalCanReplaceItsFailure(bool afterDecision)
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await harness.IndexFor('T').StartWatchingAsync(Token);
         Task? disposal = null;
         void BeginDisposal() => disposal = index.DisposeAsync().AsTask();
         if (afterDecision)
@@ -200,9 +197,8 @@ public class FileIndexWatchRescanHandoffTests
     [TestMethod]
     public async Task FaultSettledBeforeCommit_QueuedAfterCommit_DoesNotRecoverTheReplacement()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await harness.IndexFor('T').StartWatchingAsync(Token);
         var faultSettled = harness.TrackGate();
         harness.Index.Hooks.PumpFaultSettlementWrapper = settle =>
         {

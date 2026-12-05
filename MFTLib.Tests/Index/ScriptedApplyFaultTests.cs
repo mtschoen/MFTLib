@@ -60,8 +60,7 @@ public class ScriptedApplyFaultTests
     [TestMethod]
     public async Task FailApply_RecoversTheVolumeOntoAFreshWatchThatAcceptsBatches()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var faulted = harness.Source.WatchFor('T');
 
         faulted.FailApply(new IOException("apply failed"));
@@ -79,9 +78,8 @@ public class ScriptedApplyFaultTests
     [TestMethod]
     public async Task FailApply_RejectsANullExceptionAndAClosedWatch()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.IndexFor('T').StartWatchingAsync(Token);
         var watch = harness.Source.WatchFor('T');
 
         Assert.ThrowsExactly<ArgumentNullException>(() => watch.FailApply(null!));

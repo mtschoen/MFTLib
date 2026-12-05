@@ -62,9 +62,8 @@ public class FileIndexAdmittedOperationDisposalTests
     [TestMethod]
     public async Task RescanAsync_DisposalBeginsBeforeTheRetryAfterALostCatchUp_IsCancelled()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         harness.ScriptScans('T', new WatchHarnessScan(new JournalCheckpointLoss('T', JournalCheckpointLossDetection.ScanCatchUp, JournalCheckpointLossCause.CheckpointTrimmed,
             new UsnJournalSettings { AllocationDelta = 4096, MaximumSize = 32768 })
         {
@@ -106,9 +105,8 @@ public class FileIndexAdmittedOperationDisposalTests
     [TestMethod]
     public async Task RescanAsync_DisposalBeginsBeforeTheRestartDecision_IsCancelled()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         var decisionReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
@@ -134,9 +132,8 @@ public class FileIndexAdmittedOperationDisposalTests
     [TestMethod]
     public async Task Recovery_DisposalBeginsBeforeTheRestartDecision_EndsWithoutAFault()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         var decisionReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
@@ -161,9 +158,8 @@ public class FileIndexAdmittedOperationDisposalTests
     [TestMethod]
     public async Task RescanAsync_DisposalBeginsAfterTheRestartDecision_IsCancelled()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? disposal = null;
         index.Hooks.RestartRequested = () => disposal ??= index.DisposeAsync().AsTask();
 
@@ -178,9 +174,8 @@ public class FileIndexAdmittedOperationDisposalTests
     [TestMethod]
     public async Task RescanAsync_DisposalBeginsBeforeTheRestartRegisters_IsCancelled()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? disposal = null;
         index.Hooks.RestartBeforeRegistration = () =>
         {

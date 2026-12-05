@@ -10,10 +10,11 @@ namespace MFTLib.Tests.Index;
 public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
 {
     /// <summary>
-    ///     The root holds sibling directories, so the first plan is the 4096-row minimum, whose name pool of about 1.2
-    ///     MiB cannot hold 5000 names of 400 bytes each, while its row capacity easily holds them.
+    ///     The root holds sibling directories, so the first plan is the 4096-row minimum: 69,632 slots, whose name pool
+    ///     of 1,671,168 bytes (about 1.59 MiB) holds about 3,330 names of 496 to 502 bytes each before it is exhausted,
+    ///     while its row capacity easily holds 3500 files.
     /// </summary>
-    const int FileCount = 5000;
+    const int FileCount = 3500;
 
     protected override bool SeedDocuments => false;
 
@@ -73,6 +74,9 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             Assert.Contains(line => line.Contains(
                 $"{block.SlotCapacity} slots, {block.NameEntryCapacity} name entries and {block.NamePoolCapacity} name-pool bytes",
                 StringComparison.Ordinal), diagnostics);
+            Assert.AreEqual(Path.GetFileName(block.Path), Path.GetFileName(Directory.GetFiles(Fixture.CacheDirectory).Single(
+                path => !path.EndsWith(".lock", StringComparison.Ordinal))));
+            Assert.IsEmpty(Directory.GetFiles(Fixture.CacheDirectory, "*.growing-*"));
         }
         finally
         {
@@ -94,19 +98,6 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         Assert.AreEqual((uint)FileCount + 3, index.Status.Block!.LiveRowCount);
         Assert.IsNull(NamePoolIntegrity.Check(index.CurrentBlock!.Block));
         Assert.DoesNotContain(".growing-", index.CurrentBlock.Block.Path, StringComparison.Ordinal);
-    }
-
-    [TestMethod]
-    public async Task Open_AGrownCachedBlock_HasNoSiblingFileAndNamesTheCanonicalPath()
-    {
-        var options = Fixture.Options();
-
-        await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
-
-        var block = index.CurrentBlock!.Block;
-        Assert.AreEqual(Path.GetFileName(block.Path), Path.GetFileName(Directory.GetFiles(Fixture.CacheDirectory).Single(
-            path => !path.EndsWith(".lock", StringComparison.Ordinal))));
-        Assert.IsEmpty(Directory.GetFiles(Fixture.CacheDirectory, "*.growing-*"));
     }
 
     public TestContext TestContext { get; set; } = null!;

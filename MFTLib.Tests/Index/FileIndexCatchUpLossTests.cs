@@ -120,8 +120,7 @@ public partial class FileIndexCatchUpLossTests
     [TestMethod]
     public async Task Rescan_SuccessResetsTheCount()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Held);
         await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.AreEqual(0, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
@@ -191,8 +190,7 @@ public partial class FileIndexCatchUpLossTests
     [TestMethod]
     public async Task CatchUpLost_JournalRecreated_ReportHasNoSuggestion()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var recreated = StandardCatchUpLoss('T') with
         {
             Cause = JournalCheckpointLossCause.JournalRecreated,
@@ -209,7 +207,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(recreated, harness.RootFor('T').Watch.CheckpointLoss);
         foreach (var message in CatchUpLosses(harness, 'T').Select(loss => loss.Message))
         {
-            Assert.DoesNotMatchRegex(MyRegex(), message);
+            Assert.DoesNotMatchRegex(CapacityWordingPattern(), message);
         }
     }
 
@@ -236,8 +234,7 @@ public partial class FileIndexCatchUpLossTests
     [TestMethod]
     public async Task CatchUpLost_ProducerFailure_IsNotCounted()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'));
         await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => harness.IndexFor('T').RescanAsync(Token));
 
@@ -298,9 +295,8 @@ public partial class FileIndexCatchUpLossTests
             ? new SyntheticJournalWindow(WatchHarness.JournalIdentifier, FirstUsn: 5000, NextUsn: 8000,
                 AllocationDelta: 64, MaximumSize: 128L * 1024 * 1024)
             : null);
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.IndexFor('T').StartWatchingAsync(Token);
         harness.Source.WatchFor('T').FailVolume(new IOException("T lost its checkpoint"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
         Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, harness.RootFor('T').Watch.CheckpointLoss?.DetectedDuring);
@@ -319,8 +315,7 @@ public partial class FileIndexCatchUpLossTests
     [TestMethod]
     public async Task Rescan_WatchedRoot_LostThenNoBlock_ReportsProducerFailureAndRefusesTheWatch()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producerFailure = new IOException("the volume went away");
         harness.ScriptScans('T', Lost('T'), new WatchHarnessScan(Failure: producerFailure));
 
@@ -338,5 +333,5 @@ public partial class FileIndexCatchUpLossTests
     }
 
     [GeneratedRegex("bytes|[Gg]row")]
-    private static partial Regex MyRegex();
+    private static partial Regex CapacityWordingPattern();
 }

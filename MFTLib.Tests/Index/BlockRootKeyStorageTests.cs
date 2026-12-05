@@ -114,18 +114,6 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     }
 
     [TestMethod]
-    public void Open_ZeroCount_IsRejectedAsInconsistent()
-    {
-        var path = Seed(new VolumeKey('T'));
-        StoreText(path, string.Empty);
-
-        using var block = BlockFile.Open(path, Serial, out var validation);
-
-        Assert.IsNull(block);
-        Assert.AreEqual(BlockValidationResult.InconsistentRegions, validation);
-    }
-
-    [TestMethod]
     [DataRow(1982)]
     [DataRow(2048)]
     [DataRow(ushort.MaxValue)]
@@ -141,6 +129,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow("", DisplayName = "Open_ZeroCount_IsRejectedAsInconsistent")]
     [DataRow("t")]
     [DataRow("T:")]
     [DataRow("relative")]

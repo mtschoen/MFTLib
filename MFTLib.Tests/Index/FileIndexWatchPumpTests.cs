@@ -232,8 +232,7 @@ public class FileIndexWatchPumpTests
     public async Task HandleEndingWithoutAStop_StopReportsFailedResultUnlessFreshStartSupersedesIt(
         bool restartBeforeStop)
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var ended = harness.Source.WatchFor('T');
 
         ended.End();

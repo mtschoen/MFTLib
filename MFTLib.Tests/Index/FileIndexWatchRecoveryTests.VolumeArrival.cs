@@ -136,8 +136,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ArrivalDuringProbeAfterReadyReattemptFailed_IsNotLost_RootRecovers()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
         var secondScan = harness.TrackGate();
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("T vanished mid-scan")),
@@ -194,8 +193,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ArrivalForRootFaultedForAnotherReason_DoesNothing()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("the block would not parse")),
             new WatchHarnessScan(Failure: new IOException("the block still would not parse")));
@@ -214,8 +212,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ArrivalForChannelFault_DoesNothing()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.SetVolumeAbsent('T', absent: true);
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').LoseChannel(new IOException("the broker pipe closed"));

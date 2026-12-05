@@ -348,7 +348,10 @@ public class BlockLayoutTests
     }
 
     [TestMethod]
-    public void GrowthMinimum_PoolWithMoreThanTheMarginLeft_IsNotExhausted()
+    [DataRow(3585, 0, DisplayName = "GrowthMinimum_PoolWithMoreThanTheMarginLeft_IsNotExhausted")]
+    [DataRow(3586, 8192, DisplayName = "GrowthMinimum_EntriesAndPoolTogether_DoublesBoth")]
+    public void GrowthMinimum_EntriesAtCapacityWithPoolEitherSideOfTheMargin_DoublesThePoolOnlyWhenExhausted(
+        int namePoolUsed, int expectedPoolCapacity)
     {
         var header = new BlockHeader
         {
@@ -356,11 +359,11 @@ public class BlockLayoutTests
             SlotCapacity = 64,
             NameEntryCount = 64,
             NameEntryCapacity = 64,
-            NamePoolUsed = 3585,
+            NamePoolUsed = (uint)namePoolUsed,
             NamePoolCapacity = 4096,
             DeltaCapacity = 65536
         };
-        Assert.AreEqual(new BlockCapacities(0, 128, 0, 0), BlockLayout.GrowthMinimum(in header));
+        Assert.AreEqual(new BlockCapacities(0, 128, (uint)expectedPoolCapacity, 0), BlockLayout.GrowthMinimum(in header));
     }
 
     [TestMethod]
@@ -376,22 +379,6 @@ public class BlockLayoutTests
             DeltaCapacity = 65536
         };
         Assert.AreEqual(new BlockCapacities(128, 0, 0, 0), BlockLayout.GrowthMinimum(in header));
-    }
-
-    [TestMethod]
-    public void GrowthMinimum_EntriesAndPoolTogether_DoublesBoth()
-    {
-        var header = new BlockHeader
-        {
-            Flags = BlockFlags.CapacityExhausted,
-            SlotCapacity = 64,
-            NameEntryCount = 64,
-            NameEntryCapacity = 64,
-            NamePoolUsed = 3586,
-            NamePoolCapacity = 4096,
-            DeltaCapacity = 65536
-        };
-        Assert.AreEqual(new BlockCapacities(0, 128, 8192, 0), BlockLayout.GrowthMinimum(in header));
     }
 
     [TestMethod]

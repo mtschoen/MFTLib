@@ -25,9 +25,8 @@ public class FileIndexWatchRescanFaultHandoffTests
     public async Task StopDuringHandoff_ReportsSubscriberFaultOnceAsFailedResult(string stage, bool faultDuringProduction,
         bool faultAfterRetirement = false, bool delayedOverlappingStop = false)
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
         var subscriberFailure = new IOException(faultAfterRetirement ? "delayed subscriber failed" : "subscriber failed before rescan");
         void FailSubscriber(FileChange _) => throw subscriberFailure;
@@ -177,9 +176,8 @@ public class FileIndexWatchRescanFaultHandoffTests
     [DataRow(true)]
     public async Task ReplacementStart_SupersedesTheOldSubscriberFault(bool startFails)
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token);
         var subscriberFailure = new IOException("old subscriber fault");
         void FailSubscriber(FileChange _) => throw subscriberFailure;
         index.Changed += FailSubscriber;
@@ -215,9 +213,8 @@ public class FileIndexWatchRescanFaultHandoffTests
     [DataRow(true)]
     public async Task Commit_ClearsRecoveryQueuedDuringProductionBeforeTheOldPumpDrains(bool cancelWhileQueued = false)
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token);
         var original = index.Root(TestContext.CancellationToken).RootBlock;
         var handle = harness.Source.WatchFor('T');
         var production = harness.HoldNextProduction('T');

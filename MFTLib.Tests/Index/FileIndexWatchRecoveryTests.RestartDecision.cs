@@ -14,9 +14,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopAfterTheRescanDecidedToRestart_StopWins()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         Task? stop = null;
         index.Hooks.RestartRequested = () =>
         {

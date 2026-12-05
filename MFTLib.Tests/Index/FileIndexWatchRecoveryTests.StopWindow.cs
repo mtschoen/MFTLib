@@ -19,8 +19,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopWhileRecoveryRegistersItsRestart_StopWins()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeRegistration = HoldRestartBeforeRegistration(harness, 'T');
         var producedBefore = harness.ProductionCount('T');
         var watchFailure = new IOException("T's journal wrapped");
@@ -48,9 +47,8 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopWhileRescanOfAFaultedRootRegistersItsRestart_ReportsFailedResultWithTheFault()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.IndexFor('T').StartWatchingAsync(Token);
         var watchFailure = new IOException("T's journal wrapped");
         harness.Source.WatchFor('T').FailVolume(watchFailure);
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
@@ -74,8 +72,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopWhileRescanRegistersItsRestart_StopWins()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeRegistration = HoldRestartBeforeRegistration(harness, 'T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
         await beforeRegistration.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);

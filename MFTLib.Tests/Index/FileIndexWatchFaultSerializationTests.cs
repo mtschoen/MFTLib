@@ -14,8 +14,7 @@ public class FileIndexWatchFaultSerializationTests
     [TestMethod]
     public async Task SuccessorFaultDuringRecoveryFaultHandler_DoesNotOverlapIt()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         // The volume reads ready, so the recovery re-attempts its failed scan once before it fails.
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("the volume went away")),
             new WatchHarnessScan(Failure: new IOException("the volume is still away")));

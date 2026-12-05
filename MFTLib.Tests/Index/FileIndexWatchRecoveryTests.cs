@@ -61,8 +61,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ApplyFault_Recovers()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
 
         await harness.Source.WatchFor('T').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
@@ -79,8 +78,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task SecondFaultBeforeCaughtUp_RaisesRecovery_NoSecondRescan()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("first fault"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
@@ -105,8 +103,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveryScanFails_RaisesRecovery_RootFaulted()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producerFailure = new IOException("the volume went away");
         // The volume reads ready, so the first failure is re-attempted at once; the second stands.
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("the volume went away first")),
@@ -129,8 +126,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ChannelFault_NoRecovery()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
         var index = harness.Index;
 
@@ -158,8 +154,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task StopDuringRecovery_CommitsWithoutRestart()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
         var producedBefore = harness.ProductionCount('T');
         var held = harness.HoldNextProduction('T');
@@ -180,8 +175,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task DisposeDuringRecovery_CancelsIt()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.HoldNextProduction('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -198,8 +192,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ConsumerRescanAfterRecoveryFault_RestoresWatch()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("the volume went away")),
             new WatchHarnessScan(Failure: new IOException("the volume is still away")));
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
@@ -219,8 +212,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveringState_ReportedInRootStatus()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.HoldNextProduction('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -237,8 +229,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveringPublishedBeforeWatchFaultedRaised()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
         WatchState? seenByHandler = null;
         index.WatchFaulted += fault =>
@@ -259,8 +250,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task QueuedRecovery_SupersededByManualRescan_DoesNotScanAgain()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await beforeGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -280,8 +270,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task QueuedRecovery_AfterStop_IsDropped()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
@@ -300,8 +289,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task QueuedRecovery_SupersededByConsumerStart_DoesNotScan()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
@@ -321,8 +309,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task ObsoleteRecoveryFailure_DoesNotFaultNewerWatch()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.HoldNextProduction('T');
         harness.FailNextProduction('T', new IOException("the volume went away"));
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
@@ -370,8 +357,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task RecoveryTicketCompletion_ContinuationNotInline()
     {
-        using var harness = new WatchHarness('T');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
         index.Hooks.RecoveryCompletionWrapper = complete =>
         {

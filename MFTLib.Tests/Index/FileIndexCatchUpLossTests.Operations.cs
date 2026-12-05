@@ -16,8 +16,7 @@ public partial class FileIndexCatchUpLossTests
     [TestMethod]
     public async Task CatchUpLost_HandlerRunsWithLifecycleGateHeld()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var heldRetry = harness.TrackGate();
         harness.ScriptScans('T', Lost('T'), new WatchHarnessScan(Hold: heldRetry));
         var index = harness.Index;

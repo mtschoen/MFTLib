@@ -21,8 +21,7 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_WithWatchedRoot_CompletesWithItsCatchUp()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
         Assert.IsFalse(wait.IsCompleted);
@@ -36,8 +35,7 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_WhenAlreadyCaughtUp_IsCompleteAtIssue()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
@@ -60,9 +58,8 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_WhenRootFaultsWhileCatchingUp_ReportsFailed()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
         var failure = new IOException("root T failed");
@@ -78,8 +75,7 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_RootReArmedWhileCatchingUp_ReportsCancelledResult()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
@@ -93,9 +89,8 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_RootFaultsAfterCatchUp_ReportsFailedToALaterWait()
     {
-        using var harness = new WatchHarness('T');
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         var failure = new IOException("journal wrapped");
         harness.Source.WatchFor('T').FailVolume(failure);
@@ -110,8 +105,7 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_IndexDisposedWhilePending_IsCancelled()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         var wait = harness.Index.WaitForCatchUpAsync(Token);
 
         await harness.Index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -122,8 +116,7 @@ public class FileIndexBatchedWaitTests
     [TestMethod]
     public async Task WaitForCatchUpAsync_CancelledToken_ThrowsAndLeavesWatchAlone()
     {
-        using var harness = new WatchHarness('T');
-        await harness.Index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var harness = await WatchHarness.StartedAsync('T', Token);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var wait = harness.Index.WaitForCatchUpAsync(cancellation.Token);
 
