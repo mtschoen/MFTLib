@@ -86,14 +86,24 @@ authed_url() {
 	printf '%s://claude-code:%s@%s' "$scheme" "$GITEA_TOKEN" "$rest"
 }
 
+uri_encode() {
+	printf '%s' "$1" | jq -sRr @uri
+}
+
+is_unsigned_integer() {
+	case "$1" in
+	'' | *[!0-9]*) return 1 ;;
+	esac
+}
+
 api_contents() {
 	# api_contents <repo> <branch> <path>: fetch one path's contents-API
 	# document into $SCRATCH/contents.json. Returns 2 when the path does not
 	# exist on that branch and 1 on any other transport failure.
 	local repo="$1" branch="$2" path="$3"
 	local encoded_branch encoded_path http_status
-	encoded_branch="$(printf '%s' "$branch" | jq -sRr @uri)"
-	encoded_path="$(printf '%s' "$path" | jq -sRr @uri)"
+	encoded_branch="$(uri_encode "$branch")"
+	encoded_path="$(uri_encode "$path")"
 	http_status="$(curl -sS -o "$SCRATCH/contents.json" -w '%{http_code}' -H "$auth_header" \
 		"$GITEA_URL/api/v1/repos/$GITEA_OWNER/$repo/contents/$encoded_path?ref=$encoded_branch")" || return 1
 	case "$http_status" in
@@ -162,9 +172,7 @@ list_consumer_candidates() {
 			"$GITEA_URL/api/v1/repos/search?uid=$OWNER_UID&exclusive=true&limit=$limit&page=$page")" || return 1
 		local count
 		count="$(printf '%s' "$body" | jq -r '.data | length // empty' 2>/dev/null)" || return 1
-		case "$count" in
-		'' | *[!0-9]*) return 1 ;;
-		esac
+		is_unsigned_integer "$count" || return 1
 		[ "$count" -eq 0 ] && break
 		printf '%s' "$body" | jq -r '.data[] | [.name, .default_branch, .clone_url] | @tsv' || return 1
 		[ "$count" -lt "$limit" ] && break
@@ -242,7 +250,7 @@ find_open_pull_request_index() {
 	# guess which to update), and 1 on any other transport failure.
 	local repo="$1" base_branch="$2" head_branch="$3"
 	local encoded_base page limit body count matches match_count
-	encoded_base="$(printf '%s' "$base_branch" | jq -sRr @uri)"
+	encoded_base="$(uri_encode "$base_branch")"
 	page=1
 	limit=50
 	matches=""
@@ -250,9 +258,7 @@ find_open_pull_request_index() {
 		body="$(curl -sSf -H "$auth_header" \
 			"$GITEA_URL/api/v1/repos/$GITEA_OWNER/$repo/pulls?state=open&base_branch=$encoded_base&limit=$limit&page=$page")" || return 1
 		count="$(printf '%s' "$body" | jq -r 'length // empty' 2>/dev/null)" || return 1
-		case "$count" in
-		'' | *[!0-9]*) return 1 ;;
-		esac
+		is_unsigned_integer "$count" || return 1
 		[ "$count" -eq 0 ] && break
 		matches+="$(printf '%s' "$body" | jq -r --arg head "$head_branch" '.[] | select(.head.ref == $head) | .number')"$'\n'
 		[ "$count" -lt "$limit" ] && break

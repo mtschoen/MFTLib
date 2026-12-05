@@ -63,6 +63,7 @@ assert_contains "$output" 'PASS windows'
 assert_contains "$output" 'PASS windows-package-smoke'
 assert_contains "$output" 'PASS aislop'
 assert_contains "$output" 'SKIP linux: requires linux (host windows)'
+assert_contains "$output" 'SKIP sync-publication: workflow runs on eligible pushes to main and on dispatch, writes consumer repositories (all hosts)'
 assert_contains "$output" 'PREFLIGHT FAIL'
 failing_gate=''
 

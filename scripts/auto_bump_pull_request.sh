@@ -15,8 +15,8 @@
 # access (branch_protections needs admin).
 #
 # Nothing here is fatal to the fan-out: a failed label or merge call becomes a
-# "warning" row in the summary. Needs record, auth_header, SCRATCH, GITEA_URL
-# and GITEA_OWNER from the caller.
+# "warning" row in the summary. Needs record, uri_encode, is_unsigned_integer,
+# auth_header, SCRATCH, GITEA_URL and GITEA_OWNER from the caller.
 
 AUTO_BUMP_LABEL="auto-bump"
 AUTO_BUMP_LABEL_COLOR="#0e8a16"
@@ -32,9 +32,7 @@ lookup_auto_bump_label_id() {
 			"$GITEA_URL/api/v1/repos/$GITEA_OWNER/$repo/labels?limit=$limit&page=$page")" || return 1
 		[ "$status" = "200" ] || return 1
 		count="$(jq -r 'if type == "array" then length else empty end' "$response" 2>/dev/null)" || return 1
-		case "$count" in
-		'' | *[!0-9]*) return 1 ;;
-		esac
+		is_unsigned_integer "$count" || return 1
 		[ "$count" -eq 0 ] && return 0
 		label_id="$(jq -r --arg name "$AUTO_BUMP_LABEL" '[.[] | select(.name == $name)][0].id // empty' "$response")" || return 1
 		if [ -n "$label_id" ]; then
@@ -98,7 +96,7 @@ base_branch_requires_status_checks() {
 	# read branch_protections (it needs admin).
 	local repo="$1" base_branch="$2" response status encoded_branch required
 	response="$SCRATCH/branch.json"
-	encoded_branch="$(printf '%s' "$base_branch" | jq -sRr @uri)"
+	encoded_branch="$(uri_encode "$base_branch")"
 	status="$(curl -sS -o "$response" -w '%{http_code}' -H "$auth_header" \
 		"$GITEA_URL/api/v1/repos/$GITEA_OWNER/$repo/branches/$encoded_branch")" || return 2
 	[ "$status" = "200" ] || return 2

@@ -166,7 +166,7 @@ preflight_main() {
     if [[ "$mode" != only ]]; then
         printf 'SKIP coverage-publication: requires Gitea credentials and main-line status baseline (all hosts)\n'
         printf 'SKIP post-clean-init: destructive push-to-main check in CI checkout (Windows only)\n'
-        printf 'SKIP sync-publication: manual workflow writes consumer repositories (all hosts)\n'
+        printf 'SKIP sync-publication: workflow runs on eligible pushes to main and on dispatch, writes consumer repositories (all hosts)\n'
         printf 'SKIP actions-infrastructure: runner provisioning, caches and artifact uploads (all hosts)\n'
     fi
     if [[ "$failed" -gt 0 ]]; then
