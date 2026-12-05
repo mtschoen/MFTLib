@@ -247,7 +247,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
                 (await channel.ReadAsync(CancellationToken.None).AsTask().WaitAsync(HangGuard * 3, TestContext.CancellationToken))?.Kind);
             await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
             var traces = lines.Where(line => line.Contains($" kind={(byte)BrokerFrameKind.StartWatch} ", StringComparison.Ordinal))
-                .Select(line => MyRegex().Match(line))
+                .Select(line => BrokerFrameTraceRegex().Match(line))
                 .ToArray();
             Assert.AreSequenceEqual(["read", "write"], [.. traces.Select(trace => trace.Groups["direction"].Value)], SequenceOrder.InAnyOrder);
             var tag = traces[0].Groups["tag"].Value;
@@ -388,7 +388,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
     }
 
     [GeneratedRegex(@"^\d{4}-\d\d-\d\dT[\d:.]+Z  \[broker:\d+:(?<tag>[^\]]+)\]  frame (?<direction>read|write) kind=\d+ len=17 t=\d+$")]
-    private static partial Regex MyRegex();
+    private static partial Regex BrokerFrameTraceRegex();
 
     public TestContext TestContext { get; set; } = null!;
 }

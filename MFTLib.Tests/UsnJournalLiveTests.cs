@@ -180,6 +180,16 @@ public class UsnJournalLiveTests
         Assert.AreEqual(requestedMaximum, grown.RequestedMaximumSize);
         Assert.AreEqual(maximumRecommended, grown.MaximumRecommendedSize);
         AssertGrownSettings(before, requestedMaximum, grown.JournalSettings, readBack);
+
+        // The grown journal is the state a request at or below the current maximum must leave unchanged.
+        var unchanged = volume.Journal.GrowUsnJournal(grown.JournalSettings.MaximumSize, before.AllocationDelta, false);
+        var readBackAfterUnchanged = volume.Journal.QueryUsnJournalSettings();
+
+        Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, unchanged.Outcome);
+        Assert.AreEqual(grown.JournalSettings.MaximumSize, unchanged.RequestedMaximumSize);
+        Assert.AreEqual(maximumRecommended, unchanged.MaximumRecommendedSize);
+        Assert.AreEqual(grown.JournalSettings, unchanged.JournalSettings);
+        Assert.AreEqual(grown.JournalSettings, readBackAfterUnchanged);
     }
 
     [TestMethod]
@@ -238,31 +248,6 @@ public class UsnJournalLiveTests
         Assert.AreEqual(requestedMaximum, grown.RequestedMaximumSize);
         Assert.AreEqual(maximumRecommended, grown.MaximumRecommendedSize);
         AssertGrownSettings(before, requestedMaximum, grown.JournalSettings, readBack);
-    }
-
-    [TestMethod]
-    [TestCategory("RequiresAdmin")]
-    public void GrowUsnJournal_OnRealVolume_AtOrBelowCurrentMaximum_ReturnsAlreadyAtOrAboveTargetAndReadsBack()
-    {
-        if (!IsAdmin())
-        {
-            Assert.Inconclusive("Requires admin");
-            return;
-        }
-
-        using var vhdx = TempNtfsVhdx.Create();
-        using var volume = MftVolume.Open(vhdx.Volume);
-        var before = volume.Journal.QueryUsnJournalSettings();
-        var maximumRecommended = UsnJournalSettings.QueryMaximumRecommendedSize(vhdx.Volume);
-
-        var unchanged = volume.Journal.GrowUsnJournal(before.MaximumSize, before.AllocationDelta, false);
-        var readBack = volume.Journal.QueryUsnJournalSettings();
-
-        Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, unchanged.Outcome);
-        Assert.AreEqual(before.MaximumSize, unchanged.RequestedMaximumSize);
-        Assert.AreEqual(maximumRecommended, unchanged.MaximumRecommendedSize);
-        Assert.AreEqual(before, unchanged.JournalSettings);
-        Assert.AreEqual(before, readBack);
     }
 
     public TestContext TestContext { get; set; } = null!;

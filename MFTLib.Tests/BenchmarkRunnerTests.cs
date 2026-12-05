@@ -119,7 +119,7 @@ public partial class BenchmarkRunnerTests
         {
             Assert.IsGreaterThanOrEqualTo(milliseconds[label], milliseconds["Native total"], $"The total bounds {label}.");
         }
-        Assert.MatchesRegex(MyRegex(), output);
+        Assert.MatchesRegex(BoundStageRegex(), output);
         Assert.Contains("buffered", output);
         Assert.DoesNotContain("disk is the bottleneck", output, "The verdict names a stage, not the disk.");
 
@@ -697,5 +697,5 @@ public partial class BenchmarkRunnerTests
     }
 
     [GeneratedRegex(@"Bound: the (read \(I/O\)|parse \(CPU\)) stage dominates")]
-    private static partial Regex MyRegex();
+    private static partial Regex BoundStageRegex();
 }

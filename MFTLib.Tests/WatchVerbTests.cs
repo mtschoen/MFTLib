@@ -441,7 +441,7 @@ clearing, string.Join(Environment.NewLine, clearing));
             "SampleProgram.Watch/SampleHost.Verbs.cs",
             "SampleProgram.Watch/SampleHost.Broker.cs"
         }.Select(RepositoryFiles.Read));
-        Assert.AreEqual(1, MyRegex().Count(hostSource),
+        Assert.AreEqual(1, CacheDirectoryFromProfileCallRegex().Count(hostSource),
             "Run resolves the cache root; cache and broker verbs consume that value.");
     }
 
@@ -499,5 +499,5 @@ clearing, string.Join(Environment.NewLine, clearing));
     }
 
     [GeneratedRegex(@"\bCacheDirectoryFromProfile\(profileDirectory\)")]
-    private static partial Regex MyRegex();
+    private static partial Regex CacheDirectoryFromProfileCallRegex();
 }

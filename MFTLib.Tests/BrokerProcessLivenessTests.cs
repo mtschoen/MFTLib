@@ -24,9 +24,15 @@ public class BrokerProcessLivenessTests
     static readonly NtfsVolumeInformation Volume = new(1024 * 1000, 1024);
 
     [TestMethod]
-    public async Task ControlSilentPastStallLimit_EndsProcess()
+    public void Constants_AreThirtySeconds()
     {
         Assert.AreEqual(TimeSpan.FromSeconds(30), BrokerLiveness.StallLimit);
+        Assert.AreEqual(TimeSpan.FromSeconds(30), BrokerLiveness.ControlReplyTimeout);
+    }
+
+    [TestMethod]
+    public async Task ControlSilentPastStallLimit_EndsProcess()
+    {
         var clock = new TimerSignalingClock();
         await using var session = new LivenessSession(clock);
         var ended = session.Process.Ended;
@@ -172,7 +178,6 @@ public class BrokerProcessLivenessTests
     [TestMethod]
     public async Task ControlReply_TimesOut_LateReplyDropped_NextRequestSucceeds()
     {
-        Assert.AreEqual(TimeSpan.FromSeconds(30), BrokerLiveness.ControlReplyTimeout);
         var clock = new TimerSignalingClock();
         await using var session = new LivenessSession(clock);
         await session.ControlReads.WhenReadPendingAfter(0).WaitAsync(HangGuard, TestContext.CancellationToken);

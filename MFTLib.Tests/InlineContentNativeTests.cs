@@ -66,15 +66,26 @@ public sealed class InlineContentNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Read_NonresidentData_IsNotInline()
+    [DynamicData(nameof(NotInlineRecordNames))]
+    public void Read_SingleRecordThatIsNotInline_IsNotInline(string recordName)
     {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("big", 5) { NonResidentData = true, Size = 1 << 20 }
-        });
+        var path = Write(1024, new Dictionary<int, DumpRecord> { [6] = NotInlineRecords[recordName] });
 
         Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
     }
+
+    // Each row is one single-record dump that cannot be read inline; the row name is the name of the test it replaced.
+    static string[] NotInlineRecordNames() => [.. NotInlineRecords.Keys];
+
+    static readonly Dictionary<string, DumpRecord> NotInlineRecords = new()
+    {
+        ["Read_NonresidentData_IsNotInline"] = new DumpRecord("big", 5) { NonResidentData = true, Size = 1 << 20 },
+        ["Read_ReparsePoint_IsNotInlineEvenWithResidentData"] = new DumpRecord("link", 5) { Content = [1, 2, 3], ReparsePoint = true },
+        ["Read_AttributeList_IsNotInlineEvenWithResidentData"] = new DumpRecord("spilled", 5) { Content = [1, 2, 3], AttributeList = true },
+        ["Read_SecondUnnamedData_IsNotInline"] = new DumpRecord("two-data", 5) { Content = [1, 2, 3], SecondUnnamedData = true },
+        ["Read_DirectoryRecordWithData_IsNotInline"] = new DumpRecord("folder", 5) { IsDirectory = true, Content = [1, 2, 3] },
+        ["Read_ExtensionRecord_IsNotInline"] = new DumpRecord("extension", 5) { Content = [1, 2, 3], BaseReference = (1UL << 48) | 5 }
+    };
 
     [TestMethod]
     [DataRow(0x0001, DisplayName = "compressed")]
@@ -97,17 +108,6 @@ public sealed class InlineContentNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Read_ReparsePoint_IsNotInlineEvenWithResidentData()
-    {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("link", 5) { Content = [1, 2, 3], ReparsePoint = true }
-        });
-
-        Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
-    }
-
-    [TestMethod]
     public void Read_ReparsePointOnlyInTheFileAttributes_IsNotInlineEvenWithResidentData()
     {
         var path = Write(1024, new Dictionary<int, DumpRecord>
@@ -121,28 +121,6 @@ public sealed class InlineContentNativeTests : IDisposable
         Assert.AreEqual(InlineContentOutcome.NotInline, answers[0].Outcome,
             "the reparse file attribute alone says the content is not this value");
         Assert.AreEqual(InlineContentOutcome.Returned, answers[1].Outcome);
-    }
-
-    [TestMethod]
-    public void Read_AttributeList_IsNotInlineEvenWithResidentData()
-    {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("spilled", 5) { Content = [1, 2, 3], AttributeList = true }
-        });
-
-        Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
-    }
-
-    [TestMethod]
-    public void Read_SecondUnnamedData_IsNotInline()
-    {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("two-data", 5) { Content = [1, 2, 3], SecondUnnamedData = true }
-        });
-
-        Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
     }
 
     [TestMethod]
@@ -190,17 +168,6 @@ public sealed class InlineContentNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Read_DirectoryRecordWithData_IsNotInline()
-    {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("folder", 5) { IsDirectory = true, Content = [1, 2, 3] }
-        });
-
-        Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
-    }
-
-    [TestMethod]
     public void Read_RecordWithoutAnUnnamedDataAttribute_IsNotInline()
     {
         var path = Write(1024, new Dictionary<int, DumpRecord>
@@ -213,17 +180,6 @@ public sealed class InlineContentNativeTests : IDisposable
 
         Assert.AreEqual(InlineContentOutcome.NotInline, answers[0].Outcome);
         Assert.AreEqual(InlineContentOutcome.NotInline, answers[1].Outcome, "a named stream is not the file's content");
-    }
-
-    [TestMethod]
-    public void Read_ExtensionRecord_IsNotInline()
-    {
-        var path = Write(1024, new Dictionary<int, DumpRecord>
-        {
-            [6] = new DumpRecord("extension", 5) { Content = [1, 2, 3], BaseReference = (1UL << 48) | 5 }
-        });
-
-        Assert.AreEqual(InlineContentOutcome.NotInline, InlineContentDump.Read(path, (6, 1))[0].Outcome);
     }
 
     [TestMethod]

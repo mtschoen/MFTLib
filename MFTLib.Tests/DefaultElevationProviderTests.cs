@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -149,20 +150,17 @@ public class DefaultElevationProviderTests
     [TestMethod]
     public void TryRunElevated_PassesEachArgumentAsOneElementWithoutAPreJoinedCommandLine()
     {
-        ProcessStartInfo? started = null;
+        var capture = new ProcessStartCapture();
         var provider = CreateFakeProcessProvider(
             waitResult: true,
             exitCode: 0,
             out _,
-            startProcess: startInfo =>
-            {
-                started = startInfo;
-                return new Process();
-            });
+            startProcess: capture.Start);
 
         Assert.IsTrue(provider.TryRunElevated(
             ["Program Files", "say \"hi\"", @"C:\spaced dir\"], DefenderExclusionSequence.ElevatedTimeout));
 
+        var started = capture.StartInfo;
         Assert.IsNotNull(started);
         Assert.AreSequenceEqual(["Program Files", "say \"hi\"", @"C:\spaced dir\"], [.. started.ArgumentList]);
         Assert.AreEqual(string.Empty, started.Arguments, "ArgumentList and Arguments are mutually exclusive.");

@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using MFTLib.Tests.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -105,7 +106,7 @@ public class BrokerPipeHardeningTests
     public async Task Listen_VolumePipe_IsOpenToTheCurrentUserOnly()
     {
         using var cancellation = new CancellationTokenSource(HangGuard);
-        var pipeName = "mftlib-hardening-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var listener = new NamedPipeBrokerPipeFactory().Listen(pipeName);
         var accepted = listener.WaitForConnectionAsync(cancellation.Token);
 
@@ -123,7 +124,7 @@ public class BrokerPipeHardeningTests
     public async Task ConnectVolumePipeAsync_ServerGrantingEveryoneAccess_IsRefused()
     {
         using var cancellation = new CancellationTokenSource(HangGuard);
-        var pipeName = "mftlib-hardening-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var accepted = server.WaitForConnectionAsync(cancellation.Token);
@@ -140,7 +141,7 @@ public class BrokerPipeHardeningTests
     public async Task ConnectVolumePipeAsync_OffersOnlyIdentificationToTheServer()
     {
         using var cancellation = new CancellationTokenSource(HangGuard);
-        var pipeName = "mftlib-hardening-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var accepted = server.WaitForConnectionAsync(cancellation.Token);
 
@@ -161,7 +162,7 @@ public class BrokerPipeHardeningTests
     [TestMethod]
     public async Task ConnectVolumePipeAsync_NoServerAnswers_TimesOutOnTheInjectedClock()
     {
-        var pipeName = "mftlib-hardening-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-hardening-test");
         var clock = new TimerSignalingClock();
         var timeout = TimeSpan.FromSeconds(7);
         var connect = DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName, timeout, clock,
@@ -178,7 +179,7 @@ public class BrokerPipeHardeningTests
     [TestMethod]
     public async Task RunBroker_NoServerAnswers_ExitsWithFailureOnceTheInjectedTimeoutElapses()
     {
-        var pipeName = "mftlib-runner-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-runner-test");
         var clock = new TimerSignalingClock();
         var timeout = TimeSpan.FromSeconds(7);
         var exitCodes = new List<int>();

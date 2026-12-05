@@ -40,7 +40,7 @@ public partial class AgentInstructionsTests
     [TestMethod]
     public void EveryBlock_RemainsBelowCharacterBudget()
     {
-        var blocks = MyRegex().Split(ReadInstructions());
+        var blocks = BlankLineSeparatorRegex().Split(ReadInstructions());
         var longest = blocks.Max(CountCharacters);
         Assert.IsLessThan(3000, longest,
             $"AGENTS.md has a {longest}-character block; each must stay below 3000. " +
@@ -144,16 +144,52 @@ public partial class AgentInstructionsTests
             "The consumer restore and run must each declare exactly one local feed.");
     }
 
-    // Assemble detector signatures so the guard can scan its own source without exemptions.
-    static string[] PrivateContentPatterns() =>
+    // Fixed spellings, one per drive letter and separator shape, built at run time so the guard can scan its own
+    // source without exemptions.
+    static readonly string[] PrivateDriveSpellings =
     [
-        @"(?i)[a-z]:[\\/]+Users(?:[\\/]|\b)",
-        @"(?i)/mnt/[a-z]/Users(?:/|\b)",
+        .. Enumerable.Range('a', 26).Select(code => (char)code).SelectMany(letter => new[]
+        {
+            $"{letter}:\\Users", $"{letter}:/Users", $"{letter}:\\\\Users", $"{letter}://Users"
+        })
+    ];
+
+    static readonly string[] PrivateMountSpellings =
+        [.. Enumerable.Range('a', 26).Select(code => $"/mnt/{(char)code}/Users")];
+
+    // Assemble detector signatures so the guard can scan its own source without exemptions.
+    static readonly string[] PrivateContentPatterns =
+    [
         "(?i)" + Regex.Escape(string.Join('.', "fleet", "sticktoitive", "net")),
         string.Concat(@"(?i)\b", "chon", @"kers\b"),
         string.Concat(@"(?i)\b", "llama", @"box\b"),
         Regex.Escape(string.Concat("~/", "schoen-lab/"))
     ];
+
+    // The one-based numbers of the private-content rules the text breaks: drive paths, mount paths, then the patterns.
+    static List<int> BrokenPrivateContentRules(string text)
+    {
+        var broken = new List<int>();
+        if (PrivateDriveSpellings.Any(spelling => text.Contains(spelling, StringComparison.OrdinalIgnoreCase)))
+        {
+            broken.Add(1);
+        }
+
+        if (PrivateMountSpellings.Any(spelling => text.Contains(spelling, StringComparison.OrdinalIgnoreCase)))
+        {
+            broken.Add(2);
+        }
+
+        for (var index = 0; index < PrivateContentPatterns.Length; index++)
+        {
+            if (Regex.IsMatch(text, PrivateContentPatterns[index]))
+            {
+                broken.Add(index + 3);
+            }
+        }
+
+        return broken;
+    }
 
     [TestMethod]
     public void TrackedFiles_ContainNoPrivateDeploymentReferences()
@@ -162,18 +198,11 @@ public partial class AgentInstructionsTests
             .Split('\0', StringSplitOptions.RemoveEmptyEntries);
         Assert.IsNotEmpty(paths, "Git returned no tracked files.");
         Assert.Contains(".plan", paths, "The backlog must remain tracked.");
-        var patterns = PrivateContentPatterns();
         var failures = new List<string>();
         foreach (var path in paths)
         {
-            var text = RepositoryFiles.Read(path);
-            for (var index = 0; index < patterns.Length; index++)
-            {
-                if (Regex.IsMatch(text, patterns[index]))
-                {
-                    failures.Add($"{path}: private-content rule {index + 1}");
-                }
-            }
+            failures.AddRange(BrokenPrivateContentRules(RepositoryFiles.Read(path))
+                .Select(rule => $"{path}: private-content rule {rule}"));
         }
 
         Assert.IsEmpty(failures, string.Join(Environment.NewLine, failures));
@@ -205,11 +234,9 @@ public partial class AgentInstructionsTests
             "https://" + string.Join('.', "gitea", "fleet", "sticktoitive", "net") + "/team/repo",
             string.Concat("CHON", "KERS"), string.Concat("llama", "box"), string.Concat("~/", "schoen-lab/packages/guide.md")
         };
-        var patterns = PrivateContentPatterns();
         foreach (var text in rejected)
         {
-            Assert.Contains(pattern => Regex.IsMatch(text, pattern), patterns,
-                "A private-content negative control was not detected.");
+            Assert.IsNotEmpty(BrokenPrivateContentRules(text), "A private-content negative control was not detected.");
         }
 
         foreach (var text in new[]
@@ -219,8 +246,7 @@ public partial class AgentInstructionsTests
             @"C:\Data\test\file.txt", "https://github.com/mtschoen/MFTLib"
         })
         {
-            Assert.DoesNotContain(pattern => Regex.IsMatch(text, pattern), patterns,
-                $"Portable content was rejected: {text}");
+            Assert.IsEmpty(BrokenPrivateContentRules(text), $"Portable content was rejected: {text}");
         }
     }
 
@@ -331,7 +357,7 @@ public partial class AgentInstructionsTests
     }
 
     [GeneratedRegex(@"\r?\n[\t ]*\r?\n")]
-    private static partial Regex MyRegex();
+    private static partial Regex BlankLineSeparatorRegex();
 
     [GeneratedRegex(@"\]\((docs/[A-Za-z0-9_.-]+\.md)\)")]
     private static partial Regex LinkedDocsRegex();

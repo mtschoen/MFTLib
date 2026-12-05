@@ -110,7 +110,7 @@ public partial class BooleanNamingTests
         return (Nullable.GetUnderlyingType(underlying) ?? underlying) == typeof(bool);
     }
 
-    static bool HasStatePrefix(string name) => MyRegex().IsMatch(name);
+    static bool HasStatePrefix(string name) => StatePrefixRegex().IsMatch(name);
 
     public sealed class PlainFixture
     {
@@ -176,5 +176,5 @@ public partial class BooleanNamingTests
     }
 
     [GeneratedRegex("^(Is|Has|Can)[A-Z]")]
-    private static partial Regex MyRegex();
+    private static partial Regex StatePrefixRegex();
 }

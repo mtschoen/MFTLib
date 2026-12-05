@@ -118,7 +118,7 @@ public partial class JournalBrokerHostLivenessTests
 
     const int MaximumIntervalsBeforeStalled = 20;
 
-    static readonly Regex FrameWrite = MyRegex();
+    static readonly Regex FrameWrite = StartWatchFrameWriteRegex();
 
     // Lets every write through except one whose frame is Stalled: that write reports it started and
     // then waits until Finish, the way a write to a pipe whose reader is slow does.
@@ -150,5 +150,5 @@ public partial class JournalBrokerHostLivenessTests
     }
 
     [GeneratedRegex(@":mftlib-broker-43000000000000000000000000000001\]  frame write kind=(?<kind>\d+)", RegexOptions.CultureInvariant)]
-    private static partial Regex MyRegex();
+    private static partial Regex StartWatchFrameWriteRegex();
 }

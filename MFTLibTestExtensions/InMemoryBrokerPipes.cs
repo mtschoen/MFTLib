@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.IO.Pipelines;
 using MFTLib;
 
 namespace MFTLibTestExtensions;
@@ -64,10 +63,9 @@ sealed class InMemoryBrokerPipes(BrokerTestHarnessOptions options, Func<string, 
     /// <summary>A connected pair; the host end holds its writes when <see cref="BrokerTestHarnessOptions.HoldWrites" /> says so.</summary>
     public (Stream Client, Stream Host) CreatePair(string pipeName)
     {
-        var clientToHost = new Pipe();
-        var hostToClient = new Pipe();
-        Stream client = new InMemoryDuplexStream(hostToClient.Reader.AsStream(), clientToHost.Writer.AsStream());
-        Stream host = new InMemoryDuplexStream(clientToHost.Reader.AsStream(), hostToClient.Writer.AsStream());
+        var (clientEnd, hostEnd) = InMemoryDuplexStream.CreatePair();
+        Stream client = clientEnd;
+        Stream host = hostEnd;
         if (options.HoldWrites is { } holdWrites)
         {
             host = new HeldWriteStream(host, () => holdWrites(pipeName));

@@ -1,4 +1,3 @@
-using System.IO.Pipelines;
 using MFTLibTestExtensions;
 
 namespace MFTLib.Tests.TestSupport;
@@ -13,10 +12,7 @@ sealed class InMemoryPipePair : IAsyncDisposable
 {
     public InMemoryPipePair()
     {
-        var clientToHost = new Pipe();
-        var hostToClient = new Pipe();
-        Client = new InMemoryDuplexStream(hostToClient.Reader.AsStream(), clientToHost.Writer.AsStream());
-        Host = new InMemoryDuplexStream(clientToHost.Reader.AsStream(), hostToClient.Writer.AsStream());
+        (Client, Host) = InMemoryDuplexStream.CreatePair();
     }
 
     public Stream Client { get; }

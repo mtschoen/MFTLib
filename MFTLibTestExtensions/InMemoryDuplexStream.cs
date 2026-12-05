@@ -1,3 +1,5 @@
+using System.IO.Pipelines;
+
 namespace MFTLibTestExtensions;
 
 /// <summary>
@@ -8,6 +10,16 @@ namespace MFTLibTestExtensions;
 sealed class InMemoryDuplexStream(Stream read, Stream write) : DelegatingStream(read)
 {
     volatile bool _closed;
+
+    /// <summary>Two connected ends: each end reads what the other writes.</summary>
+    public static (InMemoryDuplexStream Client, InMemoryDuplexStream Host) CreatePair()
+    {
+        var clientToHost = new Pipe();
+        var hostToClient = new Pipe();
+        return (
+            new InMemoryDuplexStream(hostToClient.Reader.AsStream(), clientToHost.Writer.AsStream()),
+            new InMemoryDuplexStream(clientToHost.Reader.AsStream(), hostToClient.Writer.AsStream()));
+    }
 
     public override bool CanWrite => true;
 

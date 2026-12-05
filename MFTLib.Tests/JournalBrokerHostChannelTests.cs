@@ -125,7 +125,7 @@ public partial class JournalBrokerHostChannelTests
     [TestMethod]
     public async Task OpenChannel_ConnectsNamedPipeAndReplies()
     {
-        var pipeName = "mftlib-broker-" + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.Unique("mftlib-broker");
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var host = BrokerHostFactory.Create(new()
         {

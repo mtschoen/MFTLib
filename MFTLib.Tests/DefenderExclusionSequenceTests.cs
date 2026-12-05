@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -260,15 +261,12 @@ public partial class DefenderExclusionSequenceTests
     [TestMethod]
     public void RunPowerShell_Elevated_UsesTheRunAsVerbAndPassesTheScriptAsOneQuotedCommand()
     {
-        ProcessStartInfo? started = null;
-        var sequence = SequenceOver(startInfo =>
-        {
-            started = startInfo;
-            return new Process();
-        });
+        var capture = new ProcessStartCapture();
+        var sequence = SequenceOver(capture.Start);
 
         Assert.IsTrue(sequence.RunPowerShell(SampleScript, elevated: true));
 
+        var started = capture.StartInfo;
         Assert.IsNotNull(started);
         Assert.AreEqual(TrustedPowerShellPath, started.FileName);
         Assert.AreEqual("runas", started.Verb);
@@ -281,15 +279,12 @@ public partial class DefenderExclusionSequenceTests
     [TestMethod]
     public void RunPowerShell_NotElevated_PassesTheScriptAsTheCommandArgument()
     {
-        ProcessStartInfo? started = null;
-        var sequence = SequenceOver(startInfo =>
-        {
-            started = startInfo;
-            return new Process();
-        });
+        var capture = new ProcessStartCapture();
+        var sequence = SequenceOver(capture.Start);
 
         Assert.IsTrue(sequence.RunPowerShell(SampleScript, elevated: false));
 
+        var started = capture.StartInfo;
         Assert.IsNotNull(started);
         Assert.AreSequenceEqual(["-NoProfile", "-NonInteractive", "-Command", SampleScript], [.. started.ArgumentList]);
         Assert.AreEqual(string.Empty, started.Arguments);
@@ -300,15 +295,12 @@ public partial class DefenderExclusionSequenceTests
     public void RunPowerShell_ProductionScript_SurvivesTheElevatedQuotingAsOneArgument()
     {
         var script = DefenderExclusionSequence.BuildScript(["app.exe", "my app.exe"]);
-        ProcessStartInfo? started = null;
-        var sequence = SequenceOver(startInfo =>
-        {
-            started = startInfo;
-            return new Process();
-        });
+        var capture = new ProcessStartCapture();
+        var sequence = SequenceOver(capture.Start);
 
         Assert.IsTrue(sequence.RunPowerShell(script, elevated: true));
 
+        var started = capture.StartInfo;
         Assert.IsNotNull(started);
         Assert.AreEqual($"-NoProfile -NonInteractive -Command \"{script}\"", started.Arguments);
         Assert.DoesNotContain("\"", script);
@@ -336,15 +328,12 @@ public partial class DefenderExclusionSequenceTests
     [TestMethod]
     public void RunPowerShell_NotElevated_StartsWithoutShellExecuteOrVerb()
     {
-        ProcessStartInfo? started = null;
-        var sequence = SequenceOver(startInfo =>
-        {
-            started = startInfo;
-            return new Process();
-        });
+        var capture = new ProcessStartCapture();
+        var sequence = SequenceOver(capture.Start);
 
         Assert.IsTrue(sequence.RunPowerShell("script", elevated: false));
 
+        var started = capture.StartInfo;
         Assert.IsNotNull(started);
         Assert.AreEqual(string.Empty, started.Verb);
         Assert.IsFalse(started.UseShellExecute);
