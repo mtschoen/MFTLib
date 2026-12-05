@@ -21,7 +21,7 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       catch up. Recreation and trimming take precedence over movement; an unavailable or incoherent
       observation still adopts without a report. Cache-only opens keep the snapshot unresumable.
       A faulting MFT-backed volume asks the live journal about the cursor in its current block;
-      the read runs outside `_stateLock`, and the result is recorded only while
+      the read runs outside `StateLock`, and the result is recorded only while
       that block is still published. `JournalBrokerHost.DescribeWatchFailure` applies the same
       journal classification to a failed nonzero watch start. Neither path classifies exception
       wording, and a retained cursor or unavailable query records nothing new.
@@ -42,7 +42,9 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       cancelled production and stopping the watch preserve it. An exhausted open settles the root `Ready` with its last block,
       refuses its watch, and requires a consumer `RescanAsync` to publish a resumable block
       and start the watch if it is requested.
-      A manual or recovery rescan retries until catch-up succeeds or this limit is reached.
+      A manual or recovery rescan retries until catch-up succeeds or the root's consecutive-loss count reaches
+      three; the count persists across operations, so a rescan after exhaustion gets one attempt. A recovery
+      also stops retrying once no view requests the watch.
       At exhaustion, public `RescanAsync` returns `RootOperationOutcome.Failed` for that root
       with the last `JournalCatchUpLostException` in `RootOperationResult.Failure`. Its
       complete block stays queryable, but a watch start fails and retains the watch request
@@ -56,7 +58,8 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       `WatchFaulted` handler reads when the fault is raised.
       A stopped-loss message with a retained-size suggestion names the public
       `BrokerSession.GrowUsnJournalAsync` remedy, followed by `FileIndex.RescanAsync`.
-      A bounded catch-up read that returns entries without advancing its cursor fails the scan.
+      A bounded catch-up read that returns entries without advancing its cursor ends catch-up; the live journal
+      then decides whether that is a proven ScanCatchUp loss or an ordinary failed scan.
 
 ## Reading a report
 
