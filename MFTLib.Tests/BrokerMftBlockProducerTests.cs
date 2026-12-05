@@ -31,7 +31,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         Assert.AreEqual(123u, block.Header.VolumeSerial);
         Assert.AreEqual(ArmedCursor.JournalIdentifier, block.Header.UsnJournalIdentifier);
         Assert.AreEqual(ArmedCursor.NextUsn, block.Header.UsnNextUsn);
-        Assert.AreEqual(0, skippedRecordCount);
+        Assert.AreEqual(0u, skippedRecordCount);
         Assert.IsFalse(block.Header.IsCapacityExhausted);
         Assert.AreEqual("file.txt", NamePool.ReadRowName(block, 20).ToString());
         Assert.AreEqual(1, section.Lifetime.DisposeCount);
@@ -229,7 +229,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
-        Assert.AreEqual(2, result.SkippedRecordCount);
+        Assert.AreEqual(2u, result.SkippedRecordCount);
         Assert.AreEqual("file.txt", NamePool.ReadRowName(block, 20).ToString());
         Assert.IsFalse(block.Header.IsCapacityExhausted);
     }
@@ -263,7 +263,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
 
         Assert.IsFalse(block.Header.IsCapacityExhausted);
         Assert.AreEqual(DistinctNameRows + 6, block.Header.RowCount, "rows are indexed by record number, so the count is the last record number plus one");
-        Assert.AreEqual(0, result.SkippedRecordCount);
+        Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.HasCount(2, broker.Sections.All(), "the exhausted section is replaced by a second scan's section");
         Assert.IsTrue(broker.Sections.All().Any(section => ReferenceEquals(section.Block, block)));
         Assert.IsGreaterThan(MftBlockCapacity.Plan(SmallVolume, default).NamePoolCapacity,

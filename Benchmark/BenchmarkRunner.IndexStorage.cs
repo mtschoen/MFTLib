@@ -61,7 +61,7 @@ public partial class BenchmarkRunner
             ScanShape = identity.ScanShape
         };
         var elapsed = 0.0;
-        var skippedRecordCount = 0;
+        var skippedRecordCount = 0u;
         var completeMilliseconds = 0.0;
         // The scan reruns into a larger block when the planned name entries run out, as every producer does.
         var block = MftBlockGrowth.ProduceUntilFit(request, attempt =>
@@ -77,7 +77,7 @@ public partial class BenchmarkRunner
             var completeStarted = _timeProvider.GetTimestamp();
             writer.Complete(DateTime.UtcNow, null);
             completeMilliseconds = _timeProvider.GetElapsedTime(completeStarted).TotalMilliseconds;
-            skippedRecordCount = (int)attemptResult.SkippedRecordCount;
+            skippedRecordCount = MftBlockScan.SaturateSkippedRecordCount(attemptResult.SkippedRecordCount);
             return new MftBlockProduceResult(attemptBlock, skippedRecordCount);
         }).Block;
         var buildStarted = _timeProvider.GetTimestamp();
@@ -113,7 +113,7 @@ public partial class BenchmarkRunner
         _output.WriteLine($"File bytes: {block.Length}");
     }
 
-    readonly record struct StorageTimings(double ScanMilliseconds, double CompleteMilliseconds, double BuildMilliseconds, int SkippedRecordCount);
+    readonly record struct StorageTimings(double ScanMilliseconds, double CompleteMilliseconds, double BuildMilliseconds, uint SkippedRecordCount);
 
     static bool TryParseIndexStorageArguments(string[] arguments, out uint records)
     {

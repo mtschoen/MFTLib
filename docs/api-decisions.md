@@ -1731,3 +1731,11 @@ header field cannot answer.
 **Reason:** MFTLib exists to enumerate and query NTFS volumes as fast as hardware permits, so micro-optimizations on hot query paths count. Unsynchronized shared `long++` increments on region and subtree reads and delegate slots threaded through every name and posting walk add runtime cost with no production reader, while the 18 counter and checkpoint-observer tests prove non-read, amortized-chain and exact-checkpoint invariants cheaply when compiled into an isolated test flavour. Adding three dedicated `.csproj` files would add project-maintenance overhead that one property on `Directory.Build.props` avoids, and the native library needs no second compile.
 
 **Revisit only if:** a production consumer requires runtime query telemetry on `FileIndex`, or the query representation changes enough that structural assertions replace the counter and checkpoint proofs without loss of coverage.
+
+## The scan diagnostic counts are 32-bit unsigned like every sibling count
+
+**Decision (decide-and-report, 2026-12-05, [issue 1130](/schoen/MFTLib/issues/1130)):** `RootBlockStatus.AccessDeniedSubtreeCount` and `RootBlockStatus.SkippedRecordCount` are `uint`, like `LiveRowCount`, `LiveFileCount` and `IndexScanProgress.WrittenRowCount`. `MftBlockScan.SaturateSkippedRecordCount` saturates a scan's `long` count at `uint.MaxValue`. The block header stores the access-denied count as a 32-bit unsigned field, so it reaches the status unconverted.
+
+**Reason:** the header and every sibling count are 32-bit unsigned; `int` forced a saturating cast at both producers' boundary and a different width for two of the counts on one status type.
+
+**Revisit only if:** a count must report a negative value or exceed 32 bits.

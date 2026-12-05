@@ -33,7 +33,7 @@ public sealed class MftBlockGrowthTests : IDisposable
 
         Assert.IsFalse(block.Header.IsCapacityExhausted);
         Assert.AreEqual(DistinctNameRows + 6, block.Header.RowCount);
-        Assert.AreEqual(0, result.SkippedRecordCount);
+        Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.AreEqual(block.Path, request.BlockPath);
         Assert.IsTrue(File.Exists(request.BlockPath));
         Assert.AreEqual(new string('n', 247) + "00011999", NamePool.ReadRowName(block, 12005).ToString());

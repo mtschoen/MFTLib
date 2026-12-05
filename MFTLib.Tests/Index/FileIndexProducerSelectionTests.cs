@@ -28,21 +28,21 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     [TestMethod]
     public async Task Mft_SkippedRecordsAreSeparateFromAccessDeniedSubtreesAndResetOnRescan()
     {
-        var skippedRecordCount = new[] { 3 };
+        var skippedRecordCount = new[] { 3u };
         Task<MftBlockProduceResult> Produce(MftBlockProduceRequest request, CancellationToken _) =>
             Task.FromResult(new MftBlockProduceResult(
                 SeededBlocks.Build(request, 7, 4096, FixedMoment), skippedRecordCount[0]));
 
         var options = Options(ProducerKind.Mft, Produce);
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
-        Assert.AreEqual(3, index.Status.Block!.SkippedRecordCount);
-        Assert.AreEqual(0, index.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(3u, index.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(0u, index.Status.Block!.AccessDeniedSubtreeCount);
 
-        skippedRecordCount[0] = 0;
+        skippedRecordCount[0] = 0u;
         await index.RescanAsync(CancellationToken.None);
 
-        Assert.AreEqual(0, index.Status.Block!.SkippedRecordCount);
-        Assert.AreEqual(0, index.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, index.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(0u, index.Status.Block!.AccessDeniedSubtreeCount);
     }
 
     [TestMethod]
@@ -191,15 +191,15 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
             Assert.AreEqual("elevation declined during rescan", index.Status.Failure?.Message);
             Assert.AreEqual(BlockOrigin.ProducedByScan, index.Status.Block!.Origin);
-            Assert.AreEqual(2, index.Status.Block!.SkippedRecordCount);
-            Assert.AreEqual(0, index.Status.Block!.AccessDeniedSubtreeCount);
+            Assert.AreEqual(2u, index.Status.Block!.SkippedRecordCount);
+            Assert.AreEqual(0u, index.Status.Block!.AccessDeniedSubtreeCount);
         }
 
         await using var reopened = await FileIndex.OpenAsync(options, CancellationToken.None);
         Assert.AreEqual(4096L, reopened.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.AreEqual(RootState.Ready, reopened.Status.State);
-        Assert.AreEqual(0, reopened.Status.Block!.SkippedRecordCount);
-        Assert.AreEqual(0, reopened.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, reopened.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(0u, reopened.Status.Block!.AccessDeniedSubtreeCount);
     }
 
     [TestMethod]

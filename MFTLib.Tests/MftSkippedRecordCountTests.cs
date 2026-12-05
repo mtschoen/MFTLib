@@ -6,12 +6,13 @@ namespace MFTLib.Tests;
 public class MftSkippedRecordCountTests
 {
     [TestMethod]
-    [DataRow(0L, 0)]
-    [DataRow(17L, 17)]
-    [DataRow((long)int.MaxValue, int.MaxValue)]
-    [DataRow((long)int.MaxValue + 1, int.MaxValue)]
-    [DataRow(long.MaxValue, int.MaxValue)]
-    public void DumpAndLiveScanDiagnostic_SaturatesSkippedRecordCount(long count, int expected)
+    [DataRow(0L, 0u)]
+    [DataRow(17L, 17u)]
+    [DataRow((long)int.MaxValue, (uint)int.MaxValue)]
+    [DataRow((long)uint.MaxValue, uint.MaxValue)]
+    [DataRow((long)uint.MaxValue + 1, uint.MaxValue)]
+    [DataRow(long.MaxValue, uint.MaxValue)]
+    public void DumpAndLiveScanDiagnostic_SaturatesSkippedRecordCount(long count, uint expected)
     {
         Assert.AreEqual(expected, MftBlockScan.SaturateSkippedRecordCount(count));
     }

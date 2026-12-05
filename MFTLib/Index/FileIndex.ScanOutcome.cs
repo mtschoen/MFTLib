@@ -93,7 +93,7 @@ public sealed partial class FileIndex
     internal readonly record struct PublishedBlockFacts(
         BlockOrigin Origin,
         CacheLocation? CacheLocation,
-        int SkippedRecordCount);
+        uint SkippedRecordCount);
 
     /// <summary>
     ///     A root's last scan failure, which <see cref="RootStatus.Failure" /> reports, and for

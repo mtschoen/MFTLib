@@ -342,7 +342,7 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
         {
             var root = index.Status;
             Assert.AreEqual(BlockOrigin.ProducedByScan, root.Block!.Origin);
-            Assert.AreEqual(3, root.Block.SkippedRecordCount);
+            Assert.AreEqual(3u, root.Block.SkippedRecordCount);
             Assert.AreEqual(Moment, root.Block.ScanTimestamp);
             Assert.AreEqual(1234, index.Search(new SearchQuery("report.txt", NameMatchMode.Exact), TestContext.CancellationToken).Single().Size);
         }

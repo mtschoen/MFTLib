@@ -7,8 +7,9 @@ namespace MFTLib.Tests;
 public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
 {
     [TestMethod]
-    [DataRow((long)int.MaxValue)]
-    [DataRow((long)int.MaxValue + 1)]
+    [DataRow((long)uint.MaxValue)]
+    [DataRow((long)uint.MaxValue + 1)]
+    [DataRow(long.MaxValue)]
     public async Task Produce_SaturatesSkippedRecordCount(long skippedRecordCount)
     {
         await using var broker = new ScriptedBroker();
@@ -18,7 +19,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         var result = await resultTask.WaitAsync(HangGuard, TestContext.CancellationToken);
         result.Block.Dispose();
 
-        Assert.AreEqual(int.MaxValue, result.SkippedRecordCount);
+        Assert.AreEqual(uint.MaxValue, result.SkippedRecordCount);
     }
 
     [TestMethod]

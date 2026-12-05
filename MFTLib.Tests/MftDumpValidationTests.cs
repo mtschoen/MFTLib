@@ -105,7 +105,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var root = index.Status;
         Assert.AreEqual(RootState.Ready, root.State);
         Assert.AreEqual(BlockOrigin.ProducedByScan, root.Block!.Origin);
-        Assert.AreEqual(0, root.Block.SkippedRecordCount);
+        Assert.AreEqual(0u, root.Block.SkippedRecordCount);
         Assert.AreEqual(7u, root.Block.LiveRowCount);
         Assert.IsFalse(root.Block.IsCapacityExhausted);
         Assert.IsFalse(root.Watch.IsSupported);
@@ -130,7 +130,7 @@ public sealed class MftDumpValidationTests : IDisposable
 
         var root = index.Status;
         Assert.AreEqual(RootState.Ready, root.State);
-        Assert.AreEqual(0, root.Block!.SkippedRecordCount);
+        Assert.AreEqual(0u, root.Block!.SkippedRecordCount);
         Assert.AreEqual(6u, root.Block.LiveRowCount);
         Assert.IsNull(index.Find("dump:/D/documents/Deep/leaf.txt", TestContext.CancellationToken));
         Assert.IsNotNull(index.Find("dump:/D/documents/Deep", TestContext.CancellationToken));
@@ -164,7 +164,7 @@ public sealed class MftDumpValidationTests : IDisposable
 
         using var block = result.Block;
         var header = block.Header;
-        Assert.AreEqual(0, result.SkippedRecordCount);
+        Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.IsNull(result.CatchUpLoss);
         Assert.AreEqual(0UL, header.UsnJournalIdentifier);
         Assert.AreEqual(0L, header.UsnNextUsn);
@@ -275,7 +275,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var result = Produce(_ => [Root(), Leaf(7, 5), Leaf(7, 5) with { InUse = false }]);
 
         using var block = result.Block;
-        Assert.AreEqual(0, result.SkippedRecordCount);
+        Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.AreEqual(8u, block.Header.RowCount);
     }
 
@@ -287,7 +287,7 @@ public sealed class MftDumpValidationTests : IDisposable
         using var block = skipped.Block;
         var rejected = ProduceFails(_ => [Root(), Leaf(7, 0x1_0000_0000)]);
 
-        Assert.AreEqual(3, skipped.SkippedRecordCount, "one record above 32 bits and two past the block");
+        Assert.AreEqual(3u, skipped.SkippedRecordCount, "one record above 32 bits and two past the block");
         Assert.IsTrue(block.Header.IsCapacityExhausted, "a row past the block marks the block as capacity exhausted");
         Assert.AreEqual(OutsideIndexMessage, rejected.Message);
     }
