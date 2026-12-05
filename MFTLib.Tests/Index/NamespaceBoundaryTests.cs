@@ -29,12 +29,12 @@ public class NamespaceBoundaryTests
     const string ForbiddenNamespacePattern = @"^MFTLib(\.Interop|\.NativeInterop)?$";
     const string SharedInteropNamespace = "MFTLib.NativeInterop";
 
-    static readonly Architecture ProductionArchitecture =
-        new ArchLoader().LoadAssembly(typeof(FileIndex).Assembly).Build();
+    static readonly System.Reflection.Assembly ProductionAssembly = typeof(FileIndex).Assembly;
 
+    // Loaded once. The production-only rules restrict their subject types to ProductionAssembly, so the
+    // fixture types the test assembly adds are visible only to the negative controls.
     static readonly Architecture ProductionAndFixtureArchitecture =
-        new ArchLoader().LoadAssembly(
-            typeof(FileIndex).Assembly)
+        new ArchLoader().LoadAssembly(ProductionAssembly)
             .LoadAssembly(typeof(NamespaceBoundaryTests).Assembly).Build();
 
     /// <summary>
@@ -42,7 +42,7 @@ public class NamespaceBoundaryTests
     ///     Growing this list is a review decision, not a mechanical edit: every addition widens
     ///     what the index is allowed to know about.
     /// </summary>
-    static TypesShouldConjunctionWithDescription BoundaryRule()
+    static TypesShouldConjunctionWithDescription BoundaryRule(bool productionOnly)
     {
         var forbidden = Types().That()
             .ResideInNamespaceMatching(ForbiddenNamespacePattern)
@@ -60,7 +60,8 @@ public class NamespaceBoundaryTests
         // crosses the boundary as a plain ulong (BlockHeader.UsnJournalIdentifier at BlockHeader.cs:32),
         // so there is nothing to allow. Recorded here rather than silently dropped.
 
-        return Types().That().ResideInNamespaceMatching(IndexNamespacePattern)
+        var subjects = Types().That().ResideInNamespaceMatching(IndexNamespacePattern);
+        return (productionOnly ? subjects.And().ResideInAssembly(ProductionAssembly) : subjects)
             .Should().NotDependOnAny(forbidden)
             .Because("the packed index is substrate-neutral and may only use the explicitly shared " +
                      "native boundary, and must not reach into the MFT, broker, elevation or unshared interop code");
@@ -70,14 +71,14 @@ public class NamespaceBoundaryTests
     [TestMethod]
     public void MFTLibIndex_DoesNotDependOnTheFlatNamespaceOrInterop()
     {
-        var rule = BoundaryRule();
-        if (rule.HasNoViolations(ProductionArchitecture))
+        var rule = BoundaryRule(productionOnly: true);
+        if (rule.HasNoViolations(ProductionAndFixtureArchitecture))
         {
             return;
         }
 
         Assert.Fail(string.Join(Environment.NewLine,
-            rule.Evaluate(ProductionArchitecture).Select(result => result.Description)));
+            rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description)));
     }
 
     /// <summary>
@@ -90,7 +91,7 @@ public class NamespaceBoundaryTests
     [TestMethod]
     public void TheBoundaryRule_ReportsADeliberateViolation()
     {
-        var rule = BoundaryRule();
+        var rule = BoundaryRule(productionOnly: false);
 
         Assert.IsFalse(rule.HasNoViolations(ProductionAndFixtureArchitecture),
             "the rule must report the deliberate violation in NamespaceBoundaryViolationFixture");
@@ -129,27 +130,34 @@ public class NamespaceBoundaryTests
         "DefaultElevatedEntryRunner", "ElevatedEntryPoint",
         "NamedPipeBrokerPipeFactory");
 
-    static TypesShouldConjunctionWithDescription SourceBoundaryRule() =>
-        Types().That().Are(SourceTypes()).Should().NotDependOnAny(BrokerTypes())
+    static GivenTypesConjunction InProduction(GivenTypesConjunction types) =>
+        Types().That().Are(types).And().ResideInAssembly(ProductionAssembly);
+
+    static TypesShouldConjunctionWithDescription SourceBoundaryRule(bool productionOnly) =>
+        (productionOnly ? InProduction(SourceTypes()) : Types().That().Are(SourceTypes())).Should().NotDependOnAny(BrokerTypes())
             .Because("source-owned scan plumbing must not depend on broker-owned types");
 
     [TestMethod]
     public void Sources_DoNotDependOnBrokerOwnedTypes()
     {
-        Assert.IsNotEmpty(SourceTypes().GetObjects(ProductionArchitecture), "SourceTypes must match production types.");
-        Assert.IsNotEmpty(BrokerTypes().GetObjects(ProductionArchitecture), "BrokerTypes must match production types.");
-        var rule = SourceBoundaryRule();
-        Assert.IsTrue(rule.HasNoViolations(ProductionArchitecture),
+        Assert.IsNotEmpty(InProduction(SourceTypes()).GetObjects(ProductionAndFixtureArchitecture),
+            "SourceTypes must match production types.");
+        Assert.IsNotEmpty(InProduction(BrokerTypes()).GetObjects(ProductionAndFixtureArchitecture),
+            "BrokerTypes must match production types.");
+        var rule = SourceBoundaryRule(productionOnly: true);
+        Assert.IsTrue(rule.HasNoViolations(ProductionAndFixtureArchitecture),
             string.Join(Environment.NewLine,
-                rule.Evaluate(ProductionArchitecture).Select(result => result.Description)));
+                rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description)));
     }
 
     [TestMethod]
     public void SourceBoundary_ReportsTheDeliberateBrokerReference()
     {
-        Assert.IsNotEmpty(SourceTypes().GetObjects(ProductionArchitecture), "SourceTypes must match production types.");
-        Assert.IsNotEmpty(BrokerTypes().GetObjects(ProductionArchitecture), "BrokerTypes must match production types.");
-        var rule = SourceBoundaryRule();
+        Assert.IsNotEmpty(InProduction(SourceTypes()).GetObjects(ProductionAndFixtureArchitecture),
+            "SourceTypes must match production types.");
+        Assert.IsNotEmpty(InProduction(BrokerTypes()).GetObjects(ProductionAndFixtureArchitecture),
+            "BrokerTypes must match production types.");
+        var rule = SourceBoundaryRule(productionOnly: false);
         Assert.IsFalse(rule.HasNoViolations(ProductionAndFixtureArchitecture));
         var descriptions = string.Join(Environment.NewLine,
             rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description));

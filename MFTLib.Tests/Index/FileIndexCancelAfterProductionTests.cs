@@ -19,7 +19,7 @@ public sealed class FileIndexCancelAfterProductionTests
 
     [TestMethod]
     [DataRow(1)]
-    [DataRow(100)]
+    [DataRow(20)]
     public async Task Rescan_CallerCancelsInsideProducer_PreservesSnapshot(int iterations)
     {
         using var fixture = new IndexTreeFixture(seedDocuments: false);

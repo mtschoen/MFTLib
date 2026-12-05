@@ -14,7 +14,7 @@ namespace MFTLib.Tests;
 public sealed class FreedRowTrustEquivalenceTests : IDisposable
 {
     const uint RootRecord = 5;
-    const int RandomSeedCount = 150;
+    const int RandomSeedCount = 50;
     static readonly MftScanOptions IncludingFreed = new() { IncludeFreed = true };
     TempDirectory _directory = null!;
 

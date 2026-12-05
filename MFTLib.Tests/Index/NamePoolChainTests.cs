@@ -121,30 +121,14 @@ public sealed class NamePoolChainTests
     {
         using var builder = new SyntheticBlockBuilder(slotCapacity: 8192, namePoolCapacity: 1 << 20);
         var block = builder.OpenForWriting();
-        var mask = block.BucketCount - 1;
         const int chainLength = 4100;
-        var target = NameHash.Compute("target") & mask;
-        var added = 0;
-        string? pattern = null;
-        for (var index = 0; added <= chainLength; index++)
+        var colliding = DistinctNamesInOneBucket(block, chainLength + 1);
+        foreach (var name in colliding.Take(chainLength))
         {
-            var name = $"n-{index}";
-            if ((NameHash.Compute(name) & mask) != target || name == "target")
-            {
-                continue;
-            }
-
-            if (added == chainLength)
-            {
-                pattern = name;
-            }
-            else
-            {
-                Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, name, out _));
-            }
-
-            added++;
+            Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, name, out _));
         }
+
+        var pattern = colliding[chainLength];
 
         // The pattern sits in the same bucket as the whole chain but is not in it, and most chain entries carry
         // another tag, so the walker rejects them without returning.
@@ -220,6 +204,45 @@ public sealed class NamePoolChainTests
         }
 
         return names;
+    }
+
+    /// <summary>
+    ///     Exactly <paramref name="count" /> distinct names that share one bucket, built as a prefix plus a suffix
+    ///     instead of by searching for every name. FNV-1a keeps a name's bucket in the low bits of a state that each
+    ///     added character maps one to one, so prefixes that share a bucket stay together under any common suffix, and
+    ///     suffixes that keep one prefix in one bucket keep every such prefix there. Two searches of about
+    ///     <c>sqrt(count)</c> bucket hits each replace one search for <paramref name="count" /> hits.
+    /// </summary>
+    static List<string> DistinctNamesInOneBucket(BlockFile block, int count)
+    {
+        var mask = block.BucketCount - 1;
+        var side = (int)Math.Ceiling(Math.Sqrt(count));
+        var prefixes = BucketMates(mask, side, index => $"p{index}", prefix => prefix);
+        var suffixes = BucketMates(mask, side, index => $"-{index}", suffix => prefixes[0] + suffix);
+        var names = prefixes.SelectMany(prefix => suffixes.Select(suffix => prefix + suffix)).Take(count).ToList();
+
+        Assert.HasCount(count, names);
+        Assert.HasCount(count, names.Distinct());
+        Assert.AreEqual(1, names.Select(name => NameHash.Compute(name) & mask).Distinct().Count(),
+            "every generated name must share one bucket");
+        return names;
+    }
+
+    /// <summary>The first <paramref name="count" /> candidates whose hashed spelling lands in the first candidate's bucket.</summary>
+    static List<string> BucketMates(uint mask, int count, Func<int, string> candidate, Func<string, string> hashed)
+    {
+        var mates = new List<string>(count);
+        var bucket = NameHash.Compute(hashed(candidate(0))) & mask;
+        for (var index = 0; mates.Count < count; index++)
+        {
+            var name = candidate(index);
+            if ((NameHash.Compute(hashed(name)) & mask) == bucket)
+            {
+                mates.Add(name);
+            }
+        }
+
+        return mates;
     }
 
     [TestMethod]

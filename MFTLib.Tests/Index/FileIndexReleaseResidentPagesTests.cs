@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -9,24 +10,56 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBase, IAsyncDisposable
 {
+    // The tree is read-only for every test, so it is built once per class; only the index (which the tests
+    // dispose, release and trim) and its cache directory are per-test.
+    static readonly TempDirectory SharedTree = BuildSharedTree();
+
     FileIndex? _index;
 
+    protected override bool SeedDocuments => false;
+
     public TestContext TestContext { get; set; } = null!;
+
+    static TempDirectory BuildSharedTree()
+    {
+        var tree = new TempDirectory("mftlib-release-pages-tree");
+        try
+        {
+            var documents = Path.Combine(tree.Path, "Documents");
+            Directory.CreateDirectory(documents);
+            File.WriteAllText(Path.Combine(documents, "readme.md"), "hello");
+            for (var directory = 0; directory < 20; directory++)
+            {
+                var directoryPath = Path.Combine(tree.Path, $"d{directory}");
+                Directory.CreateDirectory(directoryPath);
+                for (var file = 0; file < 20; file++)
+                {
+                    File.WriteAllText(Path.Combine(directoryPath, $"f{file}.txt"), "x");
+                }
+            }
+
+            return tree;
+        }
+        catch
+        {
+            tree.Dispose();
+            throw;
+        }
+    }
+
+    [ClassCleanup]
+    public static void CleanupSharedTree() => SharedTree.Dispose();
 
     [TestInitialize]
     public async Task Initialize()
     {
-        for (var directory = 0; directory < 20; directory++)
+        var options = SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
-            Directory.CreateDirectory(Path.Combine(TreeRoot, $"d{directory}"));
-            for (var file = 0; file < 20; file++)
-            {
-                await File.WriteAllTextAsync(Path.Combine(TreeRoot, $"d{directory}", $"f{file}.txt"), "x",
-                    TestContext.CancellationToken);
-            }
-        }
-
-        _index = await FileIndex.OpenAsync(Fixture.Options(), CancellationToken.None);
+            Root = new VolumeKey('T'),
+            Producer = ProducerSelection.WalkOnly,
+            CacheDirectory = CacheDirectoryPath
+        }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: SharedTree.Path);
+        _index = await FileIndex.OpenAsync(options, CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()

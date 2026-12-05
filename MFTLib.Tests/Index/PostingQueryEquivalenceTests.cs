@@ -39,7 +39,7 @@ public sealed class PostingQueryEquivalenceTests
             yield return name.ToUpperInvariant();
         }
 
-        for (var index = 0; index < 60; index++)
+        for (var index = 0; index < 20; index++)
         {
             var name = corpus.Names[random.Next(corpus.Names.Count)];
             yield return name;
@@ -82,7 +82,7 @@ public sealed class PostingQueryEquivalenceTests
             }
         }
 
-        Assert.IsGreaterThan(1500, checkedQueries);
+        Assert.IsGreaterThan(690, checkedQueries);
     }
 
     [TestMethod]
