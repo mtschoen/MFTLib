@@ -7,12 +7,6 @@ namespace MFTLib.Tests;
 
 public partial class BrokerProcessTests
 {
-    // Puts the armed cursor (7, 1000) below the journal's first USN: a proven trim.
-    static readonly SyntheticJournalWindow TrimmedWindow = new(7, 5000, 9000, 4096, 32768);
-
-    // Still holds the armed cursor: a catch-up failure the journal does not prove.
-    static readonly SyntheticJournalWindow RetainedWindow = new(7, 500, 9000, 4096, 32768);
-
     [TestMethod]
     public async Task ScanVolume_ReturnsArmedCursorAndBlockAfterCatchUp()
     {
@@ -90,46 +84,6 @@ public partial class BrokerProcessTests
     }
 
     [TestMethod]
-    public async Task ScanVolume_CatchUpLost_ReturnsBlockWithLossAndArmedCursor()
-    {
-        using var journal = JournalIsolation.OverrideJournalWindow(_ => TrimmedWindow);
-        var hostEnd = new TaskCompletionSource<DisposalRecordingStream>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var broker = new InProcessBroker(
-            BrokerHostFactory.Create(new() { ReadJournal = (_, _, _) => throw new IOException("catch-up read failed") }),
-            wrapConnector: RecordHostEnd(hostEnd));
-
-        var (producedBlock, _, armedCursor, loss) = await broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
-            null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = producedBlock;
-
-        Assert.AreEqual(Armed, armedCursor);
-        Assert.IsNotNull(loss);
-        Assert.AreEqual('C', loss.Volume);
-        Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, loss.DetectedDuring);
-        Assert.AreEqual(JournalCheckpointLossCause.CheckpointTrimmed, loss.Cause);
-        Assert.AreEqual(Armed.NextUsn, loss.CheckpointUsn);
-        Assert.AreEqual(5000L, loss.FirstUsn);
-        Assert.AreEqual(12288L, loss.SizeThatWouldHaveRetained);
-        Assert.IsGreaterThan(0u, block.Header.RowCount, "The section stays alive for the caller.");
-        await (await hostEnd.Task.WaitAsync(HangGuard, TestContext.CancellationToken)).Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
-    }
-
-    [TestMethod]
-    public async Task ScanVolume_ErrorAfterScanReady_DisposesSectionAndReturnsNoBlock()
-    {
-        using var journal = JournalIsolation.OverrideJournalWindow(_ => RetainedWindow);
-        await using var broker = new InProcessBroker(
-            BrokerHostFactory.Create(new() { ReadJournal = (_, _, _) => throw new IOException("catch-up read failed") }));
-
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
-                null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
-
-        Assert.AreEqual("catch-up read failed", exception.Message);
-        AssertSectionReleased(broker.Sections.Single());
-    }
-
-    [TestMethod]
     public async Task ScanVolume_CatchUpLostBeforeScanReady_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
@@ -195,33 +149,6 @@ public partial class BrokerProcessTests
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("too short", lost.Message);
-    }
-
-    [TestMethod]
-    public async Task Producer_CatchUpLost_CopiesLossToProduceResult()
-    {
-        using var journal = JournalIsolation.OverrideJournalWindow(_ => TrimmedWindow);
-        await using var broker = new InProcessBroker(
-            BrokerHostFactory.Create(new() { ReadJournal = (_, _, _) => throw new IOException("catch-up read failed") }));
-        var process = broker.Process;
-        var producer = new BrokerMftBlockProducer(_ => Task.FromResult(process)).CreateIndexSource().Producer;
-        var target = TestBlockSections.Target();
-
-        var produced = await producer(new MftBlockProduceRequest
-        {
-            Volume = 'C',
-            VolumeSerial = target.VolumeSerial,
-            BlockPath = target.BlockPath,
-            DeleteOnClose = true
-        }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = produced.Block;
-
-        Assert.IsNotNull(produced.CatchUpLoss);
-        Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, produced.CatchUpLoss.DetectedDuring);
-        Assert.AreEqual(5000L, produced.CatchUpLoss.FirstUsn);
-        Assert.AreEqual(Armed.JournalIdentifier, block.Header.UsnJournalIdentifier);
-        Assert.AreEqual(Armed.NextUsn, block.Header.UsnNextUsn);
-        Assert.IsGreaterThan(0u, block.Header.RowCount);
     }
 
     [TestMethod]
@@ -467,7 +394,7 @@ public partial class BrokerProcessTests
         await pipe.FlushAsync().WaitAsync(HangGuard);
     }
 
-    static Func<BrokerChannelConnector, BrokerChannelConnector> RecordHostEnd(
+    internal static Func<BrokerChannelConnector, BrokerChannelConnector> RecordHostEnd(
         TaskCompletionSource<DisposalRecordingStream> hostEnd)
     {
         return connect => async (pipeName, cancellationToken) =>
@@ -483,7 +410,7 @@ public partial class BrokerProcessTests
         return new BrokerCatchUpLoss(JournalCheckpointLossCause.CheckpointTrimmed, Armed.NextUsn, 5000, 9000, 4096, 32768, 4000, 12288);
     }
 
-    static void AssertSectionReleased((string SectionName, BlockFile Block, RecordingLifetime Lifetime) section)
+    internal static void AssertSectionReleased((string SectionName, BlockFile Block, RecordingLifetime Lifetime) section)
     {
         Assert.IsTrue(section.Lifetime.IsDisposed, "The section's name must be released.");
         BlockFileAssertions.IsDisposed(section.Block);

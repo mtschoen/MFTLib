@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
 
-public sealed partial class EnumerationProducerTests
+public sealed partial class EnumerationProducerHookTests
 {
     const int HandoffReaders = 3;
     const int HandoffChildren = 3;

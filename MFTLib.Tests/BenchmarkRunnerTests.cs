@@ -662,7 +662,7 @@ public partial class BenchmarkRunnerTests
         string.Create(CultureInfo.InvariantCulture,
             $"--- {scenario} ---\n  Median: {median} ms; Matches: 1\n  Peak private bytes: {privateBytes}\n  Peak working set: {workingSet}\n  Memory measurement: {method}\n");
 
-    static Task<ScenarioMemoryResult> FixedMemoryAsync(ScenarioMemoryRequest request) =>
+    internal static Task<ScenarioMemoryResult> FixedMemoryAsync(ScenarioMemoryRequest request) =>
         Task.FromResult(new ScenarioMemoryResult(
             request.Scenario == "exact-search" ? 100 : 200, 300, "windows-os-peak", Environment.ProcessId));
 

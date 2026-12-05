@@ -16,7 +16,6 @@ namespace MFTLib.Tests.Index;
 ///     handle ownership, and catch-up waits.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public partial class FileIndexPerRootWatchTests
 {
     public TestContext TestContext { get; set; } = null!;
@@ -293,21 +292,5 @@ public partial class FileIndexPerRootWatchTests
         await RootResultAssertions.NotApplicableAsync(() => harness.IndexFor('T').StopWatchingAsync(Token));
 
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
-    }
-
-    [TestMethod]
-    public async Task CacheOnlyUnresumable_StartReportsFailedResultWithRescanMessage()
-    {
-        using var fixture = new CheckpointLossFixture(seedDocuments: false);
-        var source = new ScriptedWatchSource();
-        await using var index = await fixture.OpenAdoptingAnUnresumableBlockAsync(source, Token);
-
-        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.StartWatchingAsync(Token));
-
-        Assert.Contains("FileIndex.RescanAsync", failure.Message);
-        var root = index.Status;
-        Assert.AreEqual(failure.Message, root.Watch.FailureMessage);
-        Assert.AreEqual(WatchState.Faulted, root.Watch.State);
-        Assert.IsEmpty(source.Starts, "the source is never asked to start the root");
     }
 }

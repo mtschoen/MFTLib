@@ -63,51 +63,7 @@ public partial class BrokerProcessTests
         // exception from that disposal fails this test.
     }
 
-    [TestMethod]
-    public async Task HostFault_ExceptionMessageIsWrittenToDiagnosticsLog()
-    {
-        using var diagnosticsDirectory = new TempDirectory("broker-diagnostics");
-        var lines = new List<string>();
-        BrokerDiagnostics.Enable("client", diagnosticsDirectory.Path);
-        BrokerDiagnostics.Dependencies.InstallWriter(new BrokerDiagnosticsWriter(line =>
-        {
-            lock (lines)
-            {
-                lines.Add(line);
-            }
-        }));
-        try
-        {
-            var corrupt = new CorruptFrameWrite(corruptWriteNumber: 1);
-            await using (var broker = new InProcessBroker(BrokerHostFactory.Create(), wrapClientStream: ControlOnly(corrupt)))
-            {
-                await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-                    broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
-            }
-
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-            lock (lines)
-            {
-                Assert.Contains(line =>
-                        line.Contains($":{BrokerDiagnostics.ControlChannel}]", StringComparison.Ordinal) &&
-                        line.Contains("Unknown frame kind: 200", StringComparison.Ordinal), lines,
-                    "The host session's failure must reach the log on the control channel.");
-            }
-        }
-        finally
-        {
-            try
-            {
-                await BrokerDiagnosticsTestSupport.DrainAsync();
-            }
-            finally
-            {
-                BrokerDiagnostics.Dependencies.ResetToDefaults();
-            }
-        }
-    }
-
-    static Func<string, Stream, Stream> ControlOnly(CorruptFrameWrite corrupt)
+    internal static Func<string, Stream, Stream> ControlOnly(CorruptFrameWrite corrupt)
     {
         return (name, stream) => name == "control" ? corrupt.Wrap(stream) : stream;
     }

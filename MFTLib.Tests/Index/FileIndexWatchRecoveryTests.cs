@@ -9,12 +9,9 @@ namespace MFTLib.Tests.Index;
 ///     Automatic recovery (spec 2.6.5): a <see cref="WatchFaultKind.Volume" /> or
 ///     <see cref="WatchFaultKind.Apply" /> fault queues a rescan of that root, which restarts its
 ///     watch from the new block. Faults are injected through scripted handles and the producer is
-///     the harness's fake, ordered with <see cref="TestGate" />s; no clock is involved. One case
-///     records a live-watch loss through <c>JournalIsolation.OverrideJournalWindow</c>, a
-///     process-wide seam, hence <see cref="DoNotParallelizeAttribute" />.
+///     the harness's fake, ordered with <see cref="TestGate" />s; no clock is involved.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public partial class FileIndexWatchRecoveryTests
 {
     [ThreadStatic] static bool _completingRecoveryTicket;
@@ -23,40 +20,8 @@ public partial class FileIndexWatchRecoveryTests
 
     CancellationToken Token => TestContext.CancellationToken;
 
-    static WatchFaultKind[] FaultKinds(WatchHarness harness, char driveLetter) =>
+    internal static WatchFaultKind[] FaultKinds(WatchHarness harness, char driveLetter) =>
         [.. harness.Faults.Where(fault => fault.Volume == new VolumeKey(driveLetter)).Select(fault => fault.Kind)];
-
-    [TestMethod]
-    public async Task RootFault_RecoversByRescan_ReachesCaughtUp_LiveWatchLossSurvives()
-    {
-        using var journal = JournalIsolation.OverrideJournalWindow(letter => letter == new VolumeKey('T')
-            ? new SyntheticJournalWindow(WatchHarness.JournalIdentifier, FirstUsn: 5000, NextUsn: 8000,
-                AllocationDelta: 64, MaximumSize: 128L * 1024 * 1024)
-            : null);
-        using var harness = new WatchHarness('T', 'U');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
-        var producedBefore = harness.ProductionCount('T');
-        harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9500);
-
-        harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await harness.WaitForRecoveryAsync('T');
-
-        Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9500), harness.Source.TargetsFor('T')[^1],
-            "the watch restarts from the recovered block's cursor");
-        Assert.HasCount(2, harness.Source.TargetsFor('T'));
-        var root = harness.RootFor('T');
-        Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
-        Assert.IsNull(root.Watch.FailureMessage);
-        Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, root.Watch.CheckpointLoss?.DetectedDuring,
-            "a recovery rescan keeps the live-watch loss that explains it");
-
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
-        Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
-        await harness.IndexFor('T').StopWatchingAsync(Token);
-    }
 
     [TestMethod]
     public async Task ApplyFault_Recovers()

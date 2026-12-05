@@ -11,68 +11,8 @@ namespace MFTLib.Tests.Index;
 ///     rows 5 (root), 30 <c>src</c>, 31 <c>src\a.txt</c>, 32 <c>other</c> and 33 <c>other\b.txt</c>.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
-public sealed class FileIndexDirectoryViewTests : IndexTreeTestBase
+public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
 {
-    const ulong JournalIdentifier = 7;
-    const uint SourceRow = 30;
-    static readonly VolumeKey VolumeT = new('T');
-    static readonly DateTime Moment = new(2026, 10, 14, 12, 0, 0, DateTimeKind.Utc);
-
-    public TestContext TestContext { get; set; } = null!;
-
-    protected override bool SeedDocuments => false;
-
-    string SourcePath => Path.Combine(TreeRoot, "src");
-
-    string OtherPath => Path.Combine(TreeRoot, "other");
-
-    [TestInitialize]
-    public void CreateDirectories()
-    {
-        Directory.CreateDirectory(SourcePath);
-        Directory.CreateDirectory(OtherPath);
-    }
-
-    [TestCleanup]
-    public void ResetJournalSettings() => UsnJournalSettingsQuery.Dependencies.ResetToDefaults();
-
-    static IEnumerable<SyntheticRow> Rows(bool includeSource = true)
-    {
-        yield return new SyntheticRow(5, ".", 5) { IsDirectory = true };
-        if (includeSource)
-        {
-            yield return new SyntheticRow(SourceRow, "src", 5) { IsDirectory = true };
-            yield return new SyntheticRow(31, "a.txt", SourceRow) { Size = 10 };
-        }
-
-        yield return new SyntheticRow(32, "other", 5) { IsDirectory = true };
-        yield return new SyntheticRow(33, "b.txt", 32) { Size = 20 };
-    }
-
-    FileIndexOptions Options(RootKey root, bool includeSource = true) =>
-        SyntheticVolumeFacts.Apply(new FileIndexOptions
-        {
-            Root = root,
-            Producer = ProducerSelection.Automatic,
-            CacheDirectory = CacheDirectoryPath,
-            MftSource = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => Rows(includeSource))
-            {
-                JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),
-                ScanTimestamp = Moment
-            })
-        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot);
-
-    Task<FileIndex> OpenViewAsync(bool includeSource = true) =>
-        FileIndex.OpenAsync(Options(RootKey.FromDirectory(SourcePath), includeSource), TestContext.CancellationToken);
-
-    static UsnJournalEntry Entry(ulong record, ulong parent, string name, UsnReason reason, long usn,
-        FileAttributes attributes = FileAttributes.Normal) =>
-        JournalEntries.Create(record, usn, name, reason, attributes, parent, timestampUtc: Moment);
-
-    static Task<IReadOnlyList<FileChange>> ApplyAsync(FileIndex index, params UsnJournalEntry[] entries) =>
-        index.ApplyJournalEntriesAsync(entries, JournalIdentifier, entries[^1].Usn + 1);
-
     [TestMethod]
     public async Task Open_ADirectoryOnAnEligibleVolume_IsAnMftViewOfTheVolumeBlock()
     {
@@ -427,19 +367,5 @@ public sealed class FileIndexDirectoryViewTests : IndexTreeTestBase
         Assert.AreEqual(Path.Combine(SourcePath, "a.txt"), viaStored?.Path);
         var viaAlternate = index.Find(spelled + (OperatingSystem.IsWindows() ? "A.TXT" : "a.txt"), TestContext.CancellationToken);
         Assert.AreEqual(viaStored, viaAlternate);
-    }
-
-    [TestMethod]
-    public async Task QueryUsnJournalSettings_ServesADirectoryView()
-    {
-        var expected = new UsnJournalSettings { MaximumSize = 64L * 1024 * 1024, AllocationDelta = 8L * 1024 * 1024 };
-        UsnJournalSettingsQuery.Dependencies._queryOverride =
-            volume => volume == 'T' ? expected : throw new IOException($"Unexpected volume {volume}");
-        await using var index = await OpenViewAsync();
-
-        var settings = index.ReadUsnJournalSettings();
-
-        Assert.AreEqual(expected.MaximumSize, settings.MaximumSize);
-        Assert.AreEqual(expected.AllocationDelta, settings.AllocationDelta);
     }
 }

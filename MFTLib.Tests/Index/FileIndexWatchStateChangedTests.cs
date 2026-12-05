@@ -10,12 +10,9 @@ namespace MFTLib.Tests.Index;
 ///     <see cref="RootWatchStatus.StateVersion" />, before the <see cref="FileIndex.WatchFaulted" />
 ///     of the fault that caused it, with the state lock free. Each case drives the index through the
 ///     harness's scripted producer and handles and reads the order the handlers ran in; no clock is
-///     involved. One case makes the live-watch checkpoint check throw through
-///     <c>JournalIsolation.OverrideJournalWindow</c>, a process-wide seam, hence
-///     <see cref="DoNotParallelizeAttribute" />.
+///     involved.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public partial class FileIndexWatchStateChangedTests
 {
     public TestContext TestContext { get; set; } = null!;
@@ -66,7 +63,7 @@ public partial class FileIndexWatchStateChangedTests
     }
 
     /// <summary>The last event's snapshot is the root's status snapshot: every field agrees.</summary>
-    static void AssertStatusMatchesLastEvent(WatchHarness harness, WatchStateRecorder recorder, char driveLetter)
+    internal static void AssertStatusMatchesLastEvent(WatchHarness harness, WatchStateRecorder recorder, char driveLetter)
     {
         var last = recorder.StatesFor(driveLetter)[^1];
         var status = harness.RootFor(driveLetter);

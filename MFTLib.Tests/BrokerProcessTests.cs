@@ -5,12 +5,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
-// The scan tests install JournalCheckpointCheck's process-wide journal override.
 [TestClass]
-[DoNotParallelize]
 public partial class BrokerProcessTests
 {
-    static readonly UsnJournalCursor Armed = new(7, 1000);
+    internal static readonly UsnJournalCursor Armed = new(7, 1000);
     static readonly NtfsVolumeInformation Volume = new(1024 * 1000, 1024);
     [TestMethod]
     public async Task QueryVolume_ReturnsVolumeInformation()
@@ -276,7 +274,6 @@ public partial class BrokerProcessTests
             Assert.AreEqual(pipeName, BrokerFrame.OpenChannel(1, 'C', pipeName).RequirePipeName());
         }
     }
-
 
     // A cancelled wait may surface as OperationCanceledException or its TaskCanceledException subtype.
     static async Task AssertCancelledAsync(Task task)

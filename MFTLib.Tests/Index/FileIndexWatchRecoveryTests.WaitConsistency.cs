@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -62,43 +61,6 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(WatchState.CatchingUp, observation.Status.Watch.State,
             "a requested root between its retired watch and the replacement is not NotStarted");
         Assert.IsNotNull(observation.Wait);
-    }
-
-    [TestMethod]
-    public async Task CatchUpWait_FaultsOnlyOnceTheRootReadsRecoveringWithItsCheckpointLoss()
-    {
-        var indexBox = new StrongBox<FileIndex?>();
-        bool? faultVisibleDuringCheckpointCheck = null;
-        using var journal = JournalIsolation.OverrideJournalWindow(_ =>
-        {
-            // Runs after the fault is recorded and before the recovery is queued. A wait issued
-            // here must not have settled yet, or a consumer's fault path could read Faulted.
-            faultVisibleDuringCheckpointCheck ??= indexBox.Value!.WaitForCatchUpAsync(CancellationToken.None).IsCompleted;
-            return new SyntheticJournalWindow(WatchHarness.JournalIdentifier, FirstUsn: 5000, NextUsn: 8000,
-                AllocationDelta: 64, MaximumSize: 128L * 1024 * 1024);
-        });
-        using var harness = new WatchHarness('T');
-        var index = harness.Index;
-        indexBox.Value = index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var wait = index.WaitForCatchUpAsync(Token);
-        var observedWhenSettled = wait.ContinueWith(_ => index.Status,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        var held = harness.HoldNextProduction('T');
-
-        harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        var observed = await observedWhenSettled.WaitAsync(HangGuard, TestContext.CancellationToken);
-
-        Assert.IsFalse(faultVisibleDuringCheckpointCheck, "the wait faulted before the root read Recovering");
-        Assert.AreEqual(RootOperationOutcome.Failed, (await wait).Outcome);
-        Assert.AreEqual(WatchState.Recovering, observed.Watch.State);
-        Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, observed.Watch.CheckpointLoss?.DetectedDuring);
-        Assert.AreEqual("T's journal wrapped", observed.Watch.FailureMessage);
-        held.Release();
-        await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await harness.WaitForRecoveryAsync('T');
-        await harness.Index.StopWatchingAsync(Token);
     }
 
     [TestMethod]

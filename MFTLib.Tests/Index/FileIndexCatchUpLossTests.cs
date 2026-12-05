@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static MFTLib.Tests.TestSupport.CatchUpLossTestSupport;
 
@@ -12,12 +11,9 @@ namespace MFTLib.Tests.Index;
 ///     published, unresumable, the root's count rises, and the scan operation rescans the root at
 ///     once until the count reaches <see cref="FileIndex.LostCatchUpRecoveryLimit" />. The losses are
 ///     scripted on the producer's result, since the index trusts the producer's proof and reads no
-///     journal for it; no clock is involved. One case records a live-watch loss through
-///     <c>JournalIsolation.OverrideJournalWindow</c>, a process-wide seam, hence
-///     <see cref="DoNotParallelizeAttribute" />.
+///     journal for it; no clock is involved.
 /// </summary>
 [TestClass]
-[DoNotParallelize]
 public partial class FileIndexCatchUpLossTests
 {
     public TestContext TestContext { get; set; } = null!;
@@ -25,7 +21,7 @@ public partial class FileIndexCatchUpLossTests
     CancellationToken Token => TestContext.CancellationToken;
 
     /// <summary>A scan whose catch-up held.</summary>
-    static WatchHarnessScan Held => new();
+    internal static WatchHarnessScan Held => new();
 
     [TestMethod]
     public async Task Rescan_CatchUpLostOnce_RetriesAtOnceAndKeepsTheReport()
@@ -286,25 +282,6 @@ public partial class FileIndexCatchUpLossTests
         Assert.IsFalse(rootU.Watch.IsRecoveryStopped);
         Assert.IsNull(rootU.Watch.FailureMessage);
         Assert.AreEqual(WatchState.CatchingUp, rootU.Watch.State);
-    }
-
-    [TestMethod]
-    public async Task CatchUpLost_ScanCatchUpReportReplacesLiveWatchReport()
-    {
-        using var journal = JournalIsolation.OverrideJournalWindow(letter => letter == new VolumeKey('T')
-            ? new SyntheticJournalWindow(WatchHarness.JournalIdentifier, FirstUsn: 5000, NextUsn: 8000,
-                AllocationDelta: 64, MaximumSize: 128L * 1024 * 1024)
-            : null);
-        using var harness = await WatchHarness.StartedAsync('T', Token);
-        harness.HoldEveryRecovery();
-        harness.Source.WatchFor('T').FailVolume(new IOException("T lost its checkpoint"));
-        await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, harness.RootFor('T').Watch.CheckpointLoss?.DetectedDuring);
-
-        harness.ScriptScans('T', Lost('T'), Held);
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-
-        Assert.AreEqual(StandardCatchUpLoss('T'), harness.RootFor('T').Watch.CheckpointLoss);
     }
 
     /// <summary>
