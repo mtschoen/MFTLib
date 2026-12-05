@@ -159,7 +159,7 @@ Little-endian throughout. Every region boundary is 4096-byte aligned.
 
 | Region | Offset | Size |
 | --- | --- | --- |
-| Header | 0 | 4096 (172-byte declared header, including alignment padding) |
+| Header | 0 | 4096 (132-byte declared header, including alignment padding) |
 | Rows | 4096 | `slot capacity * 32`, rounded up to a page |
 | Sequence region | after rows | `slot capacity * 2`, rounded up to a page |
 | Name entry table | after sequence region | `(entry capacity + 1) * 12`, rounded up to a page |
@@ -194,37 +194,38 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 48 | USN journal identifier | u64 | Zero for enumeration blocks |
 | 56 | USN next USN | i64 | |
 | 64 | generation | u64 | Change version: bumped once per applied mutation batch; a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
-| 72 | row region offset | u64 | |
-| 80 | name pool offset | u64 | |
-| 88 | live row count | u32 | Rows in use and not tombstoned; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
-| 92 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
-| 96 | sequence region offset | u64 | |
-| 104 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
-| 108 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
-| 112 | scan shape | u64 | Library identity of the row-shaping options; see [Scan shape](#scan-shape) |
-| 120 | access-denied subtree count | u32 | Subtrees the enumeration producer could not enter; zero for MFT blocks |
-| 124 | name entry count | u32 | Published entries, excluding entry zero |
-| 128 | name entry capacity | u32 | Allocatable entries `E`, excluding entry zero; from `S` in the volume plan (at most `S`), or larger after independent growth |
-| 132 | bucket count | u32 | `max(1024, ceil(E / 4))` rounded up to a power of two |
-| 136 | name entry region offset | u64 | |
-| 144 | bucket region offset | u64 | |
-| 152 | posting base name count | u32 | `B`, the names that existed when the posting base was built; at most the name entry count |
-| 156 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count |
-| 160 | delta entry count | u32 | Published delta entries, excluding entry zero; at most `D` |
-| 164 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
-| 168 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
+| 72 | live row count | u32 | Rows in use and not tombstoned; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
+| 76 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
+| 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
+| 84 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
+| 88 | scan shape | u64 | Library identity of the row-shaping options; see [Scan shape](#scan-shape) |
+| 96 | access-denied subtree count | u32 | Subtrees the enumeration producer could not enter; zero for MFT blocks |
+| 100 | name entry count | u32 | Published entries, excluding entry zero |
+| 104 | name entry capacity | u32 | Allocatable entries `E`, excluding entry zero; from `S` in the volume plan (at most `S`), or larger after independent growth |
+| 108 | bucket count | u32 | `max(1024, ceil(E / 4))` rounded up to a power of two |
+| 112 | posting base name count | u32 | `B`, the names that existed when the posting base was built; at most the name entry count |
+| 116 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count |
+| 120 | delta entry count | u32 | Published delta entries, excluding entry zero; at most `D` |
+| 124 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
+| 128 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
 
-The format version is 13. The declared header ends at byte 172 within a
+The format version is 14. The declared header ends at byte 132 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
 before any later field is trusted: normal opens rebuild it, and cache-only opens decline the root and leave the block in
-place. The capacity-exhausted flag means a change could not be stored ([Capacity](#capacity)). Every MFT block of this
+place. A volume filename identifies its root, so unfiltered `cache` can report `Invalid (WrongFormatVersion)` for a
+v13 volume block and `cache --clear` can delete it. A hashed directory filename does not identify the root on its own.
+If the stored key cannot be read at the current offset or does not match the filename, unfiltered inventory reports
+`Unreadable block root key` and unfiltered clearing leaves the block in place. Passing the directory root explicitly
+lets inspection report `WrongFormatVersion`; `cache --clear ROOT` can then identify the block by the selected root
+and delete it under the slot lock without validating its contents. The capacity-exhausted flag means a change could not be stored
+([Capacity](#capacity)). Every MFT block of this
 version that a live scan produced, direct or through the broker, was scanned through a volume handle whose full 64-bit
 serial matched the header's volume serial, checked before the first row was accepted, so that header serial is proof of
 the volume the rows came from. A dump block opens no volume and obtains no serial (its header serial is zero): its
 provenance is the dump file it was parsed from, which the block holds open until it is released.
 
 `BlockWriter` is the only writer of row flags, so it keeps both live counts exact as it writes. The two counts sit
-together at 8-byte-aligned offset 88 and are published and read as one atomic 64-bit word (`BlockHeader.WriteLiveCounts`
+together at 8-byte-aligned offset 72 and are published and read as one atomic 64-bit word (`BlockHeader.WriteLiveCounts`
 and `BlockHeader.ReadLiveCounts`), so a `FileIndex.Status` read overlapping a journal write never mixes counts from
 different row transitions. A row write compares
 the row's flags before and after: a slot that becomes live, or stops being live, moves the live row count, and a slot
@@ -240,17 +241,17 @@ Page 0 holds the block's root key after the declared header, for every block:
 
 | Offset | Field | Type | Notes |
 | --- | --- | --- | --- |
-| 172 | key text length | u16 | UTF-16 code units, 1 to 1961 |
-| 174 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
+| 132 | key text length | u16 | UTF-16 code units, 1 to 1981 |
+| 134 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
 
-A reader accepts the key only when the count fits the page (`174 + 2 * count <= 4096`), the text
+A reader accepts the key only when the count fits the page (`134 + 2 * count <= 4096`), the text
 parses to a root key whose own text is exactly the stored text, and the file name equals the name derived from that key
 and the header's volume serial. Malformed text reports `InconsistentRegions`; a name that is not the derived one reports
 `WrongRootDirectory`. Either discards the block and cold-scans. The text is written once when the block is created and
 never changes.
 
 The path length limit follows from the page: `RootKey.FromDirectory` throws `ArgumentException` for a normalized
-directory path longer than 1961 UTF-16 code units, so no walked root can produce a block whose key does not fit.
+directory path longer than 1981 UTF-16 code units, so no walked root can produce a block whose key does not fit.
 
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
@@ -297,7 +298,7 @@ The tag does not provide shared-cache multiplexing.
 
 ## Scan shape
 
-The header's scan shape at offset 112 identifies the options that shaped the block's
+The header's scan shape at offset 88 identifies the options that shaped the block's
 rows. It is the first eight bytes, read as a little-endian u64, of SHA-256 over a
 canonical byte encoding. Integers are little-endian, a flag is one byte (0 or 1), and
 a string set is a u32 count followed by each string as a u32 UTF-8 byte count and its
@@ -575,7 +576,7 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 
 | Stage | Checks |
 | --- | --- |
-| Eager at open, constant cost | Magic and version, every region offset equal to the layout for the stored `S`, `E`, `D` and `P`, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker runs the same set on a private header copy. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
+| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker runs the same set on a private header copy. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
 | Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S`; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Not run in production | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the internal integrity checkers `NamePoolIntegrity` and `PostingIntegrity` |
@@ -845,14 +846,13 @@ The section header is shared with a less trusted process, so the broker treats i
 as input. `NamedBlockSection.OpenExisting` maps the whole section, takes one private
 copy of the header and validates it with `BlockHeader.ValidateSection`: magic,
 version, row and name-entry counts and name-pool used within their capacities, the
-bucket count the formula gives for the entry capacity, every region offset
-equal to the `BlockLayout` value for those capacities, and a total block size equal
+bucket count the formula gives for the entry capacity, and a total block size equal
 to the mapped length. A rejected section fails the scan request with an `Error`
 frame naming the `BlockValidationResult`. Every `BlockFile` keeps the capacities of
 the copy it was built from and derives its region offsets from them; spans and
 writer bounds checks never read the mapped header. The writer tracks row count and
 name-pool used and name-entry count itself and publishes each change to the header without reading it
-back: the creator writes the header's capacities and offsets once, the writer
+back: the creator writes the header's capacities once, the writer
 publishes its cursors, and only validation and display read them. After the broker reports the scan
 ready, the client validates the completed header and adopts its published cursors
 only when its capacities equal the client block's own.

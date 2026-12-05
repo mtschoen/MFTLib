@@ -34,8 +34,6 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     {
         switch (operation)
         {
-            case "enumerate":
-                return [.. CacheDirectory.EnumerateCached(_directory, rejectedFile).Select(file => file.Path)];
             case "inspect":
             case "inspect-default-drives":
                 var statuses = operation == "inspect-default-drives"
@@ -56,7 +54,6 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow("enumerate")]
     [DataRow("inspect")]
     [DataRow("inspect-default-drives", DisplayName = "F20: named callback with default root selection")]
     [DataRow("delete")]
@@ -120,7 +117,6 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow("enumerate")]
     [DataRow("inspect")]
     [DataRow("inspect-default-drives", DisplayName = "F20: named callback with default root selection")]
     [DataRow("delete")]
@@ -141,7 +137,6 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow("enumerate")]
     [DataRow("inspect")]
     [DataRow("inspect-default-drives", DisplayName = "F20: named callback with default root selection")]
     [DataRow("delete")]

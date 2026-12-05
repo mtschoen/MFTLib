@@ -160,12 +160,12 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     }
 
     [TestMethod]
-    public void EnumerateCached_DirectoryRoot_ReadsTheStoredKey()
+    public void InspectCached_DirectoryRoot_ReadsTheStoredKey()
     {
         var key = Folder("Folder");
         var path = Seed(key);
 
-        var cached = CacheDirectory.EnumerateCached(_cacheDirectory).Single();
+        var cached = CacheDirectory.InspectCached(_cacheDirectory).Single().File;
 
         Assert.AreEqual(key, cached.Root);
         Assert.AreEqual(Serial, cached.VolumeSerial);
@@ -173,27 +173,27 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     }
 
     [TestMethod]
-    public void EnumerateCached_DirectoryNameThatDoesNotMatchTheStoredKey_IsRejected()
+    public void InspectCached_DirectoryNameThatDoesNotMatchTheStoredKey_IsRejected()
     {
         var path = Seed(Folder("Folder"));
         var misnamed = Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(Folder("Other"), Serial));
         File.Move(path, misnamed);
         var rejected = new List<CachedBlockRejection>();
 
-        var cached = CacheDirectory.EnumerateCached(_cacheDirectory, rejected.Add);
+        var cached = CacheDirectory.InspectCached(_cacheDirectory, rejectedFile: rejected.Add);
 
         Assert.IsEmpty(cached);
         Assert.AreEqual(misnamed, rejected.Single().Path);
     }
 
     [TestMethod]
-    public void EnumerateCached_DirectoryNameWithUnreadableKey_IsRejected()
+    public void InspectCached_DirectoryNameWithUnreadableKey_IsRejected()
     {
         var name = CacheDirectory.BlockFileName(Folder("Folder"), Serial);
         File.WriteAllBytes(Path.Combine(_cacheDirectory, name), new byte[BlockLayout.HeaderRegionBytes]);
         var rejected = new List<CachedBlockRejection>();
 
-        Assert.IsEmpty(CacheDirectory.EnumerateCached(_cacheDirectory, rejected.Add));
+        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory, rejectedFile: rejected.Add));
         Assert.HasCount(1, rejected);
     }
 

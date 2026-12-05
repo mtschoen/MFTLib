@@ -26,15 +26,10 @@ public class BlockHeaderTests
             UsnJournalIdentifier = 0,
             UsnNextUsn = 0,
             Generation = 1,
-            RowRegionOffset = BlockLayout.RowRegionOffset,
-            SequenceRegionOffset = (ulong)BlockLayout.SequenceRegionOffset(100),
-            NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(100, 100, BlockLayout.ComputeDeltaCapacity(100)),
             NameEntryCount = 2,
             NameEntryCapacity = 100,
             DeltaCapacity = BlockLayout.ComputeDeltaCapacity(100),
             BucketCount = BlockLayout.ComputeBucketCount(100),
-            NameEntryRegionOffset = (ulong)BlockLayout.NameEntryRegionOffset(100),
-            BucketRegionOffset = (ulong)BlockLayout.BucketRegionOffset(100, 100),
             LiveRowCount = 8
         };
     }
@@ -53,30 +48,27 @@ public class BlockHeaderTests
     [TestMethod]
     public void Header_EightByteFieldsAreEightByteAligned()
     {
+        Assert.AreEqual(16, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.VolumeSerial)));
         Assert.AreEqual(24, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanTimestampTicks)));
         Assert.AreEqual(48, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.UsnJournalIdentifier)));
         Assert.AreEqual(56, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.UsnNextUsn)));
         Assert.AreEqual(64, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.Generation)));
-        Assert.AreEqual(72, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RowRegionOffset)));
-        Assert.AreEqual(80, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NamePoolOffset)));
-        Assert.AreEqual(96, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.SequenceRegionOffset)));
+        Assert.AreEqual(88, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanShape)));
     }
 
     [TestMethod]
-    public void Header_DeclaresOneHundredSeventyTwoBytesIncludingNameAndPostingRegions()
+    public void Header_DeclaresOneHundredThirtyTwoBytesIncludingNameAndPostingRegions()
     {
-        Assert.AreEqual(172, Marshal.SizeOf<BlockHeader>());
-        Assert.AreEqual(112, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanShape)));
-        Assert.AreEqual(120, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.AccessDeniedSubtreeCount)));
-        Assert.AreEqual(124, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCount)));
-        Assert.AreEqual(128, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCapacity)));
-        Assert.AreEqual(132, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.BucketCount)));
-        Assert.AreEqual(136, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryRegionOffset)));
-        Assert.AreEqual(144, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.BucketRegionOffset)));
-        Assert.AreEqual(152, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.PostingBaseNameCount)));
-        Assert.AreEqual(156, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.PostingBaseRowCount)));
-        Assert.AreEqual(160, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaEntryCount)));
-        Assert.AreEqual(164, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaCapacity)));
+        Assert.AreEqual(132, Marshal.SizeOf<BlockHeader>());
+        Assert.AreEqual(88, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanShape)));
+        Assert.AreEqual(96, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.AccessDeniedSubtreeCount)));
+        Assert.AreEqual(100, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCount)));
+        Assert.AreEqual(104, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCapacity)));
+        Assert.AreEqual(108, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.BucketCount)));
+        Assert.AreEqual(112, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.PostingBaseNameCount)));
+        Assert.AreEqual(116, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.PostingBaseRowCount)));
+        Assert.AreEqual(120, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaEntryCount)));
+        Assert.AreEqual(124, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaCapacity)));
     }
 
     [TestMethod]
@@ -194,9 +186,9 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void RootRow_SitsAtHeaderOffsetOneHundredSixtyEight()
+    public void RootRow_SitsAtHeaderOffsetOneHundredTwentyEight()
     {
-        Assert.AreEqual(168, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RootRow)));
+        Assert.AreEqual(128, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RootRow)));
     }
 
     [TestMethod]
@@ -221,26 +213,26 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void LiveRowCount_SitsAtHeaderOffsetEightyEight()
+    public void LiveRowCount_SitsAtHeaderOffsetSeventyTwo()
     {
-        Assert.AreEqual(88, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LiveRowCount)));
+        Assert.AreEqual(72, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LiveRowCount)));
     }
 
     [TestMethod]
-    public void LiveFileCount_SitsAtHeaderOffsetNinetyTwoInsideTheAlignedLiveCountWord()
+    public void LiveFileCount_SitsAtHeaderOffsetSeventySixInsideTheAlignedLiveCountWord()
     {
-        Assert.AreEqual(92, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LiveFileCount)));
+        Assert.AreEqual(76, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LiveFileCount)));
 
         var header = default(BlockHeader);
         BlockHeader.WriteLiveCounts(ref header, 0x0403_0201, 0x0807_0605);
         var bytes = MemoryMarshal.AsBytes(new ReadOnlySpan<BlockHeader>(in header));
 
-        CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, bytes.Slice(88, 8).ToArray());
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, bytes.Slice(72, 8).ToArray());
         Assert.AreEqual((0x0403_0201u, 0x0807_0605u), BlockHeader.ReadLiveCounts(in header));
     }
 
     [TestMethod]
-    public void FormatVersion_IsThirteen()
+    public void FormatVersion_IsFourteen()
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
@@ -248,7 +240,7 @@ public class BlockHeaderTests
         using var block = builder.OpenForReading(out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.AreEqual(13u, block.Header.FormatVersion);
+        Assert.AreEqual(14u, block.Header.FormatVersion);
     }
 
     [TestMethod]
@@ -266,8 +258,6 @@ public class BlockHeaderTests
         var header = ValidHeader();
         header.NameEntryCapacity = 2000;
         header.BucketCount = BlockLayout.ComputeBucketCount(2000);
-        header.BucketRegionOffset = (ulong)BlockLayout.BucketRegionOffset(100, 2000);
-        header.NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(100, 2000, BlockLayout.ComputeDeltaCapacity(100));
         Assert.IsNull(BlockHeader.Validate(in header, 0xDEADBEEF, BlockLayout.TotalBlockBytes(100, 2000, BlockLayout.ComputeDeltaCapacity(100), 1000)));
     }
 
@@ -311,7 +301,6 @@ public class BlockHeaderTests
     {
         var header = ValidHeader();
         header.DeltaCapacity *= 2;
-        header.NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(100, 100, header.DeltaCapacity);
         Assert.AreEqual(BlockValidationResult.InconsistentRegions,
             BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
         Assert.AreEqual(BlockValidationResult.InconsistentRegions,

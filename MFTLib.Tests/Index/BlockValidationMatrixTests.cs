@@ -143,15 +143,20 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await AssertColdScansAsync(Options(), BlockValidationResult.InvalidNameDescriptor);
     }
 
+    /// <summary>
+    ///     A version 13 block carries the five retired region offsets in its 172-byte header, so its live counts,
+    ///     cache tag, scan shape, root row and root key text sit at the old offsets: the version check rejects it and
+    ///     the root cold-scans.
+    /// </summary>
     [TestMethod]
-    public async Task SequenceRegionOffsetWrong_ColdScans()
+    public async Task FormatVersionThirteen_ColdScans()
     {
         await SeedCacheAsync();
         var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
-        BitConverter.GetBytes(123ul).CopyTo(bytes, 96);
+        BitConverter.GetBytes(13u).CopyTo(bytes, 4);
         await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
 
-        await AssertColdScansAsync(Options(), BlockValidationResult.InconsistentRegions);
+        await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);
     }
 
     // Resolves to the same reason as CorruptedMagic: BlockFile.Open rejects any file shorter

@@ -48,66 +48,56 @@ struct BlockHeader
     ///     Producer completion stamps 1 on a block no batch has mutated.
     /// </summary>
     [FieldOffset(64)] public ulong Generation;
-    /// <summary>Byte offset of the fixed-size row region from the start of the file.</summary>
-    [FieldOffset(72)] public ulong RowRegionOffset;
-    /// <summary>Byte offset of the append-only ASCII and UTF-16LE byte pool from the start of the file.</summary>
-    [FieldOffset(80)] public ulong NamePoolOffset;
     /// <summary>
     ///     Rows that are in use and not tombstoned. <see cref="RowCount" /> is the highest used
     ///     slot plus one, so on a block whose rows are dense by record number it counts free
     ///     slots and deleted files too. Maintained by <see cref="BlockWriter" />, the only writer
     ///     of rows, and published together with <see cref="LiveFileCount" /> as one 8-byte-aligned word.
     /// </summary>
-    [FieldOffset(88)] public uint LiveRowCount;
+    [FieldOffset(72)] public uint LiveRowCount;
 
     /// <summary>
     ///     The rows <see cref="LiveRowCount" /> counts that are not directories. <see cref="BlockWriter" /> keeps it
-    ///     in the high half of the 8-byte-aligned word at offset 88 beside <see cref="LiveRowCount" />, so both counts
+    ///     in the high half of the 8-byte-aligned word at offset 72 beside <see cref="LiveRowCount" />, so both counts
     ///     are published and sampled together without a pass over the rows.
     /// </summary>
-    [FieldOffset(92)] public uint LiveFileCount;
-    /// <summary>Byte offset of the per-row NTFS sequence-number region.</summary>
-    [FieldOffset(96)] public ulong SequenceRegionOffset;
+    [FieldOffset(76)] public uint LiveFileCount;
     /// <summary>Packed four-character consumer cache identity.</summary>
-    [FieldOffset(104)] public uint CacheTagFourCc;
+    [FieldOffset(80)] public uint CacheTagFourCc;
     /// <summary>Consumer-defined cache identity version.</summary>
-    [FieldOffset(108)] public uint CacheTagVersion;
+    [FieldOffset(84)] public uint CacheTagVersion;
     /// <summary>
     ///     The library's identity for the options that shaped the rows: freed-record inclusion for an MFT
     ///     block, and the directory walk options for an enumeration block. See
     ///     <see cref="MFTLib.Index.ScanShape" />. A warm start rejects a block whose value differs from the requested one.
     /// </summary>
-    [FieldOffset(112)] public ulong ScanShape;
+    [FieldOffset(88)] public ulong ScanShape;
     /// <summary>The enumeration producer's count of subtrees it could not enter; zero for an MFT block.</summary>
-    [FieldOffset(120)] public uint AccessDeniedSubtreeCount;
+    [FieldOffset(96)] public uint AccessDeniedSubtreeCount;
     /// <summary>Published name entries, excluding reserved entry zero.</summary>
-    [FieldOffset(124)] public uint NameEntryCount;
+    [FieldOffset(100)] public uint NameEntryCount;
     /// <summary>Number of allocatable name entries, excluding reserved entry zero.</summary>
-    [FieldOffset(128)] public uint NameEntryCapacity;
+    [FieldOffset(104)] public uint NameEntryCapacity;
     /// <summary>Number of hash bucket heads: the layout's formula for <see cref="NameEntryCapacity" />.</summary>
-    [FieldOffset(132)] public uint BucketCount;
-    /// <summary>Byte offset of the name entry region from the start of the file.</summary>
-    [FieldOffset(136)] public ulong NameEntryRegionOffset;
-    /// <summary>Byte offset of the hash bucket region from the start of the file.</summary>
-    [FieldOffset(144)] public ulong BucketRegionOffset;
+    [FieldOffset(108)] public uint BucketCount;
     /// <summary>Names that existed when the posting base was built; names interned later appear only in delta chains.</summary>
-    [FieldOffset(152)] public uint PostingBaseNameCount;
+    [FieldOffset(112)] public uint PostingBaseNameCount;
     /// <summary>Row indices held by the posting base: the sum of the base lists, at most <see cref="RowCount" />.</summary>
-    [FieldOffset(156)] public uint PostingBaseRowCount;
+    [FieldOffset(116)] public uint PostingBaseRowCount;
     /// <summary>Published delta entries, excluding reserved entry zero.</summary>
-    [FieldOffset(160)] public uint DeltaEntryCount;
+    [FieldOffset(120)] public uint DeltaEntryCount;
     /// <summary>Number of allocatable delta entries, excluding reserved entry zero.</summary>
-    [FieldOffset(164)] public uint DeltaCapacity;
+    [FieldOffset(124)] public uint DeltaCapacity;
     /// <summary>
     ///     Row index of the indexed root. An enumeration block writes its configured starting
     ///     directory, which can be any directory, at row 0, so zero is the correct value there. An MFT block sets 5, the NTFS root directory
     ///     record, because record 0 is $MFT.
     /// </summary>
-    [FieldOffset(168)] public uint RootRow;
+    [FieldOffset(128)] public uint RootRow;
 
     /// <summary>
     ///     Reads <see cref="LiveRowCount" /> and <see cref="LiveFileCount" /> as one 64-bit value. The pair sits at
-    ///     8-byte-aligned offset 88 and MFTLib targets x64 only, so a concurrent status read never mixes counts from
+    ///     8-byte-aligned offset 72 and MFTLib targets x64 only, so a concurrent status read never mixes counts from
     ///     before and after a journal write.
     /// </summary>
     internal static (uint LiveRowCount, uint LiveFileCount) ReadLiveCounts(ref readonly BlockHeader header)
@@ -183,8 +173,8 @@ struct BlockHeader
     ///     header is shared with a less trusted process, so this runs on a private copy taken once,
     ///     and the copy it accepts is the only geometry the writer ever uses. A section is not yet
     ///     complete and names no volume the broker could check, so only its structure is validated:
-    ///     magic, version, cursors within capacity, every region offset where the capacities put
-    ///     it, and a block size that exactly fills the mapped section.
+    ///     magic, version, cursors within capacity, the bucket count for the entry capacity, and a
+    ///     block size that exactly fills the mapped section.
     /// </summary>
     /// <param name="header">A private copy of the section's header.</param>
     /// <param name="mappedLength">Length, in bytes, of the broker's view of the whole section.</param>
@@ -252,9 +242,8 @@ struct BlockHeader
     }
 
     /// <summary>
-    ///     Row cursor within the slot capacity, the posting cursors within their capacities, and every region offset
-    ///     where the capacities put it. The posting region offsets are derived from the capacities and not stored, so
-    ///     the total size check covers them.
+    ///     Capacities within their bounds, row cursor within the slot capacity, and posting cursors within their
+    ///     capacities. Region offsets are derived from the capacities and not stored, so the total size check covers them.
     /// </summary>
     [SuppressMessage("Roslynator", "RCS1242",
         Justification = "BlockHeader is explicit-layout and intentionally mutable for field-by-field disk mapping; the in-parameter signature is spec-mandated.")]
@@ -265,12 +254,6 @@ struct BlockHeader
                header.RowCount <= header.SlotCapacity &&
                header.PostingBaseNameCount <= header.NameEntryCount &&
                header.PostingBaseRowCount <= header.RowCount &&
-               header.DeltaEntryCount <= header.DeltaCapacity &&
-               header.RowRegionOffset == BlockLayout.RowRegionOffset &&
-               header.SequenceRegionOffset == (ulong)BlockLayout.SequenceRegionOffset(header.SlotCapacity) &&
-               header.NameEntryRegionOffset == (ulong)BlockLayout.NameEntryRegionOffset(header.SlotCapacity) &&
-               header.BucketRegionOffset == (ulong)BlockLayout.BucketRegionOffset(header.SlotCapacity, header.NameEntryCapacity) &&
-               header.NamePoolOffset == (ulong)BlockLayout.NamePoolOffset(header.SlotCapacity, header.NameEntryCapacity,
-                   header.DeltaCapacity);
+               header.DeltaEntryCount <= header.DeltaCapacity;
     }
 }

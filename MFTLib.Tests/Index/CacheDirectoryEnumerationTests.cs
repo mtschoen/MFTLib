@@ -34,7 +34,7 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
     }
 
     [TestMethod]
-    public void EnumerateCached_ReportsOnlyTheFilesThatMatchTheBlockFileNameFormat()
+    public void InspectCached_ReportsOnlyTheFilesThatMatchTheBlockFileNameFormat()
     {
         var first = WriteFile(CacheDirectory.BlockFileName(new VolumeKey('C'), 0x0BADF00D), "first block");
         var second = WriteFile(CacheDirectory.BlockFileName(new VolumeKey('D'), 0x12345678), "second");
@@ -44,7 +44,8 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
         WriteFile($"mftlib-cache-disabled-{Guid.NewGuid():N}-{CacheDirectory.BlockFileName(new VolumeKey('E'), 1)}", "disabled-cache temp file");
         WriteFile(CacheDirectory.BlockFileName(new VolumeKey('F'), 2) + ".retired-" + Guid.NewGuid().ToString("N"), "retired");
 
-        var cached = CacheDirectory.EnumerateCached(_cacheDirectory)
+        var cached = CacheDirectory.InspectCached(_cacheDirectory)
+            .Select(status => status.File)
             .OrderBy(entry => entry.Root).ToArray();
 
         Assert.HasCount(2, cached);
@@ -59,7 +60,7 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
     }
 
     [TestMethod]
-    public void EnumerateCached_IsTheInverseOfBlockFileNameAcrossTheLetterRangeAndEdgeSerials()
+    public void InspectCached_IsTheInverseOfBlockFileNameAcrossTheLetterRangeAndEdgeSerials()
     {
         var expected = new List<(RootKey Root, ulong VolumeSerial)>();
         var serials = new[] { 0u, 1u, 0x0BADF00Du, uint.MaxValue };
@@ -70,14 +71,14 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
             expected.Add((new VolumeKey(driveLetter), serial));
         }
 
-        var cached = CacheDirectory.EnumerateCached(_cacheDirectory)
-            .Select(entry => (entry.Root, entry.VolumeSerial)).ToArray();
+        var cached = CacheDirectory.InspectCached(_cacheDirectory)
+            .Select(status => (status.File.Root, status.File.VolumeSerial)).ToArray();
 
         Assert.AreSequenceEqual(expected, cached, SequenceOrder.InAnyOrder);
     }
 
     [TestMethod]
-    public void EnumerateCached_LowercaseFileNameIsNotRecognised()
+    public void InspectCached_LowercaseFileNameIsNotRecognised()
     {
         // BlockFileName upper-cases the letter and formats the serial with X16, so a name that
         // does not round-trip through it is not one this library wrote. Windows preserves the
@@ -86,34 +87,34 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
         {
             var path = WriteFile(fileName, "block");
 
-            Assert.IsEmpty(CacheDirectory.EnumerateCached(_cacheDirectory), fileName);
+            Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory), fileName);
 
             File.Delete(path);
         }
     }
 
     [TestMethod]
-    public void EnumerateCached_ADigitOrSymbolInTheLetterPositionIsNotRecognised()
+    public void InspectCached_ADigitOrSymbolInTheLetterPositionIsNotRecognised()
     {
         WriteFile("1-000000000BADF00D.mlix", "digit");
         WriteFile("_-000000000BADF00D.mlix", "symbol");
 
-        Assert.IsEmpty(CacheDirectory.EnumerateCached(_cacheDirectory));
+        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory));
     }
 
     [TestMethod]
-    public void EnumerateCached_AMissingDirectoryReturnsEmpty()
+    public void InspectCached_AMissingDirectoryReturnsEmpty()
     {
         var absent = Path.Combine(_cacheDirectory, "absent");
 
-        var cached = CacheDirectory.EnumerateCached(absent);
+        var cached = CacheDirectory.InspectCached(absent);
 
         Assert.IsEmpty(cached);
     }
 
     [TestMethod]
-    public void EnumerateCached_AnEmptyDirectoryReturnsEmpty()
+    public void InspectCached_AnEmptyDirectoryReturnsEmpty()
     {
-        Assert.IsEmpty(CacheDirectory.EnumerateCached(_cacheDirectory));
+        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory));
     }
 }

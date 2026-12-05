@@ -366,7 +366,7 @@ public class JournalBrokerHostScanTests
         using (block)
         using (lifetime)
         {
-            block.Header.NamePoolOffset = BlockLayout.RowRegionOffset;
+            block.Header.NamePoolCapacity += BlockLayout.PageSize;
             var host = BrokerHostFactory.Create(new()
             {
                 QueryCursor = _ => ScanArmedCursor,

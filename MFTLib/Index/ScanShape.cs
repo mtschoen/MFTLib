@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace MFTLib.Index;
 
 /// <summary>
-///     The 64-bit identity of the options that shaped a block's rows, stored at header offset 112 and compared
+///     The 64-bit identity of the options that shaped a block's rows, stored at header offset 88 and compared
 ///     on warm start after the cache tag. It is the first eight bytes, read little-endian, of SHA-256 over a
 ///     canonical encoding that depends on the producer; <c>docs/index-format.md</c> specifies both forms.
 ///     Every integer is little-endian, every name or path string is its UTF-8 byte count as a u32 followed by

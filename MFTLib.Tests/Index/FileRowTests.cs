@@ -38,9 +38,9 @@ public class FileRowTests
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
         var rowBytes = Marshal.SizeOf<FileRow>();
-        var rowRegionOffset = block.Header.RowRegionOffset;
+        var rowRegionOffset = BlockLayout.RowRegionOffset;
         Assert.AreEqual(0, rowBytes % sizeof(ulong));
-        Assert.AreEqual(0UL, rowRegionOffset % sizeof(ulong));
+        Assert.AreEqual(0L, rowRegionOffset % sizeof(ulong));
     }
 
     [TestMethod]

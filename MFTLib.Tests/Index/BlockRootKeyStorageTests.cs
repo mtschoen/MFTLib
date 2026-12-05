@@ -40,11 +40,11 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     }
 
     [TestMethod]
-    public void WrittenBlock_CarriesFormatVersionThirteen()
+    public void WrittenBlock_CarriesFormatVersionFourteen()
     {
         var bytes = File.ReadAllBytes(Seed(new VolumeKey('T')));
 
-        Assert.AreEqual(13u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)));
+        Assert.AreEqual(14u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)));
     }
 
     [TestMethod]
@@ -126,7 +126,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow(1984)]
+    [DataRow(1982)]
     [DataRow(2048)]
     [DataRow(ushort.MaxValue)]
     public void Open_CountThatDoesNotFitThePage_IsRejectedAsInconsistent(int declaredCount)

@@ -118,14 +118,12 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     [TestMethod]
     public async Task Produce_PublishedCapacityDiffersFromTheClientBlock_FailsAndDisposesBlock()
     {
-        // A header that shrinks the slot capacity with matching offsets still fits the file, so
-        // only the client's own capacities expose it.
+        // A header that shrinks the slot capacity still fits the file, so only the client's own
+        // capacities expose it.
         await using var broker = CreateBrokerChangingBlock(block =>
         {
             ref var header = ref block.Header;
             header.SlotCapacity = header.RowCount;
-            header.SequenceRegionOffset = (ulong)BlockLayout.SequenceRegionOffset(header.SlotCapacity);
-            header.NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(header.SlotCapacity, header.NameEntryCapacity, header.DeltaCapacity);
         });
         var request = Request(Target());
 

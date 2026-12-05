@@ -134,7 +134,7 @@
     - **Consumer cache identity**: `FileIndexOptions.CacheTag` carries an opaque
       four-ASCII-character code plus a `uint` version; default is all zeros and
       compares exactly, not as a wildcard. The tag carries only meaning the consumer
-      owns. The block stores the two values at offsets 104 and 108 in a 172-byte
+      owns. The block stores the two values at offsets 80 and 84 in a 132-byte
       declared header, and the block's root key text (the volume letter or the normalized
       directory path) in page 0 after it. The volume serial is the full 64-bit serial the file
       system reports, resolved once per open without elevation, stored at header offset 16 and
@@ -144,7 +144,7 @@
       cache-only open fails with `RootFailureKind.CacheIdentityMismatch` and leaves the block in place. Both emit
       stored/requested tag diagnostics.
     - **Scan-shape identity**: the library compares the options that shape a block's rows
-      itself. Offset 112 stores a 64-bit scan shape, the first eight bytes of SHA-256 over
+      itself. Offset 88 stores a 64-bit scan shape, the first eight bytes of SHA-256 over
       a canonical encoding: `MftScanOptions.IncludeFreed` for an MFT block (the index reads
       `IncludeFreed` from an internal flag on the source), and `FileIndexOptions.DirectoryWalk`
       (`PrunedDirectoryNames`, `PrunedDirectoryNamePatterns` by pattern text and `RegexOptions`
@@ -156,7 +156,7 @@
       `WrongScanShape`, deletes the block under its owner lock and cold-scans, and a cache-only
       open fails with `RootFailureKind.CacheIdentityMismatch` and leaves the block in place. The index passes the expected
       shape in the produce request; a producer returning another shape fails the root. The
-      shape has no public accessor. Offset 120 stores the walk's access-denied subtree count,
+      shape has no public accessor. Offset 96 stores the walk's access-denied subtree count,
       so a warm start reports it. `InspectCached` reports tags on available
       blocks. Tags are initialized before completion; the internal MFT producers copy
       `request.CacheTag` into creation options, and the built-in broker adapter

@@ -43,17 +43,11 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
     [DataRow("Magic", "WrongMagic")]
     [DataRow("FormatVersion", "WrongFormatVersion")]
     [DataRow("SlotCapacity", "InconsistentRegions")]
-    [DataRow("SlotCapacityWithMatchingOffsets", "InconsistentRegions")]
     [DataRow("NamePoolCapacity", "InconsistentRegions")]
-    [DataRow("RowRegionOffset", "InconsistentRegions")]
-    [DataRow("SequenceRegionOffset", "InconsistentRegions")]
-    [DataRow("NamePoolOffset", "InconsistentRegions")]
     [DataRow("RowCount", "InconsistentRegions")]
     [DataRow("NamePoolUsed", "InvalidNameDescriptor")]
     [DataRow("NameEntryCapacity", "InconsistentRegions")]
     [DataRow("BucketCount", "InvalidNameDescriptor")]
-    [DataRow("NameEntryRegionOffset", "InconsistentRegions")]
-    [DataRow("BucketRegionOffset", "InconsistentRegions")]
     [DataRow("NameEntryCount", "InvalidNameDescriptor")]
     public void OpenExisting_HeaderRewrittenBeforeOpen_RefusesTheSection(string field, string reason)
     {
@@ -146,20 +140,13 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
             case "Magic": header.Magic++; break;
             case "FormatVersion": header.FormatVersion++; break;
             case "SlotCapacity": header.SlotCapacity *= 64; break;
-            case "SlotCapacityWithMatchingOffsets":
-                header.SlotCapacity *= 2;
-                header.SequenceRegionOffset = (ulong)BlockLayout.SequenceRegionOffset(header.SlotCapacity);
-                header.NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(header.SlotCapacity, header.NameEntryCapacity, header.DeltaCapacity);
+            case "NameEntryCapacity":
+                header.NameEntryCapacity *= 64;
+                header.BucketCount = BlockLayout.ComputeBucketCount(header.NameEntryCapacity);
                 break;
-            case "NameEntryCapacity": header.NameEntryCapacity *= 64; break;
             case "BucketCount": header.BucketCount++; break;
-            case "NameEntryRegionOffset": header.NameEntryRegionOffset = 0; break;
-            case "BucketRegionOffset": header.BucketRegionOffset = 0; break;
             case "NameEntryCount": header.NameEntryCount = header.NameEntryCapacity + 1; break;
             case "NamePoolCapacity": header.NamePoolCapacity += BlockLayout.PageSize; break;
-            case "RowRegionOffset": header.RowRegionOffset = 0; break;
-            case "SequenceRegionOffset": header.SequenceRegionOffset = BlockLayout.RowRegionOffset; break;
-            case "NamePoolOffset": header.NamePoolOffset = 0; break;
             case "RowCount": header.RowCount = header.SlotCapacity + 1; break;
             case "NamePoolUsed": header.NamePoolUsed = header.NamePoolCapacity + 2; break;
             default: throw new ArgumentOutOfRangeException(nameof(field), field, null);
@@ -183,8 +170,6 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
     static void RewriteDuringWrite(ref BlockHeader header)
     {
         header.SlotCapacity = SlotCapacity * 8;
-        header.SequenceRegionOffset = BlockLayout.RowRegionOffset;
-        header.NamePoolOffset = BlockLayout.RowRegionOffset;
         header.NamePoolUsed = 0;
         header.RowCount = 0;
     }

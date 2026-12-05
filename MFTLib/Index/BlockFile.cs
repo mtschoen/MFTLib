@@ -426,12 +426,6 @@ sealed unsafe partial class BlockFile : IDisposable
         header.NameEntryCapacity = options.NameEntryCapacity;
         header.DeltaCapacity = options.DeltaCapacity;
         header.BucketCount = BlockLayout.ComputeBucketCount(options.NameEntryCapacity);
-        header.RowRegionOffset = BlockLayout.RowRegionOffset;
-        header.SequenceRegionOffset = (ulong)BlockLayout.SequenceRegionOffset(options.SlotCapacity);
-        header.NameEntryRegionOffset = (ulong)BlockLayout.NameEntryRegionOffset(options.SlotCapacity);
-        header.BucketRegionOffset = (ulong)BlockLayout.BucketRegionOffset(options.SlotCapacity, options.NameEntryCapacity);
-        header.NamePoolOffset = (ulong)BlockLayout.NamePoolOffset(options.SlotCapacity, options.NameEntryCapacity,
-            options.DeltaCapacity);
         header.CacheTagFourCc = options.CacheTag.PackedFourCc;
         header.CacheTagVersion = options.CacheTag.Version;
         header.ScanShape = options.ScanShape;

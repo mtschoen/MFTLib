@@ -38,8 +38,6 @@ public class BlockFileTests
         Assert.AreEqual(ProducerKind.Enumeration, block.Header.ProducerKind);
         Assert.AreEqual(2u, block.Header.RowCount);
         Assert.AreEqual(2u, block.Header.LiveRowCount);
-        Assert.AreEqual((ulong)BlockLayout.RowRegionOffset, block.Header.RowRegionOffset);
-        Assert.AreEqual((ulong)BlockLayout.NamePoolOffset(block.Header.SlotCapacity, block.Header.NameEntryCapacity, block.Header.DeltaCapacity), block.Header.NamePoolOffset);
         Assert.AreEqual(ScanMoment, block.Header.ScanTimestampUtc);
 
         var row = block.Rows[(int)childRow];

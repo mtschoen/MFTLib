@@ -13,54 +13,6 @@ namespace MFTLib.Index;
 public static partial class CacheDirectory
 {
     /// <summary>
-    ///     The cached roots in <paramref name="cacheDirectoryPath" />, one record per file whose
-    ///     name this class wrote. The listing is eager rather than lazy so a missing directory is
-    ///     an empty result at the call rather than a deferred throw from the caller's own
-    ///     <c>foreach</c>. Nothing is validated here, and only a directory-shaped file is opened (to read its
-    ///     stored key); validation stays in the open path, which already reports per-root failures, and
-    ///     every other field on the record comes from the directory entry the walk already read.
-    ///     Rejected filenames are silently excluded; use the callback overload to observe them.
-    /// </summary>
-    internal static IReadOnlyList<CachedBlockFile> EnumerateCached(string cacheDirectoryPath)
-        => EnumerateCached(cacheDirectoryPath, null);
-
-    /// <summary>
-    ///     The cached roots in <paramref name="cacheDirectoryPath" />, one record per file whose
-    ///     name this class wrote. The listing is eager rather than lazy so a missing directory is
-    ///     an empty result at the call rather than a deferred throw from the caller's own
-    ///     <c>foreach</c>. Nothing is validated here, and only a directory-shaped file is opened (to read its
-    ///     stored key); validation stays in the open path, which already reports per-root failures, and
-    ///     every other field on the record comes from the directory entry the walk already read.
-    /// </summary>
-    /// <param name="cacheDirectoryPath">The cache directory to enumerate.</param>
-    /// <param name="rejectedFile">
-    ///     Optional synchronous callback for each non-canonical filename encountered by the
-    ///     top-level block-file enumeration. Reports the full path and a human-readable reason;
-    ///     no file contents are opened and no lock is created for the rejected entry. Only
-    ///     canonical filenames enter the returned list. Ordering is unspecified. Exceptions propagate
-    ///     immediately, before any canonical inspection or deletion in this call. Return promptly
-    ///     and do not mutate the directory during enumeration.
-    /// </param>
-    internal static IReadOnlyList<CachedBlockFile> EnumerateCached(
-        string cacheDirectoryPath, Action<CachedBlockRejection>? rejectedFile)
-    {
-        var cached = new List<CachedBlockFile>();
-        foreach (var candidate in EnumerateCandidates(cacheDirectoryPath, rejectedFile, null))
-        {
-            var root = candidate.Root ?? ReadStoredRoot(candidate);
-            if (root is null)
-            {
-                rejectedFile?.Invoke(new CachedBlockRejection(candidate.Path, "Unreadable block root key."));
-                continue;
-            }
-
-            cached.Add(candidate.ToFile(root.Value));
-        }
-
-        return cached;
-    }
-
-    /// <summary>
     ///     The files whose name this class wrote, restricted to the stems of <paramref name="selected" /> when it is
     ///     not null. Nothing is opened: a candidate's root is the volume its name carries, or the selected root whose
     ///     stem its name carries, and is null only for an unselected directory-shaped name, whose key page is read
@@ -261,7 +213,7 @@ public static partial class CacheDirectory
     /// </param>
     /// <remarks>
     ///     Deleted includes an inventory entry already removed before this attempt. Directory-level
-    ///     enumeration follows EnumerateCached. Filtering precedes lock acquisition. Retired siblings,
+    ///     enumeration lists only files whose name this class wrote. Filtering precedes lock acquisition. Retired siblings,
     ///     unrelated names and subdirectories are not candidates.
     /// </remarks>
     internal static IReadOnlyList<CachedBlockDeletionResult> DeleteCached(

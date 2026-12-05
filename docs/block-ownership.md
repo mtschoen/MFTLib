@@ -61,7 +61,7 @@ ownership; block operations still follow the locks described below.
       than a `Failed`. Consumers render or log the returned results after the call returns. `CacheDirectory.InspectCached(cacheDirectoryPath,
       roots = null, rejectedFile = null)` is one public method with optional root selection
       and an optional `Action<CachedBlockRejection>? rejectedFile` callback carrying a full `Path` and
-      human-readable `Reason`. Omitting the callback silently excludes rejected names. `DeleteCached`
+      human-readable `Message`. Omitting the callback silently excludes rejected names. `DeleteCached`
       keeps an internal overload accepting `Action<CachedBlockRejection>? rejectedFile`;
       rejected-name reporting is not part of its public API. Canonical result lists contain only filenames the
       library recognizes. Reporting happens synchronously
