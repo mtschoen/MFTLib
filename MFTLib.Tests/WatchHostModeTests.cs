@@ -40,7 +40,8 @@ public sealed class WatchHostModeTests : IDisposable
         }));
         var lines = new List<string>();
         using var input = new StringReader(inputTemplate.Replace("{source}", source, StringComparison.Ordinal));
-        var host = new SampleHost(new LineCollectingWriter(lines), input, interactive: true);
+        var host = new SampleHost(new LineCollectingWriter(lines), input, interactive: true,
+            prepareOptions: options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('T'), volumeRootDirectory: _directory));
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
         var parsed = new WatchArguments(WatchVerb.Watch, [new VolumeKey('T')])
@@ -48,9 +49,7 @@ public sealed class WatchHostModeTests : IDisposable
             CacheDirectory = Path.Combine(_directory, "cache")
         };
 
-        var result = await host.RunThroughBrokerAsync(parsed, session,
-            options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('T'), volumeRootDirectory: _directory),
-            CancellationToken.None);
+        var result = await host.RunThroughBrokerAsync(parsed, session, CancellationToken.None);
 
         Assert.AreEqual(expectedExitCode, result, string.Join(Environment.NewLine, lines));
         Assert.AreEqual(1, scans);
@@ -113,7 +112,7 @@ public sealed class WatchHostModeTests : IDisposable
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, ResolveOptions, CancellationToken.None);
+        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.AreEqual(0, result);
         Assert.Contains("Index holds 2 rows, 1 files; 0 records skipped", lines, string.Join(Environment.NewLine, lines));
@@ -129,14 +128,13 @@ public sealed class WatchHostModeTests : IDisposable
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());
         var lines = new List<string>();
-        var scanner = ScannerOverBroker(lines);
+        var scanner = ScannerOverBroker(lines, prepareOptions: options => SyntheticVolumeFacts.Apply(options, serial, isNtfs: false, volume: new VolumeKey('C'),
+            volumeRootDirectory: _directory));
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
         // The volume is not NTFS, so Automatic walks the directory and says why.
-        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session,
-            options => SyntheticVolumeFacts.Apply(options, serial, isNtfs: false, volume: new VolumeKey('C'),
-                volumeRootDirectory: _directory), CancellationToken.None);
+        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.AreEqual(0, result);
         Assert.Contains("producer Enumeration; MFT unavailable: NotNtfs", lines, string.Join(Environment.NewLine, lines));
@@ -148,12 +146,13 @@ public sealed class WatchHostModeTests : IDisposable
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());
         var lines = new List<string>();
-        var scanner = ScannerOverBroker(lines);
+        var scanner = ScannerOverBroker(lines, prepareOptions: options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('Q'),
+            volumeRootDirectory: Path.Combine(_directory, "missing-root")));
         var handle = broker.Handle;
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C'), new VolumeKey('D')]), session, ResolveOptions, CancellationToken.None);
+        var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C'), new VolumeKey('D')]), session, CancellationToken.None);
 
         Assert.AreEqual(0, result);
         Assert.AreEqual(2, lines.Count(line => line.StartsWith("Index holds ", StringComparison.Ordinal)));
@@ -175,7 +174,7 @@ public sealed class WatchHostModeTests : IDisposable
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, ResolveOptions, CancellationToken.None);
+        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.Contains(line => line.StartsWith("Index holds ", StringComparison.Ordinal), lines);
         Assert.Contains("Catch-up lost: CheckpointTrimmed", lines);
@@ -193,7 +192,7 @@ public sealed class WatchHostModeTests : IDisposable
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, ResolveOptions, CancellationToken.None);
+        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.Contains(line => line.StartsWith("Error on root C: ", StringComparison.Ordinal) &&
                                         line.Contains("volume unreadable"), lines, string.Join(Environment.NewLine, lines));
@@ -218,12 +217,13 @@ public sealed class WatchHostModeTests : IDisposable
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());
         var lines = new List<string>();
-        var scanner = ScannerOverBroker(lines);
+        var scanner = ScannerOverBroker(lines, prepareOptions: options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('Q'),
+            volumeRootDirectory: Path.Combine(_directory, "missing-root")));
         var handle = broker.Handle;
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('Q')]), session, options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('Q'), volumeRootDirectory: Path.Combine(_directory, "missing-root")), CancellationToken.None);
+        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('Q')]), session, CancellationToken.None);
 
         Assert.Contains("Error on root Q: The root is offline; nothing was scanned.", lines,
             string.Join(Environment.NewLine, lines));
@@ -235,10 +235,10 @@ public sealed class WatchHostModeTests : IDisposable
     public async Task ScanThroughBroker_LaunchDeclined_PrintsTheError()
     {
         var lines = new List<string>();
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null);
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, prepareOptions: ResolveOptions);
         var session = BrokerTestHarness.CreateSession(_ => throw new InvalidOperationException("UAC prompt declined"));
 
-        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, ResolveOptions, CancellationToken.None);
+        await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.Contains(line => line.StartsWith("Error on root C: ", StringComparison.Ordinal) &&
                                         line.Contains("UAC prompt declined", StringComparison.Ordinal), lines,
@@ -263,9 +263,10 @@ public sealed class WatchHostModeTests : IDisposable
         Assert.DoesNotContain(line => line.StartsWith("Completed at", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
     }
 
-    static SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null)
+    SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null, Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider())
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider(),
+            prepareOptions: prepareOptions ?? ResolveOptions)
         {
             _isElevated = () => false,
             _canSelfElevate = () => throw new AssertFailedException("scan must not self-elevate.")

@@ -222,7 +222,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, FixtureOptions, TestContext.CancellationToken);
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result);
         Assert.Contains("Watching X. Type add-root <path> to watch another root, or press Enter to stop.", lines, string.Join(Environment.NewLine, lines));
@@ -244,7 +244,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
         try
         {
-            var run = host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, FixtureOptions, cancellation.Token);
+            var run = host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, cancellation.Token);
 
             await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => run);
         }
@@ -268,7 +268,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, FixtureOptions, TestContext.CancellationToken);
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         Assert.AreEqual(TimeSpan.FromSeconds(WatchArguments.DefaultSeconds), clock.TotalAdvanced);
@@ -284,7 +284,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { Seconds = 3, CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, FixtureOptions, CancellationToken.None);
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { Seconds = 3, CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, CancellationToken.None);
 
         Assert.AreEqual(0, result);
         Assert.AreEqual(TimeSpan.FromSeconds(3), clock.TotalAdvanced);
@@ -303,7 +303,6 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Watch, [new VolumeKey('X'), new VolumeKey('Q')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") },
             session,
-            FixtureOptions,
             CancellationToken.None);
 
         Assert.AreEqual(1, result, string.Join(Environment.NewLine, lines));
@@ -324,7 +323,6 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Watch, [new VolumeKey('Q')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") },
             session,
-            FixtureOptions,
             CancellationToken.None);
 
         Assert.AreEqual(1, result);
@@ -342,7 +340,6 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Scan, [new VolumeKey('Q')]),
             session,
-            FixtureOptions,
             CancellationToken.None);
 
         Assert.AreEqual(1, result);
@@ -362,16 +359,16 @@ public sealed class WatchFirstRunTests : IDisposable
         return SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey(letter), volumeRootDirectory: rootDirectory);
     }
 
-    static SampleHost HostOver(List<string> lines, TextReader? input = null, TimeProvider? timeProvider = null, bool? interactive = null) =>
+    SampleHost HostOver(List<string> lines, TextReader? input = null, TimeProvider? timeProvider = null, bool? interactive = null) =>
         HostOver(new LineCollectingWriter(lines), input, timeProvider, interactive);
 
-    static SampleHost HostOver(
+    SampleHost HostOver(
         TextWriter output,
         TextReader? input = null,
         TimeProvider? timeProvider = null,
         bool? interactive = null)
     {
-        var host = new SampleHost(output, input ?? TextReader.Null, timeProvider ?? new FakeTimeProvider(), interactive)
+        var host = new SampleHost(output, input ?? TextReader.Null, timeProvider ?? new FakeTimeProvider(), interactive, prepareOptions: FixtureOptions)
         {
             _isElevated = () => false
         };

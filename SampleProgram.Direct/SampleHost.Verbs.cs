@@ -9,15 +9,15 @@ partial class SampleHost
     {
         var source = CreateSourceNative(parsed);
         RootKey? root = parsed.Source is SourceKind.Dump ? null : new VolumeKey(parsed.Drive[0]);
-        return RunSourceAsync(parsed, source, root, options => options, cancellationToken);
+        return RunSourceAsync(parsed, source, root, cancellationToken);
     }
 
     /// <summary>Opens the index and runs the verb; the result is the exit code, nonzero only for an accuracy check that found an unexplained difference.</summary>
     internal async Task<int> RunSourceAsync(DirectArguments parsed, MftIndexSource source,
-        RootKey? root, Func<FileIndexOptions, FileIndexOptions> prepareOptions, CancellationToken cancellationToken)
+        RootKey? root, CancellationToken cancellationToken)
     {
         var scanStart = _timeProvider.GetUtcNow().UtcDateTime;
-        await using var index = await OpenIndexAsync(source, root, prepareOptions, cancellationToken).ConfigureAwait(false);
+        await using var index = await OpenIndexAsync(source, root, cancellationToken).ConfigureAwait(false);
         switch (parsed.Verb)
         {
             case DirectVerb.Content:

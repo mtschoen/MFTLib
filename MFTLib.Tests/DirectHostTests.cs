@@ -196,9 +196,9 @@ public sealed class DirectHostTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["scan", "C", "--include-freed"], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
 
-        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None);
+        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), CancellationToken.None);
 
         Assert.Contains("C: 2 live files, 2 live directories, 1 retained deleted rows", output.ToString());
     }
@@ -226,7 +226,7 @@ public sealed class DirectHostTests : IDisposable
         var path = Path.Combine(TemporaryDirectoryPath, "a.txt");
         File.WriteAllBytes(path, [1, 2, 3]);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
         [
             new SyntheticRow(5, ".", 5) { IsDirectory = true },
@@ -241,7 +241,7 @@ public sealed class DirectHostTests : IDisposable
             new FileStream(path, FileMode.Open, access, FileShare.Read);
 
         Assert.IsTrue(DirectArguments.TryParse(["open", "C", "--path", path], out var parsed, out var error), error);
-        await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None);
+        await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
 
         var report = output.ToString();
         Assert.Contains($"{path} ({new IndexRecordKey(new VolumeKey('C'), 7, ProducerKind.Mft)}): record ", report);
@@ -255,7 +255,7 @@ public sealed class DirectHostTests : IDisposable
         var path = Path.Combine(TemporaryDirectoryPath, "a.txt");
         File.WriteAllBytes(path, [1, 2, 3]);
         using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath) { _isElevated = () => true };
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options)) { _isElevated = () => true };
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
             [new SyntheticRow(5, ".", 5) { IsDirectory = true }, new SyntheticRow(7, "a.txt", 5) { Size = 3 }]));
         FileEntry.Dependencies._openById = (_, _, _, _, access) =>
@@ -264,7 +264,7 @@ public sealed class DirectHostTests : IDisposable
 
         var result = host.RunWithElevation(["open", "C", "--path", path], ElevationNeed.SelfElevate, () =>
         {
-            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None).GetAwaiter().GetResult();
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None).GetAwaiter().GetResult();
             return 0;
         });
 
@@ -329,14 +329,14 @@ public sealed class DirectHostTests : IDisposable
     public void Run_LocalSourceElevated_ScansWhatTheSourceProducesAndRedirectsOutput()
     {
         using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath) { _isElevated = () => true };
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options)) { _isElevated = () => true };
         DirectArguments? seen = null;
 
         var result = host.RunWithElevation(["search", "C", "--name", "a.txt", "--include-freed"], ElevationNeed.SelfElevate, () =>
         {
             Assert.IsTrue(DirectArguments.TryParse(["search", "C", "--name", "a.txt", "--include-freed"], out var parsed, out var error), error);
             seen = parsed;
-            host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None).GetAwaiter().GetResult();
+            host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), CancellationToken.None).GetAwaiter().GetResult();
             return 0;
         });
 
@@ -358,9 +358,9 @@ public sealed class DirectHostTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["search", "C", "--name", "a.txt"], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
 
-        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None);
+        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), CancellationToken.None);
 
         var report = output.ToString();
         Assert.DoesNotContain("deleted=", report, report);
@@ -373,7 +373,7 @@ public sealed class DirectHostTests : IDisposable
         string[] command = ["search", "C", "--source", "local", "--name", "*.log", "--files", "--stream", "--limit", "20"];
         Assert.IsTrue(DirectArguments.TryParse(command, out var parsed, out var error), error);
         await using var elevatedOutput = new StringWriter();
-        var elevatedHost = new SampleHost(elevatedOutput, TextReader.Null, TemporaryDirectoryPath);
+        var elevatedHost = new SampleHost(elevatedOutput, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
         [
             new SyntheticRow(5, ".", 5) { IsDirectory = true },
@@ -384,7 +384,7 @@ public sealed class DirectHostTests : IDisposable
             new SyntheticRow(10, "Notes.txt", 5) { Size = 11 }
         ]));
 
-        await elevatedHost.RunSourceAsync(parsed!, source, new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None);
+        await elevatedHost.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
 
         var elevatedLines = elevatedOutput.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         var matches = elevatedLines.Where(line => line.Contains(".log", StringComparison.Ordinal) && !line.StartsWith("Indexing ", StringComparison.Ordinal)).ToList();
@@ -412,9 +412,9 @@ public sealed class DirectHostTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["duplicate-names", "C"], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
 
-        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None);
+        await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), CancellationToken.None);
 
         Assert.Contains("a.txt: 2 entries", output.ToString());
     }
@@ -424,10 +424,10 @@ public sealed class DirectHostTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["scan", "Q"], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('Q'), Path.Combine(TemporaryDirectoryPath, "missing-root"), 4242).Apply(options));
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('Q'), options => SyntheticRoot.Create(new VolumeKey('Q'), Path.Combine(TemporaryDirectoryPath, "missing-root"), 4242).Apply(options), CancellationToken.None));
+            host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('Q'), CancellationToken.None));
         Assert.Contains("The root is offline; nothing was scanned.", exception.Message);
     }
 
@@ -436,11 +436,11 @@ public sealed class DirectHostTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["scan", "C"], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath);
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => throw new IOException("volume unreadable")));
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options), CancellationToken.None));
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None));
         Assert.Contains("volume unreadable", exception.Message);
     }
 
