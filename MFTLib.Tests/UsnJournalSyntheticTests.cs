@@ -201,91 +201,63 @@ public partial class UsnJournalSyntheticTests
         return ms.ToArray();
     }
 
-    [TestMethod]
-    public void ReadUsnJournal_AllocFailOnReadBuffer_ReturnsError()
+    const int AllocationFailureOnReadBuffer = 1;
+    const int AllocationFailureOnEntryArray = 2;
+    const int AllocationFailureOnGrow = 3;
+    const int JournalNotActiveFailure = 4;
+    const int DeleteInProgressFailure = 5;
+    const int EntryDeletedFailure = 6;
+    const int GenericErrorFailure = 7;
+
+    static void InjectUsnFailure(int failure)
     {
-        UseFakeHandle();
-        NativeTestHooks.NativeSetAllocFailCountdown(1); // fail read buffer alloc (before any IOCTL)
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("allocate", exception.Message);
+        switch (failure)
+        {
+            case AllocationFailureOnReadBuffer:
+                NativeTestHooks.NativeSetAllocFailCountdown(1);
+                break;
+            case AllocationFailureOnEntryArray:
+                NativeTestHooks.NativeSetAllocFailCountdown(2);
+                break;
+            case AllocationFailureOnGrow:
+                QueueSuccess(BuildManyRecords(1000, 2000, 700));
+                QueueSuccess(BuildManyRecords(2000, 3000, 700));
+                NativeTestHooks.NativeSetAllocFailCountdown(3);
+                break;
+            case JournalNotActiveFailure:
+                NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_NOT_ACTIVE, 1);
+                break;
+            case DeleteInProgressFailure:
+                NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_DELETE_IN_PROGRESS, 1);
+                break;
+            case EntryDeletedFailure:
+                NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_ENTRY_DELETED, 1);
+                break;
+            case GenericErrorFailure:
+                NativeTestHooks.NativeSetUsnIoFailError(5, 1);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(failure), failure, null);
+        }
     }
 
     [TestMethod]
-    public void ReadUsnJournal_AllocFailOnEntryArray_ReturnsError()
+    [DataRow(AllocationFailureOnReadBuffer, "allocate", DisplayName = "ReadUsnJournal_AllocFailOnReadBuffer_ReturnsError")]
+    [DataRow(AllocationFailureOnEntryArray, "allocate", DisplayName = "ReadUsnJournal_AllocFailOnEntryArray_ReturnsError")]
+    [DataRow(AllocationFailureOnGrow, "grow", DisplayName = "ReadUsnJournal_AllocFailOnGrow_ReturnsError")]
+    [DataRow(JournalNotActiveFailure, "not active", DisplayName = "ReadUsnJournal_JournalNotActive_ReturnsError")]
+    [DataRow(DeleteInProgressFailure, "deletion", DisplayName = "ReadUsnJournal_DeleteInProgress_ReturnsError")]
+    [DataRow(EntryDeletedFailure, "rescan", DisplayName = "ReadUsnJournal_EntryDeleted_ReturnsError")]
+    [DataRow(GenericErrorFailure, "Error: 5", DisplayName = "ReadUsnJournal_GenericError_ReturnsErrorCode")]
+    public void ReadUsnJournal_InjectedFailure_ThrowsExpectedMessage(int failure, string expected)
     {
         UseFakeHandle();
-        NativeTestHooks.NativeSetAllocFailCountdown(2); // skip read buffer, fail entry array
+        InjectUsnFailure(failure);
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
             journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("allocate", exception.Message);
-    }
-
-    [TestMethod]
-    public void ReadUsnJournal_AllocFailOnGrow_ReturnsError()
-    {
-        UseFakeHandle();
-        // Provide >1024 records so the grow path is reached, then fail the grow alloc.
-        QueueSuccess(BuildManyRecords(1000, 2000, 700));
-        QueueSuccess(BuildManyRecords(2000, 3000, 700));
-        NativeTestHooks.NativeSetAllocFailCountdown(3); // readBuffer, entryArray, then grow → fail
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("grow", exception.Message);
-    }
-
-    [TestMethod]
-    public void ReadUsnJournal_JournalNotActive_ReturnsError()
-    {
-        UseFakeHandle();
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_NOT_ACTIVE, 1);
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("not active", exception.Message);
-    }
-
-    [TestMethod]
-    public void ReadUsnJournal_DeleteInProgress_ReturnsError()
-    {
-        UseFakeHandle();
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_DELETE_IN_PROGRESS, 1);
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("deletion", exception.Message);
-    }
-
-    [TestMethod]
-    public void ReadUsnJournal_EntryDeleted_ReturnsError()
-    {
-        UseFakeHandle();
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_ENTRY_DELETED, 1);
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("rescan", exception.Message);
-    }
-
-    [TestMethod]
-    public void ReadUsnJournal_GenericError_ReturnsErrorCode()
-    {
-        UseFakeHandle();
-        NativeTestHooks.NativeSetUsnIoFailError(5, 1);
-        using var volume = MftVolume.Open('C');
-        var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            journal.ReadUsnJournalBounded(Cursor, 0));
-        Assert.Contains("Error: 5", exception.Message);
+        Assert.Contains(expected, exception.Message);
     }
 
     [TestMethod]
@@ -433,15 +405,20 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    public void WatchUsnJournal_AllocFailOnReadBuffer_ReturnsError()
+    [DataRow(AllocationFailureOnReadBuffer, "allocate", DisplayName = "WatchUsnJournal_AllocFailOnReadBuffer_ReturnsError")]
+    [DataRow(JournalNotActiveFailure, "not active", DisplayName = "WatchUsnJournal_JournalNotActive_ReturnsError")]
+    [DataRow(DeleteInProgressFailure, "deletion", DisplayName = "WatchUsnJournal_DeleteInProgress_ReturnsError")]
+    [DataRow(EntryDeletedFailure, "rescan", DisplayName = "WatchUsnJournal_EntryDeleted_ReturnsError")]
+    [DataRow(GenericErrorFailure, "Error: 5", DisplayName = "WatchUsnJournal_GenericError_ReturnsErrorCode")]
+    public void WatchUsnJournal_InjectedFailure_ReturnsExpectedMessage(int failure, string expected)
     {
-        NativeTestHooks.NativeSetAllocFailCountdown(1); // fail read buffer alloc
+        InjectUsnFailure(failure);
         using var volume = FakeVolumeHandle.OpenVolume('C', out var volumeHandle);
-        var resultPtr =
+        var resultPointer =
             UncancelableUsnWatch.Read(volumeHandle, Cursor.NextUsn, Cursor.JournalIdentifier);
-        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-        MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-        Assert.Contains("allocate", result.ErrorMessage);
+        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPointer);
+        MFTLibNative.NativeFreeUsnJournalResult(resultPointer);
+        Assert.Contains(expected, result.ErrorMessage);
     }
 
     [TestMethod]
@@ -472,42 +449,6 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    public void WatchUsnJournal_JournalNotActive_ReturnsError()
-    {
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_NOT_ACTIVE, 1);
-        using var volume = FakeVolumeHandle.OpenVolume('C', out var volumeHandle);
-        var resultPtr =
-            UncancelableUsnWatch.Read(volumeHandle, Cursor.NextUsn, Cursor.JournalIdentifier);
-        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-        MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-        Assert.Contains("not active", result.ErrorMessage);
-    }
-
-    [TestMethod]
-    public void WatchUsnJournal_DeleteInProgress_ReturnsError()
-    {
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_DELETE_IN_PROGRESS, 1);
-        using var volume = FakeVolumeHandle.OpenVolume('C', out var volumeHandle);
-        var resultPtr =
-            UncancelableUsnWatch.Read(volumeHandle, Cursor.NextUsn, Cursor.JournalIdentifier);
-        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-        MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-        Assert.Contains("deletion", result.ErrorMessage);
-    }
-
-    [TestMethod]
-    public void WatchUsnJournal_EntryDeleted_ReturnsError()
-    {
-        NativeTestHooks.NativeSetUsnIoFailError(ERROR_JOURNAL_ENTRY_DELETED, 1);
-        using var volume = FakeVolumeHandle.OpenVolume('C', out var volumeHandle);
-        var resultPtr =
-            UncancelableUsnWatch.Read(volumeHandle, Cursor.NextUsn, Cursor.JournalIdentifier);
-        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-        MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-        Assert.Contains("rescan", result.ErrorMessage);
-    }
-
-    [TestMethod]
     public void WatchUsnJournal_HandleEof_ReturnsEmpty()
     {
         NativeTestHooks.NativeSetUsnIoFailError(ERROR_HANDLE_EOF, 1);
@@ -518,18 +459,6 @@ public partial class UsnJournalSyntheticTests
         MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
         Assert.AreEqual(0UL, result.EntryCount);
         Assert.IsTrue(string.IsNullOrEmpty(result.ErrorMessage));
-    }
-
-    [TestMethod]
-    public void WatchUsnJournal_GenericError_ReturnsErrorCode()
-    {
-        NativeTestHooks.NativeSetUsnIoFailError(5, 1);
-        using var volume = FakeVolumeHandle.OpenVolume('C', out var volumeHandle);
-        var resultPtr =
-            UncancelableUsnWatch.Read(volumeHandle, Cursor.NextUsn, Cursor.JournalIdentifier);
-        var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-        MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-        Assert.Contains("Error: 5", result.ErrorMessage);
     }
 
     [TestMethod]
