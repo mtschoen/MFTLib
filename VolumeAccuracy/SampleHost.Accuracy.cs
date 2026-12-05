@@ -1,8 +1,8 @@
 using MFTLib.Index;
 
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
-// The accuracy verb: the MFTLib scan of a volume, then an independent directory walk of the same volume, then the
+// The accuracy check: the MFTLib scan of a volume, then an independent directory walk of the same volume, then the
 // comparison of the two by path, kind and size. It prints counts per class and a few examples of each, never a listing.
 partial class SampleHost
 {
@@ -11,7 +11,16 @@ partial class SampleHost
     // The restat of each difference; tests replace it to script what the file system says after both passes.
     internal Func<string, EntryProbeResult?> _probeEntry = EntryProbe.Probe;
 
-    async Task<int> CheckAccuracyAsync(FileIndex index, DirectArguments parsed, DateTime scanStartUtc, CancellationToken cancellationToken)
+    /// <summary>Opens the index and runs the check; the result is the exit code, 3 when a difference is unexplained.</summary>
+    internal async Task<int> RunSourceAsync(VolumeAccuracyArguments parsed, MftIndexSource source,
+        RootKey root, CancellationToken cancellationToken)
+    {
+        var scanStart = _timeProvider.GetUtcNow().UtcDateTime;
+        await using var index = await OpenIndexAsync(source, root, cancellationToken).ConfigureAwait(false);
+        return await CheckAccuracyAsync(index, parsed, scanStart, cancellationToken).ConfigureAwait(false);
+    }
+
+    async Task<int> CheckAccuracyAsync(FileIndex index, VolumeAccuracyArguments parsed, DateTime scanStartUtc, CancellationToken cancellationToken)
     {
         var rootPath = index.Root(cancellationToken).Path;
         var mftRows = ReadMftRows(index, cancellationToken);

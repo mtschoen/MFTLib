@@ -3,15 +3,16 @@ using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using SampleProgram.Direct;
+using VolumeAccuracy;
 
 namespace MFTLib.Tests;
 
-// The accuracy verb end to end with no real volume: a scripted MFT source whose root is a temporary directory, the real
+// The accuracy check end to end with no real volume: a scripted MFT source whose root is a temporary directory, the real
 // directory walk of that directory and the real restat. The clock is fixed after every file's timestamps, so nothing
 // counts as volatile unless a test moves a timestamp past it. Runs on every platform.
 [TestClass]
-public sealed class DirectAccuracyVerbTests : IDisposable
+[DoNotParallelize]
+public sealed class VolumeAccuracyHostTests : IDisposable
 {
     static readonly DateTimeOffset ScanStart = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -44,7 +45,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
 
     async Task<(int ExitCode, string Output)> RunAsync(SyntheticRow[] rows, params string[] flags)
     {
-        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C", .. flags], out var parsed, out var error), error);
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C", .. flags], out var parsed, out var error), error);
         await using var output = new StringWriter();
         var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options));
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => rows));
@@ -122,7 +123,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
     public void Accuracy_RootDirectoryThatCannotBeListed_FailsWithTheListingErrorInsteadOfPassing()
     {
         WriteVolume();
-        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C"], out var parsed, out var error), error);
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C"], out var parsed, out var error), error);
         using var output = new StringWriter();
         var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options)) { _isElevated = () => true };
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
@@ -135,7 +136,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
             ];
         }));
 
-        var exitCode = host.RunWithElevation(["accuracy", "C"], ElevationNeed.SelfElevate, () =>
+        var exitCode = host.RunWithElevation(["C"], ElevationNeed.SelfElevate, () =>
             host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None)
                 .GetAwaiter().GetResult());
 
@@ -193,19 +194,58 @@ public sealed class DirectAccuracyVerbTests : IDisposable
     }
 
     [TestMethod]
-    public void Parse_AccuracyFlags_AreReadAndADumpSourceIsRefused()
+    public void Parse_Options_AreReadAndAnythingElseIsRefused()
     {
-        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
-        Assert.IsTrue(DirectArguments.TryParse(["accuracy", "E"], out var defaults, out _));
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["E:"], out var defaults, out _));
 
-        Assert.AreEqual((DirectVerb.Accuracy, "E", 9, "out.txt", true), (parsed!.Verb, parsed.Drive, parsed.Examples, parsed.ReportFile, parsed.CompareLastWrite));
-        Assert.AreEqual((5, null, false, true), (defaults!.Examples, defaults.ReportFile, defaults.CompareLastWrite, defaults.RequiresElevation));
-        Assert.IsFalse(DirectArguments.TryParse(["accuracy", "E", "--source", "dump", "--dump-file", "v.mft"], out _, out var dumpError));
-        Assert.AreEqual("accuracy needs --source local: a dump has no directory tree to walk.", dumpError);
-        Assert.IsFalse(DirectArguments.TryParse(["accuracy", "E", "--count", "3"], out _, out var strayError));
-        Assert.AreEqual("Option --count does not apply to accuracy.", strayError);
-        Assert.IsFalse(DirectArguments.TryParse(["search", "E", "--examples", "3"], out _, out var searchError));
-        Assert.AreEqual("Option --examples does not apply to search.", searchError);
-        Assert.Contains("accuracy refuses --source dump", DirectArguments.Usage);
+        Assert.AreEqual(new VolumeAccuracyArguments("E", 9, "out.txt", true), parsed);
+        Assert.AreEqual(new VolumeAccuracyArguments("E", 5, null, false), defaults);
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--count", "3"], out _, out var strayError));
+        Assert.AreEqual("Unknown option --count.", strayError);
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse([], out _, out var missingError));
+        Assert.AreEqual("Expected exactly one drive letter.", missingError);
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "F"], out _, out _));
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["EF"], out _, out var notDriveError));
+        Assert.AreEqual("'EF' is not a drive letter.", notDriveError);
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--examples"], out _, out var valueError));
+        Assert.AreEqual("Option --examples needs a value.", valueError);
+        Assert.Contains("VolumeAccuracy DRIVE [--examples N] [--report PATH] [--compare-last-write]", VolumeAccuracyArguments.Usage);
+    }
+
+    [TestMethod]
+    public void Run_ACommandLineError_PrintsTheErrorAndUsageAndReturnsTwo()
+    {
+        using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _reports.Path);
+
+        var exitCode = host.Run(["E", "--examples", "many"]);
+
+        Assert.AreEqual(2, exitCode);
+        Assert.Contains("Option --examples needs a whole number, not 'many'.", output.ToString());
+        Assert.Contains("Usage: VolumeAccuracy DRIVE", output.ToString());
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void Run_UnelevatedAndUnattended_RefusesWithoutPromptingAndReturnsOne()
+    {
+        var previous = Environment.GetEnvironmentVariable(SampleHost.UnattendedVariableName);
+        Environment.SetEnvironmentVariable(SampleHost.UnattendedVariableName, "1");
+        try
+        {
+            using var output = new StringWriter();
+            var host = new SampleHost(output, TextReader.Null, _reports.Path) { _isElevated = () => false };
+
+            var exitCode = host.RunAndPause(["E"], ownsWindow: true);
+
+            Assert.AreEqual(1, exitCode, output.ToString());
+            Assert.Contains("Running unattended (MFTLIB_SAMPLE_UNATTENDED=1): elevation skipped, no prompt shown.", output.ToString());
+            Assert.Contains("AUTOMATIC ELEVATION FAILED.", output.ToString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SampleHost.UnattendedVariableName, previous);
+        }
     }
 }

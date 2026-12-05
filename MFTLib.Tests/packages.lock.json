@@ -189,6 +189,12 @@
         "dependencies": {
           "MFTLib": "[0.3.0, )"
         }
+      },
+      "volumeaccuracy": {
+        "type": "Project",
+        "dependencies": {
+          "MFTLib": "[0.3.0, )"
+        }
       }
     }
   }

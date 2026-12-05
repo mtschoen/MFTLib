@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="DefineConstants">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefineConstants>$(DefineConstants);VOLUME_ACCURACY</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Windows: build native DLL via MSBuild vcxproj -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <ProjectReference Include="..\MFTLibNative\MFTLibNative.vcxproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MFTLib\MFTLib.csproj" />
+  </ItemGroup>
+
+  <!-- The elevation, heads-up dialog, unattended switch, console and option-reader members compile in as linked source, as in both samples. -->
+  <ItemGroup>
+    <Compile Include="..\SampleProgram.Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MFTLib.Tests" />
+  </ItemGroup>
+
+</Project>

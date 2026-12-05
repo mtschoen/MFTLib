@@ -12,19 +12,16 @@ partial class SampleHost
         return RunSourceAsync(parsed, source, root, cancellationToken);
     }
 
-    /// <summary>Opens the index and runs the verb; the result is the exit code, nonzero only for an accuracy check that found an unexplained difference.</summary>
+    /// <summary>Opens the index and runs the verb; the result is the exit code.</summary>
     internal async Task<int> RunSourceAsync(DirectArguments parsed, MftIndexSource source,
         RootKey? root, CancellationToken cancellationToken)
     {
-        var scanStart = _timeProvider.GetUtcNow().UtcDateTime;
         await using var index = await OpenIndexAsync(source, root, cancellationToken).ConfigureAwait(false);
         switch (parsed.Verb)
         {
             case DirectVerb.Content:
                 await ReadContentAsync(index, parsed, cancellationToken).ConfigureAwait(false);
                 return 0;
-            case DirectVerb.Accuracy:
-                return await CheckAccuracyAsync(index, parsed, scanStart, cancellationToken).ConfigureAwait(false);
             default:
                 WriteVerb(index, parsed, cancellationToken);
                 return 0;

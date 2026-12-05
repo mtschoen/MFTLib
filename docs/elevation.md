@@ -1,6 +1,6 @@
 # Elevation: attended and unattended runs
 
-Reading a volume's MFT needs administrator rights, so a Direct sample scan of a live volume relaunches itself elevated, a Watch sample verb launches
+Reading a volume's MFT needs administrator rights, so a Direct sample scan of a live volume and a `VolumeAccuracy` run relaunch themselves elevated, a Watch sample verb launches
 the elevated broker, and Windows shows a UAC consent prompt. There are exactly two ways to work, and you pick by whether the owner is at
 the desktop.
 
@@ -59,7 +59,7 @@ attached to its console, neither input nor output is redirected, and `MFTLIB_SAM
 existing shell never waits. The success, the usage after a parse error (exit 2) and an elevation that was declined
 (exit 1) are all left on screen this way.
 
-Direct local scans relaunch themselves elevated, waiting indefinitely for the elevated child process to finish; the
+Direct local scans and `VolumeAccuracy` relaunch themselves elevated, waiting indefinitely for the elevated child process to finish; the
 elevated run writes to `output.log` beside the executable, the unelevated console prints that path before it starts
 the elevated run, and the elevated window closes without waiting.
 
@@ -121,7 +121,7 @@ export MFTLIB_SAMPLE_UNATTENDED=1        # bash
 With the value exactly `1` and a process that is not elevated, the sample prints one line saying it is running
 unattended and elevation was skipped, prints the manual-elevation fallback, and exits with code 1, the same code as a
 declined prompt. It shows no dialog and requests no elevation, including for the Watch verbs, whose broker would
-otherwise prompt. An already elevated Direct process ignores the variable; an elevated Watch run that is watching uses it to limit the watch to ten seconds when `--seconds` is omitted. Both samples skip the exit pause when unattended. Any other value, or no variable, means the attended
+otherwise prompt. An already elevated Direct or `VolumeAccuracy` process ignores the variable; an elevated Watch run that is watching uses it to limit the watch to ten seconds when `--seconds` is omitted. Both samples and `VolumeAccuracy` skip the exit pause when unattended. Any other value, or no variable, means the attended
 behavior. The variable is read by the samples only; the MFTLib library has no such switch.
 
 While unattended:

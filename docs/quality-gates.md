@@ -68,7 +68,7 @@ Changes to `.gitea/workflows/*`, `scripts/changed-files.sh`,
 `scripts/ci-changed-files.sh`, `tools/ci-preflight.sh` and
 `scripts/ci-preflight.tests.sh` select every scope. Paths under
 `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, `MFTLibNative/`, the
-three sample directories, `Benchmark/` and `ExternalAnnotations/`, plus
+three sample directories, `Benchmark/`, `VolumeAccuracy/` and `ExternalAnnotations/`, plus
 `scripts/package-smoke/Directory.Build.props`, `Program.cs` and
 `packages.lock.json`, `MFTLib.sln.DotSettings`,
 `LICENSE.txt`, `.plan` and `.maintenance.json`, are known and select no scope

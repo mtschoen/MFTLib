@@ -1,5 +1,7 @@
 #if SAMPLE_WATCH
 namespace SampleProgram.Watch;
+#elif VOLUME_ACCURACY
+namespace VolumeAccuracy;
 #else
 namespace SampleProgram.Direct;
 #endif

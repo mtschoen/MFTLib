@@ -80,6 +80,7 @@ changed_files_path_scope_rules=(
     'SampleProgram.Shared/*' none
     'SampleProgram.Watch/*' none
     'Benchmark/*' none
+    'VolumeAccuracy/*' none
     'ExternalAnnotations/*' none
     'scripts/package-smoke/Directory.Build.props' none
     'scripts/package-smoke/Program.cs' none

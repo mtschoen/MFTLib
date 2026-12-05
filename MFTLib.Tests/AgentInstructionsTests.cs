@@ -265,7 +265,8 @@ public partial class AgentInstructionsTests
         var required = scripts.Concat(new[]
         {
             "SampleProgram.Direct/SampleProgram.Direct.csproj",
-            "SampleProgram.Watch/SampleProgram.Watch.csproj"
+            "SampleProgram.Watch/SampleProgram.Watch.csproj",
+            "VolumeAccuracy/VolumeAccuracy.csproj"
         }).ToArray();
         var failures = ValidateMaintainedTools(
             RepositoryFiles.Read("docs/maintained-developer-tools.md"), required,

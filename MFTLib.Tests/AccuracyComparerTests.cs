@@ -1,9 +1,9 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using SampleProgram.Direct;
+using VolumeAccuracy;
 
 namespace MFTLib.Tests;
 
-// The accuracy verb's comparison over synthetic inputs: no volume, no walk and no clock. Each test scripts what the
+// The accuracy check's comparison over synthetic inputs: no volume, no walk and no clock. Each test scripts what the
 // walk listed, which rows MFTLib produced and what the restat says now, and checks the class every path lands in.
 [TestClass]
 public sealed class AccuracyComparerTests
