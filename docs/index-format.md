@@ -478,7 +478,9 @@ these minima to the producer, which combines them with fresh volume geometry whe
 An enumeration walk grows the same way without starting again: FileIndex creates a replacement at a
 `<block>.growing-<guid>` sibling with only the exhausted regions doubled, and `BlockCopier` copies the used rows,
 sequence numbers, name entries and name bytes into it region to region, with no managed staging. The exhausted block
-is then disposed and deleted, and the replacement is renamed into its place. Row indices and name identifiers are
+is then disposed and deleted, and the replacement is renamed into its place. A delete-on-close block (private or
+cache-disabled) is never renamed: its replacement is created at a `<block>.grown-<guid>` sibling and stays there, because
+outside Windows such a block is unlinked at creation and has no path to rename. Row indices and name identifiers are
 unchanged; bucket chains are copied when `E` is unchanged and rebuilt for the replacement `E` otherwise, the
 replacement's posting base is built when the walk completes (the copy carries no posting data),
 and the walk continues from its frontier without reading a directory twice. Growth is geometric,

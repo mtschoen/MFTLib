@@ -19,8 +19,10 @@ public sealed partial class FileIndex
 
             /// <summary>
             ///     Copies the exhausted block's regions straight into a replacement created at a sibling path, with
-            ///     only the exhausted regions doubled, disposes and deletes the old block, and renames the replacement
-            ///     into place. The walk is unfinished, so no posting base is built. The copy is verbatim, never
+            ///     only the exhausted regions doubled, and disposes the old block. A canonical block is deleted and the
+            ///     replacement renamed into its place. A delete-on-close block keeps no name worth preserving, so its
+            ///     replacement stays at its own sibling path and is never renamed; outside Windows that block is
+            ///     already unlinked and has no path left to rename. The walk is unfinished, so no posting base is built. The copy is verbatim, never
             ///     compacting: a walk interns each name for the row it writes and never renames one, so every stored
             ///     name is referenced. Null when every exhausted region is at its clamp.
             /// </summary>
@@ -32,7 +34,7 @@ public sealed partial class FileIndex
                     return null;
                 }
 
-                var replacementPath = $"{blockPath}.growing-{Guid.NewGuid():N}";
+                var replacementPath = $"{blockPath}{(deleteOnClose ? ".grown-" : ".growing-")}{Guid.NewGuid():N}";
                 var replacement = runtime.CreateEnumerationBlock(replacementPath, deleteOnClose, next);
                 var rowCount = exhausted.Block.RowCount;
                 try
@@ -50,10 +52,9 @@ public sealed partial class FileIndex
                     if (!deleteOnClose)
                     {
                         File.Delete(blockPath);
+                        File.Move(replacementPath, blockPath);
+                        replacement.AdoptRenamedPath(blockPath);
                     }
-
-                    File.Move(replacementPath, blockPath);
-                    replacement.AdoptRenamedPath(blockPath);
                 }
                 catch
                 {
@@ -69,7 +70,7 @@ public sealed partial class FileIndex
                 _capacities = next;
                 _block = replacement;
                 DiagnosticsReport.Send(runtime.Diagnostics,
-                    $"Grew block file '{blockPath}': enumeration capacity exhausted at {rowCount} rows; " +
+                    $"Grew block file '{(deleteOnClose ? replacementPath : blockPath)}': enumeration capacity exhausted at {rowCount} rows; " +
                     $"the walk continues with {_capacities.SlotCapacity} slots, {_capacities.NameEntryCapacity} name entries " +
                     $"and {_capacities.NamePoolCapacity} name-pool bytes.");
                 return new BlockWriter(replacement);

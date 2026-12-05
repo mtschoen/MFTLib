@@ -72,7 +72,8 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             Assert.AreEqual(BlockOrigin.ProducedByScan, status.Block!.Origin);
             Assert.AreEqual(CacheLocation.PrivateFallback, status.Block.CacheLocation);
             secondBlockPath = second.CurrentBlock!.Block.Path;
-            Assert.IsTrue(File.Exists(secondBlockPath));
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(secondBlockPath),
+                "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
             Assert.AreSequenceEqual(canonicalBytes, await SharedFileReader.ReadAllBytesAsync(CanonicalPath), "the owning index's canonical cache is not replaced, truncated, or deleted");
             Assert.IsNotNull(second.Find(Path.Combine(TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken));
         }
@@ -152,8 +153,8 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 
                 await first.DisposeAsync();
 
-                Assert.IsTrue(File.Exists(secondBlockPath),
-                    "the first index's disposal deletes its own retired file, never the second index's block");
+                Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(secondBlockPath),
+                    "the first index's disposal deletes its own retired file and never touches the second index's private block");
                 Assert.IsFalse(File.Exists(retiredPaths[0]));
                 Assert.AreEqual(RootState.Ready, second.Status.State);
                 Assert.IsNotNull(second.Find(Path.Combine(TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken));

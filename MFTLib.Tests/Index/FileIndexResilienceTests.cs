@@ -161,14 +161,15 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         {
             var firstBlock = index.CurrentBlock!;
             firstPath = firstBlock.Block.Path;
-            Assert.IsTrue(File.Exists(firstPath));
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstPath), "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
 
             await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
             await index.RescanAsync(CancellationToken.None);
             secondPath = GetCurrentBlockPath(index);
 
             Assert.AreNotEqual(firstPath, secondPath);
-            Assert.IsTrue(File.Exists(firstPath), "a superseded temp block stays mapped while its block is held");
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstPath), "a superseded temp block stays mapped while its block is held; only Windows keeps its directory entry too");
+            Assert.AreNotEqual(0, (int)firstBlock.Block.RowCount);
             GC.KeepAlive(firstBlock);
         }
         finally
@@ -187,7 +188,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         try
         {
             var firstPath = GetCurrentBlockPath(index);
-            Assert.IsTrue(File.Exists(firstPath));
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstPath), "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
 
             await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
             await index.RescanAsync(CancellationToken.None);
@@ -314,13 +315,14 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             await using var firstIndex =
                 await FileIndex.OpenAsync(firstFixture.Options(cacheDisabled: true), CancellationToken.None);
             var firstBlockPath = firstIndex.CurrentBlock!.Block.Path;
-            Assert.IsTrue(File.Exists(firstBlockPath));
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstBlockPath), "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
 
             await using var secondIndex =
                 await FileIndex.OpenAsync(secondFixture.Options(cacheDisabled: true), CancellationToken.None);
 
-            Assert.IsTrue(File.Exists(firstBlockPath),
+            Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstBlockPath),
                 "opening another test fixture must not unlink this fixture's live disabled-cache block");
+            Assert.IsNotNull(firstIndex.Find(Path.Combine(firstFixture.TreeRoot, "Documents", "readme.md"), CancellationToken.None));
         }
         finally
         {

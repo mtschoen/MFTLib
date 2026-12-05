@@ -46,9 +46,14 @@ ownership; block operations still follow the locks described below.
       volume, serial, normalized cache directory and CacheTag to share a scan. A null source is a key value too.
       The registry retains a closing scan's Closed task until canonical ownership is released, so a racing reopen waits
       rather than taking a private fallback. A view's disposal leaves the mapping and owner lock live for other views.
-      `CacheMode.Disabled` and private fallback blocks are created delete-on-close, so the
-      operating system removes them when the last handle closes, including when the process is
-      killed, and that removal produces no `Diagnostics` line. The operating system likewise
+      `CacheMode.Disabled` and private fallback blocks are created delete-on-close and leave no
+      file behind a killed process on any platform, and their removal produces no `Diagnostics`
+      line. Windows removes the file when the last handle closes. Elsewhere the runtime only
+      unlinks at handle release, which a kill never reaches, so the block is unlinked right after
+      it is created and mapped and its open descriptor keeps the data alive. A delete-on-close
+      block therefore has no path to rename: enumeration growth and watch growth create the
+      replacement of such a block at a fresh private path and never move it into the old one.
+      The operating system likewise
       releases the owner lock when its process dies, so a killed index never strands its slot.
       `CacheDirectory.DeleteCached(cacheDirectoryPath,
       roots = null)` is the lock-safe way for a consumer to clear cache blocks: it takes each

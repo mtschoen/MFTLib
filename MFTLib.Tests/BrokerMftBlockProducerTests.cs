@@ -24,7 +24,8 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var section = broker.Sections.Single();
         Assert.AreSame(section.Block, block);
         Assert.AreEqual(request.BlockPath, block.Path);
-        Assert.IsTrue(File.Exists(request.BlockPath));
+        Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(request.BlockPath),
+            "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(ProducerKind.Mft, block.Header.ProducerKind);
         Assert.AreEqual(5u, block.Header.RootRow);
