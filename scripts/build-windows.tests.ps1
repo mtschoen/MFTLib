@@ -60,18 +60,9 @@ function Get-ExpectedBuildCommands([string] $Configuration, [bool] $NoRestore) {
             '-p:PlatformToolset=v143', "-p:SolutionDir=$repository\", '-v:minimal', '-nologo'
         )
     }
-    foreach ($project in @(
-        'MFTLib/MFTLib.csproj',
-        'MFTLibTestExtensions/MFTLibTestExtensions.csproj',
-        'SampleProgram.Direct/SampleProgram.Direct.csproj',
-        'SampleProgram.Watch/SampleProgram.Watch.csproj',
-        'Benchmark/Benchmark.csproj',
-        'MFTLib.Tests/MFTLib.Tests.csproj'
-    )) {
-        [pscustomobject]@{
-            FilePath = 'dotnet'
-            Arguments = @('build', (Join-Path $repository $project), '-c', $Configuration, '-p:Platform=x64', '--no-restore')
-        }
+    [pscustomobject]@{
+        FilePath = 'dotnet'
+        Arguments = @('build', (Join-Path $repository 'MFTLib.Tests/MFTLib.Tests.csproj'), '-c', $Configuration, '-p:Platform=x64', '--no-restore')
     }
 }
 
@@ -512,7 +503,7 @@ exit 0
             }
         }
         $expected = if ($cleanExitCode) { @('clean') } else {
-            @('clean', 'coverage', 'restore', 'native-build') + @('managed-build') * 6 + @('query-instrumentation')
+            @('clean', 'coverage', 'restore', 'native-build') + @('managed-build') + @('query-instrumentation')
         }
         Assert-Equal ($global:WindowsReleaseEvents -join '|') ($expected -join '|') "release Clean exit $cleanExitCode"
         Assert-Equal (Get-Location).Path $releaseLocation 'release build restores caller location'

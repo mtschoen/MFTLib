@@ -68,20 +68,12 @@ function Invoke-WindowsBuild {
             )
         }
 
+        # MFTLib.Tests references every other managed project, so one build produces all six outputs.
         Write-Host "Building managed projects ($Configuration|x64)..." -ForegroundColor Cyan
-        foreach ($project in @(
-            'MFTLib/MFTLib.csproj',
-            'MFTLibTestExtensions/MFTLibTestExtensions.csproj',
-            'SampleProgram.Direct/SampleProgram.Direct.csproj',
-            'SampleProgram.Watch/SampleProgram.Watch.csproj',
-            'Benchmark/Benchmark.csproj',
-            'MFTLib.Tests/MFTLib.Tests.csproj'
-        )) {
-            Invoke-WindowsBuildCommand 'dotnet' @(
-                'build', (Join-Path $RepositoryRoot $project),
-                '-c', $Configuration, '-p:Platform=x64', '--no-restore'
-            )
-        }
+        Invoke-WindowsBuildCommand 'dotnet' @(
+            'build', (Join-Path $RepositoryRoot 'MFTLib.Tests/MFTLib.Tests.csproj'),
+            '-c', $Configuration, '-p:Platform=x64', '--no-restore'
+        )
     }
     finally { Pop-Location }
 }

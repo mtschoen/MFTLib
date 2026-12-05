@@ -131,6 +131,8 @@ These offline checks reject incomplete release packages and verify that a
 failed GitHub tag push stops before GitHub release creation; they also retain
 the release-note extraction and UTF-8 encoding checks.
 
+The Windows `Run coverage` step waits for `scripts/run-coverage.ps1` in one-minute slices and prints one heartbeat line per minute with the elapsed time, so the step is never silent. Its guard is 20 minutes (1,200 s): the slowest completed run on the loaded shared Windows runner took 461 s, the runs killed by the former eight-minute guard were 92 to 99.8 percent done (an estimated 500 to 600 s), and doubling that gives 1,200 s. The worst observed non-coverage job time (1,097 s) plus the guard is 38.3 minutes, under the job-level `timeout-minutes: 45`, and a true hang is still cut off at 20 minutes rather than 45. The guard is a ceiling for a loaded runner, not a progress check. The companion `Run query instrumentation tests` step has no guard of its own beyond the job limit.
+
 After coverage has built Release/x64, the Windows job runs
 `scripts/smoke-package-windows.ps1`. It verifies Windows package-native resolution in
 ordinary build and RID-less publish outputs using an isolated PackageReference consumer

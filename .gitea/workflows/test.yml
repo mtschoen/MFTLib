@@ -147,14 +147,33 @@ jobs:
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
             -NoNewWindow -PassThru
           $null = $process.Handle
-          $finished = $process.WaitForExit([TimeSpan]::FromMinutes(8))
+          # Wait in one-minute slices and print one heartbeat line per slice so the
+          # step is never silent while a loaded runner works through the suite.
+          $guardMinutes = 20
+          $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+          $finished = $false
+          while (-not $finished) {
+            $remaining = [TimeSpan]::FromMinutes($guardMinutes) - $stopwatch.Elapsed
+            if ($remaining -le [TimeSpan]::Zero) { break }
+            $wait = [TimeSpan]::FromMilliseconds([Math]::Floor([Math]::Min($remaining.TotalMilliseconds, 60000)))
+            if ($wait -le [TimeSpan]::Zero) { break }
+            $finished = $process.WaitForExit($wait)
+            if ($stopwatch.Elapsed.TotalMinutes -ge $guardMinutes) { $finished = $false; break }
+            if (-not $finished) {
+              Write-Host ('run-coverage.ps1 still running after {0:n0} minutes.' -f [Math]::Round($stopwatch.Elapsed.TotalMinutes))
+            }
+          }
           if (-not $finished) {
-            $process.Kill($true)
+            if (-not $process.HasExited) {
+              try { $process.Kill($true) } catch [System.InvalidOperationException] {
+                if (-not $process.HasExited) { throw }
+              }
+            }
           }
           Get-Content -LiteralPath $stdout
           Get-Content -LiteralPath $stderr
           if (-not $finished) {
-            Write-Host '::error::run-coverage.ps1 did not exit within 8 minutes and was killed.'
+            Write-Host "::error::run-coverage.ps1 exceeded the $guardMinutes-minute guard."
             exit 1
           }
           exit $process.ExitCode
