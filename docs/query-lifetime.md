@@ -1,8 +1,8 @@
 # Query and writer lifetime
 
 - Index contracts:
-    - **Query lifetime**: the six query operations (`Find`, `Search`, `Enumerate`, `EnumerateRows`, `Root`, and
-      `FileEntry.Children`) accept an optional CancellationToken and borrow only the mapping they read for the
+    - **Query lifetime**: the query operations (`Find`, `Search`, `Enumerate`, `EnumerateRows`, `Root`,
+      `FileEntry.Children`, and `FileIndexSet.SearchExactNames`) accept an optional CancellationToken and borrow only the mapping they read for the
       operation's duration. The borrow pins the lineage's current mapping (see Block lineage below), and the query
       reads rows, names and postings only through that pinned mapping, never through `RootBlock.Block`, so a
       replacement published mid-query cannot mix two mappings in one answer. Each FileIndex owns one view. Admission chooses its RootBlock under the scan's StateLock;
@@ -14,7 +14,7 @@
       admission, on the mapping the query pinned, and intersects its implicit subtree with any explicit anchor; that
       row is also Root's answer and Find's descent anchor, and no query rereads the shared view binding. Closing one view waits for its own
       borrows only; another view's query can keep their shared mapping alive until last-detach teardown.
-      Children borrows its handle's view and mapping. All six observe cancellation before the first row and scans
+      Children borrows its handle's view and mapping. All of them observe cancellation before the first row and scans
       check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries,
       posting entries and candidate rows for exact queries. Root resolves one row directly. RowScanner supplies the
       cadence for the row scans of Search, EnumerateRows and Children; Enumerate supplies it in its streaming loop; exact
@@ -44,7 +44,7 @@
       view's handle together and starts a new lineage; the retired lineage's mapping finalizers unmap once no
       handle or borrow reaches it. View closure invalidates that view's handles without unmapping storage another
       view uses. Last detach stops the watch, drains recovery and production, takes lifecycle then write gate,
-      drains retired releases and every mapping of the current lineage, and releases the owner lock. The scan
+      closes and drains every view's borrows, drains retired releases and every mapping of the current lineage, and releases the owner lock. The scan
       retains retired release states rather than RootBlock objects: retiring a lineage seals it and keeps the
       release state of each of its mappings.
 
@@ -61,8 +61,9 @@
       unreachable. A sealed lineage (retired by a rescan or handed to disposal) refuses a replacement with
       `ObjectDisposedException`. A rescan always creates a new lineage; a watch growth ([watch lifetime](watch-lifetime.md), "Growth") is the one caller of `Replace`.
 
-    - **Row enumeration**: `FileIndex.EnumerateRows` and `FileIndexSet.EnumerateRows` take a snapshot borrow when `foreach` begins
-      (`GetEnumerator()`), and `foreach` releases it on completion, `break`, an exception or cancellation.
+    - **Row enumeration**: `FileIndex.EnumerateRows` takes a snapshot borrow when `foreach` begins
+      (`GetEnumerator()`); `FileIndexSet.EnumerateRows` borrows its first member there and each later member as the
+      scan reaches it, releasing the previous member's borrow first. `foreach` releases the active borrow on completion, `break`, an exception or cancellation.
       `IndexRow.Root` and retained handles' `FileEntry.Root` are `RootKey` values;
       `FileEntry.Root` equals `RecordKey.Root` and uses the same per-access release check.
       `FileIndex.Root(CancellationToken = default)` returns the root `FileEntry` of that index.
@@ -85,7 +86,7 @@
       garbage collection and finalization timing are not guaranteed. Dispose promptly.
       Each `GetEnumerator` takes its own snapshot, even from copies of the enumerable.
 
-      A snapshot borrow guarantees stable ownership of that set of mapped blocks, not frozen contents.
+      A snapshot borrow guarantees stable ownership of the mapped block it borrowed (one member at a time for a `FileIndexSet`), not frozen contents.
       Journal updates write row fields in place while a watch runs. Names are appended to an immutable
       pool, with name identifier and flags published together as one atomic descriptor word;
       Each successful `MoveNext` captures the name identifier from one descriptor read. The immutable entry is
@@ -211,8 +212,8 @@
 
     - **Paths**: `FileEntry.Path` is the root block's root directory joined with the entry's
       name chain using the host separator. For a live entry of a real source it is an openable
-      filesystem path, and `FileIndex.Find` accepts it back, resolving a native path against the
-      longest matching indexed root directory (on a `FileIndexSet`, the outermost available member whose root contains the path). A dump entry renders a virtual `dump:/X` path that
+      filesystem path, and `FileIndex.Find` accepts it back when the index's root directory is a prefix of the path
+      (on a `FileIndexSet`, the lookup goes to the outermost available member whose root contains the path, with no fallback on a miss). A dump entry renders a virtual `dump:/X` path that
       `Open` refuses. A detached row renders its bare name; its descendants extend that name with
       the root kind's separator and no root prefix. A row whose parent link is broken is detached in
       this sense, whatever its stored column says: the link is broken when it is out of range or names a
