@@ -115,14 +115,20 @@
     - **Inline content read**: `FileIndex.ReadInlineContentAsync` borrows the current snapshot (`BorrowCurrentSnapshot`, which
       takes no directory-view admission, so a view whose directory moved still answers for the entries it minted) only
       long enough to map its entries: it checks each entry's root block against the borrowed one, decides a deleted or
-      superseded entry (`Superseded`) and a directory (`NotInline`) from the pinned rows, and copies (position, record
-      number, sequence number) into an array. When any entry needs a record read, those decided answers are
+      superseded entry (`Superseded`) and a directory (`NotInline`) from the pinned rows, and copies (record number,
+      sequence number, input position) of each entry to read into a list the call owns. After the borrow is returned it
+      sorts that list by record number and then input position, and splits it in one pass into the requests a reader
+      is handed (record number, sequence number) and a separate position map aligned with them. A reader answers with
+      the index of a request within the requests it was handed; only the position map turns that index into the
+      caller's position, so duplicate entries stay separate requests. When any entry needs a record read, those decided answers are
       delivered only once the reader hands over its first answer, which follows its open and its source check (the
       full 64-bit volume serial read from the opened handle, which must equal the nonzero serial the block records,
       or the block's own dump file), so a source refused at its open or identity check before the first answer fails
       with no handler call. A direct or dump read checks once, before that answer; a broker read checks again for each
-      chunk of up to 1,198,371 requests, after the earlier chunks' answers were delivered, so a later chunk's refusal
-      fails the call after those answers. A record whose own read fails after the source opened is answered `Unreadable`, and
+      chunk of up to 1,677,720 record reads, after the earlier chunks' answers were delivered, so a later chunk's refusal
+      fails the call after those answers (and the decided ones). The chunks follow the sorted reads, so the answered
+      prefix is a prefix of the reads in record order, not necessarily the first entries of the caller's list; a
+      refusal at the first open still answers nothing. A record whose own read fails after the source opened is answered `Unreadable`, and
       those decided answers are delivered with it, even when every requested record fails;
       a call with nothing to read delivers them at once without opening the source. The same borrow captures the reader. A dump block owns the open file
       its rows were parsed from (`DumpInlineContentReader`, released with the block), and the borrow takes a lease

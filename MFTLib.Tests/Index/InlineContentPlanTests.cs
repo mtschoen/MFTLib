@@ -52,8 +52,10 @@ public sealed class InlineContentPlanTests : IDisposable
         var plan = InlineContentPlan.Create(PinnedRootBlock.Current(fixture.Snapshot[0]), [retained, replacement], CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { (0, InlineContentOutcome.Superseded) }, plan.Decided);
-        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(1, ChildRow, ReplacementSequence) }, plan.Requests,
+        var reads = plan.SortReads();
+        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(ChildRow, ReplacementSequence) }, reads.Requests,
             "the current incarnation is read with its own sequence number");
+        CollectionAssert.AreEqual(new[] { 1 }, reads.Positions, "the request answers the caller's second entry");
     }
 
     // A completed block of a root directory and one file, owned by whoever builds a root block over it.
@@ -81,7 +83,9 @@ public sealed class InlineContentPlanTests : IDisposable
             var plan = InlineContentPlan.Create(PinnedRootBlock.Current(snapshot[0]), [entry], CancellationToken.None);
 
             CollectionAssert.AreEqual(new[] { (0, InlineContentOutcome.Superseded) }, plan.Decided);
-            Assert.IsEmpty(plan.Requests);
+            var reads = plan.SortReads();
+            Assert.IsEmpty(reads.Requests);
+            Assert.IsEmpty(reads.Positions);
         }
         finally
         {

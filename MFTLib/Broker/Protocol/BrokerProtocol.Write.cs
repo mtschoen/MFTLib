@@ -242,7 +242,8 @@ static partial class BrokerProtocol
         new PayloadWriter().WriteTo(writer, BrokerFrameKind.ScanCompleted);
     }
 
-    // payload: [expectedVolumeSerial u64][count i32][count x ([position i32][recordNumber i64][sequenceNumber u16])]
+    // payload: [expectedVolumeSerial u64][count i32][count x ([recordNumber i64][sequenceNumber u16])]
+    // A request's zero-based place in the array is its request index, the one its answer names.
     static void WriteReadInlineContent(IBufferWriter<byte> writer, BrokerFrame frame)
     {
         var payload = new PayloadWriter().UInt64(frame.ExpectedVolumeSerial).Int32(frame.InlineContentRequests.Length);
@@ -254,8 +255,9 @@ static partial class BrokerProtocol
         payload.WriteTo(writer, BrokerFrameKind.ReadInlineContent);
     }
 
-    // payload: [count i32][count x ([position i32][outcome byte][length i32][content bytes])]
-    // A length is zero unless the outcome is Returned.
+    // payload: [count i32][count x ([requestIndex i32][outcome byte][length i32][content bytes])]
+    // A request index is the answered request's place in the channel's ReadInlineContent frame. A length is zero
+    // unless the outcome is Returned.
     static void WriteInlineContentBatch(IBufferWriter<byte> writer, BrokerFrame frame)
     {
         var payload = new PayloadWriter().Int32(frame.InlineContentAnswers.Length);

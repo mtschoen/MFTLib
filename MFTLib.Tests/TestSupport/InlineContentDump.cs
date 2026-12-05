@@ -16,14 +16,19 @@ static class InlineContentDump
     internal static (InlineAnswer[] Answers, long ReadCalls, long BytesRead) Read(string dumpPath,
         CancellationToken cancellationToken, params (long Record, ushort Sequence)[] wanted)
     {
-        var requests = wanted.Select((pair, position) => new MftRecordReadRequest(position, pair.Record, pair.Sequence))
-            .OrderBy(request => request.RecordNumber).ThenBy(request => request.Position).ToArray();
+        // The reader needs ascending records and answers by index into the sorted requests; the permutation maps that
+        // index back to the position in wanted.
+        var sortedPositions = Enumerable.Range(0, wanted.Length).OrderBy(position => wanted[position].Record)
+            .ThenBy(position => position).ToArray();
+        var requests = sortedPositions
+            .Select(position => new MftRecordReadRequest(wanted[position].Record, wanted[position].Sequence)).ToArray();
         var answers = new InlineAnswer[wanted.Length];
         var delivered = new bool[wanted.Length];
         using var input = MftDumpInput.Open(dumpPath);
         using var reader = input.OpenMftRecordReader();
-        reader.ReadContent(requests, (position, outcome, content) =>
+        reader.ReadContent(requests, (requestIndex, outcome, content) =>
         {
+            var position = sortedPositions[requestIndex];
             Assert.IsFalse(delivered[position], $"position {position} was answered twice");
             delivered[position] = true;
             answers[position] = new InlineAnswer(outcome, content.ToArray());

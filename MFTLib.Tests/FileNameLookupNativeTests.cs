@@ -24,10 +24,11 @@ public sealed class FileNameLookupNativeTests : IDisposable
     {
         var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Standard());
 
-        var answers = Read(path, (7, 1), (9, 1));
+        var answers = Read(path, (9, 1), (7, 1));
 
-        Assert.AreEqual(new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"), answers[0]);
-        Assert.AreEqual(new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt"), answers[1]);
+        Assert.AreEqual(new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt"), answers[0],
+            "the wanted list starts unsorted, so each answer reaches its own position only through the permutation");
+        Assert.AreEqual(new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"), answers[1]);
     }
 
     [TestMethod]
@@ -110,13 +111,17 @@ public sealed class FileNameLookupNativeTests : IDisposable
 
     static FileNameResolution[] Read(string dumpPath, params (long Record, ushort Sequence)[] wanted)
     {
-        var requests = wanted.Select((pair, position) => new MftRecordReadRequest(position, pair.Record, pair.Sequence))
-            .OrderBy(request => request.RecordNumber).ToArray();
+        // The reader needs ascending records and answers by index into the sorted requests; the permutation maps that
+        // index back to the position in wanted, for both the file's identity and the answer's place.
+        var sortedPositions = Enumerable.Range(0, wanted.Length).OrderBy(position => wanted[position].Record).ToArray();
+        var requests = sortedPositions
+            .Select(position => new MftRecordReadRequest(wanted[position].Record, wanted[position].Sequence)).ToArray();
         var answers = new FileNameResolution?[wanted.Length];
         using var input = MftDumpInput.Open(dumpPath);
         using var reader = input.OpenMftRecordReader();
-        reader.ReadFileNames(requests, (position, outcome, content) =>
+        reader.ReadFileNames(requests, (requestIndex, outcome, content) =>
         {
+            var position = sortedPositions[requestIndex];
             Assert.IsNull(answers[position], $"position {position} was answered twice");
             answers[position] = FileNameResolution.FromLookup((ulong)wanted[position].Record, wanted[position].Sequence,
                 outcome, content);

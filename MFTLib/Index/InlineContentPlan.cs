@@ -2,19 +2,31 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     What a call of <see cref="FileIndex.ReadInlineContentAsync" /> has to do once its entries are mapped against
-///     the block it borrowed: the entries decided without I/O, and the requests that need the volume. Built under the
-///     borrow and used after it is returned, so it holds no mapped memory; the requests are sorted after the borrow is
-///     returned, by <see cref="SortRequests" />.
+///     the block it borrowed: the entries decided without I/O, and the entries that need a record read. Built under the
+///     borrow and used after it is returned, so it holds no mapped memory; the reads are sorted after the borrow is
+///     returned, by <see cref="SortReads" />. Only the plan knows the caller's positions: a reader answers with the
+///     index of a request within the request memory it was handed.
 /// </summary>
-/// <param name="Requests">The entries that need a record read, ascending by record number once sorted.</param>
-/// <param name="Decided">The entries whose answer the index already knew, with that answer.</param>
-sealed record InlineContentPlan(MftRecordReadRequest[] Requests, (int Position, InlineContentOutcome Outcome)[] Decided)
+sealed class InlineContentPlan
 {
     /// <summary>The entries walked between two observations of the caller's token.</summary>
     internal const int CancellationCheckInterval = 4096;
 
+    // The entries that need a record read, in input order until SortReads orders them; owned by this plan alone.
+    readonly List<(long RecordNumber, ushort SequenceNumber, int Position)> _reads;
+
+    InlineContentPlan(List<(long RecordNumber, ushort SequenceNumber, int Position)> reads,
+        (int Position, InlineContentOutcome Outcome)[] decided)
+    {
+        _reads = reads;
+        Decided = decided;
+    }
+
+    /// <summary>The entries whose answer the index already knew, with that answer.</summary>
+    internal (int Position, InlineContentOutcome Outcome)[] Decided { get; }
+
     /// <summary>
-    ///     Maps each entry to a request, or decides it from the borrowed block: a deleted or superseded entry is
+    ///     Maps each entry to a record read, or decides it from the borrowed block: a deleted or superseded entry is
     ///     <see cref="InlineContentOutcome.Superseded" />, a directory <see cref="InlineContentOutcome.NotInline" />.
     ///     A row index is the MFT record number of an MFT block, including in a directory view of the volume's block.
     /// </summary>
@@ -23,7 +35,7 @@ sealed record InlineContentPlan(MftRecordReadRequest[] Requests, (int Position, 
     internal static InlineContentPlan Create(PinnedRootBlock pinned, IReadOnlyList<FileEntry> entries,
         CancellationToken cancellationToken)
     {
-        var requests = new List<MftRecordReadRequest>(entries.Count);
+        var reads = new List<(long RecordNumber, ushort SequenceNumber, int Position)>(entries.Count);
         var decided = new List<(int Position, InlineContentOutcome Outcome)>();
         for (var position = 0; position < entries.Count; position++)
         {
@@ -39,19 +51,33 @@ sealed record InlineContentPlan(MftRecordReadRequest[] Requests, (int Position, 
             }
             else
             {
-                requests.Add(new MftRecordReadRequest(position, entry.RowIndex, entry.SequenceNumber));
+                reads.Add((entry.RowIndex, entry.SequenceNumber, position));
             }
         }
 
-        return new InlineContentPlan(requests.ToArray(), decided.ToArray());
+        return new InlineContentPlan(reads, decided.ToArray());
     }
 
-    /// <summary>Puts <see cref="Requests" /> in ascending record order, the order the readers require.</summary>
-    internal void SortRequests()
+    /// <summary>
+    ///     Puts the reads in ascending record order, the order the readers require, and splits them in one pass into
+    ///     the requests a reader is handed and the caller's position of each request. Positions are unique, so the
+    ///     record-then-position order is total: equal records keep input order although the sort is not stable.
+    /// </summary>
+    internal InlineContentReads SortReads()
     {
-        Array.Sort(Requests, static (left, right) => left.RecordNumber != right.RecordNumber
+        _reads.Sort(static (left, right) => left.RecordNumber != right.RecordNumber
             ? left.RecordNumber.CompareTo(right.RecordNumber)
             : left.Position.CompareTo(right.Position));
+        var requests = new MftRecordReadRequest[_reads.Count];
+        var positions = new int[_reads.Count];
+        var filled = 0;
+        foreach (var (recordNumber, sequenceNumber, position) in _reads)
+        {
+            requests[filled] = new MftRecordReadRequest(recordNumber, sequenceNumber);
+            positions[filled++] = position;
+        }
+
+        return new InlineContentReads(requests, positions);
     }
 
     internal static void ValidateOwnership(PinnedRootBlock pinned, IReadOnlyList<FileEntry> entries,
@@ -91,3 +117,8 @@ sealed record InlineContentPlan(MftRecordReadRequest[] Requests, (int Position, 
             "from the index being read.", parameterName);
     }
 }
+
+/// <summary>The sorted record reads of one call: what a reader is handed, and the caller's position of each request.</summary>
+/// <param name="Requests">The requests, ascending by record number, equal records in input order.</param>
+/// <param name="Positions">The caller's input position of each request, aligned with <paramref name="Requests" />.</param>
+readonly record struct InlineContentReads(MftRecordReadRequest[] Requests, int[] Positions);

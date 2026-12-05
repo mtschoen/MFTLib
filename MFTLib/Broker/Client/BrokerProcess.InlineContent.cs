@@ -14,8 +14,11 @@ sealed partial class BrokerProcess
     /// </summary>
     /// <param name="volume">The volume whose MFT holds the records.</param>
     /// <param name="expectedVolumeSerial">The serial of the volume the index block represents.</param>
-    /// <param name="requests">The requests, ascending by record number, with distinct positions.</param>
-    /// <param name="sink">Receives each answer; its content is valid only during the call. An exception it throws stops the read.</param>
+    /// <param name="requests">The requests, ascending by record number.</param>
+    /// <param name="sink">
+    ///     Receives each answer with the request's index within <paramref name="requests" />; its content is valid only
+    ///     during the call. An exception it throws stops the read.
+    /// </param>
     /// <param name="cancellationToken">Closes the channel of the chunk in flight.</param>
     /// <exception cref="InvalidOperationException">The broker reported the read failed.</exception>
     /// <exception cref="BrokerChannelLostException">A channel or the process was lost, a channel answered inconsistently, or the host reported a stall.</exception>
@@ -25,24 +28,29 @@ sealed partial class BrokerProcess
     {
         ArgumentNullException.ThrowIfNull(sink);
         volume = volume.Validated();
-        for (var start = 0; start < requests.Length; start += BrokerProtocol.MaximumInlineContentRequestsPerFrame)
+        var chunkStart = 0;
+        while (chunkStart < requests.Length)
         {
-            var chunk = requests.Slice(start,
-                Math.Min(BrokerProtocol.MaximumInlineContentRequestsPerFrame, requests.Length - start));
-            await ReadInlineContentChunkAsync(volume, expectedVolumeSerial, chunk, sink, cancellationToken)
+            var chunk = requests.Slice(chunkStart,
+                Math.Min(BrokerProtocol.MaximumInlineContentRequestsPerFrame, requests.Length - chunkStart));
+            await ReadInlineContentChunkAsync(volume, expectedVolumeSerial, chunk, chunkStart, sink, cancellationToken)
                 .ConfigureAwait(false);
+            chunkStart += chunk.Length;
         }
     }
 
+    // The host answers each request by its index within the chunk's request frame; the sink gets that index plus
+    // chunkStart, the chunk's place within the requests of the whole read.
     async Task ReadInlineContentChunkAsync(VolumeKey volume, ulong expectedVolumeSerial,
-        ReadOnlyMemory<MftRecordReadRequest> chunk, MftRecordReadSink sink, CancellationToken cancellationToken)
+        ReadOnlyMemory<MftRecordReadRequest> chunk, int chunkStart, MftRecordReadSink sink,
+        CancellationToken cancellationToken)
     {
         var channel = await OpenChannelAsync(volume,
             BrokerFrame.ReadInlineContent(chunk, expectedVolumeSerial),
             cancellationToken).ConfigureAwait(false);
         await using var ownedChannel = channel.ConfigureAwait(false);
         var frames = new BrokerChannelFrames(channel, "inline content");
-        var outstanding = new OutstandingPositions(chunk.Span);
+        var unanswered = new UnansweredRequests(chunk.Length);
 
         while (true)
         {
@@ -51,14 +59,14 @@ sealed partial class BrokerProcess
             switch (frame.Kind)
             {
                 case BrokerFrameKind.InlineContentBatch:
-                    DeliverInlineContentBatch(channel, frame, outstanding, sink, cancellationToken);
+                    DeliverInlineContentBatch(channel, frame, unanswered, chunkStart, sink, cancellationToken);
                     break;
 
                 case BrokerFrameKind.InlineContentCompleted:
-                    if (outstanding.Remaining != 0)
+                    if (unanswered.Remaining != 0)
                     {
                         throw new BrokerChannelLostException(volume,
-                            $"Volume {volume} inline content channel completed with {outstanding.Remaining} positions unanswered.");
+                            $"Volume {volume} inline content channel completed with {unanswered.Remaining} requests unanswered.");
                     }
 
                     await frames.ReadClosureAsync(frame, cancellationToken).ConfigureAwait(false);
@@ -70,10 +78,10 @@ sealed partial class BrokerProcess
         }
     }
 
-    // Hands one batch's answers to the sink, serially. A position the chunk did not ask for, or asked for fewer times,
-    // is a channel that answered inconsistently; the requests carry distinct positions.
+    // Hands one batch's answers to the sink, serially. An index outside the chunk, or one already answered, is a
+    // channel that answered inconsistently; it fails before reaching the sink, after the batch's earlier answers did.
     static void DeliverInlineContentBatch(BrokerVolumeChannel channel, BrokerFrame frame,
-        OutstandingPositions outstanding, MftRecordReadSink sink, CancellationToken cancellationToken)
+        UnansweredRequests unanswered, int chunkStart, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         var content = frame.InlineContent.Span;
         var delivered = 0;
@@ -84,13 +92,46 @@ sealed partial class BrokerProcess
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            if (!outstanding.TryAnswer(answer.Position))
+            if (unanswered.Answer(answer.RequestIndex) is { } inconsistency)
             {
                 throw new BrokerChannelLostException(channel.Volume,
-                    $"Volume {channel.Volume} inline content channel answered position {answer.Position} that it was not asked for, or twice.");
+                    $"Volume {channel.Volume} inline content channel answered request index {answer.RequestIndex} {inconsistency}.");
             }
 
-            sink(answer.Position, answer.Outcome, content.Slice(answer.Offset, answer.Length));
+            sink(chunkStart + answer.RequestIndex, answer.Outcome, content.Slice(answer.Offset, answer.Length));
+        }
+    }
+
+    /// <summary>
+    ///     The requests of one chunk not yet answered: one bit per request index, all clear at the start, and how many
+    ///     remain. Answers may arrive in any order; each index is answered once.
+    /// </summary>
+    sealed class UnansweredRequests(int length)
+    {
+        readonly int _length = length;
+        readonly ulong[] _answered = new ulong[(length + 63) / 64];
+
+        /// <summary>How many requests of the chunk have not been answered.</summary>
+        public int Remaining { get; private set; } = length;
+
+        /// <summary>Marks a request answered; returns why the index cannot be answered, or null when it was.</summary>
+        public string? Answer(int requestIndex)
+        {
+            if (requestIndex < 0 || requestIndex >= _length)
+            {
+                return $"outside its {_length} requests";
+            }
+
+            var word = requestIndex >> 6;
+            var bit = 1UL << (requestIndex & 63);
+            if ((_answered[word] & bit) != 0)
+            {
+                return "twice";
+            }
+
+            _answered[word] |= bit;
+            Remaining--;
+            return null;
         }
     }
 }

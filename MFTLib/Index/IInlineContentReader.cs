@@ -1,16 +1,16 @@
 namespace MFTLib.Index;
 
-/// <summary>One record to read: where its answer goes, which record, and which incarnation the caller holds.</summary>
-/// <param name="Position">The caller's position for the answer; handed back unchanged to the sink.</param>
+/// <summary>One record to read: which record, and which incarnation the caller holds.</summary>
 /// <param name="RecordNumber">The MFT record number of the file's base record.</param>
 /// <param name="SequenceNumber">The sequence number of the file incarnation the caller expects.</param>
-readonly record struct MftRecordReadRequest(int Position, long RecordNumber, ushort SequenceNumber);
+readonly record struct MftRecordReadRequest(long RecordNumber, ushort SequenceNumber);
 
 /// <summary>
-///     Receives the answer for one request. <paramref name="bytes" /> is valid only during the call and is
-///     empty unless <paramref name="outcome" /> is <see cref="InlineContentOutcome.Returned" />.
+///     Receives the answer for one request. <paramref name="requestIndex" /> is the request's index within the request
+///     memory handed to that reader call, never a position in a caller's own list. <paramref name="bytes" /> is valid
+///     only during the call and is empty unless <paramref name="outcome" /> is <see cref="InlineContentOutcome.Returned" />.
 /// </summary>
-delegate void MftRecordReadSink(int position, InlineContentOutcome outcome, ReadOnlySpan<byte> bytes);
+delegate void MftRecordReadSink(int requestIndex, InlineContentOutcome outcome, ReadOnlySpan<byte> bytes);
 
 /// <summary>
 ///     Reads the resident <c>$DATA</c> of specific MFT records of one volume. A local volume source, a dump block and

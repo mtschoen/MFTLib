@@ -34,8 +34,10 @@ public sealed partial class FileIndex
     ///         so a failure before the first answer (a source that cannot be opened, or cannot be confirmed as the one
     ///         the index scanned) fails the call with no answer delivered. A direct volume or dump read opens and checks
     ///         its source once, before that first answer. A broker read opens and checks the volume again for each chunk
-    ///         of up to 1,198,371 requests and streams each chunk's answers before the next chunk opens, so a refusal of a
-    ///         later chunk fails the call after the earlier chunks' answers were delivered. The guarantee covers the
+    ///         of up to 1,677,720 record reads and streams each chunk's answers before the next chunk opens, so a refusal of
+    ///         a later chunk fails the call after the earlier chunks' answers (and the answers decided without I/O) were
+    ///         delivered. The chunks follow the reads in record order, so those earlier answers belong to the entries
+    ///         with the lowest record numbers, not necessarily the first entries of the list. The guarantee covers the
     ///         source, not its records: once the source is open, a record whose own read fails is answered
     ///         <see cref="InlineContentOutcome.Unreadable" />, even when every requested record fails. The handler runs
     ///         on a thread-pool thread and must not call back into this index's lifecycle verbs. An
@@ -104,11 +106,12 @@ public sealed partial class FileIndex
         }
 
         using var lease = read.Target.Lease;
-        read.Plan.SortRequests();
+        var reads = read.Plan.SortReads();
         var delivery = new InlineContentDelivery(handler);
         try
         {
-            await Task.Run(() => DeliverInlineContentAsync(read.Target, read.Plan, delivery, effectiveToken), effectiveToken)
+            await Task.Run(() => DeliverInlineContentAsync(read.Target, read.Plan.Decided, reads, delivery, effectiveToken),
+                    effectiveToken)
                 .ConfigureAwait(false);
         }
         catch (Exception failure)
@@ -137,17 +140,18 @@ public sealed partial class FileIndex
     // releases the decided answers like any other. Deliveries check the
     // token only every few thousand answers, so a cancellation after the last check is observed here, before the read
     // can report success.
-    static async Task DeliverInlineContentAsync(InlineContentTarget target, InlineContentPlan plan,
+    static async Task DeliverInlineContentAsync(InlineContentTarget target,
+        (int Position, InlineContentOutcome Outcome)[] decided, InlineContentReads reads,
         InlineContentDelivery delivery, CancellationToken cancellationToken)
     {
-        if (plan.Requests.Length == 0)
+        if (reads.Requests.Length == 0)
         {
-            delivery.DeliverDecided(plan.Decided, cancellationToken);
+            delivery.DeliverDecided(decided, cancellationToken);
         }
         else
         {
-            await target.Reader.ReadAsync(target.Volume, target.VolumeSerial, plan.Requests,
-                    delivery.SinkAfterDecided(plan.Decided, cancellationToken), cancellationToken)
+            await target.Reader.ReadAsync(target.Volume, target.VolumeSerial, reads.Requests,
+                    delivery.SinkAfterDecided(decided, reads.Positions, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
 

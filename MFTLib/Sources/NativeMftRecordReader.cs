@@ -100,10 +100,13 @@ sealed unsafe class NativeMftRecordReader : IDisposable
         {
             using var registration = cancellationToken.Register(() => RequestCancel(control));
             var state = new ReadState(Math.Min(requests.Length, BatchRequests), kind, control, sink, cancellationToken);
-            for (var start = 0; start < requests.Length; start += BatchRequests)
+            var batchStart = 0;
+            while (batchStart < requests.Length)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ReadBatch(requests.Slice(start, Math.Min(BatchRequests, requests.Length - start)), state);
+                var slice = requests.Slice(batchStart, Math.Min(BatchRequests, requests.Length - batchStart));
+                ReadBatch(slice, batchStart, state);
+                batchStart += slice.Length;
             }
         }
         finally
@@ -130,7 +133,8 @@ sealed unsafe class NativeMftRecordReader : IDisposable
         internal CancellationToken CancellationToken { get; } = cancellationToken;
     }
 
-    void ReadBatch(ReadOnlySpan<MftRecordReadRequest> slice, ReadState state)
+    // batchStart is the index of the slice's first request within the requests the read was handed.
+    void ReadBatch(ReadOnlySpan<MftRecordReadRequest> slice, int batchStart, ReadState state)
     {
         var filled = 0;
         foreach (var request in slice)
@@ -161,33 +165,34 @@ sealed unsafe class NativeMftRecordReader : IDisposable
                 MFTLibNative.Hooks._readMftInlineContent(_handle, ref call, out var result);
                 NativeReadCalls += (long)result.ReadCalls;
                 NativeBytesRead += (long)result.BytesRead;
-                answered = Deliver(slice, state, answered, result);
+                if (result.Failed != 0)
+                {
+                    throw new InvalidOperationException(result.ErrorMessage);
+                }
+
+                if (result.Cancelled != 0)
+                {
+                    throw new OperationCanceledException(state.CancellationToken);
+                }
+
+                if (result.NextRequest <= (ulong)answered || result.NextRequest > (ulong)slice.Length ||
+                    result.BytesUsed > (ulong)state.Buffer.Length)
+                {
+                    throw new InvalidOperationException("The native inline content read made no consistent progress.");
+                }
+
+                var next = (int)result.NextRequest;
+                Deliver(batchStart, state, answered, next, result.BytesUsed);
+                answered = next;
                 call.SalvageEnd = result.SalvageEnd;
             }
         }
     }
 
-    // Hands the answers a native call produced to the sink and returns the first position still unanswered.
-    static int Deliver(ReadOnlySpan<MftRecordReadRequest> slice, ReadState state, int answered,
-        MftInlineReadResult result)
+    // Hands the answers of one native call, slice indices answered up to next, to the sink. A slice index already
+    // counts the native continuation, so the sink gets batchStart plus it, once.
+    static void Deliver(int batchStart, ReadState state, int answered, int next, ulong bytesUsed)
     {
-        if (result.Failed != 0)
-        {
-            throw new InvalidOperationException(result.ErrorMessage);
-        }
-
-        if (result.Cancelled != 0)
-        {
-            throw new OperationCanceledException(state.CancellationToken);
-        }
-
-        if (result.NextRequest <= (ulong)answered || result.NextRequest > (ulong)slice.Length ||
-            result.BytesUsed > (ulong)state.Buffer.Length)
-        {
-            throw new InvalidOperationException("The native inline content read made no consistent progress.");
-        }
-
-        var next = (int)result.NextRequest;
         for (var index = answered; index < next; index++)
         {
             if ((index - answered) % CancellationCheckInterval == 0)
@@ -197,10 +202,8 @@ sealed unsafe class NativeMftRecordReader : IDisposable
 
             var answer = state.Batch[index];
             var outcome = Outcome(answer.Outcome);
-            state.Sink(slice[index].Position, outcome, ContentOf(answer, outcome, result.BytesUsed, state.Buffer));
+            state.Sink(batchStart + index, outcome, ContentOf(answer, outcome, bytesUsed, state.Buffer));
         }
-
-        return next;
     }
 
     static InlineContentOutcome Outcome(uint native)

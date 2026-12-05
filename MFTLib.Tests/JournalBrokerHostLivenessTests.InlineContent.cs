@@ -29,7 +29,7 @@ public partial class JournalBrokerHostLivenessTests
             afterSecond.WaitForRelease();
             sink(2, InlineContentOutcome.Returned, content);
         }));
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new(0, 1, 1), new(1, 2, 1), new(2, 3, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
         await afterFirst.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 5);
@@ -67,7 +67,7 @@ public partial class JournalBrokerHostLivenessTests
             afterThird.MarkEntered();
             afterThird.WaitForRelease();
         }));
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new(0, 1, 1), new(1, 2, 1), new(2, 3, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
         await afterFirst.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 2);
@@ -101,7 +101,7 @@ public partial class JournalBrokerHostLivenessTests
             release.WaitForRelease();
             sink(0, InlineContentOutcome.Returned, InlineSmallContent);
         }));
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 1, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(1, 1)]);
         await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 9);
@@ -151,7 +151,7 @@ public partial class JournalBrokerHostLivenessTests
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented, requests, sink, token)));
             var pipe = await harness.OpenInlineContentChannelAsync('C',
-                [.. numbers.Select((number, position) => new MftRecordReadRequest(position, number, 1))]);
+                [.. numbers.Select(number => new MftRecordReadRequest(number, 1))]);
 
             var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
 
@@ -162,9 +162,9 @@ public partial class JournalBrokerHostLivenessTests
             Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frames[^1].Kind);
             var answers = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch)
                 .SelectMany(frame => frame.InlineContentAnswers.Select(answer =>
-                    (answer.Position, answer.Outcome, Content: frame.InlineContent.Slice(answer.Offset, answer.Length).ToArray())))
+                    (answer.RequestIndex, answer.Outcome, Content: frame.InlineContent.Slice(answer.Offset, answer.Length).ToArray())))
                 .ToArray();
-            Assert.AreSequenceEqual(Enumerable.Range(0, numbers.Length), answers.Select(answer => answer.Position));
+            Assert.AreSequenceEqual(Enumerable.Range(0, numbers.Length), answers.Select(answer => answer.RequestIndex));
             Assert.IsTrue(answers.All(answer => answer.Outcome == InlineContentOutcome.Returned));
             for (var index = 0; index < numbers.Length; index++)
             {
@@ -198,7 +198,7 @@ public partial class JournalBrokerHostLivenessTests
             };
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented: false, requests, sink, token)));
-            var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 100, 1)]);
+            var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(100, 1)]);
 
             var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 

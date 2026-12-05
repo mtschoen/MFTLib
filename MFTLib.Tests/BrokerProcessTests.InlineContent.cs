@@ -16,19 +16,19 @@ public partial class BrokerProcessTests
     {
         readonly object _gate = new();
 
-        public List<(int Position, InlineContentOutcome Outcome, byte[] Content)> Answers { get; } = [];
+        public List<(int RequestIndex, InlineContentOutcome Outcome, byte[] Content)> Answers { get; } = [];
 
-        public MftRecordReadSink Sink => (position, outcome, content) =>
+        public MftRecordReadSink Sink => (requestIndex, outcome, content) =>
         {
             lock (_gate)
             {
-                Answers.Add((position, outcome, content.ToArray()));
+                Answers.Add((requestIndex, outcome, content.ToArray()));
             }
         };
     }
 
     static MftRecordReadRequest[] RequestsFor(int count) =>
-        [.. Enumerable.Range(0, count).Select(index => new MftRecordReadRequest(index, index + 10L, 1))];
+        [.. Enumerable.Range(0, count).Select(index => new MftRecordReadRequest(index + 10L, 1))];
 
     [TestMethod]
     public async Task ReadInlineContent_RoundTripsReturnedNotInlineSupersededAndUnreadableAnswers()
@@ -39,21 +39,22 @@ public partial class BrokerProcessTests
             ReadInlineContent = (volume, _, requests, sink, _) =>
             {
                 readVolume = volume;
+                var index = 0;
                 foreach (var request in requests.Span)
                 {
                     switch (request.RecordNumber % 4)
                     {
                         case 0:
-                            sink(request.Position, InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
+                            sink(index++, InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
                             break;
                         case 1:
-                            sink(request.Position, InlineContentOutcome.NotInline, []);
+                            sink(index++, InlineContentOutcome.NotInline, []);
                             break;
                         case 2:
-                            sink(request.Position, InlineContentOutcome.Superseded, []);
+                            sink(index++, InlineContentOutcome.Superseded, []);
                             break;
                         default:
-                            sink(request.Position, InlineContentOutcome.Unreadable, []);
+                            sink(index++, InlineContentOutcome.Unreadable, []);
                             break;
                     }
                 }
@@ -65,12 +66,11 @@ public partial class BrokerProcessTests
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(new VolumeKey('E'), readVolume);
-        var byPosition = log.Answers.OrderBy(answer => answer.Position).ToArray();
-        Assert.AreSequenceEqual(Enumerable.Range(0, 8), byPosition.Select(answer => answer.Position));
-        for (var position = 0; position < 8; position++)
+        var byIndex = log.Answers.OrderBy(answer => answer.RequestIndex).ToArray();
+        Assert.AreSequenceEqual(Enumerable.Range(0, 8), byIndex.Select(answer => answer.RequestIndex));
+        foreach (var (requestIndex, outcome, content) in byIndex)
         {
-            var record = position + 10L;
-            var (_, outcome, content) = byPosition[position];
+            var record = requestIndex + 10L;
             Assert.AreEqual((record % 4) switch
             {
                 0 => InlineContentOutcome.Returned,
@@ -87,9 +87,9 @@ public partial class BrokerProcessTests
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
-            ReadInlineContent = (_, _, requests, sink, _) =>
+            ReadInlineContent = (_, _, _, sink, _) =>
             {
-                sink(requests.Span[0].Position, InlineContentOutcome.Returned, []);
+                sink(0, InlineContentOutcome.Returned, []);
             }
         }));
         var log = new AnswerLog();
@@ -126,36 +126,46 @@ public partial class BrokerProcessTests
     {
         const int chunkLimit = BrokerProtocol.MaximumInlineContentRequestsPerFrame;
         var chunks = new List<(long First, int Length)>();
+        var lastChunkWireIndices = new List<int>();
         var recorder = new InlineContentReadRecorder();
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
             ReadInlineContent = (_, _, requests, sink, _) =>
             {
+                // Chunks run one after another, so the lock only publishes each chunk's record to the test thread.
                 lock (chunks)
                 {
                     chunks.Add((requests.Span[0].RecordNumber, requests.Length));
-                }
-
-                foreach (var request in requests.Span)
-                {
-                    sink(request.Position, InlineContentOutcome.NotInline, []);
+                    lastChunkWireIndices.Clear();
+                    // The host answers by index within the request frame it received.
+                    var index = 0;
+                    foreach (var _ in requests.Span)
+                    {
+                        lastChunkWireIndices.Add(index);
+                        sink(index++, InlineContentOutcome.NotInline, []);
+                    }
                 }
             }
         }), wrapClientStream: recorder.WrapClientStream);
         var requests = RequestsFor(chunkLimit + 1);
         var answered = new bool[requests.Length];
         var duplicates = 0;
+        var lastSinkIndex = -1;
 
         recorder.Start();
-        var readTask = broker.Process.ReadInlineContentAsync('C', 1, requests, (position, _, _) =>
+        var readTask = broker.Process.ReadInlineContentAsync('C', 1, requests, (requestIndex, _, _) =>
         {
-            duplicates += answered[position] ? 1 : 0;
-            answered[position] = true;
+            duplicates += answered[requestIndex] ? 1 : 0;
+            answered[requestIndex] = true;
+            lastSinkIndex = requestIndex;
         }, CancellationToken.None);
         await AwaitInlineContentReadAsync(readTask, recorder, TimeProvider.System, TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([(10L, chunkLimit), (10L + chunkLimit, 1)], chunks,
             "the first frame holds the most requests the limit allows, and the last request needs a second channel");
+        Assert.AreSequenceEqual([0], lastChunkWireIndices, "the second chunk's sole answer is its own index zero");
+        Assert.AreEqual(chunkLimit, lastSinkIndex,
+            "the client adds the chunk start, so the reader's sink sees the index within the whole read");
         Assert.AreEqual(0, duplicates);
         Assert.IsTrue(answered.All(done => done), "every request is answered exactly once across both channels");
         for (var channelIndex = 0; channelIndex < 2; channelIndex++)
@@ -184,12 +194,12 @@ public partial class BrokerProcessTests
             BrokerHostFactory.Create(new()
             {
                 TimeProvider = hostClock,
-                ReadInlineContent = (_, _, requests, sink, _) =>
+                ReadInlineContent = (_, _, _, sink, _) =>
                 {
                     hostEntered.MarkEntered();
                     sendBatch.WaitForRelease();
-                    sink(requests.Span[0].Position, InlineContentOutcome.Returned, new byte[600 * 1024]);
-                    sink(requests.Span[1].Position, InlineContentOutcome.Returned, new byte[600 * 1024]);
+                    sink(0, InlineContentOutcome.Returned, new byte[600 * 1024]);
+                    sink(1, InlineContentOutcome.Returned, new byte[600 * 1024]);
                     finishRead.WaitForRelease();
                 }
             }),
@@ -202,9 +212,9 @@ public partial class BrokerProcessTests
             });
 
         recorder.Start();
-        var readTask = broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(2), (position, _, _) =>
+        var readTask = broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(2), (requestIndex, _, _) =>
         {
-            if (position == 0)
+            if (requestIndex == 0)
             {
                 firstBatchDelivered.MarkEntered();
             }
@@ -285,12 +295,12 @@ public partial class BrokerProcessTests
         {
             ReadInlineContent = (_, _, requests, sink, token) =>
             {
-                foreach (var request in requests.Span[..requestCount])
+                for (var requestIndex = 0; requestIndex < requestCount; requestIndex++)
                 {
-                    sink(request.Position, InlineContentOutcome.Returned, new byte[] { 1 });
+                    sink(requestIndex, InlineContentOutcome.Returned, new byte[] { 1 });
                 }
 
-                sink(requests.Span[^1].Position, InlineContentOutcome.Returned,
+                sink(requests.Length - 1, InlineContentOutcome.Returned,
                     new byte[JournalBrokerHost.InlineContentBatchBytes]);
                 token.WaitHandle.WaitOne(HangGuard);
                 if (token.IsCancellationRequested)
@@ -334,9 +344,10 @@ public partial class BrokerProcessTests
 
                 healthyEntered.MarkEntered();
                 healthyMayFinish.WaitForRelease();
-                foreach (var request in requests.Span)
+                var index = 0;
+                foreach (var _ in requests.Span)
                 {
-                    sink(request.Position, InlineContentOutcome.NotInline, []);
+                    sink(index++, InlineContentOutcome.NotInline, []);
                 }
             }
         }));
@@ -363,11 +374,11 @@ public partial class BrokerProcessTests
         var hostCancelled = new TestGate();
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
-            ReadInlineContent = (_, _, requests, sink, token) =>
+            ReadInlineContent = (_, _, _, sink, token) =>
             {
                 // The second answer closes the first one's batch, so a frame reaches the client while the read continues.
-                sink(requests.Span[0].Position, InlineContentOutcome.Returned, new byte[600 * 1024]);
-                sink(requests.Span[1].Position, InlineContentOutcome.Returned, new byte[600 * 1024]);
+                sink(0, InlineContentOutcome.Returned, new byte[600 * 1024]);
+                sink(1, InlineContentOutcome.Returned, new byte[600 * 1024]);
                 token.WaitHandle.WaitOne(HangGuard);
                 if (token.IsCancellationRequested)
                 {
@@ -383,60 +394,6 @@ public partial class BrokerProcessTests
 
         Assert.AreEqual("handler failed", exception.Message);
         await hostCancelled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-    }
-
-    [TestMethod]
-    public async Task ReadInlineContent_HostAnswersAPositionNobodyAskedFor_IsALostChannel()
-    {
-        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
-        {
-            ReadInlineContent = (_, _, requests, sink, _) =>
-            {
-                sink(requests.Span[0].Position, InlineContentOutcome.NotInline, []);
-                sink(1, InlineContentOutcome.NotInline, []);
-            }
-        }));
-
-        // Positions 0 and 2 are requested, so position 1 is inside the range but was never asked for.
-        MftRecordReadRequest[] requested = [new(0, 10L, 1), new(2, 12L, 1)];
-        var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            broker.Process.ReadInlineContentAsync('C', 1, requested, new AnswerLog().Sink, CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
-
-        Assert.Contains("answered position 1 that", exception.Message);
-    }
-
-    [TestMethod]
-    public async Task ReadInlineContent_HostAnswersAPositionTwice_IsALostChannel()
-    {
-        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
-        {
-            ReadInlineContent = (_, _, requests, sink, _) =>
-            {
-                sink(requests.Span[0].Position, InlineContentOutcome.NotInline, []);
-                sink(requests.Span[0].Position, InlineContentOutcome.NotInline, []);
-            }
-        }));
-
-        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(2), new AnswerLog().Sink, CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
-    }
-
-    [TestMethod]
-    public async Task ReadInlineContent_HostCompletesWithARequestUnanswered_IsALostChannel()
-    {
-        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
-        {
-            ReadInlineContent = (_, _, requests, sink, _) =>
-                sink(requests.Span[0].Position, InlineContentOutcome.NotInline, [])
-        }));
-
-        var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(2), new AnswerLog().Sink, CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
-
-        Assert.Contains("unanswered", exception.Message);
     }
 
     static async Task AwaitInlineContentReadAsync(Task readTask, InlineContentReadRecorder recorder,

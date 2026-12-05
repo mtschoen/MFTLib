@@ -76,7 +76,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
         Assert.AreEqual(index.Status.Root, result.Root);
-        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(0, 31, 3) }, Assert.ContainsSingle(reader.Calls),
+        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(31, 3) }, Assert.ContainsSingle(reader.Calls),
             "the row index of a view is the record number in the volume's MFT");
         Assert.AreEqual(VolumeT, Assert.ContainsSingle(reader.Volumes));
         CollectionAssert.AreEqual(BitConverter.GetBytes(31L), Assert.ContainsSingle(contents));
@@ -113,6 +113,6 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
         Assert.AreEqual(RootOperationOutcome.Succeeded, oldEntryRead.Outcome);
         Assert.AreEqual(InlineContentOutcome.Returned, Assert.ContainsSingle(outcomes),
             "an entry names a record and sequence number of the volume's block, which the view's move does not change");
-        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(0, 31, 3) }, Assert.ContainsSingle(reader.Calls));
+        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(31, 3) }, Assert.ContainsSingle(reader.Calls));
     }
 }

@@ -22,9 +22,9 @@ public partial class BrokerSessionTests
             ReadInlineContent = (readVolume, readSerial, requests, sink, _) =>
             {
                 hostReads.Add((readVolume, readSerial, requests.ToArray().Select(request => request.RecordNumber).ToArray()));
-                foreach (var request in requests.Span)
+                foreach (var requestIndex in Enumerable.Range(0, requests.Length))
                 {
-                    sink(request.Position, InlineContentOutcome.Returned, content);
+                    sink(requestIndex, InlineContentOutcome.Returned, content);
                 }
             }
         }));

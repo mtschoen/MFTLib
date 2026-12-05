@@ -34,13 +34,15 @@ sealed class InlineContentDelivery(InlineContentHandler handler)
     ///     The sink a reader answers into, which first delivers <paramref name="decided" /> when the reader hands over
     ///     its first answer: a reader opens and checks its source before answering, so a source refused before the first
     ///     answer delivers nothing (a broker reader's later chunk can still be refused after earlier answers), while a
-    ///     failed record read is itself an answer (<see cref="InlineContentOutcome.Unreadable" />).
+    ///     failed record read is itself an answer (<see cref="InlineContentOutcome.Unreadable" />). A reader answers by
+    ///     the index of a request within the requests it was handed; <paramref name="positions" /> maps that index to
+    ///     the caller's position, so duplicate entries stay separate requests.
     /// </summary>
     internal MftRecordReadSink SinkAfterDecided((int Position, InlineContentOutcome Outcome)[] decided,
-        CancellationToken cancellationToken)
+        int[] positions, CancellationToken cancellationToken)
     {
         var pending = decided;
-        return (position, outcome, content) =>
+        return (requestIndex, outcome, content) =>
         {
             if (pending is { } waiting)
             {
@@ -48,7 +50,7 @@ sealed class InlineContentDelivery(InlineContentHandler handler)
                 DeliverDecided(waiting, cancellationToken);
             }
 
-            Deliver(position, outcome, content);
+            Deliver(positions[requestIndex], outcome, content);
         };
     }
 

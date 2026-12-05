@@ -222,7 +222,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
 
         try
         {
-            var read = await caller.RunAsync(() => reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) },
+            var read = await caller.RunAsync(() => reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(7, 1) },
                 (_, outcome, content) =>
                 {
                     readThread = Environment.CurrentManagedThreadId;
@@ -249,7 +249,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         using var reader = new DumpInlineContentReader(MftDumpInput.Open(path));
         var failure = new InvalidOperationException("The sink refused the answer.");
 
-        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) }, (_, _, _) => throw failure,
+        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(7, 1) }, (_, _, _) => throw failure,
             TestContext.CancellationToken);
 
         Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => read));
@@ -264,7 +264,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         reader.Dispose();
         var token = new CancellationToken(true);
 
-        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) }, (_, _, _) => { }, token);
+        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(7, 1) }, (_, _, _) => { }, token);
 
         Assert.AreEqual(token, (await Assert.ThrowsAsync<OperationCanceledException>(() => read)).CancellationToken);
         Assert.IsTrue(read.IsCanceled);

@@ -21,9 +21,9 @@ public sealed partial class InlineContentReaderStateTests
 
     static InlineAnswer[] ReadOpen(NativeMftRecordReader reader, params long[] records)
     {
-        var requests = records.Select((number, position) => new MftRecordReadRequest(position, number, 1)).ToArray();
+        var requests = records.Select(number => new MftRecordReadRequest(number, 1)).ToArray();
         var answers = new InlineAnswer[requests.Length];
-        reader.ReadContent(requests, (position, outcome, content) => answers[position] = new InlineAnswer(outcome, content.ToArray()),
+        reader.ReadContent(requests, (requestIndex, outcome, content) => answers[requestIndex] = new InlineAnswer(outcome, content.ToArray()),
             CancellationToken.None);
         return answers;
     }

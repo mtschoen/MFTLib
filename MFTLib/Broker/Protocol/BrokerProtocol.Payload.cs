@@ -9,14 +9,16 @@ namespace MFTLib;
 // buffer so its length is known before the length prefix is written.
 static partial class BrokerProtocol
 {
-    // Position, record number and sequence number: one inline content request on the wire.
-    internal const int InlineContentRequestBytes = 4 + 8 + 2;
+    // Record number and sequence number: one inline content request on the wire. Its index within the frame is its
+    // place in the array, so the request carries none.
+    internal const int InlineContentRequestBytes = 8 + 2;
 
-    // Position, outcome and content length: the fixed part of one inline content answer on the wire.
+    // Request index within the channel's request frame, outcome and content length: the fixed part of one inline
+    // content answer on the wire.
     const int InlineContentAnswerFixedBytes = 4 + 1 + 4;
 
     // The most requests one ReadInlineContent frame can carry: its kind byte, volume serial and count field leave the
-    // rest of the frame limit to the requests.
+    // rest of the frame limit to the requests, floor((16,777,216 - 13) / 10) of them.
     internal const int MaximumInlineContentRequestsPerFrame =
         (BrokerFrameStream.MaximumFrameLength - 1 - 8 - 4) / InlineContentRequestBytes;
 
@@ -103,7 +105,7 @@ static partial class BrokerProtocol
 
         public void InlineRequest(MftRecordReadRequest request)
         {
-            Int32(request.Position).Int64(request.RecordNumber);
+            Int64(request.RecordNumber);
             BinaryPrimitives.WriteUInt16LittleEndian(_payload.GetSpan(2), request.SequenceNumber);
             _payload.Advance(2);
         }
@@ -119,7 +121,7 @@ static partial class BrokerProtocol
 
         public void InlineAnswer(BrokerInlineContentAnswer answer, ReadOnlySpan<byte> content)
         {
-            Int32(answer.Position).Byte((byte)answer.Outcome).Int32(content.Length);
+            Int32(answer.RequestIndex).Byte((byte)answer.Outcome).Int32(content.Length);
             _payload.Write(content);
         }
 
@@ -271,16 +273,15 @@ static partial class BrokerProtocol
 
         public MftRecordReadRequest InlineRequest()
         {
-            var position = Int32();
             var recordNumber = Int64();
             var sequenceNumber = BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
-            return new MftRecordReadRequest(position, recordNumber, sequenceNumber);
+            return new MftRecordReadRequest(recordNumber, sequenceNumber);
         }
 
         // One answer's fixed part; its content bytes are appended to <paramref name="content" />.
         public BrokerInlineContentAnswer InlineAnswer(ArrayBufferWriter<byte> content)
         {
-            var position = Int32();
+            var requestIndex = Int32();
             var outcomeRaw = Byte();
             var outcome = (InlineContentOutcome)outcomeRaw;
             if (!Enum.IsDefined(outcome))
@@ -296,7 +297,7 @@ static partial class BrokerProtocol
 
             var offset = content.WrittenCount;
             content.Write(Take(length));
-            return new BrokerInlineContentAnswer(position, outcome, offset, length);
+            return new BrokerInlineContentAnswer(requestIndex, outcome, offset, length);
         }
 
         public readonly void RequireComplete()

@@ -1579,6 +1579,25 @@ lets the consumer hash or parse in place with no per-file allocation.
 
 **Revisit only if:** the library adopts `IAsyncEnumerable` elsewhere, or a consumer needs to pull answers at its own pace.
 
+## A broker inline content chunk holds 1,677,720 record reads, and its refused prefix follows record order
+
+**Decision (owner ruling 2026-12-04, issue 1114):** only the index plan of `ReadInlineContentAsync` knows the caller's
+input positions. Every reader, and the broker wire, answers with the index of a request within the requests it was
+handed; a broker request is 10 bytes (record number and sequence number), so one chunk holds up to 1,677,720 record
+reads. The observable boundary moves with it: a call with a positive number of record reads within that limit opens one channel and has no
+second open that could be refused, and a call beyond it can still fail at a later chunk's open after the earlier chunks'
+answers. Those earlier answers are a prefix of the reads sorted by record number (equal records in input order), not
+necessarily a prefix of the caller's entries; on such a refusal the handler has seen all earlier chunks' answers plus every
+answer decided without I/O, and a refusal at the first open still delivers nothing. The failure rule itself is unchanged.
+
+**Reason:** each layer says what it means. A reader reports the request index within the memory it was handed, and the
+client checks each chunk's answers with one bitset sized by the chunk, not by how far apart the caller's positions are.
+The owner approved the end-to-end change ("yeah let's do it. end-to-end") on the condition that it lands before 0.3; no
+memory or speed gain is claimed or measured.
+
+**Revisit only if:** a consumer needs answers to arrive in input order across a chunk refusal, which would need an
+ordered-reply contract this ruling does not provide.
+
 ## Inline file content is returned regardless of file permissions
 
 **Decision (owner ruling 2026-11-19, issue 979):** `ReadInlineContentAsync` returns the bytes of small files whatever

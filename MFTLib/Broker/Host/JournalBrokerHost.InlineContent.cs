@@ -124,7 +124,8 @@ sealed partial class JournalBrokerHost
             _credits.Dispose();
         }
 
-        void Add(int position, InlineContentOutcome outcome, ReadOnlySpan<byte> content)
+        // requestIndex is the request's index within this channel's request frame, which the reader reports directly.
+        void Add(int requestIndex, InlineContentOutcome outcome, ReadOnlySpan<byte> content)
         {
             var answerBytes = BrokerProtocol.InlineContentAnswerBytes(content.Length);
             if (_answers.Count != 0 && _payloadBytes + answerBytes > InlineContentBatchBytes)
@@ -132,7 +133,7 @@ sealed partial class JournalBrokerHost
                 Flush();
             }
 
-            _answers.Add(new BrokerInlineContentAnswer(position, outcome, _content.WrittenCount, content.Length));
+            _answers.Add(new BrokerInlineContentAnswer(requestIndex, outcome, _content.WrittenCount, content.Length));
             _content.Write(content);
             _payloadBytes += answerBytes;
             _channel.Pipe.Processing(InlineContentStep);

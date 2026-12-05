@@ -44,7 +44,7 @@ public sealed class FileIndexInlineContentTests
         Assert.AreEqual(index.Status.Root, result.Root);
         var requests = Assert.ContainsSingle(reader.Calls);
         CollectionAssert.AreEqual(
-            new[] { new MftRecordReadRequest(3, 7, 3), new MftRecordReadRequest(0, 8, 4) }, requests,
+            new[] { new MftRecordReadRequest(7, 3), new MftRecordReadRequest(8, 4) }, requests,
             "only the live files are read, ascending by record number, each with its own sequence number");
         Assert.AreEqual(DriveLetter, reader.Volumes.Single().Letter);
         var byPosition = collector.Results.OrderBy(entry => entry.Index).ToArray();
@@ -64,7 +64,8 @@ public sealed class FileIndexInlineContentTests
     [TestMethod]
     public async Task Read_DuplicateEntries_AreAnsweredOncePerPosition()
     {
-        var reader = new ScriptedInlineContentReader();
+        // The reader answers its requests last first, so each answer reaches its position only through the index map.
+        var reader = new ScriptedInlineContentReader { AnswerOrder = count => Enumerable.Range(0, count).Reverse() };
         await using var index = await OpenAsync(reader);
         var notes = Entry(index, 7);
         var collector = new Collector();
@@ -74,11 +75,24 @@ public sealed class FileIndexInlineContentTests
             CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5 },
-            collector.Results.Select(entry => entry.Index).OrderBy(position => position).ToArray());
+        var byPosition = collector.Results.OrderBy(entry => entry.Index).ToArray();
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5 }, byPosition.Select(entry => entry.Index).ToArray());
         Assert.AreEqual(4, Assert.ContainsSingle(reader.Calls).Length, "each duplicate is its own request");
         CollectionAssert.AreEqual(new long[] { 7, 7, 7, 8 },
             reader.Calls[0].Select(request => request.RecordNumber).ToArray());
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                InlineContentOutcome.Returned, InlineContentOutcome.Returned, InlineContentOutcome.Returned,
+                InlineContentOutcome.Returned, InlineContentOutcome.NotInline, InlineContentOutcome.NotInline
+            }, byPosition.Select(entry => entry.Outcome).ToArray());
+        foreach (var position in new[] { 0, 2, 3 })
+        {
+            CollectionAssert.AreEqual(BitConverter.GetBytes(7L), byPosition[position].Content, $"position {position}");
+        }
+
+        CollectionAssert.AreEqual(BitConverter.GetBytes(8L), byPosition[1].Content);
+        Assert.AreEqual(0, byPosition[4].Content.Length + byPosition[5].Content.Length, "a directory has no content");
     }
 
     [TestMethod]
@@ -350,7 +364,7 @@ public sealed class FileIndexInlineContentTests
         });
 
         var read = await caller.RunAsync(() => reader.ReadAsync(DriveLetter, 42,
-            new[] { new MftRecordReadRequest(0, 7, 3) }, (_, _, _) => { }, CancellationToken.None));
+            new[] { new MftRecordReadRequest(7, 3) }, (_, _, _) => { }, CancellationToken.None));
         await read;
 
         Assert.AreEqual(caller.ThreadId, readThread);

@@ -18,6 +18,12 @@ sealed class ScriptedInlineContentReader : IInlineContentReader
     internal Func<MftRecordReadRequest, (InlineContentOutcome Outcome, byte[] Content)> Answer { get; init; } =
         request => (InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
 
+    /// <summary>
+    ///     The request indices, within the received requests, in the order they are answered. The default answers in
+    ///     the order received; a test that answers out of order returns a permutation.
+    /// </summary>
+    internal Func<int, IEnumerable<int>> AnswerOrder { get; init; } = count => Enumerable.Range(0, count);
+
     /// <summary>Runs before the first answer; a test that cancels or fails the read does so here.</summary>
     internal Func<CancellationToken, Task>? Before { get; init; }
 
@@ -31,11 +37,12 @@ sealed class ScriptedInlineContentReader : IInlineContentReader
             await before(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var request in requests.ToArray())
+        var received = requests.ToArray();
+        foreach (var requestIndex in AnswerOrder(received.Length))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (outcome, content) = Answer(request);
-            sink(request.Position, outcome, content);
+            var (outcome, content) = Answer(received[requestIndex]);
+            sink(requestIndex, outcome, content);
         }
     }
 }

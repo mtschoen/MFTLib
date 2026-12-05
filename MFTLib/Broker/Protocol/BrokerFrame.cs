@@ -38,9 +38,10 @@ enum BrokerFrameKind : byte
 /// <summary>
 ///     One answer of an <see cref="BrokerFrameKind.InlineContentBatch" /> frame. The content of every answer of a frame
 ///     lies end to end in the frame's one content buffer; it is empty unless the outcome is
-///     <see cref="InlineContentOutcome.Returned" />.
+///     <see cref="InlineContentOutcome.Returned" />. <see cref="RequestIndex" /> is the zero-based index of the answered
+///     request within its channel's <see cref="BrokerFrameKind.ReadInlineContent" /> frame.
 /// </summary>
-readonly record struct BrokerInlineContentAnswer(int Position, InlineContentOutcome Outcome, int Offset, int Length);
+readonly record struct BrokerInlineContentAnswer(int RequestIndex, InlineContentOutcome Outcome, int Offset, int Length);
 
 /// <summary>
 ///     The journal facts a <see cref="BrokerFrameKind.CatchUpLost" /> frame carries: the fields of

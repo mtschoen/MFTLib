@@ -159,9 +159,12 @@ read takes no part in the parse-thread budget.
 
 The client splits the ascending requests into chunks of at most `BrokerProtocol.MaximumInlineContentRequestsPerFrame`
 requests, one channel per chunk, run one after another in request order so the caller's sink is called serially. A
-request is 14 bytes on the wire (position `i32`, record number `i64`, sequence number `u16`), so the limit is
-`(16 MiB - 1 kind byte - 8 volume-serial bytes - 4 count bytes) / 14 = 1,198,371` requests, and a chunk of exactly
-that many is a frame of 16,777,207 bytes. A read of fewer requests is one chunk and one channel. No request, no channel.
+request is 10 bytes on the wire (record number `i64`, sequence number `u16`); its zero-based place in the frame's array
+is its request index, so the limit is `floor((16 MiB - 1 kind byte - 8 volume-serial bytes - 4 count bytes) / 10) =
+1,677,720` requests, and a chunk of exactly that many is a frame of 16,777,213 bytes (16,777,217 with its length
+prefix; one more request would declare 16,777,223). A read of fewer requests is one chunk and one channel. No request,
+no channel. The requests carry no caller position: only the index plan of `FileIndex.ReadInlineContentAsync` maps a
+request to the caller's entry.
 
 Frames: the client writes one `ReadInlineContent` (kind 19: expected volume serial `u64`, count `i32`, then the requests).
 The host opens the volume and verifies that handle's serial against the indexed block's serial before reading any record
@@ -170,7 +173,8 @@ caller's handler has then not been called; a later chunk opens and checks on its
 answers were delivered, so its refusal fails the read after those answers. A record whose own read fails after the open
 is an `Unreadable` answer in a batch.
 The host answers with zero
-or more `InlineContentBatch` (kind 20: count `i32` then per answer position `i32`, outcome byte, content length `i32`
+or more `InlineContentBatch` (kind 20: count `i32` then per answer the request index within the chunk `i32`, outcome
+byte, content length `i32`
 and the content bytes; the length is zero unless the outcome is `Returned`) and then one payload-free
 `InlineContentCompleted` (kind 21), after which it closes the channel. `Error` replaces any of these and fails the read
 with the host's message. The host flushes a batch before the next answer would push its encoded answers (9 fixed bytes plus content each, not
@@ -197,9 +201,13 @@ stalled, whether the time went to the open, one slow read, or anything else, and
 in flight. A read that keeps answering is not stalled by the watchdog, except that a read held back by a slow client waits
 only behind an in-flight write, which defers the visit; heartbeats do not reset the clock.
 
-The client checks every answer: a position outside the chunk, a position answered more often than it was requested,
-a frame other than a batch or completion, and a completion with positions still unanswered are each a
-`BrokerChannelLostException`. Cancelling the caller's token, or an exception the sink throws, disposes the channel; the
+The client checks every answer against one zeroed bitset and remaining count per chunk: a request index outside
+`0 <= index < chunk length`, an index already answered, a frame other than a batch or completion, a completion with
+requests still unanswered, and an EOF before the completion (even with every index answered) are each a
+`BrokerChannelLostException`. Answers may arrive in any order; each valid one reaches the sink as the chunk's start plus
+its index, so an answer earlier in the same batch than a failing one has already been delivered. After the completion
+the client requires the channel's clean close, skipping heartbeats; only the client's own disposal of the channel
+while it waits for that close also ends the read normally. Cancelling the caller's token, or an exception the sink throws, disposes the channel; the
 host reads EOF and cancels its read quietly, with no terminal frame, and no other channel or the control pipe is
 touched. A host `Error` frame on one volume faults only that read with `InvalidOperationException` carrying the host's text;
 a `Stalled` frame (no progress for 30 seconds) faults it with `BrokerChannelLostException` carrying the host's message.

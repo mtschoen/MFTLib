@@ -44,10 +44,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 Assert.AreEqual(new VolumeKey(DriveLetter), volume);
                 Assert.AreEqual(volumeSerial, serial);
                 hostRequests = requests.ToArray();
-                foreach (var request in requests.Span)
-                {
-                    sink(request.Position, InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
-                }
+                AnswerEveryRequest(volume, serial, requests, sink, CancellationToken.None);
             }
         }));
         var process = broker.Process;
@@ -66,7 +63,8 @@ public sealed class FileIndexBrokerInlineContentTests
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.AreSequenceEqual([new MftRecordReadRequest(3, 7, 3), new MftRecordReadRequest(0, 8, 4)], hostRequests!);
+        Assert.AreSequenceEqual([new MftRecordReadRequest(7, 3), new MftRecordReadRequest(8, 4)], hostRequests!,
+            "the host sees only record and sequence; the caller's positions stay with the index");
         var byPosition = results.OrderBy(answer => answer.Index).ToArray();
         Assert.AreSequenceEqual([0, 1, 2, 3], byPosition.Select(answer => answer.Index));
         Assert.AreSequenceEqual(BitConverter.GetBytes(8L), byPosition[0].Content);
@@ -90,6 +88,40 @@ public sealed class FileIndexBrokerInlineContentTests
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.AreEqual("the volume went away", result.Failure!.Message);
+    }
+
+    // A call with as many record reads as one request frame holds fits one chunk: one channel opens, and every entry
+    // is answered.
+    [TestMethod]
+    public async Task Read_AsManyRecordReadsAsOneFrameHolds_OpensOneChannelAndAnswersEveryEntry()
+    {
+        const int chunkLimit = BrokerProtocol.MaximumInlineContentRequestsPerFrame;
+        var hostReads = 0;
+        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
+        {
+            ReadInlineContent = (volume, serial, requests, sink, token) =>
+            {
+                Interlocked.Increment(ref hostReads);
+                AnswerEveryRequest(volume, serial, requests, sink, token);
+            }
+        }));
+        var process = broker.Process;
+        await using var index = await OpenAsync(new BrokerInlineContentReader(_ => Task.FromResult(process)));
+        var entries = Enumerable.Repeat(Entry(index, 7), chunkLimit).ToArray();
+        var answered = new bool[entries.Length];
+        var answers = 0;
+
+        var result = await index.ReadInlineContentAsync(entries, answer =>
+            {
+                answers++;
+                answered[answer.Index] = true;
+            }, CancellationToken.None)
+            .WaitAsync(FullChunkHangGuard, TestContext.CancellationToken);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
+        Assert.AreEqual(1, hostReads, "the whole call fits one request frame, so no second channel opens");
+        Assert.AreEqual(chunkLimit, answers);
+        Assert.IsTrue(answered.All(done => done), "every entry was answered once");
     }
 
     // Each chunk of a broker read opens and checks the volume on its own channel, and a chunk's answers stream to the
@@ -128,7 +160,9 @@ public sealed class FileIndexBrokerInlineContentTests
         Assert.AreEqual("the volume serial no longer matches", result.Failure!.Message);
         Assert.AreEqual(2, hostReads, "the second chunk opened its own channel and was refused there");
         Assert.AreEqual(chunkLimit, answers, "exactly the first chunk's answers reached the handler");
-        Assert.AreEqual(chunkLimit, answered.Count(done => done), "each of them once");
+        Assert.IsTrue(answered.AsSpan(0, chunkLimit).IndexOf(false) < 0,
+            "the first chunk is the first entries: equal records keep input order");
+        Assert.IsFalse(answered[^1], "the last entry fell in the refused second chunk");
     }
 
     [TestMethod]
@@ -174,9 +208,10 @@ public sealed class FileIndexBrokerInlineContentTests
     static void AnswerEveryRequest(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
         MftRecordReadSink sink, CancellationToken cancellationToken)
     {
+        var requestIndex = 0;
         foreach (var request in requests.Span)
         {
-            sink(request.Position, InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
+            sink(requestIndex++, InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
         }
     }
 }

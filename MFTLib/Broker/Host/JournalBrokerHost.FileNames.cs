@@ -29,14 +29,14 @@ sealed partial class JournalBrokerHost
         }
 
         var answers = new FileNameResolution?[files.Length];
-        var requests = files.Select((file, position) =>
-            new MftRecordReadRequest(position, checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
+        var requests = files.Select(file =>
+            new MftRecordReadRequest(checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
         try
         {
-            _volumeAccess.ReadFileNames(channel.Volume, requests, (position, outcome, content) =>
+            _volumeAccess.ReadFileNames(channel.Volume, requests, (requestIndex, outcome, content) =>
             {
-                var (recordNumber, sequenceNumber) = files[position];
-                answers[position] = FileNameResolution.FromLookup(recordNumber, sequenceNumber, outcome, content);
+                var (recordNumber, sequenceNumber) = files[requestIndex];
+                answers[requestIndex] = FileNameResolution.FromLookup(recordNumber, sequenceNumber, outcome, content);
                 channel.Pipe.Processing(JournalBatchStep);
             }, cancellationToken);
         }

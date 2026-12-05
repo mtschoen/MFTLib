@@ -27,13 +27,14 @@ public sealed class JournalBrokerHostInlineContentTests
             {
                 readVolume = volume;
                 readRequests = requests.ToArray();
-                sink(10, InlineContentOutcome.Returned, SmallContent);
-                sink(11, InlineContentOutcome.NotInline, []);
-                sink(12, InlineContentOutcome.Unreadable, []);
+                // Answers name request indices within the frame, here out of order.
+                sink(2, InlineContentOutcome.Unreadable, []);
+                sink(0, InlineContentOutcome.Returned, SmallContent);
+                sink(1, InlineContentOutcome.NotInline, []);
             }
         });
         await using var harness = new HostChannelHarness(host);
-        MftRecordReadRequest[] sent = [new(10, 5, 1), new(11, 6, 2), new(12, 7, 3)];
+        MftRecordReadRequest[] sent = [new(5, 1), new(6, 2), new(7, 3)];
 
         var pipe = await harness.OpenInlineContentChannelAsync('D', sent);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -44,9 +45,9 @@ public sealed class JournalBrokerHostInlineContentTests
             [.. frames.Select(frame => frame.Kind)]);
         Assert.AreSequenceEqual(
             [
-                new BrokerInlineContentAnswer(10, InlineContentOutcome.Returned, 0, 3),
-                new BrokerInlineContentAnswer(11, InlineContentOutcome.NotInline, 3, 0),
-                new BrokerInlineContentAnswer(12, InlineContentOutcome.Unreadable, 3, 0)
+                new BrokerInlineContentAnswer(2, InlineContentOutcome.Unreadable, 0, 0),
+                new BrokerInlineContentAnswer(0, InlineContentOutcome.Returned, 0, 3),
+                new BrokerInlineContentAnswer(1, InlineContentOutcome.NotInline, 3, 0)
             ], frames[0].InlineContentAnswers);
         Assert.AreSequenceEqual(SmallContent, frames[0].InlineContent.ToArray());
     }
@@ -66,7 +67,7 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
         await HostChannelHarness.WriteFrameAsync(pipe,
-            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0, 5, 1) }, 0xA1B2C3D4));
+            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(5, 1) }, 0xA1B2C3D4));
 
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
@@ -85,14 +86,15 @@ public sealed class JournalBrokerHostInlineContentTests
         {
             ReadInlineContent = (_, _, requests, sink, _) =>
             {
-                foreach (var request in requests.Span)
+                var requestIndex = 0;
+                foreach (var _ in requests.Span)
                 {
-                    sink(request.Position, InlineContentOutcome.Returned, content);
+                    sink(requestIndex++, InlineContentOutcome.Returned, content);
                 }
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, index, 1)).ToArray();
+        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -101,7 +103,7 @@ public sealed class JournalBrokerHostInlineContentTests
         Assert.AreSequenceEqual([2, 2, 1], [.. batches.Select(batch => batch.InlineContentAnswers.Length)]);
         Assert.IsTrue(batches.All(batch => batch.InlineContent.Length <= JournalBrokerHost.InlineContentBatchBytes));
         Assert.AreSequenceEqual(Enumerable.Range(0, answerCount),
-            batches.SelectMany(batch => batch.InlineContentAnswers).Select(answer => answer.Position).Order());
+            batches.SelectMany(batch => batch.InlineContentAnswers).Select(answer => answer.RequestIndex).Order());
         Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frames[^1].Kind);
     }
 
@@ -113,14 +115,15 @@ public sealed class JournalBrokerHostInlineContentTests
         {
             ReadInlineContent = (_, _, requests, sink, _) =>
             {
-                foreach (var request in requests.Span)
+                var requestIndex = 0;
+                foreach (var _ in requests.Span)
                 {
-                    sink(request.Position, InlineContentOutcome.NotInline, []);
+                    sink(requestIndex++, InlineContentOutcome.NotInline, []);
                 }
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, index, 1)).ToArray();
+        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -150,7 +153,7 @@ public sealed class JournalBrokerHostInlineContentTests
         });
         await using var harness = new HostChannelHarness(host);
 
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 5, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         var error = Assert.ContainsSingle(frames);
@@ -168,7 +171,7 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0, 9, 1), new MftRecordReadRequest(1, 8, 1) }, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(9, 1), new MftRecordReadRequest(8, 1) }, 0xA1B2C3D4));
         var ascending = buffer.WrittenSpan.ToArray();
 
         await HostChannelHarness.WriteRawAsync(pipe, writer => writer.Write(ascending));
@@ -200,7 +203,7 @@ public sealed class JournalBrokerHostInlineContentTests
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 5, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
         await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await pipe.DisposeAsync();

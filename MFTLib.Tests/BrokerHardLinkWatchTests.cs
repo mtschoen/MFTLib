@@ -38,9 +38,10 @@ public sealed class BrokerHardLinkWatchTests
             ReadFileNames = (_, requests, sink, _) =>
             {
                 lookups.Enqueue(requests.ToArray());
+                var requestIndex = 0;
                 foreach (var request in requests.Span)
                 {
-                    sink(request.Position, InlineContentOutcome.Returned,
+                    sink(requestIndex++, InlineContentOutcome.Returned,
                         NativeName(NewParentRecord, 25, request.RecordNumber == ChildRecord ? ChildName : "other.png"));
                 }
             }
@@ -94,14 +95,14 @@ public sealed class BrokerHardLinkWatchTests
     {
         await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
         {
-            ReadFileNames = useDefault ? null : (_, requests, sink, _) =>
+            ReadFileNames = useDefault ? null : (_, _, sink, _) =>
             {
                 if (throws)
                 {
                     throw new IOException("the volume went away");
                 }
 
-                sink(requests.Span[0].Position, InlineContentOutcome.Superseded, []);
+                sink(0, InlineContentOutcome.Superseded, []);
             }
         });
         var (reader, run) = await StartReadingAsync(harness);
@@ -122,6 +123,40 @@ public sealed class BrokerHardLinkWatchTests
     }
 
     /// <summary>
+    ///     A lookup that answers the second file by its request index and then throws keeps that exact answer: the
+    ///     index names the file in the host's sorted list, and only the unanswered file becomes unreadable.
+    /// </summary>
+    [TestMethod]
+    public async Task Host_LookupAnswersIndexOneThenThrows_KeepsThatAnswerAndShipsTheOtherUnreadable()
+    {
+        await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
+        {
+            ReadFileNames = (_, _, sink, _) =>
+            {
+                sink(1, InlineContentOutcome.Returned, NativeName(NewParentRecord, 25, "other.png"));
+                throw new IOException("the volume went away");
+            }
+        });
+        var (reader, run) = await StartReadingAsync(harness);
+        await using var _ = reader.ConfigureAwait(false);
+
+        run.Push([
+            Entry(OtherRecord, OldParentRecord, "other.png", UsnReason.HardLinkChange, sequence: 2),
+            Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange)
+        ], nextUsn: 110);
+        var batch = await WatchReads.NextBatchAsync(reader);
+        run.Push(40, "after.txt", nextUsn: 120);
+
+        CollectionAssert.AreEqual(new[]
+        {
+            FileNameResolution.Unreadable(ChildRecord, ChildSequence),
+            new FileNameResolution(OtherRecord, 2, FileNameLookupOutcome.Resolved, NewParentRecord, "other.png")
+        }, batch.FileNames.ToArray(), "request index one is the second file in record order");
+        Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader)).Entries.Single().FileName,
+            "the watch keeps running after the lookup threw");
+    }
+
+    /// <summary>
     ///     The issue's shape end to end: a scanned file is hard-linked into the new version's directory, its old link
     ///     is removed, the old directory is deleted and a file reuses its record. The index roots the file under the
     ///     parent the broker read back, not under the reused record.
@@ -136,9 +171,10 @@ public sealed class BrokerHardLinkWatchTests
             {
                 ReadFileNames = (_, requests, sink, _) =>
                 {
-                    foreach (var request in requests.Span)
+                    var requestIndex = 0;
+                    foreach (var _ in requests.Span)
                     {
-                        sink(request.Position, InlineContentOutcome.Returned, NativeName(NewParentRecord, 25, ChildName));
+                        sink(requestIndex++, InlineContentOutcome.Returned, NativeName(NewParentRecord, 25, ChildName));
                     }
                 }
             });

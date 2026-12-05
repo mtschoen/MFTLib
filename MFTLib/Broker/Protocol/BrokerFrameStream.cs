@@ -9,8 +9,8 @@ static class BrokerFrameStream
     // emitted and by the reader before a buffer is allocated. The largest frame the library
     // itself produces is a full ReadInlineContent request: the client chunks requests by
     // BrokerProtocol.MaximumInlineContentRequestsPerFrame, so a chunk of exactly that many
-    // (1,198,371 requests of 14 bytes after the kind byte, 8-byte serial and 4-byte count) is
-    // 16,777,207 bytes before the length prefix. An InlineContentBatch closes before the next answer
+    // (1,677,720 requests of 10 bytes after the kind byte, 8-byte serial and 4-byte count) is
+    // 16,777,213 bytes before the length prefix. An InlineContentBatch closes before the next answer
     // would push its encoded answers (9 fixed bytes plus content each, not counting the 4-byte
     // count) past 1 MiB, and one answer is at most one MFT record. A watch batch from the native
     // source is one 64 KiB read; a wire entry (46 fixed bytes plus its UTF-16 name) is smaller than
