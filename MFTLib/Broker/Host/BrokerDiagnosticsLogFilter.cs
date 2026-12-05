@@ -87,7 +87,7 @@ sealed class BrokerDiagnosticsLogFilter
     {
         foreach (var path in _logPaths)
         {
-            if (!TryGetDrive(path, out var pathVolume) || pathVolume != volume)
+            if (!TryGetVolume(path, out var pathVolume) || pathVolume != volume)
             {
                 continue; // rooted on another volume; that volume's watch resolves it
             }
@@ -133,10 +133,10 @@ sealed class BrokerDiagnosticsLogFilter
 
     // Extract the bare volume from a rooted path ("C:\...", "C:...", or extended "\\?\C:\...");
     // anything else (UNC, non-Windows root) never matches a watched volume and stays pending.
-    internal static bool TryGetDrive(string path, out VolumeKey volume) =>
-        TryGetDrive(path, OperatingSystem.IsWindows(), out volume);
+    internal static bool TryGetVolume(string path, out VolumeKey volume) =>
+        TryGetVolume(path, OperatingSystem.IsWindows(), out volume);
 
-    internal static bool TryGetDrive(string path, bool isWindows, out VolumeKey volume)
+    internal static bool TryGetVolume(string path, bool isWindows, out VolumeKey volume)
     {
         volume = default;
         if (string.IsNullOrWhiteSpace(path))

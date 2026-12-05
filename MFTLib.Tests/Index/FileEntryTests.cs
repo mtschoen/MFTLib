@@ -172,8 +172,8 @@ public class FileEntryTests
     [TestMethod]
     public void Open_NoRootDirectoryConfigured_ThrowsInvalidOperation()
     {
-        // Initialize's DriveBlock is built without a rootDirectoryPath, matching the case
-        // documented on DriveBlock.RootDirectoryPath: a synthetic block that never calls Open.
+        // Initialize's RootBlock is built without a rootDirectoryPath, matching the case
+        // documented on RootBlock.RootDirectoryPath: a synthetic block that never calls Open.
         var entry = FileEntry.Create(_snapshot[0], _fileRow);
         Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
     }

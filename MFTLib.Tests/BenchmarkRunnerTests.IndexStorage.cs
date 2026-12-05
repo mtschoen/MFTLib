@@ -77,7 +77,7 @@ public partial class BenchmarkRunnerTests
     [DataRow("--synthetic", "5")]
     [DataRow("--synthetic", "invalid")]
     [DataRow("--synthetic", "100000001")]
-    [DataRow("--synthetic", "200", "--keep-name", ".git")]
+    [DataRow("--synthetic", "200", "--unknown", "5")]
     [DataRow("--unknown", "200")]
     public async Task Run_IndexStorage_InvalidArguments_ReportUsage(params string[] arguments)
     {

@@ -61,7 +61,7 @@ public static class BrokerDiagnostics
         // On non-Windows platforms (e.g. Linux unit tests / probes), preserve Windows
         // volume or extended roots (e.g. "C:\..." or "\\?\C:\...") without prepending
         // the Unix working directory. If relative, resolve against the current directory.
-        if (BrokerDiagnosticsLogFilter.TryGetDrive(combined, isWindows, out _))
+        if (BrokerDiagnosticsLogFilter.TryGetVolume(combined, isWindows, out _))
         {
             return combined;
         }

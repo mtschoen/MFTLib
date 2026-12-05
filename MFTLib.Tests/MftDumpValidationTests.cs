@@ -245,34 +245,34 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Produce_SourceWithNoBatches_HasNoRoot()
+    public void Produce_SourceWithNoBatches_HasNoRoot()
     {
-        var failure = await ProduceFailsAsync();
+        var failure = ProduceFails();
 
         Assert.AreEqual(NoRootMessage, failure.Message);
     }
 
     [TestMethod]
-    public async Task Produce_DuplicateBaseRecordNumbers_AreRejected()
+    public void Produce_DuplicateBaseRecordNumbers_AreRejected()
     {
-        var failure = await ProduceFailsAsync(_ => [Root(), Leaf(7, 5), Leaf(8, 5)], _ => [Leaf(9, 5), Leaf(7, 6)]);
+        var failure = ProduceFails(_ => [Root(), Leaf(7, 5), Leaf(8, 5)], _ => [Leaf(9, 5), Leaf(7, 6)]);
 
         Assert.AreEqual(DuplicateMessage, failure.Message);
     }
 
     [TestMethod]
-    public async Task Produce_DuplicateRecordNumbersPastTheBlock_AreRejected()
+    public void Produce_DuplicateRecordNumbersPastTheBlock_AreRejected()
     {
-        var failure = await ProduceFailsAsync(
+        var failure = ProduceFails(
             _ => [Root(), Leaf(0x2_0000_0000, 5), Leaf(0x2_0000_0001, 5), Leaf(0x2_0000_0000, 5)]);
 
         Assert.AreEqual(DuplicateMessage, failure.Message);
     }
 
     [TestMethod]
-    public async Task Produce_AFreedRecordRepeatingAnAllocatedNumber_IsDroppedNotADuplicate()
+    public void Produce_AFreedRecordRepeatingAnAllocatedNumber_IsDroppedNotADuplicate()
     {
-        var result = await ProduceAsync(_ => [Root(), Leaf(7, 5), Leaf(7, 5) with { InUse = false }]);
+        var result = Produce(_ => [Root(), Leaf(7, 5), Leaf(7, 5) with { InUse = false }]);
 
         using var block = result.Block;
         Assert.AreEqual(0, result.SkippedRecordCount);
@@ -280,25 +280,24 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Produce_ParentAboveThirtyTwoBits_IsRejectedWhileAnOversizedLeafIsSkippedAndCounted()
+    public void Produce_ParentAboveThirtyTwoBits_IsRejectedWhileAnOversizedLeafIsSkippedAndCounted()
     {
-        var skipped = await ProduceAsync(capacity =>
+        var skipped = Produce(capacity =>
             [Root(), Leaf(7, 5), Leaf(0x1_0000_0000, 5), Leaf(capacity, 5), Leaf(capacity + 9, 7)]);
-        var rejected = await ProduceFailsAsync(_ => [Root(), Leaf(7, 0x1_0000_0000)]);
-
         using var block = skipped.Block;
+        var rejected = ProduceFails(_ => [Root(), Leaf(7, 0x1_0000_0000)]);
+
         Assert.AreEqual(3, skipped.SkippedRecordCount, "one record above 32 bits and two past the block");
         Assert.IsTrue(block.Header.IsCapacityExhausted, "a row past the block marks the block as capacity exhausted");
         Assert.AreEqual(OutsideIndexMessage, rejected.Message);
     }
 
     [TestMethod]
-    public async Task Produce_ParentAtTheLastRowIsAccepted_AndOneRowPastItIsRejected()
+    public void Produce_ParentAtTheLastRowIsAccepted_AndOneRowPastItIsRejected()
     {
-        var accepted = await ProduceAsync(capacity => [Root(), Leaf(7, capacity - 1)]);
-        var rejected = await ProduceFailsAsync(capacity => [Root(), Leaf(7, capacity)]);
+        using var accepted = Produce(capacity => [Root(), Leaf(7, capacity - 1)]).Block;
+        var rejected = ProduceFails(capacity => [Root(), Leaf(7, capacity)]);
 
-        accepted.Block.Dispose();
         Assert.AreEqual(OutsideIndexMessage, rejected.Message);
     }
 
@@ -307,14 +306,14 @@ public sealed class MftDumpValidationTests : IDisposable
     [DataRow("freed", true, false, true, 5UL)]
     [DataRow("a file", true, true, false, 5UL)]
     [DataRow("under another record", true, true, true, 6UL)]
-    public async Task Produce_InvalidRoot_IsRejectedOnceEveryBatchIsWritten(string description, bool present,
+    public void Produce_InvalidRoot_IsRejectedOnceEveryBatchIsWritten(string description, bool present,
         bool inUse, bool isDirectory, ulong parent)
     {
         MftRecordTestValues[] root = present
             ? [Root() with { InUse = inUse, IsDirectory = isDirectory, ParentRecordNumber = parent }]
             : [];
         var batchesRead = 0;
-        var failure = await ProduceFailsAsync(_ =>
+        var failure = ProduceFails(_ =>
         {
             batchesRead++;
             return [.. root, Leaf(7, 5)];
@@ -329,9 +328,9 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Produce_OnlyFreedRecords_HasNoRoot()
+    public void Produce_OnlyFreedRecords_HasNoRoot()
     {
-        var failure = await ProduceFailsAsync(_ => [Root() with { InUse = false }, Leaf(7, 5) with { InUse = false }]);
+        var failure = ProduceFails(_ => [Root() with { InUse = false }, Leaf(7, 5) with { InUse = false }]);
 
         Assert.AreEqual(NoRootMessage, failure.Message);
     }
@@ -348,17 +347,17 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Produce_TokenCancelledBetweenBatches_IsCancelledAndLeavesNoBlockFile()
+    public void Produce_TokenCancelledBetweenBatches_IsCancelledAndLeavesNoBlockFile()
     {
-        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
         using var cancellation = new CancellationTokenSource();
+        Action cancel = cancellation.Cancel;
+        var token = cancellation.Token;
         var request = Request();
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System, CancellingSource(cancellation));
 
-        var cancelled = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
-            () => producer.ProduceAsync(request, cancellation.Token));
+        var cancelled = Assert.ThrowsExactly<OperationCanceledException>(
+            () => WriteBatches(request, CancelAfterFirstBatch(cancel), token));
 
-        Assert.AreEqual(cancellation.Token, cancelled.CancellationToken);
+        Assert.AreEqual(token, cancelled.CancellationToken);
         Assert.IsFalse(File.Exists(request.BlockPath));
     }
 
@@ -387,40 +386,48 @@ public sealed class MftDumpValidationTests : IDisposable
         Assert.ThrowsExactly<ArgumentNullException>(() => new MftDumpRecordValidation(null!));
     }
 
-    static MftDumpRecordSource CancellingSource(CancellationTokenSource cancellation) =>
-        (_, _, _) => CancelAfterFirstBatch(cancellation);
+    static readonly NtfsVolumeInformation StandardGeometry = new(16 * 1024, 1024);
 
-    static IEnumerable<IReadOnlyList<MftRecord>> CancelAfterFirstBatch(CancellationTokenSource cancellation)
+    static IEnumerable<IReadOnlyList<MftRecord>> CancelAfterFirstBatch(Action cancel)
     {
         yield return [MftRecordFactory.Create(Root()), MftRecordFactory.Create(Leaf(7, 5))];
-        cancellation.Cancel();
+        cancel();
         yield return [MftRecordFactory.Create(Leaf(8, 5))];
     }
 
-    async Task<InvalidDataException> ProduceFailsAsync(params Func<ulong, MftRecordTestValues[]>[] batches)
+    InvalidDataException ProduceFails(params Func<ulong, MftRecordTestValues[]>[] batches)
     {
         var request = Request();
-        var failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Producer(batches)
-            .ProduceAsync(request, CancellationToken.None));
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() => Produce(request, batches));
         Assert.IsFalse(File.Exists(request.BlockPath), "a rejected import leaves no block file");
         return failure;
     }
 
-    Task<MftBlockProduceResult> ProduceAsync(params Func<ulong, MftRecordTestValues[]>[] batches) =>
-        Producer(batches).ProduceAsync(Request(), CancellationToken.None);
+    MftBlockProduceResult Produce(params Func<ulong, MftRecordTestValues[]>[] batches) =>
+        Produce(Request(), batches);
 
-    // A producer over the standard dump whose records are replaced by synthetic batches, each built
-    // from the slot capacity the producer planned for that dump.
-    MftDumpBlockProducer Producer(Func<ulong, MftRecordTestValues[]>[] batches)
+    // Writes synthetic dump batches directly through the pipeline, sizing each batch against the slot capacity
+    // planned from the same WritePlan as the writer.
+    static MftBlockProduceResult Produce(MftBlockProduceRequest request, Func<ulong, MftRecordTestValues[]>[] batches)
     {
-        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(), $"{Guid.NewGuid():N}.mft");
-        return new MftDumpBlockProducer(path, TimeProvider.System, (input, _, _) =>
-        {
-            ulong capacity = MftBlockCapacity.Plan(input.VolumeInformation, default).SlotCapacity;
-            return batches.Select(IReadOnlyList<MftRecord> (batch) =>
-                batch(capacity).Select(MftRecordFactory.Create).ToArray());
-        });
+        var plan = StandardWritePlan();
+        ulong capacity = MftBlockCapacity.Plan(plan.Volume, request.MinimumCapacities).SlotCapacity;
+        var records = batches.Select(IReadOnlyList<MftRecord> (batch) =>
+            batch(capacity).Select(MftRecordFactory.Create).ToArray());
+        return WriteBatches(request, records, CancellationToken.None, plan);
     }
+
+    static MftBlockProduceResult WriteBatches(MftBlockProduceRequest request,
+        IEnumerable<IReadOnlyList<MftRecord>> batches, CancellationToken cancellationToken,
+        MftBlockProducerPipeline.WritePlan? writePlan = null)
+    {
+        var plan = writePlan ?? StandardWritePlan();
+        return MftBlockProducerPipeline.Write(request, plan,
+            () => new MftRecordSliceSource(_ => batches, MftRowValidation.Dump), null, cancellationToken);
+    }
+
+    static MftBlockProducerPipeline.WritePlan StandardWritePlan() =>
+        new(StandardGeometry, new BlockStamp(default, TimeProvider.System), new MftScanOptions());
 
     MftBlockProduceRequest Request() => new()
     {

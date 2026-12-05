@@ -35,7 +35,7 @@ public class MftIndexSourcesDumpTests
     [DataRow('@')]
     [DataRow('[')]
     [DataRow('\u017F')]
-    public void DriveKeyConversion_RejectsNonAsciiLettersBeforeDumpCreation(char driveLetter)
+    public void VolumeKeyConversion_RejectsNonAsciiLettersBeforeDumpCreation(char driveLetter)
     {
         var failure = Assert.ThrowsExactly<ArgumentException>(
             () => MftIndexSources.FromMftDumpFile("volume.mft", driveLetter));

@@ -29,7 +29,7 @@ public sealed partial class EnumerationProducerTests : IndexTreeTestBase
         DirectoryWalkOptions? directoryWalk = null, string? rootDirectory = null, int maximumWorkers = int.MaxValue)
     {
         var root = rootDirectory ?? _treeRoot;
-        // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned DriveBlock snapshot, which callers release via ReleaseNowAsync
+        // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned RootBlock snapshot, which callers release via ReleaseNowAsync
         var createdBlock = TestBlocks.Create(
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);

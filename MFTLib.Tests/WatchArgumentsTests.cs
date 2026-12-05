@@ -93,9 +93,6 @@ public class WatchArgumentsTests
         {
             Assert.Contains(name, WatchArguments.Usage);
         }
-
-        Assert.DoesNotContain("--keep-name", WatchArguments.Usage);
-        Assert.DoesNotContain("--directories-only", WatchArguments.Usage);
     }
 
     [TestMethod]
@@ -229,10 +226,6 @@ public class WatchArgumentsTests
     [DataRow(new[] { "watch", "C", "--maximum-size", "1" }, "Option --maximum-size does not apply to watch.")]
     [DataRow(new[] { "rescan", "C", "--allocation-delta", "1" }, "Option --allocation-delta does not apply to rescan.")]
     [DataRow(new[] { "journal", "C", "--seconds", "3" }, "Option --seconds does not apply to journal.")]
-    [DataRow(new[] { "watch", "C", "--keep-name", "a" }, "Option --keep-name does not apply to watch.")]
-    [DataRow(new[] { "watch", "C", "--directories-only" }, "Option --directories-only does not apply to watch.")]
-    [DataRow(new[] { "cache", "--keep-name", "a.txt" }, "Option --keep-name does not apply to cache.")]
-    [DataRow(new[] { "cache", "--directories-only" }, "Option --directories-only does not apply to cache.")]
     [DataRow(new[] { "cache", "--seconds", "3" }, "Option --seconds does not apply to cache.")]
     [DataRow(new[] { "scan", "C", "--cache-directory", "folder" }, "Option --cache-directory does not apply to scan.")]
     [DataRow(new[] { "elevation-status", "--cache-directory", "folder" }, "Option --cache-directory does not apply to elevation-status.")]

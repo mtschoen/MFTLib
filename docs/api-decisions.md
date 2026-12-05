@@ -1238,7 +1238,7 @@ exercises the member.
 
 **Decision (2026-10-26, issue 759):** `WindowsVolume.Reason` stays. It is display text that consumers show and never
 parse; its XML documentation says it is not a stable format. Consumers branch on `DriveType`, `IsReady`, `Format` and
-`IsIndexable`. The caller of record is the Watch sample, `SampleProgram.Shared/SampleHost.Drives.cs`, which prints it.
+`IsIndexable`. The caller of record is the Watch sample, `SampleProgram.Watch/SampleHost.Drives.cs`, which prints it.
 
 **Reason:** the strings explain a skipped root to a person; the typed members already carry the facts a program
 needs, so a second machine-readable channel would duplicate them.

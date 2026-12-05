@@ -392,7 +392,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
 
         await index.RescanAsync(TestContext.CancellationToken);
 
-        // On the replaced block, the open cycle was discarded with the old DriveBlock;
+        // On the replaced block, the open cycle was discarded with the old RootBlock;
         // the close record is treated as a first-sighted create rather than coalesced.
         var afterRescan = await index.ApplyJournalEntriesAsync('T', [closed], 7, 8193);
         Assert.HasCount(1, afterRescan);

@@ -20,8 +20,8 @@ public sealed partial class FileIndex
             var path = CanonicalBlockPath();
             var existedBeforeOpen = File.Exists(path);
 
-            // Ownership of a successfully opened block passes to the DriveBlock its adoption builds,
-            // which releases it through its DriveBlockRelease state, not through IDisposable.
+            // Ownership of a successfully opened block passes to the RootBlock its adoption builds,
+            // which releases it through its RootBlockRelease state, not through IDisposable.
             if (BlockFile.OpenCanonical(path, Resolved.VolumeSerial, out var validation) is { } block)
             {
                 block.Diagnostics = Diagnostics;
@@ -131,7 +131,7 @@ public sealed partial class FileIndex
             {
                 if (!accepted)
                 {
-                    // An unadopted candidate has no DriveBlock; close its mapping directly.
+                    // An unadopted candidate has no RootBlock; close its mapping directly.
                     candidate.Dispose();
                 }
             }

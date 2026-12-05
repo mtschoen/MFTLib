@@ -24,8 +24,8 @@ public sealed class MftBlockGrowthTests : IDisposable
     [TestMethod]
     public async Task DumpProduction_WithMoreDistinctNamesThanPlanned_CompletesWithEveryRow()
     {
-        var path = MftDumpFixture.WriteFile(_tempDirectory.Path, MftDumpFixture.Standard(), "input.mft");
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System, (_, _, _) => DistinctNames(DistinctNameRows));
+        var path = MftDumpFixture.WriteFile(_tempDirectory.Path, DistinctNameDump(DistinctNameRows), "input.mft");
+        var producer = new MftDumpBlockProducer(path, TimeProvider.System);
         var request = Request(Path.Combine(_tempDirectory.Path, "block.mlix"), deleteOnClose: false);
 
         var result = await producer.ProduceAsync(request, TestContext.CancellationToken);
@@ -42,15 +42,18 @@ public sealed class MftBlockGrowthTests : IDisposable
     // The first attempt exhausts the name pool partway through; it stops reading records instead of finishing a pass
     // whose block is discarded, and the retries still end on a whole block.
     [TestMethod]
-    public async Task DumpProduction_WhenThePoolRunsOut_StopsTheDoomedAttemptEarly()
+    public void DumpProduction_WhenThePoolRunsOut_StopsTheDoomedAttemptEarly()
     {
-        var path = MftDumpFixture.WriteFile(_tempDirectory.Path, MftDumpFixture.Standard(), "input.mft");
         var batchesPerAttempt = new List<int>();
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System,
-            (_, _, _) => CountBatches(DistinctNames(PoolDoublingNameRows), batchesPerAttempt));
+        var plan = new MftBlockProducerPipeline.WritePlan(new NtfsVolumeInformation(16 * 1024, 1024),
+            new BlockStamp(default, TimeProvider.System), new MftScanOptions());
         var request = Request(Path.Combine(_tempDirectory.Path, "early.mlix"), deleteOnClose: false);
 
-        var result = await producer.ProduceAsync(request, TestContext.CancellationToken);
+        var result = MftBlockGrowth.ProduceUntilFit(request, grown => MftBlockProducerPipeline.Write(
+            grown, plan,
+            () => new MftRecordSliceSource(_ => CountBatches(DistinctNames(PoolDoublingNameRows), batchesPerAttempt),
+                MftRowValidation.Dump),
+            null, TestContext.CancellationToken));
         using var block = result.Block;
 
         var wholeScan = batchesPerAttempt[^1];
@@ -207,4 +210,20 @@ public sealed class MftBlockGrowthTests : IDisposable
 
     static IEnumerable<IReadOnlyList<MftRecord>> DistinctNames(uint rowCount) =>
         DistinctNameBatchCache.Value.Take(1 + (int)(rowCount / 1000));
+
+    static byte[] DistinctNameDump(uint rowCount)
+    {
+        var records = new Dictionary<int, DumpRecord>(checked((int)rowCount + 2))
+        {
+            [0] = new DumpRecord("$MFT", 5),
+            [5] = new DumpRecord(".", 5) { IsDirectory = true }
+        };
+        for (uint offset = 0; offset < rowCount; offset++)
+        {
+            records[checked((int)(6 + offset))] = new DumpRecord(
+                new string('n', 247) + offset.ToString("D8", System.Globalization.CultureInfo.InvariantCulture), 5);
+        }
+
+        return MftDumpFixture.Build(1024, checked((int)(rowCount + 6)), records);
+    }
 }

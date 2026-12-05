@@ -68,21 +68,29 @@ public sealed class MftDumpBlockProducerTests : IDisposable
     [DataRow(true)]
     public async Task Produce_CancelledScanReleasesRegistrationAndAdmitsWaiter(bool cancelled)
     {
+        var testToken = TestContext.CancellationToken;
         var registrations = new List<ParseThreadRegistration>();
         using var cancellation = new CancellationTokenSource();
         Action cancelScan = cancellation.Cancel;
         Task<ParseThreadRegistration>? waiting = null;
         var queuedDuringScan = -1;
+        var indexingHandled = 0;
         try
         {
             for (var position = 1; position < Environment.ProcessorCount; position++)
             {
-                registrations.Add(await Allocator.AdmitAsync(TestContext.CancellationToken));
+                registrations.Add(await Allocator.AdmitAsync(testToken));
             }
 
-            var producer = new MftDumpBlockProducer(_path, TimeProvider.System, (_, _, token) =>
+            var progress = new SynchronousProgress<IndexScanProgress>(sample =>
             {
-                waiting = Allocator.AdmitAsync(TestContext.CancellationToken).AsTask();
+                if (sample.Phase != IndexScanPhase.Indexing ||
+                    Interlocked.Exchange(ref indexingHandled, 1) != 0)
+                {
+                    return;
+                }
+
+                waiting = Allocator.AdmitAsync(testToken).AsTask();
                 queuedDuringScan = Allocator.QueuedScanCount;
                 if (!cancelled)
                 {
@@ -90,11 +98,9 @@ public sealed class MftDumpBlockProducerTests : IDisposable
                 }
 
                 cancelScan();
-                token.ThrowIfCancellationRequested();
-                return [];
             });
-
-            var request = Request();
+            var producer = new MftDumpBlockProducer(_path, TimeProvider.System);
+            var request = Request() with { Progress = progress };
             if (cancelled)
             {
                 await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
@@ -107,7 +113,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
                 Assert.AreEqual("dump source failed", failure.Message);
             }
 
-            using var admitted = await waiting!.WaitAsync(TestContext.CancellationToken);
+            using var admitted = await waiting!.WaitAsync(HangGuard, testToken);
             Assert.AreEqual(1, queuedDuringScan, "The dump occupies the last running slot until cancellation.");
             Assert.AreEqual(Environment.ProcessorCount, Allocator.RunningScanCount);
             Assert.AreEqual(0, Allocator.QueuedScanCount);

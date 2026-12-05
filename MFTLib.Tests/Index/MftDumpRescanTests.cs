@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -114,22 +114,46 @@ public sealed class MftDumpRescanTests : IDisposable
     [TestMethod]
     public async Task Rescan_CancelledWhileItsRecordsAreRead_KeepsTheOldRecordsAndReleasesTheInput()
     {
-        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
+        var token = TestContext.CancellationToken;
+        var originalContent = "first-notes"u8.ToArray();
+        var originalRecords = MftDumpFixture.StandardRecords();
+        originalRecords[7] = originalRecords[7] with { Content = originalContent };
+        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Build(1024, 16, originalRecords));
+        var originalPath = path + ".original";
         using var cancellation = new CancellationTokenSource();
-        var inputs = new ConcurrentQueue<MftDumpInput>();
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System, CancelOnTheSecondScan(cancellation, inputs));
-        var index = await OpenAsync(Source(producer, path));
-        MftDumpInput[] scanned;
+        Action cancelRescan = cancellation.Cancel;
+        var armed = new StrongBox<int>();
+        var cancelledInScanning = new StrongBox<int>();
+        var progress = new SynchronousProgress<IndexScanProgress>(sample =>
+        {
+            if (Volatile.Read(ref armed.Value) == 1 &&
+                sample.Phase == IndexScanPhase.Scanning &&
+                Interlocked.Exchange(ref cancelledInScanning.Value, 1) == 0)
+            {
+                cancelRescan();
+            }
+        });
+        var index = await FileIndex.OpenAsync(new FileIndexOptions
+        {
+            MftSource = MftIndexSources.FromMftDumpFile(path, 'D'),
+            ScanProgress = progress
+        }, token);
         try
         {
-            await Assert.ThrowsAsync<OperationCanceledException>(
+            File.Move(path, originalPath);
+            await File.WriteAllBytesAsync(path, Renamed(1024), token);
+            Volatile.Write(ref armed.Value, 1);
+
+            var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(
                 () => index.RescanAsync(cancellation.Token));
-            Assert.IsNotNull(index.Find(NotesPath, TestContext.CancellationToken));
-            scanned = inputs.ToArray();
-            Assert.HasCount(2, scanned);
-            Assert.ThrowsExactly<ObjectDisposedException>(() => scanned[1].OpenInlineContentReader(),
-                "the cancelled scan closed its input");
-            scanned[0].OpenInlineContentReader().Dispose();
+            Assert.AreEqual(1, Volatile.Read(ref cancelledInScanning.Value), "the rescan reached its Scanning callback");
+            Assert.AreEqual(cancellation.Token, cancelled.CancellationToken);
+
+            var notes = index.Find(NotesPath, token);
+            Assert.IsNotNull(notes);
+            Assert.IsNull(index.Find(RenamedPath, token));
+            CollectionAssert.AreEqual(originalContent, await ReadSingleInlineAsync(index, notes.Value, token));
+            BlockFileHoldAssertions.AssertNotHeld(path);
         }
         finally
         {
@@ -137,8 +161,7 @@ public sealed class MftDumpRescanTests : IDisposable
             await index.DisposeAsync();
         }
 
-        Assert.ThrowsExactly<ObjectDisposedException>(() => scanned[0].OpenInlineContentReader(),
-            "disposing the index released the published block's file");
+        BlockFileHoldAssertions.AssertNotHeld(originalPath);
         await using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.IsGreaterThan(0, exclusive.Length);
     }
@@ -146,19 +169,80 @@ public sealed class MftDumpRescanTests : IDisposable
     [TestMethod]
     public async Task Open_TwoIndexesFromOneSourceAtOnce_EachScanOpensItsOwnInput()
     {
-        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
-        var inputs = new ConcurrentBag<MftDumpInput>();
-        using var bothOpened = new CountdownEvent(2);
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System, HoldUntilBothOpened(inputs, bothOpened));
-        var source = Source(producer, path);
+        var token = TestContext.CancellationToken;
+        var firstContent = "first-notes"u8.ToArray();
+        var secondContent = "second-file-content"u8.ToArray();
+        var firstRecords = MftDumpFixture.StandardRecords();
+        firstRecords[7] = firstRecords[7] with { Content = firstContent };
+        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Build(1024, 16, firstRecords));
+        var source = MftIndexSources.FromMftDumpFile(path, 'D');
 
-        var indexes = await Task.WhenAll(OpenAsync(source), OpenAsync(source));
+        var firstOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstProgress = new SynchronousProgress<IndexScanProgress>(sample =>
+        {
+            if (sample.Phase == IndexScanPhase.Indexing && firstOpened.TrySetResult())
+            {
+                releaseFirst.Task.WaitAsync(HangGuard, token).GetAwaiter().GetResult();
+            }
+        });
+        var secondProgress = new SynchronousProgress<IndexScanProgress>(sample =>
+        {
+            if (sample.Phase == IndexScanPhase.Indexing)
+            {
+                secondOpened.TrySetResult();
+            }
+        });
 
-        Assert.HasCount(2, inputs.Distinct());
-        await indexes[0].DisposeAsync();
-        await using var remaining = indexes[1];
-        Assert.AreEqual(RootState.Ready, remaining.Status.State);
-        Assert.AreEqual(11L, remaining.Find(NotesPath, TestContext.CancellationToken)!.Value.Size, "one index's disposal leaves the other's block mapped");
+        Task<FileIndex> firstTask;
+        Task<FileIndex> secondTask;
+        try
+        {
+            firstTask = FileIndex.OpenAsync(new FileIndexOptions
+            {
+                MftSource = source,
+                ScanProgress = firstProgress
+            }, token);
+            await firstOpened.Task.WaitAsync(HangGuard, token);
+
+            File.Move(path, path + ".original");
+            var secondRecords = MftDumpFixture.StandardRecords();
+            secondRecords[7] = secondRecords[7] with { Content = secondContent };
+            await File.WriteAllBytesAsync(path, MftDumpFixture.Build(1024, 16, secondRecords), token);
+
+            secondTask = FileIndex.OpenAsync(new FileIndexOptions
+            {
+                MftSource = source,
+                ScanProgress = secondProgress
+            }, token);
+            if (Environment.ProcessorCount >= 2)
+            {
+                await secondOpened.Task.WaitAsync(HangGuard, token);
+            }
+        }
+        finally
+        {
+            releaseFirst.TrySetResult();
+        }
+
+        var opened = await Task.WhenAll(firstTask, secondTask).WaitAsync(HangGuard, token);
+        await using var secondIndex = opened[1];
+        await using (var firstIndex = opened[0])
+        {
+            var firstEntry = firstIndex.Find(NotesPath, token)!.Value;
+            var secondEntry = secondIndex.Find(NotesPath, token)!.Value;
+            Assert.AreEqual(firstContent.Length, firstEntry.Size);
+            Assert.AreEqual(secondContent.Length, secondEntry.Size);
+            CollectionAssert.AreEqual(firstContent, await ReadSingleInlineAsync(firstIndex, firstEntry, token));
+            CollectionAssert.AreEqual(secondContent, await ReadSingleInlineAsync(secondIndex, secondEntry, token));
+        }
+
+        Assert.AreEqual(RootState.Ready, secondIndex.Status.State);
+        var remainingEntry = secondIndex.Find(NotesPath, token)!.Value;
+        Assert.AreEqual(secondContent.Length, remainingEntry.Size,
+            "one index's disposal leaves the other's block mapped");
+        CollectionAssert.AreEqual(secondContent, await ReadSingleInlineAsync(secondIndex, remainingEntry, token));
     }
 
     [TestMethod]
@@ -187,34 +271,18 @@ public sealed class MftDumpRescanTests : IDisposable
         await RootResultAssertions.NotApplicableAsync(() => index.StartWatchingAsync(CancellationToken.None));
     }
 
-    static MftDumpRecordSource CancelOnTheSecondScan(CancellationTokenSource cancellation,
-        ConcurrentQueue<MftDumpInput> inputs)
+    static async Task<byte[]> ReadSingleInlineAsync(FileIndex index, FileEntry entry, CancellationToken cancellationToken)
     {
-        var scans = 0;
-        return (input, progress, token) =>
+        byte[]? content = null;
+        var result = await index.ReadInlineContentAsync([entry], answer =>
         {
-            inputs.Enqueue(input);
-            if (Interlocked.Increment(ref scans) == 2)
-            {
-                cancellation.Cancel();
-            }
-
-            return input.ReadRecordBatches(4096, progress, token);
-        };
+            Assert.AreEqual(InlineContentOutcome.Returned, answer.Outcome);
+            content = answer.Content.ToArray();
+        }, cancellationToken);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.IsNotNull(content);
+        return content;
     }
-
-    // Each scan waits, holding its opened input, until the other scan holds one too.
-    static MftDumpRecordSource HoldUntilBothOpened(ConcurrentBag<MftDumpInput> inputs, CountdownEvent bothOpened) =>
-        (input, progress, token) =>
-        {
-            inputs.Add(input);
-            bothOpened.Signal();
-            Assert.IsTrue(bothOpened.Wait(TimeSpan.FromMinutes(1), token), "both scans open an input");
-            return input.ReadRecordBatches(4096, progress, token);
-        };
-
-    static MftIndexSource Source(MftDumpBlockProducer producer, string path) =>
-        new(producer.ProduceAsync, dumpIdentity: new MftDumpSourceIdentity(path, 'D'));
 
     static Task<FileIndex> OpenAsync(MftIndexSource source) => FileIndex.OpenAsync(new FileIndexOptions
     {

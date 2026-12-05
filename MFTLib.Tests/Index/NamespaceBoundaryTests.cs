@@ -114,7 +114,7 @@ public class NamespaceBoundaryTests
     static GivenTypesConjunction SourceTypes() => OwnedTypes(
         "DirectProgress", "FreedRowTrust", "LiveVolumeSources", "LocalMftBlockProducer",
         "MftBlockRowWriter", "MftBlockScan", "BlockStamp",
-        "MftDumpBlockProducer", "MftDumpRecordSource", "MftDumpRecordValidation",
+        "MftDumpBlockProducer", "MftDumpRecordValidation",
         "MftRecordBatchSource",
         "MftBlockCapacity", "ParseThreadAllocator", "ParseThreadRegistration",
         "IVolumeAccess", "LiveVolumeAccess", "ISourceOperationReporter", "BlockWriteProgress",

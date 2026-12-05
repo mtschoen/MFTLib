@@ -19,8 +19,6 @@ sealed partial record WatchArguments
         }
 
         var reader = new ArgumentReader(arguments.Skip(start));
-        _ = reader.Text("--keep-name");
-        _ = reader.Flag("--directories-only");
         var seconds = reader.Number("--seconds");
         var connectTimeout = reader.Number("--connect-timeout");
         var producerText = reader.Text("--producer");

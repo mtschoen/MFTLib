@@ -2,7 +2,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     A root directory path shaped like the host's, for a synthetic block that has no real
-///     directory behind it. Synthetic tests used to be able to leave DriveBlock.RootDirectoryPath
+///     directory behind it. Synthetic tests used to be able to leave RootBlock.RootDirectoryPath
 ///     null and read a drive-letter path back; MFTLib#143 made the root the only thing a path is
 ///     built from, so a block that renders paths needs one on both platforms.
 /// </summary>

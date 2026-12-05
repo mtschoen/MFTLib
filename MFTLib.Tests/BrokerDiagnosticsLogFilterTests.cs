@@ -169,36 +169,36 @@ public class BrokerDiagnosticsLogFilterTests
     }
 
     [TestMethod]
-    public void TryGetDrive_ValidDriveFormats_ReturnsTrueAndVolumeKey()
+    public void TryGetVolume_ValidDriveFormats_ReturnsTrueAndVolumeKey()
     {
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive(@"C:\logs\diag.log", out var volume1));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume(@"C:\logs\diag.log", out var volume1));
         Assert.AreEqual(new VolumeKey('C'), volume1);
 
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive(@"c:\logs\diag.log", out var volume2));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume(@"c:\logs\diag.log", out var volume2));
         Assert.AreEqual(new VolumeKey('C'), volume2);
 
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive("D:/logs/diag.log", out var volume3));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume("D:/logs/diag.log", out var volume3));
         Assert.AreEqual(new VolumeKey('D'), volume3);
 
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive(@"\\?\E:\logs\diag.log", out var volume4));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume(@"\\?\E:\logs\diag.log", out var volume4));
         Assert.AreEqual(new VolumeKey('E'), volume4);
 
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive(@"\\.\F:\logs\diag.log", out var volume5));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume(@"\\.\F:\logs\diag.log", out var volume5));
         Assert.AreEqual(new VolumeKey('F'), volume5);
 
-        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetDrive(@"\??\G:\logs\diag.log", out var volume6));
+        Assert.IsTrue(BrokerDiagnosticsLogFilter.TryGetVolume(@"\??\G:\logs\diag.log", out var volume6));
         Assert.AreEqual(new VolumeKey('G'), volume6);
     }
 
     [TestMethod]
-    public void TryGetDrive_InvalidFormats_ReturnsFalse()
+    public void TryGetVolume_InvalidFormats_ReturnsFalse()
     {
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive(null!, out _));
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive("", out _));
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive("   ", out _));
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive(@"\\?\UNC\server\share\file.log", out _));
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive(@"\\server\share\file.log", out _));
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive(@"1:\logs\diag.log", out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume(null!, out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume("", out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume("   ", out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume(@"\\?\UNC\server\share\file.log", out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume(@"\\server\share\file.log", out _));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume(@"1:\logs\diag.log", out _));
     }
 
     [TestMethod]
@@ -301,9 +301,9 @@ public class BrokerDiagnosticsLogFilterTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public void TryGetDrive_ForARelativePath_ResolvesAgainstTheCurrentDrive()
+    public void TryGetVolume_ForARelativePath_ResolvesAgainstTheCurrentDrive()
     {
-        var resolved = BrokerDiagnosticsLogFilter.TryGetDrive("relative-name.log", out var volume);
+        var resolved = BrokerDiagnosticsLogFilter.TryGetVolume("relative-name.log", out var volume);
 
         Assert.IsTrue(resolved);
         var currentRoot = Path.GetPathRoot(Environment.CurrentDirectory);
@@ -312,11 +312,11 @@ public class BrokerDiagnosticsLogFilterTests
     }
 
     [TestMethod]
-    public void TryGetDrive_ForAPathGetFullPathRejects_ReturnsFalse()
+    public void TryGetVolume_ForAPathGetFullPathRejects_ReturnsFalse()
     {
         // An embedded NUL makes Path.GetFullPath throw ArgumentException on Windows;
         // the filter treats the path as unmatchable rather than letting it escape.
-        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetDrive("bad\0path.log", out var volume));
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume("bad\0path.log", out var volume));
         Assert.AreEqual(default(VolumeKey), volume);
     }
 
