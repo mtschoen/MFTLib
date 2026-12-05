@@ -9,7 +9,7 @@ namespace MFTLib.Tests;
 // Every MFT block at the current format version was scanned through a handle whose full serial matched its header.
 // These run the production checks against the served image: the cache admission of a block from before the check,
 // and the broker host's check on its scan handle.
-public sealed partial class LiveVolumeSourcesIncludeFreedTests
+public sealed partial class LiveVolumeAccessIncludeFreedTests
 {
     const ulong ServedSerial = 0x3333333322222222UL;
 
@@ -44,7 +44,7 @@ public sealed partial class LiveVolumeSourcesIncludeFreedTests
             throw new AssertFailedException("These tests watch no journal.");
 
         public UsnJournalGrowthResult GrowUsnJournal(VolumeKey volume, long maximumSize, long allocationDelta,
-            bool allowAboveMaximumRecommendedSize = false) =>
+            bool allowAboveMaximumRecommendedSize) =>
             throw new AssertFailedException("These tests grow no journal.");
     }
 

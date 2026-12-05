@@ -51,7 +51,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
             ReadInlineContent = (volume, serial, requests, sink, cancellationToken) =>
             {
                 hostSerial = serial;
-                LiveVolumeSources.ReadInlineContent(volume, serial, requests, sink, cancellationToken);
+                LiveVolumeAccess.Instance.ReadInlineContent(volume, serial, requests, sink, cancellationToken);
             }
         }));
         var process = broker.Process;

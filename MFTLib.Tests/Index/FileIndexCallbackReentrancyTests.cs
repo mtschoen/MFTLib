@@ -357,7 +357,7 @@ public class FileIndexCallbackReentrancyTests
             try
             {
                 _ = index.Search(new SearchQuery("t"), TestContext.CancellationToken);
-                var grown = process.GrowUsnJournalAsync(new VolumeKey('T'), new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 }, CancellationToken.None)
+                var grown = process.GrowUsnJournalAsync(new VolumeKey('T'), new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 }, false, CancellationToken.None)
                     .WaitAsync(HangGuard, TestContext.CancellationToken).GetAwaiter().GetResult();
                 outcome.TrySetResult((index.Status.State, grown.JournalSettings.MaximumSize, null));
             }

@@ -9,22 +9,21 @@ sealed partial class BrokerProcess
     ///     Scans one volume: sizes its block from the broker's volume query, creates the section,
     ///     and runs the scan on a volume channel of its own. The returned block belongs to the
     ///     caller. A catch-up the journal proved lost still returns the complete block, with
-    ///     <see cref="BrokerVolumeScanResult.CatchUpLoss" /> set.
+    ///     <see cref="BrokerScanResult.CatchUpLoss" /> set.
     /// </summary>
-    /// <param name="volume">The volume to scan.</param>
-    /// <param name="target">Where the block file is created, and the identity it carries.</param>
+    /// <param name="request">The volume to scan, where the block file is created, and the identity it carries.</param>
     /// <param name="options">Freed-record inclusion for the scan.</param>
     /// <param name="progress">Destination for scanning and indexing progress; null reports none.</param>
     /// <param name="cancellationToken">Closes the channel and releases the section.</param>
     /// <exception cref="InvalidOperationException">The broker reported the scan failed.</exception>
     /// <exception cref="BrokerChannelLostException">The channel or the process was lost first.</exception>
     /// <exception cref="TimeoutException">The broker did not answer the volume query or the channel open within the reply timeout.</exception>
-    internal async Task<BrokerVolumeScanResult> ScanVolumeAsync(VolumeKey volume, BlockScanTarget target,
+    internal async Task<BrokerScanResult> ScanVolumeAsync(MftBlockProduceRequest request,
         MftScanOptions options, IProgress<BlockWriteProgress>? progress, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(options);
-        volume = volume.Validated();
+        var volume = request.Volume.Validated();
         NtfsVolumeInformation information;
         try
         {
@@ -36,10 +35,10 @@ sealed partial class BrokerProcess
                 $"Volume {volume} scan could not start: {exception.Message}", exception);
         }
 
-        var location = new MftBlockCapacity.FileLocation(volume, target.Path, target.VolumeSerial, target.DeleteOnClose);
+        var location = new MftBlockCapacity.FileLocation(volume, request.BlockPath, request.VolumeSerial, request.DeleteOnClose);
         var (sectionName, block, lifetime) = _createBlockSection(volume,
             MftBlockCapacity.CreateOptions(information, location,
-                new BlockContentIdentity(target.CacheTag, target.ScanShape), target.MinimumCapacities));
+                new BlockContentIdentity(request.CacheTag, request.ScanShape), request.MinimumCapacities));
         var sectionLifetime = new ReleaseOnce(lifetime);
         var section = new VolumeBlockSection(sectionName, block, sectionLifetime);
         try
@@ -62,7 +61,7 @@ sealed partial class BrokerProcess
         }
     }
 
-    async Task<BrokerVolumeScanResult> ScanOnChannelAsync(VolumeKey volume, VolumeBlockSection section,
+    async Task<BrokerScanResult> ScanOnChannelAsync(VolumeKey volume, VolumeBlockSection section,
         MftScanOptions options, IProgress<BlockWriteProgress>? progress, CancellationToken cancellationToken)
     {
         var channel = await OpenChannelAsync(volume, writer => BrokerProtocol.WriteArmAndScan(writer, BrokerFrame.ArmAndScan(section.SectionName, options.IncludeFreed, section.Block.DeletesOnClose, section.Block.Header.VolumeSerial)), cancellationToken).ConfigureAwait(false);
@@ -75,10 +74,8 @@ sealed partial class BrokerProcess
         // The section is written: unpublish its name. The block's own view keeps it mapped.
         section.Lifetime.Release();
         var terminal = await collector.ReadTerminalAsync(cancellationToken).ConfigureAwait(false);
-        var outcome = new BlockScanOutcome(section.Block, ready.SkippedRecordCount);
-        return terminal.Kind == BrokerFrameKind.ScanCompleted
-            ? new BrokerVolumeScanResult(volume, armed, null, outcome)
-            : new BrokerVolumeScanResult(volume, armed, terminal.RequireCatchUpLoss(volume), outcome);
+        var loss = terminal.Kind == BrokerFrameKind.ScanCompleted ? null : terminal.RequireCatchUpLoss(volume);
+        return new BrokerScanResult(section.Block, ready.SkippedRecordCount, armed, loss);
     }
 
     readonly record struct VolumeBlockSection(string SectionName, BlockFile Block, ReleaseOnce Lifetime);

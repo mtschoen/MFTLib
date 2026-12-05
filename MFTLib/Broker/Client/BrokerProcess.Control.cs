@@ -43,19 +43,19 @@ sealed partial class BrokerProcess
     /// </summary>
     /// <param name="volume">The volume whose journal grows.</param>
     /// <param name="target">The requested maximum size and allocation delta in bytes.</param>
-    /// <param name="cancellationToken">Stops waiting, as for <see cref="QueryVolumeAsync" />.</param>
     /// <param name="allowAboveMaximumRecommendedSize">
     ///     When <see langword="true" />, requests the full <paramref name="target" />.<see cref="UsnJournalSettings.MaximumSize" />
     ///     even when it exceeds the volume's maximum recommended size; when <see langword="false" />, clamps to the recommended cap.
     /// </param>
+    /// <param name="cancellationToken">Stops waiting, as for <see cref="QueryVolumeAsync" />.</param>
     /// <exception cref="InvalidOperationException">The broker reported an argument or OS failure.</exception>
     /// <exception cref="BrokerChannelLostException">The process ended first.</exception>
     /// <exception cref="TimeoutException">The broker did not answer within the reply timeout.</exception>
     internal async Task<UsnJournalGrowthResult> GrowUsnJournalAsync(
         VolumeKey volume,
         UsnJournalSettings target,
-        CancellationToken cancellationToken,
-        bool allowAboveMaximumRecommendedSize = false)
+        bool allowAboveMaximumRecommendedSize,
+        CancellationToken cancellationToken)
     {
         volume = volume.Validated();
         var reply = await RequestAsync((writer, requestId) =>

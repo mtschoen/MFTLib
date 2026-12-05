@@ -63,7 +63,7 @@ public partial class BrokerProtocolTests
                 BrokerProtocol.WriteVolumeInfo(buffer, BrokerFrame.VolumeInfo(1, 1024, 4096));
                 break;
             case BrokerFrameKind.GrowUsnJournal:
-                BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000));
+                BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
                 break;
             case BrokerFrameKind.UsnJournalGrowthResult:
                 BrokerProtocol.WriteUsnJournalGrowthResult(buffer, BrokerFrame.UsnJournalGrowthResult(1, new UsnJournalGrowthResult

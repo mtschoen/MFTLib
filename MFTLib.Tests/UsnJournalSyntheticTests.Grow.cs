@@ -150,7 +150,7 @@ public partial class UsnJournalSyntheticTests
 
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
-        Assert.ThrowsExactly<Win32Exception>(() => journal.GrowUsnJournal(0x400000, 0x100000));
+        Assert.ThrowsExactly<Win32Exception>(() => journal.GrowUsnJournal(0x400000, 0x100000, false));
     }
 
     [TestMethod]
@@ -159,8 +159,8 @@ public partial class UsnJournalSyntheticTests
         UseFakeHandle();
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => journal.GrowUsnJournal(0, 0x100000));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => journal.GrowUsnJournal(0x400000, 0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => journal.GrowUsnJournal(0, 0x100000, false));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => journal.GrowUsnJournal(0x400000, 0, false));
     }
 
     [TestMethod]
@@ -213,7 +213,7 @@ public partial class UsnJournalSyntheticTests
         });
 
         using var volume = MftVolume.Open('C');
-        var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x1000);
+        var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x1000, false);
 
         Assert.AreEqual(1, createCalls);
         Assert.AreEqual(expectedRecommendedBytes, capturedMaximum);
@@ -239,7 +239,7 @@ public partial class UsnJournalSyntheticTests
             (_, _) => Interlocked.Increment(ref createCalls));
 
         using var volume = MftVolume.Open('C');
-        var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x100000);
+        var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x100000, false);
 
         Assert.AreEqual(0, createCalls);
         Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, result.Outcome);
@@ -369,13 +369,13 @@ public partial class UsnJournalSyntheticTests
 
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
-        var first = journal.GrowUsnJournal(threeGiB, 0x100000);
+        var first = journal.GrowUsnJournal(threeGiB, 0x100000, false);
         Assert.AreEqual(1, diskSpaceQueries);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, first.Outcome);
         Assert.AreEqual(twoGiB, first.MaximumRecommendedSize);
         Assert.AreEqual(twoGiB, first.JournalSettings.MaximumSize);
 
-        var second = journal.GrowUsnJournal(threeGiB, 0x100000);
+        var second = journal.GrowUsnJournal(threeGiB, 0x100000, false);
 
         Assert.AreEqual(2, diskSpaceQueries);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, second.Outcome);
@@ -396,7 +396,7 @@ public partial class UsnJournalSyntheticTests
         UseTwoQueriesAndCreate(0x200000, fiveGiB, allocationDelta: 0x100000);
 
         using var volume = MftVolume.Open('C');
-        var result = volume.Journal.GrowUsnJournal(fiveGiB, 0x100000);
+        var result = volume.Journal.GrowUsnJournal(fiveGiB, 0x100000, false);
 
         Assert.AreEqual(fiveGiB, result.JournalSettings.MaximumSize);
     }
@@ -424,7 +424,7 @@ public partial class UsnJournalSyntheticTests
 
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
-        var exception = Assert.ThrowsExactly<Win32Exception>(() => journal.GrowUsnJournal(0x400000, 0x100000));
+        var exception = Assert.ThrowsExactly<Win32Exception>(() => journal.GrowUsnJournal(0x400000, 0x100000, false));
 
         Assert.AreEqual(failedHresult, exception.NativeErrorCode);
         Assert.AreEqual(0, ioctlCalls);
@@ -456,7 +456,7 @@ public partial class UsnJournalSyntheticTests
 
         using var volume = MftVolume.Open('C');
         var journal = volume.Journal;
-        Assert.ThrowsExactly<InvalidOperationException>(() => journal.GrowUsnJournal(0x400000, 0x100000));
+        Assert.ThrowsExactly<InvalidOperationException>(() => journal.GrowUsnJournal(0x400000, 0x100000, false));
         Assert.AreEqual(0, ioctlCalls);
     }
 
@@ -482,7 +482,7 @@ public partial class UsnJournalSyntheticTests
         using var handle = FakeVolumeHandle.Create();
         var journal = new UsnJournalVolume(handle, invalidVolumePath);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => journal.GrowUsnJournal(0x400000, 0x100000));
+        Assert.ThrowsExactly<InvalidOperationException>(() => journal.GrowUsnJournal(0x400000, 0x100000, false));
         Assert.AreEqual(0, diskSpaceCalls);
         Assert.AreEqual(0, ioctlCalls);
     }

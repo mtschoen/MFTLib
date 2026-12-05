@@ -173,7 +173,7 @@ public class UsnJournalLiveTests
         Assert.IsLessThan(maximumRecommended, requestedMaximum,
             $"Target size {requestedMaximum} should sit below the 5 percent recommended cap {maximumRecommended}.");
 
-        var grown = volume.Journal.GrowUsnJournal(requestedMaximum, before.AllocationDelta);
+        var grown = volume.Journal.GrowUsnJournal(requestedMaximum, before.AllocationDelta, false);
         var readBack = volume.Journal.QueryUsnJournalSettings();
 
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, grown.Outcome);
@@ -201,7 +201,7 @@ public class UsnJournalLiveTests
         Assert.IsLessThan(maximumRecommended, before.MaximumSize,
             $"Initial journal maximum {before.MaximumSize} should sit below the recommended cap {maximumRecommended}.");
 
-        var grown = volume.Journal.GrowUsnJournal(requestedMaximum, before.AllocationDelta);
+        var grown = volume.Journal.GrowUsnJournal(requestedMaximum, before.AllocationDelta, false);
         var readBack = volume.Journal.QueryUsnJournalSettings();
 
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, grown.Outcome);
@@ -255,7 +255,7 @@ public class UsnJournalLiveTests
         var before = volume.Journal.QueryUsnJournalSettings();
         var maximumRecommended = UsnJournalSettings.QueryMaximumRecommendedSize(vhdx.Volume);
 
-        var unchanged = volume.Journal.GrowUsnJournal(before.MaximumSize, before.AllocationDelta);
+        var unchanged = volume.Journal.GrowUsnJournal(before.MaximumSize, before.AllocationDelta, false);
         var readBack = volume.Journal.QueryUsnJournalSettings();
 
         Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, unchanged.Outcome);

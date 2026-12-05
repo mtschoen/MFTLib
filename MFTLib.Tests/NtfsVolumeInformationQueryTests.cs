@@ -102,7 +102,7 @@ public class NtfsVolumeInformationQueryTests
         };
 
         InlineContentRequest[] requests = [new(0, 1, 1)];
-        var error = Assert.ThrowsExactly<IOException>(() => LiveVolumeSources.ReadInlineContent('C', indexedSerial,
+        var error = Assert.ThrowsExactly<IOException>(() => LiveVolumeAccess.Instance.ReadInlineContent('C', indexedSerial,
             requests, (_, _, _) => Assert.Fail("Unexpected answer."), CancellationToken.None));
 
         Assert.IsTrue(queried);

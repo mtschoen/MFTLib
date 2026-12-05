@@ -164,7 +164,7 @@ public sealed class BrokerSession : IAsyncDisposable
     {
         volume = volume.Validated();
         var process = await ConnectAsync(cancellationToken).ConfigureAwait(false);
-        return await process.GrowUsnJournalAsync(volume, target, cancellationToken, allowAboveMaximumRecommendedSize)
+        return await process.GrowUsnJournalAsync(volume, target, allowAboveMaximumRecommendedSize, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -191,10 +191,7 @@ public sealed class BrokerSession : IAsyncDisposable
         }
     }
 
-    internal Task<BrokerProcess> ConnectAsync(CancellationToken cancellationToken) =>
-        ConnectCoreAsync(cancellationToken);
-
-    async Task<BrokerProcess> ConnectCoreAsync(CancellationToken cancellationToken)
+    internal async Task<BrokerProcess> ConnectAsync(CancellationToken cancellationToken)
     {
         Task<BrokerProcess> launch;
         lock (_gate)

@@ -50,7 +50,7 @@ public partial class BrokerProcessTests
             }
         }));
 
-        var growth = await broker.Process.GrowUsnJournalAsync('E', new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 }, CancellationToken.None)
+        var growth = await broker.Process.GrowUsnJournalAsync('E', new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 }, false, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, growth.Outcome);

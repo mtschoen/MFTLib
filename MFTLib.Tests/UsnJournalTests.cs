@@ -73,7 +73,7 @@ public class UsnJournalTests
         volume.Dispose();
         Assert.ThrowsExactly<ObjectDisposedException>(() => journal.QueryUsnJournalCursor());
         Assert.ThrowsExactly<ObjectDisposedException>(() => journal.QueryUsnJournalSettings());
-        Assert.ThrowsExactly<ObjectDisposedException>(() => journal.GrowUsnJournal(4096, 1024));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => journal.GrowUsnJournal(4096, 1024, false));
     }
 
     [TestMethod]

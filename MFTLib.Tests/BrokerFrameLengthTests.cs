@@ -79,7 +79,7 @@ public class BrokerFrameLengthTests
     public async Task Client_VolumeFrameLengthBeyondMaximum_ScanFailsWithChannelLost()
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(new NtfsVolumeInformation(1024 * 1000, 1024));
         await using var pipe = await broker.AcceptChannelAsync();

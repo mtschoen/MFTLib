@@ -211,7 +211,7 @@ readonly record struct BrokerFrame
         VolumeKey volume,
         long maximumSize,
         long allocationDelta,
-        bool allowAboveMaximumRecommendedSize = false)
+        bool allowAboveMaximumRecommendedSize)
     {
         return Empty(BrokerFrameKind.GrowUsnJournal, requestId) with
         {

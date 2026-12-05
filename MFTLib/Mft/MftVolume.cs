@@ -29,6 +29,16 @@ sealed class MftVolume : IDisposable
     /// <summary>The records the native parser reads per chunk when the caller names no buffer size: 262144.</summary>
     internal const uint DefaultBufferSizeRecords = 262144;
 
+    /// <summary>The MFT bytes a host scan reads per chunk, so a progress callback lands at least this often.</summary>
+    internal const long HostScanChunkBytes = 64L * 1024 * 1024;
+
+    /// <summary>The records per chunk that read <see cref="HostScanChunkBytes" /> of MFT.</summary>
+    internal static uint HostScanChunkRecords(long bytesPerFileRecordSegment)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytesPerFileRecordSegment);
+        return (uint)Math.Max(1, HostScanChunkBytes / bytesPerFileRecordSegment);
+    }
+
     readonly uint _bufferSizeRecords;
     readonly SafeFileHandle _volumeHandle;
     bool _disposed;

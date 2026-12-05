@@ -33,7 +33,7 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       but `StartWatchingAsync` refuses that root and retains the watch request. After `RescanAsync`
       publishes a resumable block, it clears the refusal and starts the requested watch.
       When catch-up after a scan fails, the host checks the armed cursor against the live journal.
-      A proven loss travels through `BrokerVolumeScanResult.CatchUpLoss` and
+      A proven loss travels through `BrokerScanResult.CatchUpLoss` and
       `MftBlockProduceResult.CatchUpLoss`; the index publishes the complete block as unresumable,
       records a `ScanCatchUp` report (including `SizeThatWouldHaveRetained` when the journal was
       trimmed), and scans the root again. After three consecutive losses the internal retry

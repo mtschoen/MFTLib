@@ -12,7 +12,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     public async Task Produce_SaturatesSkippedRecordCount(long skippedRecordCount)
     {
         await using var broker = new ScriptedBroker();
-        var resultTask = ProduceAsync(broker.Process, Request(Target()));
+        var resultTask = ProduceAsync(broker.Process, Target());
 
         await SendCompleteScanAsync(broker, skippedRecordCount);
         var result = await resultTask.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -25,7 +25,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     public async Task Scan_SendsBlockSpecificationAndPlansFromVolumeQuery()
     {
         await using var broker = new ScriptedBroker();
-        var request = Request(Target());
+        var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
         var (pipe, order) = await broker.AcceptScanAsync(VolumeInformation);
@@ -53,7 +53,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         // The block is sized from the volume query, so a refused query fails the scan before any
         // section exists (BrokerProcess.Scan.cs: ScanDriveAsync awaits QueryVolumeAsync first).
         await using var broker = new ScriptedBroker();
-        var request = Request(Target());
+        var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
         var query = await broker.ReadRequestAsync();
@@ -73,7 +73,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     public async Task Produce_DisconnectionDisposesBlockBeforeReturning(bool sendReady)
     {
         await using var broker = new ScriptedBroker();
-        var request = Request(Target());
+        var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
         var (pipe, _) = await broker.AcceptScanAsync(VolumeInformation);
@@ -102,7 +102,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     public async Task Produce_RejectsBrokenExchangeAndDisposesBlock(string fault, string message)
     {
         await using var broker = new ScriptedBroker();
-        var resultTask = ProduceAsync(broker.Process, Request(Target()));
+        var resultTask = ProduceAsync(broker.Process, Target());
 
         var (pipe, _) = await broker.AcceptScanAsync(VolumeInformation);
         await using (pipe)

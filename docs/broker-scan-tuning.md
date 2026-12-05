@@ -8,9 +8,9 @@ recovering when the journal outruns scan catch-up.
 
 Before a cold scan, the producer queries the elevated broker
 for the volume's MFT geometry and creates a file-backed named section at the
-`BlockScanTarget` path. `BrokerMftBlockProducer` creates that target from the
-path, volume serial, delete-on-close choice, and cache tag in the index's
-`MftBlockProduceRequest`.
+`MftBlockProduceRequest` path. `BrokerProcess.ScanVolumeAsync` takes the request
+directly and reads the path, volume serial, delete-on-close choice, cache tag, scan
+shape and minimum capacities from it.
 
 `MFTLib/Sources/MftBlockCapacity.cs` (`MftBlockCapacity.Plan`) estimates rows from `MftRecordCount`, with a minimum of
 65,536 when information is absent or smaller. Slot capacity adds 25 percent or

@@ -112,7 +112,7 @@ public class NamespaceBoundaryTests
     }
 
     static GivenTypesConjunction SourceTypes() => OwnedTypes(
-        "DirectProgress", "FreedRowTrust", "LiveVolumeSources", "LocalMftBlockProducer",
+        "DirectProgress", "FreedRowTrust", "LocalMftBlockProducer",
         "MftBlockRowWriter", "MftBlockScan", "BlockStamp",
         "MftDumpBlockProducer", "MftDumpRecordValidation",
         "MftRecordBatchSource",
@@ -125,7 +125,7 @@ public class NamespaceBoundaryTests
     static GivenTypesConjunction BrokerTypes() => OwnedTypes(
         "Broker", "IBroker", "JournalBrokerHost", "HostPipeWriter",
         "ChannelOperationKind", "ChannelOperationState", "ClientDisconnectedException",
-        "RealBlockSectionWriter", "IBlockSectionWriter", "BlockScanOutcome", "BlockScanTarget",
+        "RealBlockSectionWriter", "IBlockSectionWriter",
         "DefaultElevatedEntryRunner", "ElevatedEntryPoint",
         "NamedPipeBrokerPipeFactory");
 

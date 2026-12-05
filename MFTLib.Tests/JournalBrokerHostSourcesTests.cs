@@ -10,25 +10,25 @@ public class JournalBrokerHostSourcesTests
     [TestMethod]
     public void HostScanChunk_OneKilobyteRecords_Is65536()
     {
-        Assert.AreEqual(65536u, LiveVolumeSources.HostScanChunkRecords(1024));
+        Assert.AreEqual(65536u, MftVolume.HostScanChunkRecords(1024));
     }
 
     [TestMethod]
     public void HostScanChunk_FourKilobyteRecords_Is16384()
     {
-        Assert.AreEqual(16384u, LiveVolumeSources.HostScanChunkRecords(4096));
+        Assert.AreEqual(16384u, MftVolume.HostScanChunkRecords(4096));
     }
 
     [TestMethod]
     public void HostScanChunk_RecordLargerThanChunk_IsOneRecord()
     {
-        Assert.AreEqual(1u, LiveVolumeSources.HostScanChunkRecords(LiveVolumeSources.HostScanChunkBytes * 2));
+        Assert.AreEqual(1u, MftVolume.HostScanChunkRecords(MftVolume.HostScanChunkBytes * 2));
     }
 
     [TestMethod]
     public void HostScanChunk_NoRecordSize_Throws()
     {
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => LiveVolumeSources.HostScanChunkRecords(0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MftVolume.HostScanChunkRecords(0));
     }
 
     [TestMethod]

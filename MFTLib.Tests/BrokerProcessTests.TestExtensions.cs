@@ -89,7 +89,7 @@ public partial class BrokerProcessTests
         var activeProcess = handleWithScan.Process;
         try
         {
-            var scanTask = activeProcess.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+            var scanTask = activeProcess.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
                 null, CancellationToken.None);
             await scanStarted.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
@@ -194,11 +194,17 @@ public partial class BrokerProcessTests
     public async Task ScriptedVolumes_WithoutScanVolumeRefuseAScanWithAClearError()
     {
         using var directory = new TempDirectory("control-only");
-        var target = new BlockScanTarget(Path.Combine(directory.Path, "scan.mlix"), 1, true);
+        var target = new MftBlockProduceRequest
+        {
+            Volume = 'C',
+            VolumeSerial = 1,
+            BlockPath = Path.Combine(directory.Path, "scan.mlix"),
+            DeleteOnClose = true
+        };
         await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            handle.Process.ScanVolumeAsync('C', target, new MftScanOptions(), null, CancellationToken.None)
+            handle.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
                 .WaitAsync(HangGuard, TestContext.CancellationToken));
 
         Assert.Contains("no scan source", failure.Message);
@@ -242,19 +248,17 @@ public partial class BrokerProcessTests
                 }
             });
 
-            var scanC = handle.Process.ScanVolumeAsync('c', target, options, null, CancellationToken.None);
+            var scanC = handle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options, null, CancellationToken.None);
             await firstCallbackEntered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
-            var resultD = await handle.Process.ScanVolumeAsync('d', TestBlockSections.Target(), options, null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-            Assert.AreEqual(new VolumeKey('D'), resultD.Volume);
+            using var resultD = (await handle.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = 'd' }, options, null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken)).Block;
 
             Assert.HasCount(2, handle.Scans);
             Assert.AreEqual('C', handle.Scans[0].Volume);
             Assert.AreEqual('D', handle.Scans[1].Volume);
 
             firstCallbackRelease.Release();
-            var resultC = await scanC.WaitAsync(HangGuard, TestContext.CancellationToken);
-            Assert.AreEqual(new VolumeKey('C'), resultC.Volume);
+            using var resultC = (await scanC.WaitAsync(HangGuard, TestContext.CancellationToken)).Block;
             Assert.HasCount(2, handle.Scans);
             Assert.AreEqual('C', handle.Scans[0].Volume);
             Assert.AreEqual('D', handle.Scans[1].Volume);
@@ -285,7 +289,7 @@ public partial class BrokerProcessTests
                 ? "scripted scan failure"
                 : "scripted cursor failure";
             var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-                singleHandle.Process.ScanVolumeAsync('c', target, options, null, CancellationToken.None)
+                singleHandle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options, null, CancellationToken.None)
                     .WaitAsync(HangGuard, TestContext.CancellationToken));
             Assert.Contains(expectedMessage, failure.Message);
 
@@ -294,13 +298,12 @@ public partial class BrokerProcessTests
             return;
         }
 
-        var result = await singleHandle.Process.ScanVolumeAsync('c', target, options,
+        var result = await singleHandle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options,
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
 
-        Assert.AreEqual(new VolumeKey('C'), result.Volume);
         Assert.AreEqual(Armed, result.ArmedCursor);
         Assert.IsNull(result.CatchUpLoss);
-        Assert.IsGreaterThan(0u, result.Block.Block.Header.RowCount);
+        Assert.IsGreaterThan(0u, result.Block.Header.RowCount);
         var scan = singleHandle.Scans.Single();
         Assert.AreEqual('C', scan.Volume);
     }
@@ -327,7 +330,7 @@ public partial class BrokerProcessTests
             }
         });
 
-        await handle.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(), progressSink, CancellationToken.None)
+        await handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), progressSink, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.HasCount(1, seen);
@@ -393,9 +396,9 @@ public partial class BrokerProcessTests
         };
         await using var handle = BrokerTestHarness.StartInProcess(volumes);
 
-        var scan = await handle.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = await handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var growth = await handle.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, CancellationToken.None)
+        var growth = await handle.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([ArmedSynthetic, advanced], [.. readCursors]);
@@ -412,7 +415,7 @@ public partial class BrokerProcessTests
         await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            handle.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, CancellationToken.None)
+            handle.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None)
                 .WaitAsync(HangGuard, TestContext.CancellationToken));
     }
 

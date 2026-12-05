@@ -1,7 +1,6 @@
 // Over 500 lines because the scripted-session helpers and timer fakes serve every liveness test in one place.
 using System.Buffers;
 using System.Collections.Concurrent;
-using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
@@ -98,8 +97,7 @@ public class BrokerProcessLivenessTests
         Assert.IsFalse(healthy.Scan.IsCompleted);
         await healthy.FinishAsync();
         var result = await healthy.Scan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        result.Block.Block.Dispose();
-        Assert.AreEqual(new VolumeKey('D'), result.Volume);
+        result.Block.Dispose();
     }
 
     [TestMethod]
@@ -124,7 +122,7 @@ public class BrokerProcessLivenessTests
         Assert.AreEqual(4, reports);
         Assert.IsFalse(scan.Scan.IsCompleted, "The scan is running, not failed.");
         await scan.FinishAsync();
-        (await scan.Scan.WaitAsync(HangGuard, TestContext.CancellationToken)).Block.Block.Dispose();
+        (await scan.Scan.WaitAsync(HangGuard, TestContext.CancellationToken)).Block.Dispose();
     }
 
     [TestMethod]
@@ -168,7 +166,7 @@ public class BrokerProcessLivenessTests
         Assert.IsFalse(session.Process.Ended.IsCompleted);
         Assert.IsFalse(other.Scan.IsCompleted);
         await other.FinishAsync();
-        (await other.Scan.WaitAsync(HangGuard, TestContext.CancellationToken)).Block.Block.Dispose();
+        (await other.Scan.WaitAsync(HangGuard, TestContext.CancellationToken)).Block.Dispose();
     }
 
     [TestMethod]
@@ -370,7 +368,7 @@ public class BrokerProcessLivenessTests
         // Starts a scan and scripts it to the point where the client waits for ScanReady.
         public async Task<StubbedScan> StartScanAsync(char letter, IProgress<BlockWriteProgress>? progress = null)
         {
-            var scan = Broker.Process.ScanVolumeAsync(letter, TestBlockSections.Target(),
+            var scan = Broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = letter },
                 new MftScanOptions(), progress, CancellationToken.None);
             await AnswerQueryVolumeAsync(Volume);
             var open = await Broker.ReadRequestAsync();
@@ -390,13 +388,13 @@ public class BrokerProcessLivenessTests
     }
 
     // The host's end of one scan channel, with the count of bytes it has sent.
-    sealed class StubbedScan(Stream hostPipe, ReadCounter reads, Task<BrokerVolumeScanResult> scan)
+    sealed class StubbedScan(Stream hostPipe, ReadCounter reads, Task<BrokerScanResult> scan)
     {
         long _sent;
 
         public Stream HostPipe => hostPipe;
 
-        public Task<BrokerVolumeScanResult> Scan => scan;
+        public Task<BrokerScanResult> Scan => scan;
 
         public Task SendAsync(Action<IBufferWriter<byte>> write)
         {

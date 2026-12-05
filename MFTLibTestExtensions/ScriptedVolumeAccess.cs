@@ -89,6 +89,6 @@ sealed class ScriptedVolumeAccess : IVolumeAccess
         VolumeKey volume,
         long maximumSize,
         long allocationDelta,
-        bool allowAboveMaximumRecommendedSize = false) =>
+        bool allowAboveMaximumRecommendedSize) =>
         JournalGrow(volume, maximumSize, allocationDelta, allowAboveMaximumRecommendedSize);
 }

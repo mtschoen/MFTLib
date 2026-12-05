@@ -78,7 +78,7 @@ public partial class JournalBrokerHostTests
         await using var harness = new HostChannelHarness(host, breakableControl: true);
         harness.BreakableControl!.BreakPipe();
 
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000)));
+        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false)));
         await harness.BreakableControl.WriteFailureObserved.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);

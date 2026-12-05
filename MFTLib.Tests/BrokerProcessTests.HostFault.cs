@@ -36,7 +36,7 @@ public partial class BrokerProcessTests
         }),
             wrapClientStream: ControlOnly(corrupt));
 
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         var query = broker.Process.QueryVolumeAsync('D', CancellationToken.None);

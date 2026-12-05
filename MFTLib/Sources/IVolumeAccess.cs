@@ -65,5 +65,5 @@ interface IVolumeAccess
         VolumeKey volume,
         long maximumSize,
         long allocationDelta,
-        bool allowAboveMaximumRecommendedSize = false);
+        bool allowAboveMaximumRecommendedSize);
 }

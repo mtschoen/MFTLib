@@ -240,7 +240,7 @@ public partial class JournalBrokerHostRealSeamsTests
         await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
 
         await harness.SendControlAsync(writer =>
-            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(6, 'C', 0x400000, 0x200000)));
+            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(6, 'C', 0x400000, 0x200000, false)));
         var frame = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, frame.Kind);
@@ -297,7 +297,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         // 1. Over cap without override: clamps to 5 GiB and reports GrewClampedToMaximumRecommended.
         await harness.SendControlAsync(writer =>
-            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(15, 'C', clampedRequest, 0x100000)));
+            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(15, 'C', clampedRequest, 0x100000, false)));
         var clampedReply = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, clampedReply.Kind);
@@ -310,7 +310,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         // 2. Over cap again without override when already at the 5 GiB cap: no create IOCTL and AlreadyAtOrAboveTarget.
         await harness.SendControlAsync(writer =>
-            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(16, 'C', overrideRequest, 0x100000)));
+            BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(16, 'C', overrideRequest, 0x100000, false)));
         var alreadyAtCapReply = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, alreadyAtCapReply.Kind);

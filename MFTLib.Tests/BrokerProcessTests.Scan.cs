@@ -23,12 +23,11 @@ public partial class BrokerProcessTests
         }));
         var target = TestBlockSections.Target() with { CacheTag = new CacheTag("TEST", 3) };
 
-        var result = await broker.Process.ScanVolumeAsync('c', target, new MftScanOptions(), null, CancellationToken.None)
+        var result = await broker.Process.ScanVolumeAsync(target with { Volume = 'c' }, new MftScanOptions(), null, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = result.Block.Block;
+        using var block = result.Block;
 
         var (_, sectionBlock, lifetime) = broker.Sections.Single();
-        Assert.AreEqual(new VolumeKey('C'), result.Volume);
         Assert.AreEqual(Armed, result.ArmedCursor);
         Assert.AreEqual(Armed.NextUsn, block.Header.UsnNextUsn);
         Assert.AreNotEqual(advanced.NextUsn, block.Header.UsnNextUsn);
@@ -37,7 +36,7 @@ public partial class BrokerProcessTests
         Assert.IsGreaterThan(0u, block.Header.RowCount);
         Assert.AreEqual(Armed.JournalIdentifier, block.Header.UsnJournalIdentifier);
         Assert.AreEqual(target.CacheTag, block.Header.CacheTag);
-        Assert.AreEqual(target.Path, block.Path);
+        Assert.AreEqual(target.BlockPath, block.Path);
         Assert.IsTrue(lifetime.IsDisposed, "The section name is unpublished once the block is written.");
     }
 
@@ -45,17 +44,17 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_TheTargetMinimumSizesTheSection()
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());
-        var baselineResult = await broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var baselineResult = await broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var baseline = baselineResult.Block.Block;
+        using var baseline = baselineResult.Block;
         var target = TestBlockSections.Target() with
         {
             MinimumCapacities = new BlockCapacities(0, 0, 2 * baseline.NamePoolCapacity, 0)
         };
 
-        var grownResult = await broker.Process.ScanVolumeAsync('C', target, new MftScanOptions(),
+        var grownResult = await broker.Process.ScanVolumeAsync(target, new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var grown = grownResult.Block.Block;
+        using var grown = grownResult.Block;
 
         Assert.AreEqual(2 * baseline.NamePoolCapacity, grown.NamePoolCapacity);
         Assert.AreEqual(baseline.SlotCapacity, grown.SlotCapacity);
@@ -82,9 +81,9 @@ public partial class BrokerProcessTests
             }
         });
 
-        var result = await broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(), progressSink, CancellationToken.None)
+        var result = await broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), progressSink, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
-        result.Block.Block.Dispose();
+        result.Block.Dispose();
 
         Assert.IsNotEmpty(reports);
         Assert.AreEqual(BlockScanPhase.Indexing, reports[^1].Phase);
@@ -99,9 +98,9 @@ public partial class BrokerProcessTests
             BrokerHostFactory.Create(new() { ReadJournal = (_, _, _) => throw new IOException("catch-up read failed") }),
             wrapConnector: RecordHostEnd(hostEnd));
 
-        var (_, armedCursor, loss, producedBlock) = await broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var (producedBlock, _, armedCursor, loss) = await broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = producedBlock.Block;
+        using var block = producedBlock;
 
         Assert.AreEqual(Armed, armedCursor);
         Assert.IsNotNull(loss);
@@ -123,7 +122,7 @@ public partial class BrokerProcessTests
             BrokerHostFactory.Create(new() { ReadJournal = (_, _, _) => throw new IOException("catch-up read failed") }));
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+            broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
                 null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
 
         Assert.AreEqual("catch-up read failed", exception.Message);
@@ -212,7 +211,7 @@ public partial class BrokerProcessTests
         {
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
-            BlockPath = target.Path,
+            BlockPath = target.BlockPath,
             DeleteOnClose = true
         }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = produced.Block;
@@ -236,7 +235,7 @@ public partial class BrokerProcessTests
         }));
         using var cancellation = new CancellationTokenSource();
 
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, cancellation.Token);
         await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         await cancellation.CancelAsync();
@@ -260,17 +259,16 @@ public partial class BrokerProcessTests
         }));
         using var cancellation = new CancellationTokenSource();
 
-        var cancelled = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var cancelled = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, cancellation.Token);
         await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         await cancellation.CancelAsync();
         await AssertCancelledAsync(cancelled);
         await sourceCancelled.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var other = await broker.Process.ScanVolumeAsync('D', TestBlockSections.Target(), new MftScanOptions(),
+        var other = await broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = 'D' }, new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = other.Block.Block;
+        using var block = other.Block;
 
-        Assert.AreEqual(new VolumeKey('D'), other.Volume);
         Assert.IsGreaterThan(0u, block.Header.RowCount);
         Assert.IsFalse(broker.Process.Ended.IsCompleted);
     }
@@ -285,26 +283,26 @@ public partial class BrokerProcessTests
             {
                 gates[volume].MarkEntered();
                 gates[volume].WaitForRelease();
-                return [[BrokerHostFactory.Record(5, ".", 3)], [BrokerHostFactory.Record(20, volume.Letter + ".txt")]];
+                // Volume D scans one more record than volume C, so each block's row count says which volume made it.
+                return volume == 'D'
+                    ? [[BrokerHostFactory.Record(5, ".", 3)], [BrokerHostFactory.Record(20, "D.txt")], [BrokerHostFactory.Record(21, "D2.txt")]]
+                    : [[BrokerHostFactory.Record(5, ".", 3)], [BrokerHostFactory.Record(20, "C.txt")]];
             }
         }));
 
-        var scanC = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scanC = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
-        var scanD = broker.Process.ScanVolumeAsync('D', TestBlockSections.Target(), new MftScanOptions(),
+        var scanD = broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = 'D' }, new MftScanOptions(),
             null, CancellationToken.None);
         await Task.WhenAll(gates['C'].Entered, gates['D'].Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
         gates['C'].Release();
         gates['D'].Release();
         var results = await Task.WhenAll(scanC, scanD).WaitAsync(HangGuard, TestContext.CancellationToken);
 
-        foreach (var result in results)
-        {
-            using var block = result.Block.Block;
-            Assert.IsGreaterThan(0u, block.Header.RowCount);
-        }
-
-        Assert.AreSequenceEqual(['C', 'D'], [.. results.Select(result => result.Volume)]);
+        using var blockC = results[0].Block;
+        using var blockD = results[1].Block;
+        Assert.IsGreaterThan(0u, blockC.Header.RowCount);
+        Assert.AreEqual(blockC.Header.RowCount + 1, blockD.Header.RowCount, "Each task returns the block of the volume it scanned.");
     }
 
     [TestMethod]
@@ -321,7 +319,7 @@ public partial class BrokerProcessTests
         {
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
-            BlockPath = target.Path,
+            BlockPath = target.BlockPath,
             DeleteOnClose = true,
             Progress = new SynchronousProgress<IndexScanProgress>(indexReports.Add)
         }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -338,7 +336,7 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_ProcessEndsBeforeChannelOpens_FailsNamingVolume()
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         Assert.AreEqual(BrokerFrameKind.QueryVolume, (await broker.ReadRequestAsync()).Kind);
 
@@ -382,7 +380,7 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_SendsSectionAndIncludeFreed()
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(),
             new MftScanOptions(), null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
@@ -404,7 +402,7 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_SendsTheBlocksDeleteOnCloseMode(bool deleteOnClose)
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target() with { DeleteOnClose = deleteOnClose },
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { DeleteOnClose = deleteOnClose },
             new MftScanOptions(), null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
@@ -434,7 +432,7 @@ public partial class BrokerProcessTests
         {
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
-            BlockPath = target.Path,
+            BlockPath = target.BlockPath,
             DeleteOnClose = true
         }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
         produced.Block.Dispose();
@@ -446,7 +444,7 @@ public partial class BrokerProcessTests
     static async Task<BrokerChannelLostException> ScanScriptedAsync(params Func<Stream, Task>[] frames)
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())

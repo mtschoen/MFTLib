@@ -79,9 +79,13 @@ sealed class TestBlockSections : IDisposable
     }
 
     /// <summary>Every call names a new file, so scans that overlap never share a block.</summary>
-    public static BlockScanTarget Target(ulong volumeSerial = 123) =>
-        new(Path.Combine(Path.GetTempPath(), $"broker-process-block-{Guid.NewGuid():N}.bin"), volumeSerial,
-            DeleteOnClose: true);
+    public static MftBlockProduceRequest Target(ulong volumeSerial = 123) => new()
+    {
+        Volume = 'C',
+        VolumeSerial = volumeSerial,
+        BlockPath = Path.Combine(Path.GetTempPath(), $"broker-process-block-{Guid.NewGuid():N}.bin"),
+        DeleteOnClose = true
+    };
 }
 
 sealed class RecordingLifetime : IDisposable

@@ -47,7 +47,7 @@ sealed partial class UsnJournalVolume
     internal UsnJournalGrowthResult GrowUsnJournal(
         long maximumSize,
         long allocationDelta,
-        bool allowAboveMaximumRecommendedSize = false)
+        bool allowAboveMaximumRecommendedSize)
     {
         ObjectDisposedException.ThrowIf(_volumeHandle.IsClosed, this);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maximumSize, 0L);

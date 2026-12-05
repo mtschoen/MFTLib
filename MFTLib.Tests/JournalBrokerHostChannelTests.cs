@@ -60,7 +60,7 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(host);
 
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(9, 'D', 65536, 4096)));
+        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(9, 'D', 65536, 4096, false)));
         var reply = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, reply.Kind);

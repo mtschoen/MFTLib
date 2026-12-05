@@ -13,7 +13,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed partial class LiveVolumeSourcesIncludeFreedTests : IDisposable
+public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 {
     const int ClusterSize = 4096;
     const int RecordSize = 1024;
@@ -59,7 +59,7 @@ public sealed partial class LiveVolumeSourcesIncludeFreedTests : IDisposable
         };
 
         var options = new MftScanOptions { IncludeFreed = includeFreed };
-        using var source = LiveVolumeSources.OpenVolumeScan('C', new ParseThreadAllowance(2),
+        using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None);
         MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source, options,
             new BlockWriteReporting(null, null), CancellationToken.None);
@@ -82,7 +82,7 @@ public sealed partial class LiveVolumeSourcesIncludeFreedTests : IDisposable
         ServeImageAsVolume(imagePath, scanSerial: 0x3333333322222222UL, sizingSerial: 0x1111111122222222UL);
         Assert.ThrowsExactly<IOException>(() =>
         {
-            using var source = LiveVolumeSources.OpenVolumeScan('C', new ParseThreadAllowance(2),
+            using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
                 new BlockWriteReporting(null, null), new MftScanOptions(), expectedVolumeSerial: 0x1111111122222222UL,
                 CancellationToken.None);
         });
@@ -152,7 +152,7 @@ public sealed partial class LiveVolumeSourcesIncludeFreedTests : IDisposable
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "freed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
-        using var source = LiveVolumeSources.OpenVolumeScan('C', new ParseThreadAllowance(2),
+        using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions { IncludeFreed = true }, expectedVolumeSerial: 0, CancellationToken.None);
         MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
             new MftScanOptions { IncludeFreed = true }, new BlockWriteReporting(null, null),
@@ -178,7 +178,7 @@ public sealed partial class LiveVolumeSourcesIncludeFreedTests : IDisposable
         using var streamed = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "streamed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
         using var whole = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "whole.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
-        using (var source = LiveVolumeSources.OpenVolumeScan('C', new ParseThreadAllowance(2),
+        using (var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
                    new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None))
         {
             MftBlockScan.WriteToBlock(streamed, new BlockStamp(default, TimeProvider.System), source, options,

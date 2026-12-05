@@ -189,10 +189,10 @@ public class BrokerProcessLaunchTests
             cancellation.Token);
         try
         {
-            var result = await process.ScanVolumeAsync('C', TestBlockSections.Target(), new MftScanOptions(),
+            var result = await process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
                 null, cancellation.Token);
             // The real section factory built this block; a block returned from a scan is the caller's.
-            using var block = result.Block.Block;
+            using var block = result.Block;
 
             Assert.AreEqual(new UsnJournalCursor(7UL, 0L), result.ArmedCursor);
             Assert.IsGreaterThan(0u, block.Header.RowCount);

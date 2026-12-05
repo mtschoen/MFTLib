@@ -3,8 +3,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     A live volume scan (<see cref="LiveVolumeSources.OpenVolumeScan" />) sizes its chunks from
-///     FSCTL_GET_NTFS_VOLUME_DATA, which <see cref="LiveVolumeSources.QueryVolumeInfo" /> refuses off Windows
+///     A live volume scan (<see cref="LiveVolumeAccess.OpenVolumeScan" />) sizes its chunks from
+///     FSCTL_GET_NTFS_VOLUME_DATA, which <see cref="LiveVolumeAccess.QueryVolumeInformation" /> refuses off Windows
 ///     with <see cref="PlatformNotSupportedException" />. A test of that pipeline marks itself inconclusive
 ///     there and returns early; the volume parse it ends in runs on every platform.
 /// </summary>

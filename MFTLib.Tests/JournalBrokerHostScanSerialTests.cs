@@ -6,7 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests;
 
 // The serial the client stamped on its block travels with the scan request and is checked on the handle the scan parses.
-// The check itself, on matching and mismatching handle queries, is LiveVolumeSourcesIncludeFreedTests; these tests
+// The check itself, on matching and mismatching handle queries, is LiveVolumeAccessIncludeFreedTests; these tests
 // cover that the broker host asks for it with the requested serial and reports a refusal.
 [TestClass]
 [DoNotParallelize]

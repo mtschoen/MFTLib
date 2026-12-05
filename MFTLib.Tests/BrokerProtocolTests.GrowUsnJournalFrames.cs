@@ -71,7 +71,7 @@ public partial class BrokerProtocolTests
         ]);
 
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        Assert.ThrowsExactly<ArgumentException>(() => BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(5, default, 0x08000000, 0x01000000)));
+        Assert.ThrowsExactly<ArgumentException>(() => BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(5, default, 0x08000000, 0x01000000, false)));
         Assert.AreEqual(0, buffer.WrittenCount);
     }
 

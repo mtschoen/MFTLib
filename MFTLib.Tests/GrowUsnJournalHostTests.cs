@@ -69,7 +69,7 @@ public class GrowUsnJournalHostTests
                 throw new InvalidOperationException("Refusing to resize: invalid geometry.")
         }));
 
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(32, 'C', 0x08000000, 0x01000000)));
+        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(32, 'C', 0x08000000, 0x01000000, false)));
         var frame = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);
@@ -88,7 +88,7 @@ public class GrowUsnJournalHostTests
             ProcessorCount = null
         }));
 
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(33, 'C', 0x08000000, 0x01000000)));
+        await harness.SendControlAsync(writer => BrokerProtocol.WriteGrowUsnJournal(writer, BrokerFrame.GrowUsnJournal(33, 'C', 0x08000000, 0x01000000, false)));
         var frame = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);

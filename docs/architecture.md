@@ -242,7 +242,7 @@
       failure exception, and records no watch request. The block producer
       delegate, the watch source and root watch interfaces and their records are internal;
       only MFTLib implements them, and tests build sources through `MFTLibTestExtensions`.
-      `JournalBrokerHost` and `LocalMftBlockProducer` take the internal `IVolumeAccess` contract: cursor query, record-batch scan, bounded journal read, watch, volume information and journal grow. Every operation is a nonnullable method. `LiveVolumeAccess` forwards to `LiveVolumeSources`, which owns native resource lifetime. The internal `ScriptedVolumeAccess` in MFTLibTestExtensions throws for unsupported operations. The local producer receives its TimeProvider independently of volume access and samples completion time after batch enumeration.
+      `JournalBrokerHost` and `LocalMftBlockProducer` take the internal `IVolumeAccess` contract: cursor query, record-batch scan, bounded journal read, watch, volume information and journal grow. Every operation is a nonnullable method. `LiveVolumeAccess` is the production implementation and owns native resource lifetime. The internal `ScriptedVolumeAccess` in MFTLibTestExtensions throws for unsupported operations. The local producer receives its TimeProvider independently of volume access and samples completion time after batch enumeration.
     - **Watch state events**: `FileIndex.WatchStateChanged` reports every change of the root's
       derived `RootWatchStatus.State` as a `WatchStateChange` whose `Watch` is the root's `RootWatchStatus`
       with a `StateVersion`, built by the same helper `Status` uses and noted by one helper inside the

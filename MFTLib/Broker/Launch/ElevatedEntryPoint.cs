@@ -1,10 +1,10 @@
 namespace MFTLib;
 
 /// <summary>
-///     Shared dispatch for the elevated broker child-process mode. When the process was
+///     Shared dispatch for the elevated broker child process. When the process was
 ///     relaunched with <c>--broker</c>, <see cref="RunBrokerIfRequested(string[])" /> parses the arguments,
 ///     runs the broker, and returns <c>true</c> so the caller short-circuits its normal
-///     startup. A normal launch matches no mode flag and returns <c>false</c>.
+///     startup. A normal launch does not pass <c>--broker</c> and returns <c>false</c>.
 /// </summary>
 public static class ElevatedEntryPoint
 {
@@ -24,7 +24,7 @@ public static class ElevatedEntryPoint
     ///     diagnostics rather than rejecting an otherwise valid session.
     /// </summary>
     /// <param name="arguments">The process arguments.</param>
-    /// <returns><c>true</c> when broker mode was handled, including rejected diagnostics arguments.</returns>
+    /// <returns><c>true</c> when the broker child was handled, including rejected diagnostics arguments.</returns>
     public static bool RunBrokerIfRequested(string[] arguments)
     {
         return RunBrokerIfRequested(arguments, new DefaultElevatedEntryRunner().RunBroker, Environment.Exit);
@@ -37,45 +37,41 @@ public static class ElevatedEntryPoint
     /// <param name="arguments">The process arguments.</param>
     /// <param name="runBroker">The broker-body action to invoke with the control pipe name when arguments are valid.</param>
     /// <param name="exitProcess">Called with exit code 1 when diagnostics arguments are rejected before broker entry.</param>
-    /// <returns><c>true</c> when broker mode was handled, including rejected diagnostics arguments.</returns>
+    /// <returns><c>true</c> when the broker child was handled, including rejected diagnostics arguments.</returns>
     internal static bool RunBrokerIfRequested(string[] arguments, Action<string?> runBroker,
         Action<int> exitProcess)
     {
-        foreach (var arg in arguments)
+        if (!HasFlag(arguments, "--broker"))
         {
-            switch (arg)
-            {
-                case "--broker":
-                    // The broker is reactive: volumes, pipe names, cursors and section names
-                    // arrive over the control pipe, so it needs only that pipe's name.
-                    // --diag turns on frame tracing in the elevated child too (a runas
-                    // launch does not reliably inherit the MFTLIB_BROKER_DIAG env var).
-                    // --diag-log carries the client process's log path and its directory,
-                    // --diag-include-self the opt-in to keep the logs' own journal
-                    // entries, for the same reason. Without --diag they are meaningless:
-                    // diagnostics are off, so nothing is filtered anyway.
-                    BrokerDiagnostics.Dependencies.AcceptEnvironmentOptIn = false;
-                    if (HasFlag(arguments, "--diag"))
-                    {
-                        var clientLogPath = FindOption(arguments, "--diag-log");
-                        var logDirectory = DiagnosticsDirectory(clientLogPath);
-                        if (logDirectory == null)
-                        {
-                            exitProcess(1);
-                            return true;
-                        }
-
-                        BrokerDiagnostics.EnableBroker(logDirectory);
-                        BrokerDiagnostics.ClientLogPath = clientLogPath;
-                        BrokerDiagnostics.IncludeSelfEntries = HasFlag(arguments, "--diag-include-self");
-                    }
-
-                    runBroker(FindOption(arguments, "--pipe"));
-                    return true;
-            }
+            return false;
         }
 
-        return false;
+        // The broker is reactive: volumes, pipe names, cursors and section names
+        // arrive over the control pipe, so it needs only that pipe's name.
+        // --diag turns on frame tracing in the elevated child too (a runas
+        // launch does not reliably inherit the MFTLIB_BROKER_DIAG env var).
+        // --diag-log carries the client process's log path and its directory,
+        // --diag-include-self the opt-in to keep the logs' own journal
+        // entries, for the same reason. Without --diag they are meaningless:
+        // diagnostics are off, so nothing is filtered anyway.
+        BrokerDiagnostics.Dependencies.AcceptEnvironmentOptIn = false;
+        if (HasFlag(arguments, "--diag"))
+        {
+            var clientLogPath = FindOption(arguments, "--diag-log");
+            var logDirectory = DiagnosticsDirectory(clientLogPath);
+            if (logDirectory == null)
+            {
+                exitProcess(1);
+                return true;
+            }
+
+            BrokerDiagnostics.EnableBroker(logDirectory);
+            BrokerDiagnostics.ClientLogPath = clientLogPath;
+            BrokerDiagnostics.IncludeSelfEntries = HasFlag(arguments, "--diag-include-self");
+        }
+
+        runBroker(FindOption(arguments, "--pipe"));
+        return true;
     }
 
     // The existing absolute log path transports the directory across runas as well as

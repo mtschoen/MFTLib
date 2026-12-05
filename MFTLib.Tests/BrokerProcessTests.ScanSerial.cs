@@ -17,9 +17,9 @@ public partial class BrokerProcessTests
         }));
         var target = TestBlockSections.Target() with { VolumeSerial = 0x1111111122222222UL };
 
-        var result = await broker.Process.ScanVolumeAsync('C', target, new MftScanOptions(), null, CancellationToken.None)
+        var result = await broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
-        using var block = result.Block.Block;
+        using var block = result.Block;
 
         Assert.AreEqual(0x1111111122222222UL, asked);
         Assert.AreEqual(0x1111111122222222UL, block.Header.VolumeSerial);
@@ -35,7 +35,7 @@ public partial class BrokerProcessTests
         var target = TestBlockSections.Target() with { VolumeSerial = 9 };
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.ScanVolumeAsync('C', target, new MftScanOptions(), null, CancellationToken.None)
+            broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
                 .WaitAsync(HangGuard, TestContext.CancellationToken));
 
         Assert.AreEqual("Volume C does not have the expected serial.", exception.Message);

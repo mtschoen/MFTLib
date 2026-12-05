@@ -45,17 +45,11 @@ sealed class BrokerMftBlockProducer
     {
         var options = _scanOptions ?? new MftScanOptions();
         var progress = MftBlockProgressAdapter.Create(request);
-        var target = new BlockScanTarget(request.BlockPath, request.VolumeSerial, request.DeleteOnClose)
-        {
-            CacheTag = request.CacheTag,
-            ScanShape = request.ScanShape,
-            MinimumCapacities = request.MinimumCapacities
-        };
         var process = await ConnectAsMftAvailabilityAsync(cancellationToken).ConfigureAwait(false);
-        var result = await process.ScanVolumeAsync(request.Volume, target, options, progress, cancellationToken)
+        var result = await process.ScanVolumeAsync(request, options, progress, cancellationToken)
             .ConfigureAwait(false);
-        return MftBlockValidation.Finish(request, result.Block.Block, result.ArmedCursor,
-            MftBlockScan.SaturateSkippedRecordCount(result.Block.SkippedRecordCount), result.CatchUpLoss);
+        return MftBlockValidation.Finish(request, result.Block, result.ArmedCursor,
+            MftBlockScan.SaturateSkippedRecordCount(result.SkippedRecordCount), result.CatchUpLoss);
     }
 
     // Only the connect is translated: a broker that was never reached (declined elevation, a connect timeout, a

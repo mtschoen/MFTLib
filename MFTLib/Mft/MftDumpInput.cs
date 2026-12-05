@@ -103,7 +103,7 @@ sealed class MftDumpInput : IDisposable
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
         var bufferSizeRecords = options.BufferSizeRecords > 0
             ? options.BufferSizeRecords
-            : LiveVolumeSources.HostScanChunkRecords(RecordSize);
+            : MftVolume.HostScanChunkRecords(RecordSize);
         return MftVolume.ParseToResult(
             (control, callback) => MFTLibNative.ParseMftDumpInput(_handle, bufferSizeRecords, control, callback),
             "ParseMftDumpInput", options.Progress, options.ParseThreads, options.CancellationToken);
@@ -151,7 +151,7 @@ BufferSizeRecords: 0, CancellationToken: cancellationToken));
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        var bufferSizeRecords = LiveVolumeSources.HostScanChunkRecords(RecordSize);
+        var bufferSizeRecords = MftVolume.HostScanChunkRecords(RecordSize);
         return new MftSliceStream(
             new MftStreamingParse((control, callback, sink) => MFTLibNative.ParseMftDumpInputStreaming(_handle,
                 bufferSizeRecords, control, callback, sink), "ParseMftDumpInputStreaming"),

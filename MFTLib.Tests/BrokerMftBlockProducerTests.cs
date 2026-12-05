@@ -17,7 +17,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => VolumeInformation,
             ReadJournal = CatchUpSources.ToTip(AdvancedCursor, JournalEntries.Create(20, 12400, "file.txt"))
         }));
-        var request = Request(Target());
+        var request = Target();
 
         var (block, skippedRecordCount) = await ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken);
 
@@ -63,7 +63,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var source = new BrokerMftBlockProducer(_ => Task.FromException<BrokerProcess>(connectFailure)).CreateIndexSource();
 
         var exception = await Assert.ThrowsExactlyAsync<MftUnavailableException>(
-            () => source.Producer(Request(Target()), TestContext.CancellationToken));
+            () => source.Producer(Target(), TestContext.CancellationToken));
 
         Assert.AreEqual(expected, exception.Reason);
         Assert.AreSame(connectFailure, exception.InnerException);
@@ -76,7 +76,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var source = new BrokerMftBlockProducer(_ => Task.FromException<BrokerProcess>(failure)).CreateIndexSource();
 
         var thrown = await Assert.ThrowsExactlyAsync<IOException>(
-            () => source.Producer(Request(Target()), TestContext.CancellationToken));
+            () => source.Producer(Target(), TestContext.CancellationToken));
 
         Assert.AreSame(failure, thrown);
     }
@@ -102,7 +102,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
                 case "cursor journal id": block.Header.UsnJournalIdentifier++; break;
             }
         });
-        var request = Request(Target());
+        var request = Target();
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
@@ -125,7 +125,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             ref var header = ref block.Header;
             header.SlotCapacity = header.RowCount;
         });
-        var request = Request(Target());
+        var request = Target();
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
@@ -149,7 +149,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             block.Header.CacheTagFourCc = stored.PackedFourCc;
             block.Header.CacheTagVersion = stored.Version;
         });
-        var request = Request(Target()) with { CacheTag = requested };
+        var request = Target() with { CacheTag = requested };
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
@@ -171,7 +171,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             ScanVolume = (_, _, _, _, _, _) =>
                 throw new IOException("batch failed")
         }));
-        var request = Request(Target());
+        var request = Target();
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
@@ -192,7 +192,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => VolumeInformation
         }));
         var samples = new List<IndexScanProgress>();
-        var request = Request(Target()) with { Progress = new SynchronousProgress<IndexScanProgress>(samples.Add) };
+        var request = Target() with { Progress = new SynchronousProgress<IndexScanProgress>(samples.Add) };
 
         var result = await ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken);
         result.Block.Dispose();
@@ -213,7 +213,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => VolumeInformation
         }));
 
-        var result = await ProduceAsync(broker.Process, Request(Target())).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.IsTrue(block.Header.IsComplete);
@@ -231,7 +231,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
                 [[BrokerHostFactory.Record(5, ".", 3), BrokerHostFactory.Record(20, "file.txt"), BrokerHostFactory.Record(21, ""), BrokerHostFactory.Record((ulong)uint.MaxValue + 1, "overflow")]]
         }));
 
-        var result = await ProduceAsync(broker.Process, Request(Target())).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(2, result.SkippedRecordCount);
@@ -244,7 +244,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     {
         await using var broker = CreateBrokerChangingBlock(block => block.Header.Flags |= BlockFlags.CapacityExhausted);
 
-        var result = await ProduceAsync(broker.Process, Request(Target())).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.IsTrue(result.Block.Header.IsCapacityExhausted);
@@ -261,7 +261,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => SmallVolume,
             ScanVolume = (_, _, _, _, _, _) => DistinctNameBatches()
         }));
-        var request = Request(Target());
+        var request = Target();
 
         var result = await ProduceAsync(broker.Process, request).WaitAsync(GrowthHangGuard, TestContext.CancellationToken);
         using var block = result.Block;
@@ -314,7 +314,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         }));
         var tag = new CacheTag("GITW", 7);
 
-        var result = await ProduceAsync(broker.Process, Request(Target()) with { CacheTag = tag }).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target() with { CacheTag = tag }).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(tag, block.Header.CacheTag);
@@ -340,7 +340,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
 
         var source = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource();
         Assert.IsNotNull(source.WatchSource);
-        var result = await source.Producer(Request(Target()), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await source.Producer(Target(), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
         Assert.IsTrue(block.Header.IsComplete);
     }

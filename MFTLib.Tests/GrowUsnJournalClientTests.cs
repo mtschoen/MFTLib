@@ -29,7 +29,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
             }
         }));
 
-        var growth = await broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, CancellationToken.None)
+        var growth = await broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, growth.Outcome);
@@ -49,7 +49,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     {
         await using var broker = new ScriptedBroker();
         await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
-            broker.Process.GrowUsnJournalAsync(default, new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, CancellationToken.None));
+            broker.Process.GrowUsnJournalAsync(default, new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None));
     }
 
     [TestMethod]
@@ -64,7 +64,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
         }));
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 32, AllocationDelta = 16 }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 32, AllocationDelta = 16 }, false, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
 
         Assert.Contains("Unusable volume geometry", exception.Message);
     }
@@ -73,7 +73,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     public async Task GrowUsnJournalAsync_BrokerDisconnects_Throws()
     {
         await using var broker = new ScriptedBroker();
-        var request = broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, CancellationToken.None);
+        var request = broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None);
         var sent = await broker.ReadRequestAsync();
         await broker.CloseControlAsync();
 
@@ -106,9 +106,9 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
         }));
 
         var zero = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0, AllocationDelta = 0x01000000 }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0, AllocationDelta = 0x01000000 }, false, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
         var negative = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = -1 }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+            broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = -1 }, false, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
 
         Assert.Contains("positive sizes are required", zero.Message);
         Assert.Contains("positive sizes are required", negative.Message);
