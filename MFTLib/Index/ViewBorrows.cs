@@ -1,6 +1,10 @@
 namespace MFTLib.Index;
 
-/// <summary>One view's borrows across all its current and retired block handles.</summary>
+/// <summary>
+///     A counted admission gate: <see cref="TryTake" /> admits until <see cref="CloseAndDrainAsync" /> closes it, and the
+///     drain completes when the last admitted holder returns. One instance counts a view's borrows across all its
+///     current and retired block handles; another counts a view's in-flight watch deliveries.
+/// </summary>
 sealed class ViewBorrows
 {
     readonly Lock _gate = new();

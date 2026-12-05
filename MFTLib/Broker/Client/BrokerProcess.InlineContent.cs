@@ -87,7 +87,7 @@ sealed partial class BrokerProcess
         var delivered = 0;
         foreach (var answer in frame.InlineContentAnswers)
         {
-            if (delivered++ % 4096 == 0)
+            if (delivered++ % QueryCancellation.Interval == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }

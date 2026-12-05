@@ -7,9 +7,6 @@ namespace MFTLib.Index;
 /// </summary>
 static class PostingBuilder
 {
-    /// <summary>Rows between cancellation checks, matching the query row-scan cadence.</summary>
-    internal const int CancellationCadence = 4096;
-
     /// <summary>Rows between progress reports, so a broker sees the build advance without a report per row.</summary>
     internal const int ProgressCadence = 1 << 20;
 
@@ -19,7 +16,7 @@ static class PostingBuilder
     /// </summary>
     /// <param name="block">The block whose rows are complete and which no reader is using yet.</param>
     /// <param name="progress">Called at the start of each pass and every <see cref="ProgressCadence" /> rows; may be null.</param>
-    /// <param name="cancellationToken">Observed every <see cref="CancellationCadence" /> rows in both passes.</param>
+    /// <param name="cancellationToken">Observed every <see cref="QueryCancellation.Interval" /> rows in both passes.</param>
     /// <exception cref="InvalidDataException">A row names an entry past the published name count.</exception>
     internal static void Build(BlockFile block, Action? progress, CancellationToken cancellationToken)
     {
@@ -93,7 +90,7 @@ static class PostingBuilder
 
     static void Checkpoint(int rowIndex, Action? progress, CancellationToken cancellationToken)
     {
-        if (rowIndex % CancellationCadence != 0)
+        if (rowIndex % QueryCancellation.Interval != 0)
         {
             return;
         }

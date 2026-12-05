@@ -8,9 +8,6 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class InlineContentDelivery(InlineContentHandler handler)
 {
-    /// <summary>How many answers are delivered between checks of the cancellation token.</summary>
-    const int CancellationCheckInterval = 4096;
-
     ExceptionDispatchInfo? _handlerFailure;
 
     /// <summary>Delivers the answers the index decided without I/O.</summary>
@@ -21,7 +18,7 @@ sealed class InlineContentDelivery(InlineContentHandler handler)
         var delivered = 0;
         foreach (var (position, outcome) in decided)
         {
-            if (delivered++ % CancellationCheckInterval == 0)
+            if (delivered++ % QueryCancellation.Interval == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace MFTLib.Index;
 
@@ -65,11 +66,23 @@ static partial class SearchEngine
     internal static bool RowMatches(in FileRow row, NameQueryMatches names, SearchQuery query) =>
         RowColumnsMatch(in row, query) && names.Matches(in row);
 
+    /// <summary>A row a query may return: in use, never delete-pending, and a tombstone only when deleted rows are included.</summary>
+    [SuppressMessage("Roslynator", "RCS1242",
+        Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool RowIsVisible(in FileRow row, bool includeDeleted) =>
+        row.IsInUse && (row.Flags & RowFlags.DeletePending) == 0 && (includeDeleted || !row.IsDeleted);
+
+    /// <summary>Whether a query has no name, size, date or subtree predicate, so the row flags decide every row.</summary>
+    internal static bool QueryNeedsOnlyFlags(SearchQuery query) =>
+        query.NamePattern is null && query.SizeMinimum is null && query.SizeMaximum is null &&
+        query.LastWriteTimeMinimum is null && query.LastWriteTimeMaximum is null && query.Subtree is null;
+
     [SuppressMessage("Roslynator", "RCS1242",
         Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]
     internal static bool RowColumnsMatch(in FileRow row, SearchQuery query)
     {
-        if (!row.IsInUse || (row.Flags & RowFlags.DeletePending) != 0 || (row.IsDeleted && !query.IncludeDeleted))
+        if (!RowIsVisible(in row, query.IncludeDeleted))
         {
             return false;
         }
@@ -201,7 +214,7 @@ static partial class SearchEngine
                     continue;
                 }
             }
-            else if ((checkCadence++ & 0xFFF) == 0)
+            else if ((checkCadence++ & (QueryCancellation.Interval - 1)) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }
@@ -215,7 +228,7 @@ static partial class SearchEngine
     /// <summary>
     ///     One root's matching rows in ascending row order. The cancellation cadence mirrors
     ///     <see cref="RowScanner" />: the first row is a checkpoint, then one every
-    ///     <see cref="RowScanner.CancellationCheckIntervalRows" /> rows. A scanner itself
+    ///     <see cref="QueryCancellation.Interval" /> rows. A scanner itself
     ///     cannot be used here because an iterator may not hold a ref struct across a
     ///     <c>yield return</c>, so the row and its name are re-read per iteration by
     ///     <see cref="RowMatches(BlockFile, uint, NameQueryMatches, SearchQuery)" /> instead.
@@ -244,7 +257,7 @@ static partial class SearchEngine
             if (rowsUntilCancellationCheck == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                rowsUntilCancellationCheck = RowScanner.CancellationCheckIntervalRows;
+                rowsUntilCancellationCheck = QueryCancellation.Interval;
             }
 
             if (!RowMatches(block, rowIndex, names, query))

@@ -14,6 +14,35 @@ public sealed class FileIndexSetExactNamesTests
 
     CancellationToken Token => TestContext.CancellationToken;
 
+    sealed class EnumeratedNames : IReadOnlyList<string>
+    {
+        public int Enumerations { get; private set; }
+        public int Count => 2;
+        public string this[int index] => throw new InvalidOperationException("Validation must not index names.");
+        public IEnumerator<string> GetEnumerator()
+        {
+            Enumerations++;
+            return ((IEnumerable<string>)new[] { "HEAD", "refs" }).GetEnumerator();
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [TestMethod]
+    public async Task SearchExactNames_ValidationEnumeratesWithoutIndexing()
+    {
+        using var temp = new TempDirectory("mftlib-set-exact-enumeration");
+        await using var index = await OpenWalkAsync(temp.Path, Token);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        var setNames = new EnumeratedNames();
+        var indexNames = new EnumeratedNames();
+
+        Assert.ThrowsExactly<OperationCanceledException>(() => new FileIndexSet([index]).SearchExactNames(setNames, null, cancelled.Token));
+        Assert.ThrowsExactly<OperationCanceledException>(() => index.SearchExactNames(indexNames, null, cancelled.Token));
+        Assert.AreEqual(1, setNames.Enumerations);
+        Assert.AreEqual(1, indexNames.Enumerations);
+    }
+
     static Task<FileIndex> OpenWalkAsync(string directory, CancellationToken token) =>
         FileIndex.OpenAsync(new FileIndexOptions
         {

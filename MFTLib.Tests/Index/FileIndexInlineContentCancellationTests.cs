@@ -14,7 +14,7 @@ namespace MFTLib.Tests.Index;
 public sealed class FileIndexInlineContentCancellationTests
 {
     // More entries than one cancellation interval, so a pass that ignored the token would walk past the check.
-    const int EntryCount = InlineContentPlan.CancellationCheckInterval + 904;
+    const int EntryCount = QueryCancellation.Interval + 904;
 
     /// <summary>Repeats one entry and counts every element read; it can cancel a token once a given read is reached.</summary>
     sealed class CountingEntries(FileEntry entry, int count, int cancelAtRead = -1,
@@ -71,7 +71,7 @@ public sealed class FileIndexInlineContentCancellationTests
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             index.ReadInlineContentAsync(entries, _ => calls++, cancellation.Token));
 
-        Assert.AreEqual(EntryCount + InlineContentPlan.CancellationCheckInterval, entries.Reads,
+        Assert.AreEqual(EntryCount + QueryCancellation.Interval, entries.Reads,
             "the mapping stops at its next check instead of finishing its pass");
         Assert.IsEmpty(reader.Calls, "a cancelled plan reads nothing");
         Assert.AreEqual(0, calls);
@@ -88,7 +88,7 @@ public sealed class FileIndexInlineContentCancellationTests
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             index.ReadInlineContentAsync(entries, _ => { }, cancellation.Token));
 
-        Assert.AreEqual(InlineContentPlan.CancellationCheckInterval, entries.Reads);
+        Assert.AreEqual(QueryCancellation.Interval, entries.Reads);
         Assert.IsEmpty(reader.Calls);
     }
 

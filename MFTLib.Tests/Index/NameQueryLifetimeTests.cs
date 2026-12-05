@@ -38,7 +38,7 @@ public sealed class NameQueryLifetimeTests
         }
 
         // One before setup, one once the count is fixed, one at entries 4096 and 8192, and one when the pass ends.
-        Assert.AreEqual(2 + (NameCount / (int)NameQueryMatches.CancellationCheckIntervalEntries) + 1, checks);
+        Assert.AreEqual(2 + (NameCount / QueryCancellation.Interval) + 1, checks);
     }
 
     [TestMethod]

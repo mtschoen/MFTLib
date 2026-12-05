@@ -56,7 +56,7 @@ static class NamePool
         TryFindOrdinal(block, name, CancellationToken.None, out nameId);
 
     /// <summary>
-    ///     As above, observing cancellation every <see cref="ChainWalker.CheckpointIntervalEntries" /> visited entries,
+    ///     As above, observing cancellation every <see cref="QueryCancellation.Interval" /> visited entries,
     ///     tag-rejected ones included.
     /// </summary>
     internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name,
@@ -304,9 +304,6 @@ static class NamePool
     /// <summary>Walks one hash chain newest first, treating every link as untrusted input.</summary>
     internal ref struct ChainWalker
     {
-        /// <summary>Cancellation is observed once per this many visited entries, tag-rejected ones included.</summary>
-        internal const uint CheckpointIntervalEntries = 4096;
-
 #if QUERY_TEST_INSTRUMENTATION
         readonly BlockFile _block;
 #endif
@@ -370,7 +367,7 @@ static class NamePool
 #if QUERY_TEST_INSTRUMENTATION
                 _block.CountChainLinkVisit();
 #endif
-                if (++_visited % CheckpointIntervalEntries == 0)
+                if (++_visited % QueryCancellation.Interval == 0)
                 {
                     Checkpoint();
                 }

@@ -255,7 +255,7 @@ sealed class ViewRoot
         }
 
         ref readonly var candidate = ref block.Rows[(int)row];
-        if (!candidate.IsInUse || candidate.IsDeleted || block.SequenceNumbers[(int)row] != sequence)
+        if (!candidate.IsLive || block.SequenceNumbers[(int)row] != sequence)
         {
             return false;
         }

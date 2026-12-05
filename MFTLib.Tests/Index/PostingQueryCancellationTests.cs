@@ -65,8 +65,8 @@ public sealed class PostingQueryCancellationTests
     }
 
 #if QUERY_TEST_INSTRUMENTATION
-    static int ChecksFor(int steps) => (steps + (int)PostingCandidates.CancellationCheckInterval - 1) /
-                                       (int)PostingCandidates.CancellationCheckInterval;
+    static int ChecksFor(int steps) => (steps + QueryCancellation.Interval - 1) /
+                                       QueryCancellation.Interval;
 
     [TestMethod]
     [TestCategory("QueryInstrumentation")]

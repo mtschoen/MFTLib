@@ -60,7 +60,7 @@ sealed class MftDumpRecordValidation
     {
         using var access = _block.TakeAccess();
         var root = _block.Rows[(int)RootRow];
-        if (!root.IsInUse || root.IsDeleted || !root.IsDirectory || root.ParentRow != RootRow)
+        if (!root.IsLive || !root.IsDirectory || root.ParentRow != RootRow)
         {
             throw new InvalidDataException(NoRootMessage);
         }

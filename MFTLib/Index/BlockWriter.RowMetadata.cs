@@ -89,7 +89,7 @@ sealed partial class BlockWriter
         Hooks._rowCaptured?.Invoke();
         var descriptor = FileRow.ReadDescriptorWord(in row);
         var flags = FileRow.DescriptorFlags(descriptor);
-        if ((flags & RowFlags.InUse) == 0 || (flags & FileRow.DeletedFlags) != 0)
+        if (!FileRow.IsLiveFlags(flags))
         {
             return false;
         }
@@ -203,26 +203,15 @@ sealed partial class BlockWriter
         }
 
         var marksDeleted = (additionalFlags & FileRow.DeletedFlags) != 0;
-        if (marksDeleted && (flags & RowFlags.InUse) != 0 && (flags & FileRow.DeletedFlags) == 0)
-        {
-            ref var header = ref Block.Header;
-            var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
-            liveRowCount--;
-            if ((flags & RowFlags.Directory) == 0)
-            {
-                liveFileCount--;
-            }
-
-            BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
-        }
+        var updatedFlags = (flags | additionalFlags) &
+            ((additionalFlags & RowFlags.Tombstone) != 0 ? ~RowFlags.DeletePending : ~RowFlags.None);
+        AdjustLiveCounts(flags, updatedFlags);
 
         if (marksDeleted && (flags & FileRow.DeletedFlags) == 0)
         {
             Block._deletedChildren?.AddDeletedRow(rowIndex, row.ParentRow);
         }
 
-        var updatedFlags = (flags | additionalFlags) &
-            ((additionalFlags & RowFlags.Tombstone) != 0 ? ~RowFlags.DeletePending : ~RowFlags.None);
         FileRow.WriteDescriptorWord(ref row,
             nameId,
             updatedFlags);

@@ -19,9 +19,6 @@ sealed unsafe class NativeMftRecordReader : IDisposable
     /// <summary>The requests handed to the native reader at once, which bounds how far it coalesces.</summary>
     internal const int BatchRequests = 65536;
 
-    /// <summary>Answers delivered between two looks at the cancellation token.</summary>
-    const int CancellationCheckInterval = 4096;
-
     readonly MftInlineReaderHandle _handle;
 
     NativeMftRecordReader(MftInlineReaderHandle handle, MftInlineReaderInfo info)
@@ -195,7 +192,7 @@ sealed unsafe class NativeMftRecordReader : IDisposable
     {
         for (var index = answered; index < next; index++)
         {
-            if ((index - answered) % CancellationCheckInterval == 0)
+            if ((index - answered) % QueryCancellation.Interval == 0)
             {
                 state.CancellationToken.ThrowIfCancellationRequested();
             }

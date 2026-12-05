@@ -213,7 +213,7 @@ static class LookupEngine
             }
 
             ref readonly var row = ref rows[(int)rowIndex];
-            if (!row.IsInUse || row.IsDeleted || row.ParentRow != parentRow ||
+            if (!row.IsLive || row.ParentRow != parentRow ||
                 rowIndex == parentRow || !names.Matches(in row))
             {
                 continue;

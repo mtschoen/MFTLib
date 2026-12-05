@@ -18,24 +18,7 @@ public sealed partial class FileIndex
     internal List<FileEntry>[] SearchExactNames(IReadOnlyList<string> names, SearchQuery? filter,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(names);
-        for (var index = 0; index < names.Count; index++)
-        {
-            if (names[index] is null)
-            {
-                throw new ArgumentException($"The name at index {index} is null.", nameof(names));
-            }
-        }
-
-        filter ??= new SearchQuery(null);
-        if (filter.NamePattern is not null)
-        {
-            throw new ArgumentException(
-                "The filter of an exact multi-name search carries no name pattern; the names are the pattern.",
-                nameof(filter));
-        }
-
-        SubtreeAnchor.ThrowIfDefault(filter);
+        filter = QueryValidation.ValidateExactNames(names, filter);
         cancellationToken.ThrowIfCancellationRequested();
         if (names.Count == 0)
         {

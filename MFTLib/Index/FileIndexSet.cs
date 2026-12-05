@@ -149,9 +149,7 @@ public sealed class FileIndexSet
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     public IReadOnlyList<FileEntry> Search(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        NameMatching.ThrowIfUndefined(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         ThrowIfAnyDisposed();
 
         if (query.Subtree is { NamedRootBlock: { } anchorBlock })
@@ -199,27 +197,7 @@ public sealed class FileIndexSet
     public IReadOnlyList<IReadOnlyList<FileEntry>> SearchExactNames(IReadOnlyList<string> names,
         SearchQuery? filter = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(names);
-        var position = 0;
-        foreach (var name in names)
-        {
-            if (name is null)
-            {
-                throw new ArgumentException($"The name at index {position} is null.", nameof(names));
-            }
-
-            position++;
-        }
-
-        filter ??= new SearchQuery(null);
-        if (filter.NamePattern is not null)
-        {
-            throw new ArgumentException(
-                "The filter of an exact multi-name search carries no name pattern; the names are the pattern.",
-                nameof(filter));
-        }
-
-        SubtreeAnchor.ThrowIfDefault(filter);
+        filter = QueryValidation.ValidateExactNames(names, filter);
         ThrowIfAnyDisposed();
         cancellationToken.ThrowIfCancellationRequested();
         if (names.Count == 0)
@@ -271,9 +249,7 @@ public sealed class FileIndexSet
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     public IEnumerable<FileEntry> Enumerate(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        NameMatching.ThrowIfUndefined(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         ThrowIfAnyDisposed();
         return EnumerateCore(query, cancellationToken);
     }
@@ -299,9 +275,7 @@ public sealed class FileIndexSet
     /// <exception cref="OperationCanceledException">At GetEnumerator or MoveNext: caller cancellation or member disposal cancels the enumeration.</exception>
     public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        NameMatching.ThrowIfUndefined(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         return new IndexRowEnumerable(this, query, cancellationToken);
     }
 

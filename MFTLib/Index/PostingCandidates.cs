@@ -17,9 +17,6 @@ namespace MFTLib.Index;
 /// </remarks>
 sealed class PostingCandidates : IDisposable
 {
-    /// <summary>Cancellation is observed at least once per this many posting entries visited and candidate rows verified.</summary>
-    internal const uint CancellationCheckInterval = RowScanner.CancellationCheckIntervalRows;
-
     /// <summary>Candidate rows above which a materialized search verifies them on several threads.</summary>
     internal const int ParallelVerificationThreshold = 64 * 1024;
 
@@ -185,7 +182,7 @@ sealed class PostingCandidates : IDisposable
         while (!list.IsEmpty)
         {
             checkpoint.Check();
-            var chunk = list[..(int)Math.Min(list.Length, CancellationCheckInterval)];
+            var chunk = list[..Math.Min(list.Length, QueryCancellation.Interval)];
             var invalid = chunk.IndexOfAnyExceptInRange(0u, slotCapacity - 1);
             if (invalid >= 0)
             {
@@ -305,7 +302,7 @@ sealed class PostingCandidates : IDisposable
 
 /// <summary>
 ///     The cancellation cadence of a posting pass: the first step is a checkpoint, then one every
-///     <see cref="PostingCandidates.CancellationCheckInterval" /> steps, rejected rows and stale postings included.
+///     <see cref="QueryCancellation.Interval" /> steps, rejected rows and stale postings included.
 /// </summary>
 struct CandidateCheckpoint
 {
@@ -335,7 +332,7 @@ struct CandidateCheckpoint
         if (_stepsUntilCheck == 0)
         {
             Check();
-            _stepsUntilCheck = PostingCandidates.CancellationCheckInterval;
+            _stepsUntilCheck = QueryCancellation.Interval;
         }
     }
 

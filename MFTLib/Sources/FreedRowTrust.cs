@@ -21,7 +21,6 @@ sealed class FreedRowTrust
     // UTF-16 name units shifted by DepthBits, and its component count. The limits keep both fields in range.
     const int Unresolved = 0;
     const int Untrusted = int.MinValue;
-    const int CancellationInterval = 4096;
     const int DepthBits = 14;
     const int DepthMask = (1 << DepthBits) - 1;
     const int ReachesRootFlag = 1 << 30;
@@ -115,7 +114,7 @@ sealed class FreedRowTrust
         int verdict;
         while (true)
         {
-            if (pendingCount % CancellationInterval == 0)
+            if (pendingCount % QueryCancellation.Interval == 0)
             {
                 Block.Hooks._freedRowCheckpoint?.Invoke((Unwinding: false, Hops: pendingCount));
                 cancellationToken.ThrowIfCancellationRequested();
@@ -158,7 +157,7 @@ sealed class FreedRowTrust
         current = previous;
         for (var index = 0; index < pendingCount; index++)
         {
-            if (index % CancellationInterval == 0)
+            if (index % QueryCancellation.Interval == 0)
             {
                 Block.Hooks._freedRowCheckpoint?.Invoke((Unwinding: true, Hops: index));
                 cancellationToken.ThrowIfCancellationRequested();

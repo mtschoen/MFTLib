@@ -42,6 +42,12 @@ struct FileRow
     /// <summary>Determines whether this slot contains a live or tombstoned row.</summary>
     public readonly bool IsInUse => (Flags & RowFlags.InUse) != 0;
 
+    /// <summary>Determines whether this row is in use and neither deleted nor delete-pending.</summary>
+    public readonly bool IsLive => IsLiveFlags(Flags);
+
+    /// <summary>Determines whether <paramref name="flags" /> describe a row that is in use and neither deleted nor delete-pending.</summary>
+    internal static bool IsLiveFlags(RowFlags flags) => (flags & RowFlags.InUse) != 0 && (flags & DeletedFlags) == 0;
+
     /// <summary>Determines whether this row represents a directory.</summary>
     public readonly bool IsDirectory => (Flags & RowFlags.Directory) != 0;
 

@@ -9,9 +9,6 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class InlineContentPlan
 {
-    /// <summary>The entries walked between two observations of the caller's token.</summary>
-    internal const int CancellationCheckInterval = 4096;
-
     // The entries that need a record read, in input order until SortReads orders them; owned by this plan alone.
     readonly List<(long RecordNumber, ushort SequenceNumber, int Position)> _reads;
 
@@ -31,7 +28,7 @@ sealed class InlineContentPlan
     ///     A row index is the MFT record number of an MFT block, including in a directory view of the volume's block.
     /// </summary>
     /// <exception cref="ArgumentException">An entry does not belong to <paramref name="pinned" />'s root block.</exception>
-    /// <exception cref="OperationCanceledException">The token was cancelled; observed every <see cref="CancellationCheckInterval" /> entries.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled; observed every <see cref="QueryCancellation.Interval" /> entries.</exception>
     internal static InlineContentPlan Create(PinnedRootBlock pinned, IReadOnlyList<FileEntry> entries,
         CancellationToken cancellationToken)
     {
@@ -90,10 +87,10 @@ sealed class InlineContentPlan
         }
     }
 
-    /// <summary>Observes the token at the first position and then every <see cref="CancellationCheckInterval" /> positions.</summary>
+    /// <summary>Observes the token at the first position and then every <see cref="QueryCancellation.Interval" /> positions.</summary>
     internal static void ObserveCancellation(int position, CancellationToken cancellationToken)
     {
-        if (position % CancellationCheckInterval == 0)
+        if (position % QueryCancellation.Interval == 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
         }

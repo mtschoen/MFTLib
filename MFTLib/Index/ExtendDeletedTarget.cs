@@ -19,7 +19,7 @@ static class ExtendDeletedTarget
 
         var deletedRowIndex = (uint)newParentRecordNumber;
         ref readonly var deletedRow = ref block.Rows[(int)deletedRowIndex];
-        if (!deletedRow.IsInUse || deletedRow.IsDeleted || !RowNameEquals(block, deletedRowIndex, "$Deleted"))
+        if (!deletedRow.IsLive || !RowNameEquals(block, deletedRowIndex, "$Deleted"))
         {
             return false;
         }
@@ -32,7 +32,7 @@ static class ExtendDeletedTarget
         }
 
         ref readonly var extendRow = ref block.Rows[(int)extendRowIndex];
-        if (!extendRow.IsInUse || extendRow.IsDeleted || !RowNameEquals(block, extendRowIndex, "$Extend"))
+        if (!extendRow.IsLive || !RowNameEquals(block, extendRowIndex, "$Extend"))
         {
             return false;
         }

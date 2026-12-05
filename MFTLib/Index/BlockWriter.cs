@@ -115,8 +115,6 @@ sealed partial class BlockWriter
         PublishPosting(rowIndex, FileRow.DescriptorNameId(previousDescriptor), nameId);
 
         var previousParentRow = row.ParentRow;
-        var wasLive = (previousFlags & RowFlags.InUse) != 0 && (previousFlags & FileRow.DeletedFlags) == 0;
-        var isLive = (columns.Flags & RowFlags.InUse) != 0 && (columns.Flags & FileRow.DeletedFlags) == 0;
         // The supplied NTFS sequence is stored as given and published before any column changes, so a handle
         // minted for a different file reference is refused from the first overwritten field on.
         Block.SequenceNumbers[(int)rowIndex] = columns.SequenceNumber;
@@ -126,27 +124,7 @@ sealed partial class BlockWriter
         row.ModifiedTicks = columns.ModifiedTicks;
         FileRow.WriteDescriptorWord(ref row, nameId, columns.Flags);
 
-        // A rewrite can change the directory flag of a row that stays live, so the file count compares its own
-        // before and after rather than following the live row count. Both counts sit in one 8-byte-aligned header
-        // word and move together so a concurrent status read never mixes generations.
-        var wasLiveFile = wasLive && (previousFlags & RowFlags.Directory) == 0;
-        var isLiveFile = isLive && (columns.Flags & RowFlags.Directory) == 0;
-        if (isLive != wasLive || isLiveFile != wasLiveFile)
-        {
-            ref var header = ref Block.Header;
-            var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
-            if (isLive != wasLive)
-            {
-                liveRowCount = isLive ? liveRowCount + 1 : liveRowCount - 1;
-            }
-
-            if (isLiveFile != wasLiveFile)
-            {
-                liveFileCount = isLiveFile ? liveFileCount + 1 : liveFileCount - 1;
-            }
-
-            BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
-        }
+        AdjustLiveCounts(previousFlags, columns.Flags);
 
         if (rowIndex >= Block.RowCount)
         {
@@ -169,6 +147,38 @@ sealed partial class BlockWriter
         }
 
         return WriteRefusal.None;
+    }
+
+    /// <summary>
+    ///     Moves the live row and live file counts by the difference between a row's flags before and after a write. A
+    ///     rewrite can change the directory flag of a row that stays live, so the file count compares its own before and
+    ///     after rather than following the live row count. Both counts sit in one 8-byte-aligned header word and move
+    ///     together so a concurrent status read never mixes generations.
+    /// </summary>
+    void AdjustLiveCounts(RowFlags previousFlags, RowFlags newFlags)
+    {
+        var wasLive = FileRow.IsLiveFlags(previousFlags);
+        var isLive = FileRow.IsLiveFlags(newFlags);
+        var wasLiveFile = wasLive && (previousFlags & RowFlags.Directory) == 0;
+        var isLiveFile = isLive && (newFlags & RowFlags.Directory) == 0;
+        if (isLive == wasLive && isLiveFile == wasLiveFile)
+        {
+            return;
+        }
+
+        ref var header = ref Block.Header;
+        var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
+        if (isLive != wasLive)
+        {
+            liveRowCount = isLive ? liveRowCount + 1 : liveRowCount - 1;
+        }
+
+        if (isLiveFile != wasLiveFile)
+        {
+            liveFileCount = isLiveFile ? liveFileCount + 1 : liveFileCount - 1;
+        }
+
+        BlockHeader.WriteLiveCounts(ref header, liveRowCount, liveFileCount);
     }
 
     /// <summary>

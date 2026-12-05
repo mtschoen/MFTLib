@@ -141,7 +141,7 @@ static class IndexNavigation
         {
             ref readonly var row = ref scanner.Current;
             var candidate = scanner.CurrentRowIndex;
-            if (row.IsInUse && !row.IsDeleted && row.ParentRow == rowIndex && candidate != rowIndex)
+            if (row.IsLive && row.ParentRow == rowIndex && candidate != rowIndex)
             {
                 children.Add(FileEntry.Create(pinned, candidate));
             }

@@ -111,9 +111,7 @@ public sealed partial class FileIndex
     /// <seealso cref="Search" />
     public IEnumerable<FileEntry> Enumerate(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        NameMatching.ThrowIfUndefined(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         ThrowIfDisposed();
         return EnumerateCore(query, cancellationToken);
     }
@@ -152,9 +150,7 @@ public sealed partial class FileIndex
     /// <exception cref="InvalidDataException">At MoveNext: a candidate's parent chain does not resolve within 16383 parent hops while applying <see cref="SearchQuery.Subtree" />.</exception>
     public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        NameMatching.ThrowIfUndefined(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         return new IndexRowEnumerable(this, query, cancellationToken);
     }
 

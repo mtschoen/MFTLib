@@ -9,13 +9,6 @@ namespace MFTLib.Index;
 /// </summary>
 ref struct RowScanner
 {
-    /// <summary>
-    ///     How many rows a scan may read between two reads of its cancellation token. Small
-    ///     enough that a cancelled query leaves the mapping promptly, large enough that the check
-    ///     costs nothing next to the row work it guards.
-    /// </summary>
-    internal const uint CancellationCheckIntervalRows = 4096;
-
     readonly ReadOnlySpan<FileRow> _rows;
     readonly BlockFile _block;
     readonly uint _endRowExclusive;
@@ -64,7 +57,7 @@ ref struct RowScanner
 
     /// <summary>
     ///     Advances to the next row, reading the cancellation token on the first call and then
-    ///     once every <see cref="CancellationCheckIntervalRows" /> calls, including the call that
+    ///     once every <see cref="QueryCancellation.Interval" /> calls, including the call that
     ///     finds the range exhausted. Every scanning engine inherits cancellation from here
     ///     rather than counting rows of its own.
     /// </summary>
@@ -85,7 +78,7 @@ ref struct RowScanner
         if (_rowsUntilCancellationCheck == 0)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            _rowsUntilCancellationCheck = CancellationCheckIntervalRows;
+            _rowsUntilCancellationCheck = QueryCancellation.Interval;
         }
 
         return CurrentRowIndex < _endRowExclusive;

@@ -62,7 +62,6 @@ public ref struct IndexRowEnumerator
     readonly RowEnumerationSegments? _segments;
     readonly SearchQuery _query;
     readonly PinnedRootBlock? _singleBlock;
-    readonly bool _queryNeedsOnlyFlags;
     bool _flagsOnly;
     readonly bool _includeDeleted;
     readonly bool _filterDirectories;
@@ -92,12 +91,6 @@ public ref struct IndexRowEnumerator
         _cancellationToken = scope.CancellationToken;
         _singleBlock = scope.Pinned;
         _admittedViewRow = scope.ViewRow;
-
-        // A query with no name, size, date or subtree predicate needs only the row flags, so its loop
-        // skips the general predicate and reads no query field per row. A directory view restricts rows to
-        // its subtree, so a root bound to one never takes that loop (AdvanceRoot decides per root).
-        _queryNeedsOnlyFlags = query.NamePattern is null && query.SizeMinimum is null && query.SizeMaximum is null &&
-                     query.LastWriteTimeMinimum is null && query.LastWriteTimeMaximum is null && query.Subtree is null;
         _includeDeleted = query.IncludeDeleted;
         _filterDirectories = query.IsDirectory.HasValue;
         _wantDirectories = query.IsDirectory.GetValueOrDefault();
@@ -128,8 +121,6 @@ public ref struct IndexRowEnumerator
         _cancellationToken = default;
         _singleBlock = null;
         _admittedViewRow = null;
-        _queryNeedsOnlyFlags = query.NamePattern is null && query.SizeMinimum is null && query.SizeMaximum is null &&
-                     query.LastWriteTimeMinimum is null && query.LastWriteTimeMaximum is null && query.Subtree is null;
         _includeDeleted = query.IncludeDeleted;
         _filterDirectories = query.IsDirectory.HasValue;
         _wantDirectories = query.IsDirectory.GetValueOrDefault();
@@ -195,8 +186,7 @@ public ref struct IndexRowEnumerator
         while (_scanner.MoveNext())
         {
             ref readonly var row = ref _scanner.Current;
-            if (!row.IsInUse || (row.Flags & RowFlags.DeletePending) != 0 || (!_includeDeleted && row.IsDeleted) ||
-                (_filterDirectories && row.IsDirectory != _wantDirectories))
+            if (!SearchEngine.RowIsVisible(in row, _includeDeleted) || (_filterDirectories && row.IsDirectory != _wantDirectories))
             {
                 continue;
             }
@@ -278,7 +268,7 @@ public ref struct IndexRowEnumerator
             {
                 _rootBlock = nextBlock;
                 _scanner = new RowScanner(nextBlock.Block, _cancellationToken);
-                _flagsOnly = _queryNeedsOnlyFlags && !nextBlock.RootBlock.View.IsDirectoryView;
+                _flagsOnly = SearchEngine.QueryNeedsOnlyFlags(_query) && !nextBlock.RootBlock.View.IsDirectoryView;
                 _resources.BeginRoot(nextBlock, _query, null, segmentViewRow, _cancellationToken);
                 BeginCandidates();
                 return true;
@@ -296,7 +286,7 @@ public ref struct IndexRowEnumerator
             {
                 _rootBlock = rootBlock;
                 _scanner = new RowScanner(rootBlock.Block, _cancellationToken);
-                _flagsOnly = _queryNeedsOnlyFlags && !rootBlock.RootBlock.View.IsDirectoryView;
+                _flagsOnly = SearchEngine.QueryNeedsOnlyFlags(_query) && !rootBlock.RootBlock.View.IsDirectoryView;
                 _resources.BeginRoot(rootBlock, _query, _subtree, _admittedViewRow, _cancellationToken);
                 BeginCandidates();
                 return true;

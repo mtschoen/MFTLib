@@ -10,9 +10,6 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class NameQueryMatches : IDisposable
 {
-    /// <summary>Cancellation is observed before setup and once per this many name entries.</summary>
-    internal const uint CancellationCheckIntervalEntries = 4096;
-
     readonly bool _allNames;
     readonly uint _entryCount;
     readonly bool _usesBitset;
@@ -22,7 +19,7 @@ sealed class NameQueryMatches : IDisposable
     ulong[]? _matchingNames;
     NameIdCandidates _candidates;
 
-    /// <summary>Builds the pass, observing cancellation at setup and every <see cref="CancellationCheckIntervalEntries" /> entries.</summary>
+    /// <summary>Builds the pass, observing cancellation at setup and every <see cref="QueryCancellation.Interval" /> entries.</summary>
     internal NameQueryMatches(BlockFile block, SearchQuery query, CancellationToken cancellationToken
 #if QUERY_TEST_INSTRUMENTATION
         , Action? checkpointObserver = null
@@ -163,7 +160,7 @@ sealed class NameQueryMatches : IDisposable
             var scratch = Array.Empty<char>();
             for (var nameId = 0u; nameId <= _entryCount; nameId++)
             {
-                if (nameId % CancellationCheckIntervalEntries == 0 && nameId != 0)
+                if (nameId % QueryCancellation.Interval == 0 && nameId != 0)
                 {
                     Checkpoint(cancellationToken);
                 }
