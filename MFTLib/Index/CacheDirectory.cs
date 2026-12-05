@@ -15,8 +15,9 @@ public static partial class CacheDirectory
     /// <summary>
     ///     The files whose name this class wrote, restricted to the stems of <paramref name="selected" /> when it is
     ///     not null. Nothing is opened: a candidate's root is the volume its name carries, or the selected root whose
-    ///     stem its name carries, and is null only for an unselected directory-shaped name, whose key page is read
-    ///     only after the caller holds the slot lock.
+    ///     stem its name carries, and is null only for an unselected directory-shaped name. Enumeration never reads
+    ///     that name's key page: the caller reads it later, after attempting the slot lock, whether or not the
+    ///     attempt acquired it.
     /// </summary>
     static List<CacheCandidate> EnumerateCandidates(string cacheDirectoryPath,
         Action<CachedBlockRejection>? rejectedFile, Dictionary<string, RootKey>? selected)
