@@ -54,26 +54,31 @@ ownership; block operations still follow the locks described below.
       roots = null)` is the lock-safe way for a consumer to clear cache blocks: it takes each
       candidate block's owner lock non-blockingly and deletes only while holding it, the same rule `FileIndex`
       itself follows, so it never deletes, renames, or unlinks a block a live `FileIndex` still owns. A block
-      whose lock is already held reports `CachedBlockDeletionOutcome.InUse` and is left untouched; a delete
-      that fails after the lock is taken reports `Failed` with the filesystem error message, and neither
-      outcome stops the remaining candidates. `.lock` files are never deleted by this path either, for the
-      same create-and-lock race reason as above. Each attempt returns a `CachedBlockDeletionResult` (the
-      `CachedBlockFile` inventory entry, the `CachedBlockDeletionOutcome`, and a `FailureMessage` that is
-      non-null only for `Failed`); an already-absent file is reported `Deleted`, an idempotent success rather
-      than a `Failed`. Consumers render or log the returned results after the call returns. `CacheDirectory.InspectCached(cacheDirectoryPath,
+      that can be identified and whose slot lock cannot be taken, because another owner holds it or the lock file
+      cannot be opened or created, reports `CachedBlockDeletionOutcome.InUse` and is left untouched; a delete that
+      throws `IOException` or `UnauthorizedAccessException` after the lock is taken reports `Failed` with the
+      exception message, and neither outcome stops the remaining candidates. `.lock` files are never deleted by this path either, for the
+      same create-and-lock race reason as above. Each returned `CachedBlockDeletionResult` contains `File` (the
+      `CachedBlockFile` inventory entry), `Outcome` (the `CachedBlockDeletionOutcome`), and a `FailureMessage` that is
+      non-null only for `Failed`. `Deleted` means `File.Delete` completed without error, including when only the block
+      file is already absent from an existing directory, an idempotent success rather than a `Failed`; a delete
+      whose cache directory is itself gone throws and reports `Failed`. An unselected hashed name whose key can
+      no longer be read is omitted before any delete runs and has no result. Consumers render or log the returned results after the call returns. `CacheDirectory.InspectCached(cacheDirectoryPath,
       roots = null, rejectedFile = null)` is one public method with optional root selection
       and an optional `Action<CachedBlockRejection>? rejectedFile` callback carrying a full `Path` and
       human-readable `Message`. Omitting the callback silently excludes rejected names. `DeleteCached`
       keeps an internal overload accepting `Action<CachedBlockRejection>? rejectedFile`;
       rejected-name reporting is not part of its public API. Canonical result lists contain only filenames the
-      library recognizes. A malformed file name ("Invalid block filename.")
+      library recognizes. A malformed `*.mlix` file name ("Invalid block filename.")
       is reported synchronously during eager enumeration, before root filtering and any inspection/deletion
       lock, including for empty selections; callback exceptions propagate before canonical work, and such a
       file is never opened, locked, or deleted. A hashed directory-shaped name that no selected root claims is
       identified later, and only in an unfiltered call (`roots: null`): a call with an explicit root selection
-      skips a hashed name that matches no selected root before its lock or key is touched. The unfiltered call
-      attempts the slot lock and reads the file's stored key, and only when that key cannot be read or does not
-      derive the file name does it report "Unreadable block root key." and leave the file untouched. Consumers can collect these reports to
+      skips a hashed name that matches no selected root before its lock or key is touched. For such a hashed
+      name the unfiltered call attempts the slot lock and then reads its stored key, and only when that key cannot be
+      read or does not derive the file name does it report "Unreadable block root key." and leave the file untouched.
+      Such a candidate is omitted from both the inspection and the deletion results, whether or not the slot lock was
+      acquired. Consumers can collect these reports to
       preserve their own corruption diagnostics without globbing the cache directory themselves.
       A scan into the canonical slot that fails or is cancelled without producing a block deletes its
       partial file itself, while `VolumeScan` still holds the owner lock, and logs the delete (or the
