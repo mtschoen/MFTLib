@@ -90,9 +90,8 @@ dispatcher lines total **1,231 deletable lines** before the managed-test removal
 in-place edits, and documentation cleanup. This is the workflow/script subtotal,
 not the entire retirement diff.
 
-The `MFTLIB_SYNC_TOKEN` Actions secret also feeds the TEST-REPORT publisher in
-`.gitea/workflows/test.yml`, so it must stay when the sync workflow is retired, or the
-publisher must be migrated to another credential first.
+The TEST-REPORT publisher in `.gitea/workflows/test.yml` uses `CI_REPORT_TOKEN`; only
+`.gitea/workflows/sync-consumers.yml` reads the `MFTLIB_SYNC_TOKEN` Actions secret.
 
 Keep the scanner fork's separately named consumer-sync workflow untouched.
 Preserve MFTLib's `.gitea/workflows/aislop.yml` and its scanner assertions.

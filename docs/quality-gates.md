@@ -112,11 +112,11 @@ new nested scripts are discovered and parse-only checks do not execute tools.
 These steps use the Windows runner's existing PowerShell and Git Bash.
 
 The `linux` job verifies the initialization output before coverage whenever
-`skip_build` is false. It runs `./init.sh --build`, checks for
-`MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll`, runs
-`AgentInstructionsTests` with Release/x64 and `--no-build`, then runs
-`bash scripts/test-agent-instructions.sh`. Checking before the script's own
-build ensures initialization produced the expected output.
+`skip_build` is false. It confirms `MFTLib.Tests.dll` is absent before running
+`./init.sh --build`, checks for `MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll`,
+and runs `AgentInstructionsTests` once with Release/x64 and `--no-build` to verify
+initialization produced the expected output; the always-on `docs` job runs
+`bash scripts/test-agent-instructions.sh`.
 
 The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). It runs only on the push to `main`: the step is guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'` (plus the skip-build check), never by workflow-level `paths`, which leaves a required check pending on Gitea (issue 36895). The step stays in the same job and checkout, after the build and tests, because the first `git clean -ffxd` plus `git status --porcelain` assertion detects a build or test that modified a tracked file. A pull request therefore never proves the clean-tree invariant; the merge to `main` does.
 
@@ -422,7 +422,6 @@ test ! -e MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll
 ./init.sh --build
 test -f MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll
 dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-build --filter 'FullyQualifiedName~AgentInstructionsTests'
-bash scripts/test-agent-instructions.sh
 ```
 
 The command is not a pr-crew preflight-protocol opt-in, and the crew does not invoke it.

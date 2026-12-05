@@ -45,11 +45,11 @@ public class PublicMemberCallerTests
         ["method MFTLib.Index.VolumeKey.TryParse(System.String, MFTLib.Index.VolumeKey&) : System.Boolean"] =
             "Owner-approved consumer migrations: file-wizard FileWizard/DriveSelectionParser.cs and FileWizard/FileWizardSettings.cs parse CLI and saved volume specs; git-wizard GitWizard/MftIndexSession.Windows.cs NormalizeVolume parses requested volumes",
         ["property MFTLib.Index.VolumeKey.Letter : System.Char"] =
-            "file-wizard FileWizard/ContentHashSidecar.cs persists the letter of a volume key, and git-wizard GitWizard/Watch/IndexVolumeChangeSource.cs maps a volume key to its volume root",
+            "file-wizard file-wizard/JournalCommand.cs reads the drive letter for --enlarge-journal, and git-wizard GitWizard/Watch/IndexVolumeChangeSource.cs reads watched roots' volume letters for startup error and catch-up tracking",
         ["method MFTLib.Index.RootKey.FromDirectory(System.String) : MFTLib.Index.RootKey"] =
             "file-wizard FileWizard/FileIndexHost.cs DriveFor and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the key of a walked folder to select its root",
         ["property MFTLib.Index.RootKey.IsVolume : System.Boolean"] =
-            "file-wizard FileWizard/JournalCommand.cs and git-wizard GitWizard/Watch/IndexVolumeChangeSource.cs branch on whether a root is a volume before journal work",
+            "git-wizard GitWizard/Watch/IndexVolumeChangeSource.Journals.cs checks drive.Root.IsVolume before caching the indexed volume root path for live change path rewriting",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =
@@ -57,25 +57,25 @@ public class PublicMemberCallerTests
         ["method MFTLib.Index.RootKey.GetHashCode() : System.Int32"] =
             "reached through dictionary and set keys, which emits no member reference; both consumers key per-root state by RootKey",
         ["method MFTLib.Index.JournalCheckpointLoss.TryGetGrowthTarget(MFTLib.UsnJournalSettings&) : System.Boolean"] =
-            "file-wizard file-wizard/JournalCommand.cs and FileWizardMaui.Logic/JournalSettingsPresenter.cs, and git-wizard GitWizardUI/ViewModels/MainViewModel.Journals.cs use the recorded target for explicit journal growth",
+            "file-wizard FileWizard/JournalGrowth.cs TargetOf extracts the target journal settings for growth planning, and git-wizard GitWizard/Watch/VolumeArmResult.cs JournalWarning checks whether a checkpoint loss supplies a growth target",
         ["type MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk returns DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.DirectoryWalkOptions..ctor() : System.Void"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
             "git-wizard GitWizard/GitWizardApi.IndexDiscovery.cs ScanByNames (lands in git-wizard's 0.3.0 pin-bump pull request) answers its four discovery names with one call per volume",
         ["property MFTLib.Index.DirectoryWalkOptions.PruneDotDirectories : System.Boolean"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PruneDotDirectories when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryAttributes : System.IO.FileAttributes"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PrunedDirectoryAttributes to FileAttributes.Hidden when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNamePatterns : System.Collections.Generic.IReadOnlyCollection`1<System.Text.RegularExpressions.Regex>"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs (git-wizard issue 441, lands in git-wizard's 0.3.0 pin-bump pull request) prunes .git directories case-insensitively across platforms",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNames : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
             "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryPaths : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories",
         ["property MFTLib.Index.FileIndexOptions.DirectoryWalk : MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/MftIndexSession.cs (git-wizard issue 328) builds its index options with the directory walk rules that replace its hand-rolled walk"
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateIndexOptions and ConfigureWalk assign DirectoryWalk from CreateDirectoryWalk"
     };
 
     /// <summary>

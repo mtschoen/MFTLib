@@ -783,7 +783,7 @@ The header carry is under 0.01 ms everywhere. On the same mixed source, a verbat
 41,990 of 552,334 stored names unused (7.6 percent), which is below one eighth, so the default plan copies verbatim.
 At 10 million it leaves 351,597 of 2,425,001 unused (14.5 percent), so the plan compacts. Compacting costs about
 twice the verbatim name copy's pause. A second process run at 1.2 million slots gave pauses of 20.4 ms (19.8 to 20.8)
-verbatim and 40.9 ms (38.8 to 43.8) compacting, flushes of 106 to 134 ms, and a burst total of 206 ms (146 to 684). The spec estimated 0.1 to 0.2 s for 1.2 million slots; the measured pause is
+verbatim and 40.9 ms (38.8 to 43.8) compacting, flushes of 106 to 134 ms, and a burst total of 206 ms (146 to 684). At 1.2 million slots, the table's rounded median pause is
 23 ms verbatim and 55 ms compacting.
 
 The bursts (5 runs at 1.2 million slots, 3 at 10 million):

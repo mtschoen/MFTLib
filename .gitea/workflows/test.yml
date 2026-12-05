@@ -245,7 +245,6 @@ jobs:
           ./init.sh --build
           test -f MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll
           dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-build --filter 'FullyQualifiedName~AgentInstructionsTests'
-          bash scripts/test-agent-instructions.sh
 
       - name: Compute the native build cache key
         id: native-key
