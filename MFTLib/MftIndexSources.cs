@@ -36,6 +36,7 @@ public static class MftIndexSources
     ///     <see cref="FileIndexOptions.Root" /> must be null;
     ///     <see cref="FileIndexOptions.CacheMode" /> and <see cref="FileIndexOptions.CacheDirectory" />
     ///     must be null, and <see cref="FileIndexOptions.CacheTag" /> must be default.
+    ///     <c>FileIndexOptions.Producer</c> must not be <c>WalkOnly</c>.
     ///     Other values make <see cref="FileIndex.OpenAsync" /> throw <see cref="ArgumentException" />.
     ///     Every non-null cache mode, including <see cref="CacheMode.Disabled" />, is rejected.
     ///     The dump is scanned in full. A dump volume cannot be watched, has no journal settings, and its

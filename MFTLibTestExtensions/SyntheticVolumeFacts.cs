@@ -3,8 +3,8 @@ using MFTLib.Index;
 namespace MFTLibTestExtensions;
 
 /// <summary>
-///     Gives an index open test-controlled volume facts. The library reads the facts of the volume under a root once
-///     at open to pick the producer; a test that needs a root on an NTFS volume, a different serial or a volume it
+///     Gives an index open test-controlled volume facts. The library reads the facts of the volume under a root
+///     at open to pick the producer, and again when a failed rescan decides whether the volume is absent; a test that needs a root on an NTFS volume, a different serial or a volume it
 ///     does not have supplies them here instead of touching the host's drives.
 /// </summary>
 public static class SyntheticVolumeFacts
@@ -14,7 +14,7 @@ public static class SyntheticVolumeFacts
     ///     an MFT, with the given serial. With both <paramref name="volume" /> and <paramref name="volumeRootDirectory" />
     ///     set, synthetic volume <paramref name="volume" /> is rooted at the host directory
     ///     <paramref name="volumeRootDirectory" />: a volume key for it resolves there, and a directory key under that
-    ///     host path belongs to it. With both unset the facts describe the real volume of <see cref="FileIndexOptions.Root" />.
+    ///     host path belongs to it. With both unset the facts name the drive letter of <see cref="FileIndexOptions.Root" />, or no drive when the root has none.
     /// </summary>
     /// <param name="options">The options to open with.</param>
     /// <param name="volumeSerial">The serial the volume reports.</param>
@@ -24,7 +24,7 @@ public static class SyntheticVolumeFacts
     /// <param name="volumeRootDirectory">The host directory the synthetic volume is rooted at.</param>
     /// <returns>A copy of <paramref name="options" /> carrying the facts.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is null.</exception>
-    /// <exception cref="ArgumentException">Only one of <paramref name="volume" /> and <paramref name="volumeRootDirectory" /> is set.</exception>
+    /// <exception cref="ArgumentException">Only one of <paramref name="volume" /> and <paramref name="volumeRootDirectory" /> is set, or <paramref name="volume" /> is the default key.</exception>
     public static FileIndexOptions Apply(FileIndexOptions options, ulong volumeSerial, bool isNtfs = true,
         bool isLocal = true, VolumeKey? volume = null, string? volumeRootDirectory = null)
     {

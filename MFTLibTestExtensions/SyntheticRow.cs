@@ -29,7 +29,7 @@ public sealed record SyntheticRow(uint Row, string Name, uint ParentRow)
     /// <summary>The size in bytes, or null when the producer could not determine it.</summary>
     public long? Size { get; init; } = 0;
 
-    /// <summary>The last write time. Only its UTC ticks are stored. Ignored when <see cref="IsLastWriteTimeUnknown" /> is set.</summary>
+    /// <summary>The last write time. Its Ticks are stored as given, with no time zone conversion; pass a UTC value. Ignored when <see cref="IsLastWriteTimeUnknown" /> is set.</summary>
     public DateTime LastWriteTime { get; init; }
 
     /// <summary>

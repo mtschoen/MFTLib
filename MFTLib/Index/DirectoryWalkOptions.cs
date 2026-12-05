@@ -7,7 +7,8 @@ namespace MFTLib.Index;
 ///     entry, but its children are not enumerated. The walk's root directory is never pruned. Hidden and system
 ///     entries are walked unless a rule prunes them, and a reparse point is always recorded and never
 ///     entered. MFT volumes ignore these options. A cached enumeration block records the options that
-///     shaped it, so a warm start under different options discards the block and scans again.
+///     shaped it, so a writing warm start under different options discards the block and scans again, while a
+///     <see cref="CacheMode.ExistingOnly" /> open leaves it in place and fails the root.
 /// </summary>
 public sealed record DirectoryWalkOptions
 {

@@ -14,7 +14,7 @@ public enum RootOperationOutcome
 
     /// <summary>
     ///     The operation does not apply to the volume: it has no MFT-backed block (start), or it is
-    ///     not watching (stop and catch-up wait).
+    ///     not watching (stop and catch-up wait), or it has no MFT record reader (inline content read).
     /// </summary>
     NotApplicable
 }

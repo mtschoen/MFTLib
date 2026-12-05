@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     Why a block on disk was rejected. Every rejection means the same thing to
-///     the caller (discard the file and rescan) but the reason is logged so a recurring
+///     the caller (a writing open discards the file and rescans; a cache-only open leaves it in place) but the reason is logged so a recurring
 ///     rejection is diagnosable rather than an invisible repeated cold scan.
 /// </summary>
 public enum BlockValidationResult

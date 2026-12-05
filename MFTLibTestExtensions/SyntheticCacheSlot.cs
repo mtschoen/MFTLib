@@ -39,6 +39,7 @@ public sealed class SyntheticCacheSlot : IDisposable
     /// <param name="root">The drive letter.</param>
     /// <param name="volumeSerial">The volume serial number the index reports for the volume.</param>
     /// <returns>The held slot.</returns>
+    /// <exception cref="ArgumentException"><paramref name="cacheDirectory" /> is null or empty.</exception>
     /// <exception cref="InvalidOperationException">An open index or another slot already owns it.</exception>
     public static SyntheticCacheSlot Acquire(string cacheDirectory, RootKey root, ulong volumeSerial)
     {
