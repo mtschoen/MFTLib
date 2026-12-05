@@ -67,8 +67,19 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         var directory = index.Find("dump:/D/documents", TestContext.CancellationToken)!.Value;
         var sizeless = index.Find("dump:/D/sizeless.bin", TestContext.CancellationToken)!.Value;
 
-        var answers = await ReadAsync(index, leaf, notes, directory, empty, nonresident, sizeless);
+        using var caller = new SingleThreadSynchronizationContext();
+        var callerThread = caller.ThreadId;
+        var answers = new InlineAnswer[6];
+        var read = await caller.RunAsync(() => index.ReadInlineContentAsync(
+            [leaf, notes, directory, empty, nonresident, sizeless], answer =>
+            {
+                Assert.AreNotEqual(callerThread, Environment.CurrentManagedThreadId);
+                Assert.IsTrue(Thread.CurrentThread.IsThreadPoolThread);
+                answers[answer.Index] = new InlineAnswer(answer.Outcome, answer.Content.ToArray());
+            }, TestContext.CancellationToken));
+        var result = await read;
 
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
         Assert.AreEqual(InlineContentOutcome.Returned, answers[0].Outcome);
         CollectionAssert.AreEqual(records[9].Content, answers[0].Content);
         Assert.AreEqual(InlineContentOutcome.Returned, answers[1].Outcome);
@@ -78,6 +89,20 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         Assert.AreEqual(0, answers[3].Content.Length, "valid empty content");
         Assert.AreEqual(InlineContentOutcome.NotInline, answers[4].Outcome, "nonresident data");
         Assert.AreEqual(InlineContentOutcome.NotInline, answers[5].Outcome, "no data attribute");
+    }
+
+    [TestMethod]
+    public async Task Read_DumpEntryCancelledBeforeTheCall_DeliversNothing()
+    {
+        var (index, _, _) = await OpenAsync(1024);
+        await using var owner = index;
+        var notes = index.Find(NotesPath, TestContext.CancellationToken)!.Value;
+        var delivered = 0;
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            index.ReadInlineContentAsync([notes], _ => delivered++, new CancellationToken(true)));
+
+        Assert.AreEqual(0, delivered);
     }
 
     [TestMethod]
@@ -192,15 +217,57 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         reader.Dispose();
         reader.Dispose();
         var answers = new List<InlineAnswer>();
+        using var caller = new SingleThreadSynchronizationContext();
+        var readThread = 0;
 
-        await reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) },
-            (_, outcome, content) => answers.Add(new InlineAnswer(outcome, content.ToArray())), TestContext.CancellationToken);
-        lease.Dispose();
-        lease.Dispose();
+        try
+        {
+            var read = await caller.RunAsync(() => reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) },
+                (_, outcome, content) =>
+                {
+                    readThread = Environment.CurrentManagedThreadId;
+                    answers.Add(new InlineAnswer(outcome, content.ToArray()));
+                }, TestContext.CancellationToken));
+            await read;
+        }
+        finally
+        {
+            lease.Dispose();
+            lease.Dispose();
+        }
 
         CollectionAssert.AreEqual(records[7].Content, answers.Single().Content, "a lease outlives the block's release");
         Assert.ThrowsExactly<ObjectDisposedException>(() => input.OpenInlineContentReader(), "the last release closes the file");
         Assert.ThrowsExactly<ObjectDisposedException>(() => reader.Lease());
+        Assert.AreEqual(caller.ThreadId, readThread);
+    }
+
+    [TestMethod]
+    public async Task Reader_SinkFailureFaultsTheReturnedTask()
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Build(1024, 16, Records(1024)));
+        using var reader = new DumpInlineContentReader(MftDumpInput.Open(path));
+        var failure = new InvalidOperationException("The sink refused the answer.");
+
+        var read = reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) }, (_, _, _) => throw failure,
+            TestContext.CancellationToken);
+
+        Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => read));
+    }
+
+    [TestMethod]
+    public async Task Reader_PreCancelledReadDoesNotOpenReleasedInput()
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Build(1024, 16, Records(1024)));
+        using var input = MftDumpInput.Open(path);
+        var reader = new DumpInlineContentReader(input);
+        reader.Dispose();
+        var token = new CancellationToken(true);
+
+        var read = reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) }, (_, _, _) => { }, token);
+
+        Assert.AreEqual(token, (await Assert.ThrowsAsync<OperationCanceledException>(() => read)).CancellationToken);
+        Assert.IsTrue(read.IsCanceled);
     }
 
     [TestMethod]

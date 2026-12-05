@@ -14,8 +14,24 @@ sealed class DumpInlineContentReader(MftDumpInput input) : IBlockContentReader
     int _blockReleased;
 
     public Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken) =>
-        Task.Run(() => Read(requests, sink, cancellationToken), cancellationToken);
+        InlineContentSink sink, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
+        try
+        {
+            using var reader = input.OpenInlineContentReader();
+            reader.Read(requests.Span, sink, cancellationToken);
+            return Task.CompletedTask;
+        }
+        catch (Exception failure)
+        {
+            return Task.FromException(failure);
+        }
+    }
 
     public IDisposable Lease()
     {
@@ -40,13 +56,6 @@ sealed class DumpInlineContentReader(MftDumpInput input) : IBlockContentReader
         {
             Release();
         }
-    }
-
-    void Read(ReadOnlyMemory<InlineContentRequest> requests, InlineContentSink sink,
-        CancellationToken cancellationToken)
-    {
-        using var reader = input.OpenInlineContentReader();
-        reader.Read(requests.Span, sink, cancellationToken);
     }
 
     void Release()

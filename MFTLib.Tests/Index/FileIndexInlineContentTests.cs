@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static MFTLib.Tests.Index.InlineContentIndexes;
 
@@ -325,6 +326,64 @@ public sealed class FileIndexInlineContentTests
     }
 
     [TestMethod]
+    public async Task Read_VolumeEntryCancelledBeforeTheCall_DeliversNothing()
+    {
+        using var directory = new TempDirectory("mftlib-inline-volume");
+        var reader = new VolumeInlineContentReader(new ScriptedVolumeAccess());
+        await using var index = await OpenVolumeAsync(reader, 42, directory.Path);
+        var collector = new Collector();
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            index.ReadInlineContentAsync([Entry(index, 7)], collector.Handler, new CancellationToken(true)));
+
+        Assert.IsEmpty(collector.Results);
+    }
+
+    [TestMethod]
+    public async Task VolumeReader_RunsOnTheInvokingThread()
+    {
+        using var caller = new SingleThreadSynchronizationContext();
+        var readThread = 0;
+        var reader = new VolumeInlineContentReader(new ScriptedVolumeAccess
+        {
+            InlineContentRead = (_, _, _, _, _) => readThread = Environment.CurrentManagedThreadId
+        });
+
+        var read = await caller.RunAsync(() => reader.ReadAsync(DriveLetter, 42,
+            new[] { new InlineContentRequest(0, 7, 3) }, (_, _, _) => { }, CancellationToken.None));
+        await read;
+
+        Assert.AreEqual(caller.ThreadId, readThread);
+    }
+
+    [TestMethod]
+    public async Task VolumeReader_SourceFailureFaultsTheReturnedTask()
+    {
+        var failure = new IOException("The volume could not be opened.");
+        var reader = new VolumeInlineContentReader(new ScriptedVolumeAccess
+        {
+            InlineContentRead = (_, _, _, _, _) => throw failure
+        });
+
+        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<InlineContentRequest>.Empty, (_, _, _) => { },
+            CancellationToken.None);
+
+        Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<IOException>(() => read));
+    }
+
+    [TestMethod]
+    public async Task VolumeReader_PreCancelledReadDoesNotOpenTheSource()
+    {
+        var reader = new VolumeInlineContentReader(new ScriptedVolumeAccess());
+        var token = new CancellationToken(true);
+
+        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<InlineContentRequest>.Empty, (_, _, _) => { }, token);
+
+        Assert.AreEqual(token, (await Assert.ThrowsAsync<OperationCanceledException>(() => read)).CancellationToken);
+        Assert.IsTrue(read.IsCanceled);
+    }
+
+    [TestMethod]
     public async Task Read_CancelledDuringTheRead_ThrowsOperationCanceled()
     {
         using var cancellation = new CancellationTokenSource();
@@ -383,25 +442,30 @@ public sealed class FileIndexInlineContentTests
     {
         var reader = new ScriptedInlineContentReader();
         await using var index = await OpenAsync(reader);
-        var callReturned = new TaskCompletionSource();
+        using var caller = new SingleThreadSynchronizationContext();
+        var callerThread = caller.ThreadId;
         var inHandler = 0;
-        var overlapped = false;
-        var handlerWaitedForTheCaller = true;
+        var overlaps = 0;
+        var delivered = 0;
 
-        var read = index.ReadInlineContentAsync(
+        var read = await caller.RunAsync(() => index.ReadInlineContentAsync(
             [Entry(index, 7), Entry(index, 8), Entry(index, 9), Entry(index, 6)], _ =>
             {
-                overlapped |= Interlocked.Increment(ref inHandler) > 1;
-                // A handler run on the caller's stack would wait here for a call that cannot return.
-                handlerWaitedForTheCaller &= callReturned.Task.Wait(TimeSpan.FromSeconds(30));
+                if (Interlocked.Increment(ref inHandler) > 1)
+                {
+                    Interlocked.Increment(ref overlaps);
+                }
+
+                Assert.AreNotEqual(callerThread, Environment.CurrentManagedThreadId);
+                Assert.IsTrue(Thread.CurrentThread.IsThreadPoolThread);
+                Interlocked.Increment(ref delivered);
                 Thread.Yield();
                 Interlocked.Decrement(ref inHandler);
-            }, CancellationToken.None);
-        callReturned.SetResult();
-        await read;
+            }, CancellationToken.None));
 
-        Assert.IsFalse(overlapped, "the handler is never entered twice at once");
-        Assert.IsTrue(handlerWaitedForTheCaller, "the handler does not run on the stack of the call that started the read");
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await read).Outcome);
+        Assert.AreEqual(4, delivered);
+        Assert.AreEqual(0, overlaps, "the handler is never entered twice at once");
     }
 
     public TestContext TestContext { get; set; } = null!;

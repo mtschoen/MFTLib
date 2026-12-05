@@ -129,7 +129,7 @@ public sealed partial class FileIndex
         return new RootOperationResult(RootKey, RootOperationOutcome.Succeeded, null);
     }
 
-    // Runs on a thread-pool thread, so no handler call happens on the caller's stack. With nothing to read, the answers
+    // Runs on a thread-pool thread, so the handler never runs on the caller's stack. With nothing to read, the answers
     // decided without I/O are delivered at once; otherwise they wait for the reader's first answer, which follows its
     // open and its source check, so a source the reader refuses before its first answer has called the handler for
     // nothing. A broker reader checks its source again for every later chunk, after earlier chunks' answers (and these
