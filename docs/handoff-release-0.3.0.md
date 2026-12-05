@@ -42,53 +42,30 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    attaches both packages and symbol packages, using only the extracted `## 0.3.0`
    CHANGELOG section as its notes. A missing version heading fails before publishing;
    the temporary notes file is deleted after release creation.
-6. **Owner only:** retire the file-wizard and git-wizard source bridges after their
-   NuGet integrations are verified. Use the [consumer bridge retirement checklist](#consumer-bridge-retirement)
-   for the complete MFTLib cleanup and the source-build recipe needed until then.
+6. **Owner only:** after the NuGet integrations of file-wizard and git-wizard are
+   verified, put the [consumer pin-bump workflow](#consumer-pin-bump-workflow) to sleep:
+   reduce `scripts/expected_consumers.txt` to its comment header in one pull request,
+   then dispatch `sync-consumers` on `main` and confirm its log prints the dormant
+   line and the run succeeds.
 
-## Consumer bridge retirement
+## Consumer pin-bump workflow
 
-After both consumers use the published packages and their NuGet integrations are
-verified, the owner retires these parts together. Counts below describe the current source
-snapshot; locate the named code and recount at retirement.
+The workflow, `scripts/sync_consumers.sh`, `scripts/sync_consumers.tests.sh`,
+`scripts/mftlib_submodules.sh`, `scripts/expected_consumers.sh`,
+`scripts/auto_bump_pull_request.sh`, their `docs/maintained-developer-tools.md` rows,
+the `sync` scope and the `Test the consumer sync script` step stay in the tree whether
+or not a consumer pins MFTLib by submodule. `scripts/expected_consumers.txt` names the
+repositories expected to pin it: the workflow bumps exactly those, stays dormant
+while the list is empty and nothing pins MFTLib, and fails on any difference between
+the list and what it finds.
 
-Delete these four whole files:
-
-| File | Size | Responsibility |
-| --- | --- | --- |
-| `.gitea/workflows/sync-consumers.yml` | 52 lines | Automatic consumer pin-publication workflow |
-| `scripts/sync_consumers.sh` | 462 lines | Consumer pin-bump publication |
-| `scripts/sync_consumers.tests.sh` | 589 lines | Offline consumer-sync fixtures |
-| `scripts/mftlib_submodules.sh` | 118 lines | Shared submodule matcher |
-
-The four files total **1,221 lines**. Also make these dependent edits:
-
-- Delete the four-line comment and the three-line `Test the consumer sync script`
-  step in the Linux job of `.gitea/workflows/test.yml` (seven lines).
-- Update `tools/ci-preflight.sh`: delete the `sync` arm in `preflight_execute`,
-  remove `sync` from the accepted scopes in `preflight_main`, delete the
-  `preflight_gate sync sync any yes` call, and delete the `sync-publication`
-  skip notice. These are three standalone line deletions and one accepted-scope
-  edit.
-- Delete only the consumer half of `ScannerAndConsumerWorkflows_UseServerContext`
-  in `MFTLib.Tests/AgentInstructionsTests.cs`: the read of the deleted workflow
-  and its `GITEA_URL` and `GITEA_TOKEN` assertions. Preserve the scanner
-  assertions that precede it and rename the method to
-  `ScannerWorkflow_UseServerContext` so its name describes the remaining check.
-- Update `docs/quality-gates.md`: remove `sync` from the `--only` scope list,
-  the `sync` row of the gate table, and the consumer pin-publication skip entry.
-  Update the `AgentInstructionsTests` description to describe scanner server context.
-- Delete the three `docs/maintained-developer-tools.md` inventory rows for
-  `scripts/mftlib_submodules.sh`, `scripts/sync_consumers.sh` and
-  `scripts/sync_consumers.tests.sh`; `AgentInstructionsTests` rejects an inventory
-  path that does not exist.
-- Remove the [active source-build recipe](#active-source-build-recipe) below
-  and update its links in this runbook when the bridges are retired.
-
-The four whole files plus the seven workflow lines and three standalone
-dispatcher lines total **1,231 deletable lines** before the managed-test removal,
-in-place edits, and documentation cleanup. This is the workflow/script subtotal,
-not the entire retirement diff.
+To wake it, add a consumer's repository name to `scripts/expected_consumers.txt` in
+the change that adds that consumer's MFTLib submodule. A consumer that gains a
+submodule without being listed turns the next `main` push red with
+`<owner>/<name> pins MFTLib with a submodule gitlink but is not listed in
+scripts/expected_consumers.txt; add <name> to that file`. Follow the
+[source-build recipe](#source-build-recipe-while-a-consumer-pins-mftlib-by-submodule)
+below.
 
 The TEST-REPORT publisher in `.gitea/workflows/test.yml` uses `CI_REPORT_TOKEN`; only
 `.gitea/workflows/sync-consumers.yml` reads the `MFTLIB_SYNC_TOKEN` Actions secret.
@@ -96,19 +73,10 @@ The TEST-REPORT publisher in `.gitea/workflows/test.yml` uses `CI_REPORT_TOKEN`;
 Keep the scanner fork's separately named consumer-sync workflow untouched.
 Preserve MFTLib's `.gitea/workflows/aislop.yml` and its scanner assertions.
 
-Before retirement, check that every repository path above exists. In the retirement
-pull request, run `bash scripts/ci-preflight.tests.sh` and
-`dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --filter FullyQualifiedName~AgentInstructionsTests`;
-both must pass with the consumer workflow removed. Build before any `--no-build`
-test run so copied documents are current.
+### Source-build recipe while a consumer pins MFTLib by submodule
 
-This checklist describes an owner release action. The scripts and CI scope remain
-active until that action; the quality-gate documentation describes what runs now.
-
-### Active source-build recipe
-
-Consumers `file-wizard` and `git-wizard` build MFTLib from a git submodule until
-their package migration is complete:
+A consumer that builds MFTLib from a git submodule follows this recipe; with no such
+consumer the pin-bump workflow is dormant and nothing here applies:
 
 1. Declare a submodule URL resolving to the canonical MFTLib repository on the consumer's forge.
    Both consumers use `external/MFTLib` with the relative URL `../MFTLib.git`, keeping
@@ -119,11 +87,16 @@ their package migration is complete:
    and by `workflow_dispatch`. It runs `scripts/sync_consumers.sh`, which enumerates `schoen/*` repositories and
    opens `chore/mftlib-pin-bump` pull requests as `claude-code`, using the
    `MFTLIB_SYNC_TOKEN` Actions secret. It updates each matching gitlink; `.gitmodules`
-   supplies the submodule path. Repositories without an MFTLib submodule are skipped.
-3. A fan-out matching zero consumers, or failing to bump any one consumer, exits
-   nonzero. Updating nothing must not report success. The workflow supplies `GITEA_URL`
+   supplies the submodule path. Repositories without an MFTLib submodule are not consumers.
+3. The run compares the consumers it finds with `scripts/expected_consumers.txt` before
+   it bumps anything. Exactly the listed consumers, at least one: each is bumped, and a
+   failed bump exits nonzero. An empty list with none found: the run prints the dormant
+   line and exits zero. Any difference (a listed repository without an MFTLib submodule,
+   a listed name that was never examined, a found consumer that is not listed) exits
+   nonzero with nothing cloned or pushed. The workflow supplies `GITEA_URL`
    from its server context; direct script invocations must provide `GITEA_URL` and
-   `GITEA_TOKEN`, while optional `GITEA_OWNER` and `SELF_REPO` retain their documented defaults.
+   `GITEA_TOKEN`, while optional `GITEA_OWNER`, `SELF_REPO` and `EXPECTED_CONSUMERS_FILE`
+   retain their documented defaults.
 4. Populate source with `git submodule update --init --recursive`, including after
    `git clean -ffxd` removes the checked-out submodule content and other untracked files.
 

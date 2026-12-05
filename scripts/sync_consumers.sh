@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# The discovery and bump workflow remains together to keep its shared state and write boundary visible.
 # Fan out an MFTLib pin bump to every consumer repository on the
 # configured Gitea instance. Invoked by .gitea/workflows/sync-consumers.yml after
 # a push to main (or a manual dispatch).
@@ -36,13 +37,22 @@
 # scripts/auto_bump_pull_request.sh.
 # A repository without such a rule is recorded as "auto-merge skipped".
 #
-# Matching zero consumers is a failure, not a success. A fan-out that bumps
-# nothing while reporting green suppresses the signal that the pins drifted,
-# which is how both consumers fell four MFTLib pull requests behind (#194).
+# scripts/expected_consumers.txt names the repositories expected to pin MFTLib
+# by submodule. The run reads and validates that list, then makes a read-only
+# discovery pass over every candidate, then compares the repositories it found
+# with the list, and only then bumps. Found exactly the listed consumers: bump
+# them. No listed consumer and none found: dormant, exit 0. Any difference
+# (a listed repository with no MFTLib submodule, a listed name never examined,
+# a found consumer that is not listed): exit 1 before anything is cloned or
+# pushed. A fan-out that bumps nothing while reporting green hides pin drift,
+# which is how both consumers fell four MFTLib pull requests behind (#194); the
+# list is what tells an intentional empty set from a broken detection.
 #
 # Usage: sync_consumers.sh <new-sha>
 # Required env: GITEA_TOKEN, GITEA_URL
-# Optional env: GITEA_OWNER (default schoen), SELF_REPO (default MFTLib)
+# Optional env: GITEA_OWNER (default schoen), SELF_REPO (default MFTLib),
+#   EXPECTED_CONSUMERS_FILE (default scripts/expected_consumers.txt beside this
+#   script; the workflow does not set it)
 #
 # Tests: bash scripts/sync_consumers.tests.sh
 
@@ -52,12 +62,15 @@ set -o pipefail
 SCRIPT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./mftlib_submodules.sh
 source "$SCRIPT_DIRECTORY/mftlib_submodules.sh"
+# shellcheck source=./expected_consumers.sh
+source "$SCRIPT_DIRECTORY/expected_consumers.sh"
 # shellcheck source=./auto_bump_pull_request.sh
 source "$SCRIPT_DIRECTORY/auto_bump_pull_request.sh"
 
 GITEA_URL="${GITEA_URL:-}"
 GITEA_OWNER="${GITEA_OWNER:-schoen}"
 SELF_REPO="${SELF_REPO:-MFTLib}"
+EXPECTED_CONSUMERS_FILE="${EXPECTED_CONSUMERS_FILE:-$SCRIPT_DIRECTORY/expected_consumers.txt}"
 
 BRANCH="chore/mftlib-pin-bump"
 GITMODULES_FILE=".gitmodules"
@@ -463,10 +476,15 @@ update_consumer() {
 	open_pull_request "$repo" "$branch" "$paths" "$bump_path"
 }
 
-process_repo() {
+discover_repo() {
+	# discover_repo <repo> <default_branch> <clone_url>: read-only. Reads the
+	# candidate's .gitmodules and gitlinks and records what a bump would need in
+	# the EXAMINED_REPOS, READ_FAILED_REPOS, MATCHED_REPOS and PLAN_* lists;
+	# nothing is cloned or pushed here.
 	local repo="$1" branch="$2" clone_url="$3"
 	[ "$repo" = "$SELF_REPO" ] && return 0
 	candidates_seen=$((candidates_seen + 1))
+	EXAMINED_REPOS+="$repo"$'\n'
 
 	local gitmodules exit_code
 	gitmodules="$(api_read_file "$repo" "$branch" "$GITMODULES_FILE")"
@@ -475,6 +493,7 @@ process_repo() {
 		return 0 # no submodules at all, so nothing pins MFTLib
 	fi
 	if [ "$exit_code" -ne 0 ]; then
+		READ_FAILED_REPOS+="$repo"$'\n'
 		attempted=$((attempted + 1))
 		failed=$((failed + 1))
 		record "$repo" "failed" "could not read $GITMODULES_FILE"
@@ -486,14 +505,13 @@ process_repo() {
 	if [ -z "$paths" ]; then
 		return 0 # has submodules, none of them MFTLib
 	fi
-	matched=$((matched + 1))
-
 	local path current_sha stale_paths=""
 	while IFS= read -r path; do
 		[ -n "$path" ] || continue
 		current_sha="$(api_read_gitlink_sha "$repo" "$branch" "$path")"
 		exit_code=$?
 		if [ "$exit_code" -ne 0 ]; then
+			READ_FAILED_REPOS+="$repo"$'\n'
 			attempted=$((attempted + 1))
 			failed=$((failed + 1))
 			record "$repo" "failed" "$path is declared in $GITMODULES_FILE but is not a readable gitlink"
@@ -504,16 +522,29 @@ process_repo() {
 		fi
 	done <<<"$paths"
 
-	if [ -z "$stale_paths" ]; then
-		record "$repo" "skipped" "already pinned to $SHORT_SHA"
-		return 0
-	fi
-	stale_paths="${stale_paths%$'\n'}"
+	matched=$((matched + 1))
+	MATCHED_REPOS+="$repo"$'\n'
+	PLAN_REPOS+=("$repo")
+	PLAN_BRANCHES+=("$branch")
+	PLAN_CLONE_URLS+=("$clone_url")
+	PLAN_STALE_PATHS+=("${stale_paths%$'\n'}")
+}
 
-	attempted=$((attempted + 1))
-	if ! update_consumer "$repo" "$branch" "$clone_url" "$stale_paths"; then
-		failed=$((failed + 1))
-	fi
+bump_discovered_consumers() {
+	# bump_discovered_consumers: bump every consumer discover_repo planned,
+	# skipping the ones whose gitlinks already record NEW_SHA.
+	local index repo
+	for index in "${!PLAN_REPOS[@]}"; do
+		repo="${PLAN_REPOS[$index]}"
+		if [ -z "${PLAN_STALE_PATHS[$index]}" ]; then
+			record "$repo" "skipped" "already pinned to $SHORT_SHA"
+			continue
+		fi
+		attempted=$((attempted + 1))
+		if ! update_consumer "$repo" "${PLAN_BRANCHES[$index]}" "${PLAN_CLONE_URLS[$index]}" "${PLAN_STALE_PATHS[$index]}"; then
+			failed=$((failed + 1))
+		fi
+	done
 }
 
 main() {
@@ -537,11 +568,25 @@ main() {
 		fi
 	done
 
+	local expected_consumers
+	if ! expected_consumers="$(read_expected_consumers "$EXPECTED_CONSUMERS_FILE" "$SELF_REPO")"; then
+		exit 1
+	fi
+	local expected_count
+	expected_count="$(printf '%s' "$expected_consumers" | grep -c '' || true)"
+
 	SCRATCH="$(mktemp -d)"
 	trap 'rm -rf "$SCRATCH"' EXIT
 	auth_header="Authorization: token $GITEA_TOKEN"
 
 	SUMMARY=()
+	EXAMINED_REPOS=""
+	READ_FAILED_REPOS=""
+	MATCHED_REPOS=""
+	PLAN_REPOS=()
+	PLAN_BRANCHES=()
+	PLAN_CLONE_URLS=()
+	PLAN_STALE_PATHS=()
 	candidates_seen=0
 	matched=0
 	attempted=0
@@ -570,8 +615,13 @@ main() {
 	local name default_branch clone_url
 	while IFS=$'\t' read -r name default_branch clone_url; do
 		[ -z "$name" ] && continue
-		process_repo "$name" "$default_branch" "$clone_url"
+		discover_repo "$name" "$default_branch" "$clone_url"
 	done <<<"$candidates"
+
+	local consistent=1
+	report_consumer_mismatches "$GITEA_OWNER" "$SELF_REPO" "$expected_consumers" \
+		"$EXAMINED_REPOS" "$READ_FAILED_REPOS" "$MATCHED_REPOS" || consistent=0
+	[ "$consistent" -eq 1 ] && bump_discovered_consumers
 
 	echo
 	echo "sync-consumers summary for sha $NEW_SHA:"
@@ -579,12 +629,15 @@ main() {
 	for row in ${SUMMARY[@]+"${SUMMARY[@]}"}; do
 		echo "$row"
 	done
-	echo "examined $candidates_seen repos, matched $matched consumers, attempted $attempted bumps, $failed failed"
+	echo "examined $candidates_seen repos, expected $expected_count consumers, matched $matched consumers, attempted $attempted bumps, $failed failed"
 
-	if [ "$matched" -eq 0 ]; then
-		echo "sync_consumers.sh: no repository owned by $GITEA_OWNER pins $SELF_REPO with a submodule gitlink" >&2
-		echo "sync_consumers.sh: examined $candidates_seen candidates with $failed read failures; refusing to report success on zero matches" >&2
+	if [ "$consistent" -eq 0 ]; then
 		exit 1
+	fi
+
+	if [ "$expected_count" -eq 0 ] && [ "$matched" -eq 0 ] && [ "$failed" -eq 0 ]; then
+		echo "sync_consumers.sh: dormant: $EXPECTED_CONSUMERS_LABEL lists no consumers and no repository owned by $GITEA_OWNER pins $SELF_REPO with a submodule gitlink; nothing to bump"
+		exit 0
 	fi
 
 	# Any failure is a failure, not just total failure: a consumer whose bump

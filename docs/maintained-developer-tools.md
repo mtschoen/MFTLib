@@ -58,6 +58,7 @@ have Syntax as their baseline coverage.
 | `scripts/coverage-status.ps1` | Validate measurements and choose coverage status | agent, CI via publisher | Syntax; Windows test-coverage-status.ps1 |
 | `tools/generate_test_report.py` | Generate the deterministic CI summary from TRX and Cobertura artifacts | CI publish-report, agent with explicit output path | Linux Test summary report generator |
 | `tools/test_generate_test_report.py` | Exercise summary counts, coverage, provenance and invalid inputs offline | agent, CI, local preflight | Linux Test summary report generator |
+| `scripts/expected_consumers.sh` | Read and validate the expected-consumers list and report differences from the consumers found | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
 | `scripts/mftlib_submodules.sh` | Resolve consumer submodule repository identities | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
 | `scripts/native-build-cache-key.sh` | Compute the exact CI cache key for a native build output | CI, agent | Syntax; Windows, Linux and Linux package key steps; Linux native-build-cache.tests.sh |
 | `scripts/native-build-cache.tests.sh` | Pin the key input list and regress key sensitivity and the supplied-output build inputs | agent, CI | Syntax; Linux Test the native build cache |
@@ -69,8 +70,8 @@ have Syntax as their baseline coverage.
 | `scripts/script-syntax.tests.ps1` | Prove script discovery, rejection and non-execution | agent, CI | Syntax; Windows Test script syntax gate |
 | `scripts/smoke-package-linux.sh` | Verify Linux package-native resolution through a local consumer | agent, release, CI | Syntax; Linux package Smoke test the package |
 | `scripts/smoke-package-windows.ps1` | Verify Windows build and RID-less publish package resolution | agent, release, CI | Syntax; Windows Smoke Windows NuGet native resolution |
-| `scripts/sync_consumers.sh` | Publish consumer gitlink updates and pull requests | release, CI on every main push | Syntax; Linux sync_consumers.tests.sh |
-| `scripts/sync_consumers.tests.sh` | Regress consumer discovery and pin updates offline | agent, CI | Syntax; Linux Test the consumer sync script |
+| `scripts/sync_consumers.sh` | Check discovered consumers against the expected-consumers list, then publish gitlink updates and pull requests, or stay dormant | release, CI on every main push | Syntax; Linux sync_consumers.tests.sh |
+| `scripts/sync_consumers.tests.sh` | Regress consumer discovery, the expected-consumers list and pin updates offline | agent, CI | Syntax; Linux Test the consumer sync script |
 | `scripts/test-agent-instructions.sh` | Restore, build and run managed instruction guards | agent, CI | Syntax; docs job |
 | `scripts/test-coverage-status.ps1` | Regress coverage validation and publication decisions offline | agent, CI | Syntax; Windows Test coverage status guard |
 | `scripts/test-native-coverage-elevated.ps1` | Regress child protocol, streaming and coverage callers | agent, CI | Syntax; Windows Test shared coverage child runner |

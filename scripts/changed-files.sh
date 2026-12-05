@@ -67,6 +67,8 @@ changed_files_path_scope_rules=(
     'scripts/sync_consumers.sh' sync
     'scripts/sync_consumers.tests.sh' sync
     'scripts/mftlib_submodules.sh' sync
+    'scripts/expected_consumers.sh' sync
+    'scripts/expected_consumers.txt' sync
     'scripts/auto_bump_pull_request.sh' sync
     'scripts/check-linux-native.sh' linux-package-tests
     'scripts/check-linux-native.tests.sh' linux-package-tests

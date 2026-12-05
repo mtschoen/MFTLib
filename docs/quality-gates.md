@@ -92,7 +92,7 @@ directory are not inputs.
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
 | `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
-| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `auto_bump_pull_request.sh` |
+| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
 
 The script syntax steps run before the detector and stay unconditional. The
@@ -376,7 +376,7 @@ unfiltered, subject to their existing host availability.
 | `windows` | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive` (including native and managed build) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
 | `linux` | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |
-| `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures |
+| `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures covering the bump, dormant and mismatch outcomes of the expected-consumers list |
 | `aislop` | Run | Skip | Windows build plus `scripts/ci-aislop.ps1`, shared with the quality workflow |
 
 The `generate-test-report` scope runs the same offline regression as Linux CI.

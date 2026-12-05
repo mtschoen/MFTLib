@@ -197,6 +197,8 @@ build-script init|init.sh
 build-script init|init.ps1
 coverage-child init|scripts/build-linux.sh
 coverage-child sync|scripts/sync_consumers.sh
+sync|scripts/expected_consumers.txt
+coverage-child sync|scripts/expected_consumers.sh
 coverage-child linux-package-tests|scripts/check-linux-native.tests.sh
 build-script coverage-child coverage-status|scripts/test-coverage-status.ps1\nMFTLib/Code.cs\nMFTLib/MFTLib.csproj
 all|
@@ -259,6 +261,8 @@ check_gate_selection $'MFTLib/Index/FileIndex.cs\ndocs/page.md'
 check_gate_selection 'scripts/ci-aislop.ps1' aislop-tests coverage-child
 check_gate_selection 'init.bat' init-windows
 check_gate_selection 'scripts/sync_consumers.sh' coverage-child sync
+check_gate_selection 'scripts/expected_consumers.txt' sync
+check_gate_selection 'scripts/expected_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/test-release-offline.sh' coverage-child release-offline
 check_gate_selection 'tools/ci-preflight.sh' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync
 check_gate_selection 'unknown.txt' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync

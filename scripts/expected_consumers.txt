@@ -1,0 +1,8 @@
+# Repositories expected to pin MFTLib with a git submodule, one name per line.
+# Names are bare (file-wizard, not schoen/file-wizard); blank lines and lines
+# whose first non-blank character is # are ignored. scripts/sync_consumers.sh
+# fails when the repositories it finds and the names listed here differ, and
+# stays dormant when both are empty. Add a consumer in the change that adds its
+# MFTLib submodule.
+file-wizard
+git-wizard

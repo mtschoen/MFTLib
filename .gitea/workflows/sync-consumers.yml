@@ -15,9 +15,11 @@ name: sync-consumers
 # resolves to this repository, declared in .gitmodules on its default branch.
 # Both consumers declare it at external/MFTLib with the relative url
 # ../MFTLib.git. The submodule gitlink is the pin, so this workflow bumps that
-# gitlink across every consumer on each run. A run that matches no
-# consumer fails rather than reporting success: a green fan-out that updated
-# nothing hides pin drift.
+# gitlink across every consumer on each run. scripts/expected_consumers.txt
+# names the repositories expected to pin MFTLib: a run that finds exactly those
+# bumps them, a run with an empty list that finds none is dormant and succeeds,
+# and any difference between the list and the repositories found fails the run
+# before anything is pushed.
 #
 # Required one-time setup: create a Gitea Actions secret named
 # MFTLIB_SYNC_TOKEN on this repository, holding a personal access token for
