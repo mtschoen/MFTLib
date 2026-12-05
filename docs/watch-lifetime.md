@@ -10,8 +10,9 @@ the last departing waiter cancels and drains production, preserving canonical re
 Publication reads each waiter's own token and its view's disposed flag under the state lock, not cancellation
 callbacks: when every waiter is cancelled or disposed, the rescan cancels and keeps the snapshot and watch.
 Each view's watch request is an object admitted by its first start after a withdrawal. A start's cancellation
-cleanup withdraws only the request it admitted, and a start whose request was stopped meanwhile fails with
-`OperationCanceledException` even when a sibling carries the shared start to readiness.
+cleanup withdraws only the request it admitted, and a start whose request was stopped meanwhile ends with
+`OperationCanceledException` (returned as a `Failed` result unless the caller's own token was cancelled) even when a
+sibling carries the shared start to readiness.
 Automatic recovery is one ticket per scan and does not join manual requests.
 
 - Index contracts:
@@ -80,8 +81,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       reads ready is re-attempted at once, with no pause and without using a retry, once per
       recovery, since a volume that came back after the scan failed reads ready too; a second such
       failure stands. Any other recovery scan failure and a failure of the last retry do not retry,
-      so one recovery runs at most seven scans. A second fault before the
-      restarted watch reaches `CaughtUp`, or a failed
+      so one recovery runs at most seven scans. A second `Volume` or `Apply` fault before the
+      restarted watch reaches `CaughtUp` (a second `Channel` fault stays `Channel`), or a failed
       recovery scan, raises `WatchFaulted(Recovery)` and leaves the root `Faulted` until a consumer
       calls `RescanAsync(token)` or `StartWatchingAsync(token)`; a failed automatic restart likewise
       reads `Faulted`, never `NotStarted`. `Channel` faults never recover.
@@ -157,7 +158,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       its recovery is queued, to `Recovering`; both carry the fault. A finished recovery is
       `CatchingUp` when the restarted watch registers and `CaughtUp` when it catches up, so no
       consumer polls for it. Delivery uses `Deliver`, so the reentrancy rules below apply, and a
-      throwing handler is discarded without starving the others. `WatchFaulted` delivery takes the
+      throwing `WatchStateChanged` handler is discarded without starving the others, while a throwing `WatchFaulted`
+      handler is discarded but ends that fault's delivery to the later subscribers. `WatchFaulted` delivery takes the
       view's separate `FaultDeliveryLock` with no other lock held, so its fault callbacks
       never overlap even after a recovery releases the lifecycle gate; a blocked fault handler
       delays only the next fault. A handler must not block waiting
