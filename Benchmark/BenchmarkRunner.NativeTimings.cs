@@ -60,15 +60,7 @@ public partial class BenchmarkRunner
     {
         records = 0;
         dumpPath = null;
-        iterations = 3;
-        if (arguments.Length != 2 && arguments.Length != 4)
-        {
-            return false;
-        }
-
-        if (arguments.Length == 4 &&
-            (!arguments[2].Equals("--iterations", StringComparison.OrdinalIgnoreCase) ||
-             !int.TryParse(arguments[3], CultureInfo.InvariantCulture, out iterations) || iterations <= 0))
+        if (!TryParseTrailingIterations(arguments, 3, out iterations))
         {
             return false;
         }

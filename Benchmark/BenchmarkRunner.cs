@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Benchmark;
 
 public partial class BenchmarkRunner
@@ -21,54 +23,46 @@ public partial class BenchmarkRunner
         _measureMemory = measureMemory;
     }
 
+    static readonly (string Name, Func<BenchmarkRunner, string[], Task<int>> Handler)[] Verbs =
+    [
+        ("index", (runner, arguments) => runner.RunIndexAsync(arguments)),
+        ("index-storage", (runner, arguments) => runner.RunIndexStorageAsync(arguments)),
+        ("index-pipeline", (runner, arguments) => runner.RunIndexPipelineAsync(arguments)),
+        ("index-write", (runner, arguments) => runner.RunIndexWriteAsync(arguments)),
+        ("index-growth", (runner, arguments) => runner.RunIndexGrowthAsync(arguments)),
+        ("compare", (runner, arguments) => Task.FromResult(runner.RunCompare(arguments))),
+        ("native-timings", (runner, arguments) => runner.RunNativeTimingsAsync(arguments)),
+        ("enumeration-walk", (runner, arguments) => runner.RunEnumerationWalkAsync(arguments)),
+        ("mft-enumeration", (runner, arguments) => runner.RunMftEnumerationAsync(arguments)),
+    ];
+
     public Task<int> RunAsync(string[] arguments)
     {
-        if (arguments.Length > 0 && arguments[0].Equals("index-write", StringComparison.OrdinalIgnoreCase))
+        if (arguments.Length > 0)
         {
-            return RunIndexWriteAsync(arguments[1..]);
+            foreach (var (name, handler) in Verbs)
+            {
+                if (arguments[0].Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return handler(this, arguments[1..]);
+                }
+            }
         }
 
-        if (arguments.Length > 0 && arguments[0].Equals("index-growth", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunIndexGrowthAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("index", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunIndexAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("index-storage", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunIndexStorageAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("index-pipeline", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunIndexPipelineAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("compare", StringComparison.OrdinalIgnoreCase))
-        {
-            return Task.FromResult(RunCompare(arguments[1..]));
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("native-timings", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunNativeTimingsAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("enumeration-walk", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunEnumerationWalkAsync(arguments[1..]);
-        }
-
-        if (arguments.Length > 0 && arguments[0].Equals("mft-enumeration", StringComparison.OrdinalIgnoreCase))
-        {
-            return RunMftEnumerationAsync(arguments[1..]);
-        }
-
-        _output.WriteLine("Usage: Benchmark.exe <index|index-storage|index-pipeline|index-write|index-growth|compare|native-timings|enumeration-walk|mft-enumeration> ...");
+        _output.WriteLine($"Usage: Benchmark.exe <{string.Join('|', Verbs.Select(verb => verb.Name))}> ...");
         return Task.FromResult(1);
+    }
+
+    static bool TryParseTrailingIterations(string[] arguments, int defaultIterations, out int iterations)
+    {
+        iterations = defaultIterations;
+        if (arguments.Length != 2 && arguments.Length != 4)
+        {
+            return false;
+        }
+
+        return arguments.Length == 2 ||
+               (arguments[2].Equals("--iterations", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(arguments[3], CultureInfo.InvariantCulture, out iterations) && iterations > 0);
     }
 }
