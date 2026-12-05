@@ -371,7 +371,7 @@ clearing, string.Join(Environment.NewLine, clearing));
     static string CreateCacheBlock(string directory, char letter)
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, CacheDirectory.BlockFileName(new VolumeKey(letter), 1));
+        var path = TestBlocks.CanonicalPath(directory, new VolumeKey(letter), 1);
         File.WriteAllText(path, "deliberately invalid block content");
         return path;
     }

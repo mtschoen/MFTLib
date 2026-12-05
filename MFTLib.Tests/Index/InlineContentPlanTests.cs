@@ -23,17 +23,7 @@ public sealed class InlineContentPlanTests : IDisposable
     public void Dispose() => _directory.Dispose();
 
     static UsnJournalEntry Record(UsnReason reason, string name, ushort sequence) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = ChildRow,
-            ParentRecordNumber = DirectoryRow,
-            FileName = name,
-            Reason = reason,
-            FileAttributes = FileAttributes.Archive,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = Moment
-        });
+        JournalEntries.Create(ChildRow, 1000, name, reason, FileAttributes.Archive, DirectoryRow, sequence, Moment);
 
     [TestMethod]
     public async Task Create_EntryWhoseRowNowHoldsAnotherIncarnation_IsSupersededAndNeverRead()

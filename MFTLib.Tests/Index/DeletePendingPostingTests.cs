@@ -10,22 +10,19 @@ namespace MFTLib.Tests.Index;
 ///     cannot take the posting refuses the operation before anything is written.
 /// </summary>
 [TestClass]
-public sealed class DeletePendingPostingTests : IDisposable
+public sealed class DeletePendingPostingTests : TempDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns FileColumns = new(0, RowFlags.InUse, 32, 0, Moment.Ticks, 0);
 
-    TempDirectory _directory = null!;
-
-    [TestInitialize]
-    public void Initialize() => _directory = new TempDirectory("mftlib-pending-posting");
-
-    public void Dispose() => _directory.Dispose();
+    public DeletePendingPostingTests() : base("mftlib-pending-posting")
+    {
+    }
 
     (BlockFile Block, BlockWriter Writer, RootBlock[] Snapshot) BuildRoot(uint? deltaCapacity = null)
     {
         // The snapshot owns the block and is released by each test.
-        var block = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix"), ProducerKind.Mft,
+        var block = TestBlocks.Create(Path.Combine(TestDirectory, "T-0000000000000001.mlix"), ProducerKind.Mft,
             slotCapacity: 8, namePoolCapacity: 1024, volumeSerial: 1, deltaCapacity: deltaCapacity);
         var writer = new BlockWriter(block);
         writer.TryWriteRow(0, "", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, Moment.Ticks, 0));
@@ -42,16 +39,8 @@ public sealed class DeletePendingPostingTests : IDisposable
     public TestContext TestContext { get; set; } = null!;
 
     static UsnJournalEntry Entry(ulong record, string name, UsnReason reason, long usn) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = 0,
-            Usn = usn,
-            TimestampUtc = Moment,
-            Reason = reason,
-            FileAttributes = FileAttributes.Archive,
-            FileName = name
-        });
+        JournalEntries.Create(record, usn, name, reason, FileAttributes.Archive, parentRecordNumber: 0,
+            timestampUtc: Moment);
 
     [TestMethod]
     public async Task TombstoneRestoringANeverInternedSegment_IsReachableByExactName()

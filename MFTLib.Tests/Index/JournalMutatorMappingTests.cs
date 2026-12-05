@@ -20,16 +20,8 @@ public sealed class JournalMutatorMappingTests : IDisposable
     public void Dispose() => _directory.Dispose();
 
     static UsnJournalEntry Rename(ulong record, string name, long usn) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = 0,
-            Usn = usn,
-            TimestampUtc = Moment,
-            Reason = UsnReason.RenameNewName | UsnReason.Close,
-            FileAttributes = FileAttributes.Archive,
-            FileName = name
-        });
+        JournalEntries.Create(record, usn, name, UsnReason.RenameNewName | UsnReason.Close, FileAttributes.Archive,
+            parentRecordNumber: 0, timestampUtc: Moment);
 
     [TestMethod]
     public void ChangePaths_AreReadOnTheWritersBlock_NotTheLineagesCurrentMapping()

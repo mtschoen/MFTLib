@@ -230,17 +230,8 @@ sealed partial class WatchHarness : IDisposable
 
     public static UsnJournalEntry Create(uint recordNumber, string fileName, ulong parentRecordNumber = 5)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = recordNumber,
-            ParentRecordNumber = parentRecordNumber,
-            SequenceNumber = 1,
-            Usn = 1,
-            TimestampUtc = ChangeMoment,
-            Reason = UsnReason.FileCreate | UsnReason.Close,
-            FileAttributes = FileAttributes.Archive,
-            FileName = fileName
-        });
+        return JournalEntries.Create(recordNumber, 1, fileName, UsnReason.FileCreate | UsnReason.Close,
+            FileAttributes.Archive, parentRecordNumber, sequenceNumber: 1, timestampUtc: ChangeMoment);
     }
 
     public void Dispose()

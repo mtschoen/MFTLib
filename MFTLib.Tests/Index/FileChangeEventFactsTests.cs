@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -29,17 +30,8 @@ public class FileChangeEventFactsTests
     }
 
     static UsnJournalEntry Record(uint record, UsnReason reason, string name, ushort sequence) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = DirectoryRow,
-            FileName = name,
-            Reason = reason,
-            FileAttributes = FileAttributes.Archive,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = new DateTime(2026, 10, 14, 6, 0, 0, DateTimeKind.Utc)
-        });
+        JournalEntries.Create(record, 1000, name, reason, FileAttributes.Archive, DirectoryRow, sequence,
+            new DateTime(2026, 10, 14, 6, 0, 0, DateTimeKind.Utc));
 
     /// <summary>
     ///     Delivers an unrelated delete, the reuse of its slot, and the target create, then returns every change

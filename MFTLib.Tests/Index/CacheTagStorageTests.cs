@@ -7,23 +7,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-public sealed class CacheTagStorageTests : IDisposable
+public sealed class CacheTagStorageTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _directory = null!;
-    string BlockPath => Path.Combine(_directory, CacheDirectory.BlockFileName(new VolumeKey('T'), 123));
-
-    [TestInitialize]
-    public void Initialize()
+    public CacheTagStorageTests() : base("mftlib-tag")
     {
-        _directoryOwner = new TempDirectory("mftlib-tag");
-        _directory = _directoryOwner.Path;
     }
 
-    [TestCleanup]
-    public void Cleanup() => _directoryOwner.Dispose();
-
-    public void Dispose() => Cleanup();
+    string BlockPath => TestBlocks.CanonicalPath(TestDirectory, new VolumeKey('T'), 123);
 
     void WriteBlock(CacheTag tag)
     {
@@ -31,7 +21,7 @@ public sealed class CacheTagStorageTests : IDisposable
         Assert.IsFalse(block.Header.IsComplete);
         Assert.AreEqual(tag, block.Header.CacheTag);
         var writer = new BlockWriter(block);
-        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, _directory,
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, TestDirectory,
             new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0)));
         writer.Complete(new DateTime(2026, 9, 22, 0, 0, 0, DateTimeKind.Utc), null);
     }
@@ -57,7 +47,7 @@ public sealed class CacheTagStorageTests : IDisposable
             Assert.IsNotNull(reopened);
             Assert.AreEqual(tag, reopened.Header.CacheTag);
         }
-        var inspected = CacheDirectory.InspectCached(_directory).Single();
+        var inspected = CacheDirectory.InspectCached(TestDirectory).Single();
         Assert.AreEqual(CachedBlockAvailability.Available, inspected.Availability);
         Assert.AreEqual(tag, inspected.CacheTag);
     }
@@ -82,7 +72,7 @@ public sealed class CacheTagStorageTests : IDisposable
             Assert.AreEqual(BlockValidationResult.WrongCacheTag, validation);
         }
 
-        var inspected = CacheDirectory.InspectCached(_directory).Single();
+        var inspected = CacheDirectory.InspectCached(TestDirectory).Single();
         Assert.AreEqual(CachedBlockAvailability.Invalid, inspected.Availability);
         Assert.AreEqual(BlockValidationResult.WrongCacheTag, inspected.Validation);
         Assert.IsNull(inspected.CacheTag);
@@ -95,7 +85,7 @@ public sealed class CacheTagStorageTests : IDisposable
         using (var owner = BlockOwnerLock.TryAcquire(BlockPath))
         {
             Assert.IsNotNull(owner);
-            var busy = CacheDirectory.InspectCached(_directory).Single();
+            var busy = CacheDirectory.InspectCached(TestDirectory).Single();
             Assert.AreEqual(CachedBlockAvailability.InUse, busy.Availability);
             Assert.IsNull(busy.CacheTag);
         }
@@ -105,7 +95,7 @@ public sealed class CacheTagStorageTests : IDisposable
             block.Header.FormatVersion = 2;
             block.Flush(null);
         }
-        var old = CacheDirectory.InspectCached(_directory).Single();
+        var old = CacheDirectory.InspectCached(TestDirectory).Single();
         Assert.AreEqual(CachedBlockAvailability.Invalid, old.Availability);
         Assert.AreEqual(BlockValidationResult.WrongFormatVersion, old.Validation);
         Assert.IsNull(old.CacheTag);

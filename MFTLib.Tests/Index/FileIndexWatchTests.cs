@@ -24,7 +24,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 
         // Seed a warm-start MFT block for volume 'T' so journal mutations are supported on it.
         Directory.CreateDirectory(CacheDirectoryPath);
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D);
         using (var block = TestBlocks.Create(blockPath, ProducerKind.Mft, 256, 4096))
         {
             var writer = new BlockWriter(block);
@@ -97,16 +97,8 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     static UsnJournalEntry Entry(ulong recordNumber, ulong parentRecordNumber, string fileName,
         UsnReason reason)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = recordNumber,
-            ParentRecordNumber = parentRecordNumber,
-            Usn = 1,
-            TimestampUtc = ChangeMoment,
-            Reason = reason,
-            FileAttributes = FileAttributes.Archive,
-            FileName = fileName
-        });
+        return JournalEntries.Create(recordNumber, 1, fileName, reason, FileAttributes.Archive, parentRecordNumber,
+            timestampUtc: ChangeMoment);
     }
 
     [TestMethod]

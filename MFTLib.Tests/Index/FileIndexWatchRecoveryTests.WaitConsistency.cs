@@ -236,7 +236,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.SetNextProducedCursor('T', WatchHarness.JournalIdentifier, nextUsn: 9000);
 
         var rescan = index.RescanAsync(Token);
-        await UntilAsync(() => harness.RootFor('T').Watch.State != WatchState.CaughtUp);
+        await Polling.UntilAsync(() => harness.RootFor('T').Watch.State != WatchState.CaughtUp, HangGuard);
         var status = harness.RootFor('T');
         Assert.AreEqual(WatchState.CatchingUp, status.Watch.State);
         var wait = index.WaitForCatchUpAsync(Token);
@@ -248,15 +248,5 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(1, harness.CatchUpLossStatuses('T').Single().Watch.ConsecutiveLostCatchUps);
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "the retry's block restarts the watch");
         await index.StopWatchingAsync(Token);
-    }
-
-    /// <summary>Polls a condition another thread makes true, bounded by the hang guard.</summary>
-    static async Task UntilAsync(Func<bool> condition)
-    {
-        using var guard = new CancellationTokenSource(HangGuard);
-        while (!condition())
-        {
-            await Task.Delay(1, guard.Token);
-        }
     }
 }

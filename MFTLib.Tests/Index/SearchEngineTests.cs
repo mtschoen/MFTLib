@@ -241,9 +241,10 @@ public class SearchEngineTests
     [TestMethod]
     public async Task Search_OverALargeRootUsesEveryPartitionAndFindsEveryMatch()
     {
-        using var builder = new SyntheticBlockBuilder('Y', slotCapacity: 300_000, namePoolCapacity: 8_000_000);
+        const int fileCount = (int)ScanPartitioning.SingleThreadedRowThreshold + 1024;
+        using var builder = new SyntheticBlockBuilder('Y', slotCapacity: (uint)fileCount + 8,
+            namePoolCapacity: (uint)fileCount * 32);
         var root = builder.AddRoot();
-        const int fileCount = 200_000;
         for (var index = 0; index < fileCount; index++)
         {
             builder.AddRow($"file{index}.dat", root, RowFlags.InUse, index, Older, sequenceNumber: 0);
@@ -255,6 +256,7 @@ public class SearchEngineTests
         var rootBlock = new RootBlock(new VolumeKey('Y'), block);
         try
         {
+            Assert.IsGreaterThanOrEqualTo(ScanPartitioning.SingleThreadedRowThreshold, block.Header.RowCount);
             var results = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("*.dat", NameMatchMode.Glob), cancellationToken: TestContext.CancellationToken);
             Assert.HasCount(fileCount, results);
         }

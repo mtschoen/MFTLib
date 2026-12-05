@@ -22,7 +22,7 @@ public sealed class FileIndexLifetimeTests : IndexTreeTestBase
         Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
         Assert.IsGreaterThanOrEqualTo(3u, index.HeaderOf().RowCount);
         Assert.IsFalse(index.Status.Watch.IsSupported);
-        Assert.IsTrue(File.Exists(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial))));
+        Assert.IsTrue(File.Exists(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial)));
     }
 
     [TestMethod]
@@ -48,7 +48,7 @@ public sealed class FileIndexLifetimeTests : IndexTreeTestBase
         }
 
 
-        var cachedBlock = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var cachedBlock = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         Assert.IsFalse(File.Exists(cachedBlock));
     }
 

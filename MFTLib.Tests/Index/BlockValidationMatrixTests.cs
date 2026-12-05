@@ -12,7 +12,7 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
 
     string BlockPath(ulong volumeSerial = 0x0BADF00D)
     {
-        return Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), volumeSerial));
+        return TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), volumeSerial);
     }
 
     async Task SeedCacheAsync()
@@ -58,10 +58,6 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);
     }
 
-    /// <summary>
-    ///     A version 12 block has no live file count in its header, so offset 92 holds its root row and offset 168
-    ///     holds its root key text: the version check rejects it and the root cold-scans.
-    /// </summary>
     [TestMethod]
     public async Task FormatVersionTwelve_ColdScans()
     {

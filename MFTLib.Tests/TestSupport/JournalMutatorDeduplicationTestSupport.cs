@@ -6,16 +6,7 @@ static class JournalMutatorDeduplicationTestSupport
         UsnReason reason, DateTime timestamp, ushort sequenceNumber = 0,
         FileAttributes fileAttributes = FileAttributes.Archive)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = recordNumber,
-            ParentRecordNumber = parentRecordNumber,
-            SequenceNumber = sequenceNumber,
-            Usn = 1000,
-            TimestampUtc = timestamp,
-            Reason = reason,
-            FileAttributes = fileAttributes,
-            FileName = fileName
-        });
+        return JournalEntries.Create(recordNumber, 1000, fileName, reason, fileAttributes, parentRecordNumber,
+            sequenceNumber, timestamp);
     }
 }

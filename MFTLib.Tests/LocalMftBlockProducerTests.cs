@@ -373,7 +373,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         Assert.AreEqual(RootState.Failed, index.Status.State);
         Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
         Assert.Contains("RowCount", index.Status.Failure!.Message);
-        Assert.IsFalse(File.Exists(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 123))));
+        Assert.IsFalse(File.Exists(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 123)));
     }
 
     [TestMethod]

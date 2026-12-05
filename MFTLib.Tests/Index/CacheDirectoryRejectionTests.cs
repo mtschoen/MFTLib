@@ -5,26 +5,15 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-public sealed class CacheDirectoryRejectionTests : IDisposable
+public sealed class CacheDirectoryRejectionTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _directory = null!;
-
-    [TestInitialize]
-    public void Initialize()
+    public CacheDirectoryRejectionTests() : base("mftlib-rejection")
     {
-        _directoryOwner = new TempDirectory("mftlib-rejection");
-        _directory = _directoryOwner.Path;
     }
-
-    [TestCleanup]
-    public void Cleanup() => _directoryOwner.Dispose();
-
-    public void Dispose() => Cleanup();
 
     string WriteFile(string name)
     {
-        var path = Path.Combine(_directory, name);
+        var path = Path.Combine(TestDirectory, name);
         File.WriteAllText(path, "foreign content");
         return path;
     }
@@ -37,14 +26,14 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
             case "inspect":
             case "inspect-default-drives":
                 var statuses = operation == "inspect-default-drives"
-                    ? CacheDirectory.InspectCached(_directory, rejectedFile: rejectedFile)
-                    : CacheDirectory.InspectCached(_directory,
+                    ? CacheDirectory.InspectCached(TestDirectory, rejectedFile: rejectedFile)
+                    : CacheDirectory.InspectCached(TestDirectory,
                         drives?.Select(letter => (RootKey)new VolumeKey(letter)), rejectedFile);
                 Assert.IsTrue(statuses.All(status =>
                     status.Availability == CachedBlockAvailability.Available));
                 return [.. statuses.Select(status => status.File.Path)];
             case "delete":
-                var results = CacheDirectory.DeleteCached(_directory,
+                var results = CacheDirectory.DeleteCached(TestDirectory,
                     drives?.Select(letter => (RootKey)new VolumeKey(letter)), rejectedFile);
                 Assert.IsTrue(results.All(result => result.Outcome == CachedBlockDeletionOutcome.Deleted));
                 return [.. results.Select(result => result.File.Path)];
@@ -59,7 +48,7 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     [DataRow("delete")]
     public void Inventory_ReportsRejectedPathsAndPreservesForeignFiles(string operation)
     {
-        var canonical = TestBlocks.WriteCache(_directory, 'T', volumeSerial: 1);
+        var canonical = TestBlocks.WriteCache(TestDirectory, 'T', volumeSerial: 1);
         var foreign = new[]
         {
             WriteFile("t-invalid.mlix"),
@@ -75,7 +64,7 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
             WriteFile("Y-0000000000000004.mlix.lock"),
             WriteFile("Z-0000000000000005.mlix.retired-test")
         };
-        var subdirectory = Path.Combine(_directory, "nested.mlix");
+        var subdirectory = Path.Combine(TestDirectory, "nested.mlix");
         Directory.CreateDirectory(subdirectory);
         var nested = Path.Combine(subdirectory, "bad.mlix");
         File.WriteAllText(nested, "nested content");
@@ -102,7 +91,7 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     [DataRow("delete", true)]
     public void Rejections_AreReportedEvenWhenCanonicalRootsAreExcluded(string operation, bool empty)
     {
-        var canonical = TestBlocks.WriteCache(_directory, 'T', volumeSerial: 1);
+        var canonical = TestBlocks.WriteCache(TestDirectory, 'T', volumeSerial: 1);
         var foreign = WriteFile("t-invalid.mlix");
         IReadOnlySet<char> drives = empty ? new HashSet<char>() : new HashSet<char> { 'U' };
         var rejected = new List<CachedBlockRejection>();
@@ -122,7 +111,7 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     [DataRow("delete")]
     public void RejectionCallbackFailure_PropagatesBeforeCanonicalOperations(string operation)
     {
-        var canonical = TestBlocks.WriteCache(_directory, 'T', volumeSerial: 1);
+        var canonical = TestBlocks.WriteCache(TestDirectory, 'T', volumeSerial: 1);
         var foreign = WriteFile("t-invalid.mlix");
         var expected = new IOException("observer failed");
 
@@ -144,10 +133,10 @@ public sealed class CacheDirectoryRejectionTests : IDisposable
     {
         var rejected = new List<CachedBlockRejection>();
         Assert.IsEmpty(ReadPaths(operation, null, rejected.Add));
-        Directory.Delete(_directory);
+        Directory.Delete(TestDirectory);
         Assert.IsEmpty(ReadPaths(operation, null, rejected.Add));
         Assert.IsEmpty(rejected);
-        Directory.CreateDirectory(_directory);
+        Directory.CreateDirectory(TestDirectory);
         var foreign = WriteFile("t-invalid.mlix");
         Assert.IsEmpty(ReadPaths(operation, null, null));
         Assert.AreEqual("foreign content", File.ReadAllText(foreign));

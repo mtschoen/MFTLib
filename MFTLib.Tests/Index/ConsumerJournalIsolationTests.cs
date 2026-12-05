@@ -15,11 +15,13 @@ namespace MFTLib.Tests.Index;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class ConsumerJournalIsolationTests : IDisposable
+public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _directory = null!;
     int _productions;
+
+    public ConsumerJournalIsolationTests() : base("mftlib-consumer-journal")
+    {
+    }
 
     public TestContext TestContext { get; set; } = null!;
     CancellationToken Token => TestContext.CancellationToken;
@@ -33,23 +35,16 @@ public sealed class ConsumerJournalIsolationTests : IDisposable
     [TestInitialize]
     public void Initialize()
     {
-        _directoryOwner = new TempDirectory("mftlib-consumer-journal");
-        _directory = _directoryOwner.Path;
         JournalIsolation.ForbidLiveJournalReads();
     }
-
-    [TestCleanup]
-    public void Cleanup() => _directoryOwner.Dispose();
-
-    public void Dispose() => Cleanup();
 
     FileIndexOptions Options(bool cacheOnly, IIndexWatchSource? source = null) => new FileIndexOptions
     {
 
-        CacheDirectory = Path.Combine(_directory, "cache"),
+        CacheDirectory = Path.Combine(TestDirectory, "cache"),
         MftSource = new MftIndexSource(Produce, source),
         CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _directory, 0xBADF00D));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TestDirectory, 0xBADF00D));
 
     Task<MftBlockProduceResult> Produce(MftBlockProduceRequest request,
         CancellationToken cancellationToken)

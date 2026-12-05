@@ -208,7 +208,7 @@ public sealed class FileIndexDisposeCancelsQueryTests : IndexTreeTestBase
             await disposal;
 
             BlockFileHoldAssertions.AssertNotHeld(
-                Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D)));
+                TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D));
             return result;
         }
         finally

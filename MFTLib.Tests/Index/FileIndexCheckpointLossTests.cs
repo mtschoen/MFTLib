@@ -215,7 +215,7 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
         });
 
         Assert.AreSame(failure, observed);
-        var blockPath = Path.Combine(_fixture.CacheDirectory, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(_fixture.CacheDirectory, new VolumeKey('T'), 0x0BADF00D);
         await using var exclusive = new FileStream(blockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.IsGreaterThan(0, exclusive.Length);
     }

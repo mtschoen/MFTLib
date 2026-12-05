@@ -49,7 +49,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
         await using var index = await FileIndex.OpenAsync(options, Token);
-        var canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 1));
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         Assert.IsTrue(File.Exists(canonicalPath), "the cold scan wrote the canonical cache file");
 
         using var rescanCancellation = new CancellationTokenSource();
@@ -110,7 +110,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
         await using var index = await FileIndex.OpenAsync(options, Token);
-        var canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 1));
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         Assert.IsTrue(File.Exists(canonicalPath));
 
         try
@@ -166,7 +166,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     SkippedRecordCount: 0));
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
-        var canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 1));
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         byte[] previousBlockBytes;
         await using (var index = await FileIndex.OpenAsync(options, Token))
         {

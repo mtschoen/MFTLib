@@ -177,17 +177,8 @@ public class JournalMutatorFreedRowTests
 
     static UsnJournalEntry EntryAt(uint record, UsnReason reason, string name, ulong parent,
         ushort sequence, FileAttributes attributes = FileAttributes.Archive) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            FileAttributes = attributes,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = new DateTime(2026, 10, 6, 6, 0, 0, DateTimeKind.Utc)
-        });
+        JournalEntries.Create(record, 1000, name, reason, attributes, parent, sequence,
+            new DateTime(2026, 10, 6, 6, 0, 0, DateTimeKind.Utc));
 
     // Root 5 -> Documents 6 (live directory, sequence 0) -> FreedRow 28 (freed directory)
     // -> DirectChildRow 29 (freed directory) -> DeeperChildRow 30 (freed file).
@@ -216,17 +207,8 @@ public class JournalMutatorFreedRowTests
 
     static UsnJournalEntry Entry(UsnReason reason, string name, ulong parent, ushort sequence = 4,
         FileAttributes attributes = FileAttributes.Archive) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = FreedRow,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            FileAttributes = attributes,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = new DateTime(2026, 10, 6, 6, 0, 0, DateTimeKind.Utc)
-        });
+        JournalEntries.Create(FreedRow, 1000, name, reason, attributes, parent, sequence,
+            new DateTime(2026, 10, 6, 6, 0, 0, DateTimeKind.Utc));
 
     public TestContext TestContext { get; set; } = null!;
 }

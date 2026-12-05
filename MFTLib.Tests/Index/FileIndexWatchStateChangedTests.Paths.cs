@@ -13,16 +13,6 @@ namespace MFTLib.Tests.Index;
 /// </summary>
 public partial class FileIndexWatchStateChangedTests
 {
-    /// <summary>Polls a condition another thread makes true, bounded by the hang guard.</summary>
-    static async Task UntilAsync(Func<bool> condition)
-    {
-        using var guard = new CancellationTokenSource(HangGuard);
-        while (!condition())
-        {
-            await Task.Delay(1, guard.Token);
-        }
-    }
-
     /// <summary>
     ///     A stop lands between the pump settling a root fault and the pump reporting it, takes the
     ///     queued Faulted with its own NotStarted, and is held inside the first handler. The pump
@@ -56,7 +46,7 @@ public partial class FileIndexWatchStateChangedTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await stopDelivering.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await UntilAsync(() => index.ContendedWatchStateDeliveriesForTest > contendedBefore);
+        await Polling.UntilAsync(() => index.ContendedWatchStateDeliveriesForTest > contendedBefore, HangGuard);
         stopDelivering.Release();
         await recorder.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
 

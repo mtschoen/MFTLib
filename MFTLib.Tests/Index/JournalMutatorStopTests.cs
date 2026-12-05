@@ -9,21 +9,18 @@ namespace MFTLib.Tests.Index;
 ///     block exactly consistent at that record; the index grows the block or skips the record from there.
 /// </summary>
 [TestClass]
-public sealed class JournalMutatorStopTests : IDisposable
+public sealed class JournalMutatorStopTests : TempDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
 
-    TempDirectory _directory = null!;
-
-    [TestInitialize]
-    public void Initialize() => _directory = new TempDirectory("mftlib-mutator-stop");
-
-    public void Dispose() => _directory.Dispose();
+    public JournalMutatorStopTests() : base("mftlib-mutator-stop")
+    {
+    }
 
     (BlockFile Block, BlockWriter Writer, RootBlock[] Snapshot) BuildRoot(uint slotCapacity = 8,
         uint namePoolCapacity = 512, uint? nameEntryCapacity = null, uint? deltaCapacity = null)
     {
-        var block = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix"), ProducerKind.Mft,
+        var block = TestBlocks.Create(Path.Combine(TestDirectory, "T-0000000000000001.mlix"), ProducerKind.Mft,
             slotCapacity, namePoolCapacity, nameEntryCapacity, volumeSerial: 1, deltaCapacity: deltaCapacity);
         var writer = new BlockWriter(block);
         writer.TryWriteRow(0, "", new RowColumns(ParentRow: 0, RowFlags.InUse | RowFlags.Directory,
@@ -36,16 +33,8 @@ public sealed class JournalMutatorStopTests : IDisposable
     static UsnJournalEntry Create(ulong recordNumber, string fileName, long usn, ulong parent = 0,
         UsnReason reason = UsnReason.FileCreate | UsnReason.Close)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = recordNumber,
-            ParentRecordNumber = parent,
-            Usn = usn,
-            TimestampUtc = Moment,
-            Reason = reason,
-            FileAttributes = FileAttributes.Archive,
-            FileName = fileName
-        });
+        return JournalEntries.Create(recordNumber, usn, fileName, reason, FileAttributes.Archive, parent,
+            timestampUtc: Moment);
     }
 
     [TestMethod]
@@ -183,33 +172,27 @@ public sealed class JournalMutatorStopTests : IDisposable
         }
     }
 
-    [TestMethod]
-    public async Task ARecordNumberAbove32Bits_IsRefusedAsNotGrowable()
+    public enum OversizedField
     {
-        var (_, writer, snapshot) = BuildRoot();
-        try
-        {
-            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(uint.MaxValue + 1ul, "huge.txt", usn: 100)], 0, journalIdentifier: 9, nextUsn: 400);
-
-            Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, result.Refusal);
-        }
-        finally
-        {
-            await snapshot.ReleaseNowAsync();
-        }
+        RecordNumberOnCreate,
+        ParentOnHydration
     }
 
     [TestMethod]
-    public async Task AParentAbove32Bits_IsRefusedAsNotGrowable()
+    [DataRow(OversizedField.RecordNumberOnCreate, DisplayName = "RecordNumberOnCreate")]
+    [DataRow(OversizedField.ParentOnHydration, DisplayName = "ParentOnHydration")]
+    public async Task AFieldAbove32Bits_IsRefusedAsNotGrowable(OversizedField field)
     {
         var (_, writer, snapshot) = BuildRoot();
         try
         {
             // A modification of a row the index never had must hydrate it, which needs a 32-bit parent.
-            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(3, "orphan.txt", usn: 100, parent: uint.MaxValue + 1ul, reason: UsnReason.DataExtend)], 0,
-                journalIdentifier: 9, nextUsn: 400);
+            var entry = field == OversizedField.RecordNumberOnCreate
+                ? Create(uint.MaxValue + 1ul, "huge.txt", usn: 100)
+                : Create(3, "orphan.txt", usn: 100, parent: uint.MaxValue + 1ul, reason: UsnReason.DataExtend);
+
+            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0], [entry], 0, journalIdentifier: 9,
+                nextUsn: 400);
 
             Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, result.Refusal);
         }

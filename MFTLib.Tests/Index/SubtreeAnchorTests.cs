@@ -74,17 +74,8 @@ public class SubtreeAnchorTests
     static SearchQuery Under(FileEntry anchor) => new(null, Subtree: anchor);
 
     static UsnJournalEntry Journal(UsnReason reason, string name, ushort sequence) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = 6,
-            ParentRecordNumber = 5,
-            FileName = name,
-            Reason = reason | UsnReason.Close,
-            FileAttributes = FileAttributes.Directory,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = new DateTime(2026, 10, 14, 6, 0, 0, DateTimeKind.Utc)
-        });
+        JournalEntries.Create(6, 1000, name, reason | UsnReason.Close, FileAttributes.Directory, 5, sequence,
+            new DateTime(2026, 10, 14, 6, 0, 0, DateTimeKind.Utc));
 
     [TestMethod]
     [DataRow(QueryForm.Search)]

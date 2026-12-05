@@ -17,7 +17,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);
 
     string CanonicalPath =>
-        Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
 
     [TestMethod]
     public async Task Replace_KeepsHandlesEqualAndLive_AndNewQueriesReadTheReplacement()

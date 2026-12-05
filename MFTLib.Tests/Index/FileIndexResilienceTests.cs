@@ -63,7 +63,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
         await AssertThrowsCancellation(() => FileIndex.OpenAsync(options, cancellationTokenSource.Token));
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         if (File.Exists(blockPath))
         {
             // Proves the partial block is not still mapped: File.Delete would succeed even on a
@@ -127,7 +127,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
             await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
 
-            var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+            var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
             Assert.IsTrue(File.Exists(blockPath), "the canonical file must be restored, not left renamed aside");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
                 CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
@@ -286,7 +286,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
     public async Task RescanAsync_CanonicalCacheFileMissing_StillSucceedsWithoutRenamingAnything()
     {
         await using var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
-        var canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
 
         // Simulates a canonical cache file removed out from under the index between opens, so
         // RenameAsideForRescan finds nothing to rename aside. Safe while the block is still

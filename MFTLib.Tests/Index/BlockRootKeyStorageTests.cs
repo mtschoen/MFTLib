@@ -173,7 +173,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     public void OpenCanonical_NameThatTheStoredKeyDoesNotDerive_IsRejected()
     {
         var path = Seed(Folder("Stored Folder"));
-        var misnamed = Path.Combine(_directoryOwner.Path, CacheDirectory.BlockFileName(Folder("Another"), Serial));
+        var misnamed = TestBlocks.CanonicalPath(_directoryOwner.Path, Folder("Another"), Serial);
         File.Move(path, misnamed);
 
         using var block = BlockFile.OpenCanonical(misnamed, Serial, out var validation);

@@ -252,87 +252,46 @@ public partial class JournalMutatorTests
         }
     }
 
-    [TestMethod]
-    public async Task DeletePending_NamePoolExhausted_RefusesPendingTransitionAndCompletesDeletedWithFullPathInSameBatch()
+    public enum NameStorageExhaustion
     {
-        using var directory = new TempDirectory("mftlib-delete-pending-pool-exhausted");
-        var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
-        using var block = TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 512,
-            rootRow: VolumeRootRow);
-        var writer = new BlockWriter(block);
-        SeedExtendDeletedTree(writer);
-        var remainingPoolBytes = (int)(block.NamePoolCapacity - block.NamePoolUsed);
-        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(20, new string('f', remainingPoolBytes),
-            new RowColumns(ParentRow: VolumeRootRow, RowFlags.InUse, Attributes: 32, Size: 1, Moment.Ticks,
-                SequenceNumber: 1)));
-        writer.Complete(Moment, null);
-        Assert.AreEqual(block.NamePoolCapacity, block.NamePoolUsed);
-        Assert.IsFalse(block.Header.IsCapacityExhausted);
-
-        var rootBlock = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'));
-        RootBlock[] snapshot = [rootBlock];
-        try
-        {
-            var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
-            var liveRowCountBefore = block.Header.LiveRowCount;
-            var attributesBefore = block.Rows[(int)NotesFileRow].Attributes;
-            var mutator = new JournalMutator(writer);
-            UsnJournalEntry[] entries =
-            [
-                CreateEntry(NotesFileRow, UserDirectoryRow, "notes.txt", UsnReason.RenameOldName, ChangeMoment,
-                    sequenceNumber: 1),
-                CreateEntry(NotesFileRow, DeletedDirectoryRow, "0000000000000001", UsnReason.RenameNewName,
-                    ChangeMoment, sequenceNumber: 1),
-                CreateEntry(NotesFileRow, DeletedDirectoryRow, "0000000000000001",
-                    UsnReason.FileDelete | UsnReason.Close, ChangeMoment, sequenceNumber: 1)
-            ];
-
-            // The refused rename stops the batch with the row exactly as it was and the cursor on the refused record.
-            var stopped = mutator.ApplyUntilRefusal(rootBlock, entries, 0, journalIdentifier: 7, nextUsn: 2000);
-            Assert.AreEqual(1, stopped.Refusal!.Value.Index);
-            Assert.AreEqual(entries[1].Usn, block.Header.UsnNextUsn);
-            Assert.AreEqual(RowFlags.InUse, block.Rows[(int)NotesFileRow].Flags);
-            Assert.AreEqual("notes.txt", NamePool.ReadRowName(block, NotesFileRow).ToString());
-            Assert.AreEqual(liveRowCountBefore, block.Header.LiveRowCount);
-            Assert.AreEqual(attributesBefore, block.Rows[(int)NotesFileRow].Attributes);
-            Assert.IsFalse(block.Header.IsCapacityExhausted);
-
-            // The index flags and skips a record it could not grow for and resumes after it; the delete then
-            // completes the row with its full path.
-            writer.MarkCapacityExhausted();
-            var resumed = mutator.ApplyUntilRefusal(rootBlock, entries, 2, journalIdentifier: 7, nextUsn: 2000);
-            Assert.IsNull(resumed.Refusal);
-            var changes = resumed.Changes;
-
-            Assert.DoesNotContain(change => change.Kind == FileChangeKind.DeletePending, changes);
-            Assert.HasCount(1, changes);
-            Assert.AreEqual(FileChangeKind.Deleted, changes[0].Kind);
-            Assert.AreEqual(expectedPath, changes[0].Path);
-            Assert.AreEqual("notes.txt", changes[0].Entry.Name);
-            Assert.IsNull(changes[0].PreviousPath);
-            Assert.IsTrue(block.Header.IsCapacityExhausted);
-            Assert.AreEqual("notes.txt", NamePool.ReadRowName(block, NotesFileRow).ToString());
-            Assert.AreEqual(RowFlags.InUse | RowFlags.Tombstone, block.Rows[(int)NotesFileRow].Flags);
-            Assert.AreEqual(liveRowCountBefore - 1, block.Header.LiveRowCount);
-            Assert.IsNull(PostingIntegrity.Check(block));
-        }
-        finally
-        {
-            await snapshot.ReleaseNowAsync();
-        }
+        NamePool,
+        NameEntryTable
     }
 
     [TestMethod]
-    public async Task DeletePending_NameEntryTableExhausted_RefusesPendingTransitionAndCompletesDeletedWithFullPathInSameBatch()
+    [DataRow(NameStorageExhaustion.NamePool, DisplayName = "NamePool")]
+    [DataRow(NameStorageExhaustion.NameEntryTable, DisplayName = "NameEntryTable")]
+    public async Task DeletePending_ExhaustedNameStorage_RefusesPendingTransitionAndCompletesDeletedWithFullPathInSameBatch(
+        NameStorageExhaustion exhaustion)
     {
-        using var directory = new TempDirectory("mftlib-delete-pending-entries-exhausted");
+        using var directory = new TempDirectory("mftlib-delete-pending-name-exhausted");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
-        using var block = TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 4096,
-            nameEntryCapacity: 6, rootRow: VolumeRootRow);
+        var poolExhausted = exhaustion == NameStorageExhaustion.NamePool;
+        using var block = poolExhausted
+            ? TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 512,
+                rootRow: VolumeRootRow)
+            : TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 4096,
+                nameEntryCapacity: 6, rootRow: VolumeRootRow);
         var writer = new BlockWriter(block);
         SeedExtendDeletedTree(writer);
+        if (poolExhausted)
+        {
+            var remainingPoolBytes = (int)(block.NamePoolCapacity - block.NamePoolUsed);
+            Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(20, new string('f', remainingPoolBytes),
+                new RowColumns(ParentRow: VolumeRootRow, RowFlags.InUse, Attributes: 32, Size: 1, Moment.Ticks,
+                    SequenceNumber: 1)));
+        }
+
         writer.Complete(Moment, null);
-        Assert.AreEqual(block.NameEntryCapacity, block.NameEntryCount);
+        if (poolExhausted)
+        {
+            Assert.AreEqual(block.NamePoolCapacity, block.NamePoolUsed);
+        }
+        else
+        {
+            Assert.AreEqual(block.NameEntryCapacity, block.NameEntryCount);
+        }
+
         Assert.IsFalse(block.Header.IsCapacityExhausted);
 
         var rootBlock = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'));
@@ -342,16 +301,18 @@ public partial class JournalMutatorTests
             var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
             var liveRowCountBefore = block.Header.LiveRowCount;
             var attributesBefore = block.Rows[(int)NotesFileRow].Attributes;
+            var entryAttributes = poolExhausted
+                ? FileAttributes.Archive
+                : FileAttributes.Archive | FileAttributes.ReadOnly;
             var mutator = new JournalMutator(writer);
             UsnJournalEntry[] entries =
             [
                 CreateEntry(NotesFileRow, UserDirectoryRow, "notes.txt", UsnReason.RenameOldName, ChangeMoment,
                     sequenceNumber: 1),
                 CreateEntry(NotesFileRow, DeletedDirectoryRow, "0000000000000001", UsnReason.RenameNewName,
-                    ChangeMoment, sequenceNumber: 1, FileAttributes.Archive | FileAttributes.ReadOnly),
+                    ChangeMoment, sequenceNumber: 1, entryAttributes),
                 CreateEntry(NotesFileRow, DeletedDirectoryRow, "0000000000000001",
-                    UsnReason.FileDelete | UsnReason.Close, ChangeMoment, sequenceNumber: 1,
-                    FileAttributes.Archive | FileAttributes.ReadOnly)
+                    UsnReason.FileDelete | UsnReason.Close, ChangeMoment, sequenceNumber: 1, entryAttributes)
             ];
 
             // The refused rename stops the batch with the row exactly as it was and the cursor on the refused record.

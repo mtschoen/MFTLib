@@ -28,7 +28,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
 
     string SourcePath => Path.Combine(TreeRoot, "src");
 
-    string CanonicalPath => Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(VolumeT, UniqueVolumeSerial));
+    string CanonicalPath => TestBlocks.CanonicalPath(CacheDirectoryPath, VolumeT, UniqueVolumeSerial);
 
     [TestInitialize]
     public void CreateDirectories()
@@ -134,16 +134,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
     }
 
     static UsnJournalEntry Entry(ulong record, ulong parent, string name, UsnReason reason, long usn) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            Usn = usn,
-            TimestampUtc = Moment,
-            FileAttributes = FileAttributes.Directory
-        });
+        JournalEntries.Create(record, usn, name, reason, FileAttributes.Directory, parent, timestampUtc: Moment);
 
     /// <summary>
     ///     Once, after the next query is admitted and before it reads: publishes a replacement with

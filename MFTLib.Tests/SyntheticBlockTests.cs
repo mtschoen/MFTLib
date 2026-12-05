@@ -78,7 +78,7 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
     {
         var path = SyntheticBlock.CachedPath(CacheDirectoryPath, new VolumeKey('T'), Serial);
 
-        Assert.AreEqual(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), Serial)), path);
+        Assert.AreEqual(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), Serial), path);
     }
 
     [TestMethod]

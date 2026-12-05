@@ -94,38 +94,14 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void Validate_WrongMagic_IsRejected()
+    [DynamicData(nameof(BlockRejections.Rows), typeof(BlockRejections))]
+    public void Validate_CorruptHeader_IsRejected(BlockRejectionKind kind)
     {
         var header = ValidHeader();
-        header.Magic = 0x11111111;
-        Assert.AreEqual(BlockValidationResult.WrongMagic,
-            BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
-    }
-
-    [TestMethod]
-    public void Validate_WrongFormatVersion_IsRejected()
-    {
-        var header = ValidHeader();
-        header.FormatVersion = BlockLayout.FormatVersion + 1;
-        Assert.AreEqual(BlockValidationResult.WrongFormatVersion,
-            BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
-    }
-
-    [TestMethod]
-    public void Validate_MissingCompleteFlag_IsRejected()
-    {
-        var header = ValidHeader();
-        header.Flags = BlockFlags.None;
-        Assert.AreEqual(BlockValidationResult.Incomplete,
-            BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
-    }
-
-    [TestMethod]
-    public void Validate_WrongVolumeSerial_IsRejected()
-    {
-        var header = ValidHeader();
-        Assert.AreEqual(BlockValidationResult.WrongVolumeSerial,
-            BlockHeader.Validate(in header, 0x00000001, ValidFileLength()));
+        BlockRejections.Corrupt(ref header, kind);
+        Assert.AreEqual(BlockRejections.ExpectedResult(kind),
+            BlockHeader.Validate(in header, BlockRejections.RequestedSerial(header.VolumeSerial, kind),
+                ValidFileLength()));
     }
 
     [TestMethod]

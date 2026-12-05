@@ -12,14 +12,18 @@ static class JournalEntries
         long usn,
         string fileName,
         UsnReason reason = UsnReason.Close,
-        FileAttributes fileAttributes = FileAttributes.Normal)
+        FileAttributes fileAttributes = FileAttributes.Normal,
+        ulong parentRecordNumber = RootRecordNumber,
+        ushort sequenceNumber = 0,
+        DateTime? timestampUtc = null)
     {
         return UsnJournalEntry.Create(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
-            ParentRecordNumber = RootRecordNumber,
+            ParentRecordNumber = parentRecordNumber,
+            SequenceNumber = sequenceNumber,
             Usn = usn,
-            TimestampUtc = DateTime.UnixEpoch,
+            TimestampUtc = timestampUtc ?? DateTime.UnixEpoch,
             FileName = fileName,
             Reason = reason,
             FileAttributes = fileAttributes

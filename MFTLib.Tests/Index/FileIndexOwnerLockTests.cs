@@ -22,7 +22,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             Diagnostics = diagnostics
         };
 
-    string CanonicalPath => Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+    string CanonicalPath => TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
 
     [TestMethod]
     public async Task OpenAsync_CacheOnly_SecondIndexReportsInUseAndLeavesTheFirstIndexsBlockAlone()

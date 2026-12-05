@@ -36,11 +36,11 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
             ScanProgress = progress
         };
 
-    string CanonicalPath => Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+    string CanonicalPath => TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
 
     static string CreateDecoyBlock(string cacheDirectory, char letter)
     {
-        var path = Path.Combine(cacheDirectory, CacheDirectory.BlockFileName(new VolumeKey(letter), 1));
+        var path = TestBlocks.CanonicalPath(cacheDirectory, new VolumeKey(letter), 1);
         File.WriteAllText(path, "deliberately invalid decoy block content, never opened by a real index");
         return path;
     }

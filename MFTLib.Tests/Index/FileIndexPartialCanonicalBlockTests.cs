@@ -26,7 +26,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
     public void Initialize()
     {
         Directory.CreateDirectory(CacheDirectoryPath);
-        _canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), VolumeSerial));
+        _canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), VolumeSerial);
     }
 
     [TestCleanup]

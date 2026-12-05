@@ -10,27 +10,16 @@ namespace MFTLib.Tests.Index;
 ///     identically), released by dispose, and observable as a sibling file.
 /// </summary>
 [TestClass]
-public sealed class BlockOwnerLockTests : IDisposable
+public sealed class BlockOwnerLockTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _cacheDirectory = null!;
-
-    [TestInitialize]
-    public void Initialize()
+    public BlockOwnerLockTests() : base("mftlib-cache")
     {
-        _directoryOwner = new TempDirectory("mftlib-cache");
-        _cacheDirectory = _directoryOwner.Path;
     }
-
-    [TestCleanup]
-    public void Cleanup() => _directoryOwner.Dispose();
-
-    public void Dispose() => Cleanup();
 
     [TestMethod]
     public void TryAcquire_SecondAcquisitionOnTheSamePathFailsUntilTheFirstIsDisposed()
     {
-        var blockPath = Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(TestDirectory, new VolumeKey('T'), 0x0BADF00D);
 
         var first = BlockOwnerLock.TryAcquire(blockPath);
         Assert.IsNotNull(first);
@@ -48,7 +37,7 @@ public sealed class BlockOwnerLockTests : IDisposable
     [TestMethod]
     public void TryAcquire_AnUnreadableLockFile_ReportsInUseRatherThanThrowing()
     {
-        var blockPath = Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(TestDirectory, new VolumeKey('T'), 0x0BADF00D);
         var lockPath = BlockOwnerLock.LockPathFor(blockPath);
         Directory.CreateDirectory(lockPath);
 

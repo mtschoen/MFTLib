@@ -138,69 +138,52 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         Assert.IsTrue(enumerator.MoveNext());
     }
 
-    /// <summary>An EnumerateRows anchored on root T does not delay root U's retired block.</summary>
+    public enum HeldQuery
+    {
+        EnumerateRows,
+        Find,
+        Root,
+        Search
+    }
+
+    /// <summary>A query on root T that is held open does not delay root U's retired block.</summary>
     [TestMethod]
-    public async Task EnumerateRows_AnchoredOnOneRoot_DoesNotKeepAnotherRootsRetiredBlockMapped()
+    [DataRow(HeldQuery.EnumerateRows, DisplayName = "EnumerateRows anchored on one root")]
+    [DataRow(HeldQuery.Find, DisplayName = "Find on one root")]
+    [DataRow(HeldQuery.Root, DisplayName = "Root of one root")]
+    [DataRow(HeldQuery.Search, DisplayName = "Search anchored on one root")]
+    public async Task HeldQuery_OnOneRoot_DoesNotKeepAnotherRootsRetiredBlockMapped(HeldQuery heldQuery)
     {
         var (firstIndex, secondIndex, set, root) = await OpenAsync();
         await using var disposableFirst = firstIndex;
         await using var disposableSecond = secondIndex;
         var retired = ReleaseStateOf(secondIndex);
-
-        var released = await RescanWhileQueryHeldAsync(firstIndex, secondIndex, retired, () =>
+        void ConsumeRows()
         {
             foreach (var row in set.EnumerateRows(new SearchQuery("", Subtree: root), TestContext.CancellationToken))
             {
                 _ = row.Name.Length;
             }
-        });
+        }
 
-        Assert.IsTrue(released, "an EnumerateRows on root T kept root U's retired block mapped");
-    }
+        Action query = heldQuery switch
+        {
+            HeldQuery.EnumerateRows => ConsumeRows,
+            HeldQuery.Find => () => _ = set.Find(ReadmePath, TestContext.CancellationToken),
+            HeldQuery.Root => () => _ = firstIndex.Root(TestContext.CancellationToken),
+            _ => () => _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken)
+        };
+        var noun = heldQuery switch
+        {
+            HeldQuery.EnumerateRows => "an EnumerateRows",
+            HeldQuery.Find => "a Find",
+            HeldQuery.Root => "a Root",
+            _ => "a Search anchored"
+        };
 
-    /// <summary>Find on a root T path does not delay root U's retired block.</summary>
-    [TestMethod]
-    public async Task Find_OnOneRoot_DoesNotKeepAnotherRootsRetiredBlockMapped()
-    {
-        var (firstIndex, secondIndex, set, _) = await OpenAsync();
-        await using var disposableFirst = firstIndex;
-        await using var disposableSecond = secondIndex;
-        var retired = ReleaseStateOf(secondIndex);
+        var released = await RescanWhileQueryHeldAsync(firstIndex, secondIndex, retired, query);
 
-        var released = await RescanWhileQueryHeldAsync(firstIndex, secondIndex, retired,
-            () => _ = set.Find(ReadmePath, TestContext.CancellationToken));
-
-        Assert.IsTrue(released, "a Find on root T kept root U's retired block mapped");
-    }
-
-    /// <summary>Root of root T does not delay root U's retired block.</summary>
-    [TestMethod]
-    public async Task Root_OfOneRoot_DoesNotKeepAnotherRootsRetiredBlockMapped()
-    {
-        var (firstIndex, secondIndex, _, _) = await OpenAsync();
-        await using var disposableFirst = firstIndex;
-        await using var disposableSecond = secondIndex;
-        var retired = ReleaseStateOf(secondIndex);
-
-        var released = await RescanWhileQueryHeldAsync(firstIndex, secondIndex, retired,
-            () => _ = firstIndex.Root(TestContext.CancellationToken));
-
-        Assert.IsTrue(released, "a Root on root T kept root U's retired block mapped");
-    }
-
-    /// <summary>A materialized anchored Search does not delay root U's retired block.</summary>
-    [TestMethod]
-    public async Task Search_AnchoredOnOneRoot_DoesNotKeepAnotherRootsRetiredBlockMapped()
-    {
-        var (firstIndex, secondIndex, set, root) = await OpenAsync();
-        await using var disposableFirst = firstIndex;
-        await using var disposableSecond = secondIndex;
-        var retired = ReleaseStateOf(secondIndex);
-
-        var released = await RescanWhileQueryHeldAsync(firstIndex, secondIndex, retired,
-            () => _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken));
-
-        Assert.IsTrue(released, "a Search anchored on root T kept root U's retired block mapped");
+        Assert.IsTrue(released, $"{noun} on root T kept root U's retired block mapped");
     }
 
     /// <summary>Each scoped query counts exactly one borrow on the block it reads and none on the other root.</summary>

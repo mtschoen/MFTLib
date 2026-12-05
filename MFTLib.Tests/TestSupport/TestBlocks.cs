@@ -35,12 +35,16 @@ static class TestBlocks
             ScanShape = scanShape
         };
 
+    /// <summary>Where the cache stores the block for a root and volume serial.</summary>
+    public static string CanonicalPath(string directory, RootKey root, ulong volumeSerial) =>
+        Path.Combine(directory, CacheDirectory.BlockFileName(root, volumeSerial));
+
     public static string WriteCache(string directory, char letter,
         ulong volumeSerial = 0x0BADF00D,
         ProducerKind producer = ProducerKind.Enumeration,
         Action<BlockFile>? mutate = null)
     {
-        var path = Path.Combine(directory, CacheDirectory.BlockFileName(new VolumeKey(letter), volumeSerial));
+        var path = CanonicalPath(directory, new VolumeKey(letter), volumeSerial);
         using var block = Create(path, producer, slotCapacity: 8, namePoolCapacity: 4096,
             volumeSerial: volumeSerial, rootRow: producer == ProducerKind.Mft ? 5u : 0u);
         var writer = new BlockWriter(block);
@@ -58,7 +62,7 @@ static class TestBlocks
 
     public static string WriteInvalidCache(string directory, char letter, ulong volumeSerial = 1)
     {
-        var path = Path.Combine(directory, CacheDirectory.BlockFileName(new VolumeKey(letter), volumeSerial));
+        var path = CanonicalPath(directory, new VolumeKey(letter), volumeSerial);
         File.WriteAllText(path, "deliberately invalid block content");
         return path;
     }

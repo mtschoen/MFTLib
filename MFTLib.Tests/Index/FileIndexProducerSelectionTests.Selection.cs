@@ -227,7 +227,7 @@ public sealed partial class FileIndexProducerSelectionTests
             OpenWith(ProducerSelection.Automatic, EligibleFacts(), new CountingSource().Source),
             TestContext.CancellationToken);
 
-        var expected = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(Volume, UniqueVolumeSerial));
+        var expected = TestBlocks.CanonicalPath(CacheDirectoryPath, Volume, UniqueVolumeSerial);
         Assert.AreSequenceEqual([expected], MftBlockFiles());
     }
 

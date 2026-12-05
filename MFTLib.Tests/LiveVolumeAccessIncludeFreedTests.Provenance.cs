@@ -72,7 +72,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         }
 
         // A version 11 block carries no proof that its scan checked the serial on its scan handle.
-        var blockPath = Path.Combine(cacheDirectory, CacheDirectory.BlockFileName(new VolumeKey('C'), ServedSerial));
+        var blockPath = TestBlocks.CanonicalPath(cacheDirectory, new VolumeKey('C'), ServedSerial);
         var bytes = await File.ReadAllBytesAsync(blockPath);
         BitConverter.GetBytes(11u).CopyTo(bytes, 4);
         await File.WriteAllBytesAsync(blockPath, bytes);

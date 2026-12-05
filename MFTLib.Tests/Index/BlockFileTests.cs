@@ -51,27 +51,17 @@ public class BlockFileTests
     }
 
     [TestMethod]
-    public void Open_WrongVolumeSerial_IsRejected()
+    [DynamicData(nameof(BlockRejections.Rows), typeof(BlockRejections))]
+    public void Open_CorruptBlock_IsRejected(BlockRejectionKind kind)
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
         builder.Complete(ScanMoment);
+        builder.MutateHeader((ref header) => BlockRejections.Corrupt(ref header, kind));
 
-        using var block = BlockFile.Open(builder.BlockPath, builder.VolumeSerial + 1, out var validation);
-        Assert.AreEqual(BlockValidationResult.WrongVolumeSerial, validation);
-        Assert.IsNull(block);
-    }
-
-    [TestMethod]
-    public void Open_WrongMagic_IsRejected()
-    {
-        using var builder = new SyntheticBlockBuilder();
-        builder.AddRoot();
-        builder.Complete(ScanMoment);
-        builder.MutateHeader((ref header) => header.Magic = 0xFFFFFFFF);
-
-        using var block = builder.OpenForReading(out var validation);
-        Assert.AreEqual(BlockValidationResult.WrongMagic, validation);
+        using var block = BlockFile.Open(builder.BlockPath, BlockRejections.RequestedSerial(builder.VolumeSerial, kind),
+            out var validation);
+        Assert.AreEqual(BlockRejections.ExpectedResult(kind), validation);
         Assert.IsNull(block);
     }
 
@@ -82,19 +72,6 @@ public class BlockFileTests
         builder.AddRoot();
         builder.Complete(ScanMoment);
         builder.MutateHeader((ref header) => header.FormatVersion = BlockLayout.FormatVersion - 1);
-
-        using var block = builder.OpenForReading(out var validation);
-        Assert.AreEqual(BlockValidationResult.WrongFormatVersion, validation);
-        Assert.IsNull(block);
-    }
-
-    [TestMethod]
-    public void Open_WrongFormatVersion_IsRejected()
-    {
-        using var builder = new SyntheticBlockBuilder();
-        builder.AddRoot();
-        builder.Complete(ScanMoment);
-        builder.MutateHeader((ref header) => header.FormatVersion = BlockLayout.FormatVersion + 7);
 
         using var block = builder.OpenForReading(out var validation);
         Assert.AreEqual(BlockValidationResult.WrongFormatVersion, validation);

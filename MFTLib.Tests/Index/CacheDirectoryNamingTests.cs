@@ -9,27 +9,16 @@ namespace MFTLib.Tests.Index;
 
 [TestClass]
 [DoNotParallelize]
-public sealed class CacheDirectoryNamingTests : IDisposable
+public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
 {
     const ulong Serial = 0x0BADF00D;
-    TempDirectory _directoryOwner = null!;
-    string _cacheDirectory = null!;
 
-    [TestInitialize]
-    public void Initialize()
+    public CacheDirectoryNamingTests() : base("mftlib-naming")
     {
-        _directoryOwner = new TempDirectory("mftlib-naming");
-        _cacheDirectory = _directoryOwner.Path;
     }
 
     [TestCleanup]
-    public void Cleanup()
-    {
-        RootKind._directoryCaseSensitiveOverride = null;
-        _directoryOwner.Dispose();
-    }
-
-    public void Dispose() => Cleanup();
+    public void Cleanup() => RootKind._directoryCaseSensitiveOverride = null;
 
     static RootKey Folder(string name) =>
         RootKey.FromDirectory(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, "Cache", name));
@@ -38,7 +27,7 @@ public sealed class CacheDirectoryNamingTests : IDisposable
         "D" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)).AsSpan(0, 8));
 
     string Seed(RootKey root, ulong serial = Serial) =>
-        SyntheticBlock.WriteCached(_cacheDirectory, root, serial,
+        SyntheticBlock.WriteCached(TestDirectory, root, serial,
             new SyntheticBlockOptions { ProducerKind = ProducerKind.Enumeration, RootRow = 0 },
             [new SyntheticRow(0, root.ToString(), 0) { IsDirectory = true }]);
 
@@ -165,7 +154,7 @@ public sealed class CacheDirectoryNamingTests : IDisposable
         var key = Folder("Folder");
         var path = Seed(key);
 
-        var cached = CacheDirectory.InspectCached(_cacheDirectory).Single().File;
+        var cached = CacheDirectory.InspectCached(TestDirectory).Single().File;
 
         Assert.AreEqual(key, cached.Root);
         Assert.AreEqual(Serial, cached.VolumeSerial);
@@ -176,11 +165,11 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     public void InspectCached_DirectoryNameThatDoesNotMatchTheStoredKey_IsRejected()
     {
         var path = Seed(Folder("Folder"));
-        var misnamed = Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(Folder("Other"), Serial));
+        var misnamed = TestBlocks.CanonicalPath(TestDirectory, Folder("Other"), Serial);
         File.Move(path, misnamed);
         var rejected = new List<CachedBlockRejection>();
 
-        var cached = CacheDirectory.InspectCached(_cacheDirectory, rejectedFile: rejected.Add);
+        var cached = CacheDirectory.InspectCached(TestDirectory, rejectedFile: rejected.Add);
 
         Assert.IsEmpty(cached);
         Assert.AreEqual(misnamed, rejected.Single().Path);
@@ -190,10 +179,10 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     public void InspectCached_DirectoryNameWithUnreadableKey_IsRejected()
     {
         var name = CacheDirectory.BlockFileName(Folder("Folder"), Serial);
-        File.WriteAllBytes(Path.Combine(_cacheDirectory, name), new byte[BlockLayout.HeaderRegionBytes]);
+        File.WriteAllBytes(Path.Combine(TestDirectory, name), new byte[BlockLayout.HeaderRegionBytes]);
         var rejected = new List<CachedBlockRejection>();
 
-        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory, rejectedFile: rejected.Add));
+        Assert.IsEmpty(CacheDirectory.InspectCached(TestDirectory, rejectedFile: rejected.Add));
         Assert.HasCount(1, rejected);
     }
 
@@ -205,8 +194,8 @@ public sealed class CacheDirectoryNamingTests : IDisposable
         Seed(Folder("Other"));
         Seed(new VolumeKey('T'));
 
-        var all = CacheDirectory.InspectCached(_cacheDirectory);
-        var selected = CacheDirectory.InspectCached(_cacheDirectory, [wanted]);
+        var all = CacheDirectory.InspectCached(TestDirectory);
+        var selected = CacheDirectory.InspectCached(TestDirectory, [wanted]);
 
         Assert.HasCount(3, all);
         Assert.IsTrue(all.All(status => status.Availability == CachedBlockAvailability.Available));
@@ -218,9 +207,9 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     public void InspectCached_VolumeBlockRenamedToAnotherLetter_IsInvalidWithWrongRootDirectory()
     {
         var path = Seed(new VolumeKey('T'));
-        File.Move(path, Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(new VolumeKey('U'), Serial)));
+        File.Move(path, TestBlocks.CanonicalPath(TestDirectory, new VolumeKey('U'), Serial));
 
-        var status = CacheDirectory.InspectCached(_cacheDirectory).Single();
+        var status = CacheDirectory.InspectCached(TestDirectory).Single();
 
         Assert.AreEqual(CachedBlockAvailability.Invalid, status.Availability);
         Assert.AreEqual(BlockValidationResult.WrongRootDirectory, status.Validation);
@@ -233,7 +222,7 @@ public sealed class CacheDirectoryNamingTests : IDisposable
         var wantedPath = Seed(wanted);
         var otherPath = Seed(Folder("Other"));
 
-        var results = CacheDirectory.DeleteCached(_cacheDirectory, [wanted]);
+        var results = CacheDirectory.DeleteCached(TestDirectory, [wanted]);
 
         Assert.AreEqual(CachedBlockDeletionOutcome.Deleted, results.Single().Outcome);
         Assert.AreEqual(wanted, results.Single().File.Root);
@@ -247,7 +236,7 @@ public sealed class CacheDirectoryNamingTests : IDisposable
         var directoryPath = Seed(Folder("Folder"));
         var volumePath = Seed(new VolumeKey('T'));
 
-        var results = CacheDirectory.DeleteCached(_cacheDirectory);
+        var results = CacheDirectory.DeleteCached(TestDirectory);
 
         Assert.HasCount(2, results);
         Assert.IsFalse(File.Exists(directoryPath));
@@ -257,11 +246,11 @@ public sealed class CacheDirectoryNamingTests : IDisposable
     [TestMethod]
     public void DeleteCached_ExcludedDirectoryBlock_IsNeverOpened()
     {
-        var excludedPath = Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(Folder("Excluded"), Serial));
+        var excludedPath = TestBlocks.CanonicalPath(TestDirectory, Folder("Excluded"), Serial);
         File.WriteAllBytes(excludedPath, new byte[BlockLayout.HeaderRegionBytes]);
         var rejected = new List<CachedBlockRejection>();
 
-        var results = CacheDirectory.DeleteCached(_cacheDirectory, [Folder("Wanted")], rejected.Add);
+        var results = CacheDirectory.DeleteCached(TestDirectory, [Folder("Wanted")], rejected.Add);
 
         Assert.IsEmpty(results);
         Assert.IsEmpty(rejected);
@@ -278,10 +267,10 @@ public sealed class CacheDirectoryNamingTests : IDisposable
 
         Assert.AreEqual(CacheDirectory.BlockFileName(medial, Serial), CacheDirectory.BlockFileName(final, Serial));
         var path = Seed(medial);
-        Assert.AreEqual(path, SyntheticBlock.CachedPath(_cacheDirectory, final, Serial));
-        Assert.AreEqual(path, CacheDirectory.InspectCached(_cacheDirectory, [final]).Single().File.Path);
+        Assert.AreEqual(path, SyntheticBlock.CachedPath(TestDirectory, final, Serial));
+        Assert.AreEqual(path, CacheDirectory.InspectCached(TestDirectory, [final]).Single().File.Path);
 
-        var deleted = CacheDirectory.DeleteCached(_cacheDirectory, [final]);
+        var deleted = CacheDirectory.DeleteCached(TestDirectory, [final]);
 
         Assert.AreEqual(CachedBlockDeletionOutcome.Deleted, deleted.Single().Outcome);
         Assert.IsFalse(File.Exists(path));

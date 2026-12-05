@@ -56,7 +56,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         Directory.CreateDirectory(secondRoot);
         Directory.CreateDirectory(CacheDirectoryPath);
         await File.WriteAllTextAsync(
-            Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 1)), "invalid",
+            TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1), "invalid",
             TestContext.CancellationToken);
         var source = new MftIndexSource((request, _) => request.Volume == new VolumeKey('T')
             ? throw new UnauthorizedAccessException(failureMessage)
@@ -97,7 +97,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
             Volume = 'U',
             VolumeSerial = 2,
-            BlockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('U'), 2))
+            BlockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2)
         }, 7, 4096, FixedMoment))
         {
         }
@@ -304,7 +304,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         Assert.IsNotNull(producedBlock);
         BlockFileAssertions.IsDisposed(producedBlock);
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D);
         Assert.IsFalse(File.Exists(blockPath),
             "a rejected block must not survive to be warm-started by a later open");
 
@@ -503,7 +503,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             TestContext.CancellationToken);
 
         Assert.AreEqual(RootState.Failed, failedIndex.Status.State);
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D);
         var line = deletions.SingleOrDefault(entry => entry.Contains(blockPath));
         Assert.IsNotNull(line, "the rejected producer block's delete must be logged with its path");
         Assert.Contains("journal cursor", line);

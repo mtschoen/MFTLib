@@ -271,7 +271,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     /// </summary>
     FileIndexOptions CacheOnlyWatchOptions(ScriptedWatchSource source, char driveLetter, bool failRootT)
     {
-        SeededBlocks.Write(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('U'), 2)),
+        SeededBlocks.Write(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2),
             volumeSerial: 2, journalIdentifier: 22, nextUsn: 8484, moment: SeededBlocks.SeededMoment);
         return new FileIndexOptions
         {

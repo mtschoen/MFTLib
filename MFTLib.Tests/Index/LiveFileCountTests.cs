@@ -285,15 +285,6 @@ public sealed class LiveFileCountTests
 
     static UsnJournalEntry Entry(uint record, UsnReason reason, string name, ulong parent, ushort sequence,
         FileAttributes attributes = FileAttributes.Archive) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            FileAttributes = attributes,
-            SequenceNumber = sequence,
-            Usn = 1000,
-            TimestampUtc = new DateTime(2026, 12, 2, 6, 0, 0, DateTimeKind.Utc)
-        });
+        JournalEntries.Create(record, 1000, name, reason, attributes, parent, sequence,
+            new DateTime(2026, 12, 2, 6, 0, 0, DateTimeKind.Utc));
 }

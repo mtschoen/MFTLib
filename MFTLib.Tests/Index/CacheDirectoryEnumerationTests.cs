@@ -9,26 +9,15 @@ namespace MFTLib.Tests.Index;
 ///     reimplements the inverse of <see cref="CacheDirectory.BlockFileName" />.
 /// </summary>
 [TestClass]
-public sealed class CacheDirectoryEnumerationTests : IDisposable
+public sealed class CacheDirectoryEnumerationTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _cacheDirectory = null!;
-
-    [TestInitialize]
-    public void Initialize()
+    public CacheDirectoryEnumerationTests() : base("mftlib-cache")
     {
-        _directoryOwner = new TempDirectory("mftlib-cache");
-        _cacheDirectory = _directoryOwner.Path;
     }
-
-    [TestCleanup]
-    public void Cleanup() => _directoryOwner.Dispose();
-
-    public void Dispose() => Cleanup();
 
     string WriteFile(string fileName, string content)
     {
-        var path = Path.Combine(_cacheDirectory, fileName);
+        var path = Path.Combine(TestDirectory, fileName);
         File.WriteAllText(path, content);
         return path;
     }
@@ -44,7 +33,7 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
         WriteFile($"mftlib-cache-disabled-{Guid.NewGuid():N}-{CacheDirectory.BlockFileName(new VolumeKey('E'), 1)}", "disabled-cache temp file");
         WriteFile(CacheDirectory.BlockFileName(new VolumeKey('F'), 2) + ".retired-" + Guid.NewGuid().ToString("N"), "retired");
 
-        var cached = CacheDirectory.InspectCached(_cacheDirectory)
+        var cached = CacheDirectory.InspectCached(TestDirectory)
             .Select(status => status.File)
             .OrderBy(entry => entry.Root).ToArray();
 
@@ -71,7 +60,7 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
             expected.Add((new VolumeKey(driveLetter), serial));
         }
 
-        var cached = CacheDirectory.InspectCached(_cacheDirectory)
+        var cached = CacheDirectory.InspectCached(TestDirectory)
             .Select(status => (status.File.Root, status.File.VolumeSerial)).ToArray();
 
         Assert.AreSequenceEqual(expected, cached, SequenceOrder.InAnyOrder);
@@ -87,7 +76,7 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
         {
             var path = WriteFile(fileName, "block");
 
-            Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory), fileName);
+            Assert.IsEmpty(CacheDirectory.InspectCached(TestDirectory), fileName);
 
             File.Delete(path);
         }
@@ -99,13 +88,13 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
         WriteFile("1-000000000BADF00D.mlix", "digit");
         WriteFile("_-000000000BADF00D.mlix", "symbol");
 
-        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory));
+        Assert.IsEmpty(CacheDirectory.InspectCached(TestDirectory));
     }
 
     [TestMethod]
     public void InspectCached_AMissingDirectoryReturnsEmpty()
     {
-        var absent = Path.Combine(_cacheDirectory, "absent");
+        var absent = Path.Combine(TestDirectory, "absent");
 
         var cached = CacheDirectory.InspectCached(absent);
 
@@ -115,6 +104,6 @@ public sealed class CacheDirectoryEnumerationTests : IDisposable
     [TestMethod]
     public void InspectCached_AnEmptyDirectoryReturnsEmpty()
     {
-        Assert.IsEmpty(CacheDirectory.InspectCached(_cacheDirectory));
+        Assert.IsEmpty(CacheDirectory.InspectCached(TestDirectory));
     }
 }

@@ -71,16 +71,9 @@ sealed class SharedScanFixture : IDisposable
         Task.Run(() => index.ApplyJournalEntriesAsync(new VolumeKey('T'), entries, 7, 5001));
 
     internal static UsnJournalEntry Record(ulong row, ulong parent, string name, UsnReason reason,
-        FileAttributes attributes = FileAttributes.Normal) => UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = row,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason | UsnReason.Close,
-            FileAttributes = attributes,
-            Usn = 5000,
-            TimestampUtc = new DateTime(2026, 10, 28, 0, 0, 0, DateTimeKind.Utc)
-        });
+        FileAttributes attributes = FileAttributes.Normal) =>
+        JournalEntries.Create(row, 5000, name, reason | UsnReason.Close, attributes, parent,
+            timestampUtc: new DateTime(2026, 10, 28, 0, 0, 0, DateTimeKind.Utc));
 
     static IEnumerable<SyntheticRow> Rows() =>
     [

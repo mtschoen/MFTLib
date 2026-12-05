@@ -68,16 +68,7 @@ public sealed class FileIndexDirectoryViewTests : IndexTreeTestBase
 
     static UsnJournalEntry Entry(ulong record, ulong parent, string name, UsnReason reason, long usn,
         FileAttributes attributes = FileAttributes.Normal) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            Usn = usn,
-            TimestampUtc = Moment,
-            FileAttributes = attributes
-        });
+        JournalEntries.Create(record, usn, name, reason, attributes, parent, timestampUtc: Moment);
 
     static Task<IReadOnlyList<FileChange>> ApplyAsync(FileIndex index, params UsnJournalEntry[] entries) =>
         index.ApplyJournalEntriesAsync(entries, JournalIdentifier, entries[^1].Usn + 1);
@@ -95,7 +86,7 @@ public sealed class FileIndexDirectoryViewTests : IndexTreeTestBase
         var header = index.CurrentBlock!.Block.Header;
         Assert.AreEqual(5u, header.RootRow);
         Assert.AreEqual(ProducerKind.Mft, header.ProducerKind);
-        var cacheFile = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(VolumeT, UniqueVolumeSerial));
+        var cacheFile = TestBlocks.CanonicalPath(CacheDirectoryPath, VolumeT, UniqueVolumeSerial);
         Assert.AreSequenceEqual([cacheFile], Directory.GetFiles(CacheDirectoryPath, "*.mlix"));
     }
 

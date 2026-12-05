@@ -6,40 +6,29 @@ namespace MFTLib.Tests.Index;
 
 [TestClass]
 [DoNotParallelize]
-public sealed class CacheDirectoryDeletionTests : IDisposable
+public sealed class CacheDirectoryDeletionTests : TempDirectoryTestBase
 {
-    TempDirectory _directoryOwner = null!;
-    string _directory = null!;
-
-    [TestInitialize]
-    public void Initialize()
+    public CacheDirectoryDeletionTests() : base("mftlib-delete")
     {
-        _directoryOwner = new TempDirectory("mftlib-delete");
-        _directory = _directoryOwner.Path;
     }
 
     [TestCleanup]
-    public void Cleanup()
-    {
-        CacheDirectory.Hooks.ResetToDefaults();
-        _directoryOwner.Dispose();
-    }
+    public void Cleanup() => CacheDirectory.Hooks.ResetToDefaults();
 
-    public void Dispose() => Cleanup();
     [TestMethod]
     public void DeleteCached_DeletesSelectedSerialsAndPreservesOtherEntries()
     {
-        var selected = new[] { TestBlocks.WriteInvalidCache(_directory, 'T'), TestBlocks.WriteInvalidCache(_directory, 'T', volumeSerial: 2) };
-        var excluded = TestBlocks.WriteInvalidCache(_directory, 'U');
-        var unrelated = Path.Combine(_directory, "notes.mlix");
+        var selected = new[] { TestBlocks.WriteInvalidCache(TestDirectory, 'T'), TestBlocks.WriteInvalidCache(TestDirectory, 'T', volumeSerial: 2) };
+        var excluded = TestBlocks.WriteInvalidCache(TestDirectory, 'U');
+        var unrelated = Path.Combine(TestDirectory, "notes.mlix");
         var retired = selected[0] + ".retired-test";
-        var orphanLock = Path.Combine(_directory, "V-0000000000000001.mlix.lock");
+        var orphanLock = Path.Combine(TestDirectory, "V-0000000000000001.mlix.lock");
         foreach (var path in new[] { unrelated, retired, orphanLock })
         {
             File.WriteAllText(path, "keep");
         }
 
-        var results = CacheDirectory.DeleteCached(_directory,
+        var results = CacheDirectory.DeleteCached(TestDirectory,
             new HashSet<char> { 'T' }.Select(letter => (RootKey)new VolumeKey(letter)));
 
         Assert.AreSequenceEqual(selected, [.. results.Select(result => result.File.Path)], SequenceOrder.InAnyOrder);
@@ -57,8 +46,8 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
             Assert.IsTrue(File.Exists(path));
         }
         Assert.IsFalse(File.Exists(BlockOwnerLock.LockPathFor(excluded)));
-        Assert.IsEmpty(CacheDirectory.DeleteCached(_directory, new HashSet<char>().Select(letter => (RootKey)new VolumeKey(letter))));
-        Assert.AreEqual(CachedBlockDeletionOutcome.Deleted, CacheDirectory.DeleteCached(_directory, [new VolumeKey('u')]).Single().Outcome);
+        Assert.IsEmpty(CacheDirectory.DeleteCached(TestDirectory, new HashSet<char>().Select(letter => (RootKey)new VolumeKey(letter))));
+        Assert.AreEqual(CachedBlockDeletionOutcome.Deleted, CacheDirectory.DeleteCached(TestDirectory, [new VolumeKey('u')]).Single().Outcome);
         Assert.IsFalse(File.Exists(excluded));
         Assert.IsTrue(File.Exists(BlockOwnerLock.LockPathFor(excluded)));
     }
@@ -66,11 +55,11 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
     [TestMethod]
     public void DeleteCached_UnopenableLockIsInUseAndDoesNotStopOtherDeletes()
     {
-        var unavailable = TestBlocks.WriteInvalidCache(_directory, 'T');
+        var unavailable = TestBlocks.WriteInvalidCache(TestDirectory, 'T');
         Directory.CreateDirectory(BlockOwnerLock.LockPathFor(unavailable));
-        var available = TestBlocks.WriteInvalidCache(_directory, 'U');
+        var available = TestBlocks.WriteInvalidCache(TestDirectory, 'U');
 
-        var results = CacheDirectory.DeleteCached(_directory);
+        var results = CacheDirectory.DeleteCached(TestDirectory);
 
         Assert.HasCount(2, results);
         var busy = results.Single(result => result.File.Path == unavailable);
@@ -85,7 +74,7 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
     [TestMethod]
     public void DeleteCached_FilesystemFailureIsReportedAndIterationContinues()
     {
-        var paths = new[] { TestBlocks.WriteInvalidCache(_directory, 'T'), TestBlocks.WriteInvalidCache(_directory, 'U'), TestBlocks.WriteInvalidCache(_directory, 'V') };
+        var paths = new[] { TestBlocks.WriteInvalidCache(TestDirectory, 'T'), TestBlocks.WriteInvalidCache(TestDirectory, 'U'), TestBlocks.WriteInvalidCache(TestDirectory, 'V') };
         string? replaced = null;
         CacheDirectory.Hooks._beforeDelete = path =>
         {
@@ -99,7 +88,7 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
             Directory.CreateDirectory(path);
         };
 
-        var results = CacheDirectory.DeleteCached(_directory);
+        var results = CacheDirectory.DeleteCached(TestDirectory);
 
         Assert.HasCount(3, results);
         var failure = results.Single(result => result.Outcome == CachedBlockDeletionOutcome.Failed);
@@ -118,10 +107,10 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
     [TestMethod]
     public void DeleteCached_AlreadyAbsentInventoryEntryIsAnIdempotentSuccess()
     {
-        var paths = new[] { TestBlocks.WriteInvalidCache(_directory, 'T'), TestBlocks.WriteInvalidCache(_directory, 'U') };
+        var paths = new[] { TestBlocks.WriteInvalidCache(TestDirectory, 'T'), TestBlocks.WriteInvalidCache(TestDirectory, 'U') };
         CacheDirectory.Hooks._beforeDelete = File.Delete;
 
-        var results = CacheDirectory.DeleteCached(_directory);
+        var results = CacheDirectory.DeleteCached(TestDirectory);
 
         Assert.AreSequenceEqual(paths, [.. results.Select(result => result.File.Path)], SequenceOrder.InAnyOrder);
         foreach (var result in results)
@@ -138,10 +127,10 @@ public sealed class CacheDirectoryDeletionTests : IDisposable
     [TestMethod]
     public void DeleteCached_EmptyMissingAndInvalidPathsFollowInventoryContract()
     {
-        var missing = Path.Combine(_directory, "missing");
+        var missing = Path.Combine(TestDirectory, "missing");
         Assert.IsEmpty(CacheDirectory.DeleteCached(missing));
         Assert.IsFalse(Directory.Exists(missing));
-        Assert.IsEmpty(CacheDirectory.DeleteCached(_directory));
+        Assert.IsEmpty(CacheDirectory.DeleteCached(TestDirectory));
         Assert.ThrowsExactly<ArgumentNullException>(() => CacheDirectory.DeleteCached(null!));
         Assert.ThrowsExactly<ArgumentException>(() => CacheDirectory.DeleteCached(string.Empty));
     }

@@ -46,7 +46,7 @@ public partial class FileIndexPerRootProducerKindTests
         Assert.IsNull(failed.Block);
         Assert.AreEqual(IndexScanOutcome.Failed,
             samples.Single(sample => sample.Root == new VolumeKey('U') && sample.Phase == IndexScanPhase.Finished).Outcome);
-        Assert.IsFalse(File.Exists(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('U'), 123))));
+        Assert.IsFalse(File.Exists(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 123)));
     }
 
     [TestMethod]
@@ -65,7 +65,7 @@ public partial class FileIndexPerRootProducerKindTests
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
         var previousBlock = index.CurrentBlock!.Block;
         var previousStatus = index.Status.Block;
-        var canonicalPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 123));
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 123);
         var previousBytes = cacheMode == CacheMode.Persistent ? ReadSharedBlock(canonicalPath) : null;
 
         progress.Failure = failure;
@@ -111,7 +111,7 @@ public partial class FileIndexPerRootProducerKindTests
         });
 
         Assert.AreEqual(token, thrown.CancellationToken);
-        Assert.IsFalse(File.Exists(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('U'), 123))));
+        Assert.IsFalse(File.Exists(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 123)));
         await using var reopened = await FileIndex.OpenAsync(options with
         {
             ScanProgress = null

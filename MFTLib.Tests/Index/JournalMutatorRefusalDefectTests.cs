@@ -9,7 +9,7 @@ namespace MFTLib.Tests.Index;
 ///     leave the block exactly as it was, so the record can be applied whole later.
 /// </summary>
 [TestClass]
-public sealed class JournalMutatorRefusalDefectTests : IDisposable
+public sealed class JournalMutatorRefusalDefectTests : TempDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns DirectoryColumns = new(ParentRow: 0, RowFlags.InUse | RowFlags.Directory,
@@ -17,17 +17,14 @@ public sealed class JournalMutatorRefusalDefectTests : IDisposable
     static readonly RowColumns FileColumns = new(ParentRow: 0, RowFlags.InUse, Attributes: 32, Size: 0,
         Moment.Ticks, SequenceNumber: 0);
 
-    TempDirectory _directory = null!;
-
-    [TestInitialize]
-    public void Initialize() => _directory = new TempDirectory("mftlib-refusal-defects");
-
-    public void Dispose() => _directory.Dispose();
+    public JournalMutatorRefusalDefectTests() : base("mftlib-refusal-defects")
+    {
+    }
 
     (BlockFile Block, BlockWriter Writer, RootBlock[] Snapshot) BuildRoot(uint namePoolCapacity,
         uint? deltaCapacity = null)
     {
-        var block = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix"), ProducerKind.Mft,
+        var block = TestBlocks.Create(Path.Combine(TestDirectory, "T-0000000000000001.mlix"), ProducerKind.Mft,
             slotCapacity: 8, namePoolCapacity, volumeSerial: 1, deltaCapacity: deltaCapacity);
         var writer = new BlockWriter(block);
         writer.TryWriteRow(0, "", DirectoryColumns);
@@ -40,16 +37,8 @@ public sealed class JournalMutatorRefusalDefectTests : IDisposable
     static UsnJournalEntry Entry(ulong recordNumber, string fileName, UsnReason reason, long usn = 1,
         FileAttributes attributes = FileAttributes.Archive)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = recordNumber,
-            ParentRecordNumber = 0,
-            Usn = usn,
-            TimestampUtc = Moment,
-            Reason = reason,
-            FileAttributes = attributes,
-            FileName = fileName
-        });
+        return JournalEntries.Create(recordNumber, usn, fileName, reason, attributes, parentRecordNumber: 0,
+            timestampUtc: Moment);
     }
 
     [TestMethod]

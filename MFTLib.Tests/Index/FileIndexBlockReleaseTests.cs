@@ -31,7 +31,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task DisposeAsync_AfterAQueryAndWhileAHandleIsHeld_ReleasesTheBlockFile()
     {
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var entry = index.Search(new SearchQuery("readme.md", NameMatchMode.Exact), TestContext.CancellationToken).Single();
         Assert.IsFalse(entry.IsDisposed);
@@ -59,7 +59,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
         Assert.IsTrue(retiredHandle.IsDisposed, "the retired snapshot must be released too");
         Assert.IsTrue(currentHandle.IsDisposed);
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         BlockFileHoldAssertions.AssertNotHeld(blockPath);
     }
 
@@ -190,7 +190,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task DisposeAsync_WhileABorrowIsHeld_WaitsForItAndThenReleasesTheBlockFile()
     {
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var borrow = new SnapshotBorrow(index.CurrentBlock);
         try
@@ -223,7 +223,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task AQueryWhoseTokenSourceWasDisposed_LeavesNoBorrowOutstanding()
     {
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var release = index.CurrentBlock!.ReleaseState;
         var cancellation = new CancellationTokenSource();
@@ -306,7 +306,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task DisposeAsync_WhenACancellationCallbackThrows_StillReleasesTheBlock()
     {
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         await using var registration = index.DisposalToken.Register(
             () => throw new InvalidOperationException("a cancellation callback of someone else's"));

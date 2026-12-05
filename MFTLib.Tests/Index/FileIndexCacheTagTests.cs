@@ -16,7 +16,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
     IDisposable? _journalScope;
     string Root => Path.Combine(_directory, "root");
     string Cache => Path.Combine(_directory, "cache");
-    string BlockPath => Path.Combine(Cache, CacheDirectory.BlockFileName(new VolumeKey('T'), 123));
+    string BlockPath => TestBlocks.CanonicalPath(Cache, new VolumeKey('T'), 123);
 
     [TestInitialize]
     public void Initialize()

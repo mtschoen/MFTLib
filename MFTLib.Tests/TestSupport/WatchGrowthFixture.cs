@@ -128,7 +128,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     public BlockFile Block => RootBlock.Block;
 
     public static string CanonicalPathIn(string cacheDirectory, ulong volumeSerial) =>
-        Path.Combine(cacheDirectory, MFTLib.Index.CacheDirectory.BlockFileName(Volume, volumeSerial));
+        TestBlocks.CanonicalPath(cacheDirectory, Volume, volumeSerial);
 
     public static IEnumerable<SyntheticRow> Rows()
     {
@@ -193,17 +193,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
 
     public static UsnJournalEntry Entry(ulong record, ulong parent, string name, UsnReason reason, long usn,
         FileAttributes attributes = FileAttributes.Archive) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
-        {
-            RecordNumber = record,
-            ParentRecordNumber = parent,
-            FileName = name,
-            Reason = reason,
-            Usn = usn,
-            SequenceNumber = 1,
-            TimestampUtc = Moment,
-            FileAttributes = attributes
-        });
+        JournalEntries.Create(record, usn, name, reason, attributes, parent, sequenceNumber: 1, timestampUtc: Moment);
 
     /// <summary>The scripted record of <see cref="Create" />, for a batch delivered through a running watch.</summary>
     public static SyntheticJournalRecord CreateRecord(ulong record, string name, long usn, ulong parent = RootRow) =>

@@ -18,7 +18,7 @@ public partial class FileIndexResilienceTests
         {
         }
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var bytes = await File.ReadAllBytesAsync(blockPath, TestContext.CancellationToken);
         bytes[0] = 0xFF;
         await File.WriteAllBytesAsync(blockPath, bytes, TestContext.CancellationToken);
@@ -59,7 +59,7 @@ public partial class FileIndexResilienceTests
         {
         }
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var bytes = await File.ReadAllBytesAsync(blockPath, TestContext.CancellationToken);
         bytes[0] = 0xFF;
         await File.WriteAllBytesAsync(blockPath, bytes, TestContext.CancellationToken);
@@ -91,7 +91,7 @@ public partial class FileIndexResilienceTests
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), secondRoot, UniqueVolumeSerial, ProducerKind.Enumeration));
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         Assert.AreEqual(BlockOrigin.ProducedByScan, index.Status.Block!.Origin);
         var line = deletions.SingleOrDefault(entry => entry.Contains(blockPath));
         Assert.IsNotNull(line, "the wrong-root discard must be logged with its path");
@@ -130,7 +130,7 @@ public partial class FileIndexResilienceTests
 
         await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
 
-        var blockPath = Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+        var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var line = deletions.SingleOrDefault(entry => entry.Contains(blockPath) && entry.Contains("partial"));
         Assert.IsNotNull(line,
             "the delete of the cancelled scan's partial replacement must be logged with its path");
