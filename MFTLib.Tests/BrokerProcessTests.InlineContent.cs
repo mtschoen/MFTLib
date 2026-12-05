@@ -122,9 +122,27 @@ public partial class BrokerProcessTests
     }
 
     [TestMethod]
-    public async Task ReadInlineContent_MoreRequestsThanOneFrameHolds_RunsOneChannelPerChunkInOrder()
+    public async Task ReadInlineContent_ChunksAtMostTheRequestsOneFrameHolds_UnlessLowered()
     {
-        const int chunkLimit = BrokerProtocol.MaximumInlineContentRequestsPerFrame;
+        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()));
+        var hooks = broker.Process.Hooks;
+
+        Assert.AreEqual(BrokerProtocol.MaximumInlineContentRequestsPerFrame, hooks.InlineContentRequestsPerChunk,
+            "a chunk is as many requests as one frame holds");
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => hooks.InlineContentRequestsPerChunk = 0);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+            hooks.InlineContentRequestsPerChunk = BrokerProtocol.MaximumInlineContentRequestsPerFrame + 1);
+        hooks.InlineContentRequestsPerChunk = 1;
+        Assert.AreEqual(1, hooks.InlineContentRequestsPerChunk);
+    }
+
+    // The chunk limit is lowered to three requests: crossing the default limit would move a full 16 MiB request frame
+    // and 1,677,720 answers through both ends, far more work than the chunking it proves (issue 1015). The default and
+    // the frame it fills are pinned by the test above and by the protocol's exact-limit frame test.
+    [TestMethod]
+    public async Task ReadInlineContent_MoreRequestsThanOneChunkHolds_RunsOneChannelPerChunkInOrder()
+    {
+        const int chunkLimit = 3;
         var chunks = new List<(long First, int Length)>();
         var lastChunkWireIndices = new List<int>();
         var recorder = new InlineContentReadRecorder();
@@ -147,6 +165,7 @@ public partial class BrokerProcessTests
                 }
             }
         }), wrapClientStream: recorder.WrapClientStream);
+        broker.Process.Hooks.InlineContentRequestsPerChunk = chunkLimit;
         var requests = RequestsFor(chunkLimit + 1);
         var answered = new bool[requests.Length];
         var duplicates = 0;
@@ -162,7 +181,7 @@ public partial class BrokerProcessTests
         await AwaitInlineContentReadAsync(readTask, recorder, TimeProvider.System, TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([(10L, chunkLimit), (10L + chunkLimit, 1)], chunks,
-            "the first frame holds the most requests the limit allows, and the last request needs a second channel");
+            "the first frame holds the most requests the chunk limit allows, and the last request needs a second channel");
         Assert.AreSequenceEqual([0], lastChunkWireIndices, "the second chunk's sole answer is its own index zero");
         Assert.AreEqual(chunkLimit, lastSinkIndex,
             "the client adds the chunk start, so the reader's sink sees the index within the whole read");

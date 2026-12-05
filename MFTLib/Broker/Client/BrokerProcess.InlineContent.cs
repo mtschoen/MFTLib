@@ -28,11 +28,11 @@ sealed partial class BrokerProcess
     {
         ArgumentNullException.ThrowIfNull(sink);
         volume = volume.Validated();
+        var requestsPerChunk = Hooks.InlineContentRequestsPerChunk;
         var chunkStart = 0;
         while (chunkStart < requests.Length)
         {
-            var chunk = requests.Slice(chunkStart,
-                Math.Min(BrokerProtocol.MaximumInlineContentRequestsPerFrame, requests.Length - chunkStart));
+            var chunk = requests.Slice(chunkStart, Math.Min(requestsPerChunk, requests.Length - chunkStart));
             await ReadInlineContentChunkAsync(volume, expectedVolumeSerial, chunk, chunkStart, sink, cancellationToken)
                 .ConfigureAwait(false);
             chunkStart += chunk.Length;

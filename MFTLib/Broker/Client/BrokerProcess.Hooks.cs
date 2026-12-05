@@ -24,5 +24,22 @@ sealed partial class BrokerProcess
         /// no process state lock is held. Must not throw or wait for another control writer.
         /// </summary>
         internal Action? AfterControlWriteLockAcquired { get; set; }
+
+        /// <summary>
+        ///     The most requests one inline content chunk, and so one channel's request frame, carries:
+        ///     <see cref="BrokerProtocol.MaximumInlineContentRequestsPerFrame" /> unless lowered, so a test crosses a
+        ///     chunk boundary with a few requests instead of a full 16 MiB frame of them.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is below one or above the frame maximum.</exception>
+        internal int InlineContentRequestsPerChunk
+        {
+            get;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, BrokerProtocol.MaximumInlineContentRequestsPerFrame);
+                field = value;
+            }
+        } = BrokerProtocol.MaximumInlineContentRequestsPerFrame;
     }
 }

@@ -199,7 +199,10 @@ Each BrokerProcess owns one internal ProcessHooks object through Hooks.
 Hooks.PendingRequestCount reads the reservation table under the process state lock.
 Hooks.AfterControlWriteLockAcquired runs with the control write semaphore held,
 outside the process state lock, immediately before caller cancellation is checked.
-It must not throw or wait for another control writer. Configure callbacks before
+It must not throw or wait for another control writer.
+Hooks.InlineContentRequestsPerChunk is the inline content chunk limit:
+BrokerProtocol.MaximumInlineContentRequestsPerFrame unless a test lowers it to cross
+a chunk boundary with a few requests. Configure callbacks and the limit before
 starting the operation and keep captured state alive until its work has drained.
 These hooks are instance-local and do not themselves require DoNotParallelize.
 
