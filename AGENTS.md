@@ -56,7 +56,7 @@ Direct local-volume runs need admin rights (raw volume access) and **self-elevat
 cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 ```
 
-`dotnet <sample>.dll` cannot self-elevate. [Attended and unattended runs](docs/elevation.md): `MFTLIB_SAMPLE_UNATTENDED=1` skips every prompt.
+`dotnet <sample>.dll` cannot self-elevate. [Attended and unattended runs](docs/elevation.md): `MFTLIB_SAMPLE_UNATTENDED=1` shows no dialog and launches no UAC prompt; an unelevated run exits 1.
 
 ### Test coverage
 
@@ -82,7 +82,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 ## CI and quality gates
 
-[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs Windows/Linux coverage and Linux package checks on PRs and main pushes via `scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`. The `test / windows`, `test / linux`, `test / linux-package` and `aislop / quality-gate` PR checks must pass before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
+[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs the `windows`, `linux`, `docs` and `linux-package` jobs on PRs, main pushes, merge-train branches and nightly via `scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`. The `test / windows`, `test / linux`, `test / linux-package` and `aislop / quality-gate` PR checks must pass before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
 
 `TEST-REPORT.md` is generated on main by CI and never edited in a pull request.
 

@@ -5,7 +5,7 @@ filesystem monitors. On a Windows NTFS volume it reads the Master File Table (MF
 for a fast snapshot, then follows the USN change journal to keep that snapshot current
 without walking the filesystem again. The same packed, memory-mapped index can also be
 built from a saved MFT dump, or by walking a directory tree on any filesystem, including on
-Linux. MFTLib reads file metadata, never file contents. The public API is managed C#;
+Linux. MFTLib's scans read file metadata, not file contents. The public API is managed C#;
 volume I/O and record parsing run in a native C++ core.
 
 ## Platforms and requirements
@@ -32,8 +32,9 @@ and requires glibc 2.33 and GLIBCXX_3.4.22.
 
 An MFT scan reads the raw table, which applies no per-file access checks. The index holds the name,
 parent folder, attributes, size and timestamps of every file on the volume, including files the
-indexing account cannot open, such as other users' profiles and system folders. File contents are
-never read. The full table sits in the consuming process's memory, where anything able to read that
+indexing account cannot open, such as other users' profiles and system folders. A scan reads no file
+contents, but `FileIndex.ReadInlineContentAsync` reads small files' resident data from their MFT
+records on request. The full table sits in the consuming process's memory, where anything able to read that
 process can read it. Cached blocks live in the application's cache directory.
 `CacheDirectory.EnsureCreated` restricts the directory itself to the current user and SYSTEM
 (owner-only mode on Linux), but does not recursively repair existing files' permissions. Anything
@@ -142,7 +143,7 @@ foreach (var entry in index.Enumerate(query, cancellationToken))
 ```
 
 A dump is untrusted input. A missing, empty or malformed file settles the volume `Failed`
-with the reason in `RootStatus.Failure.Message`. A dump holds metadata only, so
+with the reason in `RootStatus.Failure.Message`. A dump is an MFT image, so small files' resident data is in it, but
 `FileEntry.Open` throws `InvalidOperationException` for its entries.
 
 ## Quick start: watch a volume through the broker
@@ -194,8 +195,9 @@ Console.ReadLine();
   application-owned `CacheDirectory`; without one, `OpenAsync` throws `ArgumentException`.
   `Persistent` warm-starts from cached blocks and scans what is missing, `ExistingOnly` opens
   only from the cache and never scans, and `Disabled` uses private blocks deleted on close.
-  Change the version of `FileIndexOptions.CacheTag` whenever your scan options change the rows
-  you keep.
+  The library compares the options that shape rows (`DirectoryWalk` and
+  `MftScanOptions.IncludeFreed`) itself as the block's scan shape; change the version of
+  `FileIndexOptions.CacheTag` only when your own meaning of the cached rows changes.
 - A journal event carries no size or last-write time, so an event can make a scanned
   observation unknown until a rescan observes it again. Content changes (overwrite, extend,
   truncate) invalidate both; a basic-information change invalidates only the last-write time;
@@ -220,8 +222,8 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
 - **`RootOperationResult.Failure`** carries the failure of the four lifecycle verbs on `FileIndex`.
   `StopWatchingAsync` returns an outstanding watch fault once as a `Failed` result.
 - **`FileIndex.WatchFaulted`** reports live watch faults. `WatchFault.IsRecovering` says
-  whether the root is rescanning itself, and `FileIndex.WatchStateChanged` reports each
-  state change until it is `CaughtUp` again.
+  whether automatic recovery accompanies that fault, and `FileIndex.WatchStateChanged` reports
+  every change of `RootStatus.Watch.State`, including recovery and its return to `CaughtUp`.
 - **Exceptions** are for caller errors: invalid options, duplicate roots in `FileIndexSet`,
   a lifecycle call from inside an index event handler, cancellation and use after disposal.
 
@@ -239,7 +241,8 @@ another root. An empty line or end of input stops; `--seconds N` keeps a timed r
 ```
 
 Run the compiled executables so they can request elevation. Set `MFTLIB_SAMPLE_UNATTENDED=1`
-to skip every prompt.
+to show no dialog and launch no UAC prompt; an unelevated run then prints that elevation was
+skipped and exits 1.
 
 ## Where to go next
 
