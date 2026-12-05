@@ -19,7 +19,7 @@ Release, then run the executable from a terminal:
   few examples, and no raw listing is ever committed.
 - `--compare-last-write` also compares last-write times (off by default).
 
-An elevated run writes its console output to `output.log` beside the executable, as every Direct verb does. The exit
+An elevated run writes its console output to `output.log` beside the executable, as every local-volume Direct verb does. The exit
 code is 0 when no unexplained class has a count, 3 when one does, 2 for a command-line error and 1 for a failure.
 A run that relaunched itself elevated returns 1 from the unelevated parent whenever the elevated run returned
 nonzero; read the report for the verdict.

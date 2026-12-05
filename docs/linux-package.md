@@ -83,13 +83,13 @@ After building Release/x64, run the real native regression with:
 
     pwsh -NoProfile -File scripts/test-release-package-validation.ps1 -NativeIntegration
 
-It packages the default DLL, then builds an AVX2 variant into owned temporary
+It packages the default DLL, rebuilds it into owned temporary directories with its symbols moved elsewhere and requires that package to fail until the symbols are passed beside it, then builds an AVX2 variant into owned temporary
 output/intermediate directories and requires its package to fail specifically
 for an instruction violation. It does not execute that negative DLL.
 
 ## CI
 
-The `linux-package` job of `.gitea/workflows/test.yml` runs on every pull request and main push;
+The `linux-package` job of `.gitea/workflows/test.yml` runs on every pull request, on pushes to main and to `pr-crew/merge-train/**` branches, and on the nightly schedule unless `NIGHTLY_CI` is off;
 when a pull request changes only docs or the scanner pin, its `skip_build` detection skips the
 steps below and the upload, and the job finishes green ([CI and quality gates](quality-gates.md)).
 
@@ -102,7 +102,7 @@ selects it (a change to either script, or any fail-open case). It runs first in 
 linux-package preflight scope. The subsequent real-library check remains the
 integration evidence for the package artifact.
 
-Otherwise it builds the Release library with `scripts/build-linux.sh` (which runs the managed Smoke tier of [SMOKE.md](../SMOKE.md) against it), runs `scripts/check-linux-native.sh`,
+Otherwise it runs `scripts/build-linux.sh`, which builds the Release library (or reuses the library restored from the native build cache) and runs the managed Smoke tier of [SMOKE.md](../SMOKE.md) against it, then runs `scripts/check-linux-native.sh`,
 and runs `scripts/smoke-package-linux.sh`. That script packs MFTLib on Linux with the library under
 the version `0.0.0-package-smoke` (never published), restores in locked mode only from a local feed
 with an empty package cache into a temporary copy of `scripts/package-smoke`, and runs that console
