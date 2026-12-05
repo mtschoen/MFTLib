@@ -159,7 +159,7 @@ void BuildFixtureRecord(uint8_t* record, const FixtureRecordSpec& spec) {
 
     auto* endAttribute = reinterpret_cast<PATTRIBUTE_RECORD_HEADER>(record + offset);
     endAttribute->TypeCode = EndMarker;
-    ApplyUSAProtection(record, ParseGeometry{kFixtureRecordSize}, static_cast<uint16_t>(spec.recordIndex & 0xFFFFU));
+    ApplyUSAProtection(record, kFixtureRecordSize, static_cast<uint16_t>(spec.recordIndex & 0xFFFFU));
 }
 
 void BuildFreedFixtureRecords(uint8_t* buffer) {

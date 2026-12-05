@@ -28,7 +28,7 @@
 struct MftDumpInput {
     mftlib::platform::File* file = nullptr;
     uint64_t lengthBytes = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
 };
 
 namespace {
@@ -41,50 +41,10 @@ struct DumpInspection {
     const wchar_t* rejection = nullptr;
     bool invalidInput = false;
     uint64_t lengthBytes = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
 };
 
 DumpInspection RejectContent(const wchar_t* message) { return DumpInspection{message, true}; }
-
-// Sizes the file and reads its geometry from record zero: the FILE signature and the
-// allocated record size at byte 0x1C, which must be a size the parser supports and must
-// divide the file length exactly.
-DumpInspection InspectDump(const mftlib::platform::File* file) {
-    const int64_t fileSize = ShouldFailFileSize() ? -1 : mftlib::platform::size_of(file);
-    if (fileSize < 0) {
-        return DumpInspection{L"Failed to get file size", false};
-    }
-    if (fileSize == 0) {
-        return RejectContent(L"The dump file is empty.");
-    }
-
-    std::array<uint8_t, 0x20> header{};
-    const int64_t headerBytesRead =
-        mftlib::platform::pread_at(file, header.data(), header.size(), mftlib::platform::FileOffset{});
-    if (headerBytesRead < static_cast<int64_t>(header.size())) {
-        return RejectContent(kIncompleteReadMessage);
-    }
-    uint32_t recordSize = 0;
-    memcpy(&recordSize, header.data() + 0x1C, sizeof(recordSize));
-    if (memcmp(header.data(), "FILE", 4) != 0 || !IsSupportedRecordSize(recordSize)) {
-        return RejectContent(L"Invalid or unsupported MFT record size.");
-    }
-    if (static_cast<uint64_t>(fileSize) % recordSize != 0) {
-        return RejectContent(L"File size is not a whole multiple of record size.");
-    }
-    return DumpInspection{nullptr, false, static_cast<uint64_t>(fileSize), ParseGeometry{recordSize}};
-}
-
-struct DumpReadContext {
-    const MftDumpInput* input = nullptr;
-    uint64_t recordsRemaining = 0;
-    uint32_t bufferSizeRecords = 0;
-    int64_t fileOffset = 0;
-    bool readFailed = false;
-    // Extra handles on the same file, so the parts of one chunk read concurrently: a synchronous
-    // handle serializes the reads issued through it.
-    std::vector<mftlib::platform::File*> partFiles;
-};
 
 // Reads up to byteCount bytes at offset, in calls small enough for every platform read, and returns how many arrived
 // before the file ended or a read failed. Every returned byte is valid.
@@ -108,6 +68,60 @@ size_t ReadAvailable(const mftlib::platform::File* file, uint8_t* target, const 
 bool ReadExactly(const mftlib::platform::File* file, uint8_t* target, const size_t byteCount, const int64_t offset) {
     return ReadAvailable(file, target, byteCount, offset) == byteCount;
 }
+
+// Sizes the file and reads its record size from record zero: the FILE signature and the
+// allocated record size at byte 0x1C, which must be a size the parser supports and must
+// divide the file length exactly.
+DumpInspection InspectDump(const mftlib::platform::File* file) {
+    const int64_t fileSize = ShouldFailFileSize() ? -1 : mftlib::platform::size_of(file);
+    if (fileSize < 0) {
+        return DumpInspection{L"Failed to get file size", false};
+    }
+    if (fileSize == 0) {
+        return RejectContent(L"The dump file is empty.");
+    }
+
+    std::array<uint8_t, 0x20> header{};
+    if (!ReadExactly(file, header.data(), header.size(), 0)) {
+        return RejectContent(kIncompleteReadMessage);
+    }
+    uint32_t recordSize = 0;
+    memcpy(&recordSize, header.data() + 0x1C, sizeof(recordSize));
+    if (memcmp(header.data(), "FILE", 4) != 0 || !IsSupportedRecordSize(recordSize)) {
+        return RejectContent(L"Invalid or unsupported MFT record size.");
+    }
+    if (static_cast<uint64_t>(fileSize) % recordSize != 0) {
+        return RejectContent(L"File size is not a whole multiple of record size.");
+    }
+    return DumpInspection{nullptr, false, static_cast<uint64_t>(fileSize), recordSize};
+}
+
+template <typename T>
+struct DumpPartAllocator : std::allocator<T> {
+    using value_type = T;
+    template <typename U>
+    struct rebind {
+        using other = DumpPartAllocator<U>;
+    };
+    DumpPartAllocator() = default;
+    template <typename U>
+    DumpPartAllocator(const DumpPartAllocator<U>&) noexcept {}
+    T* allocate(size_t count) {
+        ThrowInjectedException(ExceptionTestPoint::DumpSetup);
+        return std::allocator<T>::allocate(count);
+    }
+};
+
+struct DumpReadContext {
+    const MftDumpInput* input = nullptr;
+    uint64_t recordsRemaining = 0;
+    uint32_t bufferSizeRecords = 0;
+    int64_t fileOffset = 0;
+    bool readFailed = false;
+    // Extra handles on the same file, so the parts of one chunk read concurrently: a synchronous
+    // handle serializes the reads issued through it.
+    std::vector<mftlib::platform::File*, DumpPartAllocator<mftlib::platform::File*>> partFiles{};
+};
 
 constexpr size_t kDumpReadParts = 8;
 
@@ -164,7 +178,7 @@ uint64_t ReadDumpChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
         return 0;
     }
     const uint64_t recordsToLoad = (std::min)(dump->recordsRemaining, static_cast<uint64_t>(dump->bufferSizeRecords));
-    const auto byteCount = recordsToLoad * dump->input->geometry.recordSize;
+    const auto byteCount = recordsToLoad * dump->input->recordSize;
     const auto ioStart = SteadyClock::now();
     if (ShouldFailRead() || !ReadChunk(*dump, targetBuffer, byteCount, dump->fileOffset)) {
         dump->readFailed = true;
@@ -192,7 +206,7 @@ size_t ReadDumpBytes(const MftInlineReader& reader, const uint64_t sourceOffset,
 
 // Parses every record of an inspected input. The chunk buffer never exceeds the file.
 MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request, MftParseResult* result) {
-    const uint64_t totalRecords = input.lengthBytes / input.geometry.recordSize;
+    const uint64_t totalRecords = input.lengthBytes / input.recordSize;
     const uint64_t largestChunk = (std::min)(totalRecords, uint64_t{(std::numeric_limits<uint32_t>::max)()});
     request.bufferSizeRecords = static_cast<uint32_t>(std::clamp<uint64_t>(request.bufferSizeRecords, 1, largestChunk));
     DumpReadContext context{&input, totalRecords, request.bufferSizeRecords};
@@ -201,13 +215,18 @@ MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request, MftPa
             mftlib::platform::close_file(partFile);
         }
     });
-    ThrowInjectedException(ExceptionTestPoint::DumpSetup);
+    // Reserved before the first reopen so that no step that can throw follows a reopened handle.
+    context.partFiles.reserve(kDumpReadParts - 1);
+    if (IsInjectedExceptionArmed(ExceptionTestPoint::DumpSetup)) {
+        SetErrorMessage(result->errorMessage, L"Dump part reopen reached before the part list reservation");
+        return result;
+    }
     for (size_t part = 1; part < kDumpReadParts; part++) {
         if (auto* partFile = mftlib::platform::reopen_read(input.file); partFile != nullptr) {
             context.partFiles.push_back(partFile);
         }
     }
-    const ParseSource source{ReadDumpChunk,      &context, totalRecords,           input.geometry,
+    const ParseSource source{ReadDumpChunk,      &context, totalRecords,           input.recordSize,
                              DumpReadIncomplete, true,     kIncompleteReadMessage, true};
     return ParseMFTImpl(source, request, result);
 }
@@ -233,10 +252,10 @@ EXPORT MftDumpInput* OpenMftDumpInput(const char* filePathUtf8, MftDumpInputInfo
                 return nullptr;
             }
 
-            const auto [rejection, invalidInput, lengthBytes, geometry] = InspectDump(file);
+            const auto [rejection, invalidInput, lengthBytes, recordSize] = InspectDump(file);
             auto* input = rejection != nullptr || ShouldFailAllocation()
                               ? nullptr
-                              : new (std::nothrow) MftDumpInput{file, lengthBytes, geometry};
+                              : new (std::nothrow) MftDumpInput{file, lengthBytes, recordSize};
             if (input == nullptr) {
                 SetErrorMessage(info->errorMessage,
                                 rejection != nullptr ? rejection : L"Failed to allocate dump input");
@@ -245,7 +264,7 @@ EXPORT MftDumpInput* OpenMftDumpInput(const char* filePathUtf8, MftDumpInputInfo
             }
 
             info->lengthBytes = lengthBytes;
-            info->recordSize = geometry.recordSize;
+            info->recordSize = recordSize;
             file = nullptr;
             return input;
         },
@@ -305,12 +324,11 @@ EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftIn
                 return nullptr;
             }
             reader->segments.push_back({0, input->lengthBytes, 0});
-            reader->geometry = input->geometry;
-            reader->totalRecords = input->lengthBytes / input->geometry.recordSize;
+            reader->recordSize = input->recordSize;
+            reader->totalRecords = input->lengthBytes / input->recordSize;
             reader->read = ReadDumpBytes;
             reader->dumpFile = input->file;
             info->totalRecords = reader->totalRecords;
-            info->recordSize = input->geometry.recordSize;
             return reader.release();
         },
         [&](const wchar_t* message) -> MftInlineReader* {

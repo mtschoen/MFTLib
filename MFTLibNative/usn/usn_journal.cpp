@@ -202,16 +202,24 @@ bool GrowUsnEntries(UsnJournalResult* result, uint64_t& capacity) {
     return true;
 }
 
-// Counts the USN records packed in [readBuffer + 8, readBuffer + bytesReturned).
-uint64_t CountUsnRecords(const uint8_t* readBuffer, const DWORD bytesReturned) {
-    uint64_t count = 0;
-    const uint8_t* scanPointer = readBuffer + sizeof(int64_t);
+// Calls visit on each USN record packed in [readBuffer + 8, readBuffer + bytesReturned), in order,
+// until a record fails to parse or visit returns false.
+template <typename Visit>
+void ForEachUsnRecord(const uint8_t* readBuffer, const DWORD bytesReturned, const Visit& visit) {
+    const uint8_t* recordPointer = readBuffer + sizeof(int64_t);
     const uint8_t* endPointer = readBuffer + bytesReturned;
     const USN_RECORD_V2* usnRecord = nullptr;
-    while (TryReadUsnRecord(scanPointer, endPointer, &usnRecord)) {
-        count++;
-        scanPointer += usnRecord->RecordLength;
+    while (TryReadUsnRecord(recordPointer, endPointer, &usnRecord) && visit(usnRecord)) {
+        recordPointer += usnRecord->RecordLength;
     }
+}
+
+uint64_t CountUsnRecords(const uint8_t* readBuffer, const DWORD bytesReturned) {
+    uint64_t count = 0;
+    ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2*) {
+        count++;
+        return true;
+    });
     return count;
 }
 
@@ -237,15 +245,11 @@ void PopulateWatchEntries(UsnJournalResult* result, const uint8_t* readBuffer, c
     }
     result->nextUsn = bufferNextUsn;
 
-    const uint8_t* endPointer = readBuffer + bytesReturned;
-    const uint8_t* recordPointer = readBuffer + sizeof(int64_t);
-    const USN_RECORD_V2* usnRecord = nullptr;
-    for (uint64_t i = 0; i < count && TryReadUsnRecord(recordPointer, endPointer, &usnRecord); i++) {
-        auto& entry = result->entries[i];
-        CopyUsnRecordToEntry(entry, usnRecord);
+    ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2* usnRecord) {
+        CopyUsnRecordToEntry(result->entries[result->entryCount], usnRecord);
         result->entryCount++;
-        recordPointer += usnRecord->RecordLength;
-    }
+        return true;
+    });
 }
 }  // namespace
 
@@ -308,21 +312,18 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
 
                 nextUsn = bufferNextUsn;
 
-                const uint8_t* recordPointer = readBuffer + sizeof(int64_t);
-                const uint8_t* endPointer = readBuffer + bytesReturned;
-                const USN_RECORD_V2* usnRecord = nullptr;
-
-                while (TryReadUsnRecord(recordPointer, endPointer, &usnRecord)) {
-                    if (result->entryCount >= capacity && !GrowUsnEntries(result, capacity)) {
-                        result->nextUsn = nextUsn;
-                        return result;
+                bool grown = true;
+                ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2* usnRecord) {
+                    grown = result->entryCount < capacity || GrowUsnEntries(result, capacity);
+                    if (grown) {
+                        CopyUsnRecordToEntry(result->entries[result->entryCount], usnRecord);
+                        result->entryCount++;
                     }
-
-                    auto& entry = result->entries[result->entryCount];
-                    CopyUsnRecordToEntry(entry, usnRecord);
-
-                    result->entryCount++;
-                    recordPointer += usnRecord->RecordLength;
+                    return grown;
+                });
+                if (!grown) {
+                    result->nextUsn = nextUsn;
+                    return result;
                 }
             }
 

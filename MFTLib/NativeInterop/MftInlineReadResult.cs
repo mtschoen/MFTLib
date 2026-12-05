@@ -9,8 +9,6 @@ namespace MFTLib.NativeInterop;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 unsafe struct MftInlineReadResult
 {
-    const int ErrorMessageLength = 256; // MFT_ERROR_MESSAGE_UNITS
-
     public ulong NextRequest; // the first request not yet answered; the request count when the read finished
     public ulong BytesUsed;
     public ulong ReadCalls;
@@ -21,8 +19,8 @@ unsafe struct MftInlineReadResult
 
     public uint Cancelled;
     public uint Failed; // 1 when the call could not run; ErrorMessage says why
-    public fixed ushort ErrorMessageUnits[ErrorMessageLength];
+    public fixed ushort ErrorMessageUnits[NativeMessageText.UnitCount];
 
     public string ErrorMessage =>
-        NativeMessageText.Read(MemoryMarshal.CreateReadOnlySpan(ref ErrorMessageUnits[0], ErrorMessageLength));
+        NativeMessageText.Read(MemoryMarshal.CreateReadOnlySpan(ref ErrorMessageUnits[0], NativeMessageText.UnitCount));
 }

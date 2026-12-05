@@ -134,13 +134,12 @@ enum class ParseOutcome : uint8_t { Completed, Failed, Cancelled, Incomplete };
 // Apply USA fixups to every FILE record in buffer[range.start, range.end). A record whose fixup
 // is invalid is never decoded: its signature is cleared, so the record scan passes over it.
 // Returns how many of those records were allocated.
-uint64_t FixupRange(uint8_t* buffer, SliceRange range, ParseGeometry geometry) {
+uint64_t FixupRange(uint8_t* buffer, SliceRange range, uint32_t recordSize) {
     uint64_t allocatedInvalidRecords = 0;
     for (uint64_t i = range.start; i < range.end; i++) {
-        auto* recordPointer = buffer + (static_cast<size_t>(geometry.recordSize) * i);
+        auto* recordPointer = buffer + (static_cast<size_t>(recordSize) * i);
         auto* recordHeader = reinterpret_cast<FILE_RECORD_SEGMENT_HEADER*>(recordPointer);
-        if (recordHeader->MultiSectorHeader.Magic != kFileRecordMagic ||
-            ApplyFixup(recordPointer, geometry.recordSize)) {
+        if (recordHeader->MultiSectorHeader.Magic != kFileRecordMagic || ApplyFixup(recordPointer, recordSize)) {
             continue;
         }
         allocatedInvalidRecords += (recordHeader->Flags & kRecordInUse) != 0 ? 1 : 0;
@@ -159,7 +158,7 @@ double FixupAndParseSlice(uint8_t* buffer, SliceRange range, uint64_t recordBase
          start += kCancelCheckRecords) {
         const SliceRange subSlice{start, (std::min)(start + kCancelCheckRecords, range.end)};
         auto fixupStart = SteadyClock::now();
-        slice.invalidFixupRecords += FixupRange(buffer, subSlice, scan.geometry);
+        slice.invalidFixupRecords += FixupRange(buffer, subSlice, scan.recordSize);
         fixupMs += ElapsedMs(fixupStart, SteadyClock::now());
         if (slice.invalidFixupRecords != 0 && scan.rejectInvalidFixup) {
             break;
@@ -371,11 +370,11 @@ MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& requ
     ParseState state = {};
     state.threadRecording = &threadRecording;
     std::array<uint8_t*, 2> chunkBuffers = {};
-    const size_t bufferSize = static_cast<size_t>(request.bufferSizeRecords) * source.geometry.recordSize;
+    const size_t bufferSize = static_cast<size_t>(request.bufferSizeRecords) * source.recordSize;
     return NativeBoundary(
         [&]() {
             const uint64_t totalRecords = source.totalRecords;
-            const ParseGeometry geometry = source.geometry;
+            const uint32_t recordSize = source.recordSize;
             const MftParseControl* control = request.control;
             result->totalRecords = totalRecords;
 
@@ -397,7 +396,7 @@ MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& requ
                 mftlib::platform::big_free(chunkBuffers[1], bufferSize);
             });
 
-            const ScanContext scan{request.includeFreed, totalRecords, geometry, control, source.rejectInvalidFixup};
+            const ScanContext scan{request.includeFreed, totalRecords, recordSize, control, source.rejectInvalidFixup};
             ChunkReader reader{&source, &chunkBuffers};
             ProgressHook progress{request.callback, request.callbackContext, wallStart};
             const ParseOutcome outcome = ParseAllChunks(reader, scan, state, result, progress);

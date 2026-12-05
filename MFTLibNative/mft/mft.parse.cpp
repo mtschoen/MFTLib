@@ -30,7 +30,7 @@ const HANDLE INVALID_HANDLE_VALUE = reinterpret_cast<HANDLE>(static_cast<intptr_
 
 // The record size the boot sector declares: a positive clustersPerFileRecord counts clusters, a
 // negative one is the base-2 logarithm of the size in bytes.
-std::optional<ParseGeometry> ReadBootSectorRecordSize(HANDLE volumeHandle) {
+std::optional<uint32_t> ReadBootSectorRecordSize(HANDLE volumeHandle) {
     NTFS_BPB bpb{};
     const auto fileDescriptor = static_cast<int>(reinterpret_cast<intptr_t>(volumeHandle));
     const ssize_t bytesRead =
@@ -49,17 +49,16 @@ std::optional<ParseGeometry> ReadBootSectorRecordSize(HANDLE volumeHandle) {
     if (recordSize > UINT32_MAX || !IsSupportedRecordSize(static_cast<uint32_t>(recordSize))) {
         return std::nullopt;
     }
-    return ParseGeometry{static_cast<uint32_t>(recordSize)};
+    return static_cast<uint32_t>(recordSize);
 }
 #endif
 
 // The record size override wins. Otherwise Windows asks the file system and, off Windows, where
 // the handle is a file descriptor on an NTFS image or device, the boot sector says.
-std::optional<ParseGeometry> QueryVolumeRecordSize(HANDLE volumeHandle) {
+std::optional<uint32_t> QueryVolumeRecordSize(HANDLE volumeHandle) {
     uint32_t overrideSize = VolumeRecordSizeOverride();
     if (overrideSize != 0) {
-        return IsSupportedRecordSize(overrideSize) ? std::optional<ParseGeometry>(ParseGeometry{overrideSize})
-                                                   : std::nullopt;
+        return IsSupportedRecordSize(overrideSize) ? std::optional<uint32_t>(overrideSize) : std::nullopt;
     }
 #ifdef _WIN32
     NTFS_VOLUME_DATA_BUFFER data{};
@@ -69,7 +68,7 @@ std::optional<ParseGeometry> QueryVolumeRecordSize(HANDLE volumeHandle) {
         !IsSupportedRecordSize(data.BytesPerFileRecordSegment)) {
         return std::nullopt;
     }
-    return ParseGeometry{data.BytesPerFileRecordSegment};
+    return data.BytesPerFileRecordSegment;
 #else
     return ReadBootSectorRecordSize(volumeHandle);
 #endif
@@ -95,7 +94,7 @@ struct VolumeReadContext {
     uint64_t filesRemaining = 0;
     uint64_t positionInBlock = 0;
     uint32_t bufferSizeRecords = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
     bool readFailed = false;
 };
 
@@ -112,15 +111,14 @@ uint64_t VolumeReadChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
             return 0;
         }
         auto& run = (*readContext->mftRuns)[readContext->runIndex];
-        readContext->filesRemaining =
-            run.clusterCount * readContext->bytesPerCluster / readContext->geometry.recordSize;
+        readContext->filesRemaining = run.clusterCount * readContext->bytesPerCluster / readContext->recordSize;
         readContext->positionInBlock = 0;
     }
 
     const auto& run = (*readContext->mftRuns)[readContext->runIndex];
     uint64_t filesToLoad =
         (std::min)(readContext->filesRemaining, static_cast<uint64_t>(readContext->bufferSizeRecords));
-    const auto requestedBytes = static_cast<DWORD>(filesToLoad * readContext->geometry.recordSize);
+    const auto requestedBytes = static_cast<DWORD>(filesToLoad * readContext->recordSize);
     DWORD readBytes = 0;
     auto ioStart = SteadyClock::now();
     if (Read(readContext->volume, targetBuffer,
@@ -132,7 +130,7 @@ uint64_t VolumeReadChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
         return 0;
     }
     ioMs += ElapsedMs(ioStart, SteadyClock::now());
-    readContext->positionInBlock += filesToLoad * readContext->geometry.recordSize;
+    readContext->positionInBlock += filesToLoad * readContext->recordSize;
     readContext->filesRemaining -= filesToLoad;
     return filesToLoad;
 }
@@ -219,7 +217,7 @@ const wchar_t* AppendRecordDataRuns(uint8_t* extensionRecord, uint32_t recordSiz
 // otherwise the failure message.
 // mftRuns arrive validated with cumulative size totalBytes, which grows with each accepted extension.
 const wchar_t* MergeExtensionDataRuns(const RawVolume& volume, PATTRIBUTE_RECORD_HEADER attributeListAttribute,
-                                      uint32_t bytesPerCluster, ParseGeometry geometry, std::vector<DataRun>& mftRuns,
+                                      uint32_t bytesPerCluster, uint32_t recordSize, std::vector<DataRun>& mftRuns,
                                       uint64_t& totalBytes) {
     mftlib::platform::AlignedBuffer attributeList;
     uint64_t attributeListSize = 0;
@@ -255,13 +253,12 @@ const wchar_t* MergeExtensionDataRuns(const RawVolume& volume, PATTRIBUTE_RECORD
         return kMalformedAttributeListMessage;
     }
     mftlib::platform::AlignedBuffer extensionRecord;
-    extensionRecord.Reserve(geometry.recordSize);
+    extensionRecord.Reserve(recordSize);
     const wchar_t* failure = nullptr;
     for (auto recordNumber : extensionRecords) {
-        failure = ReadMFTRecord(volume, mftRuns, bytesPerCluster, geometry, extensionRecord.data(), recordNumber);
+        failure = ReadMFTRecord(volume, mftRuns, bytesPerCluster, recordSize, extensionRecord.data(), recordNumber);
         if (failure == nullptr) {
-            failure =
-                AppendRecordDataRuns(extensionRecord.data(), geometry.recordSize, bytesPerCluster, mftRuns, totalBytes);
+            failure = AppendRecordDataRuns(extensionRecord.data(), recordSize, bytesPerCluster, mftRuns, totalBytes);
         }
         if (failure != nullptr) {
             break;
@@ -274,7 +271,7 @@ const wchar_t* MergeExtensionDataRuns(const RawVolume& volume, PATTRIBUTE_RECORD
 // record 0's attribute list. The runs are validated, with a cumulative size TryMeasureRuns accepted.
 struct VolumeLayout {
     RawVolume volume{};
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
     uint32_t bytesPerCluster = 0;
     std::vector<DataRun> mftRuns;
     uint64_t totalMftBytes = 0;
@@ -309,12 +306,13 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
     }
 
     layout->volume = OpenRawVolume(volumeHandle);
-    auto geometry = QueryVolumeRecordSize(volumeHandle);
-    if (!geometry.has_value()) {
+    const auto queriedRecordSize = QueryVolumeRecordSize(volumeHandle);
+    if (!queriedRecordSize.has_value()) {
         SetErrorMessage(errorMessage, L"Failed to query volume record size or unsupported record size");
         return false;
     }
-    layout->geometry = *geometry;
+    layout->recordSize = *queriedRecordSize;
+    const uint32_t recordSize = layout->recordSize;
 
     NTFS_BPB bpb;
     if (!ReadBootSector(layout->volume, &bpb, errorMessage)) {
@@ -334,10 +332,10 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
     }
 
     mftlib::platform::AlignedBuffer record0;
-    record0.Reserve(geometry->recordSize);
+    record0.Reserve(recordSize);
     DWORD bytesRead = 0;
-    if ((Read(layout->volume, record0.data(), VolumeOffset{mftStartOffset}, geometry->recordSize, &bytesRead) == 0) ||
-        bytesRead != geometry->recordSize) {
+    if ((Read(layout->volume, record0.data(), VolumeOffset{mftStartOffset}, recordSize, &bytesRead) == 0) ||
+        bytesRead != recordSize) {
         SetErrorMessage(errorMessage, L"Failed to read MFT record 0");
         return false;
     }
@@ -348,12 +346,12 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
         return false;
     }
 
-    if (!ApplyFixup(record0.data(), geometry->recordSize)) {
+    if (!ApplyFixup(record0.data(), recordSize)) {
         SetErrorMessage(errorMessage, L"MFT record 0 has an invalid fixup");
         return false;
     }
 
-    const auto dataSearch = FindAttribute(record0.data(), geometry->recordSize, Data);
+    const auto dataSearch = FindAttribute(record0.data(), recordSize, Data);
     if (dataSearch.malformed) {
         SetErrorMessage(errorMessage, kMalformedRecordZeroMessage);
         return false;
@@ -372,14 +370,14 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
         return false;
     }
 
-    const auto attributeListSearch = FindAttribute(record0.data(), geometry->recordSize, AttributeList);
+    const auto attributeListSearch = FindAttribute(record0.data(), recordSize, AttributeList);
     if (attributeListSearch.malformed) {
         SetErrorMessage(errorMessage, kMalformedRecordZeroMessage);
         return false;
     }
     if (attributeListSearch.attribute != nullptr) {
         const auto* failure =
-            MergeExtensionDataRuns(layout->volume, attributeListSearch.attribute, layout->bytesPerCluster, *geometry,
+            MergeExtensionDataRuns(layout->volume, attributeListSearch.attribute, layout->bytesPerCluster, recordSize,
                                    layout->mftRuns, layout->totalMftBytes);
         if (failure != nullptr) {
             SetErrorMessage(errorMessage, failure);
@@ -396,21 +394,20 @@ MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseR
     if (!LoadVolumeLayout(volumeHandle, &layout, result->errorMessage)) {
         return result;
     }
-    const uint64_t totalRecords = layout.totalMftBytes / layout.geometry.recordSize;
+    const uint64_t totalRecords = layout.totalMftBytes / layout.recordSize;
 
     VolumeReadContext readContext;
     readContext.volume = layout.volume;
     readContext.mftRuns = &layout.mftRuns;
     readContext.bytesPerCluster = layout.bytesPerCluster;
-    readContext.filesRemaining = layout.mftRuns[0].clusterCount * layout.bytesPerCluster / layout.geometry.recordSize;
-    readContext.bufferSizeRecords =
-        ClampChunkRecords(request.bufferSizeRecords, totalRecords, layout.geometry.recordSize);
-    readContext.geometry = layout.geometry;
+    readContext.filesRemaining = layout.mftRuns[0].clusterCount * layout.bytesPerCluster / layout.recordSize;
+    readContext.bufferSizeRecords = ClampChunkRecords(request.bufferSizeRecords, totalRecords, layout.recordSize);
+    readContext.recordSize = layout.recordSize;
 
     const ParseSource source{VolumeReadChunk,
                              &readContext,
                              totalRecords,
-                             layout.geometry,
+                             layout.recordSize,
                              VolumeReadIncomplete,
                              false,
                              kIncompleteVolumeReadMessage};

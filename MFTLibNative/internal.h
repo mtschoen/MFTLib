@@ -139,6 +139,8 @@ enum class ExceptionTestPoint : int8_t {
     DumpSetup = -7
 };
 void ThrowInjectedException(ExceptionTestPoint point);
+// Whether the point's injection is armed and not yet consumed; reading it consumes nothing.
+bool IsInjectedExceptionArmed(ExceptionTestPoint point);
 bool ShouldFailRead();
 // The Nth parse cancellation check after SetCancelCheckCountdown(N), and every check after it,
 // reports cancelled, so a test can cancel inside a chunk's workers.
@@ -149,8 +151,7 @@ bool ShouldFailFileSize();
 bool ShouldFailPlatformRead();
 bool ShouldFailPlatformWrite();
 #ifndef _WIN32
-// What SetInterruptedIo makes pread_at/pwrite_at's system call return, so RetryInterruptedSystemCall's
-// EINTR handling is coverable without signalling a real call.
+// SetInterruptedIo controls positioned I/O outcomes or limits the first real read.
 enum class InterruptedIoMode : int {
     Off = 0,
     // Fail with EINTR as many times as the interruption count, then run the real call.
@@ -158,10 +159,13 @@ enum class InterruptedIoMode : int {
     // Return 0 with errno left at EINTR: the stale errno must not be taken for an interruption.
     ZeroWithStaleInterrupt = 2,
     // Fail with EIO on every call: a genuine error is returned, never retried.
-    GenuineError = 3
+    GenuineError = 3,
+    // Limit the first real read to the supplied byte count.
+    FirstReadShort = 4
 };
 // Replaces the next system call's result when armed and returns true; sets errno as the real call would.
 bool TryInjectInterruptedIo(int64_t& result);
+size_t LimitInjectedRead(size_t count);
 #endif
 uint32_t VolumeRecordSizeOverride();
 // Adds the $MFT runs one inline content run lookup examined to the count GetInlineSegmentProbes reads, when a test

@@ -9,12 +9,9 @@ namespace MFTLib.NativeInterop;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 unsafe struct MftInlineReaderInfo
 {
-    const int ErrorMessageLength = 256; // MFT_ERROR_MESSAGE_UNITS
-
     public ulong TotalRecords;
-    public uint RecordSize;
-    public fixed ushort ErrorMessageUnits[ErrorMessageLength];
+    public fixed ushort ErrorMessageUnits[NativeMessageText.UnitCount];
 
     public string ErrorMessage =>
-        NativeMessageText.Read(MemoryMarshal.CreateReadOnlySpan(ref ErrorMessageUnits[0], ErrorMessageLength));
+        NativeMessageText.Read(MemoryMarshal.CreateReadOnlySpan(ref ErrorMessageUnits[0], NativeMessageText.UnitCount));
 }

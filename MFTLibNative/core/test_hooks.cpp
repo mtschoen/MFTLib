@@ -152,6 +152,10 @@ void ThrowInjectedException(ExceptionTestPoint point) {
     throw std::bad_alloc{};
 }
 
+bool IsInjectedExceptionArmed(ExceptionTestPoint point) {
+    return g_exceptionMode.load() == static_cast<int>(point);
+}
+
 bool ShouldForceCancel() {
     return g_cancelCheckCountdownArmed.load(std::memory_order_relaxed) &&
            g_cancelCheckCountdown.fetch_sub(1, std::memory_order_relaxed) <= 1;
@@ -213,10 +217,22 @@ bool TryInjectInterruptedIo(int64_t& result) {
             errno = EIO;
             result = -1;
             return true;
+        case InterruptedIoMode::FirstReadShort:
+            return false;
         case InterruptedIoMode::Off:
             break;
     }
     return false;
+}
+
+size_t LimitInjectedRead(size_t count) {
+    if (g_interruptedIoMode.load() == static_cast<int>(InterruptedIoMode::FirstReadShort)) {
+        const int limit = g_interruptedIoRemaining.exchange(0);
+        if (limit > 0) {
+            return (std::min)(count, static_cast<size_t>(limit));
+        }
+    }
+    return count;
 }
 #endif
 

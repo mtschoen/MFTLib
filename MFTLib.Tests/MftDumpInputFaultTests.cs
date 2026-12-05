@@ -128,6 +128,18 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
+    public void Parse_SetupThrowsOutOfMemory_TheInputParsesAgainOnceTheFaultIsSpent()
+    {
+        using var input = MftDumpInput.Open(_path);
+        NativeTestHooks.NativeSetAllocFailCountdown(-7);
+        MftDumpInputTests.ParseThrows<InvalidOperationException>(input);
+
+        using var result = input.Parse();
+
+        Assert.AreEqual(16UL, result.TotalRecords);
+    }
+
+    [TestMethod]
     public void OpenSliceStream_SetupThrowsOutOfMemory_FinishPreservesTheBarrierMessage()
     {
         using var input = MftDumpInput.Open(_path);

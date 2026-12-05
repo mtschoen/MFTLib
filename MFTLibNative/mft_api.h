@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 15;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 16;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -187,7 +187,6 @@ struct MftInlineReader;
 // What opening a reader found. errorMessage is empty exactly when the open returned a reader.
 struct MftInlineReaderInfo {
     uint64_t totalRecords;
-    uint32_t recordSize;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays)
     MftMessageChar errorMessage[MFT_ERROR_MESSAGE_UNITS];
 };
@@ -231,8 +230,8 @@ constexpr uint64_t MFT_INLINE_MINIMUM_BUFFER_BYTES = 65536;
 
 static_assert(sizeof(MftInlineReadCall) == 4 * sizeof(uint64_t) + 3 * sizeof(void*),
               "MftInlineReadCall is three pointers and four 64-bit fields, packed");
-static_assert(sizeof(MftInlineReaderInfo) == 12 + 2 * MFT_ERROR_MESSAGE_UNITS,
-              "MftInlineReaderInfo is a 64-bit count, a 32-bit field and 256 UTF-16 message units");
+static_assert(sizeof(MftInlineReaderInfo) == 8 + 2 * MFT_ERROR_MESSAGE_UNITS,
+              "MftInlineReaderInfo is a 64-bit count and 256 UTF-16 message units");
 static_assert(sizeof(MftInlineReadResult) == 48 + 2 * MFT_ERROR_MESSAGE_UNITS,
               "MftInlineReadResult is five 64-bit counters, two 32-bit fields and 256 UTF-16 message units");
 

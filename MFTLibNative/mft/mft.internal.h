@@ -125,7 +125,7 @@ bool ReadNonResidentData(const RawVolume& volume, const ATTRIBUTE_RECORD_HEADER*
 // not remeasure the list, so it stays linear in the runs it visits. Null on success, otherwise the
 // failure message: an uncovered, failed or short read, invalid FILE magic, or invalid fixup.
 const wchar_t* ReadMFTRecord(const RawVolume& volume, const std::vector<DataRun>& mftRuns, uint32_t bytesPerCluster,
-                             ParseGeometry geometry, uint8_t* buffer, uint64_t recordNumber);
+                             uint32_t recordSize, uint8_t* buffer, uint64_t recordNumber);
 
 // What a fixed-up record's own attributes say about its name, by the rule the scan applies (mft.records.cpp): the
 // first $FILE_NAME that is not DOS-only, null when it holds none, and whether it carries an $ATTRIBUTE_LIST. readable
@@ -135,7 +135,7 @@ struct RecordName {
     bool attributeListPresent = false;
     bool readable = false;
 };
-RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, ParseGeometry geometry);
+RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize);
 }  // namespace detail
 }  // namespace mftlib::ntfs
 
@@ -277,7 +277,7 @@ struct CompactOutput {
 struct ScanContext {
     bool includeFreed = false;
     uint64_t totalRecords = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
     const MftParseControl* control = nullptr;
     bool rejectInvalidFixup = false;
 };
@@ -303,7 +303,7 @@ struct ParseSource {
     ReadChunkFunction readChunk = nullptr;
     void* context = nullptr;
     uint64_t totalRecords = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
     // Asked once the last chunk is read: true when the input ended early, failed or changed
     // size, which fails the parse. Null for a source that cannot tell.
     InputIncompleteFunction incomplete = nullptr;

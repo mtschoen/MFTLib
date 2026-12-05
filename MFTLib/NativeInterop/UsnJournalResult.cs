@@ -10,6 +10,7 @@ struct UsnJournalResultNative
     public long NextUsn;
     public ulong JournalIdentifier;
 
+    // This literal mirrors NativeMessageText.UnitCount.
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
     public string ErrorMessage;
 }

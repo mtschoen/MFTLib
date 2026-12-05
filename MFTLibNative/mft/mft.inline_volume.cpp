@@ -49,12 +49,11 @@ MftInlineReader* OpenVolumeInlineReader(HANDLE volumeHandle, MftInlineReaderInfo
         return nullptr;
     }
     reader->segments = SegmentsOf(layout);
-    reader->geometry = layout.geometry;
-    reader->totalRecords = layout.totalMftBytes / layout.geometry.recordSize;
+    reader->recordSize = layout.recordSize;
+    reader->totalRecords = layout.totalMftBytes / layout.recordSize;
     reader->read = ReadVolumeBytes;
     reader->volume = layout.volume;
     info->totalRecords = reader->totalRecords;
-    info->recordSize = layout.geometry.recordSize;
     return reader.release();
 }
 

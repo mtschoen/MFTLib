@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "../framework.h"
-#include "../ntfs.h"
 #include "../core/platform.h"
 #include "mft.internal.h"
 
@@ -38,7 +37,7 @@ struct MftInlineReader {
 
     std::vector<mftlib::inline_content::Segment> segments;
     uint64_t totalRecords = 0;
-    ParseGeometry geometry{};
+    uint32_t recordSize = 0;
     ReadBytesFunction read = nullptr;
     // What read reads: the handle of a volume or image, or the open file of a dump. A reader sets the one
     // its read function uses and borrows it, so it must outlive the reader.

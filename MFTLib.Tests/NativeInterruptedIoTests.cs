@@ -45,6 +45,17 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
+    public void Open_FirstHeaderReadShort_AccumulatesRemainingBytes()
+    {
+        NativeTestHooks.NativeSetInterruptedIo(NativeTestHooks.InterruptedIoMode.FirstReadShort, 8);
+
+        using var input = MftDumpInput.Open(_path);
+
+        Assert.AreEqual(1024u, input.RecordSize);
+        Assert.AreEqual(2, NativeTestHooks.NativeGetInterruptedIoCalls());
+    }
+
+    [TestMethod]
     [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Open_HeaderReadInterruptedRepeatedly_RetriesUntilTheRealResult()

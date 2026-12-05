@@ -98,15 +98,13 @@ DataSizeExtractionResult TryExtractDataSize(const ATTRIBUTE_RECORD_HEADER* attri
     return DataSizeExtractionResult::Present;
 }
 
-bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, ParseGeometry geometry,
-                          RecordAttributes* recordAttributes) {
+bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize, RecordAttributes* recordAttributes) {
     *recordAttributes = {};
     auto* recordPointer = reinterpret_cast<uint8_t*>(record);
     size_t nextOffset = record->FirstAttributeOffset;
     PATTRIBUTE_RECORD_HEADER attribute = nullptr;
     AttributeStep step;
-    while ((step = NextAttribute(recordPointer, geometry.recordSize, &nextOffset, &attribute)) ==
-           AttributeStep::Attribute) {
+    while ((step = NextAttribute(recordPointer, recordSize, &nextOffset, &attribute)) == AttributeStep::Attribute) {
         const auto offset = static_cast<size_t>(reinterpret_cast<uint8_t*>(attribute) - recordPointer);
         if (attribute->TypeCode == StandardInformation && attribute->FormCode == 0) {
             if (!TryExtractStandardInformation(attribute, &recordAttributes->standardInformation)) {
@@ -121,8 +119,7 @@ bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, ParseGeometry geom
                 recordAttributes->nameAttribute = nameAttribute;
             }
         } else if (attribute->TypeCode == Data && !recordAttributes->dataPresent) {
-            const auto dataSizeResult =
-                TryExtractDataSize(attribute, geometry.recordSize - offset, &recordAttributes->dataSize);
+            const auto dataSizeResult = TryExtractDataSize(attribute, recordSize - offset, &recordAttributes->dataSize);
             if (dataSizeResult == DataSizeExtractionResult::Malformed) {
                 return false;
             }
@@ -179,7 +176,8 @@ void ApplyFileName(const FileNameFacts& facts, bool standardInformationPresent, 
 void KeepExtensionRecord(PFILE_RECORD_SEGMENT_HEADER recordHeader, uint64_t recordIndex, const ScanContext& scan,
                          SliceResult* slice) {
     RecordAttributes attributes{};
-    if ((recordHeader->Flags & kRecordInUse) == 0 || !ScanRecordAttributes(recordHeader, scan.geometry, &attributes)) {
+    if ((recordHeader->Flags & kRecordInUse) == 0 ||
+        !ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
         return;
     }
     const uint64_t baseReference = SegmentNumber(recordHeader->BaseFileRecordSegment);
@@ -218,7 +216,7 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
     }
 
     RecordAttributes attributes{};
-    if (!ScanRecordAttributes(recordHeader, scan.geometry, &attributes)) {
+    if (!ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
         return false;
     }
     FillBaseEntry(recordHeader, recordIndex, attributes, outEntry);
@@ -274,10 +272,10 @@ bool EnsureCapacity(Element*& data, uint64_t& capacity, uint64_t used, uint64_t 
 }  // namespace
 
 namespace mftlib::ntfs::detail {
-RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, ParseGeometry geometry) {
+RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize) {
     RecordAttributes attributes{};
     RecordName result;
-    result.readable = ScanRecordAttributes(record, geometry, &attributes);
+    result.readable = ScanRecordAttributes(record, recordSize, &attributes);
     if (result.readable) {
         result.name = attributes.nameAttribute;
         result.attributeListPresent = attributes.attributeListPresent;
@@ -396,8 +394,8 @@ void ProcessRecordSlice(uint8_t* buffer, SliceRange range, uint64_t recordBase, 
                         const ScanContext& scan) {
     for (uint64_t i = range.start; i < range.end; i++) {
         ParsedEntry entry{};
-        if (ScanRecordForEntry(buffer + (static_cast<size_t>(scan.geometry.recordSize) * i), recordBase + i, scan,
-                               &entry, slice)) {
+        if (ScanRecordForEntry(buffer + (static_cast<size_t>(scan.recordSize) * i), recordBase + i, scan, &entry,
+                               slice)) {
             slice->append(entry);
         }
     }

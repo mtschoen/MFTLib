@@ -78,29 +78,14 @@ int64_t pread_at(const File* file, void* buffer, size_t count, FileOffset offset
         errno = EACCES;
         return -1;
     }
-    ssize_t totalBytes = 0;
-    auto* bytePointer = static_cast<char*>(buffer);
-    int64_t currentOffset = offset.value;
-    while (count > 0) {
-        ssize_t bytesRead = RetryInterruptedSystemCall([&]() -> ssize_t {
-            int64_t injected = 0;
-            if (TryInjectInterruptedIo(injected)) {
-                return static_cast<ssize_t>(injected);
-            }
-            return ::pread(file->fileDescriptor, bytePointer, count, currentOffset);
-        });
-        if (bytesRead < 0) {
-            return -1;
+    const ssize_t bytesRead = RetryInterruptedSystemCall([&]() -> ssize_t {
+        int64_t injected = 0;
+        if (TryInjectInterruptedIo(injected)) {
+            return static_cast<ssize_t>(injected);
         }
-        if (bytesRead == 0) {
-            break;  // EOF
-        }
-        totalBytes += bytesRead;
-        bytePointer += bytesRead;
-        currentOffset += bytesRead;
-        count -= static_cast<size_t>(bytesRead);
-    }
-    return totalBytes;
+        return ::pread(file->fileDescriptor, buffer, LimitInjectedRead(count), offset.value);
+    });
+    return bytesRead < 0 ? -1 : static_cast<int64_t>(bytesRead);
 }
 
 int64_t pwrite_at(const File* file, const void* buffer, size_t count, FileOffset offset) {

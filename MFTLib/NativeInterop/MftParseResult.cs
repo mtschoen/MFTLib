@@ -9,6 +9,7 @@ struct MftParseResult
     public ulong UsedRecords;
     public IntPtr Entries; // MftCompactEntry*, owned by native side
 
+    // This literal mirrors NativeMessageText.UnitCount.
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
     public string ErrorMessage;
 

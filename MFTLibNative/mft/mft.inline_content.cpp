@@ -225,7 +225,7 @@ struct Call {
     uint64_t salvageEnd = 0;  // the cursor the caller handed in: requests below it need single-record reads
     uint64_t rereads = 0;     // single-record rereads this call has made
 
-    uint64_t RecordSize() const { return reader->geometry.recordSize; }
+    uint64_t RecordSize() const { return reader->recordSize; }
     uint64_t BufferRemaining() const { return bufferLength - bytesUsed; }
 };
 
@@ -360,7 +360,7 @@ uint8_t* ReadExtensionRecord(const Call* call, uint64_t recordNumber) {
 // answer Unreadable, because a lower-numbered candidate cannot be ruled out.
 void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumber, uint16_t baseSequence,
                        RecordEvaluation* evaluation) {
-    const uint32_t recordSize = call->reader->geometry.recordSize;
+    const uint32_t recordSize = call->reader->recordSize;
     const AttributeSearch search = FindAttribute(base, recordSize, AttributeList);
     const ATTRIBUTE_RECORD_HEADER* list = search.attribute;
     if (search.malformed || list == nullptr || list->FormCode != 0 ||
@@ -387,7 +387,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
             header->BaseFileRecordSegment.SequenceNumber != baseSequence) {
             continue;
         }
-        const RecordName name = ScanRecordName(header, call->reader->geometry);
+        const RecordName name = ScanRecordName(header, call->reader->recordSize);
         if (name.readable && name.name != nullptr) {
             KeepName(name.name, evaluation);
             return;
@@ -399,14 +399,14 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
 RecordEvaluation EvaluateNameRecord(const Call* call, uint8_t* record, uint64_t recordNumber) {
     RecordEvaluation evaluation;
     uint32_t usedLength = 0;
-    if (!EvaluateHeader(record, call->reader->geometry.recordSize, &evaluation, &usedLength)) {
+    if (!EvaluateHeader(record, call->reader->recordSize, &evaluation, &usedLength)) {
         return evaluation;
     }
     auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
     if (!IsBaseRecord(*header)) {
         return evaluation;
     }
-    const RecordName own = ScanRecordName(header, call->reader->geometry);
+    const RecordName own = ScanRecordName(header, call->reader->recordSize);
     if (!own.readable) {
         return evaluation;
     }
@@ -463,7 +463,7 @@ void AnswerGroup(Call* call, const Group& group, uint64_t validEnd) {
                 uint8_t* record = call->reader->scratch.data() + (recordStart - group.firstByte);
                 evaluation = call->kind == MftInlineKindFileName
                                  ? EvaluateNameRecord(call, record, request.recordNumber)
-                                 : EvaluateRecord(record, call->reader->geometry.recordSize);
+                                 : EvaluateRecord(record, call->reader->recordSize);
             } else if (bytes == RecordBytes::Cancelled) {
                 call->result->cancelled = 1;
                 return;

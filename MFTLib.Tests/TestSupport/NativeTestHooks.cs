@@ -21,7 +21,7 @@ static partial class NativeTestHooks
 
     // Positive values fail the Nth allocation. Negative values inject one exception:
     // -1 parse allocation, -2 third thread start, -3 USN result allocation,
-    // -4 parse worker, -5 I/O worker, -6 USN processing allocation.
+    // -4 parse worker, -5 I/O worker, -6 USN processing allocation, -7 dump part allocation.
     [DllImport(LibraryName, EntryPoint = "SetAllocFailCountdown", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetAllocFailCountdown(int countdown);
 
@@ -42,13 +42,14 @@ static partial class NativeTestHooks
     internal static extern void NativeSetFailPlatformWrite(int fail);
 
     // POSIX only: what the platform positioned read and write system calls return (InterruptedIoMode in
-    // MFTLibNative/internal.h). interruptionCount is the EINTR failures before the real call runs.
+    // MFTLibNative/internal.h). The count is the EINTR failures or the first-read byte limit.
     internal enum InterruptedIoMode
     {
         Off = 0,
         InterruptBeforeRealResult = 1,
         ZeroWithStaleInterrupt = 2,
-        GenuineError = 3
+        GenuineError = 3,
+        FirstReadShort = 4
     }
 
     [DllImport(LibraryName, EntryPoint = "SetInterruptedIo", CallingConvention = CallingConvention.Cdecl)]

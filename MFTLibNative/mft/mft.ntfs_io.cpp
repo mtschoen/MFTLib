@@ -354,11 +354,11 @@ bool ReadNonResidentData(const RawVolume& volume, const ATTRIBUTE_RECORD_HEADER*
 }
 
 const wchar_t* ReadMFTRecord(const RawVolume& volume, const std::vector<DataRun>& mftRuns, uint32_t bytesPerCluster,
-                             ParseGeometry geometry, uint8_t* buffer, uint64_t recordNumber) {
+                             uint32_t recordSize, uint8_t* buffer, uint64_t recordNumber) {
     // The runs are validated by the caller (TryMeasureRuns on the base runs, and on each extension's
     // runs before they were appended), so their lengths and disk offsets below cannot overflow. A segment number
     // has 48 bits and a record size at most 16, so the byte offset fits 64 bits.
-    uint64_t byteOffset = recordNumber * geometry.recordSize;
+    uint64_t byteOffset = recordNumber * recordSize;
     uint64_t currentOffset = 0;
 
     for (const auto& run : mftRuns) {
@@ -369,15 +369,15 @@ const wchar_t* ReadMFTRecord(const RawVolume& volume, const std::vector<DataRun>
             uint64_t diskOffset = (static_cast<uint64_t>(run.clusterOffset) * bytesPerCluster) + offsetInRun;
 
             DWORD bytesRead;
-            if ((Read(volume, buffer, VolumeOffset{diskOffset}, geometry.recordSize, &bytesRead) == 0) ||
-                bytesRead != geometry.recordSize) {
+            if ((Read(volume, buffer, VolumeOffset{diskOffset}, recordSize, &bytesRead) == 0) ||
+                bytesRead != recordSize) {
                 return kIncompleteVolumeReadMessage;
             }
             const auto* header = reinterpret_cast<const FILE_RECORD_SEGMENT_HEADER*>(buffer);
             if (header->MultiSectorHeader.Magic != kFileRecordMagic) {
                 return L"Invalid MFT extension record magic";
             }
-            return ApplyFixup(buffer, geometry.recordSize) ? nullptr : L"MFT extension record has an invalid fixup";
+            return ApplyFixup(buffer, recordSize) ? nullptr : L"MFT extension record has an invalid fixup";
         }
 
         currentOffset += runBytes;
