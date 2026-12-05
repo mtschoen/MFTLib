@@ -175,7 +175,7 @@ public sealed class FileIndexDisposeCancelsQueryTests : IndexTreeTestBase
         var initialBlock = index.CurrentBlock;
         try
         {
-            var root = index.Root(token);
+            var root = index.RootEntry(token);
             var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var cancellationDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var holdTheReader = () =>

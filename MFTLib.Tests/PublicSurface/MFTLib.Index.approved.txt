@@ -153,7 +153,7 @@ MFTLib.Index.FileIndex :: method public QueryUsnJournalSettings() : MFTLib.UsnJo
 MFTLib.Index.FileIndex :: method public ReadInlineContentAsync(System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry> entries, MFTLib.Index.InlineContentHandler handler, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
 MFTLib.Index.FileIndex :: method public ReleaseResidentPages() : bool
 MFTLib.Index.FileIndex :: method public RescanAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
-MFTLib.Index.FileIndex :: method public Root(System.Threading.CancellationToken cancellationToken = default) : MFTLib.Index.FileEntry
+MFTLib.Index.FileIndex :: method public RootEntry(System.Threading.CancellationToken cancellationToken = default) : MFTLib.Index.FileEntry
 MFTLib.Index.FileIndex :: method public Search(MFTLib.Index.SearchQuery query, System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry>
 MFTLib.Index.FileIndex :: method public StartWatchingAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
 MFTLib.Index.FileIndex :: method public StopWatchingAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
@@ -383,6 +383,7 @@ MFTLib.Index.RootStatus :: property public MftUnavailable { get; init; } : MFTLi
 MFTLib.Index.RootStatus :: property public Producer { get; init; } : MFTLib.Index.ProducerKind?
 MFTLib.Index.RootStatus :: property public Root { get; init; } : MFTLib.Index.RootKey
 MFTLib.Index.RootStatus :: property public State { get; init; } : MFTLib.Index.RootState
+MFTLib.Index.RootStatus :: property public Volume { get; init; } : MFTLib.Index.VolumeKey?
 MFTLib.Index.RootStatus :: property public VolumeSerial { get; init; } : ulong?
 MFTLib.Index.RootStatus :: property public Watch { get; init; } : MFTLib.Index.RootWatchStatus
 MFTLib.Index.RootStatus :: type public sealed class : System.IEquatable<MFTLib.Index.RootStatus>

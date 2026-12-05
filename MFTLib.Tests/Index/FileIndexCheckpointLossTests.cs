@@ -199,7 +199,7 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
         Assert.IsNotNull(root.Watch.CheckpointLoss);
         Assert.AreEqual(JournalCheckpointLossCause.CheckpointTrimmed, root.Watch.CheckpointLoss.Cause);
         Assert.IsNull(root.Watch.CheckpointLoss.SizeThatWouldHaveRetained);
-        Assert.IsTrue(reopened.Root(TestContext.CancellationToken).IsValid, "the adopted block must still answer queries");
+        Assert.IsTrue(reopened.RootEntry(TestContext.CancellationToken).IsValid, "the adopted block must still answer queries");
     }
 
     [TestMethod]

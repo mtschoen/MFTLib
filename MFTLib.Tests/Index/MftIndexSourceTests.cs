@@ -107,7 +107,7 @@ public sealed class MftIndexSourceTests : IDisposable
             Assert.IsNull(before.Failure);
             Assert.IsNotNull(before.Block);
             Assert.AreEqual(BlockOrigin.WarmStartedFromCache, before.Block.Origin);
-            var root = index.Root(TestContext.CancellationToken).RecordKey;
+            var root = index.RootEntry(TestContext.CancellationToken).RecordKey;
             await RootResultAssertions.NotApplicableAsync(
                 () => index.StartWatchingAsync(Token));
             Assert.IsFalse(index.Status.Watch.IsRequested);
@@ -123,7 +123,7 @@ public sealed class MftIndexSourceTests : IDisposable
             Assert.AreEqual(before.Block.Origin, after.Block.Origin);
             Assert.AreEqual(before.Block.CacheLocation, after.Block.CacheLocation);
             Assert.AreEqual(before.Block.LiveRowCount, after.Block.LiveRowCount);
-            Assert.AreEqual(root, index.Root(TestContext.CancellationToken).RecordKey);
+            Assert.AreEqual(root, index.RootEntry(TestContext.CancellationToken).RecordKey);
             Assert.IsFalse(after.Watch.IsRequested);
         }
 

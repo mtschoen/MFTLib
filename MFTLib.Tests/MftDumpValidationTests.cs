@@ -118,7 +118,7 @@ public sealed class MftDumpValidationTests : IDisposable
         Assert.AreEqual(22L, index.Find("dump:/D/documents/Deep/leaf.txt", TestContext.CancellationToken)!.Value.Size);
         Assert.IsFalse(index.Find("dump:/D/sizeless.bin", TestContext.CancellationToken)!.Value.IsSizeKnown);
         Assert.IsTrue(index.Find("dump:/D/documents", TestContext.CancellationToken)!.Value.IsDirectory);
-        Assert.AreSequenceEqual(["$MFT", "documents", "sizeless.bin"], [.. index.Root(TestContext.CancellationToken).Children(TestContext.CancellationToken).Select(child => child.Name)], SequenceOrder.InAnyOrder);
+        Assert.AreSequenceEqual(["$MFT", "documents", "sizeless.bin"], [.. index.RootEntry(TestContext.CancellationToken).Children(TestContext.CancellationToken).Select(child => child.Name)], SequenceOrder.InAnyOrder);
     }
 
     [TestMethod]

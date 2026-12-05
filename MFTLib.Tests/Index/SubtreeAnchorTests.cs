@@ -126,7 +126,7 @@ public class SubtreeAnchorTests
     {
         using var anchorOwner = new WatchHarness(anchorDrive);
         using var queried = new WatchHarness(queriedDrive);
-        var anchor = anchorOwner.IndexFor(anchorDrive).Root(TestContext.CancellationToken);
+        var anchor = anchorOwner.IndexFor(anchorDrive).RootEntry(TestContext.CancellationToken);
 
         Rejected<ArgumentException>(queried.Index, form, Under(anchor));
 
@@ -140,8 +140,8 @@ public class SubtreeAnchorTests
         using var first = new WatchHarness('T');
         using var second = new WatchHarness('T');
         var firstIndex = first.Index;
-        var ownRoot = firstIndex.Root(TestContext.CancellationToken);
-        var foreignRoot = second.IndexFor('T').Root(TestContext.CancellationToken);
+        var ownRoot = firstIndex.RootEntry(TestContext.CancellationToken);
+        var foreignRoot = second.IndexFor('T').RootEntry(TestContext.CancellationToken);
 
         Assert.ThrowsExactly<ArgumentException>(() =>
             firstIndex.Search(new SearchQuery(null, Subtree: foreignRoot), TestContext.CancellationToken));
@@ -159,7 +159,7 @@ public class SubtreeAnchorTests
         FileEntry anchor;
         using (var anchorOwner = new WatchHarness('T'))
         {
-            anchor = anchorOwner.IndexFor('T').Root(TestContext.CancellationToken);
+            anchor = anchorOwner.IndexFor('T').RootEntry(TestContext.CancellationToken);
         }
 
         Assert.IsTrue(anchor.IsDisposed);

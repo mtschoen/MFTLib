@@ -28,8 +28,8 @@ public sealed class FileIndexSharedViewTests
         using var fixture = new SharedScanFixture();
         await using var volume = await fixture.OpenAsync(fixture.Volume);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        var volumeAnchor = volume.Root();
-        var sourceAnchor = source.Root();
+        var volumeAnchor = volume.RootEntry();
+        var sourceAnchor = source.RootEntry();
 
         await volume.RescanAsync(CancellationToken.None);
 
@@ -90,8 +90,8 @@ public sealed class FileIndexSharedViewTests
         await using var volume = await fixture.OpenAsync(fixture.Volume);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
 
-        Assert.IsNull(source.Root().Parent);
+        Assert.IsNull(source.RootEntry().Parent);
         Assert.IsNotNull(volume.Find(fixture.SourcePath)!.Value.Parent);
-        Assert.AreEqual(fixture.SourcePath, source.Root().Path);
+        Assert.AreEqual(fixture.SourcePath, source.RootEntry().Path);
     }
 }

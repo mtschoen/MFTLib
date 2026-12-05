@@ -31,7 +31,7 @@ public sealed class FileIndexEnumerateTests : IndexTreeTestBase
     {
         await using var index = await OpenSyntheticIndexWithDeepCandidateAsync();
         var release = index.CurrentBlock!.ReleaseState;
-        var query = new SearchQuery("candidate", Subtree: index.Root(TestContext.CancellationToken));
+        var query = new SearchQuery("candidate", Subtree: index.RootEntry(TestContext.CancellationToken));
 
         // Search materializes the whole match set and fails because it visits the deep candidate up front.
         try

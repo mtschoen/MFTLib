@@ -61,7 +61,7 @@ partial class SampleHost
     // materializes the directories, and EnumerateRows totals file sizes without allocating an entry per row.
     async Task ReportSetQueriesAsync(FileIndexSet indexSet, FileIndex selected, CancellationToken cancellationToken)
     {
-        var rootPath = selected.Root(cancellationToken).Path;
+        var rootPath = selected.RootEntry(cancellationToken).Path;
         var resolved = indexSet.Find(rootPath, cancellationToken);
         await _output.WriteLineAsync($"Find resolved {rootPath} to {(resolved is { } entry ? entry.Path : "nothing")}").ConfigureAwait(false);
         var directories = indexSet.Search(new SearchQuery(null, IsDirectory: true), cancellationToken).Count;

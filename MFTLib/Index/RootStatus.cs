@@ -32,6 +32,16 @@ public sealed record RootStatus
     /// </summary>
     public ulong? VolumeSerial { get; init; }
 
+    /// <summary>
+    ///     The lettered volume under this root: the same <see cref="VolumeKey" /> that <see cref="WatchStateChange.Volume" />
+    ///     publishes for this root, so a consumer reads it here instead of keeping a map filled from those events.
+    ///     It is fixed when the index opens and unchanged by rescans, watch changes and replacement publication. It is
+    ///     null for a root that is <see cref="RootState.Offline" /> at open (which never reached selection), for a root
+    ///     with no lettered volume (Linux roots, network shares, unlettered mounts) and for dump sources, none of which
+    ///     can raise a watch state change.
+    /// </summary>
+    public VolumeKey? Volume { get; init; }
+
     /// <summary>Whether the root has a queryable block, is offline, or failed without a block. Capacity exhaustion is reported independently by <see cref="RootBlockStatus.IsCapacityExhausted" />.</summary>
     public RootState State { get; init; }
 

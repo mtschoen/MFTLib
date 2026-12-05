@@ -30,6 +30,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 
         Assert.AreEqual(RootState.Ready, index.Status.State);
         Assert.AreEqual(serial == 0 ? null : serial, index.Status.VolumeSerial);
+        Assert.AreEqual(new VolumeKey('T'), index.Status.Volume);
     }
 
     [TestMethod]
@@ -42,6 +43,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 
         Assert.AreEqual(RootState.Failed, index.Status.State);
         Assert.AreEqual(serial == 0 ? null : serial, index.Status.VolumeSerial);
+        Assert.AreEqual(new VolumeKey('T'), index.Status.Volume);
     }
 
     [TestMethod]
@@ -58,6 +60,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         Assert.AreEqual(new VolumeKey('Z'), index.Status.Root);
         Assert.AreEqual(RootState.Offline, index.Status.State);
         Assert.IsNull(index.Status.VolumeSerial);
+        Assert.IsNull(index.Status.Volume, "an offline root never reached selection, so it reports no volume");
         Assert.IsNull(index.Status.Block);
         Assert.AreEqual(WatchState.NotStarted, index.Status.Watch.State);
         Assert.IsFalse(index.Status.Watch.IsSupported);

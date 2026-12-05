@@ -84,7 +84,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public void Root_ReturnsTheRootRoot()
     {
-        Assert.AreEqual(TreeRoot, _index!.Root(TestContext.CancellationToken).Path);
+        Assert.AreEqual(TreeRoot, _index!.RootEntry(TestContext.CancellationToken).Path);
     }
 
     [TestMethod]
@@ -212,7 +212,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     {
         try
         {
-            _ = index.Root(cancellationToken);
+            _ = index.RootEntry(cancellationToken);
         }
         catch (Exception exception)
         {
@@ -308,7 +308,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public void Children_OfTheRootAreTheTopLevelDirectories()
     {
-        var names = _index!.Root(TestContext.CancellationToken).Children(TestContext.CancellationToken).Select(child => child.Name)
+        var names = _index!.RootEntry(TestContext.CancellationToken).Children(TestContext.CancellationToken).Select(child => child.Name)
             .OrderBy(name => name, StringComparer.Ordinal).ToArray();
         Assert.AreSequenceEqual(["Documents", "Pictures"], names);
     }

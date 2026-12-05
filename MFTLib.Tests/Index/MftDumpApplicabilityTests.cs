@@ -23,6 +23,7 @@ public class MftDumpApplicabilityTests
         var root = index.Status;
         Assert.AreEqual(RootState.Ready, root.State);
         Assert.IsNull(root.VolumeSerial);
+        Assert.IsNull(root.Volume, "a dump's virtual volume is not a live volume");
         Assert.AreEqual(BlockOrigin.ProducedByScan, root.Block!.Origin);
         Assert.IsFalse(root.Watch.IsSupported, "a dump volume does not support watching");
         Assert.AreEqual(string.Empty, index.CacheDirectoryPath, "a dump index resolves and creates no cache directory");
@@ -77,7 +78,7 @@ public class MftDumpApplicabilityTests
         Assert.AreEqual(RootState.Ready, root.State);
         Assert.IsNull(root.Block!.CacheLocation, "a dump block is never backed by a cache location");
         Assert.AreEqual(string.Empty, index.CacheDirectoryPath);
-        Assert.IsTrue(index.Root(TestContext.CancellationToken).IsDirectory);
+        Assert.IsTrue(index.RootEntry(TestContext.CancellationToken).IsDirectory);
     }
 
     [TestMethod]

@@ -25,7 +25,7 @@ public sealed class FileIndexReadyRootFailureTests
         var ready = harness.RootFor('T');
         Assert.AreEqual(RootState.Ready, ready.State);
         Assert.IsNull(ready.Failure);
-        var kept = index.Root(Token).RootBlock;
+        var kept = index.RootEntry(Token).RootBlock;
         Exception producerFailure = mftUnavailable
             ? new MftUnavailableException(MftUnavailableReason.ElevationDeclined, "elevation was declined")
             : new IOException("rescan producer failed");
@@ -36,7 +36,7 @@ public sealed class FileIndexReadyRootFailureTests
         Assert.AreSame(producerFailure, rescan.InnerException);
         var failed = harness.RootFor('T');
         Assert.AreEqual(RootState.Ready, failed.State);
-        Assert.AreSame(kept, index.Root(Token).RootBlock);
+        Assert.AreSame(kept, index.RootEntry(Token).RootBlock);
         Assert.AreEqual(mftUnavailable ? RootFailureKind.MftUnavailable : RootFailureKind.ProducerFailed, failed.Failure?.Kind);
         Assert.AreEqual(producerFailure.Message, failed.Failure?.Message);
         Assert.AreEqual(mftUnavailable ? MftUnavailableReason.ElevationDeclined : null, failed.MftUnavailable);

@@ -24,6 +24,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       admission fail the call; operational failures are returned in `RootOperationResult.Failure`. Disposal after
       admission cancels an admitted start or rescan as a `Failed` result carrying
       `OperationCanceledException`; it cancels a catch-up wait with `OperationCanceledException`.
+    - **Reported volume**: `RootStatus.Volume` is the `VolumeKey` that `WatchStateChange.Volume` names for the root,
+      fixed at open and read under the state lock with the other status fields, so it never disagrees with a delivered
+      event and rescans and replacement publication leave it unchanged. It is null for a root Offline at open, a root
+      with no lettered volume and dump sources.
     - **Reported volume serial**: `RootStatus.VolumeSerial` publishes the containing volume's full 64-bit serial resolved at
       open, with zero represented as null. It is null for a root Offline at open and whenever the platform reports
       none, including Linux roots, network shares, unlettered mounts, unavailable volumes and dump sources.

@@ -62,7 +62,7 @@ public class FileIndexWatchRescanCommitTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var handle = harness.Source.WatchFor('T');
-        var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
+        var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var caughtUp = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         var production = harness.HoldNextProduction('T');
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -88,7 +88,7 @@ public class FileIndexWatchRescanCommitTests
             await RootResultAssertions.FailureAsync<InvalidOperationException>(() => rescan);
         }
 
-        Assert.AreSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock);
+        Assert.AreSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
         Assert.AreSame(handle, harness.Source.WatchFor('T'));
         Assert.HasCount(1, harness.Source.TargetsFor('T'));
         Assert.IsFalse(caughtUp.IsCompleted);
@@ -114,10 +114,10 @@ public class FileIndexWatchRescanCommitTests
         var failure = new IOException("new start failed");
         harness.Source.FailNextStartFor('T', failure);
         harness.SetNextProducedCursor('T', 13, 9000);
-        var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
+        var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         await harness.IndexFor('T').RescanAsync(Token);
 
-        Assert.AreNotSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock);
+        Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
         var fault = harness.Faults.Single(item => item.Kind == WatchFaultKind.RescanRestart);
         Assert.AreSame(failure, fault.Exception.InnerException);
         Assert.Contains("rescan replaced", fault.Exception.Message);

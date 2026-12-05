@@ -187,7 +187,7 @@ public sealed partial class FileIndex
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    public FileEntry Root(CancellationToken cancellationToken = default)
+    public FileEntry RootEntry(CancellationToken cancellationToken = default)
     {
         using var query = BeginQuery(cancellationToken);
         query.CancellationToken.ThrowIfCancellationRequested();
@@ -205,7 +205,7 @@ public sealed partial class FileIndex
             throw new InvalidOperationException(message);
         }
 
-        return LookupEngine.Root(pinned, query.ViewRow, query.CancellationToken);
+        return LookupEngine.RootEntry(pinned, query.ViewRow, query.CancellationToken);
     }
 
     /// <summary>

@@ -314,7 +314,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
     {
         var (index, _, _) = await OpenAsync(1024);
         await using var owner = index;
-        Assert.IsNotNull(index.Root(TestContext.CancellationToken).RootBlock.Block.DumpContentReader);
+        Assert.IsNotNull(index.RootEntry(TestContext.CancellationToken).RootBlock.Block.DumpContentReader);
         Assert.IsNotNull(MftIndexSources.FromLocalVolumes().InlineContentReader);
     }
 

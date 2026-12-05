@@ -11,7 +11,7 @@ static class LookupEngine
     ///     read once; the caller holds a block borrow, and a view that is absent is answered by the caller never lending
     ///     the block.
     /// </summary>
-    internal static FileEntry Root(PinnedRootBlock pinned, uint? admittedViewRow = null, CancellationToken cancellationToken = default)
+    internal static FileEntry RootEntry(PinnedRootBlock pinned, uint? admittedViewRow = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pinned.RootBlock);
         cancellationToken.ThrowIfCancellationRequested();

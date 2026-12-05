@@ -401,7 +401,7 @@ live volume, direct or through the broker, import them, and the dump source neve
 row's parent chain verifies when every parent through the root is a directory whose stored
 sequence equals the sequence the child's name referenced, or is one higher when that parent was
 freed too (16-bit wraparound), within 16383 components and without a cycle. Queries return
-deleted rows only when `SearchQuery.IncludeDeleted` is true; `FileIndex.Find`, `FileIndex.Root`
+deleted rows only when `SearchQuery.IncludeDeleted` is true; `FileIndex.Find`, `FileIndex.RootEntry`
 and `FileEntry.Children` return live rows only.
 
 Deleted rows are reverse-indexed by parent slot in memory only. `DeletedChildLinks`, owned by `BlockFile`, is built lazily once per block, kept current at every row write, rename, tombstone and detach, and consulted when a journal create reuses a slot, so only that slot's deleted descendants are detached. Each parent holds a hash set of its deleted children, so linking and unlinking a row is constant time however many deleted siblings share the parent. The index is not persisted in the block format: a block opened from a cache file carries no links until the first create that needs them.

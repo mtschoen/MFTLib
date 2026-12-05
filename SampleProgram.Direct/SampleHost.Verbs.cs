@@ -43,12 +43,12 @@ partial class SampleHost
                 Search(index, parsed, cancellationToken);
                 break;
             case DirectVerb.Tree:
-                var start = parsed.Path is null ? index.Root(cancellationToken) : Resolve(index, parsed.Path, cancellationToken);
+                var start = parsed.Path is null ? index.RootEntry(cancellationToken) : Resolve(index, parsed.Path, cancellationToken);
                 _output.WriteLine(start.Path);
                 WriteTree(start.RecordKey.RecordNumber, ChildLookup(index.Enumerate(new SearchQuery(null), cancellationToken)), 1, parsed.Depth);
                 break;
             case DirectVerb.Children:
-                var parent = parsed.Path is null ? index.Root(cancellationToken) : Resolve(index, parsed.Path, cancellationToken);
+                var parent = parsed.Path is null ? index.RootEntry(cancellationToken) : Resolve(index, parsed.Path, cancellationToken);
                 WriteRows(parent.Children(cancellationToken).OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase), parsed);
                 break;
             case DirectVerb.Open:

@@ -171,7 +171,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         Assert.AreEqual(FileChangeKind.Created, observed[0].Kind);
         Assert.AreEqual("injected.txt", observed[0].Entry.Name);
         Assert.AreEqual(observed[0], applied[0]);
-        var root = _index!.Root(TestContext.CancellationToken);
+        var root = _index!.RootEntry(TestContext.CancellationToken);
         Assert.AreEqual(5UL, root.RootBlock.Block.Header.UsnJournalIdentifier);
         Assert.AreEqual(100L, root.RootBlock.Block.Header.UsnNextUsn);
         Assert.HasCount(1, _index!.Search(new SearchQuery("injected"), TestContext.CancellationToken));

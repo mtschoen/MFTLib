@@ -39,8 +39,8 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         heldU.Release();
         await Task.WhenAll(rescanT, rescanU).WaitAsync(HangGuard, TestContext.CancellationToken);
 
-        Assert.AreSame(harness.BlockFor('T'), harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock.Block);
-        Assert.AreSame(harness.BlockFor('U'), harness.IndexFor('U').Root(TestContext.CancellationToken).RootBlock.Block);
+        Assert.AreSame(harness.BlockFor('T'), harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block);
+        Assert.AreSame(harness.BlockFor('U'), harness.IndexFor('U').RootEntry(TestContext.CancellationToken).RootBlock.Block);
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "during.txt", nextUsn: 700));
 
-        Assert.AreEqual(700L, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(700L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsFalse(rescanU.IsCompleted, "T's batch applied while U's commit still held U's write gate");
         commitOfU.Release();
         await rescanU.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -197,7 +197,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         var change = harness.Changes.Single(candidate => candidate.Path.EndsWith("held.txt", StringComparison.Ordinal));
         Assert.AreEqual("held.txt", change.Entry.Name);
-        Assert.AreEqual(700L, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(700L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
     }
 
@@ -219,7 +219,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         Assert.IsFalse(ownGateFree, "the apply holds T's write gate");
         Assert.IsTrue(otherGatesFree, "the apply holds none of U's gates");
-        Assert.AreEqual(600L, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(600L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
     }
 
     /// <summary>

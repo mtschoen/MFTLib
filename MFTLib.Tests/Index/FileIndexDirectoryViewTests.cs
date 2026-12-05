@@ -48,7 +48,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
     {
         await using var index = await OpenViewAsync();
 
-        var root = index.Root(TestContext.CancellationToken);
+        var root = index.RootEntry(TestContext.CancellationToken);
 
         Assert.AreEqual(SourcePath, root.Path);
         Assert.AreEqual(SourceRow, root.RecordKey.RecordNumber);
@@ -82,7 +82,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
     public async Task ExplicitSubtreeInsideTheView_Narrows()
     {
         await using var index = await OpenViewAsync();
-        var root = index.Root(TestContext.CancellationToken);
+        var root = index.RootEntry(TestContext.CancellationToken);
 
         var results = index.Search(new SearchQuery(null, IsDirectory: false, Subtree: root), TestContext.CancellationToken);
 
@@ -94,7 +94,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
     {
         await using var index = await OpenViewAsync();
 
-        var children = index.Root(TestContext.CancellationToken).Children(TestContext.CancellationToken);
+        var children = index.RootEntry(TestContext.CancellationToken).Children(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual(["a.txt"], [.. children.Select(child => child.Name)]);
     }
@@ -123,7 +123,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         }
 
         Assert.AreEqual(0, rows);
-        Assert.ThrowsExactly<InvalidOperationException>(() => index.Root(TestContext.CancellationToken));
+        Assert.ThrowsExactly<InvalidOperationException>(() => index.RootEntry(TestContext.CancellationToken));
 
         await ApplyAsync(index, Entry(SourceRow, 5, "src", UsnReason.RenameNewName | UsnReason.Close, 5001,
             FileAttributes.Directory));
@@ -191,7 +191,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         await using var index = await OpenViewAsync();
         RenameViewRootAfterAdmission(index);
 
-        var root = index.Root(TestContext.CancellationToken);
+        var root = index.RootEntry(TestContext.CancellationToken);
 
         Assert.AreEqual(SourceRow, root.RecordKey.RecordNumber);
     }
@@ -346,7 +346,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
             FileAttributes.Directory));
 
         Assert.AreEqual(RootState.Ready, index.Status.State);
-        Assert.AreEqual(SourcePath, index.Root(TestContext.CancellationToken).Path);
+        Assert.AreEqual(SourcePath, index.RootEntry(TestContext.CancellationToken).Path);
         Assert.AreEqual(before + 1, view.ResolutionDescents);
     }
 
