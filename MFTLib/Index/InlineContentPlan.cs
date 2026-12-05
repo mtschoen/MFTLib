@@ -8,7 +8,7 @@ namespace MFTLib.Index;
 /// </summary>
 /// <param name="Requests">The entries that need a record read, ascending by record number once sorted.</param>
 /// <param name="Decided">The entries whose answer the index already knew, with that answer.</param>
-sealed record InlineContentPlan(InlineContentRequest[] Requests, (int Position, InlineContentOutcome Outcome)[] Decided)
+sealed record InlineContentPlan(MftRecordReadRequest[] Requests, (int Position, InlineContentOutcome Outcome)[] Decided)
 {
     /// <summary>The entries walked between two observations of the caller's token.</summary>
     internal const int CancellationCheckInterval = 4096;
@@ -23,7 +23,7 @@ sealed record InlineContentPlan(InlineContentRequest[] Requests, (int Position, 
     internal static InlineContentPlan Create(PinnedRootBlock pinned, IReadOnlyList<FileEntry> entries,
         CancellationToken cancellationToken)
     {
-        var requests = new List<InlineContentRequest>(entries.Count);
+        var requests = new List<MftRecordReadRequest>(entries.Count);
         var decided = new List<(int Position, InlineContentOutcome Outcome)>();
         for (var position = 0; position < entries.Count; position++)
         {
@@ -39,7 +39,7 @@ sealed record InlineContentPlan(InlineContentRequest[] Requests, (int Position, 
             }
             else
             {
-                requests.Add(new InlineContentRequest(position, entry.RowIndex, entry.SequenceNumber));
+                requests.Add(new MftRecordReadRequest(position, entry.RowIndex, entry.SequenceNumber));
             }
         }
 

@@ -53,7 +53,7 @@ public sealed partial class InlineContentReaderStateTests
     {
         var (records, image) = WriteAlignedImage(alignment, alignment);
         using (image)
-        using (var reader = NativeInlineContentReader.Open(image))
+        using (var reader = NativeMftRecordReader.Open(image))
         {
             var bouncedAtOpen = NativeTestHooks.NativeGetBouncedVolumeReads();
 
@@ -74,7 +74,7 @@ public sealed partial class InlineContentReaderStateTests
     {
         var (records, image) = WriteAlignedImage(alignment, alignment);
         using (image)
-        using (var reader = NativeInlineContentReader.Open(image))
+        using (var reader = NativeMftRecordReader.Open(image))
         {
             var bouncedAtOpen = NativeTestHooks.NativeGetBouncedVolumeReads();
             NativeTestHooks.NativeSetReadFailMask(0b1);
@@ -96,7 +96,7 @@ public sealed partial class InlineContentReaderStateTests
     {
         var (records, image) = WriteAlignedImage(512, 4096);
         using (image)
-        using (var reader = NativeInlineContentReader.Open(image))
+        using (var reader = NativeMftRecordReader.Open(image))
         {
             var bouncedAtOpen = NativeTestHooks.NativeGetBouncedVolumeReads();
             NativeTestHooks.NativeSetReadFailMask(0b1);
@@ -120,7 +120,7 @@ public sealed partial class InlineContentReaderStateTests
         const long imageLength = firstRunStart + (22 * SalvageRecordSize) + (SalvageRecordSize / 2);
         var (records, image) = WriteAlignedImage(4096, 4096, imageLength);
         using (image)
-        using (var reader = NativeInlineContentReader.Open(image))
+        using (var reader = NativeMftRecordReader.Open(image))
         {
             var answers = ReadOpen(reader, 21, 22, 23);
 

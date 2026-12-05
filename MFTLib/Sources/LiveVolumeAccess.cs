@@ -44,7 +44,7 @@ sealed class LiveVolumeAccess : IVolumeAccess
     // which volume it was scanned from, so its read is refused before the volume is opened.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void ReadInlineContent(VolumeKey volume, ulong volumeSerial,
-        ReadOnlyMemory<InlineContentRequest> requests, InlineContentSink sink, CancellationToken cancellationToken)
+        ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (volumeSerial == 0)
@@ -55,19 +55,19 @@ sealed class LiveVolumeAccess : IVolumeAccess
 
         using var mftVolume = MftVolume.Open(volume);
         RequireVolumeSerial(mftVolume, volume, volumeSerial);
-        using var reader = mftVolume.OpenInlineContentReader();
-        reader.Read(requests.Span, sink, cancellationToken);
+        using var reader = mftVolume.OpenMftRecordReader();
+        reader.ReadContent(requests.Span, sink, cancellationToken);
     }
 
     // Opens the volume, reads the name and parent of the requested records through the native reader and closes the
     // volume. No serial is checked: the caller asks about files the same volume's journal just reported.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var mftVolume = MftVolume.Open(volume);
-        using var reader = mftVolume.OpenInlineContentReader();
+        using var reader = mftVolume.OpenMftRecordReader();
         reader.ReadFileNames(requests.Span, sink, cancellationToken);
     }
 

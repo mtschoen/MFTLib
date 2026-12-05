@@ -44,8 +44,8 @@ interface IVolumeAccess
     /// <param name="requests">The requests, ascending by record number.</param>
     /// <param name="sink">Receives each answer.</param>
     /// <param name="cancellationToken">Stops the read with <see cref="OperationCanceledException" />.</param>
-    void ReadInlineContent(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken);
+    void ReadInlineContent(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken);
 
     /// <summary>
     ///     Reads the name and parent a scan gives each requested file from the volume's MFT, which needs the same
@@ -58,7 +58,7 @@ interface IVolumeAccess
     /// <param name="requests">The requests, ascending by record number.</param>
     /// <param name="sink">Receives each answer.</param>
     /// <param name="cancellationToken">Stops the read with <see cref="OperationCanceledException" />.</param>
-    void ReadFileNames(VolumeKey volume, ReadOnlyMemory<InlineContentRequest> requests, InlineContentSink sink,
+    void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
         CancellationToken cancellationToken);
 
     UsnJournalGrowthResult GrowUsnJournal(

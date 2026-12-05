@@ -164,10 +164,10 @@ BufferSizeRecords: 0, CancellationToken: cancellationToken));
     /// </summary>
     /// <exception cref="ObjectDisposedException">This input has been closed.</exception>
     /// <exception cref="IOException">The native open failed; the message says why.</exception>
-    internal NativeInlineContentReader OpenInlineContentReader()
+    internal NativeMftRecordReader OpenMftRecordReader()
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        return NativeInlineContentReader.Open(_handle);
+        return NativeMftRecordReader.Open(_handle);
     }
 
     /// <summary>Closes the file. Safe to call more than once.</summary>

@@ -44,7 +44,7 @@ public sealed class FileIndexInlineContentTests
         Assert.AreEqual(index.Status.Root, result.Root);
         var requests = Assert.ContainsSingle(reader.Calls);
         CollectionAssert.AreEqual(
-            new[] { new InlineContentRequest(3, 7, 3), new InlineContentRequest(0, 8, 4) }, requests,
+            new[] { new MftRecordReadRequest(3, 7, 3), new MftRecordReadRequest(0, 8, 4) }, requests,
             "only the live files are read, ascending by record number, each with its own sequence number");
         Assert.AreEqual(DriveLetter, reader.Volumes.Single().Letter);
         var byPosition = collector.Results.OrderBy(entry => entry.Index).ToArray();
@@ -350,7 +350,7 @@ public sealed class FileIndexInlineContentTests
         });
 
         var read = await caller.RunAsync(() => reader.ReadAsync(DriveLetter, 42,
-            new[] { new InlineContentRequest(0, 7, 3) }, (_, _, _) => { }, CancellationToken.None));
+            new[] { new MftRecordReadRequest(0, 7, 3) }, (_, _, _) => { }, CancellationToken.None));
         await read;
 
         Assert.AreEqual(caller.ThreadId, readThread);
@@ -365,7 +365,7 @@ public sealed class FileIndexInlineContentTests
             InlineContentRead = (_, _, _, _, _) => throw failure
         });
 
-        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<InlineContentRequest>.Empty, (_, _, _) => { },
+        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<MftRecordReadRequest>.Empty, (_, _, _) => { },
             CancellationToken.None);
 
         Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<IOException>(() => read));
@@ -377,7 +377,7 @@ public sealed class FileIndexInlineContentTests
         var reader = new VolumeInlineContentReader(new ScriptedVolumeAccess());
         var token = new CancellationToken(true);
 
-        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<InlineContentRequest>.Empty, (_, _, _) => { }, token);
+        var read = reader.ReadAsync(DriveLetter, 42, ReadOnlyMemory<MftRecordReadRequest>.Empty, (_, _, _) => { }, token);
 
         Assert.AreEqual(token, (await Assert.ThrowsAsync<OperationCanceledException>(() => read)).CancellationToken);
         Assert.IsTrue(read.IsCanceled);

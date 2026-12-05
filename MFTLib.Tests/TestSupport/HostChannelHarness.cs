@@ -116,7 +116,7 @@ sealed class HostChannelHarness : IAsyncDisposable
         return pipe;
     }
 
-    public async Task<Stream> OpenInlineContentChannelAsync(VolumeKey volume, InlineContentRequest[] requests)
+    public async Task<Stream> OpenInlineContentChannelAsync(VolumeKey volume, MftRecordReadRequest[] requests)
     {
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,

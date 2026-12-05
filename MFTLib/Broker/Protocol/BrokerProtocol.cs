@@ -191,7 +191,7 @@ static partial class BrokerProtocol
     static BrokerFrame ReadReadInlineContentFrame(ref PayloadReader payload)
     {
         var expectedVolumeSerial = payload.UInt64();
-        var requests = new InlineContentRequest[payload.InlineContentRequestCount()];
+        var requests = new MftRecordReadRequest[payload.InlineContentRequestCount()];
         for (var index = 0; index < requests.Length; index++)
         {
             requests[index] = payload.InlineRequest();

@@ -110,11 +110,11 @@ public sealed class FileNameLookupNativeTests : IDisposable
 
     static FileNameResolution[] Read(string dumpPath, params (long Record, ushort Sequence)[] wanted)
     {
-        var requests = wanted.Select((pair, position) => new InlineContentRequest(position, pair.Record, pair.Sequence))
+        var requests = wanted.Select((pair, position) => new MftRecordReadRequest(position, pair.Record, pair.Sequence))
             .OrderBy(request => request.RecordNumber).ToArray();
         var answers = new FileNameResolution?[wanted.Length];
         using var input = MftDumpInput.Open(dumpPath);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         reader.ReadFileNames(requests, (position, outcome, content) =>
         {
             Assert.IsNull(answers[position], $"position {position} was answered twice");

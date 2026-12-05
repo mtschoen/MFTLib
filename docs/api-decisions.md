@@ -1643,6 +1643,20 @@ consumer does next: take the bytes, open the file, drop the entry, or report a d
 **Revisit only if:** NTFS terminology or a second kind of inline data (for example in an attribute list) makes the name
 ambiguous.
 
+## The shared MFT record reader is named for record reads
+
+**Decision (owner ruling 2026-12-04, issue 1108):** the shared managed reader of selected MFT records is named for what
+it does, a selective record read: `MftRecordReadRequest`, `MftRecordReadSink`, `NativeMftRecordReader`, the two open
+methods `MftVolume.OpenMftRecordReader` and `MftDumpInput.OpenMftRecordReader`, and the wrapper's `ReadContent` and
+`ReadFileNames` entries. The public inline content names above, the content-only `IInlineContentReader`, its adapters
+and the broker's inline content operation keep their names.
+
+**Reason:** the same reader serves two operations through one request type, one sink, one native wrapper and one buffer:
+the bytes of a small resident file, and the parent reference and name of a surviving hard link for the watch's file name
+lookup. Names that say "inline content" told a reader the pieces always carry file content.
+
+**Revisit only if:** the file name lookup stops sharing this reader.
+
 ## The block carries a live file count beside the live row count
 
 **Decision (owner ruling 2026-12-02, file-wizard issue 926):** `RootBlockStatus.LiveFileCount` reports the live rows

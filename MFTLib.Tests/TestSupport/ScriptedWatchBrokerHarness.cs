@@ -142,7 +142,7 @@ sealed record ScriptedBrokerSeams
     ///     The host's file name lookup for a batch's hard-link changes, answering as the native record reader does; the
     ///     default throws, so every such file reads as unresolved.
     /// </summary>
-    public Action<VolumeKey, ReadOnlyMemory<InlineContentRequest>, InlineContentSink, CancellationToken>? ReadFileNames
+    public Action<VolumeKey, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? ReadFileNames
     {
         get;
         init;

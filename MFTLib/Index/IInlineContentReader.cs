@@ -4,13 +4,13 @@ namespace MFTLib.Index;
 /// <param name="Position">The caller's position for the answer; handed back unchanged to the sink.</param>
 /// <param name="RecordNumber">The MFT record number of the file's base record.</param>
 /// <param name="SequenceNumber">The sequence number of the file incarnation the caller expects.</param>
-readonly record struct InlineContentRequest(int Position, long RecordNumber, ushort SequenceNumber);
+readonly record struct MftRecordReadRequest(int Position, long RecordNumber, ushort SequenceNumber);
 
 /// <summary>
-///     Receives the answer for one request. <paramref name="content" /> is valid only during the call and is
+///     Receives the answer for one request. <paramref name="bytes" /> is valid only during the call and is
 ///     empty unless <paramref name="outcome" /> is <see cref="InlineContentOutcome.Returned" />.
 /// </summary>
-delegate void InlineContentSink(int position, InlineContentOutcome outcome, ReadOnlySpan<byte> content);
+delegate void MftRecordReadSink(int position, InlineContentOutcome outcome, ReadOnlySpan<byte> bytes);
 
 /// <summary>
 ///     Reads the resident <c>$DATA</c> of specific MFT records of one volume. A local volume source, a dump block and
@@ -26,10 +26,10 @@ interface IInlineContentReader
     /// </summary>
     /// <param name="volume">The volume whose MFT holds the records.</param>
     /// <param name="volumeSerial">The full serial the scanned block records; zero for a dump.</param>
-    /// <param name="requests">The requests, ascending by <see cref="InlineContentRequest.RecordNumber" />.</param>
+    /// <param name="requests">The requests, ascending by <see cref="MftRecordReadRequest.RecordNumber" />.</param>
     /// <param name="sink">Receives each answer. An exception it throws stops the read and faults the task with it.</param>
     /// <param name="cancellationToken">Stops the read; awaiting the task then throws <see cref="OperationCanceledException" />.</param>
     /// <exception cref="IOException">The volume or dump could not be opened or read.</exception>
-    Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken);
+    Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken);
 }

@@ -100,7 +100,7 @@ readonly record struct BrokerFrame
     internal ulong ExpectedVolumeSerial { get; private init; }
 
     /// <summary>The records a <see cref="BrokerFrameKind.ReadInlineContent" /> request asks for.</summary>
-    internal ReadOnlyMemory<InlineContentRequest> InlineContentRequests { get; private init; }
+    internal ReadOnlyMemory<MftRecordReadRequest> InlineContentRequests { get; private init; }
 
     /// <summary>The answers of an <see cref="BrokerFrameKind.InlineContentBatch" /> frame.</summary>
     internal BrokerInlineContentAnswer[] InlineContentAnswers { get; private init; }
@@ -321,7 +321,7 @@ readonly record struct BrokerFrame
     }
 
     // The client's one request on an inline content channel: the records to read, ascending by record number.
-    internal static BrokerFrame ReadInlineContent(ReadOnlyMemory<InlineContentRequest> requests, ulong expectedVolumeSerial)
+    internal static BrokerFrame ReadInlineContent(ReadOnlyMemory<MftRecordReadRequest> requests, ulong expectedVolumeSerial)
     {
         return Empty(BrokerFrameKind.ReadInlineContent, 0) with
         {

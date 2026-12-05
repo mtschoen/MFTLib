@@ -16,7 +16,7 @@ sealed record BrokerHostOptions
     public Func<VolumeKey, NtfsVolumeInformation>? QueryVolumeInformation { get; init; }
     public Func<VolumeKey, long, long, bool, UsnJournalGrowthResult>? GrowUsnJournal { get; init; }
     public Action<VolumeKey, ulong>? ScanOpened { get; init; }
-    public Action<VolumeKey, ulong, ReadOnlyMemory<InlineContentRequest>, InlineContentSink, CancellationToken>? ReadInlineContent { get; init; }
+    public Action<VolumeKey, ulong, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? ReadInlineContent { get; init; }
     public int? ProcessorCount { get; init; } = 4;
     public TimeProvider? TimeProvider { get; init; }
 }

@@ -222,7 +222,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
 
         try
         {
-            var read = await caller.RunAsync(() => reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) },
+            var read = await caller.RunAsync(() => reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) },
                 (_, outcome, content) =>
                 {
                     readThread = Environment.CurrentManagedThreadId;
@@ -237,7 +237,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         }
 
         CollectionAssert.AreEqual(records[7].Content, answers.Single().Content, "a lease outlives the block's release");
-        Assert.ThrowsExactly<ObjectDisposedException>(() => input.OpenInlineContentReader(), "the last release closes the file");
+        Assert.ThrowsExactly<ObjectDisposedException>(() => input.OpenMftRecordReader(), "the last release closes the file");
         Assert.ThrowsExactly<ObjectDisposedException>(() => reader.Lease());
         Assert.AreEqual(caller.ThreadId, readThread);
     }
@@ -249,7 +249,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         using var reader = new DumpInlineContentReader(MftDumpInput.Open(path));
         var failure = new InvalidOperationException("The sink refused the answer.");
 
-        var read = reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) }, (_, _, _) => throw failure,
+        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) }, (_, _, _) => throw failure,
             TestContext.CancellationToken);
 
         Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => read));
@@ -264,7 +264,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         reader.Dispose();
         var token = new CancellationToken(true);
 
-        var read = reader.ReadAsync('D', 0, new[] { new InlineContentRequest(0, 7, 1) }, (_, _, _) => { }, token);
+        var read = reader.ReadAsync('D', 0, new[] { new MftRecordReadRequest(0, 7, 1) }, (_, _, _) => { }, token);
 
         Assert.AreEqual(token, (await Assert.ThrowsAsync<OperationCanceledException>(() => read)).CancellationToken);
         Assert.IsTrue(read.IsCanceled);
@@ -273,7 +273,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
     [TestMethod]
     public async Task Read_MoreEntriesThanOneNativeBatch_AnswersEveryEntryOnce()
     {
-        const int fileCount = NativeInlineContentReader.BatchRequests + 2000;
+        const int fileCount = NativeMftRecordReader.BatchRequests + 2000;
         var records = new Dictionary<int, DumpRecord>
         {
             [0] = new DumpRecord("$MFT", 5),

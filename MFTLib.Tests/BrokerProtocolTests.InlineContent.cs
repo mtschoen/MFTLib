@@ -11,7 +11,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void ReadInlineContent_RoundTripsEveryRequestField()
     {
-        InlineContentRequest[] requests =
+        MftRecordReadRequest[] requests =
         [
             new(0, 0, 0), new(7, 5, 3), new(int.MaxValue, long.MaxValue, ushort.MaxValue)
         ];
@@ -26,7 +26,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void ReadInlineContent_EqualRecordNumbersAreAscending()
     {
-        InlineContentRequest[] requests = [new(1, 9, 2), new(2, 9, 2)];
+        MftRecordReadRequest[] requests = [new(1, 9, 2), new(2, 9, 2)];
 
         var frame = RoundTrip(BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
 
@@ -37,7 +37,7 @@ public partial class BrokerProtocolTests
     public void ReadInlineContent_GoldenBytesPinTheLayout()
     {
         AssertWireBytes(
-            BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(3, 0x0102, 0x0A0B) }, 0x11223344A1B2C3D4),
+            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(3, 0x0102, 0x0A0B) }, 0x11223344A1B2C3D4),
             [
                 27, 0, 0, 0, // length: kind, volume serial, count and one 14-byte request
                 19, // ReadInlineContent
@@ -52,7 +52,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void ReadInlineContent_TheMostRequestsPerFrameFitTheLimitExactlyAndOneMoreDoesNot()
     {
-        var requests = new InlineContentRequest[BrokerProtocol.MaximumInlineContentRequestsPerFrame];
+        var requests = new MftRecordReadRequest[BrokerProtocol.MaximumInlineContentRequestsPerFrame];
         var buffer = new ArrayBufferWriter<byte>();
 
         BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
@@ -62,7 +62,7 @@ public partial class BrokerProtocolTests
             buffer.WrittenCount, "one more request would not fit");
         Assert.ThrowsExactly<InvalidOperationException>(() => BrokerProtocol.Write(
             new ArrayBufferWriter<byte>(),
-            BrokerFrame.ReadInlineContent(new InlineContentRequest[requests.Length + 1], 0xA1B2C3D4)));
+            BrokerFrame.ReadInlineContent(new MftRecordReadRequest[requests.Length + 1], 0xA1B2C3D4)));
     }
 
     [TestMethod]
@@ -70,7 +70,7 @@ public partial class BrokerProtocolTests
     {
         foreach (var requests in new[]
                  {
-                     new InlineContentRequest[] { new(0, 9, 1), new(1, 8, 1) },
+                     new MftRecordReadRequest[] { new(0, 9, 1), new(1, 8, 1) },
                      [new(0, -1, 1)]
                  })
         {
@@ -88,7 +88,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_ReadInlineContent_CountBeyondThePayload_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 1, 1) }, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0, 1, 1) }, 0xA1B2C3D4));
         var bytes = buffer.WrittenSpan.ToArray();
 
         bytes[13] = 2;

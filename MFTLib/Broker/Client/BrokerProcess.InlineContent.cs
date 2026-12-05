@@ -21,7 +21,7 @@ sealed partial class BrokerProcess
     /// <exception cref="BrokerChannelLostException">A channel or the process was lost, a channel answered inconsistently, or the host reported a stall.</exception>
     /// <exception cref="TimeoutException">The broker did not answer the channel open within the reply timeout.</exception>
     internal async Task ReadInlineContentAsync(VolumeKey volume, ulong expectedVolumeSerial,
-        ReadOnlyMemory<InlineContentRequest> requests, InlineContentSink sink, CancellationToken cancellationToken)
+        ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sink);
         volume = volume.Validated();
@@ -35,7 +35,7 @@ sealed partial class BrokerProcess
     }
 
     async Task ReadInlineContentChunkAsync(VolumeKey volume, ulong expectedVolumeSerial,
-        ReadOnlyMemory<InlineContentRequest> chunk, InlineContentSink sink, CancellationToken cancellationToken)
+        ReadOnlyMemory<MftRecordReadRequest> chunk, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         var channel = await OpenChannelAsync(volume,
             BrokerFrame.ReadInlineContent(chunk, expectedVolumeSerial),
@@ -73,7 +73,7 @@ sealed partial class BrokerProcess
     // Hands one batch's answers to the sink, serially. A position the chunk did not ask for, or asked for fewer times,
     // is a channel that answered inconsistently; the requests carry distinct positions.
     static void DeliverInlineContentBatch(BrokerVolumeChannel channel, BrokerFrame frame,
-        OutstandingPositions outstanding, InlineContentSink sink, CancellationToken cancellationToken)
+        OutstandingPositions outstanding, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         var content = frame.InlineContent.Span;
         var delivered = 0;

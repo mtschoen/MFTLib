@@ -10,19 +10,19 @@ namespace MFTLib.Tests.Index;
 sealed class ScriptedInlineContentReader : IInlineContentReader
 {
     /// <summary>The requests of every call, in the order the reader received them.</summary>
-    internal List<InlineContentRequest[]> Calls { get; } = [];
+    internal List<MftRecordReadRequest[]> Calls { get; } = [];
 
     internal List<VolumeKey> Volumes { get; } = [];
 
     /// <summary>Answers a request. The default returns the record number as eight bytes.</summary>
-    internal Func<InlineContentRequest, (InlineContentOutcome Outcome, byte[] Content)> Answer { get; init; } =
+    internal Func<MftRecordReadRequest, (InlineContentOutcome Outcome, byte[] Content)> Answer { get; init; } =
         request => (InlineContentOutcome.Returned, BitConverter.GetBytes(request.RecordNumber));
 
     /// <summary>Runs before the first answer; a test that cancels or fails the read does so here.</summary>
     internal Func<CancellationToken, Task>? Before { get; init; }
 
-    public async Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    public async Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         Calls.Add(requests.ToArray());
         Volumes.Add(volume);

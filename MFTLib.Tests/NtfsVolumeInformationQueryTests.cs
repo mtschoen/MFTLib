@@ -101,7 +101,7 @@ public class NtfsVolumeInformationQueryTests
             return true;
         };
 
-        InlineContentRequest[] requests = [new(0, 1, 1)];
+        MftRecordReadRequest[] requests = [new(0, 1, 1)];
         var error = Assert.ThrowsExactly<IOException>(() => LiveVolumeAccess.Instance.ReadInlineContent('C', indexedSerial,
             requests, (_, _, _) => Assert.Fail("Unexpected answer."), CancellationToken.None));
 

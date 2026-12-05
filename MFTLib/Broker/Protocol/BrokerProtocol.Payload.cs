@@ -101,7 +101,7 @@ static partial class BrokerProtocol
             WriteEntry(_payload, entry);
         }
 
-        public void InlineRequest(InlineContentRequest request)
+        public void InlineRequest(MftRecordReadRequest request)
         {
             Int32(request.Position).Int64(request.RecordNumber);
             BinaryPrimitives.WriteUInt16LittleEndian(_payload.GetSpan(2), request.SequenceNumber);
@@ -269,12 +269,12 @@ static partial class BrokerProtocol
             return new FileNameResolution(recordNumber, sequenceNumber, outcome, parentRecordNumber, name);
         }
 
-        public InlineContentRequest InlineRequest()
+        public MftRecordReadRequest InlineRequest()
         {
             var position = Int32();
             var recordNumber = Int64();
             var sequenceNumber = BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
-            return new InlineContentRequest(position, recordNumber, sequenceNumber);
+            return new MftRecordReadRequest(position, recordNumber, sequenceNumber);
         }
 
         // One answer's fixed part; its content bytes are appended to <paramref name="content" />.

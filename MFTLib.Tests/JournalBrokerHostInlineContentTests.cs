@@ -20,7 +20,7 @@ public sealed class JournalBrokerHostInlineContentTests
     public async Task Request_IsReadOnTheChannelsVolumeAndEveryAnswerArrivesBeforeTheCompletion()
     {
         VolumeKey? readVolume = null;
-        InlineContentRequest[]? readRequests = null;
+        MftRecordReadRequest[]? readRequests = null;
         var host = BrokerHostFactory.Create(new()
         {
             ReadInlineContent = (volume, _, requests, sink, _) =>
@@ -33,7 +33,7 @@ public sealed class JournalBrokerHostInlineContentTests
             }
         });
         await using var harness = new HostChannelHarness(host);
-        InlineContentRequest[] sent = [new(10, 5, 1), new(11, 6, 2), new(12, 7, 3)];
+        MftRecordReadRequest[] sent = [new(10, 5, 1), new(11, 6, 2), new(12, 7, 3)];
 
         var pipe = await harness.OpenInlineContentChannelAsync('D', sent);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -65,7 +65,8 @@ public sealed class JournalBrokerHostInlineContentTests
         });
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
-        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 5, 1) }, 0xA1B2C3D4));
+        await HostChannelHarness.WriteFrameAsync(pipe,
+            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0, 5, 1) }, 0xA1B2C3D4));
 
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
@@ -91,7 +92,7 @@ public sealed class JournalBrokerHostInlineContentTests
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var requests = Enumerable.Range(0, answerCount).Select(index => new InlineContentRequest(index, index, 1)).ToArray();
+        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -119,7 +120,7 @@ public sealed class JournalBrokerHostInlineContentTests
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var requests = Enumerable.Range(0, answerCount).Select(index => new InlineContentRequest(index, index, 1)).ToArray();
+        var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -149,7 +150,7 @@ public sealed class JournalBrokerHostInlineContentTests
         });
         await using var harness = new HostChannelHarness(host);
 
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new InlineContentRequest(0, 5, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 5, 1)]);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         var error = Assert.ContainsSingle(frames);
@@ -167,7 +168,7 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 9, 1), new InlineContentRequest(1, 8, 1) }, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0, 9, 1), new MftRecordReadRequest(1, 8, 1) }, 0xA1B2C3D4));
         var ascending = buffer.WrittenSpan.ToArray();
 
         await HostChannelHarness.WriteRawAsync(pipe, writer => writer.Write(ascending));
@@ -199,7 +200,7 @@ public sealed class JournalBrokerHostInlineContentTests
             }
         });
         await using var harness = new HostChannelHarness(host);
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new InlineContentRequest(0, 5, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 5, 1)]);
         await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await pipe.DisposeAsync();

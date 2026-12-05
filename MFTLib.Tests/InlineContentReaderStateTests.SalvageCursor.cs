@@ -39,7 +39,7 @@ public sealed partial class InlineContentReaderStateTests
         var path = WriteDump(SalvageRecordSize, firstRecord + wanted, records);
         var trace = TraceNativeCalls();
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         NativeTestHooks.NativeSetReadFailMask(failingReads);
 
         var answers = ReadOpen(reader, Enumerable.Range(firstRecord, wanted).Select(number => (long)number).ToArray());
@@ -72,7 +72,7 @@ public sealed partial class InlineContentReaderStateTests
         var path = WriteDump(SalvageRecordSize, firstRecord + wanted, records);
         var trace = TraceNativeCalls();
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         NativeTestHooks.NativeSetReadFailMask(0b1UL);
 
         var answers = ReadOpen(reader, Enumerable.Range(firstRecord, wanted).Select(number => (long)number).ToArray());
@@ -98,7 +98,7 @@ public sealed partial class InlineContentReaderStateTests
             native(reader, ref call, out result);
         };
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() => ReadOpen(reader, 20, 21, 22));
 
@@ -117,7 +117,7 @@ public sealed partial class InlineContentReaderStateTests
             native(reader, ref call, out result);
         };
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() => ReadOpen(reader, 20, 21, 22));
 

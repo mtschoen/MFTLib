@@ -8,8 +8,8 @@ namespace MFTLib;
 /// </summary>
 sealed class VolumeInlineContentReader(IVolumeAccess volumeAccess) : IInlineContentReader
 {
-    public Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    public Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {

@@ -154,7 +154,7 @@ opens the named section.
 
 `BrokerInlineContentReader` is the broker source's `IInlineContentReader`, so `FileIndex.ReadInlineContentAsync` on a
 broker-backed index reads through the broker instead of answering `NotApplicable`. The host side is the existing
-`IVolumeAccess.ReadInlineContent` over `NativeInlineContentReader` on the elevated volume handle; nothing is parsed, so a
+`IVolumeAccess.ReadInlineContent` over `NativeMftRecordReader` on the elevated volume handle; nothing is parsed, so a
 read takes no part in the parse-thread budget.
 
 The client splits the ascending requests into chunks of at most `BrokerProtocol.MaximumInlineContentRequestsPerFrame`
@@ -216,7 +216,7 @@ shape, like an unknown outcome, is malformed (`InvalidDataException`). The index
 
 Before writing a batch, the host looks up each distinct (record number, sequence number) whose entries carry
 `USN_REASON_HARD_LINK_CHANGE`, once per batch and in ascending record order, through
-`IVolumeAccess.ReadFileNames`: `NativeInlineContentReader.ReadFileNames` over a volume handle opened for that call,
+`IVolumeAccess.ReadFileNames`: `NativeMftRecordReader.ReadFileNames` over a volume handle opened for that call,
 with `MftInlineKindFileName` requests to the same native record reader an inline content read uses. A returned answer is
 the name and parent a scan gives the file (`MftInlineKind` in `MFTLibNative/mft_api.h`); a free or reused
 record is `Superseded`; any other shape, including a nonresident `$ATTRIBUTE_LIST` and a failed extension read, is

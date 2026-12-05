@@ -170,10 +170,10 @@ sealed class MftVolume : IDisposable
     /// </summary>
     /// <exception cref="ObjectDisposedException">This volume has been disposed.</exception>
     /// <exception cref="IOException">The volume is not a readable NTFS volume; the message says why.</exception>
-    internal NativeInlineContentReader OpenInlineContentReader()
+    internal NativeMftRecordReader OpenMftRecordReader()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return NativeInlineContentReader.Open(_volumeHandle);
+        return NativeMftRecordReader.Open(_volumeHandle);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

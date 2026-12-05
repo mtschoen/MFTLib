@@ -30,7 +30,7 @@ sealed partial class JournalBrokerHost
 
         var answers = new FileNameResolution?[files.Length];
         var requests = files.Select((file, position) =>
-            new InlineContentRequest(position, checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
+            new MftRecordReadRequest(position, checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
         try
         {
             _volumeAccess.ReadFileNames(channel.Volume, requests, (position, outcome, content) =>

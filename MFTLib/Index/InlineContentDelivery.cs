@@ -36,7 +36,7 @@ sealed class InlineContentDelivery(InlineContentHandler handler)
     ///     answer delivers nothing (a broker reader's later chunk can still be refused after earlier answers), while a
     ///     failed record read is itself an answer (<see cref="InlineContentOutcome.Unreadable" />).
     /// </summary>
-    internal InlineContentSink SinkAfterDecided((int Position, InlineContentOutcome Outcome)[] decided,
+    internal MftRecordReadSink SinkAfterDecided((int Position, InlineContentOutcome Outcome)[] decided,
         CancellationToken cancellationToken)
     {
         var pending = decided;

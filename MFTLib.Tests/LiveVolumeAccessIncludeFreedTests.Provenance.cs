@@ -36,11 +36,11 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         [SupportedOSPlatform("windows")]
         public void ReadInlineContent(VolumeKey volume, ulong volumeSerial,
-            ReadOnlyMemory<InlineContentRequest> requests, InlineContentSink sink, CancellationToken cancellationToken) =>
+            ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken) =>
             Live.ReadInlineContent(volume, volumeSerial, requests, sink, cancellationToken);
 
-        public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<InlineContentRequest> requests,
-            InlineContentSink sink, CancellationToken cancellationToken) =>
+        public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests,
+            MftRecordReadSink sink, CancellationToken cancellationToken) =>
             throw new AssertFailedException("These tests watch no journal.");
 
         public UsnJournalGrowthResult GrowUsnJournal(VolumeKey volume, long maximumSize, long allocationDelta,

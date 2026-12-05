@@ -13,8 +13,8 @@ sealed class DumpInlineContentReader(MftDumpInput input) : IBlockContentReader
     int _references = 1;
     int _blockReleased;
 
-    public Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    public Task ReadAsync(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -23,8 +23,8 @@ sealed class DumpInlineContentReader(MftDumpInput input) : IBlockContentReader
 
         try
         {
-            using var reader = input.OpenInlineContentReader();
-            reader.Read(requests.Span, sink, cancellationToken);
+            using var reader = input.OpenMftRecordReader();
+            reader.ReadContent(requests.Span, sink, cancellationToken);
             return Task.CompletedTask;
         }
         catch (Exception failure)

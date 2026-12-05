@@ -101,7 +101,7 @@ public partial class JournalBrokerHostLivenessTests
             release.WaitForRelease();
             sink(0, InlineContentOutcome.Returned, InlineSmallContent);
         }));
-        var pipe = await harness.OpenInlineContentChannelAsync('C', [new InlineContentRequest(0, 1, 1)]);
+        var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 1, 1)]);
         await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 9);
@@ -151,7 +151,7 @@ public partial class JournalBrokerHostLivenessTests
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented, requests, sink, token)));
             var pipe = await harness.OpenInlineContentChannelAsync('C',
-                [.. numbers.Select((number, position) => new InlineContentRequest(position, number, 1))]);
+                [.. numbers.Select((number, position) => new MftRecordReadRequest(position, number, 1))]);
 
             var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
 
@@ -198,7 +198,7 @@ public partial class JournalBrokerHostLivenessTests
             };
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented: false, requests, sink, token)));
-            var pipe = await harness.OpenInlineContentChannelAsync('C', [new InlineContentRequest(0, 100, 1)]);
+            var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(0, 100, 1)]);
 
             var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
@@ -235,19 +235,19 @@ public partial class JournalBrokerHostLivenessTests
         return path;
     }
 
-    static void ReadSlowGroupInput(string path, bool fragmented, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    static void ReadSlowGroupInput(string path, bool fragmented, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         if (fragmented)
         {
             using var image = File.OpenHandle(path);
-            using var imageReader = NativeInlineContentReader.Open(image);
-            imageReader.Read(requests.Span, sink, cancellationToken);
+            using var imageReader = NativeMftRecordReader.Open(image);
+            imageReader.ReadContent(requests.Span, sink, cancellationToken);
             return;
         }
 
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
-        reader.Read(requests.Span, sink, cancellationToken);
+        using var reader = input.OpenMftRecordReader();
+        reader.ReadContent(requests.Span, sink, cancellationToken);
     }
 }

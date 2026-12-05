@@ -36,7 +36,7 @@ public sealed class FileIndexBrokerInlineContentTests
     [DataRow(0x1111111122222222UL)]
     public async Task Read_ThroughABrokerReader_ReturnsTheHostsBytesAndSendsOnlyTheLiveFilesRecords(ulong volumeSerial)
     {
-        InlineContentRequest[]? hostRequests = null;
+        MftRecordReadRequest[]? hostRequests = null;
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
             ReadInlineContent = (volume, serial, requests, sink, _) =>
@@ -66,7 +66,7 @@ public sealed class FileIndexBrokerInlineContentTests
             .WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.AreSequenceEqual([new InlineContentRequest(3, 7, 3), new InlineContentRequest(0, 8, 4)], hostRequests!);
+        Assert.AreSequenceEqual([new MftRecordReadRequest(3, 7, 3), new MftRecordReadRequest(0, 8, 4)], hostRequests!);
         var byPosition = results.OrderBy(answer => answer.Index).ToArray();
         Assert.AreSequenceEqual([0, 1, 2, 3], byPosition.Select(answer => answer.Index));
         Assert.AreSequenceEqual(BitConverter.GetBytes(8L), byPosition[0].Content);
@@ -171,8 +171,8 @@ public sealed class FileIndexBrokerInlineContentTests
         Assert.AreEqual(1, answers, "the one answer was delivered before the cancellation ended the call");
     }
 
-    static void AnswerEveryRequest(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    static void AnswerEveryRequest(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         foreach (var request in requests.Span)
         {

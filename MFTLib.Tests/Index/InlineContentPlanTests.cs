@@ -52,7 +52,7 @@ public sealed class InlineContentPlanTests : IDisposable
         var plan = InlineContentPlan.Create(PinnedRootBlock.Current(fixture.Snapshot[0]), [retained, replacement], CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { (0, InlineContentOutcome.Superseded) }, plan.Decided);
-        CollectionAssert.AreEqual(new[] { new InlineContentRequest(1, ChildRow, ReplacementSequence) }, plan.Requests,
+        CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(1, ChildRow, ReplacementSequence) }, plan.Requests,
             "the current incarnation is read with its own sequence number");
     }
 

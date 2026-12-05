@@ -18,7 +18,7 @@ public partial class BrokerProcessTests
 
         public List<(int Position, InlineContentOutcome Outcome, byte[] Content)> Answers { get; } = [];
 
-        public InlineContentSink Sink => (position, outcome, content) =>
+        public MftRecordReadSink Sink => (position, outcome, content) =>
         {
             lock (_gate)
             {
@@ -27,8 +27,8 @@ public partial class BrokerProcessTests
         };
     }
 
-    static InlineContentRequest[] RequestsFor(int count) =>
-        [.. Enumerable.Range(0, count).Select(index => new InlineContentRequest(index, index + 10L, 1))];
+    static MftRecordReadRequest[] RequestsFor(int count) =>
+        [.. Enumerable.Range(0, count).Select(index => new MftRecordReadRequest(index, index + 10L, 1))];
 
     [TestMethod]
     public async Task ReadInlineContent_RoundTripsReturnedNotInlineSupersededAndUnreadableAnswers()
@@ -115,7 +115,7 @@ public partial class BrokerProcessTests
             return await connector(pipeName, cancellationToken);
         });
 
-        await broker.Process.ReadInlineContentAsync('C', 1, ReadOnlyMemory<InlineContentRequest>.Empty,
+        await broker.Process.ReadInlineContentAsync('C', 1, ReadOnlyMemory<MftRecordReadRequest>.Empty,
             new AnswerLog().Sink, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(0, opens);
@@ -398,7 +398,7 @@ public partial class BrokerProcessTests
         }));
 
         // Positions 0 and 2 are requested, so position 1 is inside the range but was never asked for.
-        InlineContentRequest[] requested = [new(0, 10L, 1), new(2, 12L, 1)];
+        MftRecordReadRequest[] requested = [new(0, 10L, 1), new(2, 12L, 1)];
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
             broker.Process.ReadInlineContentAsync('C', 1, requested, new AnswerLog().Sink, CancellationToken.None)
                 .WaitAsync(HangGuard, TestContext.CancellationToken));

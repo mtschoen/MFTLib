@@ -12,7 +12,7 @@ sealed class OutstandingPositions
     readonly int _lowest;
     readonly int _span;
 
-    public OutstandingPositions(ReadOnlySpan<InlineContentRequest> requests)
+    public OutstandingPositions(ReadOnlySpan<MftRecordReadRequest> requests)
     {
         Remaining = requests.Length;
         if (requests.IsEmpty)

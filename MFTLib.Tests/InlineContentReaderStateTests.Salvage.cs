@@ -19,11 +19,11 @@ public sealed partial class InlineContentReaderStateTests
         return records;
     }
 
-    static InlineAnswer[] ReadOpen(NativeInlineContentReader reader, params long[] records)
+    static InlineAnswer[] ReadOpen(NativeMftRecordReader reader, params long[] records)
     {
-        var requests = records.Select((number, position) => new InlineContentRequest(position, number, 1)).ToArray();
+        var requests = records.Select((number, position) => new MftRecordReadRequest(position, number, 1)).ToArray();
         var answers = new InlineAnswer[requests.Length];
-        reader.Read(requests, (position, outcome, content) => answers[position] = new InlineAnswer(outcome, content.ToArray()),
+        reader.ReadContent(requests, (position, outcome, content) => answers[position] = new InlineAnswer(outcome, content.ToArray()),
             CancellationToken.None);
         return answers;
     }
@@ -34,7 +34,7 @@ public sealed partial class InlineContentReaderStateTests
         var records = SalvageFiles();
         var path = WriteDump(SalvageRecordSize, 32, records);
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
         {
             file.SetLength(8 * SalvageRecordSize);
@@ -60,7 +60,7 @@ public sealed partial class InlineContentReaderStateTests
         var records = SalvageFiles();
         var path = WriteDump(SalvageRecordSize, 32, records);
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         NativeTestHooks.NativeSetReadFailMask(failingReads);
 
         var answers = ReadOpen(reader, 20, 21, 22);
@@ -93,7 +93,7 @@ public sealed partial class InlineContentReaderStateTests
     {
         var path = WriteDump(SalvageRecordSize, 32, SalvageFiles());
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
         NativeTestHooks.NativeSetReadFailMask(0b1);
         // The first check precedes the group read; the second precedes its first retry.
         NativeTestHooks.NativeSetCancelCheckCountdown(2);
@@ -110,7 +110,7 @@ public sealed partial class InlineContentReaderStateTests
             holeClusters: 3);
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(SalvageRecordSize);
         using var image = File.OpenHandle(path);
-        using var reader = NativeInlineContentReader.Open(image);
+        using var reader = NativeMftRecordReader.Open(image);
         var alone = ReadOpen(reader, 21);
         NativeTestHooks.NativeSetReadFailMask(0b101);
 
@@ -134,7 +134,7 @@ public sealed partial class InlineContentReaderStateTests
         dump[(21 * SalvageRecordSize) + 510] ^= 0xFF;
         var path = MftDumpFixture.WriteFile(_directory.Path, dump);
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
+        using var reader = input.OpenMftRecordReader();
 
         var alone = ReadOpen(reader, 20);
         var beside = ReadOpen(reader, 20, 21, 22);

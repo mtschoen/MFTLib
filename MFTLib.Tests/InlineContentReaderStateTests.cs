@@ -46,9 +46,9 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         return records;
     }
 
-    static InlineContentRequest[] Everything(int first, int recordCount) =>
+    static MftRecordReadRequest[] Everything(int first, int recordCount) =>
         Enumerable.Range(first, recordCount - first)
-            .Select(number => new InlineContentRequest(number - first, number, 1)).ToArray();
+            .Select(number => new MftRecordReadRequest(number - first, number, 1)).ToArray();
 
     [TestMethod]
     [DataRow(1024)]
@@ -73,9 +73,9 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         var seen = new int[requests.Length];
 
         using (var input = MftDumpInput.Open(path))
-        using (var reader = input.OpenInlineContentReader())
+        using (var reader = input.OpenMftRecordReader())
         {
-            reader.Read(requests, (position, outcome, content) =>
+            reader.ReadContent(requests, (position, outcome, content) =>
             {
                 seen[position]++;
                 answers[position] = new InlineAnswer(outcome, content.ToArray());
@@ -116,7 +116,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     {
         var path = WriteDump(1024, 4096, Files(4096, 64));
         // 100-101 share a group; 228 and 356 are each their own; 4096 is past the end and needs no read.
-        InlineContentRequest[] requests =
+        MftRecordReadRequest[] requests =
             [new(0, 100, 1), new(1, 101, 1), new(2, 228, 1), new(3, 356, 1), new(4, 4096, 1)];
         var calls = new List<(ulong Start, ulong Next, ulong Reads)>();
         var native = MFTLibNative.Hooks._readMftInlineContent;
@@ -128,8 +128,8 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         var outcomes = new InlineContentOutcome?[requests.Length];
 
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
-        reader.Read(requests, (position, outcome, _) => outcomes[position] = outcome, CancellationToken.None);
+        using var reader = input.OpenMftRecordReader();
+        reader.ReadContent(requests, (position, outcome, _) => outcomes[position] = outcome, CancellationToken.None);
 
         Assert.AreSequenceEqual(new (ulong, ulong, ulong)[] { (0, 2, 1), (2, 3, 1), (3, 4, 1), (4, 5, 0) },
             calls.Select(call => (call.Start, call.Next, call.Reads)),
@@ -145,7 +145,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     {
         var records = Files(4096, 64);
         var path = WriteDump(1024, 4096, records);
-        InlineContentRequest[] requests = [new(0, 100, 1), new(1, 2000, 1), new(2, 2001, 1)];
+        MftRecordReadRequest[] requests = [new(0, 100, 1), new(1, 2000, 1), new(2, 2001, 1)];
         var native = MFTLibNative.Hooks._readMftInlineContent;
         var reads = new List<ulong>();
         MFTLibNative.Hooks._readMftInlineContent = (reader, ref call, out result) =>
@@ -162,9 +162,9 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         var answers = new InlineAnswer[requests.Length];
 
         using (var input = MftDumpInput.Open(path))
-        using (var reader = input.OpenInlineContentReader())
+        using (var reader = input.OpenMftRecordReader())
         {
-            reader.Read(requests, (position, outcome, content) => answers[position] = new InlineAnswer(outcome, content.ToArray()),
+            reader.ReadContent(requests, (position, outcome, content) => answers[position] = new InlineAnswer(outcome, content.ToArray()),
                 CancellationToken.None);
         }
 
@@ -199,13 +199,13 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         InlineAnswer[] answers;
         long readCalls;
         using (var image = File.OpenHandle(path))
-        using (var reader = NativeInlineContentReader.Open(image))
+        using (var reader = NativeMftRecordReader.Open(image))
         {
             Assert.AreEqual(64UL, reader.TotalRecords);
             var requests = new[] { 30, 31, 32, 33, 63 }
-                .Select((number, position) => new InlineContentRequest(position, number, 1)).ToArray();
+                .Select((number, position) => new MftRecordReadRequest(position, number, 1)).ToArray();
             answers = new InlineAnswer[requests.Length];
-            reader.Read(requests, (position, outcome, content) =>
+            reader.ReadContent(requests, (position, outcome, content) =>
                 answers[position] = new InlineAnswer(outcome, content.ToArray()), CancellationToken.None);
             readCalls = reader.NativeReadCalls;
         }
@@ -233,7 +233,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         // Runs 4 to 99: the first file record is 16, at the start of run 4.
         var numbers = Enumerable.Range(4, runCount - 4).Select(run => (run * FragmentedNtfsImage.RecordsPerCluster) + 2)
             .ToArray();
-        var requests = numbers.Select((number, position) => new InlineContentRequest(position, number, 1)).ToArray();
+        var requests = numbers.Select((number, position) => new MftRecordReadRequest(position, number, 1)).ToArray();
         var answers = new InlineAnswer[requests.Length];
 
         var calls = ReadCountingProbes(path, requests, answers);
@@ -271,7 +271,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         FragmentedNtfsImage.WriteRuns(path, MftDumpFixture.Build(recordSize, 3, records), [(3, 0), (1, 1), (2, 1)],
             recordSize);
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(recordSize);
-        InlineContentRequest[] requests = [new(0, 1, 1), new(1, 1, 1), new(2, 1, 1), new(3, 2, 1)];
+        MftRecordReadRequest[] requests = [new(0, 1, 1), new(1, 1, 1), new(2, 1, 1), new(3, 2, 1)];
         var answers = new InlineAnswer[requests.Length];
 
         var calls = ReadCountingProbes(path, requests, answers);
@@ -301,7 +301,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     // Reads the requests from the image and returns, per native call, where it started, where it stopped, its reads and
     // the run probes the lookups made inside it.
     static List<(ulong Start, ulong Next, ulong Reads, ulong Probes)> ReadCountingProbes(string path,
-        InlineContentRequest[] requests, InlineAnswer[] answers)
+        MftRecordReadRequest[] requests, InlineAnswer[] answers)
     {
         var calls = new List<(ulong Start, ulong Next, ulong Reads, ulong Probes)>();
         NativeTestHooks.NativeSetInlineSegmentProbeCounting(1);
@@ -314,8 +314,8 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
                 NativeTestHooks.NativeGetInlineSegmentProbes() - before));
         };
         using var image = File.OpenHandle(path);
-        using var inlineReader = NativeInlineContentReader.Open(image);
-        inlineReader.Read(requests, (position, outcome, content) =>
+        using var inlineReader = NativeMftRecordReader.Open(image);
+        inlineReader.ReadContent(requests, (position, outcome, content) =>
             answers[position] = new InlineAnswer(outcome, content.ToArray()), CancellationToken.None);
         return calls;
     }
@@ -329,9 +329,9 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
 
         using var image = File.OpenHandle(path);
-        using var reader = NativeInlineContentReader.Open(image);
+        using var reader = NativeMftRecordReader.Open(image);
         InlineContentOutcome? outcome = null;
-        reader.Read([new InlineContentRequest(0, 64, 1)], (_, found, _) => outcome = found, CancellationToken.None);
+        reader.ReadContent([new MftRecordReadRequest(0, 64, 1)], (_, found, _) => outcome = found, CancellationToken.None);
 
         Assert.AreEqual(InlineContentOutcome.Superseded, outcome);
         Assert.AreEqual(0, reader.NativeReadCalls, "a record past the end costs no read");
@@ -345,7 +345,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
         using var image = File.OpenHandle(path);
 
-        var failure = Assert.ThrowsExactly<IOException>(() => NativeInlineContentReader.Open(image));
+        var failure = Assert.ThrowsExactly<IOException>(() => NativeMftRecordReader.Open(image));
 
         Assert.AreEqual("Volume is not NTFS", failure.Message);
     }
@@ -396,11 +396,11 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     {
         var path = WriteDump(1024, 64, Files(64, 32));
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
-        var outOfOrder = new[] { new InlineContentRequest(0, 21, 1), new InlineContentRequest(1, 20, 1) };
+        using var reader = input.OpenMftRecordReader();
+        var outOfOrder = new[] { new MftRecordReadRequest(0, 21, 1), new MftRecordReadRequest(1, 20, 1) };
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(
-            () => reader.Read(outOfOrder, (_, _, _) => { }, CancellationToken.None));
+            () => reader.ReadContent(outOfOrder, (_, _, _) => { }, CancellationToken.None));
 
         Assert.AreEqual("The requests are not in ascending record order", failure.Message);
     }
@@ -442,9 +442,9 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         var delivered = 0;
 
         using (var input = MftDumpInput.Open(path))
-        using (var reader = input.OpenInlineContentReader())
+        using (var reader = input.OpenMftRecordReader())
         {
-            reader.Read(requests, (_, outcome, _) =>
+            reader.ReadContent(requests, (_, outcome, _) =>
             {
                 delivered++;
                 Assert.AreEqual(InlineContentOutcome.Returned, outcome);
@@ -509,8 +509,8 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     void ReadCancellingOnTheFirstAnswer(string path, int recordCount, Action onAnswer)
     {
         using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenInlineContentReader();
-        reader.Read(Everything(16, recordCount), (_, _, _) =>
+        using var reader = input.OpenMftRecordReader();
+        reader.ReadContent(Everything(16, recordCount), (_, _, _) =>
         {
             onAnswer();
             _cancellation.Cancel();

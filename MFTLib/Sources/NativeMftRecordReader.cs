@@ -8,9 +8,12 @@ namespace MFTLib;
 ///     A native reader of specific MFT records, opened on a volume handle or an opened dump. It borrows what it
 ///     was opened on, so the owner disposes it first. One thread uses it at a time.
 /// </summary>
-sealed unsafe class NativeInlineContentReader : IDisposable
+sealed unsafe class NativeMftRecordReader : IDisposable
 {
-    /// <summary>The bytes of content one native call can place; at least the native minimum.</summary>
+    /// <summary>
+    ///     The bytes one native call can place; at least the native minimum. Both kinds of read share this buffer:
+    ///     the bytes are file content on one path and a parent reference and name on the other.
+    /// </summary>
     internal const int ContentBufferBytes = 4 * 1024 * 1024;
 
     /// <summary>The requests handed to the native reader at once, which bounds how far it coalesces.</summary>
@@ -21,7 +24,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
 
     readonly MftInlineReaderHandle _handle;
 
-    NativeInlineContentReader(MftInlineReaderHandle handle, MftInlineReaderInfo info)
+    NativeMftRecordReader(MftInlineReaderHandle handle, MftInlineReaderInfo info)
     {
         _handle = handle;
         TotalRecords = info.TotalRecords;
@@ -38,7 +41,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
 
     /// <summary>Opens a reader on an NTFS volume or image handle, which must stay open until this is disposed.</summary>
     /// <exception cref="IOException">The handle is not a readable NTFS volume; the message says why.</exception>
-    internal static NativeInlineContentReader Open(SafeHandle volumeHandle)
+    internal static NativeMftRecordReader Open(SafeHandle volumeHandle)
     {
         MFTLibNative.EnsureCompatibleNativeAbi();
         return Finish(MFTLibNative.OpenMftInlineReader(volumeHandle, out var info), info);
@@ -46,13 +49,13 @@ sealed unsafe class NativeInlineContentReader : IDisposable
 
     /// <summary>Opens a reader on an opened dump, which must stay open until this is disposed.</summary>
     /// <exception cref="IOException">The native open failed; the message says why.</exception>
-    internal static NativeInlineContentReader Open(MftDumpInputHandle dumpInput)
+    internal static NativeMftRecordReader Open(MftDumpInputHandle dumpInput)
     {
         MFTLibNative.EnsureCompatibleNativeAbi();
         return Finish(MFTLibNative.OpenMftDumpInlineReader(dumpInput, out var info), info);
     }
 
-    static NativeInlineContentReader Finish(MftInlineReaderHandle handle, MftInlineReaderInfo info)
+    static NativeMftRecordReader Finish(MftInlineReaderHandle handle, MftInlineReaderInfo info)
     {
         if (handle.IsInvalid)
         {
@@ -60,7 +63,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
             throw new IOException(info.ErrorMessage);
         }
 
-        return new NativeInlineContentReader(handle, info);
+        return new NativeMftRecordReader(handle, info);
     }
 
     /// <summary>
@@ -77,18 +80,18 @@ sealed unsafe class NativeInlineContentReader : IDisposable
     /// <param name="cancellationToken">Stops the read between native reads and, through the control block, inside one.</param>
     /// <exception cref="OperationCanceledException">The token stopped the read.</exception>
     /// <exception cref="InvalidOperationException">The native read failed or answered inconsistently.</exception>
-    internal void Read(ReadOnlySpan<InlineContentRequest> requests, InlineContentSink sink,
+    internal void ReadContent(ReadOnlySpan<MftRecordReadRequest> requests, MftRecordReadSink sink,
         CancellationToken cancellationToken) => Read(requests, MftInlineKind.Content, sink, cancellationToken);
 
     /// <summary>
-    ///     Answers every request exactly once, as <see cref="Read(ReadOnlySpan{InlineContentRequest}, InlineContentSink, CancellationToken)" />
+    ///     Answers every request exactly once, as <see cref="ReadContent(ReadOnlySpan{MftRecordReadRequest}, MftRecordReadSink, CancellationToken)" />
     ///     does, with the name and parent a scan gives each file instead of its content: a returned answer is the
     ///     8-byte parent file reference followed by the name's UTF-16 units.
     /// </summary>
-    internal void ReadFileNames(ReadOnlySpan<InlineContentRequest> requests, InlineContentSink sink,
+    internal void ReadFileNames(ReadOnlySpan<MftRecordReadRequest> requests, MftRecordReadSink sink,
         CancellationToken cancellationToken) => Read(requests, MftInlineKind.FileName, sink, cancellationToken);
 
-    void Read(ReadOnlySpan<InlineContentRequest> requests, MftInlineKind kind, InlineContentSink sink,
+    void Read(ReadOnlySpan<MftRecordReadRequest> requests, MftInlineKind kind, MftRecordReadSink sink,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
@@ -110,7 +113,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
     }
 
     /// <summary>What one read reuses across its batches and native calls.</summary>
-    sealed class ReadState(int batchLength, MftInlineKind kind, IntPtr control, InlineContentSink sink,
+    sealed class ReadState(int batchLength, MftInlineKind kind, IntPtr control, MftRecordReadSink sink,
         CancellationToken cancellationToken)
     {
         internal MftInlineKind Kind { get; } = kind;
@@ -122,12 +125,12 @@ sealed unsafe class NativeInlineContentReader : IDisposable
 
         internal IntPtr Control { get; } = control;
 
-        internal InlineContentSink Sink { get; } = sink;
+        internal MftRecordReadSink Sink { get; } = sink;
 
         internal CancellationToken CancellationToken { get; } = cancellationToken;
     }
 
-    void ReadBatch(ReadOnlySpan<InlineContentRequest> slice, ReadState state)
+    void ReadBatch(ReadOnlySpan<MftRecordReadRequest> slice, ReadState state)
     {
         var filled = 0;
         foreach (var request in slice)
@@ -165,7 +168,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
     }
 
     // Hands the answers a native call produced to the sink and returns the first position still unanswered.
-    static int Deliver(ReadOnlySpan<InlineContentRequest> slice, ReadState state, int answered,
+    static int Deliver(ReadOnlySpan<MftRecordReadRequest> slice, ReadState state, int answered,
         MftInlineReadResult result)
     {
         if (result.Failed != 0)
@@ -208,6 +211,7 @@ sealed unsafe class NativeInlineContentReader : IDisposable
             : throw new InvalidOperationException($"The native inline content read returned outcome {native}.");
     }
 
+    /// <summary>The answer's bytes in the shared buffer: file content or a parent reference and name, by read kind.</summary>
     static ReadOnlySpan<byte> ContentOf(MftInlineRequest answer, InlineContentOutcome outcome, ulong bytesUsed,
         byte[] buffer)
     {

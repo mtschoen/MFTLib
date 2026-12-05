@@ -5,7 +5,7 @@ namespace MFTLib.NativeInterop;
 
 static partial class MFTLibNative
 {
-    /// <summary>One native read of inline content: answers the call's requests from its start index on.</summary>
+    /// <summary>One native record read by kind: file content, or a parent reference and UTF-16 name; answers the call's requests from its start index on.</summary>
     internal delegate void ReadInlineContentFunction(MftInlineReaderHandle reader, ref MftInlineReadCall call,
         out MftInlineReadResult result);
 

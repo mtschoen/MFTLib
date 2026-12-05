@@ -32,7 +32,7 @@ public sealed class BrokerHardLinkWatchTests
     [TestMethod]
     public async Task Host_LooksUpEachHardLinkedFileOncePerBatch_AndShipsTheAnswersWithIt()
     {
-        var lookups = new ConcurrentQueue<InlineContentRequest[]>();
+        var lookups = new ConcurrentQueue<MftRecordReadRequest[]>();
         await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
         {
             ReadFileNames = (_, requests, sink, _) =>

@@ -9,8 +9,8 @@ namespace MFTLib;
 /// <param name="connectAsync">Yields the process each read runs on.</param>
 sealed class BrokerInlineContentReader(Func<CancellationToken, Task<BrokerProcess>> connectAsync) : IInlineContentReader
 {
-    public async Task ReadAsync(VolumeKey volume, ulong expectedVolumeSerial, ReadOnlyMemory<InlineContentRequest> requests,
-        InlineContentSink sink, CancellationToken cancellationToken)
+    public async Task ReadAsync(VolumeKey volume, ulong expectedVolumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
+        MftRecordReadSink sink, CancellationToken cancellationToken)
     {
         var process = await connectAsync(cancellationToken).ConfigureAwait(false);
         await process.ReadInlineContentAsync(volume, expectedVolumeSerial, requests, sink, cancellationToken)

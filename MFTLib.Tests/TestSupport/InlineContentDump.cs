@@ -16,13 +16,13 @@ static class InlineContentDump
     internal static (InlineAnswer[] Answers, long ReadCalls, long BytesRead) Read(string dumpPath,
         CancellationToken cancellationToken, params (long Record, ushort Sequence)[] wanted)
     {
-        var requests = wanted.Select((pair, position) => new InlineContentRequest(position, pair.Record, pair.Sequence))
+        var requests = wanted.Select((pair, position) => new MftRecordReadRequest(position, pair.Record, pair.Sequence))
             .OrderBy(request => request.RecordNumber).ThenBy(request => request.Position).ToArray();
         var answers = new InlineAnswer[wanted.Length];
         var delivered = new bool[wanted.Length];
         using var input = MftDumpInput.Open(dumpPath);
-        using var reader = input.OpenInlineContentReader();
-        reader.Read(requests, (position, outcome, content) =>
+        using var reader = input.OpenMftRecordReader();
+        reader.ReadContent(requests, (position, outcome, content) =>
         {
             Assert.IsFalse(delivered[position], $"position {position} was answered twice");
             delivered[position] = true;
