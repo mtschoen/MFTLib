@@ -185,7 +185,7 @@ function Format-BenchmarkGateSummary {
 # Dot-sourcing (the tests and the refresh script) loads the functions only.
 if ($MyInvocation.InvocationName -ne '.') {
     $volume = Get-BenchmarkTemporaryVolume -Path $TemporaryDirectory
-    $reader = { Read-BenchmarkLoadSample -Volume $volume }.GetNewClosure()
+    $reader = { Read-BenchmarkLoadSample -Volume $volume }
     $result = Wait-BenchmarkQuietBox -ReadSample $reader -TimeoutMinutes $TimeoutMinutes -QuietSeconds $QuietSeconds `
         -SampleIntervalSeconds $SampleIntervalSeconds -CpuPercentLimit $CpuPercentLimit -DiskBusyPercentLimit $DiskBusyPercentLimit
     Write-Host (Format-BenchmarkGateSummary -Result $result -Volume $volume)

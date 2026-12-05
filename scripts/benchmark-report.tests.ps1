@@ -360,6 +360,45 @@ foreach ($failure in '403 Forbidden', '503 Service Unavailable') {
     Assert-Equal $message "Issue read before the quiet wait failed (GET requires read:issue access): $failure" 'report the failed read and its cause'
 }
 
+# Standalone gate invoked with & from a caller script in a fresh process, so no function from this file masks a binding failure.
+# Only Split-Path -Qualifier and Get-Counter are stubbed; no live counters are read.
+$callerScratch = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path $callerScratch | Out-Null
+    $callerScript = Join-Path $callerScratch 'caller.ps1'
+    Set-Content -LiteralPath $callerScript -Encoding utf8 -Value @'
+param([string] $GatePath, [double] $Cpu, [double] $Idle, [string] $Scratch, [string] $ResultPath)
+$ErrorActionPreference = 'Stop'
+$global:StubCpu = $Cpu
+$global:StubIdle = $Idle
+function global:Split-Path { param($Path, [switch] $Qualifier) 'D:' }
+function global:Get-Counter {
+    param($Counter, $ErrorAction)
+    [pscustomobject]@{ CounterSamples = @(
+        [pscustomobject]@{ Path = 'host\processor information(_total)\% processor utility'; CookedValue = $global:StubCpu },
+        [pscustomobject]@{ Path = 'host\logicaldisk(d:)\% idle time'; CookedValue = $global:StubIdle }) }
+}
+& $GatePath -QuietSeconds 1 -SampleIntervalSeconds 1 -TimeoutMinutes 0 -TemporaryDirectory $Scratch -ResultPath $ResultPath *> $null
+exit $LASTEXITCODE
+'@
+    $shellPath = (Get-Process -Id $PID).Path
+    $gatePath = Join-Path $PSScriptRoot 'benchmark-quiet-gate.ps1'
+    foreach ($case in @(@{ Name = 'quiet'; Cpu = 2; Exit = 0; Quiet = $true }, @{ Name = 'busy'; Cpu = 90; Exit = 3; Quiet = $false })) {
+        $resultPath = Join-Path $callerScratch "$($case.Name).json"
+        & $shellPath -NoProfile -File $callerScript -GatePath $gatePath -Cpu $case.Cpu -Idle 98 -Scratch $callerScratch -ResultPath $resultPath *> $null
+        Assert-Equal $LASTEXITCODE $case.Exit "caller-scope gate exit code for the $($case.Name) box"
+        $json = if (Test-Path -LiteralPath $resultPath) { Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json } else { $null }
+        Assert-Equal ($null -ne $json) $true "caller-scope gate writes result JSON for the $($case.Name) box"
+        if ($json) {
+            Assert-Equal $json.Quiet $case.Quiet "caller-scope gate verdict for the $($case.Name) box"
+            Assert-Equal $json.LastCpuPercent $case.Cpu "caller-scope gate reads the stubbed CPU for the $($case.Name) box"
+            Assert-Equal $json.LastDiskBusyPercent 2 "caller-scope gate reads the stubbed disk busy for the $($case.Name) box"
+        }
+    }
+} finally {
+    Remove-Item -LiteralPath $callerScratch -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # Repository hygiene for the new scripts.
 foreach ($name in @('benchmark-quiet-gate.ps1', 'benchmark-report-capture.ps1', 'benchmark-report-issue.ps1',
         'benchmark-report-refresh.ps1', 'benchmark-report.tests.ps1', 'benchmark-report-workflow.tests.sh', '../.gitea/workflows/benchmark-report.yml')) {
