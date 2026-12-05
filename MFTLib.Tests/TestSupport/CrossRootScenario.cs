@@ -331,7 +331,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     static int MeasureHeartbeat()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteHeartbeat(buffer, BrokerFrame.Heartbeat());
+        BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat());
         return buffer.WrittenCount;
     }
 

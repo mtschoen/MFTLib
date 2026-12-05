@@ -19,7 +19,7 @@ public class BrokerFrameWriteLimitTests
         var buffer = new ArrayBufferWriter<byte>();
 
         Assert.ThrowsExactly<InvalidOperationException>(() =>
-            BrokerProtocol.WriteJournalBatch(buffer, BrokerFrame.JournalBatch(Armed, entries, [])));
+            BrokerProtocol.Write(buffer, BrokerFrame.JournalBatch(Armed, entries, [])));
 
         Assert.AreEqual(0, buffer.WrittenCount);
     }
@@ -29,7 +29,7 @@ public class BrokerFrameWriteLimitTests
     {
         var buffer = new ArrayBufferWriter<byte>();
 
-        BrokerProtocol.WriteError(buffer, BrokerFrame.Error(3, new string('x', 8_388_604)));
+        BrokerProtocol.Write(buffer, BrokerFrame.Error(3, new string('x', 8_388_604)));
 
         var frame = BrokerProtocol.ReadFrame(buffer.WrittenSpan, out var consumed);
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);
@@ -43,7 +43,7 @@ public class BrokerFrameWriteLimitTests
     {
         var buffer = new ArrayBufferWriter<byte>();
 
-        BrokerProtocol.WriteStalled(buffer, BrokerFrame.Stalled(new string('x', 9_000_000)));
+        BrokerProtocol.Write(buffer, BrokerFrame.Stalled(new string('x', 9_000_000)));
 
         var frame = BrokerProtocol.ReadFrame(buffer.WrittenSpan, out _);
         Assert.AreEqual(BrokerProtocol.MaximumMessageUnits, frame.RequireMessage().Length);
@@ -54,7 +54,7 @@ public class BrokerFrameWriteLimitTests
     {
         var buffer = new ArrayBufferWriter<byte>();
 
-        BrokerProtocol.WriteError(buffer, BrokerFrame.Error(3, "journal wrapped"));
+        BrokerProtocol.Write(buffer, BrokerFrame.Error(3, "journal wrapped"));
 
         Assert.AreEqual("journal wrapped", BrokerProtocol.ReadFrame(buffer.WrittenSpan, out _).RequireMessage());
     }

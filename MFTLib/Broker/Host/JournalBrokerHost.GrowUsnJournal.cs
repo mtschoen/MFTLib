@@ -25,7 +25,7 @@ sealed partial class JournalBrokerHost
         }
 
         await WriteControlFrameAsync(session,
-                writer => BrokerProtocol.WriteUsnJournalGrowthResult(writer, BrokerFrame.UsnJournalGrowthResult(requestId, growth)))
+                BrokerFrame.UsnJournalGrowthResult(requestId, growth))
             .ConfigureAwait(false);
     }
 }

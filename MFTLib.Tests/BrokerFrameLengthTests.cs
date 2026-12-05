@@ -17,7 +17,7 @@ public class BrokerFrameLengthTests
         const string sectionName = "section-C";
         var buffer = new ArrayBufferWriter<byte>();
 
-        BrokerProtocol.WriteArmAndScan(buffer, BrokerFrame.ArmAndScan(sectionName, includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
+        BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan(sectionName, includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
 
         var expectedLength = 1 + 4 + (2 * sectionName.Length) + 1 + 1 + 8;
         Assert.AreEqual(expectedLength, BinaryPrimitives.ReadInt32LittleEndian(buffer.WrittenSpan));
@@ -32,7 +32,7 @@ public class BrokerFrameLengthTests
         var harness = new HostChannelHarness(BrokerHostFactory.Create(new() { ScanVolume = (_, _, _, _, _, _) => [], ProcessorCount = null }));
         try
         {
-            await harness.SendControlAsync(writer => WriteLengthPrefix(writer, length));
+            await harness.SendRawControlAsync(writer => WriteLengthPrefix(writer, length));
 
             var exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken));
             Assert.Contains(length.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message);
@@ -49,13 +49,13 @@ public class BrokerFrameLengthTests
         await using var harness = new HostChannelHarness(BrokerHostFactory.Create(new() { ScanVolume = (_, _, _, _, _, _) => [], ProcessorCount = null }));
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteFrameAsync(pipe, writer => WriteLengthPrefix(writer, int.MaxValue));
+        await HostChannelHarness.WriteRawAsync(pipe, writer => WriteLengthPrefix(writer, int.MaxValue));
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
         Assert.Contains("malformed", frames[0].Message!);
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteQueryVolume(writer, BrokerFrame.QueryVolume(8, 'C')));
+        await harness.SendControlAsync(BrokerFrame.QueryVolume(8, 'C'));
         Assert.AreEqual(BrokerFrameKind.VolumeInfo, (await harness.ReadControlAsync()).Kind,
             "Only the channel that received the malformed frame ends.");
     }
@@ -68,7 +68,7 @@ public class BrokerFrameLengthTests
         var pending = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
 
-        await broker.WriteControlAsync(writer => WriteLengthPrefix(writer, int.MaxValue));
+        await broker.WriteRawControlAsync(writer => WriteLengthPrefix(writer, int.MaxValue));
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(HangGuard, TestContext.CancellationToken));
         Assert.IsNull(lost.Volume);
@@ -85,7 +85,7 @@ public class BrokerFrameLengthTests
         await using var pipe = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
 
-        await HostChannelHarness.WriteFrameAsync(pipe, writer => WriteLengthPrefix(writer, int.MaxValue));
+        await HostChannelHarness.WriteRawAsync(pipe, writer => WriteLengthPrefix(writer, int.MaxValue));
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);

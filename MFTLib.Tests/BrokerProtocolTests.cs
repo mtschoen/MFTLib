@@ -12,18 +12,18 @@ namespace MFTLib.Tests;
 [TestClass]
 public partial class BrokerProtocolTests
 {
-    static void AssertWireBytes(Action<ArrayBufferWriter<byte>> write, byte[] expected)
+    static void AssertWireBytes(BrokerFrame frame, byte[] expected)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        write(buffer);
+        BrokerProtocol.Write(buffer, frame);
         Assert.AreSequenceEqual(expected, [.. buffer.WrittenSpan]);
     }
 
     // Writes one frame from its expected model, reads it back, and checks every field and the byte count.
-    static BrokerFrame RoundTrip(BrokerFrame expected, Action<IBufferWriter<byte>, BrokerFrame> write)
+    static BrokerFrame RoundTrip(BrokerFrame expected)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        write(buffer, expected);
+        BrokerProtocol.Write(buffer, expected);
         var actual = BrokerProtocol.ReadFrame(buffer.WrittenSpan, out var consumed);
         Assert.AreEqual(buffer.WrittenCount, consumed);
         AssertFrameEqual(expected, actual);
@@ -67,8 +67,8 @@ public partial class BrokerProtocolTests
     public void ReadFrame_SetsConsumedToFullFrameLength()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteError(buffer, BrokerFrame.Error(1, "test"));
-        BrokerProtocol.WriteHeartbeat(buffer, BrokerFrame.Heartbeat());
+        BrokerProtocol.Write(buffer, BrokerFrame.Error(1, "test"));
+        BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat());
 
         var firstFrame = BrokerProtocol.ReadFrame(buffer.WrittenSpan, out var consumed);
 
@@ -88,7 +88,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_UnknownKind_ThrowsInvalidDataException(byte kind)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteHeartbeat(buffer, BrokerFrame.Heartbeat()); // any no-payload frame gives the right shape
+        BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat()); // any no-payload frame gives the right shape
         var bytes = buffer.WrittenSpan.ToArray();
         bytes[4] = kind; // a value no BrokerFrameKind defines
 

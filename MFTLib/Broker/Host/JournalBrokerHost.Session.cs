@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace MFTLib;
 
 /// <summary>The control pipe: reads requests, runs each on its own task, and ends the session.</summary>
@@ -107,17 +105,17 @@ sealed partial class JournalBrokerHost
         }
     }
 
-    static Task WriteControlFrameAsync(ControlSession session, Action<ArrayBufferWriter<byte>> write)
+    static Task WriteControlFrameAsync(ControlSession session, BrokerFrame frame)
     {
         // An ended session writes nothing more; checking first also keeps a request the grace
         // period abandoned off the session's lock once the session is disposed.
         session.Token.ThrowIfCancellationRequested();
-        return session.ControlPipe.WriteFrameAsync(write, session.Token);
+        return session.ControlPipe.WriteFrameAsync(frame, session.Token);
     }
 
     static Task WriteControlErrorAsync(ControlSession session, uint requestId, string message)
     {
-        return WriteControlFrameAsync(session, writer => BrokerProtocol.WriteError(writer, BrokerFrame.Error(requestId, message)));
+        return WriteControlFrameAsync(session, BrokerFrame.Error(requestId, message));
     }
 
     // Waits for every tracked task, including tasks tracked while waiting, until all have ended

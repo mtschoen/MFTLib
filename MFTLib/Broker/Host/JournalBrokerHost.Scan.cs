@@ -101,7 +101,7 @@ sealed partial class JournalBrokerHost
             Hooks.ScanStarting?.Invoke(channel.Volume);
             channel.Pipe.WaitingOnVolume();
             var cursor = _volumeAccess.QueryCursor(channel.Volume);
-            await channel.Pipe.WriteFrameAsync(writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(cursor)),
+            await channel.Pipe.WriteFrameAsync(BrokerFrame.ArmedCursor(cursor),
                 cancellationToken).ConfigureAwait(false);
 
             var scanOptions = new MftScanOptions { IncludeFreed = request.IncludeFreed };
@@ -143,7 +143,7 @@ sealed partial class JournalBrokerHost
                         if (progress.Phase != lastPhase && throttled is { } held)
                         {
                             await pipe.WriteFrameAsync(
-                                writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(held)),
+                                BrokerFrame.ScanProgress(held),
                                 cancellationToken).ConfigureAwait(false);
                         }
 
@@ -152,7 +152,7 @@ sealed partial class JournalBrokerHost
                         throttled = null;
                         var progressToEmit = progress;
                         await pipe.WriteFrameAsync(
-                            writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(progressToEmit)),
+                            BrokerFrame.ScanProgress(progressToEmit),
                             cancellationToken).ConfigureAwait(false);
                     }
                     else
@@ -168,7 +168,7 @@ sealed partial class JournalBrokerHost
             if (throttled is { } pending)
             {
                 await pipe.WriteFrameAsync(
-                    writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(pending)),
+                    BrokerFrame.ScanProgress(pending),
                     cancellationToken).ConfigureAwait(false);
             }
         }
@@ -185,7 +185,7 @@ sealed partial class JournalBrokerHost
         CancellationToken cancellationToken)
     {
         await channel.Pipe.WriteFrameAsync(
-            writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(output.WriteResult.SkippedRecordCount)),
+            BrokerFrame.ScanReady(output.WriteResult.SkippedRecordCount),
             cancellationToken).ConfigureAwait(false);
 
         try
@@ -200,7 +200,7 @@ sealed partial class JournalBrokerHost
         }
 
         await channel.Pipe.WriteFrameAsync(
-            writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted()),
+            BrokerFrame.ScanCompleted(),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -248,7 +248,7 @@ sealed partial class JournalBrokerHost
         }
 
         await channel.Pipe.WriteFrameAsync(
-            writer => BrokerProtocol.WriteCatchUpLost(writer, BrokerFrame.CatchUpLost(new BrokerCatchUpLoss(loss.Cause, loss.CheckpointUsn, loss.FirstUsn, loss.NextUsn, loss.JournalSettings.AllocationDelta, loss.JournalSettings.MaximumSize, loss.BytesBehind, loss.SizeThatWouldHaveRetained))),
+            BrokerFrame.CatchUpLost(new BrokerCatchUpLoss(loss.Cause, loss.CheckpointUsn, loss.FirstUsn, loss.NextUsn, loss.JournalSettings.AllocationDelta, loss.JournalSettings.MaximumSize, loss.BytesBehind, loss.SizeThatWouldHaveRetained)),
             cancellationToken).ConfigureAwait(false);
     }
 }

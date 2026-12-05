@@ -61,7 +61,7 @@ sealed partial class JournalBrokerHost
             await using var batchesLifetime = batches.ConfigureAwait(false);
             if (caughtUpReported)
             {
-                await channel.Pipe.WriteFrameAsync(writer => BrokerProtocol.WriteCaughtUp(writer, BrokerFrame.CaughtUp()), cancellationToken)
+                await channel.Pipe.WriteFrameAsync(BrokerFrame.CaughtUp(), cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -81,15 +81,14 @@ sealed partial class JournalBrokerHost
                 {
                     var fileNames = ResolveLinkChanges(channel, filtered, cancellationToken);
                     await channel.Pipe.WriteFrameAsync(
-                        writer => BrokerProtocol.WriteJournalBatch(writer,
-                            BrokerFrame.JournalBatch(cursor, filtered, fileNames)),
+                        BrokerFrame.JournalBatch(cursor, filtered, fileNames),
                         cancellationToken).ConfigureAwait(false);
                 }
 
                 if (!caughtUpReported && cursor.JournalIdentifier == arm.Tip.JournalIdentifier &&
                     cursor.NextUsn >= arm.Tip.NextUsn)
                 {
-                    await channel.Pipe.WriteFrameAsync(writer => BrokerProtocol.WriteCaughtUp(writer, BrokerFrame.CaughtUp()), cancellationToken)
+                    await channel.Pipe.WriteFrameAsync(BrokerFrame.CaughtUp(), cancellationToken)
                         .ConfigureAwait(false);
                     caughtUpReported = true;
                 }

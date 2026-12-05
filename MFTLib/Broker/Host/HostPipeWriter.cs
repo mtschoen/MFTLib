@@ -88,9 +88,9 @@ sealed class HostPipeWriter : ISourceOperationReporter
     ///     reported a stall writes nothing more and throws <see cref="OperationCanceledException" />.
     ///     Everything else a write can throw (cancellation, frame serialization) propagates unchanged.
     /// </summary>
-    public async Task WriteFrameAsync(Action<ArrayBufferWriter<byte>> write, CancellationToken cancellationToken)
+    public async Task WriteFrameAsync(BrokerFrame frame, CancellationToken cancellationToken)
     {
-        var buffer = Serialize(write);
+        var buffer = Serialize(frame);
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -146,25 +146,25 @@ sealed class HostPipeWriter : ISourceOperationReporter
             return;
         }
 
-        Action<ArrayBufferWriter<byte>>? write;
+        BrokerFrame? frame;
         bool reportsStall;
         lock (_gate)
         {
-            (write, reportsStall) = DecideLocked(now);
+            (frame, reportsStall) = DecideLocked(now);
             _stalled |= reportsStall;
         }
 
-        if (write is null)
+        if (frame is not { } decided)
         {
             _writeLock.Release();
             return;
         }
 
-        _ = CompleteSenderWriteAsync(Serialize(write), reportsStall);
+        _ = CompleteSenderWriteAsync(Serialize(decided), reportsStall);
     }
 
     // Called with the write lock and the state lock held; clears the wrote-since-visit flag.
-    (Action<ArrayBufferWriter<byte>>? Write, bool ReportsStall) DecideLocked(DateTimeOffset now)
+    (BrokerFrame? Frame, bool ReportsStall) DecideLocked(DateTimeOffset now)
     {
         if (_closed || _stalled)
         {
@@ -184,12 +184,12 @@ sealed class HostPipeWriter : ISourceOperationReporter
             case ChannelOperationKind.WaitingOnVolume:
             case ChannelOperationKind.Queued:
             case ChannelOperationKind.Processing when now - state.Since < BrokerLiveness.ProcessingLimit:
-                return (writer => BrokerProtocol.WriteHeartbeat(writer, BrokerFrame.Heartbeat()), false);
+                return (BrokerFrame.Heartbeat(), false);
 
             case ChannelOperationKind.Processing:
                 var seconds = BrokerLiveness.FormatSeconds(now - state.Since, "0");
                 var message = $"Broker step '{state.Step}' on pipe {Tag} made no progress for {seconds} seconds.";
-                return (writer => BrokerProtocol.WriteStalled(writer, BrokerFrame.Stalled(message)), true);
+                return (BrokerFrame.Stalled(message), true);
 
             default:
                 return (null, false);
@@ -238,11 +238,11 @@ sealed class HostPipeWriter : ISourceOperationReporter
         }
     }
 
-    ArrayBufferWriter<byte> Serialize(Action<ArrayBufferWriter<byte>> write)
+    ArrayBufferWriter<byte> Serialize(BrokerFrame frame)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        write(buffer);
-        BrokerDiagnostics.LogFrame(Tag, "write", buffer.WrittenSpan[4], buffer.WrittenCount - 4);
+        BrokerProtocol.Write(buffer, frame);
+        BrokerDiagnostics.LogFrame(Tag, "write", (byte)frame.Kind, buffer.WrittenCount - 4);
         return buffer;
     }
 

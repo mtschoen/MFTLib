@@ -77,7 +77,7 @@ public partial class BrokerProcessTests
     {
         await using var broker = new ScriptedBroker(wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
         var ended = broker.Process.Ended;
-        var open = broker.Process.OpenChannelAsync('C', writer => BrokerProtocol.WriteStartWatch(writer, BrokerFrame.StartWatch(Armed)),
+        var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
             CancellationToken.None);
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
@@ -118,7 +118,7 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
         var cursor = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteCursor(cursor, BrokerFrame.ArmedCursor(Armed));
+        BrokerProtocol.Write(cursor, BrokerFrame.ArmedCursor(Armed));
         await hostEnd.WriteAsync(cursor.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
         await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
         await clientReads.WhenReadPendingAfter(cursor.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -143,9 +143,9 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteCursor(frames, BrokerFrame.ArmedCursor(Armed));
-        BrokerProtocol.WriteScanReady(frames, BrokerFrame.ScanReady(0));
-        BrokerProtocol.WriteScanCompleted(frames, BrokerFrame.ScanCompleted());
+        BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
+        BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
+        BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
         await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
         await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
         await clientReads.WhenRead(frames.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -172,9 +172,9 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteCursor(frames, BrokerFrame.ArmedCursor(Armed));
-        BrokerProtocol.WriteScanReady(frames, BrokerFrame.ScanReady(0));
-        BrokerProtocol.WriteScanCompleted(frames, BrokerFrame.ScanCompleted());
+        BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
+        BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
+        BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
         var partialLengthPrefix = BitConverter.GetBytes(10)[..2];
         frames.Write(partialLengthPrefix);
         await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -198,12 +198,7 @@ public partial class BrokerProcessTests
             wrapClientControl: controlReads.Wrap,
             wrapClientVolumePipe: (_, stream) => RecordClientPipe(stream, pipe => clientPipe = pipe),
             wrapPipeFactory: pipes => new ConnectedPipeGate(pipes, connectionGate));
-        var firstRequestWritten = false;
-        var open = broker.Process.OpenChannelAsync('C', writer =>
-        {
-            firstRequestWritten = true;
-            BrokerProtocol.WriteStartWatch(writer, BrokerFrame.StartWatch(Armed));
-        }, CancellationToken.None);
+        var open = broker.Process.OpenChannelAsync('C', default, CancellationToken.None);
         try
         {
             var request = await broker.ReadRequestAsync();
@@ -214,8 +209,8 @@ public partial class BrokerProcessTests
             Assert.IsNotNull(clientPipe);
 
             var reply = new ArrayBufferWriter<byte>();
-            BrokerProtocol.WriteChannelOpened(reply, BrokerFrame.ChannelOpened(request.RequestId));
-            await broker.WriteControlAsync(writer => BrokerProtocol.WriteChannelOpened(writer, BrokerFrame.ChannelOpened(request.RequestId)));
+            BrokerProtocol.Write(reply, BrokerFrame.ChannelOpened(request.RequestId));
+            await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
             await controlReads.WhenReadPendingAfter(reply.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
             Assert.AreEqual(0, broker.Process.Hooks.PendingRequestCount,
                 "ChannelOpened has been routed before disposal.");
@@ -229,10 +224,9 @@ public partial class BrokerProcessTests
             var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(HangGuard, TestContext.CancellationToken));
             Assert.AreEqual('C', lost.Volume);
             Assert.Contains("the broker process was disposed", lost.Message);
-            Assert.IsFalse(firstRequestWritten, "Tracking rejects the channel before its first request is built.");
             await clientPipe.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
             Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostPipe).WaitAsync(HangGuard, TestContext.CancellationToken),
-                "The client disposed its connected pipe while the scripted host kept its end open.");
+                "The client disposed its connected pipe while the scripted host kept its end open, and tracking rejected the channel before its first request was written.");
         }
         finally
         {

@@ -19,8 +19,8 @@ public partial class BrokerProcessTests
         var channelC = pipeC;
         var sectionC = broker.Sections.ForVolume('C');
         broker.WriteSection(sectionC.SectionName, armedC);
-        await HostChannelHarness.WriteFrameAsync(channelC, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(armedC)));
-        await HostChannelHarness.WriteFrameAsync(channelC, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0)));
+        await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ArmedCursor(armedC));
+        await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ScanReady(0));
         await sectionC.Lifetime.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         // C's section is released after its ScanReady while its scan still waits for catch-up.
@@ -33,15 +33,15 @@ public partial class BrokerProcessTests
         Assert.AreEqual(0, sectionD.Lifetime.DisposeCount, "Volume D's section must stay live while its scan is unread");
         Assert.IsFalse(scanC.IsCompleted);
 
-        await HostChannelHarness.WriteFrameAsync(channelC, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted()));
+        await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ScanCompleted());
         await channelC.DisposeAsync();
         var resultC = await scanC.WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.AreEqual(0, sectionD.Lifetime.DisposeCount, "Volume C completing must not release volume D's section");
 
         broker.WriteSection(sectionD.SectionName, armedD);
-        await HostChannelHarness.WriteFrameAsync(channelD, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(armedD)));
-        await HostChannelHarness.WriteFrameAsync(channelD, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0)));
-        await HostChannelHarness.WriteFrameAsync(channelD, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted()));
+        await HostChannelHarness.WriteFrameAsync(channelD, BrokerFrame.ArmedCursor(armedD));
+        await HostChannelHarness.WriteFrameAsync(channelD, BrokerFrame.ScanReady(0));
+        await HostChannelHarness.WriteFrameAsync(channelD, BrokerFrame.ScanCompleted());
         await channelD.DisposeAsync();
         var resultD = await scanD.WaitAsync(HangGuard, TestContext.CancellationToken);
         using var blockC = resultC.Block;
@@ -85,13 +85,13 @@ public partial class BrokerProcessTests
         var (pipe, _) = await broker.AcceptScanAsync(Volume);
         var channel = pipe;
         broker.WriteSection(broker.Sections.Single().SectionName, Armed);
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed)));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(
-            BlockWriteProgress.Scanning(50, 100))));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(
-            BlockWriteProgress.Scanning(100, 100))));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0)));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted()));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ArmedCursor(Armed));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanProgress(
+            BlockWriteProgress.Scanning(50, 100)));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanProgress(
+            BlockWriteProgress.Scanning(100, 100)));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanReady(0));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanCompleted());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(HangGuard, TestContext.CancellationToken);
         result.Block.Dispose();
@@ -119,17 +119,17 @@ public partial class BrokerProcessTests
         var (pipe, _) = await broker.AcceptScanAsync(Volume);
         var channel = pipe;
         var section = broker.Sections.Single();
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed)));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanProgress(writer, BrokerFrame.ScanProgress(
-            BlockWriteProgress.Scanning(10, 100))));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ArmedCursor(Armed));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanProgress(
+            BlockWriteProgress.Scanning(10, 100)));
         await progressReceived.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.IsFalse(scan.IsCompleted, "a ScanProgress frame must not complete the volume");
         Assert.AreEqual(0, section.Lifetime.DisposeCount, "the section is released by ScanReady, not by progress");
 
         broker.WriteSection(section.SectionName, Armed);
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0)));
-        await HostChannelHarness.WriteFrameAsync(channel, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted()));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanReady(0));
+        await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanCompleted());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(HangGuard, TestContext.CancellationToken);
         result.Block.Dispose();

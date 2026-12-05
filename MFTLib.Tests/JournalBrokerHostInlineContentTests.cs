@@ -65,8 +65,7 @@ public sealed class JournalBrokerHostInlineContentTests
         });
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
-        await HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteReadInlineContent(writer,
-            BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 5, 1) }, 0xA1B2C3D4)));
+        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 5, 1) }, 0xA1B2C3D4));
 
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
@@ -156,7 +155,7 @@ public sealed class JournalBrokerHostInlineContentTests
         var error = Assert.ContainsSingle(frames);
         Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
         Assert.AreEqual("volume vanished", error.Message);
-        await harness.SendControlAsync(writer => BrokerProtocol.WriteQueryVolume(writer, BrokerFrame.QueryVolume(90, 'C')));
+        await harness.SendControlAsync(BrokerFrame.QueryVolume(90, 'C'));
         Assert.AreEqual(90u, (await harness.ReadControlAsync()).RequestId, "The session keeps serving after one channel's failure.");
     }
 
@@ -168,10 +167,10 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenChannelAsync('C');
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteReadInlineContent(buffer, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 9, 1), new InlineContentRequest(1, 8, 1) }, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new InlineContentRequest(0, 9, 1), new InlineContentRequest(1, 8, 1) }, 0xA1B2C3D4));
         var ascending = buffer.WrittenSpan.ToArray();
 
-        await HostChannelHarness.WriteFrameAsync(pipe, writer => writer.Write(ascending));
+        await HostChannelHarness.WriteRawAsync(pipe, writer => writer.Write(ascending));
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         var error = Assert.ContainsSingle(frames);

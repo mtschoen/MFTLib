@@ -76,7 +76,9 @@ sealed class HostChannelHarness : IAsyncDisposable
 
     InMemoryPipePair Pipe(string pipeName) => _pipes.GetOrAdd(pipeName, _ => new InMemoryPipePair());
 
-    public Task SendControlAsync(Action<IBufferWriter<byte>> write) => WriteFrameAsync(_control.Client, write);
+    public Task SendControlAsync(BrokerFrame frame) => WriteFrameAsync(_control.Client, frame);
+
+    public Task SendRawControlAsync(Action<IBufferWriter<byte>> write) => WriteRawAsync(_control.Client, write);
 
     public async Task<BrokerFrame> ReadControlAsync(bool includeHeartbeats = false)
     {
@@ -89,7 +91,7 @@ sealed class HostChannelHarness : IAsyncDisposable
     {
         var requestId = NextRequestId();
         var pipeName = NextPipeName(volume.Letter);
-        await SendControlAsync(writer => BrokerProtocol.WriteOpenChannel(writer, BrokerFrame.OpenChannel(requestId, volume, pipeName)));
+        await SendControlAsync(BrokerFrame.OpenChannel(requestId, volume, pipeName));
         var reply = await ReadControlAsync();
         Assert.AreEqual(BrokerFrameKind.ChannelOpened, reply.Kind, reply.Message);
         Assert.AreEqual(requestId, reply.RequestId);
@@ -102,15 +104,15 @@ sealed class HostChannelHarness : IAsyncDisposable
         var targetSectionName = sectionName ?? NamedBlockSection.BuildSectionName(volume);
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
-            writer => BrokerProtocol.WriteArmAndScan(writer, BrokerFrame.ArmAndScan(targetSectionName, includeFreed: false, deleteOnClose: false,
-                expectedVolumeSerial)));
+            BrokerFrame.ArmAndScan(targetSectionName, includeFreed: false, deleteOnClose: false,
+                expectedVolumeSerial));
         return pipe;
     }
 
     public async Task<Stream> OpenWatchChannelAsync(VolumeKey volume, UsnJournalCursor since)
     {
         var pipe = await OpenChannelAsync(volume);
-        await WriteFrameAsync(pipe, writer => BrokerProtocol.WriteStartWatch(writer, BrokerFrame.StartWatch(since)));
+        await WriteFrameAsync(pipe, BrokerFrame.StartWatch(since));
         return pipe;
     }
 
@@ -118,14 +120,18 @@ sealed class HostChannelHarness : IAsyncDisposable
     {
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
-            writer => BrokerProtocol.WriteReadInlineContent(writer, BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4)));
+            BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
         return pipe;
     }
 
     /// <summary>The client closing its end of the control pipe.</summary>
     public ValueTask CloseControlAsync() => _control.Client.DisposeAsync();
 
-    public static async Task WriteFrameAsync(Stream stream, Action<IBufferWriter<byte>> write)
+    public static Task WriteFrameAsync(Stream stream, BrokerFrame frame) =>
+        WriteRawAsync(stream, writer => BrokerProtocol.Write(writer, frame));
+
+    /// <summary>Writes bytes no frame encodes: a bad length prefix, a truncated frame, a malformed payload.</summary>
+    public static async Task WriteRawAsync(Stream stream, Action<IBufferWriter<byte>> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
         write(buffer);

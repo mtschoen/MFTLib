@@ -37,16 +37,19 @@ sealed class ScriptedBroker : IAsyncDisposable
                ?? throw new AssertFailedException("The client closed its control pipe.");
     }
 
-    public Task WriteControlAsync(Action<IBufferWriter<byte>> write) =>
-        HostChannelHarness.WriteFrameAsync(_hostControl, write);
+    public Task WriteControlAsync(BrokerFrame frame) =>
+        HostChannelHarness.WriteFrameAsync(_hostControl, frame);
+
+    public Task WriteRawControlAsync(Action<IBufferWriter<byte>> write) =>
+        HostChannelHarness.WriteRawAsync(_hostControl, write);
 
     /// <summary>Reads the next request, which must be a volume query, and answers it.</summary>
     public async Task AnswerQueryVolumeAsync(NtfsVolumeInformation volume)
     {
         var request = await ReadRequestAsync();
         Assert.AreEqual(BrokerFrameKind.QueryVolume, request.Kind);
-        await WriteControlAsync(writer => BrokerProtocol.WriteVolumeInfo(writer, BrokerFrame.VolumeInfo(request.RequestId,
-            volume.BytesPerFileRecordSegment, volume.MftValidDataLength)));
+        await WriteControlAsync(BrokerFrame.VolumeInfo(request.RequestId,
+            volume.BytesPerFileRecordSegment, volume.MftValidDataLength));
     }
 
     /// <summary>Reads the next request, which must open a channel, connects it, and acknowledges it.</summary>
@@ -55,7 +58,7 @@ sealed class ScriptedBroker : IAsyncDisposable
         var request = await ReadRequestAsync();
         Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
         var pipe = await Pipes.ConnectAsync(request.RequirePipeName(), CancellationToken.None);
-        await WriteControlAsync(writer => BrokerProtocol.WriteChannelOpened(writer, BrokerFrame.ChannelOpened(request.RequestId)));
+        await WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
         return pipe;
     }
 

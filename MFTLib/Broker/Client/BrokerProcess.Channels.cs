@@ -1,4 +1,3 @@
-using System.Buffers;
 using MFTLib.Index;
 
 namespace MFTLib;
@@ -12,7 +11,7 @@ sealed partial class BrokerProcess
     // connected to it, so the host reads EOF on whatever end it holds and its own bounded waits
     // end the rest.
     internal async Task<BrokerVolumeChannel> OpenChannelAsync(VolumeKey volume,
-        Action<ArrayBufferWriter<byte>> writeFirstRequest, CancellationToken cancellationToken)
+        BrokerFrame firstRequest, CancellationToken cancellationToken)
     {
         volume = volume.Validated();
         var pipe = _pipes.Listen(BrokerFrame.PipeNamePrefix + Guid.NewGuid().ToString("N"));
@@ -28,7 +27,7 @@ sealed partial class BrokerProcess
             try
             {
                 TrackChannel(channel);
-                await channel.WriteAsync(writeFirstRequest, cancellationToken).ConfigureAwait(false);
+                await channel.WriteAsync(firstRequest, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -51,7 +50,7 @@ sealed partial class BrokerProcess
     {
         try
         {
-            await RequestAsync((writer, requestId) => BrokerProtocol.WriteOpenChannel(writer, BrokerFrame.OpenChannel(requestId, volume, pipeName)),
+            await RequestAsync(requestId => BrokerFrame.OpenChannel(requestId, volume, pipeName),
                 BrokerFrameKind.ChannelOpened, cancellationToken).ConfigureAwait(false);
         }
         catch (BrokerChannelLostException exception) when (exception.Volume is null)

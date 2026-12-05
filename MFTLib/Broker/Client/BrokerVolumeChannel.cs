@@ -36,11 +36,11 @@ sealed class BrokerVolumeChannel : IAsyncDisposable
     public VolumeKey Volume { get; }
 
     /// <summary>Writes one frame; a pipe that cannot take it is a lost channel.</summary>
-    public async Task WriteAsync(Action<ArrayBufferWriter<byte>> write, CancellationToken cancellationToken)
+    public async Task WriteAsync(BrokerFrame frame, CancellationToken cancellationToken)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        write(buffer);
-        BrokerDiagnostics.LogFrame(_tag, "write", buffer.WrittenSpan[4], buffer.WrittenCount - 4);
+        BrokerProtocol.Write(buffer, frame);
+        BrokerDiagnostics.LogFrame(_tag, "write", (byte)frame.Kind, buffer.WrittenCount - 4);
         try
         {
             await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);

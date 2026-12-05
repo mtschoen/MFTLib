@@ -300,7 +300,7 @@ public partial class JournalBrokerHostLivenessTests
         try
         {
             pipe.Processing("scan");
-            var write = pipe.WriteFrameAsync(writer => BrokerProtocol.WriteHeartbeat(writer, BrokerFrame.Heartbeat()), CancellationToken.None);
+            var write = pipe.WriteFrameAsync(BrokerFrame.Heartbeat(), CancellationToken.None);
             await gate.Entered.WaitAsync(HangGuard);
 
             clock.Advance(BrokerLiveness.ProcessingLimit + BrokerLiveness.HeartbeatInterval);

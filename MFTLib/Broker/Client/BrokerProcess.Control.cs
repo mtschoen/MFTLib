@@ -33,7 +33,7 @@ sealed partial class BrokerProcess
     internal async Task<NtfsVolumeInformation> QueryVolumeAsync(VolumeKey volume, CancellationToken cancellationToken)
     {
         volume = volume.Validated();
-        var reply = await RequestAsync((writer, requestId) => BrokerProtocol.WriteQueryVolume(writer, BrokerFrame.QueryVolume(requestId, volume)),
+        var reply = await RequestAsync(requestId => BrokerFrame.QueryVolume(requestId, volume),
             BrokerFrameKind.VolumeInfo, cancellationToken).ConfigureAwait(false);
         return new NtfsVolumeInformation(reply.MftValidDataLength, reply.BytesPerFileRecordSegment);
     }
@@ -58,11 +58,9 @@ sealed partial class BrokerProcess
         CancellationToken cancellationToken)
     {
         volume = volume.Validated();
-        var reply = await RequestAsync((writer, requestId) =>
-                BrokerProtocol.WriteGrowUsnJournal(
-                    writer,
-                    BrokerFrame.GrowUsnJournal(requestId, volume, target.MaximumSize, target.AllocationDelta,
-                        allowAboveMaximumRecommendedSize)),
+        var reply = await RequestAsync(requestId =>
+                BrokerFrame.GrowUsnJournal(requestId, volume, target.MaximumSize, target.AllocationDelta,
+                    allowAboveMaximumRecommendedSize),
             BrokerFrameKind.UsnJournalGrowthResult, cancellationToken).ConfigureAwait(false);
         return reply.ToJournalGrowthResult();
     }
@@ -71,13 +69,14 @@ sealed partial class BrokerProcess
     // InvalidOperationException with the host's message; a reply that takes longer than
     // ControlReplyTimeout throws TimeoutException and leaves the request's entry to be dropped
     // when the late reply arrives.
-    async Task<BrokerFrame> RequestAsync(Action<ArrayBufferWriter<byte>, uint> write, BrokerFrameKind expectedReply,
+    async Task<BrokerFrame> RequestAsync(Func<uint, BrokerFrame> createRequest, BrokerFrameKind expectedReply,
         CancellationToken cancellationToken)
     {
         var (requestId, reply) = RegisterRequest();
+        var request = createRequest(requestId);
         var buffer = new ArrayBufferWriter<byte>();
-        write(buffer, requestId);
-        await WriteControlRequestAsync(requestId, buffer, cancellationToken).ConfigureAwait(false);
+        BrokerProtocol.Write(buffer, request);
+        await WriteControlRequestAsync(requestId, request.Kind, buffer, cancellationToken).ConfigureAwait(false);
 
         // A write that failed has already ended the process, which fails this reply too. A caller
         // that cancelled while its frame was being finished has stopped waiting, even if the reply
@@ -158,7 +157,7 @@ sealed partial class BrokerProcess
     // token, bounded by ControlReplyTimeout, because the host's reader requires every advertised
     // byte and a partial frame could never be followed by another. A write that fails or times
     // out ends the process.
-    async Task WriteControlRequestAsync(uint requestId, ArrayBufferWriter<byte> buffer,
+    async Task WriteControlRequestAsync(uint requestId, BrokerFrameKind kind, ArrayBufferWriter<byte> buffer,
         CancellationToken cancellationToken)
     {
         try
@@ -180,7 +179,7 @@ sealed partial class BrokerProcess
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            BrokerDiagnostics.LogFrame(BrokerDiagnostics.ControlChannel, "write", buffer.WrittenSpan[4],
+            BrokerDiagnostics.LogFrame(BrokerDiagnostics.ControlChannel, "write", (byte)kind,
                 buffer.WrittenCount - 4);
             using var timeout = new CancellationTokenSource(BrokerLiveness.ControlReplyTimeout, _timeProvider);
             using var bound = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, timeout.Token);

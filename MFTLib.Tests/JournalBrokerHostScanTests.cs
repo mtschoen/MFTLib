@@ -243,11 +243,11 @@ public class JournalBrokerHostScanTests
         await using var harness = new HostChannelHarness(host, blockWriter);
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteFrameAsync(pipe,
+        await HostChannelHarness.WriteRawAsync(pipe,
             writer =>
             {
                 var buffer = new ArrayBufferWriter<byte>();
-                BrokerProtocol.WriteArmAndScan(buffer, BrokerFrame.ArmAndScan("section", includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+                BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("section", includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
                 var bytes = buffer.WrittenSpan.ToArray();
                 bytes[23] = 99;
                 var destination = writer.GetSpan(bytes.Length);
@@ -611,7 +611,7 @@ public class JournalBrokerHostScanTests
 
         var pipe = await harness.OpenScanChannelAsync('C', invalidSectionName);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
-        await harness.SendControlAsync(bufferWriter => BrokerProtocol.WriteQueryVolume(bufferWriter, BrokerFrame.QueryVolume(51, 'C')));
+        await harness.SendControlAsync(BrokerFrame.QueryVolume(51, 'C'));
         var controlReply = await harness.ReadControlAsync();
 
         Assert.HasCount(1, frames);
@@ -732,8 +732,7 @@ public class JournalBrokerHostScanTests
         await using var harness = new HostChannelHarness(host, blockWriter);
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteArmAndScan(writer,
-            BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose, expectedVolumeSerial: 0)));
+        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose, expectedVolumeSerial: 0));
         await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.AreEqual(deleteOnClose, blockWriter.DeleteOnClose);

@@ -133,9 +133,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_CatchUpLostBeforeScanReady_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed))),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
             pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                writer => BrokerProtocol.WriteCatchUpLost(writer, BrokerFrame.CatchUpLost(TrimmedLoss()))));
+                BrokerFrame.CatchUpLost(TrimmedLoss())));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("CatchUpLost", lost.Message);
@@ -145,11 +145,11 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_ScanCompletedAfterCatchUpLost_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0))),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
             pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                writer => BrokerProtocol.WriteCatchUpLost(writer, BrokerFrame.CatchUpLost(TrimmedLoss()))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted())));
+                BrokerFrame.CatchUpLost(TrimmedLoss())),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("ScanCompleted", lost.Message);
@@ -159,10 +159,10 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_JournalBatchAsTerminalFrame_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0))),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
             pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                writer => BrokerProtocol.WriteJournalBatch(writer, BrokerFrame.JournalBatch(Armed, [], []))));
+                BrokerFrame.JournalBatch(Armed, [], [])));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("JournalBatch", lost.Message);
@@ -175,9 +175,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_TruncatedFrameAfterTerminal_IsChannelLost()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted())),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()),
             pipe => WriteRawAsync(pipe, [10, 0, 0, 0, (byte)BrokerFrameKind.Heartbeat]));
 
         Assert.AreEqual('C', lost.Volume);
@@ -188,9 +188,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_InvalidFrameLengthAfterTerminal_IsChannelLost()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteCursor(writer, BrokerFrame.ArmedCursor(Armed))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanReady(writer, BrokerFrame.ScanReady(0))),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, writer => BrokerProtocol.WriteScanCompleted(writer, BrokerFrame.ScanCompleted())),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()),
             pipe => WriteRawAsync(pipe, BitConverter.GetBytes(0)));
 
         Assert.AreEqual('C', lost.Volume);

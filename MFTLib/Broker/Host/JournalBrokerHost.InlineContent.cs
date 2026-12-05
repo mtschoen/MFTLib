@@ -55,7 +55,7 @@ sealed partial class JournalBrokerHost
             }
 
             await channel.Pipe.WriteFrameAsync(
-                writer => BrokerProtocol.WriteInlineContentCompleted(writer, BrokerFrame.InlineContentCompleted()),
+                BrokerFrame.InlineContentCompleted(),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException
@@ -106,7 +106,7 @@ sealed partial class JournalBrokerHost
                 await foreach (var batch in _batches.Reader.ReadAllAsync(_channelToken).ConfigureAwait(false))
                 {
                     await _channel.Pipe.WriteFrameAsync(
-                        writer => BrokerProtocol.WriteInlineContentBatch(writer, batch), _channelToken)
+                        batch, _channelToken)
                         .ConfigureAwait(false);
                     _credits.Release();
                 }

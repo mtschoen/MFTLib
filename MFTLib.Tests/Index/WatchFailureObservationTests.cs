@@ -72,12 +72,12 @@ public class WatchFailureObservationTests
             await starting;
             if (caughtUpFirst)
             {
-                await HostChannelHarness.WriteFrameAsync(host, writer => BrokerProtocol.WriteCaughtUp(writer, BrokerFrame.CaughtUp()));
+                await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.CaughtUp());
                 await index.WaitForCatchUpAsync(token);
                 Assert.AreEqual(WatchState.CaughtUp, index.Status.Watch.State);
             }
 
-            await HostChannelHarness.WriteFrameAsync(host, writer => BrokerProtocol.WriteStalled(writer, BrokerFrame.Stalled(marker)));
+            await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Stalled(marker));
             var fault = await announced.Task.WaitAsync(token);
             Assert.AreEqual(WatchFaultKind.Channel, fault.Kind);
             Assert.AreEqual('T', fault.Volume);
@@ -125,7 +125,7 @@ public class WatchFailureObservationTests
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator();
         await using var _ = reader.ConfigureAwait(false);
         var first = reader.MoveNextAsync().AsTask();
-        await HostChannelHarness.WriteFrameAsync(host, writer => BrokerProtocol.WriteError(writer, BrokerFrame.Error(0, marker)));
+        await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Error(0, marker));
 
         var failure = await Assert.ThrowsAsync<VolumeWatchFaultException>(
             () => first.WaitAsync(HangGuard));

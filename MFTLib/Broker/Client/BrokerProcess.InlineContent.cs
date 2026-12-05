@@ -38,8 +38,7 @@ sealed partial class BrokerProcess
         ReadOnlyMemory<InlineContentRequest> chunk, InlineContentSink sink, CancellationToken cancellationToken)
     {
         var channel = await OpenChannelAsync(volume,
-            writer => BrokerProtocol.WriteReadInlineContent(writer,
-                BrokerFrame.ReadInlineContent(chunk, expectedVolumeSerial)),
+            BrokerFrame.ReadInlineContent(chunk, expectedVolumeSerial),
             cancellationToken).ConfigureAwait(false);
         await using var ownedChannel = channel.ConfigureAwait(false);
         var frames = new BrokerChannelFrames(channel, "inline content");

@@ -16,8 +16,7 @@ public partial class BrokerProtocolTests
     public void GrowUsnJournalFrame_RoundTrips_RequestIdVolumeSizesAndOverride(bool allowAboveMaximumRecommendedSize)
     {
         var frame = RoundTrip(
-            BrokerFrame.GrowUsnJournal(12, 'c', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize),
-            BrokerProtocol.WriteGrowUsnJournal);
+            BrokerFrame.GrowUsnJournal(12, 'c', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize));
 
         Assert.AreEqual(BrokerFrameKind.GrowUsnJournal, frame.Kind);
         Assert.AreEqual(12u, frame.RequestId);
@@ -47,7 +46,7 @@ public partial class BrokerProtocolTests
                 AllocationDelta = 0x02000000L
             }
         };
-        var frame = RoundTrip(BrokerFrame.UsnJournalGrowthResult(12, expected), BrokerProtocol.WriteUsnJournalGrowthResult);
+        var frame = RoundTrip(BrokerFrame.UsnJournalGrowthResult(12, expected));
 
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, frame.Kind);
         Assert.AreEqual(12u, frame.RequestId);
@@ -59,7 +58,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_GrowUsnJournalFrame()
     {
-        AssertWireBytes(w => BrokerProtocol.WriteGrowUsnJournal(w, BrokerFrame.GrowUsnJournal(5, 'c', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize: true)),
+        AssertWireBytes(BrokerFrame.GrowUsnJournal(5, 'c', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize: true),
         [
             0x18, 0x00, 0x00, 0x00, // totalLength = 24
             0x05, // kind = GrowUsnJournal
@@ -71,7 +70,7 @@ public partial class BrokerProtocolTests
         ]);
 
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        Assert.ThrowsExactly<ArgumentException>(() => BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(5, default, 0x08000000, 0x01000000, false)));
+        Assert.ThrowsExactly<ArgumentException>(() => BrokerProtocol.Write(buffer, BrokerFrame.GrowUsnJournal(5, default, 0x08000000, 0x01000000, false)));
         Assert.AreEqual(0, buffer.WrittenCount);
     }
 
@@ -89,7 +88,7 @@ public partial class BrokerProtocolTests
                 AllocationDelta = 0x01000000
             }
         };
-        AssertWireBytes(w => BrokerProtocol.WriteUsnJournalGrowthResult(w, BrokerFrame.UsnJournalGrowthResult(5, growth)),
+        AssertWireBytes(BrokerFrame.UsnJournalGrowthResult(5, growth),
         [
             0x26, 0x00, 0x00, 0x00, // totalLength = 38
             0x06, // kind = UsnJournalGrowthResult
@@ -104,7 +103,7 @@ public partial class BrokerProtocolTests
         var invalidBuffer = new System.Buffers.ArrayBufferWriter<byte>();
         var invalidGrowth = growth with { Outcome = (UsnJournalGrowthOutcome)99 };
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
-            BrokerProtocol.WriteUsnJournalGrowthResult(invalidBuffer, BrokerFrame.UsnJournalGrowthResult(5, invalidGrowth)));
+            BrokerProtocol.Write(invalidBuffer, BrokerFrame.UsnJournalGrowthResult(5, invalidGrowth)));
         Assert.AreEqual(0, invalidBuffer.WrittenCount);
     }
 }

@@ -24,7 +24,7 @@ public partial class BrokerProtocolTests
     static byte[] BatchFrameWithOneEntry(string fileName)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.WriteJournalBatch(buffer, BrokerFrame.JournalBatch(new UsnJournalCursor(7, 100),
+        BrokerProtocol.Write(buffer, BrokerFrame.JournalBatch(new UsnJournalCursor(7, 100),
         [
             UsnJournalEntry.Create(new UsnJournalEntryOptions
             {
@@ -51,22 +51,22 @@ public partial class BrokerProtocolTests
         switch (kind)
         {
             case BrokerFrameKind.OpenChannel:
-                BrokerProtocol.WriteOpenChannel(buffer, BrokerFrame.OpenChannel(1, 'C', "p"));
+                BrokerProtocol.Write(buffer, BrokerFrame.OpenChannel(1, 'C', "p"));
                 break;
             case BrokerFrameKind.ChannelOpened:
-                BrokerProtocol.WriteChannelOpened(buffer, BrokerFrame.ChannelOpened(1));
+                BrokerProtocol.Write(buffer, BrokerFrame.ChannelOpened(1));
                 break;
             case BrokerFrameKind.QueryVolume:
-                BrokerProtocol.WriteQueryVolume(buffer, BrokerFrame.QueryVolume(1, 'C'));
+                BrokerProtocol.Write(buffer, BrokerFrame.QueryVolume(1, 'C'));
                 break;
             case BrokerFrameKind.VolumeInfo:
-                BrokerProtocol.WriteVolumeInfo(buffer, BrokerFrame.VolumeInfo(1, 1024, 4096));
+                BrokerProtocol.Write(buffer, BrokerFrame.VolumeInfo(1, 1024, 4096));
                 break;
             case BrokerFrameKind.GrowUsnJournal:
-                BrokerProtocol.WriteGrowUsnJournal(buffer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
+                BrokerProtocol.Write(buffer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
                 break;
             case BrokerFrameKind.UsnJournalGrowthResult:
-                BrokerProtocol.WriteUsnJournalGrowthResult(buffer, BrokerFrame.UsnJournalGrowthResult(1, new UsnJournalGrowthResult
+                BrokerProtocol.Write(buffer, BrokerFrame.UsnJournalGrowthResult(1, new UsnJournalGrowthResult
                 {
                     Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
                     RequestedMaximumSize = 0x08000000,
@@ -79,37 +79,37 @@ public partial class BrokerProtocolTests
                 }));
                 break;
             case BrokerFrameKind.Error:
-                BrokerProtocol.WriteError(buffer, BrokerFrame.Error(1, "e"));
+                BrokerProtocol.Write(buffer, BrokerFrame.Error(1, "e"));
                 break;
             case BrokerFrameKind.Heartbeat:
-                BrokerProtocol.WriteHeartbeat(buffer, BrokerFrame.Heartbeat());
+                BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat());
                 break;
             case BrokerFrameKind.Stalled:
-                BrokerProtocol.WriteStalled(buffer, BrokerFrame.Stalled("s"));
+                BrokerProtocol.Write(buffer, BrokerFrame.Stalled("s"));
                 break;
             case BrokerFrameKind.ArmAndScan:
-                BrokerProtocol.WriteArmAndScan(buffer, BrokerFrame.ArmAndScan("s", includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
+                BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("s", includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
                 break;
             case BrokerFrameKind.Cursor:
-                BrokerProtocol.WriteCursor(buffer, BrokerFrame.ArmedCursor(new UsnJournalCursor(1, 2)));
+                BrokerProtocol.Write(buffer, BrokerFrame.ArmedCursor(new UsnJournalCursor(1, 2)));
                 break;
             case BrokerFrameKind.ScanProgress:
-                BrokerProtocol.WriteScanProgress(buffer, BrokerFrame.ScanProgress(BlockWriteProgress.Scanning(1, 3)));
+                BrokerProtocol.Write(buffer, BrokerFrame.ScanProgress(BlockWriteProgress.Scanning(1, 3)));
                 break;
             case BrokerFrameKind.CatchUpLost:
-                BrokerProtocol.WriteCatchUpLost(buffer, BrokerFrame.CatchUpLost(FullLoss));
+                BrokerProtocol.Write(buffer, BrokerFrame.CatchUpLost(FullLoss));
                 break;
             case BrokerFrameKind.ScanReady:
-                BrokerProtocol.WriteScanReady(buffer, BrokerFrame.ScanReady(1));
+                BrokerProtocol.Write(buffer, BrokerFrame.ScanReady(1));
                 break;
             case BrokerFrameKind.StartWatch:
-                BrokerProtocol.WriteStartWatch(buffer, BrokerFrame.StartWatch(new UsnJournalCursor(1, 2)));
+                BrokerProtocol.Write(buffer, BrokerFrame.StartWatch(new UsnJournalCursor(1, 2)));
                 break;
             case BrokerFrameKind.CaughtUp:
-                BrokerProtocol.WriteCaughtUp(buffer, BrokerFrame.CaughtUp());
+                BrokerProtocol.Write(buffer, BrokerFrame.CaughtUp());
                 break;
             case BrokerFrameKind.ScanCompleted:
-                BrokerProtocol.WriteScanCompleted(buffer, BrokerFrame.ScanCompleted());
+                BrokerProtocol.Write(buffer, BrokerFrame.ScanCompleted());
                 break;
         }
 
