@@ -74,7 +74,7 @@ read-back maximum did not increase), the requested and maximum recommended sizes
 settings read back from the volume. `target` is a `UsnJournalSettings` carrying the
 requested maximum size and allocation delta.
 
-Consumers create index sources only through `BrokerSession.CreateIndexSource(scanOptions)`.
+A consumer that uses the broker creates its index source through `BrokerSession.CreateIndexSource(scanOptions)`.
 Application code owns a `BrokerSession`; test sessions use
 `BrokerTestHarness.CreateSession` with an `InProcessBrokerHandle` launch callback.
 
@@ -116,8 +116,9 @@ request, and returns the root's running watch. The watch source, the root
 watch handle and the block producer are internal to MFTLib; a consumer holds
 only the opaque `MftIndexSource`.
 
-A process with no MFT source leaves `FileIndexOptions.MftSource` null. When an
-MFT volume needs a scan, its failure kind is `RootFailureKind.MftUnavailable` with reason `NoMftSource`
+A process with no MFT source leaves `FileIndexOptions.MftSource` null. With `ProducerSelection.Automatic`, an
+open that needs a scan walks the directory tree and reports `RootStatus.MftUnavailable` of `NoMftSource`. With `MftOnly`, and for a
+rescan that needs the source, the root fails with kind `RootFailureKind.MftUnavailable` and reason `NoMftSource`
 and its library message is `Volume {volume}: no MFT source is available to scan this volume.`
 The application maps the kind to its own display text using its known context.
 A rescan cannot recover the root while the source remains null. Usable cached
@@ -155,10 +156,10 @@ A root that settles `RootState.Failed` has no block, and `RootStatus.Failure.Kin
 | Kind | Meaning |
 | --- | --- |
 | `CacheDeclined` | `CacheMode.ExistingOnly` found no usable cached block, or one from another producer, and forbade a scan. |
-| `CacheIdentityMismatch` | `CacheMode.ExistingOnly` found a block whose cache tag differs from `FileIndexOptions.CacheTag`. |
+| `CacheIdentityMismatch` | `CacheMode.ExistingOnly` found a block whose cache tag differs from `FileIndexOptions.CacheTag` or whose scan shape differs from the open's. |
 | `InUse` | `CacheMode.ExistingOnly` found the block owned by another live `FileIndex`. |
 | `ProducerFailed` | The selected producer ran and failed. |
-| `MftUnavailable` | The MFT could not serve the root: `MftOnly` found the volume ineligible, no `MftSource` was available for a scan, or a broker launch or elevation failed during a rescan. `RootStatus.MftUnavailable` says why. |
+| `MftUnavailable` | The MFT could not serve the root: `MftOnly` found the volume ineligible, no `MftSource` was available for a scan, or a broker launch or elevation failed during an `MftOnly` open or a rescan. `RootStatus.MftUnavailable` says why. |
 
 `RescanAsync` clears `Failure` only after successful publication. A failed attempt can retain a `Ready` block with `ProducerFailed` or `MftUnavailable`. `CacheMode.ExistingOnly` opens still report their cache refusal before attempting production.
 
@@ -245,12 +246,12 @@ Read the root's `RootWatchStatus.CheckpointLoss` using
 workflow. After the user chooses to grow the journal, use the session and rescan:
 
 ```csharp
-if (loss.TryGetGrowthTarget(out var target))
+if (index.Status.Watch.CheckpointLoss is { } loss && loss.TryGetGrowthTarget(out var target))
 {
     var current = index.QueryUsnJournalSettings();
     if (target.MaximumSize > current.MaximumSize)
     {
-        await broker.GrowUsnJournalAsync(loss.Volume, target, cancellationToken);
+        await session.GrowUsnJournalAsync(loss.Volume, target, cancellationToken);
         var result = await index.RescanAsync(cancellationToken);
         if (result.Failure is not null)
         {

@@ -9,10 +9,10 @@ Self-elevation requires Windows, a known executable other than the `dotnet` host
 
 The unelevated client creates the broker's pipes with a DACL that grants only the current user's SID, and the elevated broker connects as the client end. The broker does not use `PipeOptions.CurrentUserOnly`: .NET compares the pipe owner with the token's owner SID, and an elevated token's owner is Administrators while its user SID is the same as the unelevated user's, so the option would refuse the connection. The broker instead checks the connected pipe's DACL names only its own user SID and offers only `TokenImpersonationLevel.Identification`. A broker that finds no control pipe within 30 seconds exits with code 1. [Broker lifetime](broker-lifetime.md) has the contract.
 
-Once an elevated broker is running, it serves whole-volume metadata (the full MFT and live USN journal of any NTFS volume) to any same-user process able to volume the client; Windows UAC does not treat the boundary between an unelevated process and an elevated process under the same user account as a security boundary. Validating that channel pipe names match `mftlib-broker-` plus 32 ASCII hex digits and that scan section names match `mftlib-block-<volume>-` plus 32 ASCII hex digits for the channel's volume constrains which kernel objects the broker will open or map, without providing authentication or an ownership guarantee over those names. `UsnJournalSettings.QueryMaximumRecommendedSize` exposes the volume's maximum recommended journal size (the smaller of 8 GiB and 5% of the volume's total size read at request time, rounded down to a multiple of 1 MiB) before elevation, and `GrowUsnJournal` treats that recommended cap as a soft safety rail: without an explicit override it clamps requests above the cap and reports `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`, with `allowAboveMaximumRecommendedSize: true` it applies the requested size in full and reports `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`, and if the post-call read-back maximum does not exceed the pre-call maximum it reports `UsnJournalGrowthOutcome.Unchanged`.
+Once an elevated broker is running, it serves whole-volume metadata (the full MFT and live USN journal of any NTFS volume) to any same-user process able to reach the client; Windows UAC does not treat the boundary between an unelevated process and an elevated process under the same user account as a security boundary. Validating that channel pipe names match `mftlib-broker-` plus 32 ASCII hex digits and that scan section names match `mftlib-block-<volume>-` plus 32 ASCII hex digits for the channel's volume constrains which kernel objects the broker will open or map, without providing authentication or an ownership guarantee over those names. `UsnJournalSettings.QueryMaximumRecommendedSize` exposes the volume's maximum recommended journal size (the smaller of 8 GiB and 5% of the volume's total size read at request time, rounded down to a multiple of 1 MiB) before elevation, and `GrowUsnJournal` treats that recommended cap as a soft safety rail: without an explicit override it clamps requests above the cap and reports `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`, with `allowAboveMaximumRecommendedSize: true` it applies the requested size in full and reports `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`, and if the post-call read-back maximum does not exceed the pre-call maximum it reports `UsnJournalGrowthOutcome.Unchanged`.
 
-A full `dotnet test` run raises no prompt in either mode. The only tests that reach a sample's entry point
-are `SampleProgramWatch_EntryPoint_UnknownOption_PrintsUsageAndReturnsTwo` (a command line the parser refuses) and the Benchmark entry-point test (which cannot elevate); every other test of the relaunch stubs the
+A full `dotnet test` run raises no prompt in either mode. The only test that reaches a sample's entry point
+is `SampleProgramWatch_EntryPoint_UnknownOption_PrintsUsageAndReturnsTwo` (a command line the parser refuses); every other test of the relaunch stubs the
 dialog, `_canSelfElevate` and `_tryRunElevated`. Tests that need an elevated process skip themselves when the
 process is not elevated.
 
@@ -48,7 +48,7 @@ Watch waits the default 30 seconds for the elevated broker to connect unless `--
 as the samples: a system-modal `WScript.Shell.Popup` (flags 4096 + 64 + 1, so it takes the foreground and plays the information sound) naming the script, saying a UAC
 prompt follows and why (elevated admin tests and coverage), and listing the elevated command. OK continues; Cancel stops with a clear message and a nonzero exit.
 A dismissal within 0.75 seconds is shown again, and five minutes unanswered (Popup returns -1) counts as Cancel with no UAC prompt.
-`MFTLIB_SAMPLE_UNATTENDED=1` skips elevation with a message and the same nonzero exit, never showing the dialog; `run-coverage.ps1 -NonInteractive` and `-NoElevation` never elevate.
+`MFTLIB_SAMPLE_UNATTENDED=1` skips elevation with a message and the same nonzero exit, never showing the dialog; `run-coverage.ps1 -NonInteractive` and `native-coverage-elevated.ps1 -NoElevation` never elevate.
 The dialog is the replaceable function `Invoke-ElevationPopup`, which `test-native-coverage-elevated.ps1` stubs to cover OK, Cancel, quick dismissal and timeout, and that test also fails when a `'runas'` spelling appears in any other file under `scripts/`.
 
 ## Double-click and bare launches
@@ -65,7 +65,7 @@ the elevated run, and the elevated window closes without waiting.
 
 Watch with no arguments is `watch` over every ready local NTFS volume: it prints which volumes it chose, scans each with a
 running row count (a line each 250000 rows within a scan phase), then prints changes while accepting `add-root <path>`.
-Enter or end of input stops. `--seconds N` replaces the command loop with a fixed length, and an unattended run that is elevated, or one whose input is redirected,
+Enter or end of input stops. `--seconds N` replaces the command loop with a fixed length, and an unattended run that is elevated, and any run whose input is redirected,
 watches for ten seconds. An unattended run that is not elevated exits 1 without watching, as the Unattended section
 below describes. `scan` makes one pass per listed root and returns. Any root that failed makes the exit code 1.
 
@@ -92,8 +92,8 @@ Defender module by absolute path (`Import-Module` of `$env:SystemRoot\System32\W
 `-ErrorAction Stop`), so a module planted in a per-user `PSModulePath` directory is never autoloaded into the
 elevated session, then runs one single-quoted module-qualified `Defender\Add-MpPreference -ExclusionProcess`
 literal per name, so a name cannot inject a command. PowerShell receives the script as
-`-NoProfile -NonInteractive -Command <script>`: no temporary file is written and no encoded command is used. The unelevated
-launch passes it through `ArgumentList`; the elevated launch goes through ShellExecute, which ignores `ArgumentList`, so
+`-NoProfile -NonInteractive -Command <script>`: no temporary file is written and no encoded command is used. The direct
+launch (by an already elevated process) passes it through `ArgumentList`; the `runas` launch goes through ShellExecute, which ignores `ArgumentList`, so
 it passes one `Arguments` string with the script wrapped as a single quoted argument.
 
 Tests use `MFTLibTestExtensions.DefenderExclusionIsolation.ScriptPowerShell`, a process-global scope (use a nonparallel
