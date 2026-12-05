@@ -180,13 +180,13 @@ number or a record number below its predecessor is a malformed request and the h
 anything.
 
 A native call answers nothing until it returns, so `ReadMftInlineContent` returns after at most one group read (one
-read of at most 8 MiB inside one `$MFT` run, plus one single-record reread of each record a short or failed group
-read did not deliver), and the host publishes progress for every answer that call produced. Every
+read of at most 8 MiB inside one `$MFT` run) plus at most 256 single-record rereads of records a short or failed group
+read did not deliver (`kMaximumRereadsPerCall`), and the host publishes progress for every answer that call produced. Every
 completed group read is therefore a chance to publish progress, whatever the layout: a fragmented `$MFT` splits groups at
-run boundaries into more calls, never into a longer one. The rereads of a short or failed group read are the exception:
-they run inside that group's call, so on failing media one call can spend up to one single-record read per requested
-record of an 8 MiB group (8,192 at 1 KiB records) before it publishes any answer: those rereads can run to the 30-second
-limit, and a call that exceeds it is stalled like any other slow step ([owner ruling](/schoen/MFTLib/issues/979#issuecomment-182389)). A call answers the requests that need no read on its way to its
+run boundaries into more calls, never into a longer one. A group that failed, or came up short, with more records than
+the reread limit is answered across several calls: the call that hit the limit reports a salvage cursor (the end of that
+group's requests) and the next call, handed the cursor back, skips the group read and rereads the following records on
+their own, so no call repeats the failed group read. A call answers the requests that need no read on its way to its
 one group read, each with at most one binary search of the runs and no I/O ([run lookup](architecture.md)).
 The read runs on a thread-pool thread and queues each full batch behind four credits, so a slow client holds back only
 its own read; a failed pipe write cancels the read. The channel publishes `Processing` before it opens the volume (the

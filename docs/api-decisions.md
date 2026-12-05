@@ -1616,13 +1616,19 @@ process. This was established by reading those files, not by an attack attempt.
 **Revisit only if:** a consumer needs the content read to honour file permissions (it would have to open the file), or a
 session authenticates its broker and the content read should then be limited to that identity.
 
-## A reread that stalls on failing media is an accepted limit
+## A failed group read is salvaged in bounded rereads with a cursor
 
-**Decision (owner ruling 2026-11-20, issue 979):** for 0.3, a reread that stalls on failing media is an accepted,
-documented limit of the broker's inline content read ([broker lifetime](broker-lifetime.md)). The channel watchdog ends
-the read after 30 seconds without progress and the read reports failure. There is no watchdog or reader change in 0.3.
+**Decision (owner ruling 2026-12-04, issue 993):** a native inline content call rereads at most 256 records
+(`kMaximumRereadsPerCall`) after a short or failed group read, then returns. The call reports a salvage cursor (the end of
+the failed group's requests) and the caller hands it back, so the next call skips the group read and rereads the
+following records on their own ([broker lifetime](broker-lifetime.md)). A record's answer never depends on which records
+share its read, and the channel watchdog still fails a read that makes no progress for 30 seconds.
 
-**Revisit only if:** the idea held in [issue 993](/schoen/MFTLib/issues/993) is taken up.
+**Reason:** the rereads of one failed 8 MiB group can number 8,192 at 1 KiB records, about 33 seconds at 4 ms each on
+failing media, past the 30-second limit, so a read that was still recovering could be reported failed. Marking every
+undelivered record `Unreadable` instead would make a record's answer depend on which records share its read.
+
+**Revisit only if:** the reread limit proves too small or too large against measured failing media.
 
 ## The InlineContent family names the content read
 

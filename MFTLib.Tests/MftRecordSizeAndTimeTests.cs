@@ -16,9 +16,9 @@ public class MftRecordSizeAndTimeTests
 
     [TestMethod]
     [TestCategory("Smoke")]
-    public void NativeLibrary_ReportsAbiVersionThirteen()
+    public void NativeLibrary_ReportsAbiVersionFifteen()
     {
-        Assert.AreEqual(14u, MFTLibNative.Hooks._getMftNativeAbiVersion());
+        Assert.AreEqual(15u, MFTLibNative.Hooks._getMftNativeAbiVersion());
     }
 
     [TestMethod]

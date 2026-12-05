@@ -16,4 +16,10 @@ struct MftInlineReadCall
     public IntPtr Buffer; // byte*, at least MFTLibNative.MinimumInlineContentBufferBytes
     public ulong BufferLength;
     public IntPtr Control; // MftParseControl*, or zero
+
+    /// <summary>
+    ///     The salvage end the previous result reported, or zero: requests below it belong to a group read that
+    ///     failed, so this call rereads each record on its own instead of repeating the group read.
+    /// </summary>
+    public ulong SalvageEnd;
 }

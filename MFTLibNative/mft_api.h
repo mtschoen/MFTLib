@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 14;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 15;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -194,7 +194,11 @@ struct MftInlineReaderInfo {
 
 // What one ReadMftInlineContent call is asked: answer requests[startIndex, requestCount) in ascending
 // record order, placing returned content in buffer (at least MFT_INLINE_MINIMUM_BUFFER_BYTES). control
-// may be null; its cancelRequested ends the call between reads.
+// may be null; its cancelRequested ends the call between reads. salvageEnd is the salvageEnd the previous call's
+// result reported, or zero for none: requests below it belong to a group read that failed or came up short, so this
+// call skips the group read and rereads each record on its own. It is trusted like startIndex apart from a range
+// check (zero, or above startIndex and at most requestCount, else the call fails as invalid arguments): a wrong
+// value changes how many reads a call makes, never what a record answers.
 struct MftInlineReadCall {
     MftInlineRequest* requests;
     uint64_t requestCount;
@@ -202,15 +206,19 @@ struct MftInlineReadCall {
     uint8_t* buffer;
     uint64_t bufferLength;
     const MftParseControl* control;
+    uint64_t salvageEnd;
 };
 
-// What one ReadMftInlineContent call did. nextRequest is the first request not yet answered:
-// requestCount when the call finished, less when the buffer filled, the call was cancelled or it failed.
+// What one ReadMftInlineContent call did. nextRequest is the exclusive end of the answered prefix, equal to
+// requestCount when the whole array is answered. salvageEnd is zero, or the exclusive end to reuse whenever a short
+// or failed group still has unanswered requests, including a buffer-limited return; the caller hands it back in the
+// next call, which rereads single records below it.
 struct MftInlineReadResult {
     uint64_t nextRequest;
     uint64_t bytesUsed;
     uint64_t readCalls;
     uint64_t bytesRead;
+    uint64_t salvageEnd;
     uint32_t cancelled;
     // 1 when the call failed (invalid arguments, unordered requests or a native fault); errorMessage says why.
     uint32_t failed;
@@ -221,12 +229,12 @@ struct MftInlineReadResult {
 // The smallest content buffer a read accepts: no resident value is larger than one record.
 constexpr uint64_t MFT_INLINE_MINIMUM_BUFFER_BYTES = 65536;
 
-static_assert(sizeof(MftInlineReadCall) == 3 * sizeof(uint64_t) + 3 * sizeof(void*),
-              "MftInlineReadCall is three pointers and three 64-bit fields, packed");
+static_assert(sizeof(MftInlineReadCall) == 4 * sizeof(uint64_t) + 3 * sizeof(void*),
+              "MftInlineReadCall is three pointers and four 64-bit fields, packed");
 static_assert(sizeof(MftInlineReaderInfo) == 12 + 2 * MFT_ERROR_MESSAGE_UNITS,
               "MftInlineReaderInfo is a 64-bit count, a 32-bit field and 256 UTF-16 message units");
-static_assert(sizeof(MftInlineReadResult) == 40 + 2 * MFT_ERROR_MESSAGE_UNITS,
-              "MftInlineReadResult is four 64-bit counters, two 32-bit fields and 256 UTF-16 message units");
+static_assert(sizeof(MftInlineReadResult) == 48 + 2 * MFT_ERROR_MESSAGE_UNITS,
+              "MftInlineReadResult is five 64-bit counters, two 32-bit fields and 256 UTF-16 message units");
 
 struct UsnJournalEntry {
     uint64_t recordNumber;        // file reference number (lower 48 bits)

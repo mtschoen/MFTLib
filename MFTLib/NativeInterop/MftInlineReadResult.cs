@@ -15,6 +15,10 @@ unsafe struct MftInlineReadResult
     public ulong BytesUsed;
     public ulong ReadCalls;
     public ulong BytesRead;
+
+    /// <summary>Zero, or the request index below which the next call must reread single records; hand it back.</summary>
+    public ulong SalvageEnd;
+
     public uint Cancelled;
     public uint Failed; // 1 when the call could not run; ErrorMessage says why
     public fixed ushort ErrorMessageUnits[ErrorMessageLength];
