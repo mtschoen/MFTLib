@@ -5,14 +5,14 @@ public sealed partial class FileIndex
     /// <summary>
     ///     <c>Starting</c>: the source has been invoked and has not
     ///     returned a handle yet. <c>Running</c>: the handle is published
-    ///     and the pump is scheduled. <c>Faulted</c>: the pump ended with
-    ///     a fault while the instance was current.
+    ///     and the pump is scheduled. A fault is not a lifecycle state: the
+    ///     instance's catch-up slot is its one record
+    ///     (<see cref="WatchInstance.IsFaulted" />).
     /// </summary>
     internal enum WatchInstanceState
     {
         Starting,
         Running,
-        Faulted,
 
         /// <summary>Stopped or superseded; teardown is in progress.</summary>
         Retiring
@@ -90,9 +90,12 @@ public sealed partial class FileIndex
         ResolvedRoot Resolved { get; } = creation.Resolved;
 
         public RootBlock? Block;
-        PendingRootResult? _lastResult;
+
+        // The scan-outcome records RecordOutcomeLocked alone writes: the published block's facts and the last
+        // scan failure are kept apart, so a ready root can carry a later failure.
+        PublishedBlockFacts? _publishedFacts;
         public RootState BlocklessState = RootState.Offline;
-        RootFailure? _failure;
+        ScanFailure? _scanFailure;
         string? _watchFailureMessage;
         JournalCheckpointLoss? _checkpointLoss;
         UnresumableCheckpointReason? _unresumableCheckpoint;
@@ -113,8 +116,13 @@ public sealed partial class FileIndex
         /// </summary>
         public RecoveryTicket? Recovery;
 
-        /// <summary>Where the root stands in its automatic recovery.</summary>
-        RecoveryState _recoveryState;
+        /// <summary>
+        ///     Where the root stands in its automatic recovery. This is a phase, not the ticket's lifetime:
+        ///     <see cref="RecoveryState.RecoveredAwaitingCatchUp" /> starts when a recovery's restart registers
+        ///     and deliberately survives the ticket's removal until that watch catches up, faults, or is
+        ///     superseded.
+        /// </summary>
+        RecoveryState _recoveryPhase;
 
         /// <summary>The root's current watch instance, or none.</summary>
         public WatchInstance? Current;

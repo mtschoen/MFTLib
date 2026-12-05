@@ -16,12 +16,13 @@ public sealed partial class FileIndex
             WatchHandoff handoff;
             lock (StateLock)
             {
-                if (request is not null && view.Request is not null && !ReferenceEquals(view.Request, request))
+                // A different request present on the view replaced this one and keeps its own fault; an absent
+                // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
+                if (request is not null && _requests.TryGetValue(view, out var present) && !ReferenceEquals(present, request))
                 {
                     return Task.CompletedTask;
                 }
-                var removed = _requesters.Remove(view);
-                view.Request = null;
+                var removed = _requests.Remove(view);
                 _ = TakeOutstandingFaultLocked(view);
                 if (!removed)
                 {
@@ -102,7 +103,7 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Detaches and returns the current block and clears the last result. The caller holds
+        ///     Detaches and returns the current block and clears its published facts. The caller holds
         ///     <see cref="StateLock" />.
         /// </summary>
         public RootBlock? DetachCurrentBlockLocked()
@@ -113,7 +114,7 @@ public sealed partial class FileIndex
             {
                 view.Block = null;
             }
-            _lastResult = null;
+            _publishedFacts = null;
             return current;
         }
 

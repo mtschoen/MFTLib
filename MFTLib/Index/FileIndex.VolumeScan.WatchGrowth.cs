@@ -152,10 +152,12 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Step 3: renames the canonical file aside and schedules its deletion on the published mapping, then renames
-        ///     the replacement to the canonical name. Two renames, because Windows refuses to move a file over a canonical
-        ///     file that is still mapped (<c>BlockFileAtomicReplaceTests</c>). A failed second rename puts the old file
-        ///     back, so the published block keeps its name.
+        ///     Step 3: renames the canonical file aside, then renames the replacement to the canonical name, and only
+        ///     then schedules the renamed-aside file's deletion on the published mapping's release. Two renames, because
+        ///     Windows refuses to move a file over a canonical file that is still mapped
+        ///     (<c>BlockFileAtomicReplaceTests</c>). A failed second rename attempts to put the old file back before
+        ///     anything is scheduled, so its restore has no deletion to cancel. The published block stays mapped either way;
+        ///     if a restore that fails with an I/O or access error leaves the canonical file missing, the next open follows its cache mode.
         /// </summary>
         void RenameGrownBlockIntoPlace(RootBlock rootBlock, BlockFile replacement, string replacementPath,
             string canonicalPath, CancellationToken cancellationToken)
@@ -185,8 +187,8 @@ public sealed partial class FileIndex
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // The published block stays mapped either way; with no canonical file the next open cold-scans and its
-                // sweep removes the renamed-aside sibling.
+                // Restoring is best effort and the published block stays mapped either way; if the canonical file is
+                // missing, the next open follows its cache mode, and its sweep removes the renamed-aside sibling.
             }
         }
 

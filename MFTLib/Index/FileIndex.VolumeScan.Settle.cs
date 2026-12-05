@@ -74,9 +74,9 @@ public sealed partial class FileIndex
                 lock (StateLock)
                 {
                     if (view.Options.Producer == ProducerSelection.Automatic && Block is null &&
-                        _failure is { Kind: RootFailureKind.MftUnavailable })
+                        _scanFailure is { Failure.Kind: RootFailureKind.MftUnavailable } unavailable)
                     {
-                        return _lastMftFailure;
+                        return unavailable.MftUnavailable;
                     }
                     if (run.Writes || Block is not null || BlocklessState == RootState.Offline)
                     {
@@ -140,11 +140,8 @@ public sealed partial class FileIndex
             }
         }
 
-        static void RecordViewDeclineLocked(IndexView view, RootFailureKind kind)
-        {
-            var result = new PendingRootResult { ProducerFailureMessage = DescribeExistingOnlyRefusal(view.Root, kind) };
-            view.OpenFailure = (new RootFailure(kind, result.ProducerFailureMessage), result);
-        }
+        static void RecordViewDeclineLocked(IndexView view, RootFailureKind kind) =>
+            view.OpenFailure = new RootFailure(kind, DescribeExistingOnlyRefusal(view.Root, kind));
 
         /// <summary>
         ///     The refusal sentence of a <see cref="CacheMode.ExistingOnly" /> open that found no adoptable block:

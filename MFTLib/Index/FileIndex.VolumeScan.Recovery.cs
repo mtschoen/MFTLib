@@ -37,7 +37,7 @@ public sealed partial class FileIndex
         {
             Recovery?.MarkSuperseded();
             Recovery = null;
-            _recoveryState = RecoveryState.None;
+            _recoveryPhase = RecoveryState.None;
             _absentRecovery = null;
             ReleaseArrivalSubscriptionLocked();
         }
@@ -54,19 +54,38 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                if (IsClosing || !AnyRequestLocked || !IsCurrentWatchOverItsBlockLocked(instance) ||
-                    instance.State != WatchInstanceState.Faulted)
-                {
-                    return null;
-                }
-
-                var ticket = new RecoveryTicket(instance, instance.ArmedBlock, ClosingToken);
-                Recovery = ticket;
-                _recoveryState = RecoveryState.Recovering;
-                _recoveryCompletions.Add(ticket.Completion);
-                NoteWatchStateLocked(fault);
-                return ticket;
+                return IsRecoveryEligibleLocked(instance, instance.ArmedBlock)
+                    ? InstallRecoveryLocked(instance, instance.ArmedBlock, fault)
+                    : null;
             }
+        }
+
+        /// <summary>
+        ///     The eligibility every recovery admission shares: the index is not closing, the watch is still
+        ///     requested, <paramref name="instance" /> is still the root's current watch and its catch-up slot
+        ///     faulted, and <paramref name="block" /> is still the root's MFT-backed block. The block is the
+        ///     caller's: a queue passes the block the instance was armed from, while revalidation and revival pass
+        ///     the block the recovery owns, which its own publication retargets. Each caller adds its own guards.
+        ///     The caller holds <see cref="StateLock" />.
+        /// </summary>
+        bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
+            !IsClosing && AnyRequestLocked && ReferenceEquals(Current, instance) && instance.IsFaulted &&
+            ReferenceEquals(FindWatchableRootBlockLocked(), block);
+
+        /// <summary>
+        ///     Installs a fresh ticket for <paramref name="instance" /> over <paramref name="block" />, which makes the
+        ///     root read <see cref="WatchState.Recovering" />, counts its completion among those disposal waits for,
+        ///     and notes the state with <paramref name="cause" />. The caller starts it once it has released the
+        ///     state lock. The caller holds <see cref="StateLock" />.
+        /// </summary>
+        RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block, WatchFault? cause)
+        {
+            var ticket = new RecoveryTicket(instance, block, ClosingToken);
+            Recovery = ticket;
+            _recoveryPhase = RecoveryState.Recovering;
+            _recoveryCompletions.Add(ticket.Completion);
+            NoteWatchStateLocked(cause);
+            return ticket;
         }
 
         /// <summary>Runs the recovery on the thread pool, off the pump that queued it.</summary>
@@ -232,10 +251,10 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                return !IsClosing && AnyRequestLocked && ReferenceEquals(Recovery, ticket) &&
-                       ReferenceEquals(Current, ticket.FailedInstance) &&
-                       ticket.FailedInstance.State == WatchInstanceState.Faulted &&
-                       ReferenceEquals(FindWatchableRootBlockLocked(), ticket.FailedBlock);
+                // The ticket's block is read under the lock on every attempt: the recovery's own publication
+                // retargets it.
+                return ReferenceEquals(Recovery, ticket) &&
+                       IsRecoveryEligibleLocked(ticket.FailedInstance, ticket.FailedBlock);
             }
         }
 
@@ -288,9 +307,9 @@ public sealed partial class FileIndex
                 if (ReferenceEquals(Recovery, ticket))
                 {
                     Recovery = null;
-                    if (failure is not null || _recoveryState == RecoveryState.Recovering)
+                    if (failure is not null || _recoveryPhase == RecoveryState.Recovering)
                     {
-                        _recoveryState = RecoveryState.None;
+                        _recoveryPhase = RecoveryState.None;
                     }
 
                     reported = failure is null ? null : new WatchFault(WatchFaultKind.Recovery, Volume, failure);

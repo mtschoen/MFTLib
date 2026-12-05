@@ -14,7 +14,7 @@ public sealed partial class FileIndex
         /// </summary>
         IndexView[] CaptureFaultLocked(WatchFault fault)
         {
-            var recipients = _requesters.ToArray();
+            IndexView[] recipients = [.. _requests.Keys];
             foreach (var view in recipients)
             {
                 RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);
@@ -47,13 +47,13 @@ public sealed partial class FileIndex
             IndexView[] recipients;
             lock (StateLock)
             {
-                if (IsClosing || !ReferenceEquals(Current, instance) || instance.State != WatchInstanceState.Running ||
+                if (IsClosing || !ReferenceEquals(Current, instance) || !instance.IsHealthyRunning ||
                     !ReferenceEquals(Block?.Mapped, skip.Lineage) || !skip.Lineage.Capacity.TryClaimNotification())
                 {
                     return;
                 }
 
-                recipients = [.. _requesters];
+                recipients = [.. _requests.Keys];
             }
 
             RaiseWatchFaulted(new WatchFault(WatchFaultKind.CapacityExhausted, Volume, skip.Cause), recipients);

@@ -130,9 +130,9 @@ public sealed partial class FileIndex
                     // A recovery that reaches the limit ends here, so the root reads Faulted with
                     // this loss as its cause now, before the loss is reported, rather than when the
                     // recovery returns.
-                    if (_recoveryState == RecoveryState.Recovering)
+                    if (_recoveryPhase == RecoveryState.Recovering)
                     {
-                        _recoveryState = RecoveryState.None;
+                        _recoveryPhase = RecoveryState.None;
                     }
 
                     _refusedStartFault = lost;

@@ -97,20 +97,13 @@ public sealed partial class FileIndex
             }
 
             _absentRecovery = null;
-            if (IsClosing || !AnyRequestLocked || !ReferenceEquals(Current, absent.FailedInstance) ||
-                absent.FailedInstance.State != WatchInstanceState.Faulted ||
-                !ReferenceEquals(FindWatchableRootBlockLocked(), absent.FailedBlock))
+            if (!IsRecoveryEligibleLocked(absent.FailedInstance, absent.FailedBlock))
             {
                 ReleaseArrivalSubscriptionLocked();
                 return null;
             }
 
-            var revived = new RecoveryTicket(absent.FailedInstance, absent.FailedBlock, ClosingToken);
-            Recovery = revived;
-            _recoveryState = RecoveryState.Recovering;
-            _recoveryCompletions.Add(revived.Completion);
-            NoteWatchStateLocked();
-            return revived;
+            return InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock, cause: null);
         }
 
         /// <summary>

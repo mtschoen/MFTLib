@@ -116,11 +116,13 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replacement and the failed watch start. The root stays `Faulted` without automatic
       recovery until a consumer starts or rescans it; stop returns that fault once as `Failed`.
       A failed automatic recovery, including its restart, reports `Recovery`.
-    - **Watch request**: `RootWatchStatus.IsRequested` exposes `IndexView.WatchRequested`. A
+    - **Watch request**: `RootWatchStatus.IsRequested` exposes whether the view is a key of the scan's request map,
+      the one store of membership; each key's value is the request object its start admitted. A
       consumer start sets it before invoking the source, and it stays set when the source throws
       or when the start is refused because the block's journal cursor cannot be resumed; stop,
       disposal and a start its own caller cancelled clear only that view's request. The scan's watch is wanted exactly
-      while its requester set is nonempty. A second start joins readiness without another source call. A stop with
+      while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
+      `OperationCanceledException` and records nothing. A second start joins readiness without another source call. A stop with
       other requests remaining returns immediately, consuming only its own outstanding fault. A rescan restarts only
       while any view requests the watch, so the rescan a refusal asks for restarts the refused root, and a rescan
       never starts a root nobody asked to watch. A start answering `NotApplicable`
@@ -176,7 +178,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       completion, fault, checkpoint report, recovery ticket, and cleanup performs the same
       identity check, so a retiring pump cannot change its successor's block or state.
       Start linearizes when the returned handle is published and the instance becomes running;
-      stop linearizes when `WatchRequested` is cleared and the instance becomes retiring; rescan
+      stop linearizes when the view leaves the request map and the instance becomes retiring; rescan
       and recovery linearize when the replacement block is committed; disposal linearizes when
       the view is marked disposed and its token is cancelled; last detach closes the scan. A rescan or recovery holds the
       lifecycle gate through production, commit-time retirement, draining, and an eligible restart.
@@ -243,10 +245,14 @@ Automatic recovery is one ticket per scan and does not join manual requests.
            token and the scan's closing token are observed between phases and every 4096 rows of the build;
            cancellation deletes the replacement and leaves the old block published at `u`, so the batch ends there
            and a later watch replays the record.
-        3. Canonical slot only: rename the canonical file aside to `.retired-<guid>`, schedule its deletion on the
-           old mapping's release, then rename the replacement to the canonical name. Two renames, because Windows
-           refuses to move a file over a mapped one (`BlockFileAtomicReplaceTests`). From here only disposal stops
-           the growth.
+        3. Canonical slot only: rename the canonical file aside to `.retired-<guid>`, rename the replacement to the
+           canonical name, and then schedule the renamed-aside file's deletion on the old mapping's release. Two
+           renames, because Windows refuses to move a file over a mapped one (`BlockFileAtomicReplaceTests`). When
+           the second rename fails, growth attempts to move the renamed-aside file back before anything is
+           scheduled, so no deletion is left to unschedule. The published block stays mapped either way; if the
+           restore itself fails with an I/O or access error and the canonical file is missing, the next open follows its cache mode. (A rescan instead schedules the
+           deletion right after its rename aside and clears that schedule when its restore moves the file back.) From here only disposal
+           stops the growth.
         4. Under `StateLock`: refuse when closing, then `MappedBlock.Replace` moves every view onto the replacement
            in one volatile store. One diagnostics line names the refused record, the new capacities and the bytes
            the retired mappings hold: a retired mapping stays mapped, and its file on disk, until the lineage is
@@ -282,7 +288,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       direct journal apply (no pump) flags and skips without notifying, and leaves the lineage's notification for its
       watch. A rescan starts a new lineage, which can notify again.
       A process killed before step 3 leaves the old block at `u` or an earlier cursor and a `.growing-*` sibling;
-      killed between the renames it leaves no canonical file, so the next open cold-scans; killed after them it
+      killed between the renames it leaves no canonical file, so the next open follows its cache mode; killed after them it
       leaves the replacement at `u`, from which replay is exact. The next owner sweeps both kinds of sibling
       ([block ownership](block-ownership.md)).
     - **Growth during production**: a rescan, a recovery or the open's lost-catch-up retry takes the write gate
@@ -313,7 +319,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       write gate. Production holds the lifecycle gate; it takes the write gate only briefly before producing, to find the
       superseded block, rename the canonical file aside and set the production marker, and holds neither the write gate
       nor `StateLock` while it produces; publication takes the write gate and commits the block,
-      status, and pending result under `StateLock`, retiring a healthy watch in that same
+      status, and scan outcome under `StateLock`, retiring a healthy watch in that same
       section. After releasing both `StateLock` and the write gate, it requests stop and awaits
       the old pump's `Drained` and any predecessor's, holding only the lifecycle gate. `Changed`,
       `WatchFaulted` and `WatchStateChanged` run with no

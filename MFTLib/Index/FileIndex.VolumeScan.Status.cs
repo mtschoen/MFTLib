@@ -14,13 +14,13 @@ public sealed partial class FileIndex
                 return new RootStatus(view.Root, RootState.Failed)
                 {
                     VolumeSerial = serial,
-                    Failure = declined.Failure,
+                    Failure = declined,
                     Producer = resolved.Producer,
                     Watch = DescribeWatchLocked(view)
                 };
             }
             var root = view.Root;
-            var unavailable = resolved.MftUnavailable ?? _lastMftFailure;
+            var unavailable = resolved.MftUnavailable ?? _scanFailure?.MftUnavailable;
             if (view.Block is not { } rootBlock)
             {
                 // Offline here is a root absent at open, which never reached selection.
@@ -28,7 +28,7 @@ public sealed partial class FileIndex
                 return new RootStatus(root, BlocklessState)
                 {
                     VolumeSerial = reachedSelection ? serial : null,
-                    Failure = _failure,
+                    Failure = _scanFailure?.Failure,
                     Watch = DescribeWatchLocked(view),
                     Producer = reachedSelection ? resolved.Producer : null,
                     MftUnavailable = reachedSelection ? unavailable : null
@@ -48,7 +48,7 @@ public sealed partial class FileIndex
                 };
             }
 
-            var result = _lastResult ?? throw new InvalidOperationException(
+            var facts = _publishedFacts ?? throw new InvalidOperationException(
                 $"Root {Root} has a block without its adopted result.");
             var block = rootBlock.Block;
             ref readonly var header = ref block.Header;
@@ -56,19 +56,19 @@ public sealed partial class FileIndex
             return new RootStatus(root, RootState.Ready)
             {
                 VolumeSerial = serial,
-                Failure = _failure,
+                Failure = _scanFailure?.Failure,
                 Producer = resolved.Producer,
                 MftUnavailable = unavailable,
                 Block = new RootBlockStatus
                 {
-                    Origin = result.Origin,
-                    CacheLocation = result.CacheLocation,
+                    Origin = facts.Origin,
+                    CacheLocation = facts.CacheLocation,
                     LiveRowCount = liveRowCount,
                     LiveFileCount = liveFileCount,
                     ScanTimestamp = header.ScanTimestampUtc,
                     Generation = block.Generation,
                     IsCapacityExhausted = header.IsCapacityExhausted,
-                    SkippedRecordCount = result.SkippedRecordCount,
+                    SkippedRecordCount = facts.SkippedRecordCount,
                     AccessDeniedSubtreeCount = (int)Math.Min(header.AccessDeniedSubtreeCount, int.MaxValue)
                 },
                 Watch = DescribeWatchLocked(view)
@@ -87,16 +87,14 @@ public sealed partial class FileIndex
         /// </summary>
         WatchState GetWatchStateLocked()
         {
-            if (_retryingLostCatchUp || _recoveryState == RecoveryState.Recovering)
+            if (_retryingLostCatchUp || _recoveryPhase == RecoveryState.Recovering)
             {
                 return WatchState.Recovering;
             }
 
             if (Current is { } instance)
             {
-                return instance.State == WatchInstanceState.Faulted
-                    ? WatchState.Faulted
-                    : instance.CatchUp.State;
+                return instance.CatchUp.State;
             }
 
             if (_refusedStartFault is not null)
@@ -118,7 +116,7 @@ public sealed partial class FileIndex
             return new RootWatchStatus
             {
                 IsSupported = Block is { Kind.CanWatch: true } && WatchSourceOrNull is not null,
-                IsRequested = view.WatchRequested,
+                IsRequested = IsRequestedLocked(view),
                 State = GetWatchStateLocked(),
                 StateVersion = _watchStateVersion,
                 FailureMessage = _watchFailureMessage,
@@ -130,7 +128,7 @@ public sealed partial class FileIndex
 
         public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && Block is { Kind.CanWatch: true };
 
-        internal bool IsWatchingLocked(IndexView view) => view.WatchRequested ||
+        internal bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
             (!AnyRequestLocked && (Current is not null || _retiring is not null));
 
         public UsnJournalSettings QueryUsnJournalSettings()

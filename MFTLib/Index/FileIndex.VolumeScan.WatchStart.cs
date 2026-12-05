@@ -4,9 +4,11 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan
     {
-        // I7 Watch requests: membership and the view flag change together under StateLock.
-        readonly HashSet<IndexView> _requesters = [];
-        bool AnyRequestLocked => _requesters.Count != 0;
+        // I7 Watch requests: this map, under StateLock, is the one store of membership. Each value is the request
+        // object a start admitted, which that start's cancellation cleanup compares.
+        readonly Dictionary<IndexView, WatchRequest> _requests = [];
+        bool AnyRequestLocked => _requests.Count != 0;
+        bool IsRequestedLocked(IndexView view) => _requests.ContainsKey(view);
         ConsumerStart? _consumerStart;
 
         sealed class ConsumerStart
@@ -44,12 +46,27 @@ public sealed partial class FileIndex
             WatchRequest request;
             lock (StateLock)
             {
+                // Admitted before the view's disposal finished its withdrawal: a request inserted now would keep the
+                // watch wanted with nobody left to withdraw it, so the call ends as disposal after admission does.
+                if (view.IsDisposed)
+                {
+                    throw new OperationCanceledException("The view was disposed before its watch request was admitted.");
+                }
+
                 // A start on a view that already requests joins that request; one after a withdrawal
                 // admits a new request, which no older call's cleanup can remove.
-                request = view.Request ??= new WatchRequest();
+                if (_requests.TryGetValue(view, out var admitted))
+                {
+                    request = admitted;
+                }
+                else
+                {
+                    request = new WatchRequest();
+                    _requests.Add(view, request);
+                }
+
                 view.WithdrawalDrain = null;
-                _requesters.Add(view);
-                if (Current is { State: WatchInstanceState.Running })
+                if (Current is { IsHealthyRunning: true })
                 {
                     return Task.CompletedTask;
                 }
@@ -99,7 +116,7 @@ public sealed partial class FileIndex
             lock (StateLock)
             {
                 // A sibling's request can carry the shared start to readiness after this one was stopped.
-                if (!ReferenceEquals(view.Request, request))
+                if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
                 {
                     throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
                 }
@@ -200,12 +217,12 @@ public sealed partial class FileIndex
                         throw RecordUnresumableCheckpointWatchFailureLocked(armedBlock, unresumable);
                     }
 
-                    if (Current is { State: WatchInstanceState.Running })
+                    if (Current is { IsHealthyRunning: true })
                     {
                         return null;
                     }
 
-                    var previousDrain = Current is { State: WatchInstanceState.Faulted } faulted
+                    var previousDrain = Current is { IsFaulted: true } faulted
                         ? faulted.Drained
                         : _retiring?.Drained;
                     return (armedBlock, previousDrain);
@@ -283,7 +300,7 @@ public sealed partial class FileIndex
 
                 // Its pump has ended and its teardown was awaited, so a faulted instance goes
                 // straight to drained. A manual rescan keeps its fault until the start settles.
-                if (Current is { State: WatchInstanceState.Faulted })
+                if (Current is { IsFaulted: true })
                 {
                     _ = RetireCurrentLocked();
                 }
@@ -304,7 +321,7 @@ public sealed partial class FileIndex
                 };
                 Current = instance;
                 _refusedStartFault = null;
-                _recoveryState = currentRecovery is not null
+                _recoveryPhase = currentRecovery is not null
                     ? RecoveryState.RecoveredAwaitingCatchUp
                     : RecoveryState.None;
                 _watchFailureMessage = null;

@@ -124,7 +124,7 @@ public sealed partial class FileIndex
         {
             var predecessorDrain = _retiring?.Drained ?? Task.CompletedTask;
             var currentDrain = Current?.Drained ?? Task.CompletedTask;
-            var retired = Current is { State: WatchInstanceState.Starting or WatchInstanceState.Running }
+            var retired = Current is { State: WatchInstanceState.Starting or WatchInstanceState.Running, IsFaulted: false }
                 ? RetireCurrentLocked()
                 : null;
             return new WatchHandoff(retired, Task.WhenAll(predecessorDrain, currentDrain));
@@ -198,7 +198,6 @@ public sealed partial class FileIndex
                     return false;
                 }
 
-                instance.State = WatchInstanceState.Faulted;
                 instance.CatchUp.Fault(failure);
                 _watchFailureMessage = failure.Message;
                 recipients = CaptureFaultLocked(fault);

@@ -6,8 +6,9 @@ public sealed partial class FileIndex
         string CacheDirectoryPath, IndexHooks Hooks);
 
     /// <summary>
-    ///     Compared by reference only: a start's cancellation cleanup withdraws the view's request
-    ///     only while it is still the one that start admitted.
+    ///     One admitted watch request, stored in its scan's request map and compared by reference only: each
+    ///     admission after a withdrawal is a new object, so a start's cancellation cleanup withdraws the view's
+    ///     request only while it is still the one that start admitted.
     /// </summary>
     internal sealed class WatchRequest;
 
@@ -31,18 +32,12 @@ public sealed partial class FileIndex
         internal ViewBorrows Borrows { get; } = new();
         internal FileIndexOptions Options => Index._options;
         internal VolumeScanRegistry Registry => Options.ScanRegistry ?? VolumeScanRegistry.Process;
-        internal (RootFailure Failure, PendingRootResult Result)? OpenFailure { get; set; }
+        /// <summary>This view's own decline at open, which status reports in place of the scan's state.</summary>
+        internal RootFailure? OpenFailure { get; set; }
         // StateLock protects publication to the consumer as well as block publication. A failed
         // open can later read a sibling's settle, so its retry mappings must retain handle lifetime.
         internal bool OpenCompleted { get; private set; }
         internal void CompleteOpenLocked() => OpenCompleted = true;
-        /// <summary>
-        ///     The view's admitted watch request, or none. Each admission after a withdrawal is a new
-        ///     object, so a call's cleanup acts only on the request it admitted. Read and written
-        ///     under the scan's state lock.
-        /// </summary>
-        internal WatchRequest? Request { get; set; }
-        internal bool WatchRequested => Request is not null;
         internal Task? WithdrawalDrain { get; set; }
         internal Exception? OutstandingFault { get; set; }
         internal long? OutstandingFaultGeneration { get; set; }

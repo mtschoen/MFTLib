@@ -11,15 +11,15 @@ public sealed partial class FileIndex
         ///     scan produced a block, failed, or was cancelled. Every scan entry point (open, catch-up
         ///     retry, rescan) goes through here, so each scan reports its own.
         /// </summary>
-        async Task<PendingRootResult> ProduceRootBlockAsync(string blockPath, bool deleteOnClose,
-            CancellationToken cancellationToken)
+        async Task<ScanOutcome> ProduceRootBlockAsync(string blockPath, bool deleteOnClose,
+            CacheLocation? cacheLocation, CancellationToken cancellationToken)
         {
             var outcome = IndexScanOutcome.Failed;
             uint rowsWritten = 0;
             try
             {
-                var produced = await ProduceRootBlockCoreAsync(blockPath, deleteOnClose, cancellationToken)
-                    .ConfigureAwait(false);
+                var produced = await ProduceRootBlockCoreAsync(blockPath, deleteOnClose, cacheLocation,
+                    cancellationToken).ConfigureAwait(false);
                 if (produced.Block is { } block)
                 {
                     outcome = IndexScanOutcome.Succeeded;

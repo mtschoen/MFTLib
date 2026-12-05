@@ -61,6 +61,15 @@ public sealed partial class FileIndex
         public WatchCatchUpSlot CatchUp { get; }
 
         /// <summary>
+        ///     The catch-up slot is the one record of the instance's fault: a pump fault marks it, and so does a
+        ///     manual rescan's failed restart and a failed start. Read under the state lock.
+        /// </summary>
+        public bool IsFaulted => CatchUp.State == WatchState.Faulted;
+
+        /// <summary>A running instance whose pump has not faulted. Read under the state lock.</summary>
+        public bool IsHealthyRunning => State == WatchInstanceState.Running && !IsFaulted;
+
+        /// <summary>
         ///     Completes when teardown has finished: the source's start has returned, any handle
         ///     is disposed, and the pump has returned. It never faults.
         /// </summary>

@@ -123,7 +123,7 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                return instance.State == WatchInstanceState.Running &&
+                return instance.IsHealthyRunning &&
                        IsCurrentWatchOverItsBlockLocked(instance);
             }
         }

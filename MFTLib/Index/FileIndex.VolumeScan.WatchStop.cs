@@ -27,8 +27,7 @@ public sealed partial class FileIndex
                         $"Root {Root} is not watching, so there is no watch to stop.");
                 }
 
-                view.Request = null;
-                _requesters.Remove(view);
+                _requests.Remove(view);
                 outstandingFault = TakeOutstandingFaultLocked(view);
                 if (AnyRequestLocked)
                 {
@@ -62,7 +61,7 @@ public sealed partial class FileIndex
             lock (StateLock)
             {
                 // A fault recorded for a request admitted during the drain belongs to that request.
-                if (view.Request is null)
+                if (!IsRequestedLocked(view))
                 {
                     outstandingFault ??= TakeOutstandingFaultLocked(view);
                 }
@@ -82,14 +81,7 @@ public sealed partial class FileIndex
             return fault;
         }
 
-        void ClearRequestsLocked()
-        {
-            foreach (var view in _requesters)
-            {
-                view.Request = null;
-            }
-            _requesters.Clear();
-        }
+        void ClearRequestsLocked() => _requests.Clear();
 
         /// <summary>
         ///     Moves the root's current instance to retiring, cancels its catch-up slot, and returns

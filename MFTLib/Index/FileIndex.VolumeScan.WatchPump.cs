@@ -154,12 +154,12 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                if (ReferenceEquals(Current, instance) && instance.State == WatchInstanceState.Running)
+                if (ReferenceEquals(Current, instance) && instance.IsHealthyRunning)
                 {
                     instance.CatchUp.Complete();
-                    if (_recoveryState == RecoveryState.RecoveredAwaitingCatchUp)
+                    if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
                     {
-                        _recoveryState = RecoveryState.None;
+                        _recoveryPhase = RecoveryState.None;
                         ResolveRecoveredFaultLocked(instance);
                     }
 
@@ -195,7 +195,7 @@ public sealed partial class FileIndex
         /// <summary>
         ///     Records the fault that ended a watch, only while its instance is still the root's
         ///     current one and the index is not being disposed: the failure message, the outstanding
-        ///     fault, the faulted slot, and the faulted state. Then the checkpoint-loss check, then,
+        ///     fault, and the faulted slot, which is the instance's one fault record. Then the checkpoint-loss check, then,
         ///     for a <see cref="WatchFaultKind.Volume" /> or <see cref="WatchFaultKind.Apply" /> fault,
         ///     the recovery ticket that makes the root read <see cref="WatchState.Recovering" />,
         ///     then the catch-up waiter's fault, then <see cref="WatchFaulted" />, so a waiter or a
@@ -218,20 +218,18 @@ public sealed partial class FileIndex
             {
                 lock (StateLock)
                 {
-                    if (IsClosing || !ReferenceEquals(Current, instance) ||
-                        instance.State != WatchInstanceState.Running)
+                    if (IsClosing || !ReferenceEquals(Current, instance) || !instance.IsHealthyRunning)
                     {
                         return;
                     }
 
-                    instance.State = WatchInstanceState.Faulted;
                     instance.Fault = fault.Exception;
                     _watchFailureMessage = fault.Exception.Message;
                     faultedWaiter = instance.CatchUp.MarkFaulted(fault.Exception);
-                    recoveryFailed = _recoveryState == RecoveryState.RecoveredAwaitingCatchUp;
+                    recoveryFailed = _recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp;
                     if (recoveryFailed)
                     {
-                        _recoveryState = RecoveryState.None;
+                        _recoveryPhase = RecoveryState.None;
                         if (recovers)
                         {
                             reported = fault with { Kind = WatchFaultKind.Recovery };

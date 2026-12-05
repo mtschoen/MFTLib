@@ -26,11 +26,5 @@ public sealed partial class FileIndex
         /// <summary>The lettered volume the MFT is read from; walks and unlettered roots have none.</summary>
         public VolumeKey Volume => Resolved.Volume
             ?? throw new InvalidOperationException($"Root {Root} has no lettered volume.");
-
-        /// <summary>
-        ///     Why the last scan attempt could not use the MFT (a failed broker launch or elevation), which
-        ///     <see cref="RootStatus.MftUnavailable" /> reports until a publication clears it. Guarded by the state lock.
-        /// </summary>
-        MftUnavailableReason? _lastMftFailure;
     }
 }

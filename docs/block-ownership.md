@@ -93,7 +93,7 @@ ownership; block operations still follow the locks described below.
       keeps the existing growth I/O failure behavior, and a refused release-time delete leaves that sibling for the
       next owner's sweep. Whether the next open scans still depends on its
       `CacheMode` (`ExistingOnly` declines without scanning) and whether the canonical slot can be written.
-      `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's adopted result. The scan (`VolumeScan`) holds the canonical lock when it owns the slot, but CacheLocation describes the published block:
+      `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's published-block facts. The scan (`VolumeScan`) holds the canonical lock when it owns the slot, but CacheLocation describes the published block:
       `CacheLocation.OwnedCanonical` for the canonical slot held by this index,
       `PrivateFallback` for a private fallback block, and null for
       a `CacheMode.Disabled` block (a blockless root has no `Block` at all). It is independent of

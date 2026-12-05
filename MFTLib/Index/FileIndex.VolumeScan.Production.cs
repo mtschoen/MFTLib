@@ -9,10 +9,11 @@ public sealed partial class FileIndex
         ///     the finished block with its access-denied count and its lost catch-up, or no block and
         ///     the selected producer's failure. Enumeration walks the directory tree; operational
         ///     failures from either policy are returned so only that root fails. Cancellation propagates.
-        ///     The caller builds the <see cref="RootBlock" /> when it publishes.
+        ///     The caller builds the <see cref="RootBlock" /> when it publishes; <paramref name="cacheLocation" /> is
+        ///     the backing its target gives the block.
         /// </summary>
-        async Task<PendingRootResult> ProduceRootBlockCoreAsync(string blockPath,
-            bool deleteOnClose, CancellationToken cancellationToken)
+        async Task<ScanOutcome> ProduceRootBlockCoreAsync(string blockPath,
+            bool deleteOnClose, CacheLocation? cacheLocation, CancellationToken cancellationToken)
         {
             try
             {
@@ -24,11 +25,8 @@ public sealed partial class FileIndex
                         .Run(() => CreateAndPopulateBlock(blockPath, deleteOnClose, walkLease, cancellationToken),
                             cancellationToken)
                         .ConfigureAwait(false);
-                    return new PendingRootResult
-                    {
-                        Block = scannedBlock,
-                        Origin = BlockOrigin.ProducedByScan
-                    };
+                    return ScanOutcome.Published(scannedBlock,
+                        new PublishedBlockFacts(BlockOrigin.ProducedByScan, cacheLocation, SkippedRecordCount: 0));
                 }
 
                 // The producer is fixed at open, so a root the MFT cannot serve fails here, on every attempt, and
@@ -46,43 +44,43 @@ public sealed partial class FileIndex
                 var producer = source.Producer;
                 var produced = await RunMftProducerAsync(blockPath, deleteOnClose, producer, cancellationToken)
                     .ConfigureAwait(false);
-                return new PendingRootResult
-                {
-                    Block = produced.Block,
-                    Origin = BlockOrigin.ProducedByScan,
-                    SkippedRecordCount = produced.SkippedRecordCount,
-                    CatchUpLoss = produced.CatchUpLoss
-                };
+                return ScanOutcome.Published(produced.Block,
+                    new PublishedBlockFacts(BlockOrigin.ProducedByScan, cacheLocation, produced.SkippedRecordCount),
+                    produced.CatchUpLoss);
             }
             catch (MftUnavailableException exception)
             {
-                return new PendingRootResult
-                {
-                    ScanFailureKind = RootFailureKind.MftUnavailable,
-                    MftUnavailable = exception.Reason,
-                    ProducerFailure = exception,
-                    ProducerFailureMessage = exception.Message
-                };
+                return ScanOutcome.Failed(RootFailureKind.MftUnavailable, RequireFailureMessage(exception),
+                    exception.Reason, exception);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                return new PendingRootResult { ProducerFailure = exception, ProducerFailureMessage = exception.Message };
+                return ScanOutcome.Failed(RootFailureKind.ProducerFailed, RequireFailureMessage(exception),
+                    cause: exception);
             }
         }
 
-        /// <summary>The blockless result of an attempt the MFT could not serve because of a volume fact or a missing source.</summary>
-        PendingRootResult DescribeUnavailable(MftUnavailableReason reason) => new()
-        {
-            ScanFailureKind = RootFailureKind.MftUnavailable,
-            MftUnavailable = reason,
-            ProducerFailureMessage = reason switch
+        /// <summary>
+        ///     A producer failure's message, which a failed outcome requires. An exception type can override
+        ///     <see cref="Exception.Message" /> to return null; that attempt then fails without recording anything,
+        ///     rather than publishing a failure with no reason.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The failure carries no message.</exception>
+        string RequireFailureMessage(Exception failure) =>
+            (string?)failure.Message ?? throw new InvalidOperationException(
+                $"Root {Root} failed without a failure message.", failure);
+
+        /// <summary>The failed outcome of an attempt the MFT could not serve because of a volume fact or a missing source.</summary>
+        ScanOutcome DescribeUnavailable(MftUnavailableReason reason) => ScanOutcome.Failed(
+            RootFailureKind.MftUnavailable,
+            reason switch
             {
                 MftUnavailableReason.NoMftSource => $"Volume {Root}: no MFT source is available to scan this volume.",
                 MftUnavailableReason.PlatformWithoutMft =>
                     $"Root {Root}: the MFT is read on Windows only (PlatformWithoutMft) and FileIndexOptions.Producer is MftOnly.",
                 _ => $"Root {Root}: the MFT cannot serve this root ({reason}) and FileIndexOptions.Producer is MftOnly."
-            }
-        };
+            },
+            reason);
 
         /// <summary>
         ///     Runs the MFT producer for one volume and checks its finished block before anything adopts

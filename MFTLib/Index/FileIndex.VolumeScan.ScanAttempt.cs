@@ -28,7 +28,8 @@ public sealed partial class FileIndex
         ///     publishes nothing. A root with a block has its canonical file renamed aside first and
         ///     restored whenever nothing replaces it. From the rename-aside until publication or the
         ///     restore, the production marker parks any watch growth of the superseded block. Only the
-        ///     first attempt carries the operation's opening report and may clear the root's report.
+        ///     first attempt carries the operation's opening report, in its outcome whether or not it produced a
+        ///     block, and may clear the root's report.
         /// </summary>
         async Task<ScanAttempt> ScanAndPublishAsync(ScanOperation operation, bool firstAttempt,
             CancellationToken cancellationToken)
@@ -60,11 +61,11 @@ public sealed partial class FileIndex
                 throw;
             }
 
-            PendingRootResult produced;
+            ScanOutcome produced;
             try
             {
-                produced = await ProduceRootBlockAsync(target.Path, target.DeleteOnClose, cancellationToken)
-                    .ConfigureAwait(false);
+                produced = await ProduceRootBlockAsync(target.Path, target.DeleteOnClose,
+                    DescribeCacheLocation(target.OwnsCanonicalSlot), cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -72,63 +73,33 @@ public sealed partial class FileIndex
                 throw;
             }
 
-            if (produced.Block is not { } block)
+            var recorded = produced.WithCheckpointLoss(openingReport);
+            if (produced.Produced is not { } fresh)
             {
                 EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
-                var failureMessage = produced.RequireFailureMessage(Root);
-                RecordProducerFailure(produced, openingReport);
-                return new ScanAttempt(Published: false, produced.ProducerFailure, failureMessage);
+                RecordOutcome(recorded);
+                return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
             }
 
             Publication publication;
             try
             {
-                publication = await PublishBlockAsync(block, produced with
-                {
-                    CacheLocation = DescribeCacheLocation(target.OwnsCanonicalSlot),
-                    CheckpointLoss = openingReport
-                }, clearsCheckpointLoss: firstAttempt && operation.ClearsCheckpointLoss, operation.Recovery,
+                publication = await PublishBlockAsync(fresh.Block, recorded,
+                    clearsCheckpointLoss: firstAttempt && operation.ClearsCheckpointLoss, operation.Recovery,
                     operation.ReleasesUnexposedBlock, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
                 // Never published, so it owns no references; its mapping is closed directly.
-                block.Dispose();
+                fresh.Block.Dispose();
                 EndUnpublishedProduction(() => RestoreRetiredFile(retired));
                 throw;
             }
 
             // Ownership has passed to the snapshot. Teardown cannot enter the unpublished-block cleanup.
             await CompletePublicationAsync(publication).ConfigureAwait(false);
-            return new ScanAttempt(Published: true, CatchUpLoss: produced.CatchUpLoss,
+            return new ScanAttempt(Published: true, CatchUpLoss: fresh.CatchUpLoss,
                 ConsecutiveLostCatchUps: publication.ConsecutiveLostCatchUps);
-        }
-
-        /// <summary>
-        ///     Records an attempt's scan failure kind on the root's runtime, retaining the previous block
-        ///     when present. A root left without a block reads <see cref="RootState.Failed" /> and gives up
-        ///     the canonical slot. An open's first attempt carries the report its cached block raised, which
-        ///     replaces the root's report; with none, the root keeps the report it has.
-        /// </summary>
-        void RecordProducerFailure(PendingRootResult failed, JournalCheckpointLoss? openingReport)
-        {
-            lock (StateLock)
-            {
-                _failure = new RootFailure(failed.ScanFailureKind,
-                    failed.RequireFailureMessage(Root));
-                _lastMftFailure = failed.ScanFailureKind == RootFailureKind.MftUnavailable ? failed.MftUnavailable : null;
-                if (openingReport is not null)
-                {
-                    _checkpointLoss = openingReport;
-                }
-
-                if (Block is null)
-                {
-                    _lastResult = failed;
-                    BlocklessState = RootState.Failed;
-                    ReleaseCanonicalOwnershipLocked();
-                }
-            }
         }
     }
 }

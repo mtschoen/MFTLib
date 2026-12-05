@@ -20,19 +20,19 @@ public sealed partial class FileIndex
             // even though the root's host path (a drive letter off Windows) does not exist there.
             if (Resolved is { Producer: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
             {
-                RecordFailedRoot(RootFailureKind.MftUnavailable, DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
+                RecordOutcome(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
                 return;
             }
 
             if (!Resolved.IsDump && !Directory.Exists(Resolved.RootDirectory))
             {
-                RecordOfflineRoot();
+                RecordOutcome(ScanOutcome.Offline);
                 return;
             }
 
             if (Resolved is { Producer: ProducerKind.Mft, MftUnavailable: { } ineligible })
             {
-                RecordFailedRoot(RootFailureKind.MftUnavailable, DescribeUnavailable(ineligible));
+                RecordOutcome(DescribeUnavailable(ineligible));
                 return;
             }
 
@@ -51,10 +51,8 @@ public sealed partial class FileIndex
             if (slotOutcome == CanonicalSlotOutcome.DeclinedInUse)
             {
                 DeclineWarmStart(RootFailureKind.InUse);
-                RecordFailedRoot(RootFailureKind.InUse, new PendingRootResult
-                {
-                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, RootFailureKind.InUse)
-                });
+                RecordOutcome(ScanOutcome.Failed(RootFailureKind.InUse,
+                    DescribeExistingOnlyRefusal(Root, RootFailureKind.InUse)));
                 return;
             }
 
@@ -75,11 +73,8 @@ public sealed partial class FileIndex
             DeclineWarmStart(failureKind);
             if (!writes)
             {
-                RecordFailedRoot(failureKind, new PendingRootResult
-                {
-                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, failureKind),
-                    CheckpointLoss = warmStart.CheckpointLoss
-                });
+                RecordOutcome(ScanOutcome.Failed(failureKind, DescribeExistingOnlyRefusal(Root, failureKind))
+                    .WithCheckpointLoss(warmStart.CheckpointLoss));
                 return;
             }
 
@@ -87,11 +82,8 @@ public sealed partial class FileIndex
             // would already have been adopted above.
             if (Resolved.Producer == ProducerKind.Mft && Options.MftSource is null)
             {
-                RecordFailedRoot(RootFailureKind.MftUnavailable,
-                    DescribeUnavailable(MftUnavailableReason.NoMftSource) with
-                    {
-                        CheckpointLoss = warmStart.CheckpointLoss
-                    });
+                RecordOutcome(DescribeUnavailable(MftUnavailableReason.NoMftSource)
+                    .WithCheckpointLoss(warmStart.CheckpointLoss));
                 return;
             }
 
@@ -113,15 +105,12 @@ public sealed partial class FileIndex
             Publication publication;
             try
             {
-                publication = await PublishBlockAsync(block, new PendingRootResult
-                {
-                    Block = block,
-                    Origin = BlockOrigin.WarmStartedFromCache,
-                    CacheLocation = CacheLocation.OwnedCanonical,
-                    CacheOnlyUnresumable = warmStart.CacheOnlyUnresumable,
-                    CheckpointLoss = warmStart.CheckpointLoss
-                }, clearsCheckpointLoss: false, recovery: null, releasesUnexposedBlock: false, cancellationToken)
-                    .ConfigureAwait(false);
+                var adopted = ScanOutcome.Published(block,
+                    new PublishedBlockFacts(BlockOrigin.WarmStartedFromCache, CacheLocation.OwnedCanonical,
+                        SkippedRecordCount: 0),
+                    cacheOnlyUnresumable: warmStart.CacheOnlyUnresumable).WithCheckpointLoss(warmStart.CheckpointLoss);
+                publication = await PublishBlockAsync(block, adopted, clearsCheckpointLoss: false, recovery: null,
+                    releasesUnexposedBlock: false, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -130,39 +119,6 @@ public sealed partial class FileIndex
             }
 
             await CompletePublicationAsync(publication).ConfigureAwait(false);
-        }
-
-        void RecordOfflineRoot()
-        {
-            lock (StateLock)
-            {
-                BlocklessState = RootState.Offline;
-                Block = null;
-                _lastResult = null;
-                _failure = null;
-            }
-        }
-
-        /// <summary>
-        ///     Records a root that opening declined before production, leaving it with no block. A decline that
-        ///     carries a report replaces the root's report; with none, the root keeps the report it has, which
-        ///     an earlier view's open may have proven.
-        /// </summary>
-        void RecordFailedRoot(RootFailureKind failureKind, PendingRootResult settled)
-        {
-            lock (StateLock)
-            {
-                BlocklessState = RootState.Failed;
-                _lastResult = settled;
-                _lastMftFailure = failureKind == RootFailureKind.MftUnavailable ? settled.MftUnavailable : null;
-                _failure = new RootFailure(failureKind, settled.RequireFailureMessage(Root));
-                if (settled.CheckpointLoss is { } report)
-                {
-                    _checkpointLoss = report;
-                }
-
-                ReleaseCanonicalOwnershipLocked();
-            }
         }
     }
 }

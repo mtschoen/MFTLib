@@ -17,19 +17,62 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Writes every field of a published result on the root's runtime and counts its catch-up:
-        ///     one more for a lost catch-up, which also marks the block unresumable and makes the
-        ///     loss the root's report as the newer fact, and zero for one that held. A held catch-up
-        ///     keeps the root's report unless <paramref name="clearsCheckpointLoss" /> says the
-        ///     publishing operation replaces what it explained. The caller holds
-        ///     <see cref="StateLock" />.
+        ///     The one writer of a root's scan outcomes, as selective writes: what an outcome does not name stays
+        ///     as it is. The caller holds <see cref="StateLock" />; a published outcome is recorded only inside the
+        ///     publish step's commit section, which binds its block in the same section.
+        ///     <list type="bullet">
+        ///         <item>
+        ///             Published: replaces the block's facts, clears the last scan failure, and counts the catch-up.
+        ///             A lost one adds to the count, marks the block unresumable and makes the loss the root's report
+        ///             as the newer fact, leaving a stopped recovery stopped. A held one zeroes the count, clears the
+        ///             stopped flag, records a cache-only adoption's unresumable cursor, and replaces the report with
+        ///             the outcome's, or clears it only when <paramref name="clearsCheckpointLoss" /> says the
+        ///             publishing operation replaces what it explained. It never writes the root's state or block.
+        ///         </item>
+        ///         <item>
+        ///             Failed: records the failure, and replaces the report only with one the outcome carries. A
+        ///             published block keeps its facts, owner and healthy watch, and the loss count, stopped flag and
+        ///             unresumable reason never change; a root with no block reads Failed and gives up the slot.
+        ///         </item>
+        ///         <item>Offline: the root has no block, facts or failure.</item>
+        ///     </list>
         /// </summary>
-        void RecordPendingResultLocked(PendingRootResult published, bool clearsCheckpointLoss)
+        void RecordOutcomeLocked(ScanOutcome outcome, bool clearsCheckpointLoss = false)
         {
-            _lastResult = published;
-            _failure = null;
-            _lastMftFailure = null;
-            if (published.CatchUpLoss is { } catchUpLoss)
+            if (outcome.Produced is { } produced)
+            {
+                _publishedFacts = produced.Facts;
+                _scanFailure = null;
+                RecordCatchUpLocked(produced, outcome.CheckpointLoss, clearsCheckpointLoss);
+            }
+            else if (outcome.Failure is { } failure)
+            {
+                _scanFailure = failure;
+                if (outcome.CheckpointLoss is { } report)
+                {
+                    _checkpointLoss = report;
+                }
+
+                if (Block is null)
+                {
+                    _publishedFacts = null;
+                    BlocklessState = RootState.Failed;
+                    ReleaseCanonicalOwnershipLocked();
+                }
+            }
+            else
+            {
+                BlocklessState = RootState.Offline;
+                Block = null;
+                _publishedFacts = null;
+                _scanFailure = null;
+            }
+        }
+
+        /// <summary>The catch-up part of <see cref="RecordOutcomeLocked" />'s published branch.</summary>
+        void RecordCatchUpLocked(ProducedBlock produced, JournalCheckpointLoss? report, bool clearsCheckpointLoss)
+        {
+            if (produced.CatchUpLoss is { } catchUpLoss)
             {
                 _consecutiveLostCatchUps++;
                 _checkpointLoss = catchUpLoss;
@@ -39,16 +82,25 @@ public sealed partial class FileIndex
 
             _consecutiveLostCatchUps = 0;
             _recoveryStopped = false;
-            _unresumableCheckpoint = published.CacheOnlyUnresumable
+            _unresumableCheckpoint = produced.CacheOnlyUnresumable
                 ? UnresumableCheckpointReason.CacheOnlyAdoption
                 : null;
-            if (published.CheckpointLoss is { } checkpointLoss)
+            if (report is not null)
             {
-                _checkpointLoss = checkpointLoss;
+                _checkpointLoss = report;
             }
             else if (clearsCheckpointLoss)
             {
                 _checkpointLoss = null;
+            }
+        }
+
+        /// <summary>Records a blockless outcome under <see cref="StateLock" />.</summary>
+        void RecordOutcome(ScanOutcome outcome)
+        {
+            lock (StateLock)
+            {
+                RecordOutcomeLocked(outcome);
             }
         }
 
@@ -67,8 +119,8 @@ public sealed partial class FileIndex
         /// <summary>
         ///     The one publish step, for a warm adoption, a cold open, a rescan and a recovery: under the
         ///     root's write gate, then <see cref="StateLock" />, builds the <see cref="RootBlock" /> over
-        ///     <paramref name="block" />, commits it with every field of <paramref name="published" />, and
-        ///     publishes the snapshot. A batch on the root therefore lands on the old block before this or is
+        ///     <paramref name="block" />, commits it, records <paramref name="published" /> through
+        ///     <see cref="RecordOutcomeLocked" />, and publishes the snapshot. A batch on the root therefore lands on the old block before this or is
         ///     dropped after it. The closing check runs at the commit point under the lock, so an index whose
         ///     last view detached while this waited never publishes. Retirement and publication share the
         ///     state-lock section. A manual rescan clears any recovery queued during production in that same
@@ -77,7 +129,7 @@ public sealed partial class FileIndex
         ///     replaced block is retired, except that an open's retry (<paramref name="releasesUnexposedBlock" />)
         ///     hands back a replaced block no returned view could have reached, for release after the commit.
         /// </summary>
-        async Task<Publication> PublishBlockAsync(BlockFile block, PendingRootResult published,
+        async Task<Publication> PublishBlockAsync(BlockFile block, ScanOutcome published,
             bool clearsCheckpointLoss, RecoveryTicket? recovery, bool releasesUnexposedBlock,
             CancellationToken cancellationToken)
         {
@@ -117,7 +169,7 @@ public sealed partial class FileIndex
                         recovery.FailedBlock = rootBlock;
                     }
 
-                    RecordPendingResultLocked(published, clearsCheckpointLoss);
+                    RecordOutcomeLocked(published, clearsCheckpointLoss);
                     NoteWatchStateLocked();
                     return new Publication(_consecutiveLostCatchUps, handoff, unexposed);
                 }
