@@ -63,11 +63,11 @@ is tried before any block byte is read or validated, and a held lock reports `In
 key storage holds. Once the lock is held, the stored key of a directory-shaped file names the result. Only an unselected
 directory-shaped file has no identity until its key page is read; when its lock is held by another owner that page is read
 to say which root is in use, and a file whose key cannot be read (or whose name is not the one the key derives) has no
-identity to report and is reported through `rejectedFile` like any other non-canonical name, never deleted.
+identity to report and is reported through `rejectedFile` as "Unreadable block root key.", never deleted.
 
-`InspectCached` accepts an optional `Action<CachedBlockRejection>? rejectedFile` parameter. Each non-canonical filename encountered by the existing top-level `*.mlix` enumeration is reported with its full `Path` and a human-readable `Message` (`Invalid block filename.`). The canonical lists returned by these APIs do not include rejected files. Rejections are reported before volume filtering, including when the selected volume set is empty, because a rejected name has no validated volume identity. A lowercase drive letter, an uppercase hash digit or a lowercase hexadecimal serial is non-canonical even on a case-insensitive filesystem.
+`InspectCached` accepts an optional `Action<CachedBlockRejection>? rejectedFile` parameter. Each non-canonical filename encountered by the existing top-level `*.mlix` enumeration is reported with its full `Path` and a human-readable `Message` (`Invalid block filename.`). The canonical lists returned by these APIs do not include rejected files. Rejections are reported before root filtering, including when the selected root set is empty, because a rejected name has no validated volume identity. A lowercase drive letter, an uppercase hash digit or a lowercase hexadecimal serial is non-canonical even on a case-insensitive filesystem.
 
-Reporting does not open, validate, lock, rename, or delete the rejected file. Lock siblings, retired siblings, and subdirectories are not inventory candidates. The callback is synchronous, its ordering is unspecified, and it should return promptly without modifying the enumerated directory. A thrown callback exception aborts the call before any canonical inspection or deletion begins. Missing or empty directories produce no notifications. A call that omits `rejectedFile` silently excludes rejected names.
+Reporting does not open, validate, lock, rename, or delete the rejected file. Lock siblings, retired siblings, and subdirectories are not inventory candidates. The callback is synchronous, its ordering is unspecified, and it should return promptly without modifying the enumerated directory. A callback exception thrown for a malformed file name aborts the call before any canonical inspection or deletion begins; one thrown for an unreadable hashed directory key (an unfiltered call only) propagates at that point, after earlier candidates have been inspected or deleted. Missing or empty directories produce no notifications. A call that omits `rejectedFile` silently excludes rejected names.
 
 ```csharp
 var rejected = new List<CachedBlockRejection>();
@@ -78,7 +78,7 @@ foreach (var entry in rejected)
 }
 ```
 
-Each `CachedBlockStatus` carries a `CachedBlockFile` (volume, volume serial, full path, size and
+Each `CachedBlockStatus` carries a `CachedBlockFile` (root key, volume serial, full path, size and
 last-write time) and an `Availability` of `Available`, `InUse` or `Invalid`. `Validation` is
 null unless the block is invalid, and then gives the rejection reason.
 
@@ -260,7 +260,7 @@ directory path longer than 1981 UTF-16 code units, so no walked root can produce
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
 delete-on-close (`BlockFile.DeletesOnClose`): no open outlives it and every mapping shares the page cache, so nothing
-ever reads it back from disk. A cached block, and a section the broker opened by name, flush as before.
+ever reads it back from disk. A cached block flushes as before, and so does a section the broker opened by name unless the request asked for delete-on-close.
 
 The root row is a row index, not a producer-independent constant. Enumeration
 blocks assign the configured starting directory, which can be any directory and not
@@ -370,9 +370,9 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 | Create, or hydration of a row the index never had | zero, size unknown | zero, last-write unknown | from the record |
 | `DataOverwrite`, `DataExtend` or `DataTruncation` | zero, size unknown | zero, last-write unknown | from the record |
 | `BasicInfoChange` | kept, with its flag | zero, last-write unknown | from the record |
-| Rename, move, close, any other reason | kept, with its flag | kept, with its flag | from the record |
+| Rename, move or close alone, or any reason not listed above | kept, with its flag | kept, with its flag | from the record |
 
-A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
+A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
 only refreshes the attributes. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
 no usable size remains size-unknown, and an enumeration root whose metadata
