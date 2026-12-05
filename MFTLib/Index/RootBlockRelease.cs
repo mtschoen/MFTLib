@@ -36,8 +36,7 @@ sealed class RootBlockRelease
     /// </summary>
     TaskCompletionSource? _borrowsDrained;
 
-    string? _deleteAtPathOverride;
-    Action<string>? _deleteDiagnostics;
+    List<(string Path, Action<string>? Diagnostics)>? _scheduledDeletes;
 
     internal ReleaseHooks Hooks { get; }
 
@@ -85,33 +84,26 @@ sealed class RootBlockRelease
     internal bool IsReleaseComplete => _completed.Task.IsCompleted;
 
     /// <summary>
-    ///     Overrides the path deleted on release. A rescan renames the superseded block's file
-    ///     aside before the replacement takes its canonical name, so the block's own
-    ///     <see cref="BlockFile.Path" /> - fixed at construction and never updated by an external
-    ///     rename - no longer names the file that must be removed once this block is done.
+    ///     Schedules a renamed-aside path for deletion on release. The block's own
+    ///     <see cref="BlockFile.Path" /> never changes when an external operation renames its file,
+    ///     and a failed restore followed by growth can leave more than one retired sibling owned.
     /// </summary>
     internal void ScheduleDeleteAt(string path, Action<string>? diagnostics = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         lock (_gate)
         {
-            _deleteAtPathOverride = path;
-            _deleteDiagnostics = diagnostics;
+            (_scheduledDeletes ??= []).Add((path, diagnostics));
         }
     }
 
-    /// <summary>
-    ///     Cancels a previously scheduled override. Used when a rescan that renamed this block's
-    ///     file aside then fails: the caller moves the file back to its original name and calls
-    ///     this so a later release neither deletes the restored file nor, having already been
-    ///     moved, silently no-ops on a path that no longer exists.
-    /// </summary>
-    internal void ClearScheduledDelete()
+    /// <summary>Cancels the schedule for a file successfully moved back to its canonical name.</summary>
+    internal void ClearScheduledDelete(string path)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
         lock (_gate)
         {
-            _deleteAtPathOverride = null;
-            _deleteDiagnostics = null;
+            _scheduledDeletes?.RemoveAll(scheduled => string.Equals(scheduled.Path, path, StringComparison.Ordinal));
         }
     }
 
@@ -205,36 +197,32 @@ sealed class RootBlockRelease
 
     void Unmap()
     {
-        string? deleteOverride;
-        Action<string>? deleteDiagnostics;
+        (string Path, Action<string>? Diagnostics)[] scheduledDeletes;
         lock (_gate)
         {
-            deleteOverride = _deleteAtPathOverride;
-            deleteDiagnostics = _deleteDiagnostics;
+            scheduledDeletes = _scheduledDeletes?.ToArray() ?? [];
         }
 
         _block.Dispose();
-        if (deleteOverride is null)
+        foreach (var (path, diagnostics) in scheduledDeletes)
         {
-            return;
-        }
-
-        try
-        {
-            File.Delete(deleteOverride);
-            DiagnosticsReport.Send(deleteDiagnostics,
-                $"Deleted block file '{deleteOverride}': renamed-aside block file removed after its block was released.");
-        }
-        catch (IOException)
-        {
-            // The block file is already unreferenced. A sharing violation or missing path here
-            // leaves at most a stale sibling that the next owner's sweep discards, so it must
-            // not fail the operation or disposal that triggered the release.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Same reasoning as the IOException case above: a permission error on a file
-            // nothing references any more must not fail the release that triggered it.
+            try
+            {
+                File.Delete(path);
+                DiagnosticsReport.Send(diagnostics,
+                    $"Deleted block file '{path}': renamed-aside block file removed after its block was released.");
+            }
+            catch (IOException)
+            {
+                // The block file is already unreferenced. A sharing violation or missing path here
+                // leaves at most a stale sibling that the next owner's sweep discards, so it must
+                // not fail the operation or disposal that triggered the release.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Same reasoning as the IOException case above: a permission error on a file
+                // nothing references any more must not fail the release that triggered it.
+            }
         }
     }
 

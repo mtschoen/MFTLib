@@ -81,7 +81,11 @@ ownership; block operations still follow the locks described below.
       receives one `Could not restore block file` line naming the step and the exception message, and the
       renamed-aside file stays scheduled for deletion on the superseded block: that block stays published and
       mapped from it, so the file keeps an owner, release attempts deletion on a best-effort basis, and the
-      renamed-aside file is not reused as the canonical cache. Whether the next open scans still depends on its
+      renamed-aside file is not reused as the canonical cache. If later watch growth can rename the partial canonical
+      file aside, growth copies from the live mapping and publishes a complete canonical replacement; release then
+      attempts deletion of both retired siblings independently. A missing canonical file or a refused growth rename
+      keeps the existing growth I/O failure behavior, and a refused release-time delete leaves that sibling for the
+      next owner's sweep. Whether the next open scans still depends on its
       `CacheMode` (`ExistingOnly` declines without scanning) and whether the canonical slot can be written.
       `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's adopted result. The scan (`VolumeScan`) holds the canonical lock when it owns the slot, but CacheLocation describes the published block:
       `CacheLocation.OwnedCanonical` for the canonical slot held by this index,

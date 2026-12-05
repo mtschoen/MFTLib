@@ -150,7 +150,7 @@ public sealed partial class FileIndex
                 File.Move(retiredPath, canonicalPath);
 
                 // The file is back under its own name, which the superseded block's release must not delete.
-                superseded.ReleaseState.ClearScheduledDelete();
+                superseded.ReleaseState.ClearScheduledDelete(retiredPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

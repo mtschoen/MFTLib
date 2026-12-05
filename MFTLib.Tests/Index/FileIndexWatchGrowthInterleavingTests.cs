@@ -42,6 +42,50 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         Assert.AreEqual(6000L, fixture.Block.Header.UsnNextUsn);
     }
 
+    [TestMethod]
+    public async Task AGrowthAfterAFailedRestore_DeletesBothRetiredFilesOnRelease()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Deleting a file held with FileShare.None is a Windows sharing-violation case.");
+        }
+
+        FileStream? holder = null;
+        var canonicalPath = CanonicalPathIn(CacheDirectoryPath, UniqueVolumeSerial);
+        var fixture = await OpenAsync(_ =>
+        {
+            holder = new FileStream(canonicalPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+            throw new OperationCanceledException();
+        });
+        try
+        {
+            await RootResultAssertions.FailureAsync<OperationCanceledException>(
+                () => fixture.Index.RescanAsync(TestContext.CancellationToken));
+            var originalRetiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Single();
+            Assert.Contains("deleting the partial replacement",
+                fixture.DiagnosticsLines.Single(line => line.Contains("Could not restore block file", StringComparison.Ordinal)));
+
+            holder!.Dispose();
+            holder = null;
+            var changes = await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
+
+            Assert.HasCount(1, changes);
+            Assert.AreEqual(canonicalPath, fixture.Block.Path);
+            var partialRetiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*")
+                .Single(path => path != originalRetiredPath);
+            await fixture.DisposeAsync();
+
+            Assert.IsFalse(File.Exists(originalRetiredPath), "the original retired file remains owned until release");
+            Assert.IsFalse(File.Exists(partialRetiredPath), "the partial retired file remains owned until release");
+            Assert.IsTrue(File.Exists(canonicalPath));
+        }
+        finally
+        {
+            holder?.Dispose();
+            await fixture.DisposeAsync();
+        }
+    }
+
     /// <summary>A rescan queued behind a growth supersedes the grown block and renames the grown file aside.</summary>
     [TestMethod]
     public async Task AGrowthThenARescan_TheRescanSupersedesTheGrownBlock()
