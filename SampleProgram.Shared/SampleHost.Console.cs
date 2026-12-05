@@ -15,6 +15,36 @@ partial class SampleHost
 
     readonly TextReader _input;
 
+    // Only the Direct output-log relaunch sets this: an elevated relaunch writes to output.log and its window closes at
+    // once, so the unelevated parent holds the window. Watch never sets it and always pauses when attended.
+    bool _outputRedirectedToFile;
+
+    /// <summary>
+    ///     Runs the command line, reports an escaping failure as one readable line, then holds an attended console window
+    ///     open until a key press when <paramref name="ownsWindow" /> says this process alone owns it.
+    /// </summary>
+    internal int RunAndPause(string[] arguments, bool ownsWindow)
+    {
+        _outputRedirectedToFile = false;
+        int exitCode;
+        try
+        {
+            exitCode = Run(arguments);
+        }
+        catch (Exception exception)
+        {
+            WriteFailure("Error: ", exception);
+            exitCode = 1;
+        }
+
+        if (!_outputRedirectedToFile)
+        {
+            PauseBeforeExit(ownsWindow);
+        }
+
+        return exitCode;
+    }
+
     internal void PauseBeforeExit(bool ownsWindow)
     {
         if (IsUnattended() || !ownsWindow)

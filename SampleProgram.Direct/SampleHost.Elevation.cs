@@ -8,9 +8,6 @@ partial class SampleHost
 
     internal Func<IReadOnlyList<string>, TimeSpan, bool> _tryRunElevated = Elevation.TryRunElevated;
 
-    // An elevated relaunch writes to output.log and its window closes at once; the unelevated parent holds the window.
-    bool _outputRedirectedToFile;
-
     int RunWithOutputLog(Func<int> run)
     {
         var previous = _output;

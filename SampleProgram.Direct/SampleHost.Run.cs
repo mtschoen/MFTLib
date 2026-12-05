@@ -21,32 +21,6 @@ partial class SampleHost
 
     internal string OutputLogPath { get; }
 
-    /// <summary>
-    ///     Runs the command line, reports an escaping failure as one readable line, then holds an attended console window
-    ///     open until a key press when <paramref name="ownsWindow" /> says this process alone owns it.
-    /// </summary>
-    internal int RunAndPause(string[] arguments, bool ownsWindow)
-    {
-        _outputRedirectedToFile = false;
-        int exitCode;
-        try
-        {
-            exitCode = Run(arguments);
-        }
-        catch (Exception exception)
-        {
-            WriteFailure("Error: ", exception);
-            exitCode = 1;
-        }
-
-        if (!_outputRedirectedToFile)
-        {
-            PauseBeforeExit(ownsWindow);
-        }
-
-        return exitCode;
-    }
-
     internal int Run(string[] arguments)
     {
         if (IsExcludeDefender(arguments))

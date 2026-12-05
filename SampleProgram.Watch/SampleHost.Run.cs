@@ -18,27 +18,6 @@ partial class SampleHost
         _interactive = interactive;
     }
 
-    /// <summary>
-    ///     Runs the command line, reports an escaping failure as one readable line, then holds an attended console window
-    ///     open until a key press when <paramref name="ownsWindow" /> says this process alone owns it.
-    /// </summary>
-    internal int RunAndPause(string[] arguments, bool ownsWindow)
-    {
-        int exitCode;
-        try
-        {
-            exitCode = Run(arguments);
-        }
-        catch (Exception exception)
-        {
-            WriteFailure("Error: ", exception);
-            exitCode = 1;
-        }
-
-        PauseBeforeExit(ownsWindow);
-        return exitCode;
-    }
-
     internal int Run(string[] arguments) => Run(arguments, EnumerateDrives(), RunVerb);
 
     // Parse, choose drives, resolve the cache directory, pass the elevation gate, then hand the finished request to
