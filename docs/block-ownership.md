@@ -76,7 +76,13 @@ ownership; block operations still follow the locks described below.
       unresumable checkpoint, is judged by what is there after the failure: it stays only while it still
       opens as a complete, valid block, and a truncated or half-written replacement is deleted. A rescan
       restores its renamed-aside previous block instead; a throwing callback there neither replaces the scan's
-      exception nor stops the previous block from returning to the canonical slot.
+      exception nor stops the previous block from returning to the canonical slot. When the restore itself fails
+      (checking the renamed-aside file, deleting the partial replacement or moving the file back), `Diagnostics`
+      receives one `Could not restore block file` line naming the step and the exception message, and the
+      renamed-aside file stays scheduled for deletion on the superseded block: that block stays published and
+      mapped from it, so the file keeps an owner, release attempts deletion on a best-effort basis, and the
+      renamed-aside file is not reused as the canonical cache. Whether the next open scans still depends on its
+      `CacheMode` (`ExistingOnly` declines without scanning) and whether the canonical slot can be written.
       `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's adopted result. The scan (`VolumeScan`) holds the canonical lock when it owns the slot, but CacheLocation describes the published block:
       `CacheLocation.OwnedCanonical` for the canonical slot held by this index,
       `PrivateFallback` for a private fallback block, and null for

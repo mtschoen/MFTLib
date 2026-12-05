@@ -209,7 +209,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             CacheDirectory = CacheDirectoryPath,
             Diagnostics = line =>
             {
-                if (line.Contains("superseded by a completed rescan", StringComparison.Ordinal))
+                if (line.Contains("renamed-aside block file removed after its block was released", StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException("the log destination closed");
                 }

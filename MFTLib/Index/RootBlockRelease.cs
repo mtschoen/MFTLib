@@ -223,13 +223,13 @@ sealed class RootBlockRelease
         {
             File.Delete(deleteOverride);
             DiagnosticsReport.Send(deleteDiagnostics,
-                $"Deleted block file '{deleteOverride}': superseded by a completed rescan and fully released.");
+                $"Deleted block file '{deleteOverride}': renamed-aside block file removed after its block was released.");
         }
         catch (IOException)
         {
-            // The superseded block file is already unreferenced. A sharing violation here
-            // leaves a stale file that the next open discards on serial or timestamp
-            // mismatch, so it must not fail the rescan that triggered the release.
+            // The block file is already unreferenced. A sharing violation or missing path here
+            // leaves at most a stale sibling that the next owner's sweep discards, so it must
+            // not fail the operation or disposal that triggered the release.
         }
         catch (UnauthorizedAccessException)
         {

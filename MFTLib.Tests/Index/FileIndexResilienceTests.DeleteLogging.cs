@@ -113,7 +113,7 @@ public partial class FileIndexResilienceTests
 
         var line = deletions.SingleOrDefault(entry => entry.Contains(".retired-"));
         Assert.IsNotNull(line, "the superseded block's delete at release must be logged with its path");
-        Assert.Contains("superseded", line);
+        Assert.Contains("after its block was released", line);
     }
 
     [TestMethod]

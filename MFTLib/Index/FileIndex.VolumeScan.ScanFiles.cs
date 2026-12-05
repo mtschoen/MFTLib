@@ -131,26 +131,34 @@ public sealed partial class FileIndex
             }
 
             var (retiredPath, canonicalPath, superseded) = renamed;
+            var step = $"checking the renamed-aside file '{retiredPath}'";
             try
             {
-                if (File.Exists(retiredPath))
+                // A throwing probe rather than File.Exists: if the cache directory or retired file became
+                // inaccessible or disappeared, we must enter the catch instead of deleting the canonical slot
+                // or silently clearing the scheduled delete.
+                _ = File.GetAttributes(retiredPath);
+                if (File.Exists(canonicalPath))
                 {
-                    if (File.Exists(canonicalPath))
-                    {
-                        File.Delete(canonicalPath);
-                        DiagnosticsReport.Send(Diagnostics,
-                            $"Deleted block file '{canonicalPath}': removing the partial replacement a failed or cancelled scan left before restoring the renamed-aside cache file.");
-                    }
-
-                    File.Move(retiredPath, canonicalPath);
+                    step = $"deleting the partial replacement at '{canonicalPath}'";
+                    File.Delete(canonicalPath);
+                    DiagnosticsReport.Send(Diagnostics,
+                        $"Deleted block file '{canonicalPath}': removing the partial replacement a failed or cancelled scan left before restoring the renamed-aside cache file.");
                 }
+
+                step = $"moving '{retiredPath}' back to '{canonicalPath}'";
+                File.Move(retiredPath, canonicalPath);
+
+                // The file is back under its own name, which the superseded block's release must not delete.
+                superseded.ReleaseState.ClearScheduledDelete();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-            }
-            finally
-            {
-                superseded.ReleaseState.ClearScheduledDelete();
+                // The superseded block stays published and mapped from the retired file, so its scheduled delete
+                // stays: the retired file keeps an owner and its release attempts deletion. Clearing it would
+                // leave the retired file unscheduled on release.
+                DiagnosticsReport.Send(Diagnostics,
+                    $"Could not restore block file '{canonicalPath}': {step} failed after a failed or cancelled scan, so the renamed-aside file '{retiredPath}' stays scheduled for deletion when its block is released ({exception.Message}).");
             }
         }
 

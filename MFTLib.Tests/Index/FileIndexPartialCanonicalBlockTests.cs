@@ -217,6 +217,118 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
     }
 
+    /// <summary>
+    ///     Opens, then rescans with a producer that sabotages the canonical slot and is cancelled, so the
+    ///     rescan's undo of its rename-aside cannot finish. Returns the rescan's diagnostics lines.
+    /// </summary>
+    async Task<ConcurrentQueue<string>> RescanWhoseRestoreFailsAsync(Action<MftBlockProduceRequest> sabotage,
+        Func<FileIndex, Task> assertWhileOpen)
+    {
+        var diagnostics = new ConcurrentQueue<string>();
+        var scans = 0;
+        var options = Options((request, _) =>
+        {
+            if (++scans == 1)
+            {
+                return Task.FromResult(CompleteBlock(request));
+            }
+
+            sabotage(request);
+            throw new OperationCanceledException();
+        }, diagnostics);
+        await using var index = await FileIndex.OpenAsync(options, Token);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => index.RescanAsync(Token));
+        await assertWhileOpen(index);
+        return diagnostics;
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_CancelledWhenTheRetiredFileCannotBeMovedBack_ReportsItAndKeepsTheRetiredFileOwned()
+    {
+        var retiredWhileOpen = new System.Runtime.CompilerServices.StrongBox<int>();
+        var diagnostics = await RescanWhoseRestoreFailsAsync(
+            // File.Move refuses a directory at the destination, standing in for a refused rename.
+            request => Directory.CreateDirectory(request.BlockPath),
+            index =>
+            {
+                Assert.AreEqual(RootState.Ready, index.Status.State);
+                retiredWhileOpen.Value = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Length;
+                return Task.CompletedTask;
+            });
+
+        var line = diagnostics.SingleOrDefault(entry => entry.Contains("Could not restore"));
+        Assert.IsNotNull(line, $"the failed move back is reported. {string.Join(Environment.NewLine, diagnostics)}");
+        Assert.IsTrue(line.Contains(_canonicalPath), line);
+        var released = diagnostics.SingleOrDefault(entry =>
+            entry.Contains("renamed-aside block file removed after its block was released", StringComparison.Ordinal));
+        Assert.IsNotNull(released, $"releasing the block removes the retired file without claiming a rescan completed. {string.Join(Environment.NewLine, diagnostics)}");
+        Assert.DoesNotContain(entry => entry.Contains("superseded by a completed rescan", StringComparison.Ordinal), diagnostics);
+        Assert.AreEqual(1, retiredWhileOpen.Value, "the only complete copy is still on disk while its block is mapped");
+        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+            "the retired file stays scheduled for deletion, so releasing its block removes it and nothing is orphaned");
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_CancelledWhenTheRetiredFileCannotBeChecked_ReportsItWithoutDeletingCanonicalOrClearingScheduledDelete()
+    {
+        string? hiddenPath = null;
+        string? retiredPath = null;
+        var diagnostics = await RescanWhoseRestoreFailsAsync(
+            request =>
+            {
+                WritePartialFile(request);
+                retiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Single();
+                hiddenPath = retiredPath + ".hidden";
+                File.Move(retiredPath, hiddenPath);
+            },
+            index =>
+            {
+                Assert.AreEqual(RootState.Ready, index.Status.State);
+                // Put the retired file back after the failed restore, before index disposal runs release.
+                File.Move(hiddenPath!, retiredPath!);
+                return Task.CompletedTask;
+            });
+
+        var line = diagnostics.SingleOrDefault(entry =>
+            entry.Contains("Could not restore block file", StringComparison.Ordinal) &&
+            entry.Contains("checking the renamed-aside file", StringComparison.Ordinal));
+        Assert.IsNotNull(line, $"the failed source check is reported. {string.Join(Environment.NewLine, diagnostics)}");
+        Assert.IsTrue(File.Exists(_canonicalPath),
+            "the canonical slot is not deleted before checking the renamed-aside source");
+        Assert.DoesNotContain(entry => entry.Contains($"Deleted block file '{_canonicalPath}':", StringComparison.Ordinal),
+            diagnostics);
+        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+            "the scheduled delete stayed armed, so releasing the block cleaned up the retired file once accessible");
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_CancelledWhenThePartialReplacementCannotBeDeleted_ReportsItAndKeepsTheRetiredFileOwned()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Deleting a file held with FileShare.None is a Windows sharing-violation case.");
+        }
+
+        FileStream? holder = null;
+        try
+        {
+            var diagnostics = await RescanWhoseRestoreFailsAsync(
+                // An open handle with no sharing makes File.Delete fail on Windows, like antivirus holding the file.
+                request => holder = new FileStream(request.BlockPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None),
+                _ => Task.CompletedTask);
+
+            Assert.IsNotNull(diagnostics.SingleOrDefault(entry =>
+                    entry.Contains("Could not restore block file") && entry.Contains("deleting the partial replacement") && entry.Contains(_canonicalPath)),
+                $"the failed delete is reported. {string.Join(Environment.NewLine, diagnostics)}");
+            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+                "the retired file stays scheduled for deletion, so releasing its block removes it and nothing is orphaned");
+        }
+        finally
+        {
+            holder?.Dispose();
+        }
+    }
+
     [TestMethod]
     public async Task OpenAsync_FailedScanWithoutDiagnostics_StillDeletesOrToleratesThePartialBlock()
     {

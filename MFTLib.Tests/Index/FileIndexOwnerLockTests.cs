@@ -159,7 +159,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
                 Assert.IsNotNull(second.Find(Path.Combine(TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken));
             }
 
-            Assert.Contains(entry => entry.Contains(".retired-") && entry.Contains("superseded"), deletions,
+            Assert.Contains(entry => entry.Contains(".retired-") && entry.Contains("after its block was released", StringComparison.Ordinal), deletions,
                 "the owning index logged its retired file's delete at release");
             GC.KeepAlive(oldSnapshot);
         }
