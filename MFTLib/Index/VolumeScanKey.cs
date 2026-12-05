@@ -13,10 +13,11 @@ readonly record struct VolumeScanKey(MftIndexSource? Source, VolumeKey Volume, u
     public override int GetHashCode() => HashCode.Combine(Source is null ? 0 : RuntimeHelpers.GetHashCode(Source),
         Volume, VolumeSerial, CacheDirectory is null ? 0 : PathComparer.GetHashCode(CacheDirectory), CacheTag);
 
+    /// <summary><paramref name="cacheDirectoryPath" /> is the already normalized cache directory, as the open produces it.</summary>
     internal static VolumeScanKey? For(ResolvedRoot resolved, FileIndexOptions options, string cacheDirectoryPath) =>
         resolved is { Producer: ProducerKind.Mft, IsDump: false, MftUnavailable: null, Volume: { } volume }
             ? new VolumeScanKey(options.MftSource, volume, resolved.VolumeSerial,
-                options.CacheMode == CacheMode.Disabled ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(cacheDirectoryPath)),
+                options.CacheMode == CacheMode.Disabled ? null : cacheDirectoryPath,
                 options.CacheTag)
             : null;
 }

@@ -11,7 +11,7 @@ public sealed partial class FileIndex
             DeclinedInUse
         }
 
-        CanonicalSlotOutcome ResolveCanonicalOwnership()
+        CanonicalSlotOutcome ResolveCanonicalOwnership(bool writes)
         {
             if (!CanOwnCanonicalSlot)
             {
@@ -26,7 +26,7 @@ public sealed partial class FileIndex
                 return CanonicalSlotOutcome.Owned;
             }
 
-            return !_settleWrites ? CanonicalSlotOutcome.DeclinedInUse : CanonicalSlotOutcome.NotOwned;
+            return !writes ? CanonicalSlotOutcome.DeclinedInUse : CanonicalSlotOutcome.NotOwned;
         }
 
         bool CanOwnCanonicalSlot => Options.CacheMode != CacheMode.Disabled && !Resolved.VolumeNotReady;

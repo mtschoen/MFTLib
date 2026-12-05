@@ -24,8 +24,6 @@ sealed partial class RootKind
 
     internal bool CanOpen => _kind != Kind.Dump;
     internal bool CanWatch => _kind == Kind.LiveVolume;
-    internal bool HasJournalSettings => _kind != Kind.Dump;
-    internal bool RequiresExistingRoot => _kind != Kind.Dump;
     internal bool IsCaseSensitive => _kind == Kind.DirectoryWalk &&
         (_directoryCaseSensitiveOverride ?? !OperatingSystem.IsWindows());
     bool UsesBackslashSeparators => _kind == Kind.Dump || OperatingSystem.IsWindows();

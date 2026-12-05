@@ -43,9 +43,18 @@ public sealed partial class FileIndex
                         throw lost;
                     }
 
-                    if (recovery is not null && !IsWatchRequested())
+                    if (recovery is not null)
                     {
-                        return attempt;
+                        bool watchRequested;
+                        lock (StateLock)
+                        {
+                            watchRequested = AnyRequestLocked;
+                        }
+
+                        if (!watchRequested)
+                        {
+                            return attempt;
+                        }
                     }
                 }
             }
@@ -59,14 +68,6 @@ public sealed partial class FileIndex
                 }
 
                 RaiseWatchStateChanged();
-            }
-        }
-
-        bool IsWatchRequested()
-        {
-            lock (StateLock)
-            {
-                return AnyRequestLocked;
             }
         }
 

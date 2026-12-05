@@ -14,7 +14,7 @@ public sealed partial class FileIndex
         ///     more as a walk: the swap releases the MFT cache slot first, because a directory root's walk is named
         ///     differently from the volume block, and it happens only here, before the index is returned.
         /// </summary>
-        public async Task SettleAsync(CancellationToken cancellationToken)
+        public async Task SettleAsync(bool writes, CancellationToken cancellationToken)
         {
             // A platform without an MFT is a fact about the host, not about the root: an MftOnly open reports it
             // even though the root's host path (a drive letter off Windows) does not exist there.
@@ -36,34 +36,33 @@ public sealed partial class FileIndex
                 return;
             }
 
-            await SettleResolvedRootAsync(cancellationToken).ConfigureAwait(false);
+            await SettleResolvedRootAsync(writes, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
-        ///     One settle of the resolved root. Returns the reason to fall back to a walk, or null when the root
-        ///     settled (with a block, or failed, or declined).
+        ///     One settle of the resolved root, which settles with a block, fails, or declines. <paramref name="writes" />
+        ///     is false for a <see cref="CacheMode.ExistingOnly" /> run: it adopts or refuses and never scans, deletes a
+        ///     rejected block, or takes a slot another index holds. The run's mode is frozen under
+        ///     <c>LifecycleGate</c>, so it is a parameter here rather than state.
         /// </summary>
-        async Task SettleResolvedRootAsync(CancellationToken cancellationToken)
+        async Task SettleResolvedRootAsync(bool writes, CancellationToken cancellationToken)
         {
-            var rootKey = Root;
-
-            var slotOutcome = ResolveCanonicalOwnership();
+            var slotOutcome = ResolveCanonicalOwnership(writes);
             if (slotOutcome == CanonicalSlotOutcome.DeclinedInUse)
             {
                 DeclineWarmStart(RootFailureKind.InUse);
                 RecordFailedRoot(RootFailureKind.InUse, new PendingRootResult
                 {
-                    ProducerFailureMessage =
-                        $"Root {rootKey}: cache block is in use by another FileIndex and CacheMode.ExistingOnly forbids a scan."
+                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, RootFailureKind.InUse)
                 });
                 return;
             }
 
             var ownsCanonicalSlot = slotOutcome == CanonicalSlotOutcome.Owned;
             var warmStart = ownsCanonicalSlot
-                ? TryOpenExistingBlock()
+                ? TryOpenExistingBlock(writes)
                 : new WarmStartResult(null, null);
-            warmStart = RejectUnresumableCheckpoint(warmStart);
+            warmStart = RejectUnresumableCheckpoint(warmStart, writes);
             var opened = new PendingRootResult
             {
                 CheckpointLoss = warmStart.CheckpointLoss,
@@ -92,12 +91,11 @@ public sealed partial class FileIndex
             var failureKind = warmStart.DiscardedBlock is BlockValidationResult.WrongCacheTag
                 or BlockValidationResult.WrongScanShape ? RootFailureKind.CacheIdentityMismatch : RootFailureKind.CacheDeclined;
             DeclineWarmStart(failureKind);
-            if (!_settleWrites)
+            if (!writes)
             {
                 RecordFailedRoot(failureKind, opened with
                 {
-                    ProducerFailureMessage =
-                        $"Root {rootKey}: no usable cache (missing, corrupt, or incompatible) and CacheMode.ExistingOnly forbids a scan."
+                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, failureKind)
                 });
                 return;
             }

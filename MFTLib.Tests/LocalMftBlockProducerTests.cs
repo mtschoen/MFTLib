@@ -361,16 +361,19 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task Produce_ABlockWithNoRowsFailsValidationAndIsDisposed()
+    public async Task Open_RejectsAnEmptyLocalScanAndDeletesTheBlock()
     {
-        var request = Request();
         var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, _, _, _, _) => []));
+        var options = Fixture.Options(volumeSerial: 123, producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Persistent) with
+        {
+            MftSource = producer.CreateIndexSource()
+        };
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
 
-        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProducerOf(producer)(request, TestContext.CancellationToken));
-
-        Assert.Contains("RowCount", failure.Message);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.AreEqual(RootState.Failed, index.Status.State);
+        Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
+        Assert.Contains("RowCount", index.Status.Failure!.Message);
+        Assert.IsFalse(File.Exists(Path.Combine(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), 123))));
     }
 
     [TestMethod]

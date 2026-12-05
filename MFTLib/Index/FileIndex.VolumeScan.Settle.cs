@@ -7,7 +7,6 @@ public sealed partial class FileIndex
         // I11 Settles: one run at a time, selected under StateLock. Writes is frozen after
         // taking LifecycleGate, so joined cache-only readers never change an active production.
         SettleRun? _settle;
-        bool _settleWrites = true;
 
         sealed class SettleRun
         {
@@ -100,12 +99,11 @@ public sealed partial class FileIndex
                     {
                         run.Writes = run.RequestedWrites;
                         run.ModeSelected = true;
-                        _settleWrites = run.Writes;
                         needsSettle = Block is null;
                     }
                     if (needsSettle)
                     {
-                        await SettleAsync(ClosingToken).ConfigureAwait(false);
+                        await SettleAsync(run.Writes, ClosingToken).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -144,14 +142,17 @@ public sealed partial class FileIndex
 
         static void RecordViewDeclineLocked(IndexView view, RootFailureKind kind)
         {
-            var result = new PendingRootResult
-            {
-                ProducerFailureMessage = kind == RootFailureKind.InUse
-                    ? $"Root {view.Root}: cache block is in use by another FileIndex and CacheMode.ExistingOnly forbids a scan."
-                    : $"Root {view.Root}: no usable cache (missing, corrupt, or incompatible) and CacheMode.ExistingOnly forbids a scan."
-            };
+            var result = new PendingRootResult { ProducerFailureMessage = DescribeExistingOnlyRefusal(view.Root, kind) };
             view.OpenFailure = (new RootFailure(kind, result.ProducerFailureMessage), result);
         }
+
+        /// <summary>
+        ///     The refusal sentence of a <see cref="CacheMode.ExistingOnly" /> open that found no adoptable block:
+        ///     the block is in use for <see cref="RootFailureKind.InUse" />, otherwise it is unusable.
+        /// </summary>
+        static string DescribeExistingOnlyRefusal(RootKey root, RootFailureKind kind) => kind == RootFailureKind.InUse
+            ? $"Root {root}: cache block is in use by another FileIndex and CacheMode.ExistingOnly forbids a scan."
+            : $"Root {root}: no usable cache (missing, corrupt, or incompatible) and CacheMode.ExistingOnly forbids a scan.";
 
         internal async Task AttachToCurrentBlockAsync(IndexView view, CancellationToken cancellationToken)
         {

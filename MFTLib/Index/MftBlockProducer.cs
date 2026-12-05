@@ -55,14 +55,14 @@ sealed record MftBlockProduceRequest
     public Action<string>? Diagnostics { get; init; }
 
     /// <summary>
-    ///     The consumer cache tag for the block. A custom MFT producer must copy this into
+    ///     The consumer cache tag for the block. A producer must copy this into
     ///     <see cref="BlockFileCreateOptions.CacheTag" /> before calling <see cref="BlockWriter.Complete" />;
     ///     returning a differently tagged block is a producer failure.
     /// </summary>
     public CacheTag CacheTag { get; init; }
 
     /// <summary>
-    ///     The scan shape the index computed from the request's row-shaping options. A custom MFT producer must copy
+    ///     The scan shape the index computed from the request's row-shaping options. A producer must copy
     ///     this into <see cref="BlockFileCreateOptions.ScanShape" />; returning a block with another shape is a
     ///     producer failure.
     /// </summary>

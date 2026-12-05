@@ -174,7 +174,11 @@ public sealed partial class FileIndex
                 ScanShape = ExpectedScanShape
             });
 
-        static void ValidateProducedBlock(MftBlockProduceResult result, MftBlockProduceRequest request)
+        /// <summary>
+        ///     The one place the generic block checks run for every producer; a failing block is disposed and its file
+        ///     deleted before the exception propagates.
+        /// </summary>
+        internal static void ValidateProducedBlock(MftBlockProduceResult result, MftBlockProduceRequest request)
         {
             try
             {

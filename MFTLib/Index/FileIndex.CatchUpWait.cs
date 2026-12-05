@@ -31,8 +31,8 @@ public sealed partial class FileIndex
                 return;
             }
 
-            var callerRegistration = callerToken.Register(() => Cancel(callerToken));
-            var disposalRegistration = disposalToken.Register(() => Cancel(disposalToken));
+            var callerRegistration = callerToken.Register(Cancel);
+            var disposalRegistration = disposalToken.Register(Cancel);
             _ = _completion.Task.ContinueWith(_ =>
             {
                 callerRegistration.Dispose();
@@ -67,8 +67,14 @@ public sealed partial class FileIndex
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
-        void Cancel(CancellationToken token) =>
-            Settle(RootOperationOutcome.Failed, new OperationCanceledException(token));
+        /// <summary>Runs only once a token is cancelled, so the first settle always takes the canceled branch.</summary>
+        void Cancel()
+        {
+            if (Interlocked.Exchange(ref _settled, 1) == 0)
+            {
+                _ = TryCompleteCanceled();
+            }
+        }
 
         void Settle(RootOperationOutcome outcome, Exception? failure)
         {
@@ -77,19 +83,27 @@ public sealed partial class FileIndex
                 return;
             }
 
-            var result = new RootOperationResult(_root, outcome, failure);
+            if (!TryCompleteCanceled())
+            {
+                _completion.TrySetResult(new RootOperationResult(_root, outcome, failure));
+            }
+        }
+
+        bool TryCompleteCanceled()
+        {
             if (_callerToken.IsCancellationRequested)
             {
                 _completion.TrySetCanceled(_callerToken);
+                return true;
             }
-            else if (_disposalToken.IsCancellationRequested)
+
+            if (_disposalToken.IsCancellationRequested)
             {
                 _completion.TrySetCanceled(_disposalToken);
+                return true;
             }
-            else
-            {
-                _completion.TrySetResult(result);
-            }
+
+            return false;
         }
     }
 }

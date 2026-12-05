@@ -53,7 +53,8 @@ public sealed class VolumeScanRegistryProcessTests
         using var fixture = new SharedScanFixture();
         var options = fixture.Options(fixture.Volume) with { ScanRegistry = null };
         var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
-        var key = VolumeScanKey.For(resolved, options, fixture.CacheDirectoryPath);
+        var key = VolumeScanKey.For(resolved, options,
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.CacheDirectoryPath)));
         Assert.IsNotNull(key);
         _keys.Add(key.Value);
         await using var volume = await FileIndex.OpenAsync(options, CancellationToken.None);

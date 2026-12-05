@@ -52,6 +52,8 @@ static class MftBlockGrowth
             return false;
         }
 
+        // The index only sees the final block. Reject a bad attempt before a retry can hide it.
+        FileIndex.VolumeScan.ValidateProducedBlock(result, request);
         var retry = BlockLayout.RetryMinimum(in header);
         result.Block.Dispose();
         if (!request.DeleteOnClose)

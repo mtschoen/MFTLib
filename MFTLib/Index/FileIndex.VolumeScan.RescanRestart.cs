@@ -39,7 +39,7 @@ public sealed partial class FileIndex
             }
             catch (Exception failure) when (failure is not JournalCatchUpLostException)
             {
-                _ = RefuseWatchOverUnresumableBlock();
+                RefuseWatchOverUnresumableBlock();
                 throw;
             }
 
@@ -50,7 +50,7 @@ public sealed partial class FileIndex
                 return;
             }
 
-            _ = RefuseWatchOverUnresumableBlock();
+            RefuseWatchOverUnresumableBlock();
             if (recovery is not null)
             {
                 recovery.RescanProducerFailed = true;
@@ -61,10 +61,10 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     True when the root's published block cannot be resumed; a watch that is still requested
-        ///     then records the refusal <see cref="StartWatchingAsync" /> would record, without a start.
+        ///     When the root's published block cannot be resumed, a watch that is still requested
+        ///     records the refusal <see cref="StartWatchingAsync" /> would record, without a start.
         /// </summary>
-        bool RefuseWatchOverUnresumableBlock()
+        void RefuseWatchOverUnresumableBlock()
         {
             try
             {
@@ -73,7 +73,7 @@ public sealed partial class FileIndex
                     if (FindWatchableRootBlockLocked() is not { } rootBlock ||
                         _unresumableCheckpoint is not { } reason)
                     {
-                        return false;
+                        return;
                     }
 
                     if (AnyRequestLocked)
@@ -81,8 +81,6 @@ public sealed partial class FileIndex
                         _ = RecordUnresumableCheckpointWatchFailureLocked(rootBlock, reason);
                         NoteWatchStateLocked();
                     }
-
-                    return true;
                 }
             }
             finally

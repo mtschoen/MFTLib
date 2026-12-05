@@ -15,7 +15,7 @@ public sealed partial class FileIndex
             JournalCheckpointLoss? CheckpointLoss = null,
             bool CacheOnlyUnresumable = false);
 
-        WarmStartResult TryOpenExistingBlock()
+        WarmStartResult TryOpenExistingBlock(bool writes)
         {
             var path = CanonicalBlockPath();
             var existedBeforeOpen = File.Exists(path);
@@ -29,19 +29,19 @@ public sealed partial class FileIndex
                 {
                     var storedProducerKind = block.Header.ProducerKind;
                     block.Dispose();
-                    DiscardRejectedBlock(path,
+                    DiscardRejectedBlock(writes, path,
                         $"cache producer kind mismatch: stored {storedProducerKind}; requested {Resolved.Producer}");
                     return new WarmStartResult(null, null);
                 }
 
                 if (block.Header.CacheTag != Options.CacheTag)
                 {
-                    return RejectCacheTag(block, path);
+                    return RejectCacheTag(block, path, writes);
                 }
 
                 if (block.Header.ScanShape != ExpectedScanShape)
                 {
-                    return RejectScanShape(block, path);
+                    return RejectScanShape(block, path, writes);
                 }
 
                 if (block.Header.ProducerKind == ProducerKind.Enumeration)
@@ -54,14 +54,14 @@ public sealed partial class FileIndex
                     catch (InvalidDataException)
                     {
                         block.Dispose();
-                        DiscardRejectedBlock(path, $"cache validation failed: {BlockValidationResult.InvalidNameDescriptor}");
+                        DiscardRejectedBlock(writes, path, $"cache validation failed: {BlockValidationResult.InvalidNameDescriptor}");
                         return new WarmStartResult(null, BlockValidationResult.InvalidNameDescriptor);
                     }
 
                     if (!NameMatching.EqualsName(cachedRoot, Resolved.RootDirectory, caseSensitive: !OperatingSystem.IsWindows()))
                     {
                         block.Dispose();
-                        DiscardRejectedBlock(path, $"cache validation failed: {BlockValidationResult.WrongRootDirectory}");
+                        DiscardRejectedBlock(writes, path, $"cache validation failed: {BlockValidationResult.WrongRootDirectory}");
                         return new WarmStartResult(null, BlockValidationResult.WrongRootDirectory);
                     }
                 }
@@ -71,7 +71,7 @@ public sealed partial class FileIndex
 
             if (validation != BlockValidationResult.WrongMagic || existedBeforeOpen)
             {
-                DiscardRejectedBlock(path, $"cache validation failed: {validation}");
+                DiscardRejectedBlock(writes, path, $"cache validation failed: {validation}");
             }
 
             // A block is only "discarded" when one genuinely existed and was rejected; a first-ever
@@ -97,7 +97,7 @@ public sealed partial class FileIndex
         ///         journal no longer holds.
         ///     </para>
         /// </summary>
-        WarmStartResult RejectUnresumableCheckpoint(WarmStartResult warmStart)
+        WarmStartResult RejectUnresumableCheckpoint(WarmStartResult warmStart, bool writes)
         {
             if (warmStart.Block is not { } candidate || candidate.Header.ProducerKind != ProducerKind.Mft)
             {
@@ -119,7 +119,7 @@ public sealed partial class FileIndex
                     return warmStart;
                 }
 
-                if (!_settleWrites)
+                if (!writes)
                 {
                     accepted = true;
                     return warmStart with { CheckpointLoss = loss, CacheOnlyUnresumable = true };
@@ -137,13 +137,13 @@ public sealed partial class FileIndex
             }
         }
 
-        WarmStartResult RejectCacheTag(BlockFile block, string path)
+        WarmStartResult RejectCacheTag(BlockFile block, string path, bool writes)
         {
             var stored = block.Header.CacheTag;
             block.Dispose();
             DiagnosticsReport.Send(Diagnostics,
                 $"Cache tag mismatch for '{path}': stored {stored}; requested {Options.CacheTag}.");
-            DiscardRejectedBlock(path, $"cache validation failed: {BlockValidationResult.WrongCacheTag}");
+            DiscardRejectedBlock(writes, path, $"cache validation failed: {BlockValidationResult.WrongCacheTag}");
             return new WarmStartResult(null, BlockValidationResult.WrongCacheTag);
         }
 
@@ -153,9 +153,9 @@ public sealed partial class FileIndex
         ///     nothing to replace the block with and never deletes it: the rejection is a refusal
         ///     and the file stays in place, whatever its contents, for a writing open to judge.
         /// </summary>
-        void DiscardRejectedBlock(string path, string reason)
+        void DiscardRejectedBlock(bool writes, string path, string reason)
         {
-            if (!_settleWrites)
+            if (!writes)
             {
                 DiagnosticsReport.Send(Diagnostics, $"Left block file '{path}' in place for a cache-only open: {reason}.");
                 return;
@@ -168,13 +168,13 @@ public sealed partial class FileIndex
         ///     Rejects a block built under other row-shaping options. The caller holds the canonical slot's owner
         ///     lock, so a deletion cannot race another index adopting the file.
         /// </summary>
-        WarmStartResult RejectScanShape(BlockFile block, string path)
+        WarmStartResult RejectScanShape(BlockFile block, string path, bool writes)
         {
             var stored = block.Header.ScanShape;
             block.Dispose();
             DiagnosticsReport.Send(Diagnostics, FormattableString.Invariant(
                 $"Cache scan shape mismatch for '{path}': stored {stored:X16}; requested {ExpectedScanShape:X16}."));
-            DiscardRejectedBlock(path, $"cache validation failed: {BlockValidationResult.WrongScanShape}");
+            DiscardRejectedBlock(writes, path, $"cache validation failed: {BlockValidationResult.WrongScanShape}");
             return new WarmStartResult(null, BlockValidationResult.WrongScanShape);
         }
 

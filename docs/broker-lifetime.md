@@ -26,8 +26,8 @@
       client limit. EOF, write/read failure, silence, `Stalled`, and invalid frames surface as
       `IOException`, not root-reported errors. A slow scan or watch reader holds back only
       its own channel. See [session ownership](#session-ownership) for the public lifetime.
-      `BrokerMftBlockProducer` validates
-      completed blocks and transfers them to the index, while `BrokerIndexWatchSource` opens one
+      `BrokerMftBlockProducer` checks the published cursors and transfers the final block
+      to the index for validation, while `BrokerIndexWatchSource` opens one
       channel per volume watch. `ElevatedEntryPoint` and `BrokerLauncher` dispatch `--broker` mode.
       `BrokerDiagnostics` writes through a bounded background queue and filters the two diagnostic
       logs from journal batches unless `MFTLIB_BROKER_DIAG_INCLUDE_SELF=1` opts in.
@@ -113,11 +113,11 @@ catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
 defines the volume query and capacity planning.
 
-The broker-internal scan result carries the completed block, independently received armed cursor and optional `CatchUpLoss`. The producer validates that cursor against the completed header before transferring ownership. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching. The index validates returned block structure, producer kind and requested cache tag before adoption. Rejected completed output is closed and deleted under the caller's ownership, with cleanup diagnostics, so a later open cannot warm-start it.
+The broker-internal scan result carries the completed block, independently received armed cursor and optional `CatchUpLoss`. The producer checks the published cursors against the block's bounds and the journal position against the armed cursor. A name-capacity retry runs the shared validator before discarding its candidate; the index runs that validator on the final block before adoption. Both paths check row count, header validity, producer kind, cache tag and scan shape. Rejection closes and deletes the block under the caller's ownership, so a later open cannot warm-start it. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching.
 
 `RootStatus` exposes the block's row and skipped counts and, after proven loss, `RootWatchStatus.CheckpointLoss`. Proven loss still returns the completed block. `BrokerScanResult` carries the block, skipped record count, armed cursor and proven catch-up loss; row count and name-pool size are in the header. The section writer returns row count, name-pool usage and skipped record count; capacity exhaustion is read from the block header. The watch replays the scan window and anything after it, provided those entries are still retained when watching starts. A loss after scanning is reported by the watch.
 
-Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure. `BrokerMftBlockProducer` disposes a block that fails validation and fails its scan; a validated block transfers to the index.
+Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure.
 
 `Indexing` starts before posting construction. The host completes the block, disposes
 its view and releases its parse registration before `ScanReady`. The client then

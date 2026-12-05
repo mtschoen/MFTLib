@@ -85,10 +85,10 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     [DataRow("Incomplete")]
     [DataRow("WrongVolumeSerial")]
     [DataRow("ProducerKind")]
-    [DataRow("RowCount")]
+    [DataRow("InconsistentRegions")]
     [DataRow("cursor next usn")]
     [DataRow("cursor journal id")]
-    public async Task Produce_RejectsInvalidHeaderAndDisposesBlock(string check)
+    public async Task Open_RejectsInvalidHeaderAndDisposesBlock(string check)
     {
         await using var broker = CreateBrokerChangingBlock(block =>
         {
@@ -97,22 +97,24 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
                 case "Incomplete": block.Header.Flags &= ~BlockFlags.Complete; break;
                 case "WrongVolumeSerial": block.Header.VolumeSerial++; break;
                 case "ProducerKind": block.Header.ProducerKind = ProducerKind.Enumeration; break;
-                case "RowCount": block.Header.RowCount = 0; break;
+                case "InconsistentRegions": block.Header.RowCount = 0; break; // Published postings still refer to rows.
                 case "cursor next usn": block.Header.UsnNextUsn++; break;
                 case "cursor journal id": block.Header.UsnJournalIdentifier++; break;
             }
         });
-        var request = Target();
+        await AssertOpenRejectedAsync(broker, check.StartsWith("cursor ", StringComparison.Ordinal) ? "journal cursor" : check);
+    }
 
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
-
-        var expectedMessage = check.StartsWith("cursor ", StringComparison.Ordinal) ? "journal cursor" : check;
-        Assert.Contains(expectedMessage, exception.Message);
-        var section = broker.Sections.Single();
-        Assert.AreEqual(1, section.Lifetime.DisposeCount);
-        BlockFileAssertions.IsDisposed(section.Block);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+    [TestMethod]
+    public async Task Open_RejectsAnEmptyBrokerScan()
+    {
+        await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
+        {
+            QueryCursor = _ => ArmedCursor,
+            QueryVolumeInformation = _ => SmallVolume,
+            ScanVolume = (_, _, _, _, _, _) => []
+        }));
+        await AssertOpenRejectedAsync(broker, "RowCount");
     }
 
     [TestMethod]
@@ -137,28 +139,21 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     }
 
     [TestMethod]
-    public async Task Produce_MismatchedCacheTagFailsAndDisposesBlock()
+    [DataRow(false, DisplayName = "returned block")]
+    [DataRow(true, DisplayName = "name-pool growth candidate")]
+    public async Task Open_MismatchedCacheTagFailsWithoutAnotherScan(bool exhaustNamePool)
     {
-        // The broker adapter itself, not just the caller, must catch a block whose stored tag
-        // does not match what was requested: a mismatch is a producer failure, so it must not
-        // be handed back as an adopted block.
         var requested = new CacheTag("GITW", 7);
         var stored = new CacheTag("FILE", 1);
         await using var broker = CreateBrokerChangingBlock(block =>
         {
+            Assert.AreEqual(exhaustNamePool, BlockLayout.RetryGrowsCapacity(in block.Header));
             block.Header.CacheTagFourCc = stored.PackedFourCc;
             block.Header.CacheTagVersion = stored.Version;
-        });
-        var request = Target() with { CacheTag = requested };
+        }, scanVolume: exhaustNamePool ? (_, _, _, _, _, _) => DistinctNameBatches() : null,
+            queryVolumeInfo: _ => SmallVolume);
 
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
-
-        Assert.Contains("cache tag", exception.Message);
-        var section = broker.Sections.Single();
-        Assert.AreEqual(1, section.Lifetime.DisposeCount);
-        BlockFileAssertions.IsDisposed(section.Block);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        await AssertOpenRejectedAsync(broker, "cache tag", requested);
     }
 
     [TestMethod]
@@ -343,6 +338,26 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var result = await source.Producer(Target(), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
         Assert.IsTrue(block.Header.IsComplete);
+    }
+
+    async Task AssertOpenRejectedAsync(InProcessBroker broker, string message, CacheTag cacheTag = default)
+    {
+        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        var options = fixture.Options(producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Persistent) with
+        {
+            MftSource = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource(),
+            CacheTag = cacheTag
+        };
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken)
+            .WaitAsync(GrowthHangGuard, TestContext.CancellationToken);
+
+        var section = broker.Sections.Single();
+        Assert.AreEqual(RootState.Failed, index.Status.State);
+        Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
+        Assert.Contains(message, index.Status.Failure!.Message);
+        Assert.AreEqual(1, section.Lifetime.DisposeCount);
+        BlockFileAssertions.IsDisposed(section.Block);
+        Assert.IsFalse(File.Exists(section.Block.Path));
     }
 
     public TestContext TestContext { get; set; } = null!;

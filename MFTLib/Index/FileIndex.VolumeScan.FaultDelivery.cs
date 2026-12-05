@@ -6,17 +6,21 @@ public sealed partial class FileIndex
     {
         // I8 Faults: settlement captures the requesters and their outstanding copies under StateLock.
         // Delivery consumes only that captured set outside the lock, even if requests change meanwhile.
+
+        /// <summary>
+        ///     Captures the requesting views and records <paramref name="fault" /> as each one's outstanding fault. The
+        ///     caller holds <see cref="StateLock" />, as every caller does (catch-up, recovery, rescan restart and the
+        ///     watch pump), so settlement and capture are one atomic step; delivery then runs outside the lock.
+        /// </summary>
         IndexView[] CaptureFaultLocked(WatchFault fault)
         {
-            lock (StateLock)
+            var recipients = _requesters.ToArray();
+            foreach (var view in recipients)
             {
-                var recipients = _requesters.ToArray();
-                foreach (var view in recipients)
-                {
-                    RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);
-                }
-                return recipients;
+                RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);
             }
+
+            return recipients;
         }
 
         static void RecordViewFaultLocked(IndexView view, WatchInstance? instance, Exception exception, bool replace = false)
