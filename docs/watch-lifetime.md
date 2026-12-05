@@ -132,9 +132,13 @@ Automatic recovery is one ticket per scan and does not join manual requests.
     - **Watch state events**: `FileIndex.WatchStateChanged` delivers a `WatchStateChange`
       (`Volume`, `Watch`, `Fault`) for every change of the root's derived
       `State`, where `Watch` is the root's `RootWatchStatus` after the change and its
-      `StateVersion` is the counter: zero
-      at open unless open-time scans exhausted catch-up retries (which leaves the root `Faulted`
-      with version 1), one more per change. Every section that changes an
+      `StateVersion` is the counter, shared by every view of the scan: zero after a fresh scan's open
+      unless open-time scans exhausted catch-up retries (which leaves the root `Faulted` with version 1),
+      one more per change. A view that joins a scan another view opened reads the scan's counter as it
+      stands, so zero at open is a fact about a fresh scan, not about each view: a joined view may observe an
+      advanced version. The version counts state transitions, not faults: a sibling that requests the watch
+      while an open retries a lost catch-up sees `CatchingUp`, and a subsequent proven loss can cause a
+      `Recovering` transition and a fault notification before that open returns. Every section that changes an
       input of `GetWatchStateLocked` (start registration, a start whose source threw or its
       caller cancelled, a refused start, catch-up, pump fault settlement, recovery queued and
       ended, lost-catch-up retry and its end, rescan commit and recovery clear, a replacement's
@@ -203,7 +207,12 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       throwing a watch fault.
     - **Open and scan progress**: `OpenAsync` settles the configured root before returning the index or throwing.
       Open-time catch-up retries and the exhausted root's `Ready` unresumable block follow
-      [checkpoint loss](checkpoint-loss.md).
+      [checkpoint loss](checkpoint-loss.md). A warm adoption, the cold open's scan, a rescan and a recovery
+      commit through one publish step (`PublishBlockAsync`), and the cold open, a rescan and a recovery run one
+      scan operation (`RunScanOperationAsync`), so each checks closing at the commit point, raises each proven
+      `CatchUpLost` to the views requesting the watch then, and ends its lost-catch-up retry on every exit. A
+      rescan's or recovery's replaced block is always retired; the cold open's retry releases the lost block it
+      replaces at once only while no view has returned from its open, since only then can no handle reach it.
       `FileIndexOptions.ScanProgress` samples a scan while its producer runs, then `VolumeScan`
       emits one `IndexScanPhase.Finished` sample after the producer's last sample for each
       scan, for MFT and enumeration producers, in opens and rescans. A scan moves through `Enumerating` or
@@ -291,8 +300,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
     - **Single writer**: every write to a published block holds the write gate or cannot run during a growth:
         - the journal apply, including the cursor, generation, delta appends, metadata and freshness updates,
           tombstones and the capacity flag of a skipped record (`ApplyJournalEntriesCoreAsync`, write gate);
-        - the generation advance of a replacement before commit (`PublishRescannedBlockAsync`,
-          `AdoptOpenedRootAsync`), which writes the unpublished replacement under the write gate;
+        - the generation advance of a replacement at commit (`PublishBlockAsync`), which writes the unpublished
+          replacement under the write gate;
         - producers, broker cursor adoption, freed-row trust and enumeration growth, which write only a block no
           view has yet;
         - the growth itself (write gate) and its background flush, which writes no content.

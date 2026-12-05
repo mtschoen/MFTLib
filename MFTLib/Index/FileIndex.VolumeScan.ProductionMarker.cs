@@ -17,24 +17,26 @@ public sealed partial class FileIndex
         readonly record struct ProductionStart(ScanBlockTarget Target, RetiredCanonicalFile? Retired);
 
         /// <summary>
-        ///     Takes the write gate briefly to find the block a scan supersedes, pick where it writes, rename the
-        ///     canonical file aside, and set the production marker in one step, so no watch growth can be between its
-        ///     marker check and its publication while the canonical file moves.
+        ///     Takes the write gate briefly to find the block a scan supersedes (the root's published block, or
+        ///     none), pick where it writes, rename the canonical file aside, and set the production marker in one
+        ///     step, so no watch growth can be between its marker check and its publication while the canonical
+        ///     file moves.
         /// </summary>
-        /// <param name="superseded">
-        ///     Picks the block the scan supersedes under the write gate; null when the root has none.
-        /// </param>
-        /// <param name="ownsCanonicalSlot">Picks whether the scan writes the canonical slot, under the write gate.</param>
+        /// <param name="ownsCanonicalSlot">Whether the scan writes the canonical slot.</param>
         /// <param name="cancellationToken">Ends the wait for the write gate; nothing has moved yet then.</param>
-        async Task<ProductionStart> BeginProductionAsync(Func<RootBlock?> superseded, Func<bool> ownsCanonicalSlot,
-            CancellationToken cancellationToken)
+        async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, CancellationToken cancellationToken)
         {
             await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var block = superseded();
-                var target = ComputeScanTarget(ownsCanonicalSlot());
-                var retired = RenameAsideForRescan(target, block);
+                RootBlock? superseded;
+                lock (StateLock)
+                {
+                    superseded = Block;
+                }
+
+                var target = ComputeScanTarget(ownsCanonicalSlot);
+                var retired = RenameAsideForRescan(target, superseded);
                 lock (StateLock)
                 {
                     _productionMarker ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

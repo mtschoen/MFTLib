@@ -147,4 +147,77 @@ public sealed class FileIndexCheckpointLossDetectionTests : IDisposable
         Assert.AreEqual(JournalCheckpointLossDetection.RootOpening,
             index.Status.Watch.CheckpointLoss!.DetectedDuring);
     }
+
+    /// <summary>
+    ///     A cache-only sibling that joins the blockless scan after the cache was cleared declines with no
+    ///     report of its own. Its decline says nothing new about the journal, so the first view keeps the
+    ///     open's report.
+    /// </summary>
+    [TestMethod]
+    public async Task ACacheOnlyDeclineWithNoReport_KeepsTheBlocklessOpensReport()
+    {
+        await _fixture.Seed(cancellationToken: Token);
+        var options = _fixture.Options(producer: ProduceNothing);
+        using var journal = JournalWindows.Journal(firstUsn: CachedNextUsn + 500, nextUsn: CachedNextUsn + 4_000);
+        await using var blockless = await OpenBlocklessWithAnOpenTimeLossAsync(options);
+        var report = blockless.Status.Watch.CheckpointLoss;
+        var canonicalPath = TestBlocks.CanonicalPath(_fixture.CacheDirectory, new VolumeKey('T'),
+            _fixture.Root().VolumeSerial);
+        Assert.IsTrue(File.Exists(canonicalPath), "the failed scan kept the complete cached block");
+        File.Delete(canonicalPath);
+
+        await using var declined = await FileIndex.OpenAsync(options with { CacheMode = CacheMode.ExistingOnly }, Token);
+
+        Assert.AreEqual(RootFailureKind.CacheDeclined, declined.Status.Failure?.Kind);
+        Assert.AreEqual(report, blockless.Status.Watch.CheckpointLoss,
+            "a decline with no report of its own leaves the open's report in place");
+    }
+
+    /// <summary>
+    ///     The same holds when the cache-only sibling declines because another index holds the slot.
+    /// </summary>
+    [TestMethod]
+    public async Task AnInUseDeclineWithNoReport_KeepsTheBlocklessOpensReport()
+    {
+        await _fixture.Seed(cancellationToken: Token);
+        var options = _fixture.Options(producer: ProduceNothing);
+        using var journal = JournalWindows.Journal(firstUsn: CachedNextUsn + 500, nextUsn: CachedNextUsn + 4_000);
+        await using var blockless = await OpenBlocklessWithAnOpenTimeLossAsync(options);
+        var report = blockless.Status.Watch.CheckpointLoss;
+        // A different source is a different scan, which takes the owner lock the failed scan gave up.
+        await using var slotOwner = await FileIndex.OpenAsync(_fixture.Options(), Token);
+        Assert.AreEqual(CacheLocation.OwnedCanonical, slotOwner.Status.Block!.CacheLocation);
+
+        await using var declined = await FileIndex.OpenAsync(options with { CacheMode = CacheMode.ExistingOnly }, Token);
+
+        Assert.AreEqual(RootFailureKind.InUse, declined.Status.Failure?.Kind);
+        Assert.AreEqual(report, blockless.Status.Watch.CheckpointLoss,
+            "a decline with no report of its own leaves the open's report in place");
+    }
+
+    /// <summary>
+    ///     Opens over a cache whose checkpoint the journal has trimmed away with a producer that returns no
+    ///     block, so the root settles blockless while carrying the open's report.
+    /// </summary>
+    async Task<FileIndex> OpenBlocklessWithAnOpenTimeLossAsync(FileIndexOptions options)
+    {
+        var index = await FileIndex.OpenAsync(options, Token);
+        try
+        {
+            var root = index.Status;
+            Assert.AreEqual(RootState.Failed, root.State, "the failed cold scan left the root blockless");
+            Assert.AreEqual(JournalCheckpointLossDetection.RootOpening, root.Watch.CheckpointLoss?.DetectedDuring,
+                "this fixture needs a report from the open to start from");
+            return index;
+        }
+        catch
+        {
+            await index.DisposeAsync();
+            throw;
+        }
+    }
+
+    static Task<MftBlockProduceResult> ProduceNothing(MftBlockProduceRequest request,
+        CancellationToken cancellationToken) =>
+        Task.FromException<MftBlockProduceResult>(new IOException("the volume went away during the scan"));
 }

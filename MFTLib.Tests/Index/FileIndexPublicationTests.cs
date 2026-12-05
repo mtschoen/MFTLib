@@ -1,0 +1,192 @@
+using System.Collections.Concurrent;
+using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static MFTLib.Tests.TestSupport.CatchUpLossTestSupport;
+
+namespace MFTLib.Tests.Index;
+
+/// <summary>
+///     The one publish step that a warm adoption, a cold open, a rescan and a recovery share: which replaced
+///     block it retires, where it checks closing, and when its test hook runs.
+/// </summary>
+[TestClass]
+public sealed class FileIndexPublicationTests
+{
+    public TestContext TestContext { get; set; } = null!;
+
+    CancellationToken Token => TestContext.CancellationToken;
+
+    /// <summary>
+    ///     A cache-only view that declined while another index cold-scanned stays attached, so a change routed
+    ///     to it hands it an entry into the shared block. A rescan by that view must retire the block rather than
+    ///     release it: a listing that borrowed the block before the commit keeps reading mapped rows.
+    /// </summary>
+    [TestMethod]
+    public async Task Rescan_ByADeclinedView_RetiresTheBlockItsRoutedEntryIsStillReading()
+    {
+        using var fixture = new SharedScanFixture();
+        var production = fixture.HoldProduction();
+        var opening = fixture.OpenAsync(fixture.Volume, Token);
+        FileIndex declinedIndex;
+        try
+        {
+            await production.Entered.WaitAsync(HangGuard, Token);
+            declinedIndex = await FileIndex.OpenAsync(
+                fixture.Options(RootKey.FromDirectory(fixture.SourcePath), CacheMode.ExistingOnly), Token)
+                .WaitAsync(HangGuard, Token);
+        }
+        finally
+        {
+            production.Release();
+        }
+
+        await using var declined = declinedIndex;
+        Assert.AreEqual(RootFailureKind.CacheDeclined, declined.Status.Failure!.Kind);
+        FileEntry? routed = null;
+        declined.Changed += change => routed ??= change.Entry;
+        var volume = await opening.WaitAsync(HangGuard, Token);
+        try
+        {
+            await SharedScanFixture.ApplyAsync(volume, SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate))
+                .WaitAsync(HangGuard, Token);
+        }
+        finally
+        {
+            await volume.DisposeAsync();
+        }
+
+        Assert.IsNotNull(routed, "the change reached the declined view");
+        var source = routed.Value.Parent!.Value;
+        var release = source.RootBlock.ReleaseState;
+        var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        release.Hooks._readerAdmitted = () =>
+        {
+            admitted.TrySetResult();
+            resume.Task.Wait(Token);
+        };
+        Task<IReadOnlyList<FileEntry>> listing;
+        try
+        {
+            listing = Task.Run(() => source.Children(Token), Token);
+            await admitted.Task.WaitAsync(HangGuard, Token);
+            release.Hooks._readerAdmitted = null;
+
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await declined.RescanAsync(Token)).Outcome);
+            Assert.IsFalse(release.IsReleaseStarted, "the replaced block is retired, not released under its reader");
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+
+        var children = await listing.WaitAsync(HangGuard, Token);
+        Assert.AreSequenceEqual(["a.txt", "deeper", "new.txt"],
+            children.Select(child => child.Name).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    ///     The only open of a scan is cancelled while its lost-catch-up retry waits inside the write gate to
+    ///     publish. The cancellation marks the scan closing before the scan's token is cancelled, so the
+    ///     replacement passes its binding; the commit point's closing check still refuses it, and the retry
+    ///     restores the lost block's renamed-aside file instead of releasing it.
+    /// </summary>
+    [TestMethod]
+    public async Task Open_LastViewDetachingInTheCommitWindow_DoesNotPublish()
+    {
+        using var fixture = new SharedScanFixture();
+        var production = 0;
+        fixture.BeforeProduction = () => production++;
+        fixture.CatchUpLoss = () => production == 1 ? StandardCatchUpLoss('T') : null;
+        var diagnostics = new ConcurrentQueue<string>();
+        var cleanedUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishResume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishes = 0;
+        var hooks = new FileIndex.IndexHooks
+        {
+            PublishInsideWriteGate = () =>
+            {
+                if (++publishes == 2)
+                {
+                    publishEntered.TrySetResult();
+                    publishResume.Task.Wait(HangGuard, Token);
+                }
+            },
+            DisposedFlagSet = () =>
+            {
+                publishResume.TrySetResult();
+                cleanedUp.Task.Wait(HangGuard, Token);
+            }
+        };
+        var options = fixture.Options(fixture.Volume) with
+        {
+            Diagnostics = line =>
+            {
+                diagnostics.Enqueue(line);
+                if (line.StartsWith("Deleted block file", StringComparison.Ordinal))
+                {
+                    cleanedUp.TrySetResult();
+                }
+            }
+        };
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        var opening = FileIndex.OpenWithHooksAsync(options, hooks, cancellation.Token);
+        try
+        {
+            await publishEntered.Task.WaitAsync(HangGuard, Token);
+            await cancellation.CancelAsync();
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => opening.WaitAsync(HangGuard, Token));
+        }
+        finally
+        {
+            publishResume.TrySetResult();
+            cleanedUp.TrySetResult();
+        }
+
+        Assert.AreEqual(2, production);
+        Assert.Contains(line => line.Contains("removing the partial replacement", StringComparison.Ordinal),
+            diagnostics, "the refused replacement gave the slot back to the lost block's file");
+        Assert.DoesNotContain(line => line.Contains("after its block was released", StringComparison.Ordinal),
+            diagnostics, "nothing was published, so the lost block was not replaced");
+    }
+
+    /// <summary>
+    ///     The publish hook the creating index installs runs on every publish attempt of its scan: a cold open,
+    ///     each attempt of a lost-catch-up retry, a warm adoption and a rescan. A sibling that attaches to the
+    ///     published block publishes nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task PublishHook_InstalledByTheCreator_CountsEveryPublishAttemptOfItsScan()
+    {
+        using var fixture = new SharedScanFixture();
+        var production = 0;
+        fixture.BeforeProduction = () => production++;
+        fixture.CatchUpLoss = () => production == 1 ? StandardCatchUpLoss('T') : null;
+        var coldPublishes = 0;
+        await using (var cold = await FileIndex.OpenWithHooksAsync(fixture.Options(fixture.Volume),
+                         new FileIndex.IndexHooks { PublishInsideWriteGate = () => coldPublishes++ }, Token))
+        {
+            Assert.AreEqual(2, coldPublishes, "the open published its lost block and then its retry");
+            await using (var sibling = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token))
+            {
+                Assert.AreEqual(RootState.Ready, sibling.Status.State);
+            }
+
+            Assert.AreEqual(2, coldPublishes, "an attach to the published block publishes nothing");
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await cold.RescanAsync(Token)).Outcome);
+            Assert.AreEqual(3, coldPublishes, "a rescan publishes once");
+        }
+
+        var warmPublishes = 0;
+        await using var warm = await FileIndex.OpenWithHooksAsync(fixture.Options(fixture.Volume),
+            new FileIndex.IndexHooks { PublishInsideWriteGate = () => warmPublishes++ }, Token);
+
+        Assert.AreEqual(BlockOrigin.WarmStartedFromCache, warm.Status.Block!.Origin);
+        Assert.AreEqual(CacheLocation.OwnedCanonical, warm.Status.Block.CacheLocation);
+        Assert.AreEqual(1, warmPublishes, "a warm adoption publishes once");
+        Assert.AreEqual(3, production);
+    }
+}

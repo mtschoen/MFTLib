@@ -20,9 +20,6 @@ public sealed partial class FileIndex
 
             if (EnsureCanonicalOwnership())
             {
-                // A killed process can leave ".retired-*" and ".growing-*" siblings; swept here,
-                // under the held owner lock.
-                CleanupStaleSiblings();
                 return CanonicalSlotOutcome.Owned;
             }
 
@@ -42,8 +39,13 @@ public sealed partial class FileIndex
                     : CacheLocation.PrivateFallback;
 
         /// <summary>
-        ///     Takes the root's per-block owner lock if this index does not already hold it.
-        ///     False means the lock could not be acquired because of contention or an access or I/O failure.
+        ///     Takes the root's per-block owner lock if this index does not already hold it, and on taking it
+        ///     sweeps the stale siblings a killed process can leave, before this index renames or writes
+        ///     anything in the slot: at open, and on a rescan that moves a privately scanned root into a slot
+        ///     another index has freed. A scan never holds a canonical block without the lock, so nothing the
+        ///     sweep finds is a file this scan renamed aside. Called with the lifecycle gate held and neither
+        ///     the write gate nor <see cref="StateLock" />. False means the lock could not be acquired because
+        ///     of contention or an access or I/O failure.
         /// </summary>
         bool EnsureCanonicalOwnership()
         {
@@ -66,7 +68,20 @@ public sealed partial class FileIndex
                 _canonicalLock = ownerLock;
             }
 
+            CleanupStaleSiblings();
             return true;
+        }
+
+        /// <summary>
+        ///     Whether this index holds the root's owner lock. Read under the lifecycle gate, which every
+        ///     acquisition also holds, so the answer stands until the caller acquires or releases the lock.
+        /// </summary>
+        bool HoldsCanonicalOwnership()
+        {
+            lock (StateLock)
+            {
+                return _canonicalLock is not null;
+            }
         }
 
         /// <summary>The caller holds <see cref="StateLock" />.</summary>

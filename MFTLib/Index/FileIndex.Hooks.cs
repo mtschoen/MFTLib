@@ -48,8 +48,11 @@ public sealed partial class FileIndex
         internal Action? DisposedFlagSet { get; set; }
 
         /// <summary>
-        ///     Invoked with own lifecycle and write gates held, before state lock and cancellation checkpoint.
-        ///     Must not wait for own write/lifecycle gate.
+        ///     Invoked on every actual publish attempt of the scan these hooks belong to (a warm adoption, each
+        ///     cold-open attempt, a rescan, a recovery), including one that never commits, with own lifecycle and
+        ///     write gates held, before state lock and cancellation checkpoint. The scan keeps its creator's hooks,
+        ///     so an assignment on the creating index also sees a later sibling's resettle of a blockless scan;
+        ///     an attach to an existing block never invokes it. Must not wait for own write/lifecycle gate.
         /// </summary>
         internal Action? PublishInsideWriteGate { get; set; }
 

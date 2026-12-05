@@ -10,31 +10,55 @@ public sealed partial class FileIndex
         /// <param name="ProducerFailureMessage">What the root's status reports for that failure.</param>
         /// <param name="CatchUpLoss">Set when the published block's catch-up was lost.</param>
         /// <param name="ConsecutiveLostCatchUps">The root's count after a publish.</param>
+        /// <param name="StoppedLoss">
+        ///     The loss that reached <see cref="LostCatchUpRecoveryLimit" /> and stopped the operation; each
+        ///     entry decides what it means for its caller.
+        /// </param>
         readonly record struct ScanAttempt(
             bool Published,
             Exception? ProducerFailure = null,
             string? ProducerFailureMessage = null,
             JournalCheckpointLoss? CatchUpLoss = null,
-            int ConsecutiveLostCatchUps = 0);
+            int ConsecutiveLostCatchUps = 0,
+            JournalCatchUpLostException? StoppedLoss = null);
 
         /// <summary>
         ///     One attempt of a scan operation: produces a block for the root and publishes it, or,
         ///     when the producer returns none, records the producer's failure against the root and
         ///     publishes nothing. A root with a block has its canonical file renamed aside first and
         ///     restored whenever nothing replaces it. From the rename-aside until publication or the
-        ///     restore, the production marker parks any watch growth of the superseded block.
+        ///     restore, the production marker parks any watch growth of the superseded block. Only the
+        ///     first attempt carries the operation's opening report and may clear the root's report.
         /// </summary>
-        async Task<ScanAttempt> ScanAndPublishAsync(bool clearsCheckpointLoss,
-            RecoveryTicket? recovery, CancellationToken cancellationToken)
+        async Task<ScanAttempt> ScanAndPublishAsync(ScanOperation operation, bool firstAttempt,
+            CancellationToken cancellationToken)
         {
             ThrowIfClosing(cancellationToken);
+            var openingReport = firstAttempt ? operation.OpeningReport : null;
 
             // The rename-aside is licensed by the owner lock: an index that does not hold it (its
-            // block came from a private scan while another index owned the slot) rescans privately
+            // block came from a private scan while another index owned the slot) scans privately
             // again and never touches the canonical file.
-            var (target, retired) = await BeginProductionAsync(FindBlockForRescan,
-                () => CanOwnCanonicalSlot && EnsureCanonicalOwnership(),
-                cancellationToken).ConfigureAwait(false);
+            var heldOwnerLock = HoldsCanonicalOwnership();
+            var takesCanonicalSlot = operation.TakesCanonicalSlot();
+            ScanBlockTarget target;
+            RetiredCanonicalFile? retired;
+            try
+            {
+                (target, retired) = await BeginProductionAsync(takesCanonicalSlot, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (takesCanonicalSlot && !heldOwnerLock)
+            {
+                // Cancelled at the write-gate wait, before anything in the slot moved: give back the owner
+                // lock this attempt took, so the slot is not held for a block that stays private.
+                lock (StateLock)
+                {
+                    ReleaseCanonicalOwnershipLocked();
+                }
+
+                throw;
+            }
 
             PendingRootResult produced;
             try
@@ -52,16 +76,19 @@ public sealed partial class FileIndex
             {
                 EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
                 var failureMessage = produced.RequireFailureMessage(Root);
-                RecordRescanProducerFailure(produced);
+                RecordProducerFailure(produced, openingReport);
                 return new ScanAttempt(Published: false, produced.ProducerFailure, failureMessage);
             }
 
-            (int ConsecutiveLostCatchUps, WatchHandoff Handoff) publication;
+            Publication publication;
             try
             {
-                publication = await PublishRescannedBlockAsync(block,
-                    produced with { CacheLocation = DescribeCacheLocation(target.OwnsCanonicalSlot) }, clearsCheckpointLoss,
-                    recovery, cancellationToken).ConfigureAwait(false);
+                publication = await PublishBlockAsync(block, produced with
+                {
+                    CacheLocation = DescribeCacheLocation(target.OwnsCanonicalSlot),
+                    CheckpointLoss = openingReport
+                }, clearsCheckpointLoss: firstAttempt && operation.ClearsCheckpointLoss, operation.Recovery,
+                    operation.ReleasesUnexposedBlock, cancellationToken).ConfigureAwait(false);
             }
             catch
             {
@@ -72,45 +99,29 @@ public sealed partial class FileIndex
             }
 
             // Ownership has passed to the snapshot. Teardown cannot enter the unpublished-block cleanup.
-            await publication.Handoff.DrainAsync().ConfigureAwait(false);
+            await CompletePublicationAsync(publication).ConfigureAwait(false);
             return new ScanAttempt(Published: true, CatchUpLoss: produced.CatchUpLoss,
                 ConsecutiveLostCatchUps: publication.ConsecutiveLostCatchUps);
         }
 
         /// <summary>
-        ///     The root's published block, or null for a root that has none because a cache-only
-        ///     open declined it or its producer failed. An offline root cannot be rescanned.
+        ///     Records an attempt's scan failure kind on the root's runtime, retaining the previous block
+        ///     when present. A root left without a block reads <see cref="RootState.Failed" /> and gives up
+        ///     the canonical slot. An open's first attempt carries the report its cached block raised, which
+        ///     replaces the root's report; with none, the root keeps the report it has.
         /// </summary>
-        RootBlock? FindBlockForRescan()
-        {
-            lock (StateLock)
-            {
-                if (Block is { } block)
-                {
-                    return block;
-                }
-
-                if (BlocklessState == RootState.Failed)
-                {
-                    return null;
-                }
-
-                // ReSharper disable once NotResolvedInText
-                throw new ArgumentException($"Root {Root} has no block.", "root");
-            }
-        }
-
-        /// <summary>
-        ///     Records a rescan's scan failure kind on the root's runtime, retaining the previous
-        ///     block when present.
-        /// </summary>
-        void RecordRescanProducerFailure(PendingRootResult failed)
+        void RecordProducerFailure(PendingRootResult failed, JournalCheckpointLoss? openingReport)
         {
             lock (StateLock)
             {
                 _failure = new RootFailure(failed.ScanFailureKind,
                     failed.RequireFailureMessage(Root));
                 _lastMftFailure = failed.ScanFailureKind == RootFailureKind.MftUnavailable ? failed.MftUnavailable : null;
+                if (openingReport is not null)
+                {
+                    _checkpointLoss = openingReport;
+                }
+
                 if (Block is null)
                 {
                     _lastResult = failed;

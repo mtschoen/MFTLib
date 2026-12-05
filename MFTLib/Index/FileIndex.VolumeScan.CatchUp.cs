@@ -5,30 +5,64 @@ public sealed partial class FileIndex
     internal sealed partial class VolumeScan
     {
         /// <summary>
-        ///     The scan operation every rescan of a root runs with the root's lifecycle gate held:
-        ///     produce, publish, and, when the published block's catch-up was lost, raise
-        ///     <see cref="WatchFaultKind.CatchUpLost" /> and scan again at once while the root's count
-        ///     is below <see cref="LostCatchUpRecoveryLimit" />. The fault is raised with no write gate
-        ///     and no <see cref="StateLock" /> held, while this operation still holds the lifecycle
-        ///     gate; the first publication has retired and drained the old pump, so delivery between
-        ///     retries stays serialized. Production before that publication keeps a healthy pump running. Only
-        ///     the first attempt's publish of a manual rescan clears the root's checkpoint-loss report,
-        ///     so a retry keeps the report the loss produced, and a recovery (<paramref name="recovery" />)
-        ///     keeps the report that explains why it rescanned. A recovery also re-checks that the watch
-        ///     is still requested before each further attempt, and stops with the attempt it has once a
-        ///     stop has cleared the request. Throws the last <see cref="JournalCatchUpLostException" />
-        ///     when the count reaches the limit. Returns the final attempt.
+        ///     What one entry of the scan operation asks of it. <see cref="ForSettle" /> is the open's cold
+        ///     scan, <see cref="ForRescan" /> a manual rescan or an automatic recovery.
         /// </summary>
-        async Task<ScanAttempt> RunScanOperationAsync(
-            RecoveryTicket? recovery, CancellationToken cancellationToken)
+        /// <param name="Recovery">The automatic recovery this operation runs for, or null.</param>
+        /// <param name="ClearsCheckpointLoss">
+        ///     The first publish clears the root's report: a manual rescan replaces what the report explained.
+        /// </param>
+        /// <param name="TakesCanonicalSlot">Decides, before each attempt, whether it writes the canonical slot.</param>
+        /// <param name="OpeningReport">The report the open's cached block raised, published with the first outcome.</param>
+        /// <param name="ReleasesUnexposedBlock">
+        ///     An open's retry may release the lost block it replaces when no view has returned yet.
+        /// </param>
+        readonly record struct ScanOperation(
+            RecoveryTicket? Recovery,
+            bool ClearsCheckpointLoss,
+            Func<bool> TakesCanonicalSlot,
+            JournalCheckpointLoss? OpeningReport,
+            bool ReleasesUnexposedBlock);
+
+        /// <summary>The open's cold scan: the settle fixed the canonical slot, sweep and decline included.</summary>
+        static ScanOperation ForSettle(bool ownsCanonicalSlot, JournalCheckpointLoss? openingReport) =>
+            new(Recovery: null, ClearsCheckpointLoss: false, () => ownsCanonicalSlot, openingReport,
+                ReleasesUnexposedBlock: true);
+
+        /// <summary>
+        ///     A manual rescan or a recovery: each attempt takes the canonical slot when it can, so a root
+        ///     scanned privately while another index held the slot moves into it once the slot is free.
+        /// </summary>
+        ScanOperation ForRescan(RecoveryTicket? recovery) =>
+            new(recovery, ClearsCheckpointLoss: recovery is null, () => CanOwnCanonicalSlot && EnsureCanonicalOwnership(),
+                OpeningReport: null, ReleasesUnexposedBlock: false);
+
+        /// <summary>
+        ///     The one scan operation of a root, run with the root's lifecycle gate held by the open's cold
+        ///     scan, a manual rescan and a recovery: produce, publish, and, when the published block's
+        ///     catch-up was lost, raise <see cref="WatchFaultKind.CatchUpLost" /> to the views requesting
+        ///     the watch at that moment and scan again at once while the root's count is below
+        ///     <see cref="LostCatchUpRecoveryLimit" />. A sibling index sharing the scan can request the
+        ///     watch while an open retries, so the open raises the fault too. The fault is raised with no
+        ///     write gate and no <see cref="StateLock" /> held, while this operation still holds the
+        ///     lifecycle gate; the first publication has retired and drained the old pump, so delivery
+        ///     between retries stays serialized. Production before that publication keeps a healthy pump
+        ///     running. Only the first attempt's publish of a manual rescan clears the root's
+        ///     checkpoint-loss report, so a retry keeps the report the loss produced, and a recovery keeps
+        ///     the report that explains why it rescanned. A recovery also re-checks that the watch is
+        ///     still requested before each further attempt, and stops with the attempt it has once a stop
+        ///     has cleared the request. Returns the final attempt, with
+        ///     <see cref="ScanAttempt.StoppedLoss" /> set when the count reached the limit. Every exit
+        ///     (a publish, no block, a throw or a cancellation) ends the root's lost-catch-up retry.
+        /// </summary>
+        async Task<ScanAttempt> RunScanOperationAsync(ScanOperation operation, CancellationToken cancellationToken)
         {
             try
             {
                 var firstAttempt = true;
                 while (true)
                 {
-                    var attempt = await ScanAndPublishAsync(
-                        clearsCheckpointLoss: firstAttempt && recovery is null, recovery, cancellationToken)
+                    var attempt = await ScanAndPublishAsync(operation, firstAttempt, cancellationToken)
                         .ConfigureAwait(false);
                     firstAttempt = false;
                     if (attempt.CatchUpLoss is not { } catchUpLoss)
@@ -36,14 +70,14 @@ public sealed partial class FileIndex
                         return attempt;
                     }
 
-                    var lost = RecordLostCatchUp(catchUpLoss, attempt.ConsecutiveLostCatchUps, out var recipients, reportFault: true);
+                    var lost = RecordLostCatchUp(catchUpLoss, attempt.ConsecutiveLostCatchUps, out var recipients);
                     RaiseWatchFaulted(new WatchFault(WatchFaultKind.CatchUpLost, Volume, lost), recipients);
                     if (lost.IsRecoveryStopped)
                     {
-                        throw lost;
+                        return attempt with { StoppedLoss = lost };
                     }
 
-                    if (recovery is not null)
+                    if (operation.Recovery is not null)
                     {
                         bool watchRequested;
                         lock (StateLock)
@@ -72,98 +106,14 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     The open's settle of a root it has to scan: the same scan operation a rescan runs, before
-        ///     any snapshot exists. Each attempt is adopted under <see cref="StateLock" />; a retry after
-        ///     a lost catch-up scans again at once, replaces the lost block, which nothing has published,
-        ///     at the same ordinal and closes it, and keeps the loss as the root's report. At
-        ///     <see cref="LostCatchUpRecoveryLimit" /> the root settles with its last block, unresumable,
-        ///     and the open does not throw. No fault is raised: no handler can be subscribed during
-        ///     <see cref="OpenAsync" />, so the root's status is the record. A first scan that produces
-        ///     no block leaves the root blockless; a retry that produces none leaves the lost block in
-        ///     place with the producer's failure.
-        /// </summary>
-        async Task ScanOpenedRootAsync(bool ownsCanonicalSlot, PendingRootResult opened,
-            CancellationToken cancellationToken)
-        {
-            RootBlock? adopted = null;
-            while (true)
-            {
-                var superseded = adopted;
-                var (target, retired) = await BeginProductionAsync(() => superseded, () => ownsCanonicalSlot,
-                    cancellationToken).ConfigureAwait(false);
-                PendingRootResult produced;
-                try
-                {
-                    produced = await ProduceRootBlockAsync(target.Path, target.DeleteOnClose, cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                catch
-                {
-                    EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
-                    throw;
-                }
-
-                var settled = produced with
-                {
-                    CheckpointLoss = opened.CheckpointLoss,
-                    CacheLocation = opened.CacheLocation
-                };
-                if (settled.Block is not { } block)
-                {
-                    EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
-                    RecordOpenProducerFailure(settled, lostBlockInPlace: adopted is not null);
-                    return;
-                }
-
-                RootBlock newlyAdopted;
-                int consecutiveLostCatchUps;
-                try
-                {
-                    (newlyAdopted, consecutiveLostCatchUps) = await AdoptOpenedRootAsync(
-                        block, settled, replacing: adopted).ConfigureAwait(false);
-                }
-                catch
-                {
-                    block.Dispose();
-                    EndUnpublishedProduction(() => RestoreRetiredFile(retired));
-                    throw;
-                }
-                // Nothing published the lost block this retry replaced; releasing it deletes its renamed-aside file.
-                if (adopted is not null)
-                {
-                    bool visible;
-                    lock (StateLock)
-                    {
-                        visible = _views.Any(view => view.OpenCompleted && view.OpenFailure is null);
-                        if (visible)
-                        {
-                            RetireBlockLocked(adopted);
-                        }
-                    }
-                    if (!visible)
-                    {
-                        adopted.Mapped.ReleaseUnborrowed();
-                    }
-                }
-                adopted = newlyAdopted;
-                if (settled.CatchUpLoss is not { } catchUpLoss ||
-                    RecordLostCatchUp(catchUpLoss, consecutiveLostCatchUps, out _).IsRecoveryStopped)
-                {
-                    return;
-                }
-
-                opened = opened with { CheckpointLoss = catchUpLoss };
-            }
-        }
-
-        /// <summary>
-        ///     Publishes what a lost catch-up means for the root before its fault is raised. Below the
-        ///     limit a watched root reads <see cref="WatchState.Recovering" /> while the next
-        ///     scan runs. At the limit the root's watch is refused with the exception as its failure,
-        ///     so it reads <see cref="WatchState.Faulted" /> with the exception's message.
+        ///     Publishes what a lost catch-up means for the root before its fault is raised, and captures
+        ///     the views requesting the watch now as the fault's recipients, recording it as each one's
+        ///     outstanding fault. Below the limit a watched root reads <see cref="WatchState.Recovering" />
+        ///     while the next scan runs. At the limit the root's watch is refused with the exception as its
+        ///     failure, so it reads <see cref="WatchState.Faulted" /> with the exception's message.
         /// </summary>
         JournalCatchUpLostException RecordLostCatchUp(JournalCheckpointLoss catchUpLoss,
-            int consecutiveLostCatchUps, out IndexView[] recipients, bool reportFault = false)
+            int consecutiveLostCatchUps, out IndexView[] recipients)
         {
             var volume = Volume;
             var recoveryStopped = consecutiveLostCatchUps >= LostCatchUpRecoveryLimit;
@@ -190,7 +140,7 @@ public sealed partial class FileIndex
                 }
 
                 var fault = new WatchFault(WatchFaultKind.CatchUpLost, volume, lost);
-                recipients = reportFault ? CaptureFaultLocked(fault) : [];
+                recipients = CaptureFaultLocked(fault);
                 NoteWatchStateLocked(fault);
             }
 

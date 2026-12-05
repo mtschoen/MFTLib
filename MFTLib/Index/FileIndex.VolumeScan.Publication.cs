@@ -53,20 +53,33 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     The publish step of a scan operation: under the root's write gate, then
-        ///     <see cref="StateLock" />, assigns the ordinal, builds the <see cref="RootBlock" /> over
-        ///     <paramref name="block" />, commits it with every field of <paramref name="produced" />, and
-        ///     publishes the snapshot. A batch on the
-        ///     root therefore lands on the old block before this or is dropped after it. Retirement
-        ///     and publication share the state-lock section. Returns the count of lost catch-ups and
-        ///     the handoff to drain after releasing the write gate, outside unpublished-block cleanup.
-        ///     A manual rescan clears any recovery queued during production in that same section;
-        ///     an automatic <paramref name="recovery" /> keeps its own ticket and state. The same
-        ///     section clears the production marker, so a growth parked on it finds its watch retired.
+        ///     What one commit left for the publishing operation to finish once it is outside the
+        ///     unpublished-block rollback, holding only the lifecycle gate.
         /// </summary>
-        async Task<(int ConsecutiveLostCatchUps, WatchHandoff Handoff)> PublishRescannedBlockAsync(
-            BlockFile block, PendingRootResult produced,
-            bool clearsCheckpointLoss, RecoveryTicket? recovery, CancellationToken cancellationToken)
+        /// <param name="ConsecutiveLostCatchUps">The root's count after the commit.</param>
+        /// <param name="Handoff">The retired watch to drain.</param>
+        /// <param name="Unexposed">
+        ///     The replaced block when an open's own retry superseded it before any view returned, so no
+        ///     handle can reach it; released at once rather than retired.
+        /// </param>
+        readonly record struct Publication(int ConsecutiveLostCatchUps, WatchHandoff Handoff, RootBlock? Unexposed);
+
+        /// <summary>
+        ///     The one publish step, for a warm adoption, a cold open, a rescan and a recovery: under the
+        ///     root's write gate, then <see cref="StateLock" />, builds the <see cref="RootBlock" /> over
+        ///     <paramref name="block" />, commits it with every field of <paramref name="published" />, and
+        ///     publishes the snapshot. A batch on the root therefore lands on the old block before this or is
+        ///     dropped after it. The closing check runs at the commit point under the lock, so an index whose
+        ///     last view detached while this waited never publishes. Retirement and publication share the
+        ///     state-lock section. A manual rescan clears any recovery queued during production in that same
+        ///     section; an automatic <paramref name="recovery" /> keeps its own ticket and state. The same
+        ///     section clears the production marker, so a growth parked on it finds its watch retired. The
+        ///     replaced block is retired, except that an open's retry (<paramref name="releasesUnexposedBlock" />)
+        ///     hands back a replaced block no returned view could have reached, for release after the commit.
+        /// </summary>
+        async Task<Publication> PublishBlockAsync(BlockFile block, PendingRootResult published,
+            bool clearsCheckpointLoss, RecoveryTicket? recovery, bool releasesUnexposedBlock,
+            CancellationToken cancellationToken)
         {
             await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -85,7 +98,6 @@ public sealed partial class FileIndex
                     }
 
                     var replaced = Block;
-
                     if (replaced is not null)
                     {
                         new BlockWriter(block).AdvanceGenerationPast(replaced.Block.Generation);
@@ -97,11 +109,7 @@ public sealed partial class FileIndex
                         ClearRecoveryLocked();
                     }
 
-                    if (replaced is not null)
-                    {
-                        RetireBlockLocked(replaced);
-                    }
-
+                    var unexposed = SupersedeBlockLocked(replaced, releasesUnexposedBlock);
                     PublishBindingsLocked(rootBlock, bindings);
                     ClearProductionMarkerLocked();
                     if (recovery is not null)
@@ -109,15 +117,54 @@ public sealed partial class FileIndex
                         recovery.FailedBlock = rootBlock;
                     }
 
-                    RecordPendingResultLocked(produced, clearsCheckpointLoss);
+                    RecordPendingResultLocked(published, clearsCheckpointLoss);
                     NoteWatchStateLocked();
-                    return (_consecutiveLostCatchUps, handoff);
+                    return new Publication(_consecutiveLostCatchUps, handoff, unexposed);
                 }
             }
             finally
             {
                 WriteGate.Release();
                 RaiseWatchStateChanged();
+            }
+        }
+
+        /// <summary>
+        ///     Retires <paramref name="replaced" />, or returns it for release when the publisher may release
+        ///     an unexposed block and no view has returned from its open yet: until then no caller holds the
+        ///     index, so nothing can have borrowed the block or kept a handle into it. A returned view, even one
+        ///     whose open failed or declined, can hold a routed handle, so its presence retires the block. The
+        ///     caller holds <see cref="StateLock" />.
+        /// </summary>
+        RootBlock? SupersedeBlockLocked(RootBlock? replaced, bool releasesUnexposedBlock)
+        {
+            if (replaced is null)
+            {
+                return null;
+            }
+
+            if (releasesUnexposedBlock && !_views.Exists(view => view.OpenCompleted))
+            {
+                return replaced;
+            }
+
+            RetireBlockLocked(replaced);
+            return null;
+        }
+
+        /// <summary>
+        ///     Finishes a commit with only the lifecycle gate held, after the publishing attempt has left its
+        ///     unpublished-block rollback: releases an unexposed replaced block, then drains the retired watch.
+        /// </summary>
+        static async Task CompletePublicationAsync(Publication publication)
+        {
+            try
+            {
+                publication.Unexposed?.Mapped.ReleaseUnborrowed();
+            }
+            finally
+            {
+                await publication.Handoff.DrainAsync().ConfigureAwait(false);
             }
         }
     }

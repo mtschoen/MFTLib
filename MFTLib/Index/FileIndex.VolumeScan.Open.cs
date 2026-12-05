@@ -5,9 +5,9 @@ public sealed partial class FileIndex
     internal sealed partial class VolumeScan
     {
         /// <summary>
-        ///     Settles the root while opening: warm-starts it from its cached block or scans it into a
-        ///     <see cref="PendingRootResult" /> that nothing shared has seen yet, then adopts that result
-        ///     under <see cref="StateLock" />. A root that ends with no block is recorded as blockless instead.
+        ///     Settles the root while opening: warm-starts it from its cached block or runs the root's scan
+        ///     operation, and either way commits the block through the one publish step under
+        ///     <see cref="StateLock" />. A root that ends with no block is recorded as blockless instead.
         ///     A root missing at open settles Offline before selection, except that an MftOnly open on a platform without
         ///     an MFT fails first with that reason. An <see cref="ProducerSelection.Automatic" />
         ///     open whose cold scan finds the MFT unusable (no source, no broker, elevation declined) settles once
@@ -63,28 +63,10 @@ public sealed partial class FileIndex
                 ? TryOpenExistingBlock(writes)
                 : new WarmStartResult(null, null);
             warmStart = RejectUnresumableCheckpoint(warmStart, writes);
-            var opened = new PendingRootResult
-            {
-                CheckpointLoss = warmStart.CheckpointLoss,
-                CacheLocation = DescribeCacheLocation(ownsCanonicalSlot)
-            };
 
             if (warmStart.Block is { } warmStartedBlock)
             {
-                try
-                {
-                    _ = await AdoptOpenedRootAsync(warmStartedBlock, opened with
-                    {
-                        Block = warmStartedBlock,
-                        Origin = BlockOrigin.WarmStartedFromCache,
-                        CacheOnlyUnresumable = warmStart.CacheOnlyUnresumable
-                    }).ConfigureAwait(false);
-                }
-                catch
-                {
-                    warmStartedBlock.Dispose();
-                    throw;
-                }
+                await AdoptWarmStartedBlockAsync(warmStartedBlock, warmStart, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -93,9 +75,10 @@ public sealed partial class FileIndex
             DeclineWarmStart(failureKind);
             if (!writes)
             {
-                RecordFailedRoot(failureKind, opened with
+                RecordFailedRoot(failureKind, new PendingRootResult
                 {
-                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, failureKind)
+                    ProducerFailureMessage = DescribeExistingOnlyRefusal(Root, failureKind),
+                    CheckpointLoss = warmStart.CheckpointLoss
                 });
                 return;
             }
@@ -107,47 +90,46 @@ public sealed partial class FileIndex
                 RecordFailedRoot(RootFailureKind.MftUnavailable,
                     DescribeUnavailable(MftUnavailableReason.NoMftSource) with
                     {
-                        CheckpointLoss = opened.CheckpointLoss,
-                        CacheLocation = opened.CacheLocation
+                        CheckpointLoss = warmStart.CheckpointLoss
                     });
                 return;
             }
 
-            await Task.Run(() => ScanOpenedRootAsync(ownsCanonicalSlot, opened, cancellationToken),
-                CancellationToken.None).ConfigureAwait(false);
+            // On the thread pool: with free gates the settle starts inline on the opener's own call, and the MFT
+            // producer is invoked directly, so without it a synchronous producer would block OpenAsync itself.
+            _ = await Task.Run(() => RunScanOperationAsync(ForSettle(ownsCanonicalSlot, warmStart.CheckpointLoss),
+                cancellationToken), CancellationToken.None).ConfigureAwait(false);
         }
 
         /// <summary>
-        ///     Adopts an opened root's settled result: builds its <see cref="RootBlock" /> over
-        ///     <paramref name="block" /> and records the result on the runtime in one step under
-        ///     <see cref="StateLock" />, which also clears the production marker of the scan that produced it.
-        ///     Returns the adopted block and the count of lost catch-ups in a row.
+        ///     Publishes a warm-started block through the one publish step. A warm adoption has no scan
+        ///     target, so it states its own backing: the canonical slot this settle owns, its cache origin,
+        ///     whether a cache-only open adopted it unresumable, and the report its checkpoint raised. A block
+        ///     that does not publish is never shared, so its mapping is closed here.
         /// </summary>
-        async Task<(RootBlock Adopted, int ConsecutiveLostCatchUps)> AdoptOpenedRootAsync(
-            BlockFile block, PendingRootResult settled, RootBlock? replacing = null)
+        async Task AdoptWarmStartedBlockAsync(BlockFile block, WarmStartResult warmStart,
+            CancellationToken cancellationToken)
         {
-            await WriteGate.WaitAsync(ClosingToken).ConfigureAwait(false);
+            Publication publication;
             try
             {
-                if (replacing is not null)
+                publication = await PublishBlockAsync(block, new PendingRootResult
                 {
-                    new BlockWriter(block).AdvanceGenerationPast(replacing.Block.Generation);
-                }
-
-                var adopted = BuildRootBlock(block);
-                var bindings = BindViews(adopted.Mapped);
-                lock (StateLock)
-                {
-                    PublishBindingsLocked(adopted, bindings);
-                    ClearProductionMarkerLocked();
-                    RecordPendingResultLocked(settled, clearsCheckpointLoss: false);
-                    return (adopted, _consecutiveLostCatchUps);
-                }
+                    Block = block,
+                    Origin = BlockOrigin.WarmStartedFromCache,
+                    CacheLocation = CacheLocation.OwnedCanonical,
+                    CacheOnlyUnresumable = warmStart.CacheOnlyUnresumable,
+                    CheckpointLoss = warmStart.CheckpointLoss
+                }, clearsCheckpointLoss: false, recovery: null, releasesUnexposedBlock: false, cancellationToken)
+                    .ConfigureAwait(false);
             }
-            finally
+            catch
             {
-                WriteGate.Release();
+                block.Dispose();
+                throw;
             }
+
+            await CompletePublicationAsync(publication).ConfigureAwait(false);
         }
 
         void RecordOfflineRoot()
@@ -162,7 +144,9 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Records a root that opening left with no block.
+        ///     Records a root that opening declined before production, leaving it with no block. A decline that
+        ///     carries a report replaces the root's report; with none, the root keeps the report it has, which
+        ///     an earlier view's open may have proven.
         /// </summary>
         void RecordFailedRoot(RootFailureKind failureKind, PendingRootResult settled)
         {
@@ -172,24 +156,13 @@ public sealed partial class FileIndex
                 _lastResult = settled;
                 _lastMftFailure = failureKind == RootFailureKind.MftUnavailable ? settled.MftUnavailable : null;
                 _failure = new RootFailure(failureKind, settled.RequireFailureMessage(Root));
-                _checkpointLoss = settled.CheckpointLoss;
-                ReleaseCanonicalOwnershipLocked();
-            }
-        }
-
-        void RecordOpenProducerFailure(PendingRootResult failed, bool lostBlockInPlace)
-        {
-            if (lostBlockInPlace)
-            {
-                lock (StateLock)
+                if (settled.CheckpointLoss is { } report)
                 {
-                    RecordRescanProducerFailure(failed);
+                    _checkpointLoss = report;
                 }
 
-                return;
+                ReleaseCanonicalOwnershipLocked();
             }
-
-            RecordFailedRoot(failed.ScanFailureKind, failed);
         }
     }
 }

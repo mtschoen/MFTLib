@@ -17,6 +17,8 @@ public sealed partial class FileIndex
         /// <summary>
         /// Runs one admitted rescan under this root's lifecycle gate. Production keeps the current
         /// watch; publication commits its replacement and hands off teardown before an eligible restart.
+        /// A scan operation stopped by its lost catch-ups throws that loss, which the operation has
+        /// already raised, before any restart.
         /// See docs/watch-lifetime.md for publication, stop-wins and cancellation ordering.
         /// </summary>
         async Task RescanWithGateHeldAsync(RecoveryTicket? recovery, CancellationToken cancellationToken)
@@ -35,12 +37,19 @@ public sealed partial class FileIndex
             ScanAttempt outcome;
             try
             {
-                outcome = await RunScanOperationAsync(recovery, cancellationToken).ConfigureAwait(false);
+                ThrowIfClosing(cancellationToken);
+                AdmitRescan();
+                outcome = await RunScanOperationAsync(ForRescan(recovery), cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception failure) when (failure is not JournalCatchUpLostException)
+            catch
             {
                 RefuseWatchOverUnresumableBlock();
                 throw;
+            }
+
+            if (outcome.StoppedLoss is { } stoppedLoss)
+            {
+                throw stoppedLoss;
             }
 
             if (outcome.Published)
@@ -58,6 +67,22 @@ public sealed partial class FileIndex
 
             throw new InvalidOperationException(
                 $"Root {Root} was not rescanned: {outcome.ProducerFailureMessage}", outcome.ProducerFailure);
+        }
+
+        /// <summary>
+        ///     Rescan admission, with the lifecycle gate held: a root with a block, or one whose open or
+        ///     an earlier rescan failed to produce one, can be rescanned. An offline root cannot.
+        /// </summary>
+        void AdmitRescan()
+        {
+            lock (StateLock)
+            {
+                if (Block is null && BlocklessState != RootState.Failed)
+                {
+                    // ReSharper disable once NotResolvedInText
+                    throw new ArgumentException($"Root {Root} has no block.", "root");
+                }
+            }
         }
 
         /// <summary>

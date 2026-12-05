@@ -271,12 +271,12 @@ in finally blocks, and dispose the index before discarding callback state.
 
 | Member | Purpose | Test owner |
 | --- | --- | --- |
-| `EnumerateCacheFiles` | stale-sibling sweep listing | `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling` |
+| `EnumerateCacheFiles` | stale-sibling sweep listing, when the scan takes the owner lock at open or on a rescan | `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling`; `FileIndexRescanSweepTests.cs` |
 | `RootsReadBeforeLock` | Roots read before the state lock | `FileIndexRootStatusTests.cs`; `FileIndexQueryTests.cs:RootAcrossDisposalAsync` |
 | `ReaderAdmitted` | query admitted, before first row | `FileIndexDisposeCancelsQueryTests.cs:ReadAcrossDisposalAsync`; `SubtreeAnchorTests.cs` |
 | `LifecycleGatesTakenForDisposal` | disposal holds lifecycle gates | `FileIndexDisposalOrderTests.cs` |
-| `DisposedFlagSet` | disposed flag set, before cancel | `FileIndexAdmittedOperationDisposalTests.cs`; `FileIndexDisposalRaceTests.cs` |
-| `PublishInsideWriteGate` | publication inside the write gate | `FileIndexConcurrentRescanTests.cs:BatchOnT_DoesNotWaitForUCommit`; `FileIndexWatchRescanHandoffTests.cs` |
+| `DisposedFlagSet` | disposed flag set, before cancel | `FileIndexAdmittedOperationDisposalTests.cs`; `FileIndexDisposalRaceTests.cs`; `FileIndexPublicationTests.cs:Open_LastViewDetachingInTheCommitWindow_DoesNotPublish` |
+| `PublishInsideWriteGate` | every publish attempt of the creator's scan (warm adoption, each cold-open attempt, rescan, recovery), inside the write gate | `FileIndexPublicationTests.cs:PublishHook_InstalledByTheCreator_CountsEveryPublishAttemptOfItsScan`; `FileIndexConcurrentRescanTests.cs:BatchOnT_DoesNotWaitForUCommit`; `FileIndexWatchRescanHandoffTests.cs` |
 | `RecoveryBeforeLifecycleGate` | recovery before its lifecycle gate | `FileIndexWatchRecoveryTests.cs:HoldRecoveryBeforeItsGate`; `RecoveryHolds.cs` |
 | `RecoveryCompletionWrapper` | wraps recovery ticket completion | `FileIndexWatchRecoveryTests.cs:RecoveryTicketCompletion_ContinuationNotInline` |
 | `BeforeRestartDecision` | before the restart decision | `FileIndexWatchRecoveryTests.RestartDecision.cs`; `FileIndexAdmittedOperationDisposalTests.cs` |
@@ -341,7 +341,7 @@ before disposing the host harness.
 | `JournalMutator.Hooks._beforeModificationPath` | Per mutator; after the metadata writer scope ends, before handle and path reads, with the batch access held. Set before application, release gates in finally and drain application before cleanup; no global reset. | `JournalMutatorMetadataDisposalRaceTests.ModificationPath_RacingDispose_KeepsTheViewMapped_Issue850` |
 | `JournalMutator` delete-pending detector (`FileIndexTestAccess.CreateJournalMutator`) | Per mutator; optional `DeletePendingRenameDetector` injected at construction, defaulting to `$Extend\$Deleted` under root record 5; no global reset. | `JournalMutatorTests.DeletePending_InjectedDetectorSeam_ClassifiesOrdinaryRenameAsDeletePending` |
 | `BlockFile.Hooks` (`_disposeStarted`, `_flushRangeBytes`, `_flushViewRange`, `_synchronizeViewRange`, `_pauseMilliseconds`, `_spinOnce`) | Per block; set before work, ends with the block. | `BlockFileFlushDisposalRaceTests`; `BlockFileRangedFlushTests`; the writer race classes |
-| `RootBlockRelease.Hooks` (`_releaseStarted`, `_readerAdmitted`, `OutstandingBorrowCount`) | Per release object; count read under `_gate`. | `RootBlockTests`; `FileIndexBlockReleaseTests`; `FileIndexDisposeCancelsQueryTests`; `SnapshotBorrowTests` |
+| `RootBlockRelease.Hooks` (`_releaseStarted`, `_readerAdmitted`, `OutstandingBorrowCount`) | Per release object; count read under `_gate`. | `RootBlockTests`; `FileIndexBlockReleaseTests`; `FileIndexDisposeCancelsQueryTests`; `SnapshotBorrowTests`; `FileIndexPublicationTests` |
 | `DeletedChildLinks.Observations` (`_descendantsVisited`, `_siblingsExamined`) | Per links object; accumulates, no reset. | `DeletedChildLinksTests`; `JournalMutatorFreedRowTests` |
 
 ## Query test instrumentation
