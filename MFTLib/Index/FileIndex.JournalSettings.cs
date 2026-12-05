@@ -11,7 +11,7 @@ public sealed partial class FileIndex
     ///     consumer owns the decision to grow. Resizing is an explicit elevated broker operation.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">The root's source has no live journal settings, or the root is a walked folder rather than a volume.</exception>
+    /// <exception cref="InvalidOperationException">The root is a dump, or the root was walked rather than read from the MFT (<see cref="ProducerSelection.WalkOnly" />, or a volume the MFT cannot serve).</exception>
     /// <exception cref="PlatformNotSupportedException">The host is not Windows.</exception>
     /// <exception cref="IOException">The volume's root directory could not be opened.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">Windows rejects the journal query, for example because the journal is not active.</exception>

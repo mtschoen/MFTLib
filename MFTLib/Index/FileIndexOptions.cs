@@ -80,10 +80,13 @@ public sealed record FileIndexOptions
     public IProgress<IndexScanProgress>? ScanProgress { get; init; }
 
     /// <summary>
-    ///     Receives human-readable lines of five kinds: block-file deletions and failed deletions,
-    ///     cache-tag and scan-shape mismatches (naming the stored and requested values even when
-    ///     deletion fails), a rejected block left in place for a cache-only open, a block grown
-    ///     during a directory walk, and a progress handler that threw on its Finished sample.
+    ///     Receives human-readable lines about conditions the library handles itself: block-file
+    ///     deletions, failed deletions and failed restores, cache-tag and scan-shape mismatches (naming
+    ///     the stored and requested values even when deletion fails), a rejected block left in place for
+    ///     a cache-only open, block growth during a walk or a watch, a failed flush of a grown block, a
+    ///     skipped journal record, a directory root whose final path could not be resolved, unavailable
+    ///     volume-arrival notifications, a corrupt block region found while reading, a failed cleanup of
+    ///     a cancelled open, and a progress handler that threw on its Finished sample.
     ///     Invoked synchronously on whatever thread performs the delete or encounters the condition,
     ///     which can be a snapshot release inside <see cref="FileIndex.DisposeAsync" />,
     ///     so a subscriber must be fast and non-blocking. An exception the callback throws is
@@ -108,7 +111,9 @@ public sealed record FileIndexOptions
     ///     <see cref="FileIndex.OpenAsync" /> rejects a null value and invalid rules (see
     ///     <see cref="DirectoryWalkOptions" />) before creating a cache directory or starting a scan. A cached
     ///     enumeration block records the options that shaped it, counting only pruned paths within its root's
-    ///     root, so a warm start under other options discards the block and scans again.
+    ///     root, so a writing warm start under other options discards the block and scans again, while a
+    ///     <see cref="MFTLib.Index.CacheMode.ExistingOnly" /> open leaves it in place and fails the root with
+    ///     <see cref="RootFailureKind.CacheIdentityMismatch" />.
     /// </summary>
     public DirectoryWalkOptions DirectoryWalk { get; init; } = new();
 

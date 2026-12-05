@@ -9,6 +9,6 @@ public enum IndexScanOutcome
     /// <summary>The producer failed or returned no block, so the root gains no new block.</summary>
     Failed,
 
-    /// <summary>The caller's token cancelled the scan before the producer finished.</summary>
+    /// <summary>The scan was cancelled before the producer finished: the caller's token, or the index being disposed.</summary>
     Cancelled
 }

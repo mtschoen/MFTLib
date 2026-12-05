@@ -44,7 +44,7 @@ public sealed partial class FileIndex
     }
 
     /// <summary>
-    ///     Rebuilds the root and publishes its replacement block. Failed production
+    ///     Rebuilds the root and publishes its replacement block. Concurrent calls coalesce into one scan. Failed production
     ///     retains its block and healthy watch and is reported as Failed. Publication retires the
     ///     old watch and restarts it only while requested. A replacement watch start failure raises
     ///     RescanRestart while the successful scan is reported as Succeeded. Exhausted catch-up

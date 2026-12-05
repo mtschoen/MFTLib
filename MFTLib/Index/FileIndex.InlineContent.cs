@@ -68,7 +68,7 @@ public sealed partial class FileIndex
     /// </exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException">
-    ///     The token was cancelled (at call time when it already was), or the index was disposed during the read.
+    ///     The token was cancelled (at call time when it already was and entries is not empty; otherwise in the returned task), or the index was disposed during the read.
     /// </exception>
     public Task<RootOperationResult> ReadInlineContentAsync(IReadOnlyList<FileEntry> entries,
         InlineContentHandler handler, CancellationToken cancellationToken)
