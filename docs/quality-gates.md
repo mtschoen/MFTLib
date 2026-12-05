@@ -282,10 +282,13 @@ Steps, all in `scripts/benchmark-report-refresh.ps1`:
 2. **Build** Release x64 with `scripts/build-windows.ps1`.
 3. **Quiet gate** (`scripts/benchmark-quiet-gate.ps1`). Before the wait starts, the refresh requests the first page of
    open issues to check read access. If that request fails, the run stops and reports the error.
-   The gate samples every 5 seconds and requires every sample in a
-   60 second window to be at or under 15 percent total CPU and 10 percent busy on the volume that holds the temporary
-   folder the walk benchmark writes to (a disk-activity check precedes every quiet-box measurement). One busy sample
-   restarts the window; after 30 minutes without a quiet window the gate gives up. All five values are script
+   The gate samples every 5 seconds and requires a full trailing
+   60 second window (`Ceiling(QuietSeconds / SampleIntervalSeconds)` samples, 12 at the defaults) whose unrounded
+   arithmetic mean is at or under 15 percent total CPU and at or under 10 percent busy on the volume that holds the
+   temporary folder the walk benchmark writes to (a disk-activity check precedes every quiet-box measurement).
+   Individual samples over a limit do not restart the window; after 30 minutes without a qualifying full window the gate
+   gives up. Both quiet and timeout summaries report the trailing window means (or that the window was incomplete)
+   alongside the individual over-limit sample count, overall peaks and last sample readings. All five values are script
    parameters; the dispatch input `cpu_percent_limit` overrides the CPU limit (an impossible value exercises the busy
    path). The counters are `\Processor Information(_Total)\% Processor Utility`, which is what Task Manager shows
    because it accounts for frequency scaling and boost (`% Processor Time` counts busy time at any frequency), and

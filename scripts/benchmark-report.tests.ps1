@@ -36,36 +36,115 @@ function New-FakeReader([object[]] $Samples) {
         [pscustomobject]@{ CpuPercent = [double] $Samples[$position][0]; DiskBusyPercent = [double] $Samples[$position][1] }
     }.GetNewClosure()
 }
-function Invoke-Gate([object[]] $Samples, [int] $TimeoutMinutes = 30) {
+function Invoke-Gate([object[]] $Samples, [int] $TimeoutMinutes = 30, [int] $QuietSeconds = 60, [int] $SampleIntervalSeconds = 5,
+    [double] $CpuPercentLimit = 15, [double] $DiskBusyPercentLimit = 10) {
     $clock = New-FakeClock
     Wait-BenchmarkQuietBox -ReadSample (New-FakeReader $Samples) -GetNow $clock.GetNow -Sleep $clock.Sleep `
-        -TimeoutMinutes $TimeoutMinutes -QuietSeconds 60 -SampleIntervalSeconds 5 -CpuPercentLimit 15 -DiskBusyPercentLimit 10
+        -TimeoutMinutes $TimeoutMinutes -QuietSeconds $QuietSeconds -SampleIntervalSeconds $SampleIntervalSeconds `
+        -CpuPercentLimit $CpuPercentLimit -DiskBusyPercentLimit $DiskBusyPercentLimit
 }
 
 # Quiet gate.
 $result = Invoke-Gate @(, @(2, 1))
 Assert-Equal $result.Quiet $true 'gate passes on a quiet box'
-Assert-Equal $result.SampleCount 13 'quiet window spans 13 samples at 5 s'
-Assert-Equal $result.WaitedSeconds 60 'quiet box waits exactly the window'
+Assert-Equal $result.WindowComplete $true 'quiet verdict requires a complete window'
+Assert-Equal $result.WindowSampleCount 12 'default 60 s window at 5 s interval requires 12 samples'
+Assert-Equal $result.SampleCount 12 'quiet window passes on reading 12'
+Assert-Equal $result.WaitedSeconds 55 'twelve readings at 5 s span 55 elapsed seconds'
+Assert-Equal $result.WindowMeanCpuPercent 2 'quiet CPU window mean is recorded'
+Assert-Equal $result.WindowMeanDiskBusyPercent 1 'quiet disk window mean is recorded'
+
+$alternatingSpikes = @(1..13 | ForEach-Object { if ($_ % 2 -eq 1) { , @(26, 16) } else { , @(2, 2) } })
+$spikeResult = Invoke-Gate $alternatingSpikes -TimeoutMinutes 1
+Assert-Equal $spikeResult.Quiet $true 'issue 1071: alternating spikes with qualifying window mean pass'
+Assert-Equal $spikeResult.SampleCount 12 'issue 1071: gate accepts on reading 12 without restarting'
+Assert-Equal $spikeResult.WaitedSeconds 55 'issue 1071: alternating spikes do not extend the wait'
+Assert-Equal $spikeResult.BusySampleCount 6 'issue 1071: six individually over-limit samples are counted'
+Assert-Equal $spikeResult.WindowMeanCpuPercent 14 'issue 1071: trailing CPU mean is 14'
+Assert-Equal $spikeResult.WindowMeanDiskBusyPercent 9 'issue 1071: trailing disk mean is 9'
+Assert-Equal $spikeResult.PeakCpuPercent 26 'issue 1071: raw CPU peak is retained'
+Assert-Equal $spikeResult.PeakDiskBusyPercent 16 'issue 1071: raw disk peak is retained'
+Assert-Equal $spikeResult.LastCpuPercent 2 'issue 1071: last CPU reading is reading 12'
+Assert-Equal $spikeResult.LastDiskBusyPercent 2 'issue 1071: last disk reading is reading 12'
+Assert-Equal (Format-BenchmarkGateSummary -Result $spikeResult -Volume 'D:') `
+    'quiet over 60 s window (12 samples) on volume D: after 55 s: window mean CPU 14.0 percent (limit 15.0), window mean disk busy 9.0 percent (limit 10.0); 6 of 12 samples over a limit; peak CPU 26.0 percent, peak disk busy 16.0 percent; last sample CPU 2.0 percent, disk busy 2.0 percent' `
+    'issue 1071: quiet summary reports window means, limits, elapsed wait and raw sample observations'
+Assert-Equal (Format-BenchmarkGateSummary -Result $spikeResult) `
+    'quiet over 60 s window (12 samples) after 55 s: window mean CPU 14.0 percent (limit 15.0), window mean disk busy 9.0 percent (limit 10.0); 6 of 12 samples over a limit; peak CPU 26.0 percent, peak disk busy 16.0 percent; last sample CPU 2.0 percent, disk busy 2.0 percent' `
+    'quiet summary omits volume clause when no volume is supplied'
+
 $result = Invoke-Gate @(, @(90, 1)) -TimeoutMinutes 2
-Assert-Equal $result.Quiet $false 'gate times out on a busy box'
+Assert-Equal $result.Quiet $false 'gate times out on a CPU-busy box'
+Assert-Equal $result.WindowComplete $true 'two-minute timeout has a complete 60 s window'
 Assert-Equal $result.SampleCount 25 'timeout samples every interval up to the limit'
 Assert-Equal $result.BusySampleCount 25 'every sample busy'
+Assert-Equal $result.WindowMeanCpuPercent 90 'busy CPU window mean is recorded'
+Assert-Equal $result.WindowMeanDiskBusyPercent 1 'busy disk window mean is recorded'
 Assert-Equal $result.PeakCpuPercent 90 'busy peak is recorded'
+
+$busyOneMinute = Invoke-Gate @(, @(90, 1)) -TimeoutMinutes 1
+Assert-Equal (Format-BenchmarkGateSummary -Result $busyOneMinute -Volume 'D:') `
+    'busy after 60 s on volume D: (60 s window, 12 samples): window mean CPU 90.0 percent (limit 15.0), window mean disk busy 1.0 percent (limit 10.0); 13 of 13 samples over a limit; peak CPU 90.0 percent, peak disk busy 1.0 percent; last sample CPU 90.0 percent, disk busy 1.0 percent' `
+    'busy summary reports trailing window means, limits and raw sample observations'
+
 $result = Invoke-Gate @(, @(2, 55)) -TimeoutMinutes 1
 Assert-Equal $result.Quiet $false 'disk activity alone keeps the gate closed'
+Assert-Equal $result.WindowMeanCpuPercent 2 'CPU mean stays low when only disk is busy'
+Assert-Equal $result.WindowMeanDiskBusyPercent 55 'disk window mean exceeds limit'
 Assert-Equal $result.LastDiskBusyPercent 55 'last disk reading is recorded'
-$samples = @(1..10 | ForEach-Object { , @(3, 2) }) + @(, @(90, 2)) + @(, @(4, 2))
-$result = Invoke-Gate $samples
-Assert-Equal $result.Quiet $true 'gate passes after a busy sample'
-Assert-Equal $result.WaitedSeconds 115 'one busy sample restarts the window'
-Assert-Equal $result.WindowPeakCpuPercent 4 'the busy sample is outside the reported window'
-Assert-Equal $result.BusySampleCount 1 'one busy sample counted'
-$result = Invoke-Gate @(, @(15, 10))
-Assert-Equal $result.Quiet $true 'samples exactly at both limits are quiet'
-Assert-Equal $result.SampleCount 13 'a sample at the limit does not restart the window'
-Assert-Contains (Format-BenchmarkGateSummary -Result (Invoke-Gate @(, @(90, 1)) -TimeoutMinutes 1) -Volume 'D:') 'busy for 60 s on volume D:' 'busy summary'
-Assert-Contains (Format-BenchmarkGateSummary -Result (Invoke-Gate @(, @(2, 1))) -Volume 'D:') 'quiet for 60 s on volume D:' 'quiet summary'
+
+$result = Invoke-Gate @(, @(15, 10)) -TimeoutMinutes 1
+Assert-Equal $result.Quiet $true 'window means exactly at both limits pass'
+Assert-Equal $result.SampleCount 12 'window at exact limits passes on reading 12'
+Assert-Equal $result.BusySampleCount 0 'samples at exact limits are not counted over limit'
+Assert-Equal $result.WindowMeanCpuPercent 15 'CPU mean at exact limit'
+Assert-Equal $result.WindowMeanDiskBusyPercent 10 'disk mean at exact limit'
+
+$result = Invoke-Gate @(, @(5.1, 5.1)) -CpuPercentLimit 5.1 -DiskBusyPercentLimit 5.1 -TimeoutMinutes 1
+Assert-Equal $result.Quiet $true 'constant readings at fractional limits pass'
+Assert-Equal $result.SampleCount 12 'fractional equality passes on the first complete window'
+
+$mixedSamples = @(21, 0.4, 0.4, 0.4, 0.4, 0.4, 29.4, 29.4, 29.4, 29.4, 29.4, 10, 22 | ForEach-Object { , @($_, 2) })
+$result = Invoke-Gate $mixedSamples -TimeoutMinutes 1
+Assert-Equal $result.Quiet $true 'mixed fractional CPU readings at the window limit pass'
+Assert-Equal $result.SampleCount 12 'the qualifying mixed window passes before the over-limit window'
+
+foreach ($order in @(@(8.2, 21.8), @(21.8, 8.2))) {
+    $readings = @($order[0]) * 6 + @($order[1]) * 6 + @(30)
+    $samples = @($readings | ForEach-Object { , @($_, 2) })
+    $result = Invoke-Gate $samples -TimeoutMinutes 1
+    Assert-Equal $result.Quiet $true "at-limit window starting with $($order[0]) passes"
+    Assert-Equal $result.SampleCount 12 'sample order does not delay acceptance of the first window'
+}
+
+$result = Invoke-Gate @(, @(15.04, 10)) -TimeoutMinutes 1
+Assert-Equal $result.Quiet $false 'CPU mean above limit before display rounding fails'
+$result = Invoke-Gate @(, @(15, 10.04)) -TimeoutMinutes 1
+Assert-Equal $result.Quiet $false 'disk mean above limit before display rounding fails'
+
+$slidingResult = Invoke-Gate @(@(100, 2), @(10, 2)) -TimeoutMinutes 1
+Assert-Equal $slidingResult.Quiet $true 'sliding window evicts initial spike and passes on reading 13'
+Assert-Equal $slidingResult.SampleCount 13 'first 12 average 17.5 CPU, reading 13 slides to mean 10'
+Assert-Equal $slidingResult.WaitedSeconds 60 'reading 13 occurs at 60 elapsed seconds'
+Assert-Equal $slidingResult.WindowMeanCpuPercent 10 'evicted spike leaves trailing CPU mean at 10'
+Assert-Equal $slidingResult.WindowMeanDiskBusyPercent 2 'trailing disk mean is 2'
+Assert-Equal $slidingResult.PeakCpuPercent 100 'overall peak retains evicted spike'
+Assert-Equal $slidingResult.BusySampleCount 1 'evicted spike still counts in raw busy samples'
+
+$ceilingResult = Invoke-Gate @(, @(2, 1)) -QuietSeconds 62 -SampleIntervalSeconds 5
+Assert-Equal $ceilingResult.WindowSampleCount 13 'non-multiple window rounds sample count up via Ceiling'
+Assert-Equal $ceilingResult.SampleCount 13 'gate waits for the rounded-up full window'
+
+$incompleteResult = Invoke-Gate @(, @(2, 1)) -TimeoutMinutes 1 -QuietSeconds 120 -SampleIntervalSeconds 5
+Assert-Equal $incompleteResult.Quiet $false 'timeout before a full window returns nonquiet'
+Assert-Equal $incompleteResult.WindowComplete $false 'partial window is marked incomplete'
+Assert-Equal $incompleteResult.SampleCount 13 'one-minute timeout collects 13 readings at 5 s'
+Assert-Equal $incompleteResult.WindowSampleCount 24 '120 s window at 5 s requires 24 readings'
+Assert-Equal ($null -eq $incompleteResult.WindowMeanCpuPercent) $true 'incomplete window exposes null CPU mean instead of zero or partial mean'
+Assert-Equal ($null -eq $incompleteResult.WindowMeanDiskBusyPercent) $true 'incomplete window exposes null disk mean instead of zero or partial mean'
+Assert-Equal (Format-BenchmarkGateSummary -Result $incompleteResult -Volume 'D:') `
+    'busy after 60 s on volume D: (120 s window incomplete, 13 of 24 samples): 0 of 13 samples over a limit; peak CPU 2.0 percent (limit 15.0), peak disk busy 1.0 percent (limit 10.0); last sample CPU 2.0 percent, disk busy 1.0 percent' `
+    'incomplete window summary reports incomplete count rather than zeroes or a qualifying mean'
 
 # Capture.
 function New-CaptureFixture([string] $ReferenceBody) {
@@ -228,9 +307,7 @@ Assert-Equal (@($api.Calls | Where-Object { -not $_.StartsWith('GET ') }).Count)
 # Orchestration.
 function Invoke-FakeRefresh([bool] $Quiet, [string] $PublishOutcome = 'published') {
     $events = [System.Collections.Generic.List[string]]::new()
-    $gate = [pscustomobject]@{ Quiet = $Quiet; SampleCount = 13; BusySampleCount = 0; WaitedSeconds = 60; QuietSeconds = 60
-        CpuPercentLimit = 15; DiskBusyPercentLimit = 10; PeakCpuPercent = 50; PeakDiskBusyPercent = 3
-        WindowPeakCpuPercent = 4; WindowPeakDiskBusyPercent = 2; LastCpuPercent = 4; LastDiskBusyPercent = 2 }
+    $gate = if ($Quiet) { $spikeResult } else { $busyOneMinute }
     $capture = [pscustomobject]@{ ReportName = '2026-11-27-abcd1234.txt'; ReferenceName = '2026-11-18-98df2955.txt'
         Comparison = @([pscustomobject]@{ Scenario = 'exact-search'; Status = 'pass'; Output = '' }) }
     $waitForQuiet = { $gate }.GetNewClosure()
@@ -242,14 +319,18 @@ function Invoke-FakeRefresh([bool] $Quiet, [string] $PublishOutcome = 'published
         -Capture $captureStep -Publish $publishStep -FileIssue $fileIssueStep -CloseIssue $closeIssueStep
     [pscustomobject]@{ Result = $result; Events = @($events) }
 }
+$expectedBusySummaryOnC = 'busy after 60 s on volume C: (60 s window, 12 samples): window mean CPU 90.0 percent (limit 15.0), window mean disk busy 1.0 percent (limit 10.0); 13 of 13 samples over a limit; peak CPU 90.0 percent, peak disk busy 1.0 percent; last sample CPU 90.0 percent, disk busy 1.0 percent'
+$expectedQuietSummaryOnC = 'quiet over 60 s window (12 samples) on volume C: after 55 s: window mean CPU 14.0 percent (limit 15.0), window mean disk busy 9.0 percent (limit 10.0); 6 of 12 samples over a limit; peak CPU 26.0 percent, peak disk busy 16.0 percent; last sample CPU 2.0 percent, disk busy 2.0 percent'
 $run = Invoke-FakeRefresh $false
 Assert-Equal $run.Result.Outcome 'busy' 'a busy box ends as busy without throwing'
+Assert-Equal $run.Result.Summary $expectedBusySummaryOnC 'refresh returns the full busy gate summary'
 Assert-Equal $run.Events.Count 1 'a busy box only files the issue'
-Assert-Contains $run.Events[0] 'issue:busy for' 'the issue records the busy observation'
+Assert-Equal $run.Events[0] "issue:$expectedBusySummaryOnC" 'the issue receives the full busy gate summary'
 $run = Invoke-FakeRefresh $true
 Assert-Equal $run.Result.Outcome 'published' 'a quiet box publishes'
+Assert-Equal $run.Result.Summary $expectedQuietSummaryOnC 'refresh returns the full quiet gate summary'
 Assert-Equal $run.Events[0] 'capture' 'capture runs first'
-Assert-Contains $run.Events[1] 'Quiet gate: quiet for 60 s on volume C:' 'the commit message records the gate observation'
+Assert-Contains $run.Events[1] "Quiet gate: $expectedQuietSummaryOnC" 'the commit message records the full quiet gate summary'
 Assert-Contains $run.Events[1] 'Compare against 2026-11-18-98df2955.txt: 1 passed' 'the commit message records the comparison'
 Assert-Equal $run.Events[2] 'close:2026-11-27-abcd1234.txt' 'publication closes the issue'
 $run = Invoke-FakeRefresh $true 'main-advanced'
