@@ -603,7 +603,7 @@ nothing to the posting regions.
 | Delta heads | u32 newest delta entry for each head, one head per name bucket. Zero is an empty chain. The head of name `n` is `n & (bucket count - 1)`, the identifier rather than the hash, so the writer needs no hash |
 | Delta entries | 12-byte `{ row u32, name identifier u32, next u32 }`; entry zero is reserved. `next` is strictly smaller than the entry's own index, or zero |
 
-`BlockWriter.Complete` builds the base before it sets the complete flag, by a two-pass counting sort over the descriptor
+`BlockWriter.Complete` builds the base before it sets the complete flag (except for a block a re-runnable producer is about to discard, which is never read), by a two-pass counting sort over the descriptor
 of every row: count the rows per name, turn the counts into list starts, then place each row at its name's next slot.
 Rows are visited in ascending order, so every list is ascending with no sort, and no array proportional to the block is
 allocated on the managed heap. `Complete` takes a `CancellationToken` that is observed every 4096 rows in both passes;
@@ -612,20 +612,23 @@ the processing step `posting build` at the start of each pass and every 1,048,57
 processing-progress rule holds on a huge volume. A `Complete` on a block completed before clears the flag, rebuilds the
 base from the rows and restarts the delta chain empty.
 
-The base needs no stored "built" flag: an incomplete block is rejected, and a complete block always has its base. The
+The base needs no stored "built" flag: an incomplete block is rejected, and a complete block that is read has its base. The
 writer keeps an in-memory `PostingsBuilt` bit, set by `Complete`, by opening a complete block and by adopting a
 broker-completed section; a journal name change appends a delta entry only while it is set. The base is never rewritten
 after completion. A rescan, an enumeration walk's completion or a watch growth builds a new base in the replacement
 block; after a compacting watch growth the base name count is the compacted name count.
 
-The journal appends in exactly two writer members, `BlockWriter.TryWriteRow` and `BlockWriter.TryRenameRow`, and only
-when a row's name identifier changes to a nonzero value: a create on a reused slot with the same name, a rewrite, a
-parent-only move, a tombstone and a detach append nothing, and a rename back to an earlier spelling appends a second
+The journal appends in four writer members: `BlockWriter.TryWriteRow`, `BlockWriter.TryRenameRow`,
+`BlockWriter.MarkDeletePending` (the full pre-move path) and `BlockWriter.MarkTombstone` when it completes a
+delete-pending row (the restored bare name). Each appends only when a row's name identifier changes to a nonzero
+value: a create on a reused slot with the same name, a rewrite, a parent-only move, a tombstone of a row that is not
+delete-pending and a detach append nothing, and a rename back to an earlier spelling appends a second
 association that readers de-duplicate. `TryAppendDelta` writes the whole entry with `Next` set to the current head,
 publishes the entry count, then publishes the head with a volatile store, and only then does the writer store the row's
 descriptor word. A crash between those steps leaves unreachable entry storage or a stale association, never a descriptor
-without an association. When `DeltaEntryCount >= D` the write is refused before anything of it is stored, exactly
-like a name that does not fit: the journal apply stops at that record and grows the block, whose rebuilt base empties
+without an association. When `DeltaEntryCount >= D` a write that needs a new association (a nonempty name that differs from the row's current
+one) is refused before anything of it is stored, exactly like a name that does not fit (a write that keeps the row's
+spelling or stores no name is not refused): the journal apply stops at that record and grows the block, whose rebuilt base empties
 the delta (see Capacity), then applies the record on the replacement.
 
 Invariant: every row whose descriptor holds name `n` other than zero has an association `(r, n)` in name `n`'s base list
@@ -651,7 +654,8 @@ query is never missed, because its association was published before the query be
 renamed or created during the query may or may not appear, as for any query. Results are in ascending row order. There
 is no row-scan fallback for an exact query. The one exception is the empty name, identifier zero: the build skips
 unnamed rows, so an exact query for `""` reads the descriptors of the captured rows once to collect the in-use rows
-that hold it (in practice the volume root).
+that hold it; scans never write an empty name (the MFT root is stored as `.`), so only a journal record with an empty
+file name can produce one.
 
 The internal multi-name search (`SearchEngine.SearchExactNames`, `FileIndex.SearchExactNames`) resolves each requested
 name, gathers the union of their identifiers once and verifies each candidate row once. Result `i` is for `names[i]`,
@@ -824,13 +828,13 @@ as other blocks. Enumeration blocks have no journal cursor and their
 Rows are dense by NTFS record number: row i is record i, with unused slots left
 empty and the volume root at row 5 (`BlockHeader.RootRow`). `RowCount` is the
 highest written slot plus one. `LiveRowCount` counts records that are in use and
-not tombstoned, excluding free slots and deleted files. Use the live count when
+neither tombstoned nor delete-pending, excluding free slots and deleted files. Use the live count when
 displaying a row count; `RootBlockStatus.LiveRowCount` reads it from the header. `LiveFileCount` counts
 the live rows that are not directories; use it when displaying a file count, and `RootBlockStatus.LiveFileCount`
 reads it from the header. A
 size-unknown row carries `RowFlags.SizeUnknown` and a zero size when no usable data size was
-found in the base record, including data in an extension record that the parser
-does not follow or a negative non-resident data size. A known zero size means an
+found in the base record or in any in-use extension record of the same base and sequence (a named stream, a nonzero
+lowest VCN, a negative non-resident size or no $DATA at all), or when a journal event invalidated the scanned size. A known zero size means an
 empty file or a directory.
 
 A row takes its name and parent from the base record's first non-DOS `$FILE_NAME`.
@@ -953,4 +957,4 @@ faults still reach `WatchFaulted`, `RootWatchStatus.FailureMessage`, and
 A follow-up children table is a separate file next to the block. It is never a format change. The per-name
 posting index is not a sidecar: it lives in the block (see [Posting regions](#posting-regions)), so one owner lock
 covers one crash state. A sidecar is bound to the block file it was built from,
-not to `generation`, which restarts when a cache is deleted or a process starts anew.
+not to `generation`, which restarts when a cache is deleted and its block is recreated.
