@@ -33,7 +33,9 @@ sealed class SubtreeMembership : IDisposable
     ulong[]? _known;
     ulong[]? _inside;
     byte[]? _depth;
+#if QUERY_TEST_INSTRUMENTATION
     long _parentReads;
+#endif
 
     /// <summary>Tests membership in the subtree of one row of <paramref name="block" />.</summary>
     /// <param name="block">The block whose parent column is climbed.</param>
@@ -51,11 +53,13 @@ sealed class SubtreeMembership : IDisposable
         _depth = ArrayPool<byte>.Shared.Rent(Math.Max((int)_rowCount, 1));
     }
 
+#if QUERY_TEST_INSTRUMENTATION
     /// <summary>
     ///     Parent-column reads made while climbing. Exact only when one thread calls <see cref="Contains" />; the
     ///     parallel partitions race on it, and no decision reads it.
     /// </summary>
     internal long ParentReads => _parentReads;
+#endif
 
     static ulong[] Rent(int wordCount)
     {
@@ -134,7 +138,9 @@ sealed class SubtreeMembership : IDisposable
             }
 
             visited.Add(current);
+#if QUERY_TEST_INSTRUMENTATION
             _parentReads++;
+#endif
             if (!IndexNavigation.TryGetParentRow(_block, current, out var parent))
             {
                 endDistance = hops;

@@ -24,14 +24,16 @@ public sealed class NameQueryLifetimeTests
         return builder;
     }
 
+#if QUERY_TEST_INSTRUMENTATION
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void EntryPass_ObservesCancellationBeforeSetupAndEvery4096Entries()
     {
         using var builder = BuildBlock();
         var block = builder.OpenForWriting();
         var checks = 0;
-        using (new NameQueryMatches(block, new SearchQuery("dat"), () => checks++,
-                   TestContext.CancellationToken))
+        using (new NameQueryMatches(block, new SearchQuery("dat"), TestContext.CancellationToken,
+                   checkpointObserver: () => checks++))
         {
         }
 
@@ -40,6 +42,7 @@ public sealed class NameQueryLifetimeTests
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void EntryPass_CancelledMidPass_StopsAtTheNextCheckpoint()
     {
         using var builder = BuildBlock();
@@ -55,11 +58,12 @@ public sealed class NameQueryLifetimeTests
         }
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            new NameQueryMatches(block, new SearchQuery("dat"), Observe, source.Token));
+            new NameQueryMatches(block, new SearchQuery("dat"), source.Token, checkpointObserver: Observe));
         Assert.AreEqual(3, checks);
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void EntryPass_AlreadyCancelled_ThrowsBeforeReadingAnyEntry()
     {
         using var builder = BuildBlock();
@@ -74,6 +78,7 @@ public sealed class NameQueryLifetimeTests
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     [DataRow(NameMatchMode.Substring, false)]
     [DataRow(NameMatchMode.Exact, false)]
     [DataRow(NameMatchMode.Exact, true)]
@@ -96,8 +101,8 @@ public sealed class NameQueryLifetimeTests
         }
 
         var pattern = mode == NameMatchMode.Exact ? "zzz-interned-during-the-pass" : "zzz";
-        using var names = new NameQueryMatches(block, new SearchQuery(pattern, mode, caseSensitive), Observe,
-            TestContext.CancellationToken);
+        using var names = new NameQueryMatches(block, new SearchQuery(pattern, mode, caseSensitive),
+            TestContext.CancellationToken, checkpointObserver: Observe);
 
         Assert.IsTrue(renamed);
         Assert.AreEqual("zzz-interned-during-the-pass",
@@ -105,6 +110,7 @@ public sealed class NameQueryLifetimeTests
         Assert.IsFalse(names.Matches(in block.Rows[(int)renamedRow]));
         Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
     }
+#endif
 
     [TestMethod]
     public void DisposingTheDefaultEnumerator_IsHarmless()
@@ -149,5 +155,37 @@ public sealed class NameQueryLifetimeTests
         Assert.IsTrue(names.HasOrdinalMatch);
         Assert.IsTrue(names.IsOrdinalMatch(in block.Rows[(int)lower]));
         Assert.IsFalse(names.IsOrdinalMatch(in block.Rows[(int)upper]));
+    }
+
+    [TestMethod]
+    [DataRow(NameMatchMode.Substring)]
+    [DataRow(NameMatchMode.Exact)]
+    public void RenameToANewNameAfterAPass_IsOutsideCapturedEntryCountAndDoesNotMatch(NameMatchMode mode)
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var root = builder.AddRoot();
+        var renamedRow = builder.AddRow("before.dat", root, RowFlags.InUse, 1, Moment, 0);
+        var block = builder.OpenForWriting();
+        var writer = new BlockWriter(block);
+        var pattern = mode == NameMatchMode.Exact ? "zzz-after-pass.dat" : "dat";
+        using var names = new NameQueryMatches(block, new SearchQuery(pattern, mode), TestContext.CancellationToken);
+
+        Assert.AreEqual(WriteRefusal.None, writer.TryRenameRow(renamedRow, "zzz-after-pass.dat", parentRow: root));
+        Assert.IsGreaterThan(names.EntryCount, block.Rows[(int)renamedRow].NameId);
+        Assert.IsFalse(names.Matches(in block.Rows[(int)renamedRow]));
+    }
+
+    [TestMethod]
+    public void SubstringPass_WithACorruptEntry_RethrowsAfterReturningRentedBitset()
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var root = builder.AddRoot();
+        var row = builder.AddRow("corrupt.dat", root, RowFlags.InUse, 1, Moment, 0);
+        var block = builder.OpenForWriting();
+        var nameId = block.Rows[(int)row].NameId;
+        block.NameEntries[(int)nameId].LengthAndEncoding = 0;
+
+        Assert.ThrowsExactly<InvalidDataException>(() =>
+            new NameQueryMatches(block, new SearchQuery("dat"), TestContext.CancellationToken));
     }
 }

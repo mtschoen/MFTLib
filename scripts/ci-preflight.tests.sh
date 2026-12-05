@@ -162,16 +162,17 @@ done <<'CASES'
 |MFTLib.Tests/Index/FileIndexTests.cs\nMFTLibTestExtensions/JournalIsolation.cs
 |MFTLibNative/src/parse.cpp\nMFTLibNative/CMakeLists.txt
 |SampleProgram.Direct/Program.cs\nSampleProgram.Shared/Host.cs\nSampleProgram.Watch/Program.cs
-|Benchmark/baselines/report.json\nExternalAnnotations/MFTLib.xml\nDirectory.Build.targets
+|Benchmark/baselines/report.json\nExternalAnnotations/MFTLib.xml
 |.plan\n.maintenance.json\nLICENSE.txt\nMFTLib.sln.DotSettings\nTEST-REPORT.md
 |scripts/package-smoke/Program.cs\nscripts/package-smoke/Directory.Build.props\nscripts/package-smoke/packages.lock.json
 build-script|MFTLibNative/MFTLibNative.vcxproj
 build-script|MFTLib/MFTLib.csproj
 build-script|scripts/package-smoke/PackageSmoke.csproj
-build-script|Directory.Build.props\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
+build-script|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
 build-script coverage-status|MFTLib.Tests/MFTLib.Tests.csproj
 preflight-tests coverage-child|scripts/ci-post-clean-destructive.ps1
 build-script coverage-child|scripts/build-windows.tests.ps1
+build-script coverage-child|scripts/test-query-instrumentation.ps1
 build-script coverage-child|scripts/coverage-log.ps1
 build-script coverage-child init|scripts/build-windows.ps1
 build-script coverage-child release-offline init|scripts/windows-tools.ps1
@@ -185,6 +186,8 @@ coverage-child coverage-status|scripts/coverage-linux.sh
 generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
 coverage-child release-offline|scripts/test-release-notes.ps1
+coverage-child release-offline|scripts/test-release-package-validation.ps1
+release-offline|scripts/QueryInstrumentationMetadata.cs
 build-script coverage-child release-offline|scripts/release.ps1
 release-offline|CHANGELOG.md
 init|scripts/optional-provisioning/Program.cs
@@ -372,9 +375,75 @@ for dispatch_gate in build-script generate-test-report; do
             assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-native-coverage-elevated.ps1'
         fi
         if [[ "$dispatch_selection" == all ]]; then
+            assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
             assert_contains "$output" 'INVOKED -NoProfile -File scripts/smoke-package-windows.ps1'
         fi
     done
+done
+
+for scenario in success coverage-failure companion-failure; do
+    output="$(
+        source "$root/tools/ci-preflight.sh"
+        preflight_platform() { printf 'windows'; }
+        pwsh() {
+            printf 'INVOKED %s\n' "$*"
+            case "$scenario:$*" in
+                'coverage-failure:'*'scripts/run-coverage.ps1'*) return 19 ;;
+                'companion-failure:'*'scripts/test-query-instrumentation.ps1'*) return 29 ;;
+            esac
+            return 0
+        }
+        dotnet() { return 0; }
+        preflight_main --only windows
+    )"
+    status=$?
+    assert_contains "$output" 'INVOKED -NoProfile -File scripts/run-coverage.ps1 -NonInteractive'
+    if [[ "$scenario" == coverage-failure ]]; then
+        assert_equal 1 "$status"
+        assert_contains "$output" 'FAIL windows: exit 19'
+        if [[ "$output" == *'scripts/test-query-instrumentation.ps1'* ]]; then
+            printf 'FAIL: companion ran after Windows coverage failure\n' >&2
+            failures=$((failures + 1))
+        fi
+    elif [[ "$scenario" == companion-failure ]]; then
+        assert_equal 1 "$status"
+        assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
+        assert_contains "$output" 'FAIL windows: exit 29'
+    else
+        assert_equal 0 "$status"
+        assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
+        assert_contains "$output" 'PASS windows'
+    fi
+done
+
+for scenario in success coverage-failure companion-failure; do
+    output="$(
+        source "$root/tools/ci-preflight.sh"
+        preflight_platform() { printf 'linux'; }
+        bash() {
+            printf 'INVOKED bash %s\n' "$*"
+            [[ "$scenario" != coverage-failure && ( "$*" != *--query-instrumentation-only* || "$scenario" != companion-failure ) ]]
+        }
+        dotnet() { return 0; }
+        preflight_main --only linux
+    )"
+    status=$?
+    assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh'
+    if [[ "$scenario" == coverage-failure ]]; then
+        assert_equal 1 "$status"
+        if [[ "$output" == *--query-instrumentation-only* ]]; then
+            printf 'FAIL: companion ran after Linux coverage failure\n' >&2
+            failures=$((failures + 1))
+        fi
+    elif [[ "$scenario" == companion-failure ]]; then
+        assert_equal 1 "$status"
+        assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only'
+        assert_contains "$output" 'FAIL linux: exit 1'
+    else
+        assert_equal 0 "$status"
+        assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only'
+        assert_contains "$output" 'PASS linux'
+    fi
 done
 
 for scenario in success build-failure scan-failure; do
@@ -704,6 +773,7 @@ Test benchmark report tooling: skip_build
 Compute the native build cache key: skip_build
 Cache the native build output: skip_build
 Run coverage: skip_build
+Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
 Upload coverage artifact: skip_build
 Post coverage status: skip_build
@@ -722,6 +792,7 @@ Stamp job start: skip_build
 Run coverage: skip_build
 Write test timings even if tests failed: skip_build
 Upload test timings: skip_build
+Run query instrumentation tests: skip_build
 Upload coverage artifact: skip_build' "$(step_guards linux)"
 block="$(workflow_job linux)"
 assert_contains "$block" "id: timing_fetch

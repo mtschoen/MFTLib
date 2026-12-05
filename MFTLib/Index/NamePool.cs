@@ -53,14 +53,18 @@ static class NamePool
 
     /// <summary>Finds the entry whose spelling equals <paramref name="name" /> exactly; the empty name is identifier zero.</summary>
     internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name, out uint nameId) =>
-        TryFindOrdinal(block, name, null, CancellationToken.None, out nameId);
+        TryFindOrdinal(block, name, CancellationToken.None, out nameId);
 
     /// <summary>
     ///     As above, observing cancellation every <see cref="ChainWalker.CheckpointIntervalEntries" /> visited entries,
-    ///     tag-rejected ones included, and calling <paramref name="checkpointObserver" /> at each check.
+    ///     tag-rejected ones included.
     /// </summary>
-    internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name, Action? checkpointObserver,
-        CancellationToken cancellationToken, out uint nameId)
+    internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name,
+        CancellationToken cancellationToken, out uint nameId
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
     {
         ArgumentNullException.ThrowIfNull(block);
         nameId = 0;
@@ -69,7 +73,11 @@ static class NamePool
             return true;
         }
 
-        var walker = WalkChain(block, NameHash.Compute(name), checkpointObserver, cancellationToken);
+        var walker = WalkChain(block, NameHash.Compute(name), cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+            , checkpointObserver
+#endif
+        );
         while (walker.MoveNext(out var candidate, out var entry))
         {
             if (TryReadEntry(block, entry, out var view) && view.EqualsOrdinal(name))
@@ -109,7 +117,7 @@ static class NamePool
 
         var tag = (ushort)(hash >> 48);
         var visited = 0;
-        var walker = new ChainWalker(block, hash, null, CancellationToken.None, anyTag: true);
+        var walker = new ChainWalker(block, hash, CancellationToken.None, anyTag: true);
         while (walker.MoveNext(out var candidate, out var entry))
         {
             if (++visited > LongChainThreshold)
@@ -134,7 +142,7 @@ static class NamePool
     static Dictionary<string, uint> BuildOrdinalLookup(BlockFile block, ulong hash)
     {
         var lookup = new Dictionary<string, uint>(StringComparer.Ordinal);
-        var walker = new ChainWalker(block, hash, null, CancellationToken.None, anyTag: true);
+        var walker = new ChainWalker(block, hash, CancellationToken.None, anyTag: true);
         while (walker.MoveNext(out var candidate, out var entry))
         {
             if (TryReadEntry(block, entry, out var view))
@@ -217,14 +225,19 @@ static class NamePool
     }
 
     /// <summary>
-    ///     Starts a walk over the entries whose hash chain and tag match <paramref name="hash" />, newest first. The
-    ///     published entry count is captured now, so entries added later are not visited.
+    ///     Starts a walk over the entries whose hash chain and tag match <paramref name="hash" />, newest first,
+    ///     observing cancellation while it traverses. The published entry count is captured now, so entries added later
+    ///     are not visited; see <see cref="ChainWalker" />.
     /// </summary>
-    internal static ChainWalker WalkChain(BlockFile block, ulong hash) => new(block, hash, null, CancellationToken.None);
-
-    /// <summary>A walk that observes cancellation while it traverses; see <see cref="ChainWalker" />.</summary>
-    internal static ChainWalker WalkChain(BlockFile block, ulong hash, Action? checkpointObserver,
-        CancellationToken cancellationToken) => new(block, hash, checkpointObserver, cancellationToken);
+    internal static ChainWalker WalkChain(BlockFile block, ulong hash, CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    ) => new(block, hash, cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , checkpointObserver: checkpointObserver
+#endif
+    );
 
     /// <summary>Rebuilds every chain from the immutable entries, as a replacement block with a new bucket count needs.</summary>
     internal static void RebuildBuckets(BlockFile block)
@@ -294,22 +307,33 @@ static class NamePool
         /// <summary>Cancellation is observed once per this many visited entries, tag-rejected ones included.</summary>
         internal const uint CheckpointIntervalEntries = 4096;
 
+#if QUERY_TEST_INSTRUMENTATION
         readonly BlockFile _block;
+#endif
         readonly bool _anyTag;
         readonly Span<NameEntry> _entries;
         readonly uint _count;
         readonly ushort _tag;
+#if QUERY_TEST_INSTRUMENTATION
         readonly Action? _checkpointObserver;
+#endif
         readonly CancellationToken _cancellationToken;
         uint _current;
         uint _visited;
 
-        internal ChainWalker(BlockFile block, ulong hash, Action? checkpointObserver, CancellationToken cancellationToken,
-            bool anyTag = false)
+        internal ChainWalker(BlockFile block, ulong hash, CancellationToken cancellationToken, bool anyTag = false
+#if QUERY_TEST_INSTRUMENTATION
+            , Action? checkpointObserver = null
+#endif
+        )
         {
+#if QUERY_TEST_INSTRUMENTATION
             _block = block;
+#endif
             _anyTag = anyTag;
+#if QUERY_TEST_INSTRUMENTATION
             _checkpointObserver = checkpointObserver;
+#endif
             _cancellationToken = cancellationToken;
             _entries = block.NameEntries;
             _tag = (ushort)(hash >> 48);
@@ -323,7 +347,9 @@ static class NamePool
 
         void Checkpoint()
         {
+#if QUERY_TEST_INSTRUMENTATION
             _checkpointObserver?.Invoke();
+#endif
             _cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -341,7 +367,9 @@ static class NamePool
                     break;
                 }
 
+#if QUERY_TEST_INSTRUMENTATION
                 _block.CountChainLinkVisit();
+#endif
                 if (++_visited % CheckpointIntervalEntries == 0)
                 {
                     Checkpoint();

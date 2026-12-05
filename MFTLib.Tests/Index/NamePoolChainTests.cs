@@ -1,3 +1,4 @@
+#if QUERY_TEST_INSTRUMENTATION
 using MFTLib.Index;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -5,6 +6,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>Chain traversal under a live writer, its cancellation cadence, and the writer's long-chain index.</summary>
 [TestClass]
+[TestCategory("QueryInstrumentation")]
 public sealed class NamePoolChainTests
 {
     const string CasingBase = "abcdefghijklmnop";
@@ -76,7 +78,8 @@ public sealed class NamePoolChainTests
             }
         }
 
-        var found = NamePool.TryFindOrdinal(block, "alpha", AppendSameChainName, TestContext.CancellationToken, out var foundId);
+        var found = NamePool.TryFindOrdinal(block, "alpha", TestContext.CancellationToken, out var foundId,
+            checkpointObserver: AppendSameChainName);
 
         Assert.IsTrue(appended);
         Assert.IsTrue(found, "The chain published before the lookup began must stay visible.");
@@ -90,7 +93,8 @@ public sealed class NamePoolChainTests
         var block = builder.OpenForWriting();
         var checks = 0;
 
-        var found = NamePool.TryFindOrdinal(block, Casing(8191), () => checks++, TestContext.CancellationToken, out _);
+        var found = NamePool.TryFindOrdinal(block, Casing(8191), TestContext.CancellationToken, out _,
+            checkpointObserver: () => checks++);
 
         Assert.IsFalse(found);
         // One at walk setup, one after 4096 visited entries.
@@ -100,7 +104,8 @@ public sealed class NamePoolChainTests
         var cancelled = false;
         try
         {
-            NamePool.TryFindOrdinal(block, Casing(8191), canceller.Observe, canceller.Token, out _);
+            NamePool.TryFindOrdinal(block, Casing(8191), canceller.Token, out _,
+                checkpointObserver: canceller.Observe);
         }
         catch (OperationCanceledException)
         {
@@ -144,8 +149,8 @@ public sealed class NamePoolChainTests
         // The pattern sits in the same bucket as the whole chain but is not in it, and most chain entries carry
         // another tag, so the walker rejects them without returning.
         var checks = 0;
-        using (new NameQueryMatches(block, new SearchQuery(pattern, NameMatchMode.Exact), () => checks++,
-                   TestContext.CancellationToken))
+        using (new NameQueryMatches(block, new SearchQuery(pattern, NameMatchMode.Exact),
+                   TestContext.CancellationToken, checkpointObserver: () => checks++))
         {
         }
 
@@ -157,7 +162,7 @@ public sealed class NamePoolChainTests
         try
         {
             using var names = new NameQueryMatches(block, new SearchQuery(pattern, NameMatchMode.Exact),
-                canceller.Observe, canceller.Token);
+                canceller.Token, checkpointObserver: canceller.Observe);
         }
         catch (OperationCanceledException)
         {
@@ -327,3 +332,4 @@ public sealed class NamePoolChainTests
         Assert.AreEqual(added, addedAgain);
     }
 }
+#endif

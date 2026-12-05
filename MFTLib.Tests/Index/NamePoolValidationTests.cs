@@ -103,7 +103,9 @@ public class NamePoolValidationTests
         throw new InvalidOperationException("No bucket collision found.");
     }
 
+#if QUERY_TEST_INSTRUMENTATION
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Open_OfALargeBlock_TouchesNoEntryBucketOrPoolRegion()
     {
         const int rows = 200_000;
@@ -124,6 +126,7 @@ public class NamePoolValidationTests
         Assert.AreEqual("file-7.dat", NamePool.ReadRowName(reopened, 8).ToString());
         Assert.IsGreaterThan(0L, reopened.NameRegionAccessCount);
     }
+#endif
 
     [TestMethod]
     [DataRow("PoolUsedBelowEntryCount")]

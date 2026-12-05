@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="DefineConstants">
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -56,6 +56,7 @@
   </Target>
 
   <ItemGroup>
+    <Compile Include="..\scripts\QueryInstrumentationMetadata.cs" Link="TestSupport\QueryInstrumentationMetadata.cs" />
     <None Include="PublicSurface\*.approved.txt" CopyToOutputDirectory="Always" Link="PublicSurface\%(Filename)%(Extension)" />
     <None Include="..\AGENTS.md" Link="repository-docs\AGENTS.md"
           CopyToOutputDirectory="Always" />

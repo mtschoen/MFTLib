@@ -1,4 +1,23 @@
-<Project>
+<Project InitialTargets="ValidateQueryTestInstrumentation">
+  <Target Name="ValidateQueryTestInstrumentation">
+    <Error Condition="'$(QueryTestInstrumentation)' != '' And '$(QueryTestInstrumentation)' != 'true' And '$(QueryTestInstrumentation)' != 'false'"
+           Text="QueryTestInstrumentation must be 'true' or 'false', not '$(QueryTestInstrumentation)'." />
+    <Error Condition="'$(QueryTestInstrumentation)' == 'true' And ('$(MSBuildRuntimeType)' != 'Core' Or '$(MSBuildProjectExtension)' != '.csproj')"
+           Text="QueryTestInstrumentation=true is supported only under Core MSBuild on managed projects (use 'dotnet test MFTLib.Tests/MFTLib.Tests.csproj -p:QueryTestInstrumentation=true'), not on '$(MSBuildProjectFile)' under MSBuildRuntimeType='$(MSBuildRuntimeType)'." />
+  </Target>
+
+  <Target Name="RejectQueryTestInstrumentationPackOrPublish"
+          BeforeTargets="_IntermediatePack;GenerateNuspec;Pack;PrepareForPublish;ComputeFilesToPublish;PublishOnly;Publish"
+          Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <PropertyGroup>
+      <_NormalizedDefines>;$([MSBuild]::Unescape('$(DefineConstants)').Replace(',', ';').Replace(' ', ';').Replace('	', ';').Replace('&#xD;', ';').Replace('&#xA;', ';'));</_NormalizedDefines>
+    </PropertyGroup>
+    <Error Condition="'$(QueryTestInstrumentation)' == 'true'"
+           Text="Packing or publishing '$(MSBuildProjectName)' with QueryTestInstrumentation=true is forbidden." />
+    <Error Condition="$(_NormalizedDefines.Contains(';QUERY_TEST_INSTRUMENTATION;'))"
+           Text="Packing or publishing '$(MSBuildProjectName)' with symbol QUERY_TEST_INSTRUMENTATION in DefineConstants is forbidden." />
+  </Target>
+
   <!-- Native ProjectReferences carry ReferenceOutputAssembly="false" so NuGet restore never lists them in
        packages.lock.json, whichever MSBuild restores (Visual Studio's keeps the reference). The CopyMFTLibNative
        target below delivers the DLL. Under the dotnet CLI (MSBuildRuntimeType == 'Core') the reference is also
@@ -17,5 +36,55 @@
     </ItemGroup>
     <Copy SourceFiles="@(_MFTLibNativeDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'@(_MFTLibNativeDll)' != ''" />
     <Copy SourceFiles="@(_MFTLibNativePdb)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="'@(_MFTLibNativePdb)' != ''" />
+    <GetFileHash Files="@(_MFTLibNativeDll)" Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativeDll)' != ''">
+      <Output TaskParameter="Items" ItemName="_SourceNativeDllHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)MFTLibNative.dll" Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativeDll)' != ''">
+      <Output TaskParameter="Items" ItemName="_CopiedNativeDllHash" />
+    </GetFileHash>
+    <Error Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativeDll)' != '' And '@(_SourceNativeDllHash->Metadata(FileHash))' != '@(_CopiedNativeDllHash->Metadata(FileHash))'"
+           Text="Copied MFTLibNative.dll in '$(OutDir)' does not match '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.dll'." />
+    <GetFileHash Files="@(_MFTLibNativePdb)" Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativePdb)' != ''">
+      <Output TaskParameter="Items" ItemName="_SourceNativePdbHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)MFTLibNative.pdb" Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativePdb)' != ''">
+      <Output TaskParameter="Items" ItemName="_CopiedNativePdbHash" />
+    </GetFileHash>
+    <Error Condition="'$(QueryTestInstrumentation)' == 'true' And '@(_MFTLibNativePdb)' != '' And '@(_SourceNativePdbHash->Metadata(FileHash))' != '@(_CopiedNativePdbHash->Metadata(FileHash))'"
+           Text="Copied MFTLibNative.pdb in '$(OutDir)' does not match '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.pdb'." />
+  </Target>
+
+  <Target Name="VerifyInstrumentedTestNativeBinary" BeforeTargets="VSTest"
+          Condition="'$(QueryTestInstrumentation)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <Error Condition="$([MSBuild]::IsOSPlatform('Windows')) And !Exists('$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.dll')"
+           Text="Instrumented test runs require '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.dll'; build the native library first." />
+    <Error Condition="$([MSBuild]::IsOSPlatform('Windows')) And !Exists('$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.pdb')"
+           Text="Instrumented test runs require '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.pdb'; build the native library first." />
+    <GetFileHash Files="$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.dll" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <Output TaskParameter="Items" ItemName="_TestSourceNativeDllHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)MFTLibNative.dll" Condition="$([MSBuild]::IsOSPlatform('Windows')) And Exists('$(OutDir)MFTLibNative.dll')">
+      <Output TaskParameter="Items" ItemName="_TestCopiedNativeDllHash" />
+    </GetFileHash>
+    <Error Condition="$([MSBuild]::IsOSPlatform('Windows')) And '@(_TestSourceNativeDllHash->Metadata(FileHash))' != '@(_TestCopiedNativeDllHash->Metadata(FileHash))'"
+           Text="Copied MFTLibNative.dll in '$(OutDir)' does not match '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.dll'." />
+    <GetFileHash Files="$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.pdb" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <Output TaskParameter="Items" ItemName="_TestSourceNativePdbHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)MFTLibNative.pdb" Condition="$([MSBuild]::IsOSPlatform('Windows')) And Exists('$(OutDir)MFTLibNative.pdb')">
+      <Output TaskParameter="Items" ItemName="_TestCopiedNativePdbHash" />
+    </GetFileHash>
+    <Error Condition="$([MSBuild]::IsOSPlatform('Windows')) And '@(_TestSourceNativePdbHash->Metadata(FileHash))' != '@(_TestCopiedNativePdbHash->Metadata(FileHash))'"
+           Text="Copied MFTLibNative.pdb in '$(OutDir)' does not match '$(MSBuildThisFileDirectory)x64\$(Configuration)\MFTLibNative.pdb'." />
+    <Error Condition="!$([MSBuild]::IsOSPlatform('Windows')) And ('$(MFTLibNativeLinuxLibrary)' == '' Or !Exists('$(MFTLibNativeLinuxLibrary)'))"
+           Text="Instrumented test runs require the selected Linux native library ('$(MFTLibNativeLinuxLibrary)'); build it first." />
+    <GetFileHash Files="$(MFTLibNativeLinuxLibrary)" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+      <Output TaskParameter="Items" ItemName="_SourceLinuxSoHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(OutDir)libMFTLibNative.so" Condition="!$([MSBuild]::IsOSPlatform('Windows')) And Exists('$(OutDir)libMFTLibNative.so')">
+      <Output TaskParameter="Items" ItemName="_CopiedLinuxSoHash" />
+    </GetFileHash>
+    <Error Condition="!$([MSBuild]::IsOSPlatform('Windows')) And '@(_SourceLinuxSoHash->Metadata(FileHash))' != '@(_CopiedLinuxSoHash->Metadata(FileHash))'"
+           Text="Copied libMFTLibNative.so in '$(OutDir)' does not match '$(MFTLibNativeLinuxLibrary)'." />
   </Target>
 </Project>

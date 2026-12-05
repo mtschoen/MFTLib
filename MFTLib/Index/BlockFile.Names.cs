@@ -4,19 +4,11 @@ namespace MFTLib.Index;
 
 sealed unsafe partial class BlockFile
 {
-    long _nameRegionAccessCount;
-
     /// <summary>
     ///     Receives a line when a name read finds corruption, then the read throws. Set by the root runtime to
     ///     <see cref="FileIndexOptions.Diagnostics" /> wherever it creates or adopts a block.
     /// </summary>
     internal Action<string>? Diagnostics { get; set; }
-
-    /// <summary>
-    ///     Counts accesses to the name entry, bucket and byte-pool regions. Incremented without atomics: exact under one
-    ///     thread and approximate under concurrency. Tests assert that opening a block touches none of them.
-    /// </summary>
-    internal long NameRegionAccessCount => Volatile.Read(ref _nameRegionAccessCount);
 
     /// <summary>The immutable name entries, <see cref="NameEntryCapacity" /> plus one long, including reserved entry zero.</summary>
     internal Span<NameEntry> NameEntries
@@ -80,15 +72,6 @@ sealed unsafe partial class BlockFile
 
     internal void ClearOrdinalLookups() => _ordinalLookups = null;
 
-    long _chainLinkVisitCount;
-
-    /// <summary>
-    ///     Counts every hash-chain link a walk visits, tag-rejected links included. Plain increments, exact under one
-    ///     thread. Tests assert that interning does work proportional to the names added, not to the chain length.
-    /// </summary>
-    internal long ChainLinkVisitCount => Volatile.Read(ref _chainLinkVisitCount);
-
-    internal void CountChainLinkVisit() => _chainLinkVisitCount++;
-
-    void CountNameRegionAccess() => _nameRegionAccessCount++;
+    // ReSharper disable once PartialMethodWithSinglePart -- implemented under QUERY_TEST_INSTRUMENTATION so shipping builds erase the declaration and calls
+    partial void CountNameRegionAccess();
 }

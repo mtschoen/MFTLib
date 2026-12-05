@@ -16,22 +16,24 @@ sealed class NameQueryMatches : IDisposable
     readonly bool _allNames;
     readonly uint _entryCount;
     readonly bool _usesBitset;
+#if QUERY_TEST_INSTRUMENTATION
     readonly Action? _checkpointObserver;
+#endif
     ulong[]? _matchingNames;
     NameIdCandidates _candidates;
 
-    internal NameQueryMatches(BlockFile block, SearchQuery query, CancellationToken cancellationToken)
-        : this(block, query, null, cancellationToken)
-    {
-    }
-
-    /// <summary>Builds the pass, calling <paramref name="checkpointObserver" /> at each cancellation check.</summary>
-    internal NameQueryMatches(BlockFile block, SearchQuery query, Action? checkpointObserver,
-        CancellationToken cancellationToken)
+    /// <summary>Builds the pass, observing cancellation at setup and every <see cref="CancellationCheckIntervalEntries" /> entries.</summary>
+    internal NameQueryMatches(BlockFile block, SearchQuery query, CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
     {
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(query);
+#if QUERY_TEST_INSTRUMENTATION
         _checkpointObserver = checkpointObserver;
+#endif
         Checkpoint(cancellationToken);
         _entryCount = block.NameEntryCount;
         // Observed again once the count is fixed, before any chain is set up: the window in which a live writer can
@@ -113,7 +115,11 @@ sealed class NameQueryMatches : IDisposable
     {
         if (caseSensitive || pattern.Text.Length == 0)
         {
-            if (NamePool.TryFindOrdinal(block, pattern.Text, _checkpointObserver, cancellationToken, out var nameId) &&
+            if (NamePool.TryFindOrdinal(block, pattern.Text, cancellationToken, out var nameId
+#if QUERY_TEST_INSTRUMENTATION
+                    , _checkpointObserver
+#endif
+                ) &&
                 nameId <= _entryCount)
             {
                 _candidates.Add(nameId);
@@ -126,7 +132,11 @@ sealed class NameQueryMatches : IDisposable
 
         // Every casing of a name shares the folded hash, so one chain holds all of its spellings.
         var scratch = Array.Empty<char>();
-        var walker = NamePool.WalkChain(block, NameHash.Compute(pattern.Text), _checkpointObserver, cancellationToken);
+        var walker = NamePool.WalkChain(block, NameHash.Compute(pattern.Text), cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+            , _checkpointObserver
+#endif
+        );
         while (walker.MoveNext(out var nameId, out var entry))
         {
             if (nameId > _entryCount || !NamePool.TryReadEntry(block, entry, out var view) || !pattern.Matches(view, ref scratch))
@@ -175,9 +185,14 @@ sealed class NameQueryMatches : IDisposable
         }
     }
 
+#if !QUERY_TEST_INSTRUMENTATION
+    static
+#endif
     void Checkpoint(CancellationToken cancellationToken)
     {
+#if QUERY_TEST_INSTRUMENTATION
         _checkpointObserver?.Invoke();
+#endif
         cancellationToken.ThrowIfCancellationRequested();
     }
 

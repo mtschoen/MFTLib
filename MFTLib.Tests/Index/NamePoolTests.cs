@@ -284,4 +284,41 @@ public class NamePoolTests
             Assert.IsTrue(asciiAdded);
         }
     }
+
+    [TestMethod]
+    public void TryGetOrAdd_LongBucketPromotesToOrdinalLookupAndPreservesIdsAcrossHitsAndAdds()
+    {
+        const int initialCount = 35;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 128, namePoolCapacity: 16384);
+        var block = builder.OpenForWriting();
+        var mask = block.BucketCount - 1;
+        var targetBucket = NamePool.Hash("bucket-anchor") & mask;
+        var names = new List<string>(initialCount + 2);
+        for (var index = 0; names.Count < initialCount + 2; index++)
+        {
+            var candidate = $"bucket-entry-{index}";
+            if ((NamePool.Hash(candidate) & mask) == targetBucket)
+            {
+                names.Add(candidate);
+            }
+        }
+
+        var expectedIds = new uint[initialCount];
+        for (var index = 0; index < initialCount; index++)
+        {
+            Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, names[index], out expectedIds[index]));
+        }
+
+        for (var index = 0; index < initialCount; index++)
+        {
+            Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, names[index], out var hitId));
+            Assert.AreEqual(expectedIds[index], hitId);
+        }
+
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, names[initialCount], out var postPromotionId));
+        Assert.AreEqual((uint)(initialCount + 1), postPromotionId);
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, names[initialCount], out var postPromotionHit));
+        Assert.AreEqual(postPromotionId, postPromotionHit);
+        Assert.IsNull(NamePool.CheckIntegrity(block));
+    }
 }

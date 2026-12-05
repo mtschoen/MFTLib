@@ -29,10 +29,16 @@ preflight_execute() {
         coverage-status) pwsh -NoProfile -File scripts/test-coverage-status.ps1 ;;
         generate-test-report) python3 -B tools/test_generate_test_report.py ;;
         release-offline) bash scripts/test-release-offline.sh ;;
-        windows) pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive ;;
+        windows)
+            pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive &&
+                pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
+            ;;
         init-pester) pwsh -NoProfile -File scripts/test-init-pester.ps1 ;;
         windows-package-smoke) pwsh -NoProfile -File scripts/smoke-package-windows.ps1 ;;
-        linux) bash scripts/coverage-linux.sh ;;
+        linux)
+            bash scripts/coverage-linux.sh &&
+                bash scripts/coverage-linux.sh --query-instrumentation-only
+            ;;
         sync) bash scripts/sync_consumers.tests.sh ;;
         linux-package-tests) bash scripts/check-linux-native.tests.sh ;;
         linux-package-build) bash scripts/build-linux.sh ;;

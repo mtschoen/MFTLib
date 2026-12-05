@@ -10,7 +10,7 @@
 #
 # The native line coverage comes from the managed suite: there is no native test program.
 #
-# Requires: cmake, ninja, g++ (with gcov), gcovr, dotnet 10 SDK.
+# Requires: cmake, ninja, g++ (with gcov), gcovr, dotnet 10 SDK and Python 3.
 set -eu
 set -o pipefail
 
@@ -59,12 +59,86 @@ coverage_linux_native() {
     find "$BUILD_DIR" -name '*.gcda' -delete
 }
 
+coverage_linux_query_instrumentation() {
+    local native="$BUILD_DIR/libMFTLibNative.so"
+    local trx="$REPORT_DIR/query-instrumentation.trx"
+    local artifacts="${MFTLibSmokeArtifactsDirectory:-$ROOT/artifacts}"
+    [[ "$artifacts" == /* ]] || artifacts="$ROOT/$artifacts"
+    local project copied expected_hash actual_hash
+    rm -f "$trx"
+    [[ -s "$native" ]] || { echo "error: Linux coverage native library not found: $native" >&2; return 1; }
+    mkdir -p "$REPORT_DIR"
+
+    dotnet restore "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
+        --locked-mode \
+        -p:QueryTestInstrumentation=true \
+        -p:Configuration=Debug \
+        -p:MFTLibNativeLinuxFlavor=Coverage
+    MFTLIB_EXPECT_QUERY_TESTS=1 dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
+        --no-restore \
+        -p:QueryTestInstrumentation=true \
+        -p:Configuration=Debug \
+        -p:MFTLibNativeLinuxFlavor=Coverage \
+        -p:CollectCoverage=false \
+        --filter 'TestCategory=QueryInstrumentation' \
+        --results-directory "$REPORT_DIR" \
+        --logger 'trx;LogFileName=query-instrumentation.trx'
+
+    artifacts=$(realpath -ms -- "$artifacts")
+    expected_hash=$(sha256sum "$native")
+    expected_hash=${expected_hash%% *}
+    for project in MFTLib MFTLib.Tests; do
+        copied="$artifacts/query-tests/$project/bin/Debug/net10.0/libMFTLibNative.so"
+        [[ -s "$copied" ]] || { echo "error: copied Linux native library not found: $copied" >&2; return 1; }
+        actual_hash=$(sha256sum "$copied")
+        actual_hash=${actual_hash%% *}
+        [[ "$actual_hash" == "$expected_hash" ]] || { echo "error: SHA-256 mismatch for $copied" >&2; return 1; }
+    done
+
+    python3 - "$trx" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+path = sys.argv[1]
+try:
+    root = ET.parse(path).getroot()
+except (OSError, ET.ParseError) as error:
+    raise SystemExit(f"Malformed query instrumentation TRX '{path}': {error}")
+if root.tag.rsplit('}', 1)[-1] != 'TestRun':
+    raise SystemExit(f"Malformed query instrumentation TRX '{path}': root element must be TestRun")
+counters = [node for node in root if node.tag.rsplit('}', 1)[-1] == 'ResultSummary']
+counters = [child for summary in counters for child in summary if child.tag.rsplit('}', 1)[-1] == 'Counters']
+if len(counters) != 1:
+    raise SystemExit(f"Malformed query instrumentation TRX '{path}': expected one Counters element")
+values = {}
+for name in ('total', 'passed', 'failed', 'notExecuted'):
+    raw = counters[0].get(name, '')
+    if not raw.isdecimal():
+        raise SystemExit(f"Malformed query instrumentation TRX '{path}': invalid '{name}' counter '{raw}'")
+    values[name] = int(raw)
+results = next((node for node in root if node.tag.rsplit('}', 1)[-1] == 'Results'), None)
+not_executed = 0 if results is None else sum(
+    node.get('outcome', '').lower() == 'notexecuted' for node in results
+)
+if values['failed'] or values['notExecuted'] or not_executed or values['total'] != values['passed'] or values['passed'] < 23:
+    raise SystemExit(f"Query instrumentation TRX failed validation: {values}, NotExecuted outcomes={not_executed}")
+print(f"Query instrumentation tests passed (Linux): {values['passed']}/{values['total']} passed, 0 failed, 0 skipped.")
+PY
+}
+
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
     return 0
 fi
 
+if [[ "${1:-}" == "--query-instrumentation-only" ]]; then
+    shift
+    [[ "$#" -eq 0 ]] || { echo "unknown flag: $1" >&2; exit 2; }
+    coverage_linux_query_instrumentation
+    exit
+fi
+
 # Any failure, including a missing prerequisite or a failed build, must not leave stale evidence behind.
-rm -f "$REPORT_DIR/managed.trx" "$REPORT_DIR/commit.txt" "$MANAGED_REPORT_DIR/test-results/managed.trx"
+rm -f "$REPORT_DIR/managed.trx" "$REPORT_DIR/query-instrumentation.trx" "$REPORT_DIR/commit.txt" "$MANAGED_REPORT_DIR/test-results/managed.trx"
 
 NATIVE_OUTPUT_SUPPLIED=false
 if [ "${1:-}" = "--native-output-supplied" ]; then
@@ -113,6 +187,7 @@ echo "==> [managed] dotnet test with coverlet"
 # vstest kills a testhost 100 ms after the run ends, which can cut coverlet's exit-time hit-file
 # flush short and drop modules from the report; extend the grace period.
 export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=120000
+export MFTLIB_EXPECT_QUERY_TESTS=0
 dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
     -p:MFTLibNativeLinuxFlavor=Coverage \
     --no-restore \

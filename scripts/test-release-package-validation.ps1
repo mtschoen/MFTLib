@@ -9,7 +9,8 @@ function New-TestPackage {
         [string] $PackagePath,
         [string] $Identity,
         [string[]] $Entries,
-        [string] $NativeLibraryPath
+        [string] $NativeLibraryPath,
+        [string] $ManagedLibraryPath
     )
 
     $archive = [IO.Compression.ZipFile]::Open($PackagePath, [IO.Compression.ZipArchiveMode]::Create)
@@ -36,6 +37,30 @@ function New-TestPackage {
                     $writer = [IO.StreamWriter]::new($createdEntry.Open())
                     try { $writer.Write('packed-native-fixture-540') }
                     finally { $writer.Dispose() }
+                }
+            }
+            elseif ($entry -ceq 'lib/net10.0/MFTLib.dll') {
+                $selectedManagedPath = if ($ManagedLibraryPath) { $ManagedLibraryPath } else { $script:cleanManagedLibraryPath }
+                if ($selectedManagedPath) {
+                    $source = [IO.File]::OpenRead($selectedManagedPath)
+                    try {
+                        $destination = $createdEntry.Open()
+                        try { $source.CopyTo($destination) }
+                        finally { $destination.Dispose() }
+                    }
+                    finally { $source.Dispose() }
+                }
+            }
+            elseif ($entry -ceq 'lib/net10.0/MFTLibTestExtensions.dll') {
+                $selectedExtensionsPath = if ($ManagedLibraryPath) { $ManagedLibraryPath } else { $script:cleanExtensionsLibraryPath }
+                if ($selectedExtensionsPath) {
+                    $source = [IO.File]::OpenRead($selectedExtensionsPath)
+                    try {
+                        $destination = $createdEntry.Open()
+                        try { $source.CopyTo($destination) }
+                        finally { $destination.Dispose() }
+                    }
+                    finally { $source.Dispose() }
                 }
             }
         }
@@ -179,7 +204,73 @@ function Invoke-TestDumpbin {
 $temporaryDirectory = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib package validation-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporaryDirectory | Out-Null
 
+function New-CompiledFixtureAssembly {
+    param([string] $OutputPath, [string] $AssemblyName, [string] $Source)
+
+    Add-Type -AssemblyName Microsoft.CodeAnalysis, Microsoft.CodeAnalysis.CSharp
+    $trees = [Microsoft.CodeAnalysis.SyntaxTree[]]@([Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($Source))
+    $references = [Microsoft.CodeAnalysis.MetadataReference[]]@(
+        [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile([object].Assembly.Location)
+    )
+    $options = [Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary)
+    $compilation = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create($AssemblyName, $trees, $references, $options)
+    $fileStream = [IO.File]::Create($OutputPath)
+    try {
+        $emitResult = $compilation.Emit($fileStream, $null, $null, $null, $null, $null, $null, $null, $null, $null, [Threading.CancellationToken]::None)
+    }
+    finally {
+        $fileStream.Dispose()
+    }
+    if (-not $emitResult.Success) {
+        $messages = ($emitResult.Diagnostics | ForEach-Object { $_.ToString() }) -join "`n"
+        throw "Failed to compile fixture assembly '$AssemblyName':`n$messages"
+    }
+}
+
 try {
+    $compiledFixturesDirectory = Join-Path $temporaryDirectory 'compiled-clean'
+    $missingOwnerDirectory = Join-Path $temporaryDirectory 'compiled-missing-owner'
+    New-Item -ItemType Directory -Path $compiledFixturesDirectory, $missingOwnerDirectory | Out-Null
+    $script:cleanManagedLibraryPath = Join-Path $compiledFixturesDirectory 'MFTLib.dll'
+    $script:cleanExtensionsLibraryPath = Join-Path $compiledFixturesDirectory 'MFTLibTestExtensions.dll'
+    $missingOwnerLibraryPath = Join-Path $missingOwnerDirectory 'MFTLib.dll'
+    $cleanSource = @'
+using System;
+using System.Threading;
+namespace MFTLib.Index
+{
+    public sealed class SearchQuery { }
+    sealed class BlockFile { }
+    sealed class SubtreeMembership { }
+    static class NamePool
+    {
+        internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name, out uint nameId) { nameId = 0; return false; }
+        internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name, CancellationToken cancellationToken, out uint nameId) { nameId = 0; return false; }
+        internal static ChainWalker WalkChain(BlockFile block, ulong hash, CancellationToken cancellationToken) => new ChainWalker(block, hash, cancellationToken);
+        internal ref struct ChainWalker
+        {
+            internal ChainWalker(BlockFile block, ulong hash, CancellationToken cancellationToken, bool anyTag = false) { }
+        }
+    }
+    sealed class NameQueryMatches
+    {
+        internal NameQueryMatches(BlockFile block, SearchQuery query, CancellationToken cancellationToken) { }
+    }
+    sealed class PostingCandidates
+    {
+        PostingCandidates(BlockFile block, CancellationToken cancellationToken) { }
+        internal static PostingCandidates Gather(BlockFile block, ReadOnlySpan<uint> nameIds, CancellationToken cancellationToken) => new PostingCandidates(block, cancellationToken);
+    }
+    struct CandidateCheckpoint
+    {
+        internal CandidateCheckpoint(CancellationToken cancellationToken) { }
+    }
+}
+'@
+    New-CompiledFixtureAssembly -OutputPath $script:cleanManagedLibraryPath -AssemblyName 'MFTLib' -Source $cleanSource
+    New-CompiledFixtureAssembly -OutputPath $script:cleanExtensionsLibraryPath -AssemblyName 'MFTLibTestExtensions' -Source 'namespace MFTLibTestExtensions { public static class Fixture { } }'
+    New-CompiledFixtureAssembly -OutputPath $missingOwnerLibraryPath -AssemblyName 'MFTLib' -Source 'namespace MFTLib.Index { sealed class BlockFile { } }'
+
     $mftLibPackage = Join-Path $temporaryDirectory 'MFTLib.nupkg'
     $testExtensionsPackage = Join-Path $temporaryDirectory 'MFTLib.TestExtensions.nupkg'
     $mftLibEntries = @(
@@ -200,6 +291,13 @@ try {
     New-TestPackage $testExtensionsPackage 'MFTLib.TestExtensions' $testExtensionsEntries
     Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0'
     $passed = 1
+
+    foreach ($parameter in @('ref uint nameId', 'out uint nameId, __arglist')) {
+        $variantLibrary = Join-Path $temporaryDirectory 'signature-variant.dll'
+        New-CompiledFixtureAssembly -OutputPath $variantLibrary -AssemblyName 'MFTLib' -Source ($cleanSource.Replace('out uint nameId', $parameter))
+        Assert-Rejected { [MFTLib.Tests.QueryInstrumentationMetadata]::AssertClean([IO.File]::ReadAllBytes($variantLibrary)) } 'signature mismatch on MFTLib.Index.NamePool.TryFindOrdinal'
+        $passed++
+    }
 
     foreach ($instruction in @(
         'C5 F9 EF C0        vpxor       xmm0,xmm0,xmm0',
@@ -318,6 +416,56 @@ try {
         }
     }
     Assert-Equal $validationFailures.Count 0 ("Missing-entry regressions: " + ($validationFailures -join "`n"))
+
+    $duplicateManagedPackage = Join-Path $temporaryDirectory 'duplicate-managed.nupkg'
+    New-TestPackage $duplicateManagedPackage 'MFTLib' ($mftLibEntries + @('lib/net10.0/MFTLib.dll'))
+    Assert-Rejected { Assert-ReleasePackages $duplicateManagedPackage $testExtensionsPackage '0.3.0' } 'MFTLib package lib/net10.0/MFTLib.dll entry count'
+    $passed++
+
+    $unreadableManagedPath = Join-Path $temporaryDirectory 'unreadable-MFTLib.dll'
+    [IO.File]::WriteAllText($unreadableManagedPath, 'not a managed PE image')
+    $unreadableManagedPackage = Join-Path $temporaryDirectory 'unreadable-managed.nupkg'
+    New-TestPackage $unreadableManagedPackage 'MFTLib' $mftLibEntries -ManagedLibraryPath $unreadableManagedPath
+    Assert-Rejected { Assert-ReleasePackages $unreadableManagedPackage $testExtensionsPackage '0.3.0' } 'Invalid MFTLib metadata image'
+    $passed++
+
+    $wrongIdentityPackage = Join-Path $temporaryDirectory 'wrong-identity.nupkg'
+    New-TestPackage $wrongIdentityPackage 'MFTLib' $mftLibEntries -ManagedLibraryPath $script:cleanExtensionsLibraryPath
+    Assert-Rejected { Assert-ReleasePackages $wrongIdentityPackage $testExtensionsPackage '0.3.0' } "expected assembly identity 'MFTLib'"
+    $passed++
+
+    $missingOwnerPackage = Join-Path $temporaryDirectory 'missing-owner.nupkg'
+    New-TestPackage $missingOwnerPackage 'MFTLib' $mftLibEntries -ManagedLibraryPath $missingOwnerLibraryPath
+    Assert-Rejected { Assert-ReleasePackages $missingOwnerPackage $testExtensionsPackage '0.3.0' } 'missing expected owner type'
+    $passed++
+
+    # Negative control: build the real MFTLib project once with QueryTestInstrumentation=true under Core MSBuild into an
+    # isolated artifacts directory and prove Assert-ReleasePackages rejects its MFTLib.dll specifically for instrumentation.
+    $repositoryRoot = Split-Path -Parent $PSScriptRoot
+    $instrumentedSmokeRoot = Join-Path $temporaryDirectory 'instrumented-build'
+    $mftLibProjectPath = Join-Path $repositoryRoot 'MFTLib/MFTLib.csproj'
+    $instrumentedProperties = @(
+        '-p:QueryTestInstrumentation=true',
+        '-p:Configuration=Release',
+        '-p:Platform=x64',
+        "-p:MFTLibSmokeArtifactsDirectory=$instrumentedSmokeRoot"
+    )
+    Invoke-WindowsBuildCommand 'dotnet' (@('restore', $mftLibProjectPath, '--locked-mode') + $instrumentedProperties)
+    Invoke-WindowsBuildCommand 'dotnet' (@('build', $mftLibProjectPath, '--no-restore') + $instrumentedProperties)
+    foreach ($operation in @('pack', 'publish')) {
+        $destination = Join-Path $temporaryDirectory $operation
+        New-Item -ItemType Directory -Path $destination | Out-Null
+        $output = (& dotnet $operation $mftLibProjectPath --no-build --output $destination @instrumentedProperties 2>&1) | Out-String
+        Assert-True ($LASTEXITCODE -ne 0 -and $output.Contains('QueryTestInstrumentation=true is forbidden')) "Unexpected $operation result: $output"
+        Assert-Equal @(Get-ChildItem -LiteralPath $destination -Force).Count 0 "Rejected $operation destination must stay empty"
+        $passed++
+    }
+    $instrumentedManagedLibrary = Join-Path $instrumentedSmokeRoot 'query-tests/MFTLib/bin/x64/Release/net10.0/MFTLib.dll'
+    Assert-True (Test-Path -LiteralPath $instrumentedManagedLibrary -PathType Leaf) "Instrumented negative-control build produced no MFTLib.dll at '$instrumentedManagedLibrary'."
+    $instrumentedPackage = Join-Path $temporaryDirectory 'instrumented.nupkg'
+    New-TestPackage $instrumentedPackage 'MFTLib' $mftLibEntries -ManagedLibraryPath $instrumentedManagedLibrary
+    Assert-Rejected { Assert-ReleasePackages $instrumentedPackage $testExtensionsPackage '0.3.0' } 'MFTLib.dll contains query test instrumentation'
+    $passed++
 
     $mftLibSymbols = Join-Path $temporaryDirectory 'MFTLib.snupkg'
     $testExtensionsSymbols = Join-Path $temporaryDirectory 'MFTLib.TestExtensions.snupkg'

@@ -14,6 +14,7 @@ public sealed class PostingQueryCancellationTests
 
     public TestContext TestContext { get; set; } = null!;
 
+#if QUERY_TEST_INSTRUMENTATION
     /// <summary>Counts observed checks and cancels its token at the Nth one, so a pass must stop at that checkpoint.</summary>
     sealed class CancelAtCheck(int cancelAtCheck) : IDisposable
     {
@@ -33,6 +34,7 @@ public sealed class PostingQueryCancellationTests
 
         public void Dispose() => _source.Dispose();
     }
+#endif
 
     /// <summary>A block whose one name has <see cref="Postings" /> base rows and a delta chain as long.</summary>
     static SyntheticBlockBuilder BuildBlock()
@@ -62,10 +64,12 @@ public sealed class PostingQueryCancellationTests
         return nameId;
     }
 
+#if QUERY_TEST_INSTRUMENTATION
     static int ChecksFor(int steps) => (steps + (int)PostingCandidates.CancellationCheckInterval - 1) /
                                        (int)PostingCandidates.CancellationCheckInterval;
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Gather_ChecksOnceFirstThenEveryIntervalOfBaseEntriesAndOfDeltaEntries()
     {
         using var builder = BuildBlock();
@@ -73,7 +77,7 @@ public sealed class PostingQueryCancellationTests
         using var counter = new CancelAtCheck(int.MaxValue);
 
         using var candidates = PostingCandidates.Gather(block, [SharedId(block)], TestContext.CancellationToken,
-            counter.Observe);
+            checkpointObserver: counter.Observe);
 
         // The pass check, one per 4096-entry slice of the base list, and the delta walk's first entry and every 4096th after.
         Assert.AreEqual(1 + ChecksFor(Postings) + ChecksFor(Postings), counter.Checks);
@@ -81,6 +85,7 @@ public sealed class PostingQueryCancellationTests
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     [DataRow(1)]
     [DataRow(3)]
     [DataRow(6)]
@@ -92,12 +97,13 @@ public sealed class PostingQueryCancellationTests
         using var counter = new CancelAtCheck(cancelAtCheck);
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            PostingCandidates.Gather(block, [nameId], counter.Token, counter.Observe));
+            PostingCandidates.Gather(block, [nameId], counter.Token, checkpointObserver: counter.Observe));
 
         Assert.AreEqual(cancelAtCheck, counter.Checks);
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Gather_WithACancelledToken_ThrowsBeforeReadingAnyPosting()
     {
         using var builder = BuildBlock();
@@ -112,13 +118,14 @@ public sealed class PostingQueryCancellationTests
     }
 
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Verification_ChecksOnTheFirstCandidateAndThenEveryInterval()
     {
         using var builder = BuildBlock();
         var block = builder.OpenForWriting();
         using var counter = new CancelAtCheck(int.MaxValue);
         using var candidates = PostingCandidates.Gather(block, [SharedId(block)], TestContext.CancellationToken,
-            counter.Observe);
+            checkpointObserver: counter.Observe);
         var checksAfterGather = counter.Checks;
 
         var verification = candidates.BeginVerification();
@@ -129,6 +136,7 @@ public sealed class PostingQueryCancellationTests
 
         Assert.AreEqual(ChecksFor(Postings), counter.Checks - checksAfterGather);
     }
+#endif
 
     [TestMethod]
     public void EveryExactOperation_WithACancelledToken_ThrowsBeforeTheFirstCandidate()
@@ -159,5 +167,19 @@ public sealed class PostingQueryCancellationTests
 
         Assert.AreSequenceEqual(Enumerable.Range(1, Postings).Select(row => (uint)row).ToArray(),
             results.Select(entry => entry.RowIndex).ToArray());
+    }
+
+    [TestMethod]
+    public void DirectGather_WithACancelledToken_DisposesAndThrowsOperationCanceledException()
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var root = builder.AddRoot();
+        builder.AddRow(Shared, root, RowFlags.InUse, 1, Support.Moment, 0);
+        builder.Complete(Support.Moment);
+        var block = builder.OpenForWriting();
+        var nameId = SharedId(block);
+
+        Assert.ThrowsExactly<OperationCanceledException>(() =>
+            PostingCandidates.Gather(block, [nameId], new CancellationToken(true)));
     }
 }

@@ -188,6 +188,16 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 
+# --- Run query instrumentation tests ---
+Write-Host "Running query instrumentation tests..." -ForegroundColor Cyan
+& "$PSScriptRoot\test-query-instrumentation.ps1" -Platform Windows
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Query instrumentation tests failed. Aborting release." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host ""
+
 # --- Build the linux-x64 native library ---
 # Rebuild in WSL from the validated release commit (clean HEAD); see [Linux package](../docs/linux-package.md).
 Write-Host "Building the linux-x64 native library..." -ForegroundColor Cyan

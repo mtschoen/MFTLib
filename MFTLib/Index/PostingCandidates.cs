@@ -25,18 +25,26 @@ sealed class PostingCandidates : IDisposable
 
     readonly BlockFile _block;
     readonly CancellationToken _cancellationToken;
+#if QUERY_TEST_INSTRUMENTATION
     readonly Action? _checkpointObserver;
+#endif
     readonly uint _deltaCount;
     readonly uint _baseNameCount;
     readonly uint _baseRowCount;
     uint[] _rows = [];
     int _count;
 
-    PostingCandidates(BlockFile block, Action? checkpointObserver, CancellationToken cancellationToken)
+    PostingCandidates(BlockFile block, CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
     {
         _block = block;
         _cancellationToken = cancellationToken;
+#if QUERY_TEST_INSTRUMENTATION
         _checkpointObserver = checkpointObserver;
+#endif
 
         // The delta count first: a journal append publishes its count before its head, so every entry up to this count
         // is reachable from a head read afterwards, or its row has not been stored yet and is changing under the query.
@@ -55,8 +63,12 @@ sealed class PostingCandidates : IDisposable
     /// <summary>The candidate rows, ascending and unique; valid until the pass is disposed.</summary>
     internal ArraySegment<uint> Rows => new(_rows, 0, _count);
 
-    /// <summary>A cadence for the caller's verification loop, observing the token and observer this pass was built with.</summary>
-    internal CandidateCheckpoint BeginVerification() => new(_checkpointObserver, _cancellationToken);
+    /// <summary>A cadence for the caller's verification loop, observing the token this pass was built with.</summary>
+    internal CandidateCheckpoint BeginVerification() => new(_cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , _checkpointObserver
+#endif
+    );
 
     /// <summary>
     ///     Gathers the candidate rows of <paramref name="nameIds" />: identifiers a name pass matched, already bounded by
@@ -66,7 +78,11 @@ sealed class PostingCandidates : IDisposable
     /// <exception cref="InvalidDataException">A posting offset or base row lies outside its region.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     internal static PostingCandidates Gather(BlockFile block, ReadOnlySpan<uint> nameIds,
-        CancellationToken cancellationToken, Action? checkpointObserver = null)
+        CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
     {
         ArgumentNullException.ThrowIfNull(block);
         // A block that holds no rows has nothing to post, so it needs no base; one with rows and no base would answer
@@ -77,7 +93,11 @@ sealed class PostingCandidates : IDisposable
                 $"Block file '{block.Path}' has no posting base; an exact name query needs a completed block.");
         }
 
-        var candidates = new PostingCandidates(block, checkpointObserver, cancellationToken);
+        var candidates = new PostingCandidates(block, cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+            , checkpointObserver
+#endif
+        );
         try
         {
             candidates.Collect(nameIds);
@@ -105,7 +125,11 @@ sealed class PostingCandidates : IDisposable
 
     void Collect(ReadOnlySpan<uint> nameIds)
     {
-        var checkpoint = new CandidateCheckpoint(_checkpointObserver, _cancellationToken);
+        var checkpoint = new CandidateCheckpoint(_cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+            , _checkpointObserver
+#endif
+        );
         checkpoint.Check();
         var offsets = _block.PostingOffsets;
         var baseTotal = 0L;
@@ -286,13 +310,21 @@ sealed class PostingCandidates : IDisposable
 struct CandidateCheckpoint
 {
     readonly CancellationToken _cancellationToken;
-    readonly Action? _observer;
+#if QUERY_TEST_INSTRUMENTATION
+    readonly Action? _checkpointObserver;
+#endif
     uint _stepsUntilCheck;
 
-    internal CandidateCheckpoint(Action? observer, CancellationToken cancellationToken)
+    internal CandidateCheckpoint(CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
     {
         _cancellationToken = cancellationToken;
-        _observer = observer;
+#if QUERY_TEST_INSTRUMENTATION
+        _checkpointObserver = checkpointObserver;
+#endif
         _stepsUntilCheck = 1;
     }
 
@@ -310,7 +342,9 @@ struct CandidateCheckpoint
     /// <summary>Checks the token now.</summary>
     internal void Check()
     {
-        _observer?.Invoke();
+#if QUERY_TEST_INSTRUMENTATION
+        _checkpointObserver?.Invoke();
+#endif
         _cancellationToken.ThrowIfCancellationRequested();
     }
 }

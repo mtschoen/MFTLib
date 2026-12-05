@@ -16,6 +16,19 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Turns the .editorconfig naming/style rules into build diagnostics. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <QueryTestInstrumentation Condition="'$(QueryTestInstrumentation)' == ''">false</QueryTestInstrumentation>
+  </PropertyGroup>
+
+  <!-- Instrumented query-test builds isolate every managed project's restore and build tree. -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And '$(QueryTestInstrumentation)' == 'true'">
+    <_QueryTestInstrumentationRoot Condition="'$(MFTLibSmokeArtifactsDirectory)' == ''">$(MSBuildThisFileDirectory)artifacts/query-tests/$(MSBuildProjectName)/</_QueryTestInstrumentationRoot>
+    <_QueryTestInstrumentationRoot Condition="'$(MFTLibSmokeArtifactsDirectory)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '$(MFTLibSmokeArtifactsDirectory)').Replace('\', '/'))query-tests/$(MSBuildProjectName)/</_QueryTestInstrumentationRoot>
+    <BaseOutputPath>$(_QueryTestInstrumentationRoot)bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(_QueryTestInstrumentationRoot)obj/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(_QueryTestInstrumentationRoot)obj/</MSBuildProjectExtensionsPath>
+    <NuspecOutputPath>$(_QueryTestInstrumentationRoot)nuspec/</NuspecOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <DefineConstants Condition="'$(MSBuildProjectName)' == 'MFTLib' Or '$(MSBuildProjectName)' == 'MFTLib.Tests'">$(DefineConstants);QUERY_TEST_INSTRUMENTATION</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
@@ -23,7 +36,7 @@
   </ItemGroup>
 
   <!-- Smoke builds have a separate restore/build tree for every referenced project. -->
-  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And '$(MFTLibSmokeArtifactsDirectory)' != ''">
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And '$(QueryTestInstrumentation)' != 'true' And '$(MFTLibSmokeArtifactsDirectory)' != ''">
     <MSBuildProjectExtensionsPath>$(MFTLibSmokeArtifactsDirectory)/$(MSBuildProjectName)/obj/</MSBuildProjectExtensionsPath>
     <IntermediateOutputPath>$(MFTLibSmokeArtifactsDirectory)/$(MSBuildProjectName)/int/$(Configuration)/</IntermediateOutputPath>
     <BaseOutputPath>$(MFTLibSmokeArtifactsDirectory)/$(MSBuildProjectName)/bin/</BaseOutputPath>

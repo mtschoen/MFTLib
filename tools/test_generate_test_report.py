@@ -159,6 +159,16 @@ class GenerateTestReportTests(unittest.TestCase):
     def test_both_artifacts_match_original_markdown(self):
         self.assert_report(HEADER + WINDOWS_SECTION + LINUX_SECTION + NATIVE + FOOTER)
 
+    def test_extra_companion_trx_files_are_ignored(self):
+        companion = test_results(passed=23, failed=0, skipped=0)
+        (self.windows_report / "query-instrumentation.trx").write_text(
+            companion, encoding="utf-8"
+        )
+        (self.linux / "query-instrumentation.trx").write_text(
+            companion, encoding="utf-8"
+        )
+        self.assert_report(HEADER + WINDOWS_SECTION + LINUX_SECTION + NATIVE + FOOTER)
+
     def test_skipped_windows_leaves_linux_report(self):
         self.assert_report(
             HEADER

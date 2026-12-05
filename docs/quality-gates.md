@@ -70,7 +70,7 @@ Changes to `.gitea/workflows/*`, `scripts/changed-files.sh`,
 `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, `MFTLibNative/`, the
 three sample directories, `Benchmark/` and `ExternalAnnotations/`, plus
 `scripts/package-smoke/Directory.Build.props`, `Program.cs` and
-`packages.lock.json`, `Directory.Build.targets`, `MFTLib.sln.DotSettings`,
+`packages.lock.json`, `MFTLib.sln.DotSettings`,
 `LICENSE.txt`, `.plan` and `.maintenance.json`, are known and select no scope
 by themselves. A project file under them still selects its scopes below; any
 other file under `scripts/package-smoke/` (such as `Notes.txt`) is unknown
@@ -85,12 +85,12 @@ directory are not inputs.
 | Scope (output) | CI steps | Inputs |
 | --- | --- | --- |
 | `preflight-tests` (`run_preflight_tests`) | Windows and Linux Test the CI preflight dispatcher | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1` |
-| `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
+| `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `test-query-instrumentation.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
 | `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `ci-aislop-evidence.ps1`, `ci-aislop-link-repair.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case: the test sources `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`, and scans every such script for the `runas` spelling |
 | `coverage-status` (`run_coverage_status`) | Windows Test coverage status guard | `scripts/coverage-status.ps1`, `test-coverage-status.ps1`, `run-coverage.ps1`, `coverage-linux.sh`; `MFTLib.Tests/MFTLib.Tests.csproj` |
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py` |
-| `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
+| `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
 | `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
 | `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `auto_bump_pull_request.sh` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
@@ -191,6 +191,18 @@ incremental checks are not relied on, because restored timestamps and absent tlo
 failure, a cache miss or a failed restore builds as before, and a bad cache entry can be retired by changing
 `CACHE_EPOCH`. The Linux job's `init.sh --build` and the post-clean `init` step on main still build natively, because
 they verify initialization itself.
+
+## Query test instrumentation gate
+
+`-p:QueryTestInstrumentation=true` (default `false` in `Directory.Build.props`) builds all six managed projects into isolated per-project trees under `artifacts/query-tests/<Project>/{bin,obj,nuspec}/` (or `<MFTLibSmokeArtifactsDirectory>/query-tests/<Project>/` when `MFTLibSmokeArtifactsDirectory` is set) and appends `QUERY_TEST_INSTRUMENTATION` only to `MFTLib` and `MFTLib.Tests`. Both managed flavours share the single already-built native binary (`x64/Release/MFTLibNative.{dll,pdb}` on Windows, `build/linux-coverage/libMFTLibNative.so` on Linux), with SHA-256 verification of the copied native outputs. `ValidateQueryTestInstrumentation` in `Directory.Build.targets` (`InitialTargets`) rejects non-boolean values and rejects `QueryTestInstrumentation=true` under full MSBuild or on `MFTLibNative.vcxproj`.
+
+After shipping coverage succeeds (and after Linux `gcovr` reporting and `ci-timings.json` generation finish) and before coverage artifact upload, the `windows` and `linux` jobs in `.gitea/workflows/test.yml` run the companion suite under the `skip_build` guard: `pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows` on Windows and `bash scripts/coverage-linux.sh --query-instrumentation-only` on Linux. The runner performs a locked restore into the private `obj` tree, runs `--filter TestCategory=QueryInstrumentation` with `CollectCoverage=false` and `MFTLIB_EXPECT_QUERY_TESTS=1`, writes `query-instrumentation.trx` into the uploaded report directory (`MFTLib.Tests/coverage-report/` or `coverage-report/`), and requires `passed >= 23`, `failed == 0`, `notExecuted == 0` and `total == passed`. `scripts/release.ps1` runs the Windows companion step after `run-coverage.ps1` and before the WSL Linux native build and NuGet pack, and `tools/ci-preflight.sh` chains it onto the `windows` and `linux` gates.
+
+Three guards keep query test instrumentation out of shipped artifacts:
+
+1. `RejectQueryTestInstrumentationPackOrPublish` in `Directory.Build.targets` (`BeforeTargets="_IntermediatePack;GenerateNuspec;Pack;PrepareForPublish;ComputeFilesToPublish;PublishOnly;Publish"`) fails any managed pack or publish when `QueryTestInstrumentation=true` or when `QUERY_TEST_INSTRUMENTATION` appears as an exact token in `DefineConstants`.
+2. `scripts/QueryInstrumentationMetadata.cs` inspects raw PE/CLI metadata (`PEReader` and `MetadataReader`) of an `MFTLib.dll` byte array or stream without loading it, requiring assembly identity `MFTLib` and the seven expected index owner types and rejecting any of the three counter fields/properties/getters, the two counter helper `MethodDef`s, any `System.Action` field on `NamePool+ChainWalker`, `NameQueryMatches`, `PostingCandidates` or `CandidateCheckpoint`, or any overload divergence from the seven observer-free shipping signatures.
+3. Both the shipping test suite (`QueryInstrumentationTests`, inspecting `MFTLib.UninstrumentedOutput`) and `scripts/Test-ReleasePackages.ps1` (inspecting the single `lib/net10.0/MFTLib.dll` ZIP entry) execute `QueryInstrumentationMetadata.AssertClean`, backed by negative controls over the real instrumented `MFTLib.dll` in the companion sentinel and in `scripts/test-release-package-validation.ps1`.
 
 ## Generated test summary
 
@@ -356,8 +368,8 @@ unfiltered, subject to their existing host availability.
 | `generate-test-report` | Run (Python 3.11+) | Run (Python 3.11+) | `tools/test_generate_test_report.py`, offline summary-generator regressions |
 | `init` / `init-windows`, `init-linux` | Windows adapter matrix | Linux adapter matrix | `scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --adapters`; also selected by the matching platform scope |
 | `init` / `init-pester` | Run | Skip | `scripts/test-init-pester.ps1`, in-process Pester 6 tests of `init.ps1` branch logic; also selected by the Windows scope |
-| `windows` | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive`, including native and managed build, followed by `scripts/smoke-package-windows.ps1` |
-| `linux` | Skip | Run | `scripts/coverage-linux.sh`, native and managed coverage |
+| `windows` | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive` (including native and managed build) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
+| `linux` | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |
 | `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures |
 | `aislop` | Run | Skip | Windows build plus `scripts/ci-aislop.ps1`, shared with the quality workflow |

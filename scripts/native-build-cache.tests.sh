@@ -292,4 +292,23 @@ status=0
 PATH="$stubs:$PATH" GCOVR="$stubs/gcovr" bash "$ROOT/scripts/coverage-linux.sh" --bogus > /dev/null 2>&1 || status=$?
 assert_equal 2 "$status" 'coverage rejects unknown flags'
 
+REPORT_DIR="$ROOT/coverage-report"
+MFTLibSmokeArtifactsDirectory="$scratch/private artifacts"
+dotnet() {
+    [[ "$1" == test ]] || return 0
+    local project directory
+    for project in MFTLib MFTLib.Tests; do
+        directory="$scratch/private artifacts/query-tests/$project/bin/Debug/net10.0"
+        mkdir -p "$directory"
+        cp "$BUILD_DIR/libMFTLibNative.so" "$directory/"
+    done
+    printf '%s\n' '<TestRun><ResultSummary><Counters total="23" passed="23" failed="0" notExecuted="0"/></ResultSummary></TestRun>' > "$REPORT_DIR/query-instrumentation.trx"
+}
+coverage_linux_query_instrumentation
+MFTLibSmokeArtifactsDirectory='artifacts/../../private artifacts'
+coverage_linux_query_instrumentation
+rm "$BUILD_DIR/libMFTLibNative.so"
+if coverage_linux_query_instrumentation; then fail 'companion accepted a missing native prerequisite'; fi
+[[ ! -e "$REPORT_DIR/query-instrumentation.trx" ]] || fail 'missing native prerequisite left a stale companion report'
+
 printf 'Native build cache: all regression checks passed.\n'

@@ -28,7 +28,8 @@ have Syntax as their baseline coverage.
 
 | Tool | Purpose | Who runs it | CI coverage |
 | --- | --- | --- | --- |
-| `scripts/Test-ReleasePackages.ps1` | Validate release ZIP assets, symbols and Windows runtime | release, agent via callers | Syntax; Windows test-release-package-validation.ps1 |
+| `scripts/QueryInstrumentationMetadata.cs` | Inspect raw PE metadata of `MFTLib.dll` for leaked query test counters, observer fields and non-shipping signatures (Windows and Linux) | test suite, release, agent via package validation | Both platform coverage jobs and companion steps (`QueryInstrumentationTests`); Windows `test-release-package-validation.ps1` |
+| `scripts/Test-ReleasePackages.ps1` | Validate release ZIP assets, symbols, managed PE metadata and Windows runtime | release, agent via callers | Syntax; Windows test-release-package-validation.ps1 |
 | `scripts/WindowsNativeInstructions.ps1` | Validate disassembly attribution and x64 instruction baseline | release, agent via package validation | Syntax; Windows test-release-package-validation.ps1, including synthetic instruction cases |
 | `scripts/auto_bump_pull_request.sh` | Label consumer bump pull requests and request guarded auto-merge | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
 | `scripts/benchmark-quiet-gate.ps1` | Wait for a sustained quiet window of CPU and temporary-volume disk load, or report the busy peaks; run alone to read the counters on a host | CI via benchmark-report, attended, agent | Syntax; Windows benchmark-report.tests.ps1 (injected samples and clock); counters need the benchmark host |
@@ -52,7 +53,7 @@ have Syntax as their baseline coverage.
 | `scripts/ci-post-clean-destructive.ps1` | Verify initialization in a destructively cleaned disposable checkout | CI, agent in disposable checkout | Syntax; Windows ci-preflight.tests.sh fixtures and main-push post-clean step |
 | `scripts/ci-preflight.tests.sh` | Regress local dispatcher, classifier and workflow wiring | agent, CI | Syntax; Windows and Linux Test the CI preflight dispatcher |
 | `scripts/coverage-child.ps1` | Run and monitor coverage children using explicit completion evidence | attended, agent via coverage callers | Syntax; Windows test-native-coverage-elevated.ps1 |
-| `scripts/coverage-linux.sh` | Collect Linux native and managed coverage | agent, CI | Syntax; Linux Run coverage; Linux native-build-cache.tests.sh supplied-output cases |
+| `scripts/coverage-linux.sh` | Collect Linux native and managed coverage; run the query-instrumentation companion with `--query-instrumentation-only` | agent, CI | Syntax; Linux Run coverage and Run query instrumentation tests; Linux native-build-cache.tests.sh supplied-output cases |
 | `scripts/coverage-log.ps1` | Incrementally stream coverage logs, retaining partial lines | attended, agent via coverage children | Syntax; Windows test-native-coverage-elevated.ps1 |
 | `scripts/coverage-status.ps1` | Validate measurements and choose coverage status | agent, CI via publisher | Syntax; Windows test-coverage-status.ps1 |
 | `tools/generate_test_report.py` | Generate the deterministic CI summary from TRX and Cobertura artifacts | CI publish-report, agent with explicit output path | Linux Test summary report generator |
@@ -73,6 +74,7 @@ have Syntax as their baseline coverage.
 | `scripts/test-agent-instructions.sh` | Restore, build and run managed instruction guards | agent, CI | Syntax; docs job |
 | `scripts/test-coverage-status.ps1` | Regress coverage validation and publication decisions offline | agent, CI | Syntax; Windows Test coverage status guard |
 | `scripts/test-native-coverage-elevated.ps1` | Regress child protocol, streaming and coverage callers | agent, CI | Syntax; Windows Test shared coverage child runner |
+| `scripts/test-query-instrumentation.ps1` | Restore, build and run the isolated `QueryTestInstrumentation=true` companion suite and verify native copies and TRX counts (Windows; optional Linux launcher) | agent, release, CI | Syntax; Windows `build-windows.tests.ps1`; Windows `Run query instrumentation tests` step |
 | `scripts/test-release-notes.ps1` | Regress release URL, notes and publication failure handling offline | agent, release, CI | Syntax; Windows test-release-offline.sh |
 | `scripts/test-release-offline.sh` | Run offline release validation suites | agent, release, CI | Syntax; Windows Test offline release guards |
 | `scripts/test-release-package-validation.ps1` | Regress package requirements and native rejection controls | agent, release, CI | Syntax; Windows offline release guards and Windows package smoke native integration |

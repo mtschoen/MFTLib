@@ -158,7 +158,9 @@ public class SubtreeMembershipTests
         }
     }
 
+#if QUERY_TEST_INSTRUMENTATION
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Contains_ClimbsEachDirectoryOncePerQuery()
     {
         using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 4096, namePoolCapacity: 65536);
@@ -184,6 +186,7 @@ public class SubtreeMembershipTests
 
         Assert.IsLessThanOrEqualTo(rowCount + 100, membership.ParentReads);
     }
+#endif
 
     [TestMethod]
     public void Contains_ConcurrentPartitionsAgreeWithASequentialPass()
@@ -219,7 +222,9 @@ public class SubtreeMembershipTests
         Parallel.For(0, verdicts.Length, new ParallelOptions { CancellationToken = cancellationToken },
             row => verdicts[row] = membership.Contains((uint)row));
 
+#if QUERY_TEST_INSTRUMENTATION
     [TestMethod]
+    [TestCategory("QueryInstrumentation")]
     public void Contains_RowPastTheCapturedCount_IsAnsweredWithoutCaching()
     {
         using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 512, namePoolCapacity: 4096);
@@ -236,6 +241,24 @@ public class SubtreeMembershipTests
 
         Assert.AreEqual(first, second);
         Assert.IsGreaterThan(readsAfterFirst, membership.ParentReads);
+    }
+#endif
+
+    [TestMethod]
+    public void Contains_DescendantAppendedAfterCapture_ReturnsTrueOnRepeatedQueries()
+    {
+        using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 64, namePoolCapacity: 4096);
+        var root = builder.AddRoot();
+        var directory = builder.AddRow("dir", root, Directory, 0, Moment, sequenceNumber: 0);
+        var block = builder.OpenForWriting();
+        using var membership = new SubtreeMembership(block, root);
+        var descendant = builder.AddRow("child.txt", directory, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
+        var outside = builder.AddRow("detached.txt", 50, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
+
+        Assert.IsTrue(membership.Contains(descendant));
+        Assert.IsTrue(membership.Contains(descendant));
+        Assert.IsFalse(membership.Contains(outside));
+        Assert.IsFalse(membership.Contains(outside));
     }
 
     public TestContext TestContext { get; set; } = null!;

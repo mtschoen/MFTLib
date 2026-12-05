@@ -37,6 +37,8 @@ TRX file (the `<Counters>` element carries total, passed, failed, skipped) and w
 deleted before the test run, and the job fails if git exits nonzero. Windows copies the
 non-admin pass only.
 
+Canonical managed coverage measures the shipping flavour only (`QueryTestInstrumentation=false`, with `MFTLIB_EXPECT_QUERY_TESTS=0` set in `scripts/run-coverage.ps1` and `scripts/coverage-linux.sh`). The companion (`scripts/test-query-instrumentation.ps1 -Platform Windows` on Windows, `scripts/coverage-linux.sh --query-instrumentation-only` on Linux) runs with `-p:CollectCoverage=false` and writes `query-instrumentation.trx` into the same report directory after shipping coverage (and Linux `gcovr` reporting) has finished; initial cleanup in both coverage scripts clears any stale `query-instrumentation.trx`, and companion results are never merged into Cobertura or `TEST-REPORT.md`.
+
 Run `pwsh -NoProfile -File scripts/test-coverage-status.ps1` for the offline
 publisher regression checks. On a rejected run, inspect the `windows-coverage`
 artifact: `MFTLib.Tests/coverage.xml`, `MFTLib.Tests/coverage-report/`, and

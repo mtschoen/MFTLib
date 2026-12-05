@@ -7,6 +7,9 @@
 # Validation throws on the first failure.
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+if (-not ('MFTLib.Tests.QueryInstrumentationMetadata' -as [type])) {
+    Add-Type -LiteralPath (Join-Path $PSScriptRoot 'QueryInstrumentationMetadata.cs') -ReferencedAssemblies 'System.Reflection.Metadata'
+}
 . "$PSScriptRoot/windows-tools.ps1"
 . "$PSScriptRoot/WindowsNativeInstructions.ps1"
 
@@ -157,6 +160,23 @@ function Assert-ReleasePackages {
             'README.md'
         )) {
             Assert-True ($null -ne $mftLibArchive.GetEntry($requiredEntry)) "MFTLib package is missing $requiredEntry."
+        }
+        $managedLibraryEntries = @($mftLibArchive.Entries | Where-Object { $_.FullName -ceq 'lib/net10.0/MFTLib.dll' })
+        Assert-Equal $managedLibraryEntries.Count 1 'MFTLib package lib/net10.0/MFTLib.dll entry count'
+        $entryStream = $managedLibraryEntries[0].Open()
+        try {
+            $memoryStream = [IO.MemoryStream]::new()
+            try {
+                $entryStream.CopyTo($memoryStream)
+                $memoryStream.Position = 0
+                [MFTLib.Tests.QueryInstrumentationMetadata]::AssertClean($memoryStream)
+            }
+            finally {
+                $memoryStream.Dispose()
+            }
+        }
+        finally {
+            $entryStream.Dispose()
         }
         Assert-PackagedWindowsRuntime $mftLibArchive
     }

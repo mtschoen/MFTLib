@@ -54,6 +54,7 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 # or wholly unrecorded (Benchmark 33.45 percent, SampleProgram.Watch 0 percent) although every test
 # passed. Give the exit-time flush a generous grace period; a healthy host still exits at once.
 $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = "120000"
+$env:MFTLIB_EXPECT_QUERY_TESTS = "0"
 
 # Under act_runner (Gitea CI) host mode, $PSScriptRoot for inline run: blocks
 # resolves to the act\workflow temp directory, not the checkout root. Use

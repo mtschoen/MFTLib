@@ -24,12 +24,14 @@ changed_files_path_scope_rules=(
     'scripts/coverage-log.ps1' build-script
     'scripts/native-coverage.ps1' build-script
     'scripts/run-coverage.ps1' build-script
+    'scripts/test-query-instrumentation.ps1' build-script
     'scripts/release.ps1' build-script
     'scripts/Test-ReleasePackages.ps1' build-script
     'init.ps1' build-script
     'init.sh' build-script
     'MFTLib.sln' build-script
     'Directory.Build.props' build-script
+    'Directory.Build.targets' build-script
     'MFTLibNative.Linux.props' build-script
     'native-coverage.runsettings' build-script
     '*.csproj' build-script
@@ -50,6 +52,7 @@ changed_files_path_scope_rules=(
     'scripts/test-release-package-validation.ps1' release-offline
     'scripts/test-release-notes.ps1' release-offline
     'scripts/Test-ReleasePackages.ps1' release-offline
+    'scripts/QueryInstrumentationMetadata.cs' release-offline
     'scripts/WindowsNativeInstructions.ps1' release-offline
     'scripts/windows-tools.ps1' release-offline
     'scripts/release.ps1' release-offline
@@ -79,7 +82,6 @@ changed_files_path_scope_rules=(
     'scripts/package-smoke/Directory.Build.props' none
     'scripts/package-smoke/Program.cs' none
     'scripts/package-smoke/packages.lock.json' none
-    'Directory.Build.targets' none
     'MFTLib.sln.DotSettings' none
     'LICENSE.txt' none
     '.plan' none

@@ -344,6 +344,29 @@ before disposing the host harness.
 | `RootBlockRelease.Hooks` (`_releaseStarted`, `_readerAdmitted`, `OutstandingBorrowCount`) | Per release object; count read under `_gate`. | `RootBlockTests`; `FileIndexBlockReleaseTests`; `FileIndexDisposeCancelsQueryTests`; `SnapshotBorrowTests` |
 | `DeletedChildLinks.Observations` (`_descendantsVisited`, `_siblingsExamined`) | Per links object; accumulates, no reset. | `DeletedChildLinksTests`; `JournalMutatorFreedRowTests` |
 
+## Query test instrumentation
+
+`BlockFile.NameRegionAccessCount` (counting accesses to the name-entry, bucket, byte-pool and posting regions), `BlockFile.ChainLinkVisitCount`, `SubtreeMembership.ParentReads`, and the trailing optional `Action? checkpointObserver = null` parameter on `NamePool.TryFindOrdinal`, `NamePool.WalkChain`, `NamePool.ChainWalker`, `NameQueryMatches`, `PostingCandidates` and `CandidateCheckpoint` are compiled only when `-p:QueryTestInstrumentation=true` defines `QUERY_TEST_INSTRUMENTATION` on `MFTLib` and `MFTLib.Tests`. All six managed projects redirect their restore and build outputs under `artifacts/query-tests/<Project>/` (or `<MFTLibSmokeArtifactsDirectory>/query-tests/<Project>/`) and reuse the existing native build output read-only.
+Set `MFTLibSmokeArtifactsDirectory` outside all managed project directories so ordinary builds do not compile generated sources from the instrumented build.
+
+The three counters use plain non-atomic increments on instance fields and are exact only when one thread drives the inspected block or `SubtreeMembership`; parallel partitions race on them, and no production decision reads them. Checkpoint observers are per-call delegates invoked immediately before `CancellationToken.ThrowIfCancellationRequested()` at the existing 4096-step cadences. Neither mechanism uses process-global state, so `[TestCategory("QueryInstrumentation")]` fixtures stay eligible for parallel execution and need no cleanup resets.
+
+Run the companion lane from the repository root after building the native library:
+
+```bash
+pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows  # Windows
+bash scripts/coverage-linux.sh --query-instrumentation-only                  # Linux
+```
+
+The runner executes the locked restore and test pair without Coverlet:
+
+```text
+dotnet restore MFTLib.Tests/MFTLib.Tests.csproj --locked-mode P
+dotnet test MFTLib.Tests/MFTLib.Tests.csproj --no-restore P -p:CollectCoverage=false --filter "TestCategory=QueryInstrumentation" --environment MFTLIB_EXPECT_QUERY_TESTS=1 --results-directory REPORT --logger "trx;LogFileName=query-instrumentation.trx"
+```
+
+where `P` is `-p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release` (`REPORT` = `MFTLib.Tests/coverage-report`) on Windows and `-p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage` (`REPORT` = `coverage-report`) on Linux. `QueryInstrumentationTests.QueryInstrumentationSentinel_MatchesExpectedBuildFlavour` is always compiled in `TestCategory("QueryInstrumentation")`: when `MFTLIB_EXPECT_QUERY_TESTS` is `1` it fails if `QUERY_TEST_INSTRUMENTATION` is absent, exercises positive single-thread deltas on all three counters plus a live observer callback against the loaded library, and verifies that `QueryInstrumentationMetadata` rejects the instrumented `MFTLib.dll`; when `MFTLIB_EXPECT_QUERY_TESTS` is unset or `0` (set explicitly in ordinary CI) it requires the symbol to be absent and verifies that both the loaded shipping `MFTLib.dll` and the recorded pre-Coverlet copy pass `QueryInstrumentationMetadata`.
+
 ## Direct sample algorithm observations
 
 `SampleProgram.Direct` keeps only per-call observation callbacks that cannot be replaced by row-enumeration cancellation or returned results:

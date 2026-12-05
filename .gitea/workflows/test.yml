@@ -159,6 +159,11 @@ jobs:
           }
           exit $process.ExitCode
 
+      - name: Run query instrumentation tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
+
       - name: Smoke Windows NuGet native resolution
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
@@ -313,6 +318,10 @@ jobs:
           name: ci-timings-linux
           path: ${{ steps.timing_fetch.outputs.directory }}/ci-timings.json
           retention-days: 7
+
+      - name: Run query instrumentation tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        run: bash scripts/coverage-linux.sh --query-instrumentation-only
 
       - name: Upload coverage artifact
         if: always() && steps.changed-files.outputs.skip_build != 'true'
