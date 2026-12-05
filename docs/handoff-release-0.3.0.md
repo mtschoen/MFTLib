@@ -23,7 +23,10 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
 
    The [release script](../scripts/release.ps1) requires a clean tree, no existing
    release tag, and the release commit on both mirrors. It cleans the solution,
-   restores packages and runs `scripts/run-coverage.ps1 -Configuration Release`.
+   runs `scripts/run-coverage.ps1 -Configuration Release` (which restores and builds),
+   then runs `scripts/test-query-instrumentation.ps1 -Platform Windows`. The coverage run
+   self-elevates through a UAC prompt and runs the admin tests, so run the dry run and the
+   publish run attended from a session that can approve elevation.
    It builds the Release linux-x64 library in WSL through `scripts/build-linux.sh`
    and validates it with `scripts/check-linux-native.sh`. The library path is supplied
    to packaging as `-p:MFTLibLinuxNativeLibrary=<path>`; both managed projects are
@@ -36,6 +39,10 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    ```powershell
    .\scripts\release.ps1 -Publish
    ```
+
+   Before starting, confirm that the NuGet API key file (`NUGET_KEY_FILE`, else `~/nugetkey`)
+   exists and that `gh` is authenticated: the script checks the key file only after the full
+   pipeline, and `gh` only at the last step.
 
    The script pushes MFTLib to NuGet first, then MFTLib.TestExtensions. It creates
    the release tag and pushes it to Gitea first, then GitHub. `gh release create`
@@ -162,15 +169,15 @@ See [Linux package](linux-package.md) for the build and package acceptance contr
 - Simulate broker death and confirm terminal `WatchFaultKind.Channel` faults;
   a fresh session and new indexes supply the next connection. Check recoverable
   `Volume` and `Apply` faults separately through their recovery state events.
-- The `linux-package` job validates a Release library and package on every pull request and main push that changes more than docs or the scanner pin ([Linux package](linux-package.md)).
+- The `linux-package` job validates a Release library and package on every main push and scheduled run, and on every pull request that changes more than docs or the scanner pin ([Linux package](linux-package.md)).
 - `scripts/package-smoke` loads a saved dump from a locally packed NuGet package on Linux and Windows. The Windows smoke runs both ordinary build and RID-less publish outputs, checks the loaded DLL path, and rejects flat copies ([package smokes](linux-package.md)).
 - When the job builds, its artifact `linux-native-<sha>` contains the library and acceptance output for attended inspection ([Linux package](linux-package.md)).
 - The glibc floor policy states the actual imported symbol versions printed by the acceptance check ([Linux package](linux-package.md)).
 
 ## Release measurement evidence
 
-Attach the coverage artifact (managed TRX plus commit.txt) from the `windows-coverage`
-and `linux-coverage` jobs that tested `<release commit>`. Verify that each `commit.txt`
+Attach the coverage artifacts (managed TRX plus commit.txt), `windows-coverage` and
+`linux-coverage`, from the `windows` and `linux` jobs that tested `<release commit>`. Verify that each `commit.txt`
 holds that exact checkout commit and that the TRX `<Counters>` element carries the
 total, passed, failed, and skipped counts. The Windows files are in
 `MFTLib.Tests/coverage-report/`; the Linux files are in `coverage-report/`. Retain the
