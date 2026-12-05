@@ -71,12 +71,20 @@ public static partial class CacheDirectory
     ///     lock attempt, so excluded blocks have no lock file opened or created.
     /// </param>
     /// <param name="rejectedFile">
-    ///     Optional synchronous callback for each non-canonical filename encountered by the
-    ///     top-level block-file enumeration. Reports the full path and a human-readable reason;
-    ///     no file contents are opened and no lock is created for the rejected entry. Reports
-    ///     are not filtered by root selection. Ordering is unspecified. Exceptions propagate
-    ///     immediately, before any canonical inspection or deletion in this call. Return promptly
-    ///     and do not mutate the directory during enumeration.
+    ///     Optional synchronous callback that receives the full path and a human-readable reason
+    ///     for each rejected entry. It runs in two phases. A malformed file name ("Invalid block
+    ///     filename.") is reported eagerly during the top-level block-file enumeration, before root
+    ///     filtering and before any inspection or deletion lock, including for an empty selection;
+    ///     such an entry is never opened, locked or deleted, and an exception from this report
+    ///     propagates before any canonical work in this call. When <paramref name="roots" /> is
+    ///     null, a hashed directory-shaped name is identified later, after its slot lock has been
+    ///     attempted, by reading its stored key; when that key cannot be read or does not derive the
+    ///     file name, the callback reports "Unreadable block root key." and the file is left in place.
+    ///     That late report can follow other candidates already processed, a lock sibling may have
+    ///     been created, and an exception from it propagates at that point rather than before
+    ///     canonical work. An explicit root selection skips a hashed name that matches no selected
+    ///     root before its lock or key is touched, so it never produces a late report. Ordering is
+    ///     unspecified. Return promptly and do not mutate the directory during the call.
     /// </param>
     /// <exception cref="ArgumentException"><paramref name="cacheDirectoryPath" /> is null or empty, or <paramref name="roots" /> holds the default key.</exception>
     public static IReadOnlyList<CachedBlockStatus> InspectCached(
@@ -204,12 +212,20 @@ public static partial class CacheDirectory
     /// <param name="cacheDirectoryPath">The cache directory to clear.</param>
     /// <param name="roots">Root keys to include, or null for all. The default key is rejected.</param>
     /// <param name="rejectedFile">
-    ///     Optional synchronous callback for each non-canonical filename encountered by the
-    ///     top-level block-file enumeration. Reports the full path and a human-readable reason;
-    ///     no file contents are opened and no lock is created for the rejected entry. Reports
-    ///     are not filtered by root selection. Ordering is unspecified. Exceptions propagate
-    ///     immediately, before any canonical inspection or deletion in this call. Return promptly
-    ///     and do not mutate the directory during enumeration.
+    ///     Optional synchronous callback that receives the full path and a human-readable reason
+    ///     for each rejected entry. It runs in two phases. A malformed file name ("Invalid block
+    ///     filename.") is reported eagerly during the top-level block-file enumeration, before root
+    ///     filtering and before any inspection or deletion lock, including for an empty selection;
+    ///     such an entry is never opened, locked or deleted, and an exception from this report
+    ///     propagates before any canonical work in this call. When <paramref name="roots" /> is
+    ///     null, a hashed directory-shaped name is identified later, after its slot lock has been
+    ///     attempted, by reading its stored key; when that key cannot be read or does not derive the
+    ///     file name, the callback reports "Unreadable block root key." and the file is left in place.
+    ///     That late report can follow other candidates already processed, a lock sibling may have
+    ///     been created, and an exception from it propagates at that point rather than before
+    ///     canonical work. An explicit root selection skips a hashed name that matches no selected
+    ///     root before its lock or key is touched, so it never produces a late report. Ordering is
+    ///     unspecified. Return promptly and do not mutate the directory during the call.
     /// </param>
     /// <remarks>
     ///     Deleted includes an inventory entry already removed before this attempt. Directory-level
