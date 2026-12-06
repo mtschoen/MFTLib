@@ -36,19 +36,19 @@ public class SystemInfoTests
         Assert.AreEqual("disk", SystemInfo.WmiString("  disk  "));
     }
 
-    // --- ComputeInstalledMemoryGB ---
+    // --- ComputeInstalledMemoryGb ---
 
     [TestMethod]
     public void ComputeInstalledMemoryGB_WithCapacities_ReturnsGB()
     {
-        Assert.AreEqual((32, (string?)null), SystemInfo.ComputeInstalledMemoryGB(
+        Assert.AreEqual((32, (string?)null), SystemInfo.ComputeInstalledMemoryGb(
             [16L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024]));
     }
 
     [TestMethod]
     public void ComputeInstalledMemoryGB_WithNoCapacities_ReturnsZero()
     {
-        Assert.AreEqual((0, (string?)null), SystemInfo.ComputeInstalledMemoryGB([]));
+        Assert.AreEqual((0, (string?)null), SystemInfo.ComputeInstalledMemoryGb([]));
     }
 
     [TestMethod]
@@ -59,7 +59,7 @@ public class SystemInfoTests
             yield return 1024;
             throw new InvalidOperationException("WMI failed");
         }
-        var memory = SystemInfo.ComputeInstalledMemoryGB(BrokenCapacities());
+        var memory = SystemInfo.ComputeInstalledMemoryGb(BrokenCapacities());
         Assert.AreEqual(0, memory.Gigabytes);
         Assert.AreEqual("Warning: Failed to query RAM capacity: WMI failed", memory.Warning);
     }

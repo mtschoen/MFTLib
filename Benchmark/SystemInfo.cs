@@ -16,7 +16,7 @@ static class SystemInfo
     [SupportedOSPlatform("windows")]
     internal static HardwareDescription QueryWindowsHardware(string path)
     {
-        var memory = ComputeInstalledMemoryGB(DefaultQueryMemoryCapacities());
+        var memory = ComputeInstalledMemoryGb(DefaultQueryMemoryCapacities());
         return new HardwareDescription(DefaultGetWmiValue("Win32_OperatingSystem", "Caption"),
             DefaultGetWmiValue("Win32_Processor", "Name"), $"{memory.Gigabytes} GB", memory.Warning,
             ComputeDiskModel(QueryDiskModels(path)));
@@ -63,7 +63,7 @@ static class SystemInfo
 #endif
     }
 
-    internal static (int Gigabytes, string? Warning) ComputeInstalledMemoryGB(IEnumerable<long> capacities)
+    internal static (int Gigabytes, string? Warning) ComputeInstalledMemoryGb(IEnumerable<long> capacities)
     {
         try
         {

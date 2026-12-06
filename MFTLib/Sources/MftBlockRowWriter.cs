@@ -33,12 +33,12 @@ static class MftBlockRowWriter
 
     sealed class WriteState(BlockFile block, MftScanOptions scanOptions, MftRowValidation validation)
     {
-        internal readonly FreedRowTrust? FreedRows = scanOptions.IncludeFreed ? new FreedRowTrust(block) : null;
+        internal readonly FreedRowTrust? _freedRows = scanOptions.IncludeFreed ? new FreedRowTrust(block) : null;
 
-        internal readonly MftDumpRecordValidation? DumpValidation =
+        internal readonly MftDumpRecordValidation? _dumpValidation =
             validation == MftRowValidation.Dump ? new MftDumpRecordValidation(block) : null;
 
-        internal long SkippedRecordCount;
+        internal long _skippedRecordCount;
     }
 
     /// <summary>
@@ -73,17 +73,17 @@ static class MftBlockRowWriter
 
             if (stoppedForGrowth)
             {
-                return new BlockWriteResult(writer.RowCount, block.NamePoolUsed, state.SkippedRecordCount);
+                return new BlockWriteResult(writer.RowCount, block.NamePoolUsed, state._skippedRecordCount);
             }
         }
 
         var completion = source.Finish();
         ApplyExtensionDataSizes(writer, completion.ExtensionDataSizes);
         // A freed record's parent can arrive after it, so trust is decided once every row is written.
-        state.FreedRows?.DetachUntrusted(writer, cancellationToken);
-        state.DumpValidation?.ThrowUnlessRootRowIsValid();
+        state._freedRows?.DetachUntrusted(writer, cancellationToken);
+        state._dumpValidation?.ThrowUnlessRootRowIsValid();
         return new BlockWriteResult(writer.RowCount, block.NamePoolUsed,
-            state.SkippedRecordCount + completion.RecordsOmitted);
+            state._skippedRecordCount + completion.RecordsOmitted);
     }
 
     // The sizes extension records carry, applied to the rows they name once every row is written.
@@ -116,23 +116,23 @@ static class MftBlockRowWriter
                     throw new InvalidDataException(StringOutsidePoolMessage);
                 }
 
-                if (!entry.InUse && state.FreedRows is null)
+                if (!entry.InUse && state._freedRows is null)
                 {
                     continue;
                 }
 
-                state.DumpValidation?.Check(entry.RecordNumber, entry.ParentRecordNumber);
-                state.FreedRows?.Observe(entry);
+                state._dumpValidation?.Check(entry.RecordNumber, entry.ParentRecordNumber);
+                state._freedRows?.Observe(entry);
                 var name = stringLength > 0
                     ? new ReadOnlySpan<char>(pool + stringOffset, stringLength)
                     : entry.RecordNumber == RootRecord ? "." : ReadOnlySpan<char>.Empty;
                 if (TryWriteEntry(writer, access, entry, name))
                 {
-                    state.FreedRows?.Wrote(entry);
+                    state._freedRows?.Wrote(entry);
                 }
                 else
                 {
-                    state.SkippedRecordCount++;
+                    state._skippedRecordCount++;
                     if (writer.NameRegionsNeedGrowth)
                     {
                         return true;

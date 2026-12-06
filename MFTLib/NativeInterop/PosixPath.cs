@@ -8,7 +8,7 @@ static partial class PosixPath
     /// <summary>The canonical absolute path of <paramref name="path" />, or null with the errno value when it cannot be resolved.</summary>
     internal static string? RealPath(string path, out int error)
     {
-        var resolved = realpath(path, IntPtr.Zero);
+        var resolved = Realpath(path, IntPtr.Zero);
         if (resolved == IntPtr.Zero)
         {
             error = Marshal.GetLastPInvokeError();
@@ -27,7 +27,7 @@ static partial class PosixPath
     }
 
     [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr realpath(string path, IntPtr resolvedPath);
+    private static partial IntPtr Realpath(string path, IntPtr resolvedPath);
 
     [LibraryImport("libc", EntryPoint = "free")]
     private static partial void free(IntPtr pointer);
