@@ -8,14 +8,17 @@ namespace SampleProgram.Direct;
 partial class SampleHost
 {
     TextWriter _output;
+    readonly Func<FileIndexOptions, FileIndexOptions> _prepareOptions;
 
-    internal SampleHost(TextWriter output, TextReader input, string outputDirectory, TimeProvider? timeProvider = null)
+    internal SampleHost(TextWriter output, TextReader input, string outputDirectory, TimeProvider? timeProvider = null,
+        Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(input);
         _output = TextWriter.Synchronized(output);
         _input = input;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _prepareOptions = prepareOptions ?? (options => options);
         OutputLogPath = Path.Combine(Path.GetFullPath(outputDirectory), "output.log");
     }
 
@@ -64,10 +67,8 @@ partial class SampleHost
             : MftIndexSources.FromLocalVolumes(ScanOptions(parsed));
     }
 
-    // The Direct sample demonstrates MFT scans, so it asks for MftOnly and never walks. prepareOptions is the test seam for volume facts;
-    // production passes options => options.
-    async Task<FileIndex> OpenIndexAsync(MftIndexSource source, RootKey? root,
-        Func<FileIndexOptions, FileIndexOptions> prepareOptions, CancellationToken cancellationToken)
+    // The Direct sample demonstrates MFT scans, so it asks for MftOnly and never walks.
+    async Task<FileIndex> OpenIndexAsync(MftIndexSource source, RootKey? root, CancellationToken cancellationToken)
     {
         var options = new FileIndexOptions
         {
@@ -85,7 +86,7 @@ partial class SampleHost
             };
         }
 
-        options = prepareOptions(options);
+        options = _prepareOptions(options);
 
         var index = await FileIndex.OpenAsync(options, cancellationToken).ConfigureAwait(false);
         try

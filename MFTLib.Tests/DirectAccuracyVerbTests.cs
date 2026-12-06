@@ -46,10 +46,9 @@ public sealed class DirectAccuracyVerbTests : IDisposable
     {
         Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C", .. flags], out var parsed, out var error), error);
         await using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart));
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options));
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => rows));
-        var exitCode = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'),
-            options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options), CancellationToken.None);
+        var exitCode = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
         return (exitCode, output.ToString());
     }
 
@@ -125,7 +124,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
         WriteVolume();
         Assert.IsTrue(DirectArguments.TryParse(["accuracy", "C"], out var parsed, out var error), error);
         using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider(ScanStart)) { _isElevated = () => true };
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options)) { _isElevated = () => true };
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
         {
             Directory.Delete(_volume.Path, recursive: true);
@@ -137,8 +136,7 @@ public sealed class DirectAccuracyVerbTests : IDisposable
         }));
 
         var exitCode = host.RunWithElevation(["accuracy", "C"], ElevationNeed.SelfElevate, () =>
-            host.RunSourceAsync(parsed!, source, new VolumeKey('C'),
-                options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options), CancellationToken.None)
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None)
                 .GetAwaiter().GetResult());
 
         var log = File.ReadAllText(host.OutputLogPath);

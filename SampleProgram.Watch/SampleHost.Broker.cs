@@ -22,7 +22,6 @@ partial class SampleHost
     internal async Task<int> RunThroughBrokerAsync(
         WatchArguments parsed,
         BrokerSession session,
-        Func<FileIndexOptions, FileIndexOptions> prepareOptions,
         CancellationToken cancellationToken)
     {
         await using var ownedSession = session.ConfigureAwait(false);
@@ -33,7 +32,7 @@ partial class SampleHost
         }
 
         var source = session.CreateIndexSource();
-        var failureCount = await RunIndexAsync(session, source, parsed, prepareOptions, cancellationToken).ConfigureAwait(false);
+        var failureCount = await RunIndexAsync(session, source, parsed, cancellationToken).ConfigureAwait(false);
 
         if (session.Ended.IsCompleted)
         {
@@ -49,12 +48,11 @@ partial class SampleHost
     }
 
     // Opens one index per named root and runs the verb on them. Returns how many root operations failed; a root that
-    // settles unusable is printed and counted, the others run. prepareOptions is the test seam for volume facts.
+    // settles unusable is printed and counted, the others run.
     async Task<int> RunIndexAsync(
         BrokerSession session,
         MftIndexSource source,
         WatchArguments parsed,
-        Func<FileIndexOptions, FileIndexOptions> prepareOptions,
         CancellationToken cancellationToken)
     {
         if (parsed.Roots.Count == 0)
@@ -65,7 +63,7 @@ partial class SampleHost
         IReadOnlyList<FileIndex> indices;
         try
         {
-            indices = await OpenIndicesAsync(source, parsed, prepareOptions, cancellationToken).ConfigureAwait(false);
+            indices = await OpenIndicesAsync(source, parsed, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -79,7 +77,7 @@ partial class SampleHost
             var indexSet = new FileIndexSet(indices);
             return parsed.Verb is WatchVerb.Watch
                 ? await WatchIndexAsync(indexSet, parsed, ownedIndices,
-                    (root, token) => FileIndex.OpenAsync(OptionsFor(source, parsed, root, new PhaseReporter(_output), prepareOptions), token),
+                    (root, token) => FileIndex.OpenAsync(OptionsFor(source, parsed, root, new PhaseReporter(_output)), token),
                     cancellationToken).ConfigureAwait(false)
                 : await RunEachRootAsync(session, indexSet.Indices, parsed, cancellationToken).ConfigureAwait(false);
         }
@@ -110,13 +108,12 @@ partial class SampleHost
     async Task<IReadOnlyList<FileIndex>> OpenIndicesAsync(
         MftIndexSource source,
         WatchArguments parsed,
-        Func<FileIndexOptions, FileIndexOptions> prepareOptions,
         CancellationToken cancellationToken)
     {
         var scanProgress = new PhaseReporter(_output);
         var openReporter = new RootOpenedReporter(_output, parsed.Roots.Count);
         var tasks = parsed.Roots.Select(root => OpenRootIndexAsync(
-            root, OptionsFor(source, parsed, root, scanProgress, prepareOptions), openReporter, cancellationToken)).ToArray();
+            root, OptionsFor(source, parsed, root, scanProgress), openReporter, cancellationToken)).ToArray();
         try
         {
             return await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -140,11 +137,10 @@ partial class SampleHost
         MftIndexSource source,
         WatchArguments parsed,
         RootKey root,
-        IProgress<IndexScanProgress> scanProgress,
-        Func<FileIndexOptions, FileIndexOptions> prepareOptions)
+        IProgress<IndexScanProgress> scanProgress)
     {
         var cached = parsed.Verb is not WatchVerb.Scan;
-        return prepareOptions(new FileIndexOptions
+        return _prepareOptions(new FileIndexOptions
         {
             Root = root,
             Producer = parsed.Producer,

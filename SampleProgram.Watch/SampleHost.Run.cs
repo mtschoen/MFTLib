@@ -7,8 +7,10 @@ partial class SampleHost
 {
     readonly TextWriter _output;
     readonly bool? _interactive;
+    readonly Func<FileIndexOptions, FileIndexOptions> _prepareOptions;
 
-    internal SampleHost(TextWriter output, TextReader input, TimeProvider? timeProvider = null, bool? interactive = null)
+    internal SampleHost(TextWriter output, TextReader input, TimeProvider? timeProvider = null, bool? interactive = null,
+        Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(input);
@@ -16,6 +18,7 @@ partial class SampleHost
         _input = input;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _interactive = interactive;
+        _prepareOptions = prepareOptions ?? (options => options);
     }
 
     internal int Run(string[] arguments) => Run(arguments, EnumerateDrives(), RunVerb);
@@ -77,7 +80,7 @@ partial class SampleHost
         }
 
         // The console entry point has no synchronization context, so blocking here cannot deadlock.
-        var exitCode = RunThroughBrokerAsync(parsed, session, options => options, CancellationToken.None).GetAwaiter().GetResult();
+        var exitCode = RunThroughBrokerAsync(parsed, session, CancellationToken.None).GetAwaiter().GetResult();
         if (exitCode == 0)
         {
             _output.WriteLine($"Completed at {_timeProvider.GetUtcNow():u}");
