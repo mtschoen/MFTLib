@@ -10,10 +10,20 @@ on docs-only changes. Windows, Linux and Linux-package use `id: changed-files`
 to control their build and behavioral steps. All three call
 `bash scripts/ci-changed-files.sh`; Windows launches it from
 PowerShell using runner-provisioned Git Bash. The adapter writes
-`skip_build=true|false` and one `run_<scope>=true|false` per
+`skip_build=true|false`, `pin_only=true|false` and one `run_<scope>=true|false` per
 [path scope](#path-scopes) to `GITHUB_OUTPUT`. For a pull request it fetches the
-base branch tip and compares `FETCH_HEAD` directly with `HEAD`, not their
-merge base. On other events it selects the full run without inspecting Git.
+base branch (unshallowing a shallow checkout) and diffs `FETCH_HEAD...HEAD` against their
+merge base, so paths the base gained after the branch point never count; a missing
+merge base selects the full run. On other events it selects the full run without inspecting Git.
+
+`pin_only` is true when every changed path is exactly `.aislop/fork-commit`, an aislop
+pin bump. The `docs` job also runs the adapter and skips its test step on
+`pin_only=true`, because the pin cannot change what it checks; the aislop workflow is
+separate and still gates the pull request. A pin change together with any other path
+leaves both `pin_only` and `skip_build` false and selects every tooling scope.
+A docs-only change without the pin and every push leave `pin_only` false, so `docs` runs. The verdict
+reads only the changed paths, never the title, author or label. A skipped step
+leaves the job green, so the wildcard required status context on `main` still resolves.
 
 `scripts/changed-files.sh` is the single executable classifier used by CI
 and local preflight. It accepts newline-delimited repository-relative paths,
@@ -47,15 +57,16 @@ the selected scopes one per line. Each rule in its
 glob (`*` also matches `/`) with the scope it selects, `all`, or `none`. A
 path collects the scopes of every rule it matches. A path that matches no rule
 and is not a docs-only path selects every scope, as does an unsafe path (the
-rejections above) or an empty path set. Docs-only paths select nothing, except
-`CHANGELOG.md`, which selects `release-offline`.
+rejections above) or an empty path set. The exact aislop pin path selects no scopes
+on its own and every scope when another path also changes. Docs-only paths select
+nothing, except `CHANGELOG.md`, which selects `release-offline`.
 
 The adapter writes `run_<scope>` with `-` replaced by `_`. The value is
-`false` only when the inspection and both classifications succeeded and
+`false` only when the inspection and all three classifications succeeded and
 the scope was not selected; `skip_build` never overrides a selected scope (a
 tracked `docs/Example.csproj` still selects `build-script`). A failed fetch,
 diff or classification writes
-`skip_build=false` and every
+`skip_build=false`, `pin_only=false` and every
 `run_<scope>=true`. Tooling steps with a path scope are guarded by
 `steps.changed-files.outputs.run_<scope> != 'false'`, so a missing output
 also runs the step. Main pushes, merge-train pushes and nightly runs execute
@@ -104,7 +115,7 @@ native-relevant paths gate nothing separately.
 
 The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 10-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
 
-The `docs` job always runs without an early exit. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
+The `docs` job runs on every event and skips its test step only on `pin_only=true` pull requests. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
 
 The [maintained-tools inventory](maintained-developer-tools.md) names every
 script's purpose, runner role and CI coverage. `scripts/test-script-syntax.ps1`
@@ -117,7 +128,7 @@ The `linux` job verifies the initialization output before coverage whenever
 `skip_build` is false. It confirms `MFTLib.Tests.dll` is absent before running
 `./init.sh --build`, checks for `MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll`,
 and runs `AgentInstructionsTests` once with Release/x64 and `--no-build` to verify
-initialization produced the expected output; the always-on `docs` job runs
+initialization produced the expected output; the `docs` job runs
 `bash scripts/test-agent-instructions.sh`.
 
 The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). It runs only on the push to `main`: the step is guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'` (plus the skip-build check), never by workflow-level `paths`, which leaves a required check pending on Gitea (issue 36895). The step stays in the same job and checkout, after the build and tests, because the first `git clean -ffxd` plus `git status --porcelain` assertion detects a build or test that modified a tracked file. A pull request therefore never proves the clean-tree invariant; the merge to `main` does.

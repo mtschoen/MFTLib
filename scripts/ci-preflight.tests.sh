@@ -122,6 +122,27 @@ check_path_case() {
     assert_contains "$output" 'PASS aislop'
 }
 
+# The pin-only verdict is true only when every changed path is exactly the aislop pin file.
+check_pin_only_case() {
+    local expected="$1" paths="$2" decision
+    decision="$(changed_files_pin_only <<< "$paths")"
+    assert_equal 0 "$?"
+    assert_equal "$expected" "$decision"
+}
+for paths in '.aislop/fork-commit' $'.aislop/fork-commit\r\n' $'\n.aislop/fork-commit\n'; do
+    check_pin_only_case true "$paths"
+done
+for paths in \
+    '' $'\n\r\n' $'.aislop/fork-commit\nREADME.md' $'.aislop/fork-commit\ndocs/page.md' \
+    $'.aislop/fork-commit\n.aislop/config.yml' $'.aislop/fork-commit\nMFTLib/Code.cs' 'docs/page.md' \
+    '.AISLOP/fork-commit' '.aislop/FORK-COMMIT' '.aislop/fork-commit-extra' ' .aislop/fork-commit' \
+    './.aislop/fork-commit' '.aislop//fork-commit' '.aislop/fork-commit/' '.aislop\\fork-commit'; do
+    check_pin_only_case false "$paths"
+done
+assert_equal true "$(printf '.aislop/fork-commit\n' | bash "$root/scripts/changed-files.sh" --pin-only)"
+assert_equal false "$(printf '.aislop/fork-commit\nREADME.md\n' | bash "$root/scripts/changed-files.sh" --pin-only)"
+assert_equal false "$(printf '.AISLOP/fork-commit\n' | bash -O nocasematch "$root/scripts/changed-files.sh" --pin-only)"
+
 for paths in \
     'docs/quality-gates.md' '.aislop/fork-commit' 'AGENTS.md' \
     $'docs/page.md\nREADME.md' 'Release Notes.md' ' README.md' \
@@ -133,7 +154,7 @@ for paths in \
     '' $'\n\r\n' '   ' $'\t\r\n' $'docs/page.md\n   \n' \
     '.md' 'nested/README.md' 'MFTLib/Code.cs' $'docs/page.md\nnew.cs' \
     'Docs/page.md' 'DOCS/page.md' 'README.MD' '.AISLOP/fork-commit' \
-    '.aislop/FORK-COMMIT' '.aislop/fork-commit-extra' \
+    '.aislop/FORK-COMMIT' '.aislop/fork-commit-extra' $'.aislop/fork-commit\nREADME.md' \
     ' docs/page.md' 'README.md ' 'docs\page.md' 'nested\README.md' \
     './README.md' '/README.md' 'docs/../Code.cs' 'docs/./page.md' \
     'docs//page.md' 'docs/' $'docs/tab\tname.md' '"docs/quoted\\nname.md"'; do
@@ -545,9 +566,9 @@ for early_exit in 'exit 9' 'exit 0' 'changed_files_skip_build() { printf "true\n
 done
 
 expected_ci_outputs() {
-    local skip="$1" selected="$2" scope value
+    local skip="$1" selected="$2" pin_only="${3:-false}" scope value
     [[ "$selected" == all ]] && selected="$all_path_scopes"
-    printf 'existing=value\nskip_build=%s' "$skip"
+    printf 'existing=value\nskip_build=%s\npin_only=%s' "$skip" "$pin_only"
     for scope in $all_path_scopes; do
         value=false
         if [[ " $selected " == *" $scope "* ]]; then value=true; fi
@@ -555,7 +576,7 @@ expected_ci_outputs() {
     done
 }
 run_ci_case() {
-    local expected="$1" requested_scopes="${2:-all}"
+    local expected="$1" requested_scopes="${2:-all}" expected_pin_only="${3:-false}"
     : > "$git_log"
     printf 'existing=value\n' > "$GITHUB_OUTPUT"
     output="$(
@@ -563,10 +584,13 @@ run_ci_case() {
         case "${failing_classifier:-}" in
             skip-build) changed_files_skip_build() { printf 'true\n'; return 9; } ;;
             path-scopes) changed_files_path_scopes() { return 9; } ;;
+            pin-only) changed_files_pin_only() { printf 'true\n'; return 9; } ;;
         esac
         git() {
-            printf '%s\n' "$*" >> "$git_log"
+            [[ "$1" == rev-parse ]] || printf '%s\n' "$*" >> "$git_log"
             case "$1" in
+                rev-parse)
+                    printf '%s\n' "$shallow_state" ;;
                 fetch)
                     printf '%s\n' 'docs/fetch-diagnostic.md'
                     return "$fetch_status" ;;
@@ -580,14 +604,19 @@ run_ci_case() {
     )"
     status=$?
     assert_equal 0 "$status"
-    assert_equal "$(expected_ci_outputs "$expected" "$requested_scopes")" "$(cat "$GITHUB_OUTPUT")"
+    assert_equal "$(expected_ci_outputs "$expected" "$requested_scopes" "$expected_pin_only")" "$(cat "$GITHUB_OUTPUT")"
 }
 
 export GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main
+shallow_state=true
 fetch_status=0 diff_status=0 diff_paths=$'docs/page.md\nREADME.md\n'
 run_ci_case true none
-assert_equal $'fetch --depth=1 origin main\ndiff --no-renames --name-only FETCH_HEAD HEAD --' "$(cat "$git_log")"
+assert_equal $'fetch --no-tags --unshallow origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$(cat "$git_log")"
 
+shallow_state=false
+run_ci_case true none
+assert_equal $'fetch --no-tags origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$(cat "$git_log")"
+shallow_state=true
 for diff_paths in '' $'docs/page.md\nnew.cs' 'Docs/page.md' '.gitea/workflows/test.yml' 'scripts/changed-files.sh'; do
     run_ci_case false
 done
@@ -601,6 +630,14 @@ diff_paths='CHANGELOG.md'
 run_ci_case true release-offline
 diff_paths='docs/Example.csproj'
 run_ci_case true build-script
+diff_paths='.aislop/fork-commit'
+run_ci_case true none true
+diff_paths=$'.aislop/fork-commit\nREADME.md'
+run_ci_case false all
+diff_paths=$'MFTLib/Code.cs\n.aislop/fork-commit'
+run_ci_case false all
+diff_paths=$'.aislop/fork-commit\nscripts/changed-files.sh'
+run_ci_case false
 diff_paths='docs/page.md'
 diff_status=23
 run_ci_case false
@@ -608,12 +645,12 @@ assert_contains "$(cat "$git_log")" 'diff --no-renames --name-only'
 diff_status=0
 fetch_status=24
 run_ci_case false
-assert_equal 'fetch --depth=1 origin main' "$(cat "$git_log")"
+assert_equal 'fetch --no-tags --unshallow origin main' "$(cat "$git_log")"
 fetch_status=0
 
 # A failing classifier runs everything, whatever it printed.
-for diff_paths in 'MFTLib/Code.cs' 'docs/page.md'; do
-    for failing_classifier in skip-build path-scopes; do
+for diff_paths in 'MFTLib/Code.cs' 'docs/page.md' '.aislop/fork-commit'; do
+    for failing_classifier in skip-build path-scopes pin-only; do
         run_ci_case false
     done
 done
@@ -632,7 +669,7 @@ assert_equal '' "$(cat "$git_log")"
 GITHUB_BASE_REF=missing-reference
 fetch_status=1
 run_ci_case false
-assert_equal 'fetch --depth=1 origin missing-reference' "$(cat "$git_log")"
+assert_equal 'fetch --no-tags --unshallow origin missing-reference' "$(cat "$git_log")"
 fetch_status=0
 GITHUB_BASE_REF=main
 
@@ -702,6 +739,39 @@ for scenario in allowed untracked-source diff-failure untracked-failure; do
     fi
 done
 
+# Real Git, no doubles: a pin-only branch that is behind its base reads as pin-only, and base-side paths never count.
+# The bare origin and the shallow clone model the runner checkout; the base advances after the branch point.
+merge_base_root="$scratch/merge-base"
+mkdir -p "$merge_base_root"
+git_identity=(-c user.name=ci-test -c user.email=ci-test@example.invalid -c commit.gpgsign=false)
+git init -q --bare -b main "$merge_base_root/origin.git"
+git clone -q "$merge_base_root/origin.git" "$merge_base_root/work" 2> /dev/null
+mkdir -p "$merge_base_root/work/.aislop"
+printf 'old\n' > "$merge_base_root/work/.aislop/fork-commit"
+printf 'one\n' > "$merge_base_root/work/README.md"
+git -C "$merge_base_root/work" add -A
+git -C "$merge_base_root/work" "${git_identity[@]}" commit -q -m base
+git -C "$merge_base_root/work" push -q origin main 2> /dev/null
+git -C "$merge_base_root/work" checkout -q -b bump
+printf 'new\n' > "$merge_base_root/work/.aislop/fork-commit"
+git -C "$merge_base_root/work" "${git_identity[@]}" commit -q -am bump
+git -C "$merge_base_root/work" push -q origin bump 2> /dev/null
+git -C "$merge_base_root/work" checkout -q main
+printf 'two\n' > "$merge_base_root/work/base-side.cs"
+git -C "$merge_base_root/work" add -A
+git -C "$merge_base_root/work" "${git_identity[@]}" commit -q -m 'base moves ahead'
+git -C "$merge_base_root/work" push -q origin main 2> /dev/null
+git clone -q --depth=1 --branch bump "file://$merge_base_root/origin.git" "$merge_base_root/runner" 2> /dev/null
+behind_paths="$(
+    cd "$merge_base_root/runner" || exit 2
+    GITHUB_BASE_REF=main
+    source "$root/scripts/ci-changed-files.sh" || exit 2
+    ci_changed_paths 2> /dev/null
+)"
+assert_equal '.aislop/fork-commit' "$behind_paths"
+assert_equal true "$(changed_files_pin_only <<< "$behind_paths")"
+rm -rf "$merge_base_root"
+
 workflow_job() {
     awk -v requested="$1" '
         { sub(/\r$/, "") }
@@ -739,6 +809,7 @@ step_guards() {
             if (name != "" && seen) {
                 guard = "unguarded"
                 if (index(condition, "steps.changed-files.outputs.skip_build != '\''true'\''")) guard = "skip_build"
+                else if (condition == "        if: steps.changed-files.outputs.pin_only != '\''true'\''") guard = "pin_only"
                 else if (match(condition, /steps\.changed-files\.outputs\.run_[a-z_]+ != '\''false'\''/)) {
                     guard = substr(condition, RSTART + 28, RLENGTH - 39)
                     if (condition != "        if: steps.changed-files.outputs." guard " != '\''false'\''") guard = "invalid " condition
@@ -822,7 +893,13 @@ Build the Release library and run the managed Smoke tier: skip_build
 Check the library: skip_build
 Smoke test the package: skip_build
 Upload library artifact: skip_build' "$(step_guards linux-package)"
-for job in windows linux linux-package; do
+# The docs job checks documentation and agent instructions, so a docs-only change keeps it; only the aislop pin
+# file alone skips it. Its detector step is the single runner of the classifier.
+block="$(workflow_job docs)"
+assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'id: changed-files')"
+assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'bash scripts/ci-changed-files.sh')"
+assert_equal 'Restore, build and run agent instruction tests (managed only): pin_only' "$(step_guards docs)"
+for job in windows linux linux-package docs; do
     assert_equal '' "$(unemitted_guards "$job")"
 done
 real_root="$root"

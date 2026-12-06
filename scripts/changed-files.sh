@@ -104,12 +104,38 @@ changed_files_path_is_docs() {
 changed_files_skip_build() (
     export LC_ALL=C
     shopt -u nocasematch
-    local path observed=false
+    local path observed=false has_pin=false has_other=false
     while IFS= read -r path || [[ -n "$path" ]]; do
         path="${path%$'\r'}"
         [[ -z "$path" ]] && continue
         observed=true
         if changed_files_path_is_unsafe "$path" || ! changed_files_path_is_docs "$path"; then
+            printf 'false\n'
+            return 0
+        fi
+        if [[ "$path" == .aislop/fork-commit ]]; then
+            has_pin=true
+        else
+            has_other=true
+        fi
+        if [[ "$has_pin" == true && "$has_other" == true ]]; then
+            printf 'false\n'
+            return 0
+        fi
+    done
+    printf '%s\n' "$observed"
+)
+
+# Prints true only when at least one path changed and every path is exactly the aislop pin file.
+changed_files_pin_only() (
+    export LC_ALL=C
+    shopt -u nocasematch
+    local path observed=false
+    while IFS= read -r path || [[ -n "$path" ]]; do
+        path="${path%$'\r'}"
+        [[ -z "$path" ]] && continue
+        observed=true
+        if [[ "$path" != .aislop/fork-commit ]]; then
             printf 'false\n'
             return 0
         fi
@@ -121,12 +147,16 @@ changed_files_skip_build() (
 changed_files_path_scopes() (
     export LC_ALL=C
     shopt -u nocasematch
-    local path pattern scope index known observed=false
+    local path pattern scope index known has_pin=false has_other=false
     local -A selected=()
     while IFS= read -r path || [[ -n "$path" ]]; do
         path="${path%$'\r'}"
         [[ -z "$path" ]] && continue
-        observed=true
+        if [[ "$path" == .aislop/fork-commit ]]; then
+            has_pin=true
+            continue
+        fi
+        has_other=true
         if changed_files_path_is_unsafe "$path"; then
             selected[all]=1
             break
@@ -152,8 +182,10 @@ changed_files_path_scopes() (
             break
         fi
     done
+    # Empty input and mixed pin diffs both require a full run.
+    if [[ "$has_pin" == "$has_other" ]]; then selected[all]=1; fi
     for scope in "${changed_files_all_path_scopes[@]}"; do
-        if [[ "$observed" == false || -n "${selected[all]:-}" || -n "${selected[$scope]:-}" ]]; then
+        if [[ -n "${selected[all]:-}" || -n "${selected[$scope]:-}" ]]; then
             printf '%s\n' "$scope"
         fi
     done
@@ -163,7 +195,8 @@ changed_files_main() {
     case "$#:${1:-}" in
         0:) changed_files_skip_build ;;
         1:--path-scopes) changed_files_path_scopes ;;
-        *) printf 'usage: changed-files.sh [--path-scopes]\n' >&2; return 2 ;;
+        1:--pin-only) changed_files_pin_only ;;
+        *) printf 'usage: changed-files.sh [--path-scopes|--pin-only]\n' >&2; return 2 ;;
     esac
 }
 

@@ -393,7 +393,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A pull request that changes only .aislop/fork-commit (an aislop pin bump) cannot change what this job
+      # checks; the aislop workflow still gates it. Any other path, docs included, keeps this job.
+      - name: Determine changed files (pin-only early exit)
+        id: changed-files
+        shell: bash
+        run: bash scripts/ci-changed-files.sh
+
       - name: Restore, build and run agent instruction tests (managed only)
+        if: steps.changed-files.outputs.pin_only != 'true'
         run: bash scripts/test-agent-instructions.sh
 
   # Checks the Release linux-x64 library and packaged MFT dump loading on every pull request.
