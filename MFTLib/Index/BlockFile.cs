@@ -208,21 +208,6 @@ sealed unsafe partial class BlockFile : IDisposable
     }
 
     /// <summary>
-    ///     Creates and maps a new empty block whose layout is sized from <paramref name="options" />.
-    /// </summary>
-    /// <param name="options">Capacity, identity, and path settings for the new block.</param>
-    /// <returns>A writable mapped block owned by the caller.</returns>
-    public static BlockFile Create(BlockFileCreateOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
-            options.NamePoolCapacity);
-        var (mappedFile, view) = OpenMapping(options.Path, FileMode.Create, length, length,
-            options.DeleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        return BuildAndInitialize(options, length, mappedFile, view);
-    }
-
-    /// <summary>
     ///     Takes ownership of a freshly built mapping and turns it into an initialized block. If
     ///     construction throws, everything this attempt created is torn down before the exception
     ///     propagates: the view and the mapping are disposed, and the file is deleted, because

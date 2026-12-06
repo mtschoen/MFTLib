@@ -32,11 +32,12 @@ public enum CacheMode
     ExistingOnly,
 
     /// <summary>
-    ///     Reads and writes no cache directory. Each block is created in the temp directory with
-    ///     <see cref="FileOptions.DeleteOnClose" />, so the operating system removes the temp file
-    ///     when the last handle closes. This includes process exit by kill rather than graceful
-    ///     dispose, so no stale file is left behind. No cache directory is required, resolved or
-    ///     created, even if one is supplied.
+    ///     Reads and writes no cache directory. Each block is created in the temp directory and
+    ///     removed when the last handle closes: Windows does this with
+    ///     <see cref="FileOptions.DeleteOnClose" />, and other platforms unlink the file right after
+    ///     creating it. After that unlink, a process killed rather than disposed gracefully leaves no
+    ///     stale file behind; a kill during creation before the unlink can still leave one. No cache
+    ///     directory is required, resolved or created, even if one is supplied.
     /// </summary>
     Disabled
 }

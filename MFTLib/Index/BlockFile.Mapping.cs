@@ -5,6 +5,35 @@ namespace MFTLib.Index;
 sealed partial class BlockFile
 {
     /// <summary>
+    ///     Creates and maps a new empty block whose layout is sized from <paramref name="options" />.
+    /// </summary>
+    /// <param name="options">Capacity, identity, and path settings for the new block.</param>
+    /// <returns>A writable mapped block owned by the caller.</returns>
+    public static BlockFile Create(BlockFileCreateOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
+            options.NamePoolCapacity);
+        var (mappedFile, view) = OpenMapping(options.Path, FileMode.Create, length, length,
+            options.DeleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
+        var block = BuildAndInitialize(options, length, mappedFile, view);
+        if (options.DeleteOnClose && !OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.Delete(options.Path);
+            }
+            catch
+            {
+                block.Dispose();
+                throw;
+            }
+        }
+
+        return block;
+    }
+
+    /// <summary>
     ///     Opens the backing file and builds the memory mapping and view together, so a failure at
     ///     any step disposes whichever of the three was already constructed before rethrowing.
     ///     <see cref="MemoryMappedFile.CreateFromFile(FileStream, string, long, MemoryMappedFileAccess, HandleInheritability, bool)" />

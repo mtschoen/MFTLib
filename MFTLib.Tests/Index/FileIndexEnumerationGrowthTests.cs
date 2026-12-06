@@ -21,5 +21,7 @@ public sealed class FileIndexEnumerationGrowthTests : FileIndexEnumerationGrowth
         Assert.AreEqual((uint)FileCount + 3, index.Status.Block!.LiveRowCount);
         Assert.IsNull(NamePoolIntegrity.Check(index.CurrentBlock!.Block));
         Assert.DoesNotContain(".growing-", index.CurrentBlock.Block.Path, StringComparison.Ordinal);
+        Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(index.CurrentBlock.Block.Path),
+            "Windows keeps a delete-on-close grown block's directory entry while it is open; other platforms unlink it at creation");
     }
 }
