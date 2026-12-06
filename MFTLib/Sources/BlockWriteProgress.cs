@@ -18,8 +18,9 @@ enum BlockScanPhase : byte
 readonly record struct BlockWriteProgress(BlockScanPhase Phase, long RecordsProcessed, long? TotalRecords)
 {
     /// <summary>
-    ///     Reported once per production, after the last row and before the posting build, and never by a production
-    ///     whose name regions ran out, since its producer discards the block and scans again.
+    ///     Reported once per production, after the last row and before the posting build. An attempt discarded for
+    ///     retry with a larger name-entry region or name pool skips the report; an exhausted attempt that cannot grow
+    ///     still reports it when a reporter is present.
     /// </summary>
     internal static BlockWriteProgress Indexing { get; } = new(BlockScanPhase.Indexing, 0, null);
 
