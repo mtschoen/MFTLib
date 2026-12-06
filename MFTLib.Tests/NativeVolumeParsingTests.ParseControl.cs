@@ -31,7 +31,7 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceNull_EveryChunkUsesEveryCore()
+    public void ParseMftRecordsWithProgress_AllowanceNull_EveryChunkUsesEveryCore()
     {
         WithImage(ImageRecordCount, path =>
         {
@@ -43,44 +43,44 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceTwo_EveryChunkUsesAtMostTwoThreads()
+    public void ParseMftRecordsWithProgress_AllowanceTwo_EveryChunkUsesAtMostTwoThreads()
     {
         AssertAllowanceGivesEveryChunk(2, Math.Min(2u, NativeHardwareThreadCount));
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceAboveCores_ClampsToCores()
+    public void ParseMftRecordsWithProgress_AllowanceAboveCores_ClampsToCores()
     {
         AssertAllowanceGivesEveryChunk((int)NativeHardwareThreadCount + 5, NativeHardwareThreadCount);
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceZero_MeansEveryCore()
+    public void ParseMftRecordsWithProgress_AllowanceZero_MeansEveryCore()
     {
         AssertAllowanceGivesEveryChunk(0, NativeHardwareThreadCount);
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_SetMaxThreadsStillCaps()
+    public void ParseMftRecordsWithProgress_SetMaxThreadsStillCaps()
     {
         NativeTestHooks.NativeSetMaxThreads(1);
         AssertAllowanceGivesEveryChunk(4, 1);
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceLoweredFromProgressCallback_LaterChunksUseTheNewCount()
+    public void ParseMftRecordsWithProgress_AllowanceLoweredFromProgressCallback_LaterChunksUseTheNewCount()
     {
         AssertAllowanceChangedAfterFirstChunk((int)NativeHardwareThreadCount, 1);
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_AllowanceRaisedFromProgressCallback_LaterChunksUseTheNewCount()
+    public void ParseMftRecordsWithProgress_AllowanceRaisedFromProgressCallback_LaterChunksUseTheNewCount()
     {
         AssertAllowanceChangedAfterFirstChunk(1, (int)NativeHardwareThreadCount);
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_CancelledBeforeFirstChunk_ReturnsCancelledWithoutReading()
+    public void ParseMftRecordsWithProgress_CancelledBeforeFirstChunk_ReturnsCancelledWithoutReading()
     {
         WithImage(ImageRecordCount, path =>
         {
@@ -102,7 +102,7 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_CancelledFromProgressCallback_StopsAfterThatChunk()
+    public void ParseMftRecordsWithProgress_CancelledFromProgressCallback_StopsAfterThatChunk()
     {
         WithImage(ImageRecordCount, path =>
         {
@@ -124,7 +124,7 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_CancelledDuringChunkParse_JoinsTheReadAndStopsBeforeReporting()
+    public void ParseMftRecordsWithProgress_CancelledDuringChunkParse_JoinsTheReadAndStopsBeforeReporting()
     {
         // One thread and 64-record chunks, so the cancellation checks run in a fixed order: 1 before
         // the first read, 2 at the top of the first chunk, 3 before its only sub-slice, 4 after its
@@ -144,7 +144,7 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_CancelledBetweenWorkerSubSlices_StopsTheChunk()
+    public void ParseMftRecordsWithProgress_CancelledBetweenWorkerSubSlices_StopsTheChunk()
     {
         if (NativeHardwareThreadCount < 2)
         {

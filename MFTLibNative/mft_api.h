@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 16;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 17;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -272,10 +272,10 @@ static_assert(sizeof(UsnJournalResult) == 536 + sizeof(UsnJournalEntry*),
 
 extern "C" {
 EXPORT uint32_t GetMftNativeAbiVersion();
-EXPORT MftParseResult* ParseMFTRecordsWithProgress(void* volumeHandle, uint32_t includeFreed,
+EXPORT MftParseResult* ParseMftRecordsWithProgress(void* volumeHandle, uint32_t includeFreed,
                                                    uint32_t bufferSizeRecords, const MftParseControl* control,
                                                    MftProgressCallback callback, void* callbackContext);
-EXPORT MftParseResult* ParseMFTRecordsStreaming(void* volumeHandle, uint32_t includeFreed, uint32_t bufferSizeRecords,
+EXPORT MftParseResult* ParseMftRecordsStreaming(void* volumeHandle, uint32_t includeFreed, uint32_t bufferSizeRecords,
                                                 const MftParseControl* control, MftProgressCallback callback,
                                                 void* callbackContext, const MftParseSink* sink);
 EXPORT void FreeMftResult(MftParseResult* result);
@@ -291,9 +291,9 @@ EXPORT MftInlineReader* OpenMftInlineReader(void* volumeHandle, MftInlineReaderI
 EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftInlineReaderInfo* info);
 EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCall* call, MftInlineReadResult* result);
 EXPORT void CloseMftInlineReader(MftInlineReader* reader);
-EXPORT bool GenerateSyntheticMFTSizedUtf8(const char* filePath, uint64_t recordCount, uint32_t bufferSizeRecords,
+EXPORT bool GenerateSyntheticMftSizedUtf8(const char* filePath, uint64_t recordCount, uint32_t bufferSizeRecords,
                                           uint32_t recordSize);
-EXPORT bool GenerateFixtureMFTUtf8(const char* filePath);
+EXPORT bool GenerateFixtureMftUtf8(const char* filePath);
 
 #ifdef _WIN32
 EXPORT UsnJournalResult* ReadUsnJournal(void* volumeHandle, int64_t startUsn, uint64_t journalIdentifier,

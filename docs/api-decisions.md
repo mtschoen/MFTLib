@@ -1305,7 +1305,7 @@ by comparing its bytes with the bytes written immediately before launch.
 ## The native synthetic MFT generators stay in the shipped DLL
 
 **Decision (2026-10-26, owner ruling B10):** the native generators in `MFTLibNative/mft/mft_synthetic.cpp` (bulk,
-`GenerateSyntheticMFTSizedUtf8`) and `mft_synthetic.fixture.cpp` (24-record fixture, `GenerateFixtureMFTUtf8`) stay in
+`GenerateSyntheticMftSizedUtf8`) and `mft_synthetic.fixture.cpp` (24-record fixture, `GenerateFixtureMftUtf8`) stay in
 the shipped DLL. `Benchmark native-timings --synthetic` calls the bulk generator through `MftVolume.GenerateSyntheticMFT`;
 Benchmark's managed copy of it is deleted. `MFTLib.Tests/TestSupport/MftDumpFixture.cs` stays.
 
@@ -1732,3 +1732,31 @@ header field cannot answer.
 **Reason:** MFTLib exists to enumerate and query NTFS volumes as fast as hardware permits, so micro-optimizations on hot query paths count. Unsynchronized shared `long++` increments on region and subtree reads and delegate slots threaded through every name and posting walk add runtime cost with no production reader, while the 18 counter and checkpoint-observer tests prove non-read, amortized-chain and exact-checkpoint invariants cheaply when compiled into an isolated test flavour. Adding three dedicated `.csproj` files would add project-maintenance overhead that one property on `Directory.Build.props` avoids, and the native library needs no second compile.
 
 **Revisit only if:** a production consumer requires runtime query telemetry on `FileIndex`, or the query representation changes enough that structural assertions replace the counter and checkpoint proofs without loss of coverage.
+
+## The whole-result parse entry points stay
+
+**Decision (owner ruling 2026-12-05, issue 1130):** the whole-result parse path stays: `MftDumpInput.Parse`,
+`MftVolume.ReadRecordBatches`, `MftResult`, `MftVolume.ParseToResult`, and the two whole-result native exports
+(`ParseMftRecordsWithProgress`, `ParseMftDumpInput`) with their tests and the Benchmark callers. None of it becomes public.
+
+**Reason:** it is the one-call way to get parse results, a useful gut check on the parser. Without it, a caller or a
+test that wants the records of a small dump would have to assemble them from the streaming slices. The parser tests and
+two Benchmark callers (`native-timings` and its memory measurement, `MeasureNativeMemoryAsync`) use it.
+
+**Revisit only if:** a second path that returns records in one call replaces it, or the parser tests and the Benchmark
+verbs stop needing parse results as a whole.
+
+## Native export names use the `Mft` casing
+
+**Decision (decide-and-report, 2026-12-05):** the native exports that spelled the NTFS name `MFT` use `Mft`, as the
+repo's identifier rule says and as `ParseMftDumpInput` already did: `ParseMFTRecordsWithProgress` is
+`ParseMftRecordsWithProgress`, `ParseMFTRecordsStreaming` is `ParseMftRecordsStreaming`,
+`GenerateSyntheticMFTSizedUtf8` is `GenerateSyntheticMftSizedUtf8` and `GenerateFixtureMFTUtf8` is
+`GenerateFixtureMftUtf8`. The `WithProgress` and `Streaming` words stay: with the whole-result and streaming paths both
+kept they carry meaning. `MFT_NATIVE_ABI_VERSION` and `MFTLibNative.ExpectedMftNativeAbiVersion` move from 16 to 17,
+because the export table changed.
+
+**Reason:** one spelling of the NTFS name across the export table, the managed imports and the scripts that pin the
+export list. Nothing has shipped, so the rename costs only the listed edits.
+
+**Revisit only if:** the owner prefers another casing for the NTFS name in exports.

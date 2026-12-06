@@ -160,7 +160,7 @@ sealed class MftVolume : IDisposable
         var includeFreed = options.IncludeFreed;
         return new MftSliceStream(
             new MftStreamingParse((control, callback, sink) => MFTLibNative.Hooks._parseMftRecordsStreaming(
-                _volumeHandle, includeFreed, _bufferSizeRecords, control, callback, sink), "ParseMFTRecordsStreaming"),
+                _volumeHandle, includeFreed, _bufferSizeRecords, control, callback, sink), "ParseMftRecordsStreaming"),
             progress, parseThreads, this, MftRowValidation.None, cancellationToken);
     }
 

@@ -29,7 +29,7 @@ public partial class NativeVolumeParsingTests
     // only guards INVALID_HANDLE_VALUE.
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_NonVolumeHandle_RecordSizeQueryFails()
+    public void ParseMftRecordsWithProgress_NonVolumeHandle_RecordSizeQueryFails()
     {
         var pipeName = "mftlib_test_" + Guid.NewGuid().ToString("N");
         using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1);
@@ -106,7 +106,7 @@ public partial class NativeVolumeParsingTests
     // A real native callback reports each completed chunk.
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_RealCallback_ReportsPerChunkProgress()
+    public void ParseMftRecordsWithProgress_RealCallback_ReportsPerChunkProgress()
     {
         using var temporaryFile = new TempFile();
         var path = temporaryFile.Path;
@@ -147,7 +147,7 @@ public partial class NativeVolumeParsingTests
     // parse and reports no progress: the scan did not reach any record. ---
 
     [TestMethod]
-    public void ParseMFTRecordsWithProgress_RealCallback_FirstChunkReadFails_FailsWithoutProgress()
+    public void ParseMftRecordsWithProgress_RealCallback_FirstChunkReadFails_FailsWithoutProgress()
     {
         using var temporaryFile = new TempFile();
         var path = temporaryFile.Path;

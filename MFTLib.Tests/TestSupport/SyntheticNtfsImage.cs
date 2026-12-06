@@ -1,7 +1,7 @@
 namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     Builds files the volume parser (ParseMFTRecordsWithProgress) accepts in place of a volume
+///     Builds files the volume parser (ParseMftRecordsWithProgress) accepts in place of a volume
 ///     handle: an NTFS boot sector at offset 0 and an MFT starting at cluster 1 (offset 4096), with
 ///     512-byte sectors and 4096-byte clusters. The boot sector declares 1024-byte records, which the
 ///     parser reads off Windows; on Windows the record size comes from the volume holding the file, so

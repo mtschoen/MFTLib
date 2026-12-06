@@ -200,7 +200,7 @@ void BuildFreedFixtureRecords(uint8_t* buffer) {
         ->BaseFileRecordSegment.SequenceNumber = 1;
 }
 
-bool GenerateFixtureMFTImpl(const char* filePath) {
+bool GenerateFixtureMftImpl(const char* filePath) {
     const size_t fileSize = static_cast<size_t>(kFixtureRecordCount * kFixtureRecordSize);
     auto* buffer = static_cast<uint8_t*>(ShouldFailAllocation() ? nullptr : mftlib::platform::big_allocate(fileSize));
     if (buffer == nullptr) {

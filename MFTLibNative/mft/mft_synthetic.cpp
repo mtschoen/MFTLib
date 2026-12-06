@@ -297,7 +297,7 @@ void GenerateBatch(uint8_t* buffer, const BatchParameters& parameters) {
     });
 }
 
-bool GenerateSyntheticMFTImpl(const char* filePath, const RecordCount recordCount, const uint32_t bufferSizeRecords,
+bool GenerateSyntheticMftImpl(const char* filePath, const RecordCount recordCount, const uint32_t bufferSizeRecords,
                               uint32_t recordSize) {
     if (!IsSupportedRecordSize(recordSize) || bufferSizeRecords == 0) {
         return false;
@@ -388,15 +388,15 @@ bool GenerateSyntheticMFTImpl(const char* filePath, const RecordCount recordCoun
 
 extern "C" {
 // Path is UTF-8 on every platform.
-EXPORT bool GenerateSyntheticMFTSizedUtf8(const char* filePath, const uint64_t recordCount,
+EXPORT bool GenerateSyntheticMftSizedUtf8(const char* filePath, const uint64_t recordCount,
                                           const uint32_t bufferSizeRecords, const uint32_t recordSize) {
     return NativeBoundary(
-        [&] { return GenerateSyntheticMFTImpl(filePath, RecordCount{recordCount}, bufferSizeRecords, recordSize); },
+        [&] { return GenerateSyntheticMftImpl(filePath, RecordCount{recordCount}, bufferSizeRecords, recordSize); },
         [](const wchar_t*) { return false; });
 }
 
 // Path is UTF-8 on every platform.
-EXPORT bool GenerateFixtureMFTUtf8(const char* filePath) {
-    return NativeBoundary([&] { return GenerateFixtureMFTImpl(filePath); }, [](const wchar_t*) { return false; });
+EXPORT bool GenerateFixtureMftUtf8(const char* filePath) {
+    return NativeBoundary([&] { return GenerateFixtureMftImpl(filePath); }, [](const wchar_t*) { return false; });
 }
 }

@@ -363,7 +363,7 @@ MftParseResult* CreateParseResult() {
     return result;
 }
 
-MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result) {
+MftParseResult* ParseMftImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result) {
     auto wallStart = SteadyClock::now();
     ParseThreadRecording threadRecording;
 

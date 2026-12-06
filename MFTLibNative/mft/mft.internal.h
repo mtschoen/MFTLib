@@ -352,4 +352,4 @@ MftParseResult* ParseAtBoundary(Operation operation) noexcept {
 // result with no entries and incompleteMessage as its errorMessage; invalidInput is set to 1 when
 // the source says its content was rejected. A parse that rejects an invalid fixup stops at that
 // chunk and keeps the entries parsed before it, with errorMessage saying why.
-MftParseResult* ParseMFTImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result);
+MftParseResult* ParseMftImpl(const ParseSource& source, const ParseRequest& request, MftParseResult* result);

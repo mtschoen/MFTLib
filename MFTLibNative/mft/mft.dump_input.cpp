@@ -228,7 +228,7 @@ MftParseResult* ParseDump(const MftDumpInput& input, ParseRequest request, MftPa
     }
     const ParseSource source{ReadDumpChunk,      &context, totalRecords,           input.recordSize,
                              DumpReadIncomplete, true,     kIncompleteReadMessage, true};
-    return ParseMFTImpl(source, request, result);
+    return ParseMftImpl(source, request, result);
 }
 
 }  // namespace

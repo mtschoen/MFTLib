@@ -412,7 +412,7 @@ MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseR
                              false,
                              kIncompleteVolumeReadMessage};
     request.bufferSizeRecords = readContext.bufferSizeRecords;
-    return ParseMFTImpl(source, request, result);
+    return ParseMftImpl(source, request, result);
 }
 
 }  // namespace
@@ -428,7 +428,7 @@ EXPORT void FreeMftResult(MftParseResult* result) {
     }
 }
 
-EXPORT MftParseResult* ParseMFTRecordsWithProgress(HANDLE volumeHandle, uint32_t includeFreed,
+EXPORT MftParseResult* ParseMftRecordsWithProgress(HANDLE volumeHandle, uint32_t includeFreed,
                                                    uint32_t bufferSizeRecords, const MftParseControl* control,
                                                    MftProgressCallback callback, void* callbackContext) {
     return ParseAtBoundary([&](MftParseResult* result) {
@@ -438,9 +438,9 @@ EXPORT MftParseResult* ParseMFTRecordsWithProgress(HANDLE volumeHandle, uint32_t
     });
 }
 
-// As ParseMFTRecordsWithProgress, but hands each parsed slice to sink as soon as its chunk is parsed
+// As ParseMftRecordsWithProgress, but hands each parsed slice to sink as soon as its chunk is parsed
 // and returns a result with no entries.
-EXPORT MftParseResult* ParseMFTRecordsStreaming(HANDLE volumeHandle, uint32_t includeFreed, uint32_t bufferSizeRecords,
+EXPORT MftParseResult* ParseMftRecordsStreaming(HANDLE volumeHandle, uint32_t includeFreed, uint32_t bufferSizeRecords,
                                                 const MftParseControl* control, MftProgressCallback callback,
                                                 void* callbackContext, const MftParseSink* sink) {
     return ParseAtBoundary([&](MftParseResult* result) {

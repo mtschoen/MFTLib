@@ -11,7 +11,7 @@ static partial class MFTLibNative
     //   Linux   -> libMFTLibNative.so
     const string LibraryName = "MFTLibNative";
 
-    internal const uint ExpectedMftNativeAbiVersion = 16;
+    internal const uint ExpectedMftNativeAbiVersion = 17;
     internal const uint NativeCompactEntrySize = 52;
 
     internal static readonly NativeHooks Hooks = new();
@@ -20,9 +20,9 @@ static partial class MFTLibNative
     {
         internal Func<uint> _getMftNativeAbiVersion = NativeGetMftNativeAbiVersion;
         internal Func<SafeHandle, bool, uint, IntPtr, NativeProgressCallback, IntPtr>
-            _parseMftRecordsWithProgress = NativeParseMFTRecordsWithProgressDefault;
+            _parseMftRecordsWithProgress = NativeParseMftRecordsWithProgressDefault;
         internal Func<SafeHandle, bool, uint, IntPtr, NativeProgressCallback, IntPtr, IntPtr>
-            _parseMftRecordsStreaming = NativeParseMFTRecordsStreamingDefault;
+            _parseMftRecordsStreaming = NativeParseMftRecordsStreamingDefault;
         internal Action<IntPtr> _freeMftResult = NativeFreeMftResult;
         internal ReadInlineContentFunction _readMftInlineContent = NativeReadMftInlineContentDefault;
 
@@ -30,25 +30,25 @@ static partial class MFTLibNative
         {
             _readMftInlineContent = NativeReadMftInlineContentDefault;
             _getMftNativeAbiVersion = NativeGetMftNativeAbiVersion;
-            _parseMftRecordsWithProgress = NativeParseMFTRecordsWithProgressDefault;
-            _parseMftRecordsStreaming = NativeParseMFTRecordsStreamingDefault;
+            _parseMftRecordsWithProgress = NativeParseMftRecordsWithProgressDefault;
+            _parseMftRecordsStreaming = NativeParseMftRecordsStreamingDefault;
             _freeMftResult = NativeFreeMftResult;
         }
     }
 
-    static IntPtr NativeParseMFTRecordsWithProgressDefault(
+    static IntPtr NativeParseMftRecordsWithProgressDefault(
         SafeHandle volumeHandle, bool includeFreed, uint bufferSizeRecords, IntPtr control,
         NativeProgressCallback progress)
     {
-        return NativeParseMFTRecordsWithProgress(volumeHandle, includeFreed ? 1u : 0u, bufferSizeRecords, control,
+        return NativeParseMftRecordsWithProgress(volumeHandle, includeFreed ? 1u : 0u, bufferSizeRecords, control,
             progress.Function, progress.Context);
     }
 
-    static IntPtr NativeParseMFTRecordsStreamingDefault(
+    static IntPtr NativeParseMftRecordsStreamingDefault(
         SafeHandle volumeHandle, bool includeFreed, uint bufferSizeRecords, IntPtr control,
         NativeProgressCallback progress, IntPtr sink)
     {
-        return NativeParseMFTRecordsStreaming(volumeHandle, includeFreed ? 1u : 0u, bufferSizeRecords, control,
+        return NativeParseMftRecordsStreaming(volumeHandle, includeFreed ? 1u : 0u, bufferSizeRecords, control,
             progress.Function, progress.Context, sink);
     }
 
@@ -68,7 +68,7 @@ static partial class MFTLibNative
     internal static bool GenerateSyntheticMftSized(string filePath, ulong recordCount, uint bufferSizeRecords,
         uint recordSize)
     {
-        return NativeGenerateSyntheticMFTSizedUtf8(NullTerminatedUtf8(filePath), recordCount, bufferSizeRecords,
+        return NativeGenerateSyntheticMftSizedUtf8(NullTerminatedUtf8(filePath), recordCount, bufferSizeRecords,
             recordSize);
     }
 
@@ -83,25 +83,25 @@ static partial class MFTLibNative
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial uint NativeGetMftNativeAbiVersion();
 
-    [LibraryImport(LibraryName, EntryPoint = "ParseMFTRecordsWithProgress")]
+    [LibraryImport(LibraryName, EntryPoint = "ParseMftRecordsWithProgress")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial IntPtr NativeParseMFTRecordsWithProgress(SafeHandle volumeHandle, uint includeFreed,
+    private static partial IntPtr NativeParseMftRecordsWithProgress(SafeHandle volumeHandle, uint includeFreed,
         uint bufferSizeRecords, IntPtr control, IntPtr callback, IntPtr callbackContext);
 
     // sink points at an MftParseSink the caller keeps in place for the whole call.
-    [LibraryImport(LibraryName, EntryPoint = "ParseMFTRecordsStreaming")]
+    [LibraryImport(LibraryName, EntryPoint = "ParseMftRecordsStreaming")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial IntPtr NativeParseMFTRecordsStreaming(SafeHandle volumeHandle, uint includeFreed,
+    private static partial IntPtr NativeParseMftRecordsStreaming(SafeHandle volumeHandle, uint includeFreed,
         uint bufferSizeRecords, IntPtr control, IntPtr callback, IntPtr callbackContext, IntPtr sink);
 
     [LibraryImport(LibraryName, EntryPoint = "FreeMftResult")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial void NativeFreeMftResult(IntPtr result);
 
-    [LibraryImport(LibraryName, EntryPoint = "GenerateSyntheticMFTSizedUtf8")]
+    [LibraryImport(LibraryName, EntryPoint = "GenerateSyntheticMftSizedUtf8")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [return: MarshalAs(UnmanagedType.I1)]
-    private static partial bool NativeGenerateSyntheticMFTSizedUtf8([In] byte[] filePathUtf8, ulong recordCount,
+    private static partial bool NativeGenerateSyntheticMftSizedUtf8([In] byte[] filePathUtf8, ulong recordCount,
         uint bufferSizeRecords, uint recordSize);
 
     // The dump input exports exist on every platform and take the path as null-terminated UTF-8

@@ -17,7 +17,7 @@ readelf() {
 }
 nm() {
     printf '00000000 T %s\n' OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput \
-        ParseMFTRecordsWithProgress FreeMftResult
+        ParseMftRecordsWithProgress FreeMftResult
     if [[ "${fixture_missing_export:-false}" != true ]]; then
         printf '00000000 T GetMftNativeAbiVersion\n'
     fi

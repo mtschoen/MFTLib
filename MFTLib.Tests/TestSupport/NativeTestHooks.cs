@@ -11,9 +11,9 @@ static partial class NativeTestHooks
 {
     const string LibraryName = "MFTLibNative";
 
-    [DllImport(LibraryName, EntryPoint = "GenerateFixtureMFTUtf8", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(LibraryName, EntryPoint = "GenerateFixtureMftUtf8", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static extern bool NativeGenerateFixtureMFTUtf8(byte[] filePathUtf8);
+    internal static extern bool NativeGenerateFixtureMftUtf8(byte[] filePathUtf8);
 
     // Native test-only exports (MFTLibNative/core/test_hooks.cpp): failure injection and observation.
     [DllImport(LibraryName, EntryPoint = "SetMaxThreads", CallingConvention = CallingConvention.Cdecl)]
@@ -114,8 +114,8 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "ResetTestState", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeResetTestState();
 
-    [DllImport(LibraryName, EntryPoint = "ParseMFTRecordsWithProgress", CallingConvention = CallingConvention.Cdecl)]
-    static extern IntPtr NativeParseMFTRecordsWithProgressRaw(IntPtr volumeHandle, uint includeFreed,
+    [DllImport(LibraryName, EntryPoint = "ParseMftRecordsWithProgress", CallingConvention = CallingConvention.Cdecl)]
+    static extern IntPtr NativeParseMftRecordsWithProgressRaw(IntPtr volumeHandle, uint includeFreed,
         uint bufferSizeRecords, IntPtr control, IntPtr callback, IntPtr callbackContext);
 
     // The dump input exports with raw pointers, for calls the typed bindings cannot express:
@@ -130,7 +130,7 @@ static partial class NativeTestHooks
     // Parse entry that takes a raw IntPtr handle and no progress control (for testing with invalid handles)
     static IntPtr NativeParseMFTRecordsRaw(IntPtr volumeHandle, uint bufferSizeRecords)
     {
-        return NativeParseMFTRecordsWithProgressRaw(volumeHandle, 0, bufferSizeRecords, IntPtr.Zero, IntPtr.Zero,
+        return NativeParseMftRecordsWithProgressRaw(volumeHandle, 0, bufferSizeRecords, IntPtr.Zero, IntPtr.Zero,
             IntPtr.Zero);
     }
 }

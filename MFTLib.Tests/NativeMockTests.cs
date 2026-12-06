@@ -55,7 +55,7 @@ public class NativeMockTests
     {
         // Leave ParseMftRecordsWithProgress at its native P/Invoke default (guaranteed by
         // TestCleanup running after every test in this class) so the call reaches the real
-        // ParseMFTRecordsWithProgress export.
+        // ParseMftRecordsWithProgress export.
         // INVALID_HANDLE_VALUE (-1) lets the native side fail gracefully with an error
         // result instead of needing a real, elevated volume handle.
         using var handle = new SafeFileHandle(new IntPtr(-1), false);

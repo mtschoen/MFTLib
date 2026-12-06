@@ -39,7 +39,7 @@ if readelf -d "$LIBRARY" | grep -Eq '\((RPATH|RUNPATH)\)'; then
     exit 1
 fi
 
-for entry in OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput ParseMFTRecordsWithProgress FreeMftResult GetMftNativeAbiVersion; do
+for entry in OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput ParseMftRecordsWithProgress FreeMftResult GetMftNativeAbiVersion; do
     if ! grep -Eq " T $entry\$" <<<"$SYMBOLS"; then
         echo "error: the library does not export $entry." >&2
         exit 1

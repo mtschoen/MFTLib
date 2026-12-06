@@ -306,7 +306,7 @@ namespace MFTLib.Index
         '67 C5 F8 77        vzeroupper'
     )) {
         $script:disassemblyOutput = $script:baselineDisassembly + @(
-            'ParseMFTRecordsWithProgress:',
+            'ParseMftRecordsWithProgress:',
             "  0000000180001020: $instruction"
         )
         Assert-Rejected { Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0' } 'outside reviewed runtime'
