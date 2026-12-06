@@ -207,10 +207,11 @@ a chunk boundary with a few requests. Configure callbacks and the limit before
 starting the operation and keep captured state alive until its work has drained.
 These hooks are instance-local and do not themselves require DoNotParallelize.
 
-Refs #1186
-
-The two FileIndex inline-content tests still use their two-minute guard; the shared
-ten-second criterion remains open.
+FileIndexBrokerInlineContentTests lower the limit to three requests on every non-bulk
+broker fixture and use the shared HangGuard. One test, marked for Windows Release only,
+moves a real full chunk end to end at the default limit: Debug builds (including Linux
+coverage and Windows native-coverage) never execute it, and its own 30-second guard is
+a hang detector, never raised to turn a run green (issue 1186).
 
 The channel-open disposal test uses ScriptedBroker's pipe-factory wrapper and
 TestGate to hold delivery of an already-connected stream. It routes ChannelOpened
