@@ -68,6 +68,9 @@
   <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
     <ProjectReference Include="..\MFTLibNative\MFTLibNative.vcxproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT' And '$(MSBuildRuntimeType)' == 'Full'">
+    <ProjectReference Include="..\NativeParseDemo\NativeParseDemo.vcxproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 
   <!-- Both samples and Benchmark build and test on every platform. -->
   <ItemGroup>
@@ -85,6 +88,17 @@
   </PropertyGroup>
 
   <Import Project="..\MFTLibNative.Linux.props" />
+
+  <!-- Visual Studio builds the demo through the project reference; the CLI build scripts build it first.
+       Copy after Build so the demo need not exist when MSBuild evaluates the test project. -->
+  <PropertyGroup>
+    <NativeParseDemoPath Condition="'$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)..\x64\$(Configuration)\NativeParseDemo.exe</NativeParseDemoPath>
+    <NativeParseDemoPath Condition="'$(OS)' != 'Windows_NT' And '$(MFTLibNativeLinuxLibrary)' != ''">$([System.IO.Path]::GetDirectoryName('$(MFTLibNativeLinuxLibrary)'))/NativeParseDemo</NativeParseDemoPath>
+  </PropertyGroup>
+  <Target Name="CopyNativeParseDemo" AfterTargets="Build"
+          Condition="'$(NativeParseDemoPath)' != '' And Exists('$(NativeParseDemoPath)')">
+    <Copy SourceFiles="$(NativeParseDemoPath)" DestinationFolder="$(OutDir)" />
+  </Target>
 
   <!-- Linux leaves out only tests whose subject is a Windows-only API that cannot be faked. -->
   <ItemGroup Condition="'$(OS)' != 'Windows_NT'">

@@ -22,6 +22,15 @@ build_linux_native() {
     fi
 }
 
+# The native parse demo links the library in $1 and lands beside it; it is tiny, so it builds even when the
+# library itself was restored from the CI cache.
+build_native_parse_demo() {
+    local build_dir="$1" build_type="$2"
+    cmake -S "$ROOT/NativeParseDemo" -B "$build_dir/native-parse-demo" -G Ninja -DCMAKE_BUILD_TYPE="$build_type" \
+        "-DMFTLIB_NATIVE_LIBRARY=$build_dir/libMFTLibNative.so"
+    cmake --build "$build_dir/native-parse-demo"
+}
+
 build_linux_main() {
     local native_output_supplied=false
     if [ "${1:-}" = "--native-output-supplied" ]; then
@@ -29,6 +38,7 @@ build_linux_main() {
         shift
     fi
     build_linux_native "$native_output_supplied" "$@"
+    build_native_parse_demo "$BUILD_DIR" Release
 
     smoke_work="$(mktemp -d)"
     trap 'rm -rf "$smoke_work"' EXIT

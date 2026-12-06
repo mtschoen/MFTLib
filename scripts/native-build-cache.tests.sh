@@ -226,7 +226,7 @@ for case_name in no-flag supplied-valid supplied-missing supplied-empty; do
 done
 printf 'library\n' > "$BUILD_DIR/libMFTLibNative.so"
 run_script "$ROOT" build-linux.sh --native-output-supplied
-assert_equal 0 "$(cmake_calls)" 'release wrapper: valid supplied output skips cmake'
+assert_equal 2 "$(cmake_calls)" 'release wrapper: valid supplied output skips the native cmake, the demo still configures and builds'
 assert_equal 1 "$(grep -c '^dotnet test ' "$STUB_LOG")" 'release wrapper runs managed tests once'
 assert_equal 'test filter: TestCategory=Smoke' "$(grep '^test filter:' "$STUB_LOG")" 'release wrapper selects Smoke'
 
@@ -285,7 +285,7 @@ chmod +x "$stubs/ninja"
 git -C "$ROOT" init -q
 git -C "$ROOT" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m fixture
 run_script "$ROOT" coverage-linux.sh --native-output-supplied
-assert_equal 0 "$(cmake_calls)" 'coverage wrapper: valid supplied build directory skips cmake'
+assert_equal 2 "$(cmake_calls)" 'coverage wrapper: valid supplied build directory skips the native cmake, the demo still configures and builds'
 assert_equal 1 "$(grep -c '^dotnet test ' "$STUB_LOG")" 'coverage wrapper still runs the managed tests'
 assert_equal "$(git -C "$ROOT" rev-parse HEAD)" "$(cat "$ROOT/coverage-report/commit.txt")" 'coverage wrapper stamps the fixture HEAD'
 status=0

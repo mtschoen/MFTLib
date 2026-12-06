@@ -59,6 +59,15 @@ coverage_linux_native() {
     find "$BUILD_DIR" -name '*.gcda' -delete
 }
 
+# The native parse demo links the library in $1 and lands beside it; it builds even when the library itself was
+# restored from the CI cache.
+build_native_parse_demo() {
+    local build_dir="$1" build_type="$2"
+    cmake -S "$ROOT/NativeParseDemo" -B "$build_dir/native-parse-demo" -G Ninja -DCMAKE_BUILD_TYPE="$build_type" \
+        "-DMFTLIB_NATIVE_LIBRARY=$build_dir/libMFTLibNative.so"
+    cmake --build "$build_dir/native-parse-demo"
+}
+
 coverage_linux_query_instrumentation() {
     local native="$BUILD_DIR/libMFTLibNative.so"
     local trx="$REPORT_DIR/query-instrumentation.trx"
@@ -163,6 +172,7 @@ fi
 # --- Native build ---------------------------------------------------------------
 
 coverage_linux_native "$NATIVE_OUTPUT_SUPPLIED"
+build_native_parse_demo "$BUILD_DIR" Debug
 
 mkdir -p "$REPORT_DIR"
 

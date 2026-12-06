@@ -61,6 +61,14 @@ function Get-ExpectedBuildCommands([string] $Configuration, [bool] $NoRestore) {
         )
     }
     [pscustomobject]@{
+        FilePath = $msbuild
+        Arguments = @(
+            (Join-Path $repository 'NativeParseDemo/NativeParseDemo.vcxproj'),
+            '-t:Build', "-p:Configuration=$Configuration", '-p:Platform=x64',
+            '-p:PlatformToolset=v143', '-p:BuildProjectReferences=false', "-p:SolutionDir=$repository\", '-v:minimal', '-nologo'
+        )
+    }
+    [pscustomobject]@{
         FilePath = 'dotnet'
         Arguments = @('build', (Join-Path $repository 'MFTLib.Tests/MFTLib.Tests.csproj'), '-c', $Configuration, '-p:Platform=x64', '--no-restore')
     }
@@ -230,18 +238,16 @@ try {
         if ($case.Absent) { Remove-Item -LiteralPath (Join-Path $suppliedDirectory "MFTLibNative.$($case.Absent)") }
         if ($case.Hollow) { Clear-Content -LiteralPath (Join-Path $suppliedDirectory "MFTLibNative.$($case.Hollow)") }
         $commands.Clear()
-        # A valid supplied output needs no Visual Studio discovery at all.
-        $discoveryFailure = $case.Skips
         Invoke-WindowsBuild -RepositoryRoot $repository -NoRestore -NativeOutputSupplied 6>$null
-        $discoveryFailure = $false
         $expected = @(Get-ExpectedBuildCommands 'Release' $true)
-        if ($case.Skips) { $expected = @($expected | Where-Object { $_.FilePath -ne $msbuild }) }
+        # A valid supplied output skips only the native project; the demo still builds against its import library.
+        if ($case.Skips) { $expected = @($expected | Where-Object { $_.Arguments[0] -notlike '*MFTLibNative.vcxproj' }) }
         Assert-Equal ($commands.ToArray() | ConvertTo-Json -Depth 5 -Compress) ($expected | ConvertTo-Json -Depth 5 -Compress) "supplied native output: $($case.Name)"
     }
     $commands.Clear()
     Remove-Item -LiteralPath $suppliedDirectory -Recurse -Force
     Invoke-WindowsBuild -RepositoryRoot $repository -NoRestore 6>$null
-    Assert-Equal (@($commands | Where-Object { $_.FilePath -eq $msbuild }).Count) 1 'native build runs when no output is supplied'
+    Assert-Equal (@($commands | Where-Object { $_.Arguments[0] -like '*MFTLibNative.vcxproj' }).Count) 1 'native build runs when no output is supplied'
 
     $commands.Clear()
     $discoveryFailure = $true
@@ -528,7 +534,7 @@ exit 0
                     $global:WindowsReleaseEvents.Add('clean')
                     $global:LASTEXITCODE = $cleanExitCode
                 } elseif ($arguments -contains '-t:Build') {
-                    $global:WindowsReleaseEvents.Add('native-build')
+                    $global:WindowsReleaseEvents.Add($(if ($arguments[0] -like '*NativeParseDemo.vcxproj') { 'demo-build' } else { 'native-build' }))
                     $global:LASTEXITCODE = 0
                 } else { throw "Unexpected MSBuild operation: $arguments" }
             }
@@ -550,7 +556,7 @@ exit 0
             }
         }
         $expected = if ($cleanExitCode) { @('clean') } else {
-            @('clean', 'coverage', 'restore', 'native-build') + @('managed-build') + @('query-instrumentation')
+            @('clean', 'coverage', 'restore', 'native-build', 'demo-build') + @('managed-build') + @('query-instrumentation')
         }
         Assert-Equal ($global:WindowsReleaseEvents -join '|') ($expected -join '|') "release Clean exit $cleanExitCode"
         Assert-Equal (Get-Location).Path $releaseLocation 'release build restores caller location'
@@ -578,6 +584,7 @@ Assert-Equal $debugProperties.LinkIncremental 'false' 'PROFILE disables incremen
 $solution = Get-Content -LiteralPath (Join-Path $sourceRoot 'MFTLib.sln') -Raw
 Assert-Equal ([regex]::Matches($solution, 'ProjectSection\(ProjectDependencies\)').Count) 0 'project references own build ordering'
 foreach ($relativeProject in @(
+    'NativeParseDemo/NativeParseDemo.vcxproj',
     'MFTLib/MFTLib.csproj',
     'MFTLib.Tests/MFTLib.Tests.csproj',
     'SampleProgram.Direct/SampleProgram.Direct.csproj',
@@ -590,6 +597,11 @@ foreach ($relativeProject in @(
     })
     Assert-Equal $references.Count 1 "$relativeProject retains native build ordering"
 }
+[xml]$testProject = Get-Content -LiteralPath (Join-Path $sourceRoot 'MFTLib.Tests/MFTLib.Tests.csproj') -Raw
+$demoReference = $testProject.Project.ItemGroup.ProjectReference | Where-Object {
+    $_.Include -eq '..\NativeParseDemo\NativeParseDemo.vcxproj'
+}
+Assert-Equal $demoReference.ReferenceOutputAssembly 'false' 'test project orders the demo build without referencing its output'
 
 $sharedPropsName = 'MFTLibNative.Linux.props'
 $sharedPropsPath = Join-Path $sourceRoot $sharedPropsName

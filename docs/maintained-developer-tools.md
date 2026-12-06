@@ -39,8 +39,8 @@ have Syntax as their baseline coverage.
 | `scripts/benchmark-report-workflow.tests.sh` | Assert the benchmark-report trigger shape, runner label, tokens and CI ignore lists, with negative controls | agent, CI | Syntax; Linux Test the benchmark report workflow (`benchmark-report` path scope) |
 | `scripts/benchmark-report.tests.ps1` | Exercise the quiet gate, capture, skip decision, issue helper and orchestration offline | agent, CI | Syntax; Windows Test benchmark report tooling (`benchmark-report` path scope) |
 | `scripts/build-linux-native.ps1` | Build and validate Linux release native library through WSL | release | Syntax; WSL orchestration is hand-run |
-| `scripts/build-linux.sh` | Build Release Linux native library and managed Smoke tier | agent, release, CI | Syntax; Linux package build step; Linux native-build-cache.tests.sh supplied-output cases |
-| `scripts/build-windows.ps1` | Restore and build native and managed Windows projects | attended, agent, release, CI | Syntax; Windows build-windows.tests.ps1 (including supplied-output cases) and coverage build |
+| `scripts/build-linux.sh` | Build Release Linux native library and the native parse demo beside it, then the managed Smoke tier | agent, release, CI | Syntax; Linux package build step; Linux native-build-cache.tests.sh supplied-output cases |
+| `scripts/build-windows.ps1` | Restore and build native, native parse demo and managed Windows projects | attended, agent, release, CI | Syntax; Windows build-windows.tests.ps1 (including supplied-output cases) and coverage build |
 | `scripts/build-windows.tests.ps1` | Check build discovery, callers and project outputs | agent, CI | Syntax; Windows Test Windows build script |
 | `scripts/changed-files.sh` | Classify docs and pin-only changes and tooling self-test path scopes | agent, CI via preflight | Syntax; Windows and Linux ci-preflight.tests.sh |
 | `scripts/check-linux-native.sh` | Validate ELF architecture, exports, paths and runtime floors | agent, release, CI | Syntax; Linux package check-linux-native.tests.sh and real library check |
@@ -53,7 +53,7 @@ have Syntax as their baseline coverage.
 | `scripts/ci-post-clean-destructive.ps1` | Verify initialization in a destructively cleaned disposable checkout | CI, agent in disposable checkout | Syntax; Windows ci-preflight.tests.sh fixtures and main-push post-clean step |
 | `scripts/ci-preflight.tests.sh` | Regress local dispatcher, classifier and workflow wiring | agent, CI | Syntax; Windows and Linux Test the CI preflight dispatcher |
 | `scripts/coverage-child.ps1` | Run and monitor coverage children using explicit completion evidence | attended, agent via coverage callers | Syntax; Windows test-native-coverage-elevated.ps1 |
-| `scripts/coverage-linux.sh` | Collect Linux native and managed coverage; run the query-instrumentation companion with `--query-instrumentation-only` | agent, CI | Syntax; Linux Run coverage and Run query instrumentation tests; Linux native-build-cache.tests.sh supplied-output cases |
+| `scripts/coverage-linux.sh` | Collect Linux native and managed coverage (the native parse demo is built beside the coverage library); run the query-instrumentation companion with `--query-instrumentation-only` | agent, CI | Syntax; Linux Run coverage and Run query instrumentation tests; Linux native-build-cache.tests.sh supplied-output cases |
 | `scripts/coverage-log.ps1` | Incrementally stream coverage logs, retaining partial lines | attended, agent via coverage children | Syntax; Windows test-native-coverage-elevated.ps1 |
 | `scripts/coverage-status.ps1` | Validate measurements and choose coverage status | agent, CI via publisher | Syntax; Windows test-coverage-status.ps1 |
 | `tools/generate_test_report.py` | Generate the deterministic CI summary from TRX and Cobertura artifacts | CI publish-report, agent with explicit output path | Linux Test summary report generator |

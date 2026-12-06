@@ -49,7 +49,7 @@ lint:
     # inspection must be fixed, nothing suppressed.
     jb: true
     jbSeverityFloor: SUGGESTION
-    jbProjects: "MFTLibNative"
+    jbProjects: "MFTLibNative;NativeParseDemo"
 
 quality:
   maxFunctionLoc: 80

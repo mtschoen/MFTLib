@@ -41,7 +41,7 @@ function Invoke-WindowsBuild {
     $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\', '/')
     Push-Location -LiteralPath $RepositoryRoot
     try {
-        # Discover before restoring so a missing toolchain fails first; a supplied output needs no MSBuild unless it falls back.
+        # Discover before restoring so a missing toolchain fails first; a supplied output still needs MSBuild for the demo below.
         $msbuild = if ($NativeOutputSupplied) { $null } else { Get-WindowsMSBuild }
         if (-not $NoRestore) {
             Write-Host 'Restoring NuGet packages...' -ForegroundColor Cyan
@@ -67,6 +67,15 @@ function Invoke-WindowsBuild {
                 '-p:PlatformToolset=v143', "-p:SolutionDir=$RepositoryRoot\", '-v:minimal', '-nologo'
             )
         }
+
+        # The native parse demo links the import library the native step just produced or restored.
+        if (-not $msbuild) { $msbuild = Get-WindowsMSBuild }
+        Write-Host "Building the native parse demo ($Configuration|x64)..." -ForegroundColor Cyan
+        Invoke-WindowsBuildCommand $msbuild @(
+            (Join-Path $RepositoryRoot 'NativeParseDemo/NativeParseDemo.vcxproj'),
+            '-t:Build', "-p:Configuration=$Configuration", '-p:Platform=x64',
+            '-p:PlatformToolset=v143', '-p:BuildProjectReferences=false', "-p:SolutionDir=$RepositoryRoot\", '-v:minimal', '-nologo'
+        )
 
         # MFTLib.Tests references every other managed project, so one build produces all six outputs.
         Write-Host "Building managed projects ($Configuration|x64)..." -ForegroundColor Cyan

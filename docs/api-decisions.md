@@ -1758,6 +1758,9 @@ header field cannot answer.
 **Reason:** it is the one-call way to get parse results, a useful gut check on the parser. Without it, a caller or a
 test that wants the records of a small dump would have to assemble them from the streaming slices. The parser tests and
 two Benchmark callers (`native-timings` and its memory measurement, `MeasureNativeMemoryAsync`) use it.
+`NativeParseDemo` (a C++ program in the repository, not shipped) is the reasoned native caller of `ParseMftDumpInput`: it
+exercises the one-call parse from outside .NET, and `NativeParseDemoTests` compares its output with the managed whole-result
+parse (owner consent 2026-12-05, issue 1130).
 
 **Revisit only if:** a second path that returns records in one call replaces it, or the parser tests and the Benchmark
 verbs stop needing parse results as a whole.
