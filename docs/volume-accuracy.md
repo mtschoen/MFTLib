@@ -1,6 +1,6 @@
 # Volume accuracy check
 
-`SampleProgram.Direct accuracy DRIVE` compares what MFTLib reads from a real NTFS volume with an independent
+`VolumeAccuracy.exe DRIVE` (the `VolumeAccuracy` developer tool, built beside `Benchmark`) compares what MFTLib reads from a real NTFS volume with an independent
 directory walk of the same volume, so a scan that drops, misplaces or mis-sizes entries shows up as a count instead
 of a consumer report that looks wrong (issue 1000).
 Passing it on drive E gates the 0.3 release (owner ruling 2026-12-03).
@@ -11,22 +11,25 @@ The check reads the live MFT, so it needs elevation and an attended desktop ([el
 Release, then run the executable from a terminal:
 
 ```powershell
-.\SampleProgram.Direct\bin\x64\Release\net10.0\SampleProgram.Direct.exe accuracy E --report $env:TEMP\mftlib-accuracy-E.txt
+.\VolumeAccuracy\bin\x64\Release\net10.0\VolumeAccuracy.exe E --report $env:TEMP\mftlib-accuracy-E.txt
 ```
 
+- `--source local` explicitly selects the default live-volume source. Dumps are not supported.
+- `--include-freed` includes freed records in the MFT scan; the comparison still uses only live rows.
 - `--examples N` keeps up to N example lines per class (default 5).
 - `--report PATH` also writes the report to PATH. Choose a path outside the repository: the result is counts and a
   few examples, and no raw listing is ever committed.
 - `--compare-last-write` also compares last-write times (off by default).
 
-An elevated run writes its console output to `output.log` beside the executable, as every local-volume Direct verb does. The exit
+An elevated run writes its console output to `output.log` beside the executable, as Direct's local-volume verbs do. With `MFTLIB_SAMPLE_UNATTENDED=1` an unelevated Windows run
+refuses with exit 1 and no prompt ([elevation](elevation.md)). The exit
 code is 0 when no unexplained class has a count, 3 when one does, 2 for a command-line error and 1 for a failure.
 A run that relaunched itself elevated returns 1 from the unelevated parent whenever the elevated run returned
 nonzero; read the report for the verdict.
 
 ## What it compares
 
-1. MFTLib pass: the verb opens a `CacheMode.Disabled`, `MftOnly` index of the volume and reads every live row's path,
+1. MFTLib pass: the tool opens a `CacheMode.Disabled`, `MftOnly` index of the volume and reads every live row's path,
    directory flag, size (when known), record number and last-write time (when known).
 2. Walk pass: a recursive listing through `FileSystemEnumerable` from the index's root directory, with
    `AttributesToSkip = 0` (hidden and system entries are listed). Failing to list the root directory itself fails the
@@ -79,6 +82,6 @@ and both use a file's long name.
 
 ## Tests
 
-The comparison is pure and runs over synthetic inputs in `AccuracyComparerTests`. `DirectAccuracyVerbTests` runs
-the verb end to end with no real volume: a scripted MFT source rooted at a temporary directory, the real walk and
+The comparison is pure and runs over synthetic inputs in `AccuracyComparerTests`. `VolumeAccuracyHostTests` runs
+the check end to end with no real volume: a scripted MFT source rooted at a temporary directory, the real walk and
 restat of that directory and a fixed clock. Both run in the Windows and Linux coverage jobs.

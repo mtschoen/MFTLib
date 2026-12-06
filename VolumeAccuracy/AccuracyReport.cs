@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
 /// <summary>The counts per class and the first few example lines of each, plus the totals each pass produced.</summary>
 internal sealed class AccuracyReport(int exampleLimit)

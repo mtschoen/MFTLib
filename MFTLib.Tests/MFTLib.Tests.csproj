@@ -72,11 +72,12 @@
     <ProjectReference Include="..\NativeParseDemo\NativeParseDemo.vcxproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <!-- Both samples and Benchmark build and test on every platform. -->
+  <!-- Both samples, Benchmark and VolumeAccuracy build and test on every platform. -->
   <ItemGroup>
     <ProjectReference Include="..\SampleProgram.Direct\SampleProgram.Direct.csproj" />
     <ProjectReference Include="..\SampleProgram.Watch\SampleProgram.Watch.csproj" />
     <ProjectReference Include="..\Benchmark\Benchmark.csproj" />
+    <ProjectReference Include="..\VolumeAccuracy\VolumeAccuracy.csproj" />
   </ItemGroup>
 
   <!-- Coverlet include filter: restrict coverage to our four assemblies.
@@ -84,7 +85,7 @@
        This sidesteps the PS7 + dotnet CLI + MSBuild comma-splitting issue that
        prevented passing -p:Include on the command line. -->
   <PropertyGroup Condition="'$(CollectCoverage)' == 'true'">
-    <Include>[MFTLib]*,[SampleProgram.Direct]*,[SampleProgram.Watch]*,[Benchmark]*,[MFTLibTestExtensions]*</Include>
+    <Include>[MFTLib]*,[SampleProgram.Direct]*,[SampleProgram.Watch]*,[Benchmark]*,[VolumeAccuracy]*,[MFTLibTestExtensions]*</Include>
   </PropertyGroup>
 
   <Import Project="..\MFTLibNative.Linux.props" />

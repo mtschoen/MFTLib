@@ -41,7 +41,7 @@ lint:
     roslynator: true
     jbSeverityFloor: WARNING
     jbExcludeTypes: []
-    jbProjects: "MFTLib;MFTLib.Tests;SampleProgram.Direct;SampleProgram.Watch;Benchmark;MFTLibTestExtensions"
+    jbProjects: "MFTLib;MFTLib.Tests;SampleProgram.Direct;SampleProgram.Watch;Benchmark;MFTLibTestExtensions;VolumeAccuracy"
   cpp:
     # The native tree is now scored by this gate (no longer excluded). It runs
     # cppcheck + clang-tidy + clang-format + ai-slop AND jb inspectcode

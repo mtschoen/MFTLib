@@ -1,6 +1,6 @@
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
-// The inputs and outcome classes of the accuracy verb, which compares MFTLib's rows of a volume with an independent
+// The inputs and outcome classes of the accuracy check, which compares MFTLib's rows of a volume with an independent
 // directory walk of the same volume. Everything here is plain data so the comparison runs over synthetic inputs.
 
 /// <summary>One entry the directory walk listed: the values come from the parent directory's listing.</summary>

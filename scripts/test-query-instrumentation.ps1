@@ -66,6 +66,7 @@ function Assert-QueryInstrumentationNativeOutputs {
                 'SampleProgram.Direct',
                 'SampleProgram.Watch',
                 'Benchmark',
+                'VolumeAccuracy',
                 'MFTLib.Tests'
             )) {
                 $outputDirectory = Join-Path $queryTestsRoot "$project/bin/x64/Release/net10.0"

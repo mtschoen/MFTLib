@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 
 #if SAMPLE_WATCH
 namespace SampleProgram.Watch;
+#elif VOLUME_ACCURACY
+namespace VolumeAccuracy;
 #else
 namespace SampleProgram.Direct;
 #endif
@@ -15,8 +17,8 @@ partial class SampleHost
 
     readonly TextReader _input;
 
-    // Only the Direct output-log relaunch sets this: an elevated relaunch writes to output.log and its window closes at
-    // once, so the unelevated parent holds the window. Watch never sets it and always pauses when attended.
+    // Direct and VolumeAccuracy set this when the elevated child writes to output.log. The child skips the exit
+    // pause so the unelevated parent holds the window. Watch never sets it and always pauses when attended.
     bool _outputRedirectedToFile;
 
     /// <summary>

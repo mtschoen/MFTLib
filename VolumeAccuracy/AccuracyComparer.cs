@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
 /// <summary>
 ///     Compares MFTLib's live rows of a volume with a directory walk of the same volume and classifies every path's

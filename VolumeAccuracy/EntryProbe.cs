@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
 /// <summary>
-///     The restat the accuracy verb takes of each difference: what the file system says about one path now. On
+///     The restat the accuracy check takes of each difference: what the file system says about one path now. On
 ///     Windows it opens the entry itself (not its directory listing) for attributes only, without following a reparse
 ///     point, and reads the size, link count and file index from the handle; elsewhere, and when that open is refused,
 ///     it falls back to the managed file information, which reports one link and no record number.

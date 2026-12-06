@@ -31,6 +31,8 @@ function Write-Report([string]$Percentage, [int]$IndexHits = 1) {
 <class name="SampleProgram.Watch.SampleHost"><lines><line number="1" hits="1"/></lines></class>
 </classes></package><package name="Benchmark"><classes>
 <class name="Benchmark.BenchmarkRunner"><lines><line number="1" hits="1"/></lines></class>
+</classes></package><package name="VolumeAccuracy"><classes>
+<class name="VolumeAccuracy.SampleHost"><lines><line number="1" hits="1"/></lines></class>
 </classes></package><package name="MFTLibTestExtensions"><classes>
 <class name="MFTLibTestExtensions.BrokerTestHarness" filename="MFTLibTestExtensions/BrokerTestHarness.cs">
 <methods><method name="StartInProcess" signature="()" line-rate="1" branch-rate="1"><lines>

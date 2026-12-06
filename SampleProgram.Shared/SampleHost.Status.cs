@@ -2,6 +2,8 @@ using MFTLib.Index;
 
 #if SAMPLE_WATCH
 namespace SampleProgram.Watch;
+#elif VOLUME_ACCURACY
+namespace VolumeAccuracy;
 #else
 namespace SampleProgram.Direct;
 #endif
@@ -21,6 +23,7 @@ partial class SampleHost
         return status.Block ?? throw new InvalidOperationException("The root is offline; nothing was scanned.");
     }
 
+#if !VOLUME_ACCURACY
     void WriteStatus(RootStatus status)
     {
         var block = RequireReadyBlock(status);
@@ -30,6 +33,7 @@ partial class SampleHost
             ? $"Catch-up lost: {loss.Cause}"
             : $"Catch-up held; watch supported: {status.Watch.IsSupported}");
     }
+#endif
 
     // Reports each scan phase when it starts and again each time its count advanced another ProgressRowInterval within it,
     // tracked per drive so one drive's progress never hides another's phase change or completion. The interval counts rows

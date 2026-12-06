@@ -12,6 +12,8 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
 2. Complete attended library and consumer smokes at that commit. Record the exact
    library and consumer pins, test counts, coverage and results in the maintainer's release checklist.
    Verify the required checks in [quality gates](quality-gates.md).
+   - Run the [standalone volume accuracy check on drive E](volume-accuracy.md#running-it) and record
+     `Result: PASS, no unexplained differences.` in the attended checklist.
    - Complete the [benchmark release checklist](#benchmark-release-checklist) on a quiet machine before the clean-tree release dry run. Record each scenario's comparison result and the measured code revision in the maintainer's release checklist.
 3. Run the dry run on a Windows release host with the documented toolchains and WSL distribution.
    For both modes, set `MFTLIB_GITEA_REPOSITORY_URL` to the canonical repository's

@@ -589,7 +589,8 @@ foreach ($relativeProject in @(
     'MFTLib.Tests/MFTLib.Tests.csproj',
     'SampleProgram.Direct/SampleProgram.Direct.csproj',
     'SampleProgram.Watch/SampleProgram.Watch.csproj',
-    'Benchmark/Benchmark.csproj'
+    'Benchmark/Benchmark.csproj',
+    'VolumeAccuracy/VolumeAccuracy.csproj'
 )) {
     [xml]$project = Get-Content -LiteralPath (Join-Path $sourceRoot $relativeProject) -Raw
     $references = @($project.Project.ItemGroup.ProjectReference | Where-Object {
@@ -794,7 +795,7 @@ try {
     New-Item -ItemType Directory -Path $windowsNativeDirectory -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $windowsNativeDirectory 'MFTLibNative.dll') -Value 'windows-native-dll' -NoNewline
     Set-Content -LiteralPath (Join-Path $windowsNativeDirectory 'MFTLibNative.pdb') -Value 'windows-native-pdb' -NoNewline
-    foreach ($projectName in @('MFTLib', 'MFTLibTestExtensions', 'SampleProgram.Direct', 'SampleProgram.Watch', 'Benchmark', 'MFTLib.Tests')) {
+    foreach ($projectName in @('MFTLib', 'MFTLibTestExtensions', 'SampleProgram.Direct', 'SampleProgram.Watch', 'Benchmark', 'VolumeAccuracy', 'MFTLib.Tests')) {
         $projectOut = Join-Path $companionFixtureRoot "artifacts/query-tests/$projectName/bin/x64/Release/net10.0"
         New-Item -ItemType Directory -Path $projectOut -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $projectOut 'MFTLibNative.dll') -Value 'windows-native-dll' -NoNewline
@@ -834,7 +835,7 @@ try {
     Rename-Item (Join-Path $companionFixtureRoot 'artifacts') 'private artifacts'
     Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $companionFixtureRoot -Platform Linux -SmokeArtifactsDirectory 'private artifacts' -VerifyCopies
 
-    # Evaluate all six managed projects under QueryTestInstrumentation=false/true, with and without MFTLibSmokeArtifactsDirectory,
+    # Evaluate all seven managed projects under QueryTestInstrumentation=false/true, with and without MFTLibSmokeArtifactsDirectory,
     # and check the pack, publish and non-boolean/host target guards in Directory.Build.targets.
     $managedGraph = @(
         'MFTLib/MFTLib.csproj',
@@ -842,6 +843,7 @@ try {
         'SampleProgram.Direct/SampleProgram.Direct.csproj',
         'SampleProgram.Watch/SampleProgram.Watch.csproj',
         'Benchmark/Benchmark.csproj',
+        'VolumeAccuracy/VolumeAccuracy.csproj',
         'MFTLib.Tests/MFTLib.Tests.csproj'
     )
     $smokeOverride = Join-Path $companionFixtureRoot 'smoke-override'

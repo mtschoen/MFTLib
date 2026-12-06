@@ -17,6 +17,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MFTLib.Tests", "MFTLib.Test
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Benchmark", "Benchmark\Benchmark.csproj", "{A1B2C3D4-E5F6-7890-ABCD-EF1234567891}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "VolumeAccuracy", "VolumeAccuracy\VolumeAccuracy.csproj", "{A1B2C3D4-E5F6-7890-ABCD-EF1234567893}"
+EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MFTLibTestExtensions", "MFTLibTestExtensions\MFTLibTestExtensions.csproj", "{C1D2E3F4-A5B6-7890-ABCD-EF1234567892}"
 EndProject
 Global
@@ -53,6 +55,10 @@ Global
 		{A1B2C3D4-E5F6-7890-ABCD-EF1234567891}.Debug|x64.Build.0 = Debug|x64
 		{A1B2C3D4-E5F6-7890-ABCD-EF1234567891}.Release|x64.ActiveCfg = Release|x64
 		{A1B2C3D4-E5F6-7890-ABCD-EF1234567891}.Release|x64.Build.0 = Release|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567893}.Debug|x64.ActiveCfg = Debug|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567893}.Debug|x64.Build.0 = Debug|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567893}.Release|x64.ActiveCfg = Release|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567893}.Release|x64.Build.0 = Release|x64
 		{C1D2E3F4-A5B6-7890-ABCD-EF1234567892}.Debug|x64.ActiveCfg = Debug|x64
 		{C1D2E3F4-A5B6-7890-ABCD-EF1234567892}.Debug|x64.Build.0 = Debug|x64
 		{C1D2E3F4-A5B6-7890-ABCD-EF1234567892}.Release|x64.ActiveCfg = Release|x64

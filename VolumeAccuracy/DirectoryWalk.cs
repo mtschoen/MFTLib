@@ -1,9 +1,9 @@
 using System.IO.Enumeration;
 
-namespace SampleProgram.Direct;
+namespace VolumeAccuracy;
 
 /// <summary>
-///     The independent side of the accuracy verb: a plain recursive listing through the platform's directory
+///     The independent side of the accuracy check: a plain recursive listing through the platform's directory
 ///     enumeration, sharing no code with MFTLib. It skips no attributes (hidden and system entries are listed), never
 ///     descends into a reparse point (a junction or symbolic link would lead off the volume or loop), fails when the
 ///     root itself cannot be listed, and records each child directory it cannot list instead of skipping it silently.

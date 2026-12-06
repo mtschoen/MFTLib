@@ -91,7 +91,7 @@ partial class SampleHost
         var index = await FileIndex.OpenAsync(options, cancellationToken).ConfigureAwait(false);
         try
         {
-            RequireReadyBlock(index.Status);
+            _ = RequireReadyBlock(index.Status);
             return index;
         }
         catch
