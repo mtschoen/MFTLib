@@ -8,7 +8,7 @@ namespace MFTLib.Tests;
 
 public partial class BenchmarkRunnerTests
 {
-    static readonly string[] MftEnumerationBlocks =
+    internal static readonly string[] MftEnumerationBlocks =
     [
         "mft-enumeration-scan", "mft-enumeration-rows", "mft-enumeration-exact-name", "mft-enumeration-substring-name",
         .. MftEnumerationShapeBlocks
@@ -35,72 +35,6 @@ public partial class BenchmarkRunnerTests
     {
         Assert.AreEqual(1, await _runner.RunAsync(["mft-enumeration", .. arguments]));
         Assert.Contains("Usage: Benchmark.exe mft-enumeration", _output.ToString());
-    }
-
-    [TestMethod]
-    public async Task Run_MftEnumeration_Synthetic_ReportsEveryBlockAndDeletesTheGeneratedDump()
-    {
-        const int iterations = 3;
-        var memoryInputs = new List<string>();
-        await using var output = new StringWriter();
-        var runner = new BenchmarkRunner(output, new SteppingTimeProvider(TimeSpan.FromMilliseconds(2)), request =>
-        {
-            Assert.IsTrue(File.Exists(request.InputPath), "Each memory worker reads the generated dump.");
-            memoryInputs.Add(request.InputPath);
-            return FixedMemoryAsync(request);
-        });
-        var reportPath = Path.Combine(_directory, "mft report.txt");
-
-        Assert.AreEqual(0, await runner.RunAsync(["MFT-ENUMERATION", "--synthetic", "4096",
-            "--exact-many-records", "4096", "--iterations", iterations.ToString(CultureInfo.InvariantCulture), "--out", reportPath]), output.ToString());
-
-        var report = await File.ReadAllTextAsync(reportPath, TestContext.CancellationToken);
-        Assert.StartsWith(report, output.ToString());
-        Assert.Contains($"Commit: {BenchmarkRunner.GetBuildCommit()}", report);
-        Assert.Contains("synthetic dump from the native bulk generator 'synthetic.mft': 4096 records of 1024 bytes", report);
-        Assert.Contains($"the median of {iterations}", report);
-        // Each timed interval reads the stepping clock twice, so every median is one step.
-        Assert.MatchesRegex(@"--- mft-enumeration-scan ---\n  Median: 2\.000 ms; Records: 4096; Slots: [1-9][0-9]*; Live rows: [1-9][0-9]*\n", Normalize(report));
-        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Median: 2\.000 ms; Records: [1-9][0-9]*;"));
-        Assert.Contains("Records per second: 2048000", report);
-        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
-        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
-        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Peak private bytes: 200\r?$"));
-        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Memory measurement: windows-os-peak\r?$"));
-
-        Assert.HasCount(MftEnumerationBlocks.Length, memoryInputs);
-        // The command input serves its ten blocks; exact-many and each of six small-index sizes read a dump of their own.
-        Assert.AreEqual(8, memoryInputs.Distinct().Count());
-        foreach (var input in memoryInputs.Distinct())
-        {
-            Assert.IsFalse(File.Exists(input), "Each generated dump is deleted.");
-        }
-
-        foreach (var scenario in MftEnumerationBlocks)
-        {
-            Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath, scenario]), output.ToString());
-        }
-    }
-
-    [TestMethod]
-    public async Task Run_MftEnumeration_SavedDump_CountsTheFixtureMatchesAndKeepsTheDump()
-    {
-        var records = MftDumpFixture.StandardRecords();
-        records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
-        records[12] = new DumpRecord("config", 11) { Size = 5 };
-        records[13] = new DumpRecord("app.CONFIG.json", 6) { Size = 7 };
-        var dump = MftDumpFixture.WriteFile(_directory, MftDumpFixture.Build(1024, 16, records));
-
-        Assert.AreEqual(0, await _runner.RunAsync(["mft-enumeration", "--dump", dump, "--iterations", "1"]),
-            _output.ToString());
-
-        var output = _output.ToString();
-        Assert.Contains("saved dump 'volume.mft': 16 records of 1024 bytes", output);
-        // Records 0 to 13 give fourteen slots; ten of them are in use with a name.
-        Assert.MatchesRegex(@"Records: 16; Slots: 14; Live rows: 10\r?\n", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 1\r?\n", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 2\r?\n", output);
-        Assert.IsTrue(File.Exists(dump), "A caller's dump is never deleted.");
     }
 
     [TestMethod]
@@ -163,15 +97,95 @@ public partial class BenchmarkRunnerTests
         }
     }
 
-    static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+    internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>A clock that moves one fixed step on every read, so an interval between two reads is exactly one step.</summary>
-    sealed class SteppingTimeProvider(TimeSpan step) : TimeProvider
+    internal sealed class SteppingTimeProvider(TimeSpan step) : TimeProvider
     {
         long _ticks;
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override long GetTimestamp() => Interlocked.Add(ref _ticks, step.Ticks);
+    }
+}
+
+[TestClass]
+public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
+{
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task Run_MftEnumeration_Synthetic_ReportsEveryBlockAndDeletesTheGeneratedDump()
+    {
+        const int iterations = 3;
+        var memoryInputs = new List<string>();
+        using var directory = new TempDirectory("benchmark-host");
+        await using var output = new StringWriter();
+        var runner = new BenchmarkRunner(output, new BenchmarkRunnerTests.SteppingTimeProvider(TimeSpan.FromMilliseconds(2)), request =>
+        {
+            Assert.IsTrue(File.Exists(request.InputPath), "Each memory worker reads the generated dump.");
+            memoryInputs.Add(request.InputPath);
+            return BenchmarkRunnerTests.FixedMemoryAsync(request);
+        });
+        var reportPath = Path.Combine(directory.Path, "mft report.txt");
+
+        Assert.AreEqual(0, await runner.RunAsync(["MFT-ENUMERATION", "--synthetic", "4096",
+            "--exact-many-records", "4096", "--iterations", iterations.ToString(CultureInfo.InvariantCulture), "--out", reportPath]), output.ToString());
+
+        var report = await File.ReadAllTextAsync(reportPath, TestContext.CancellationToken);
+        Assert.StartsWith(report, output.ToString());
+        Assert.Contains($"Commit: {BenchmarkRunner.GetBuildCommit()}", report);
+        Assert.Contains("synthetic dump from the native bulk generator 'synthetic.mft': 4096 records of 1024 bytes", report);
+        Assert.Contains($"the median of {iterations}", report);
+        // Each timed interval reads the stepping clock twice, so every median is one step.
+        Assert.MatchesRegex(@"--- mft-enumeration-scan ---\n  Median: 2\.000 ms; Records: 4096; Slots: [1-9][0-9]*; Live rows: [1-9][0-9]*\n", BenchmarkRunnerTests.Normalize(report));
+        Assert.AreEqual(BenchmarkRunnerTests.MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Median: 2\.000 ms; Records: [1-9][0-9]*;"));
+        Assert.Contains("Records per second: 2048000", report);
+        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
+        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
+        Assert.AreEqual(BenchmarkRunnerTests.MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Peak private bytes: 200\r?$"));
+        Assert.AreEqual(BenchmarkRunnerTests.MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Memory measurement: windows-os-peak\r?$"));
+
+        Assert.HasCount(BenchmarkRunnerTests.MftEnumerationBlocks.Length, memoryInputs);
+        // The command input serves its ten blocks; exact-many and each of six small-index sizes read a dump of their own.
+        Assert.AreEqual(8, memoryInputs.Distinct().Count());
+        foreach (var input in memoryInputs.Distinct())
+        {
+            Assert.IsFalse(File.Exists(input), "Each generated dump is deleted.");
+        }
+
+        foreach (var scenario in BenchmarkRunnerTests.MftEnumerationBlocks)
+        {
+            Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath, scenario]), output.ToString());
+        }
+    }
+}
+
+[TestClass]
+public sealed partial class BenchmarkRunnerMftEnumerationSavedDumpTests
+{
+    [TestMethod]
+    public async Task Run_MftEnumeration_SavedDump_CountsTheFixtureMatchesAndKeepsTheDump()
+    {
+        using var directory = new TempDirectory("benchmark-host");
+        await using var outputWriter = new StringWriter();
+        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
+        var records = MftDumpFixture.StandardRecords();
+        records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
+        records[12] = new DumpRecord("config", 11) { Size = 5 };
+        records[13] = new DumpRecord("app.CONFIG.json", 6) { Size = 7 };
+        var dump = MftDumpFixture.WriteFile(directory.Path, MftDumpFixture.Build(1024, 16, records));
+
+        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--dump", dump, "--iterations", "1"]),
+            outputWriter.ToString());
+
+        var output = outputWriter.ToString();
+        Assert.Contains("saved dump 'volume.mft': 16 records of 1024 bytes", output);
+        // Records 0 to 13 give fourteen slots; ten of them are in use with a name.
+        Assert.MatchesRegex(@"Records: 16; Slots: 14; Live rows: 10\r?\n", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 1\r?\n", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 2\r?\n", output);
+        Assert.IsTrue(File.Exists(dump), "A caller's dump is never deleted.");
     }
 }

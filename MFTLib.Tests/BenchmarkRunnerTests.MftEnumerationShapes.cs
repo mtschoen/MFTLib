@@ -10,7 +10,7 @@ namespace MFTLib.Tests;
 public partial class BenchmarkRunnerTests
 {
     /// <summary>The blocks D4 lists as missing, spelled out so a rename in the benchmark fails here.</summary>
-    static string[] MftEnumerationShapeBlocks =>
+    internal static string[] MftEnumerationShapeBlocks =>
     [
         "mft-enumeration-rows-filtered", "mft-enumeration-rows-exact-name", "mft-enumeration-rows-subtree",
         "mft-enumeration-search-subtree", "mft-enumeration-search-all", "mft-enumeration-children-large",
@@ -22,61 +22,6 @@ public partial class BenchmarkRunnerTests
         "mft-enumeration-small-index-search-65538", "mft-enumeration-small-index-rows-65538",
         "mft-enumeration-small-index-search-70000", "mft-enumeration-small-index-rows-70000"
     ];
-
-    [TestMethod]
-    public async Task Run_MftEnumeration_SavedDump_CountsEveryShapeOnTheFixture()
-    {
-        var records = MftDumpFixture.StandardRecords();
-        records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
-        records[12] = new DumpRecord("config", 11) { Size = 5 };
-        records[13] = new DumpRecord("app.CONFIG.json", 6) { Size = 7 };
-        records[14] = new DumpRecord("big.bin", 6) { Size = 200_000_000, NonResidentData = true };
-        var dump = MftDumpFixture.WriteFile(_directory, MftDumpFixture.Build(1024, 16, records));
-
-        Assert.AreEqual(0, await _runner.RunAsync(["mft-enumeration", "--dump", dump, "--exact-many-records", "16",
-            "--iterations", "1"]), _output.ToString());
-
-        var output = _output.ToString();
-        // Eleven live rows in record order; the first directory below the root, documents, owns six of them.
-        AssertRowBlock(output, "mft-enumeration-rows", 11,
-            "$MFT", ".", "documents", "Notes.txt", "Deep", "leaf.txt", "sizeless.bin", ".git", "config",
-            "app.CONFIG.json", "big.bin");
-        AssertRowBlock(output, "mft-enumeration-rows-filtered", 1, "big.bin");
-        AssertRowBlock(output, "mft-enumeration-rows-exact-name", 1, ".git");
-        AssertRowBlock(output, "mft-enumeration-rows-subtree", 6,
-            "documents", "Notes.txt", "Deep", "leaf.txt", "app.CONFIG.json", "big.bin");
-        AssertMatchBlock(output, "mft-enumeration-search-subtree", 6);
-        AssertMatchBlock(output, "mft-enumeration-search-all", 11);
-        // The root's children: $MFT, documents, sizeless.bin and .git; the root is not its own child.
-        AssertMatchBlock(output, "mft-enumeration-children-large", 4);
-        // Exact-many reads a generated dump of its own, so its count is the generator's, not the fixture's.
-        Assert.MatchesRegex(@"--- mft-enumeration-exact-many ---\r?\n  Median: [0-9.]+ ms; Records: 16; Matches: [1-9][0-9]*; Above", output);
-        Assert.Contains("Above 65536 (parallel candidate path): no", output);
-        foreach (var block in MftEnumerationShapeBlocks)
-        {
-            Assert.Contains($"--- {block} ---", output);
-        }
-    }
-
-    [TestMethod]
-    public async Task Run_MftEnumeration_SmallIndexBlocks_ReportTheRealSlotsOfEachDump()
-    {
-        Assert.AreEqual(0, await _runner.RunAsync(["mft-enumeration", "--synthetic", "64",
-            "--iterations", "1"]), _output.ToString());
-
-        var output = _output.ToString();
-        var exactMany = BlockText(output, BenchmarkRunner.MftEnumerationExactMany);
-        var match = Regex.Match(exactMany, @"; Matches: ([0-9]+); Above 65536 \(parallel candidate path\): yes");
-        Assert.IsTrue(match.Success, exactMany);
-        Assert.IsGreaterThan(BenchmarkRunner.MftEnumerationParallelCandidateThreshold,
-            long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), exactMany);
-
-        // Each small-index sample is one hundred calls, so the covered slots are one hundred times the dump's slots.
-        Assert.MatchesRegex(@"--- mft-enumeration-small-index-rows-1000 ---\r?\n  Median: [0-9.]+ ms; Records: 100000; Rows: [1-9][0-9]*;", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-small-index-search-32768 ---\r?\n  Median: [0-9.]+ ms; Records: 3276800; Matches: [1-9][0-9]*\r?\n", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-small-index-rows-65536 ---\r?\n  Median: [0-9.]+ ms; Records: 6553600; Rows: [1-9][0-9]*;", output);
-        Assert.AreEqual(Regex.Count(output, "small-index-rows-"), Regex.Count(output, "small-index-search-"));
-    }
 
     [TestMethod]
     public async Task MftEnumerationPasses_SmallIndexScenarios_InvokeQueryOneHundredTimesPerSample()
@@ -99,6 +44,55 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, rowCalls);
     }
 
+    internal static string BlockText(string output, string block)
+    {
+        var start = output.IndexOf($"--- {block} ---", StringComparison.Ordinal);
+        Assert.IsGreaterThanOrEqualTo(0, start, block);
+        var end = output.IndexOf("--- mft-", start + 1, StringComparison.Ordinal);
+        return end < 0 ? output[start..] : output[start..end];
+    }
+}
+
+public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
+{
+    [TestMethod]
+    public async Task Run_MftEnumeration_SavedDump_CountsEveryShapeOnTheFixture()
+    {
+        using var directory = new TempDirectory("benchmark-host");
+        await using var outputWriter = new StringWriter();
+        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
+        var records = MftDumpFixture.StandardRecords();
+        records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
+        records[12] = new DumpRecord("config", 11) { Size = 5 };
+        records[13] = new DumpRecord("app.CONFIG.json", 6) { Size = 7 };
+        records[14] = new DumpRecord("big.bin", 6) { Size = 200_000_000, NonResidentData = true };
+        var dump = MftDumpFixture.WriteFile(directory.Path, MftDumpFixture.Build(1024, 16, records));
+
+        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--dump", dump, "--exact-many-records", "16",
+            "--iterations", "1"]), outputWriter.ToString());
+
+        var output = outputWriter.ToString();
+        // Eleven live rows in record order; the first directory below the root, documents, owns six of them.
+        AssertRowBlock(output, "mft-enumeration-rows", 11,
+            "$MFT", ".", "documents", "Notes.txt", "Deep", "leaf.txt", "sizeless.bin", ".git", "config",
+            "app.CONFIG.json", "big.bin");
+        AssertRowBlock(output, "mft-enumeration-rows-filtered", 1, "big.bin");
+        AssertRowBlock(output, "mft-enumeration-rows-exact-name", 1, ".git");
+        AssertRowBlock(output, "mft-enumeration-rows-subtree", 6,
+            "documents", "Notes.txt", "Deep", "leaf.txt", "app.CONFIG.json", "big.bin");
+        AssertMatchBlock(output, "mft-enumeration-search-subtree", 6);
+        AssertMatchBlock(output, "mft-enumeration-search-all", 11);
+        // The root's children: $MFT, documents, sizeless.bin and .git; the root is not its own child.
+        AssertMatchBlock(output, "mft-enumeration-children-large", 4);
+        // Exact-many reads a generated dump of its own, so its count is the generator's, not the fixture's.
+        Assert.MatchesRegex(@"--- mft-enumeration-exact-many ---\r?\n  Median: [0-9.]+ ms; Records: 16; Matches: [1-9][0-9]*; Above", output);
+        Assert.Contains("Above 65536 (parallel candidate path): no", output);
+        foreach (var block in BenchmarkRunnerTests.MftEnumerationShapeBlocks)
+        {
+            Assert.Contains($"--- {block} ---", output);
+        }
+    }
+
     static void AssertRowBlock(string output, string block, int rows, params string[] names)
     {
         long checksum = 0;
@@ -108,20 +102,38 @@ public partial class BenchmarkRunnerTests
         }
 
         Assert.Contains(string.Create(CultureInfo.InvariantCulture,
-            $"; Rows: {rows}; Name checksum: {checksum}"), BlockText(output, block), block);
+            $"; Rows: {rows}; Name checksum: {checksum}"), BenchmarkRunnerTests.BlockText(output, block), block);
     }
 
     static void AssertMatchBlock(string output, string block, int matches)
     {
-        var text = BlockText(output, block);
+        var text = BenchmarkRunnerTests.BlockText(output, block);
         Assert.Contains($"; Matches: {matches}", text, block);
     }
+}
 
-    static string BlockText(string output, string block)
+public sealed partial class BenchmarkRunnerMftEnumerationSavedDumpTests
+{
+    [TestMethod]
+    public async Task Run_MftEnumeration_SmallIndexBlocks_ReportTheRealSlotsOfEachDump()
     {
-        var start = output.IndexOf($"--- {block} ---", StringComparison.Ordinal);
-        Assert.IsGreaterThanOrEqualTo(0, start, block);
-        var end = output.IndexOf("--- mft-", start + 1, StringComparison.Ordinal);
-        return end < 0 ? output[start..] : output[start..end];
+        await using var outputWriter = new StringWriter();
+        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
+
+        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--synthetic", "64",
+            "--iterations", "1"]), outputWriter.ToString());
+
+        var output = outputWriter.ToString();
+        var exactMany = BenchmarkRunnerTests.BlockText(output, BenchmarkRunner.MftEnumerationExactMany);
+        var match = Regex.Match(exactMany, @"; Matches: ([0-9]+); Above 65536 \(parallel candidate path\): yes");
+        Assert.IsTrue(match.Success, exactMany);
+        Assert.IsGreaterThan(BenchmarkRunner.MftEnumerationParallelCandidateThreshold,
+            long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), exactMany);
+
+        // Each small-index sample is one hundred calls, so the covered slots are one hundred times the dump's slots.
+        Assert.MatchesRegex(@"--- mft-enumeration-small-index-rows-1000 ---\r?\n  Median: [0-9.]+ ms; Records: 100000; Rows: [1-9][0-9]*;", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-small-index-search-32768 ---\r?\n  Median: [0-9.]+ ms; Records: 3276800; Matches: [1-9][0-9]*\r?\n", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-small-index-rows-65536 ---\r?\n  Median: [0-9.]+ ms; Records: 6553600; Rows: [1-9][0-9]*;", output);
+        Assert.AreEqual(Regex.Count(output, "small-index-rows-"), Regex.Count(output, "small-index-search-"));
     }
 }
