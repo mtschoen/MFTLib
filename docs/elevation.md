@@ -130,6 +130,6 @@ behavior. The variable is read by the samples only; the MFTLib library has no su
 While unattended:
 
 - use `.\scripts\run-coverage.ps1 -NonInteractive` for coverage; it skips the tests that need administrator rights;
-- run the non-admin suite with `dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64`;
+- run the non-admin suite with `dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --filter "TestCategory!=RequiresAdmin"`;
 - record anything that genuinely needs elevation (a volume or broker smoke) as an attended gap in the report, and
   never retry it in a loop.
