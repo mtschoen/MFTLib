@@ -18,6 +18,7 @@
 # .gitmodules rather than assumed. The gitlink is the single source of truth
 # for the pin, so the bump commits the new sha into the gitlink and opens a
 # pull request. A repository with no such submodule is not a consumer.
+# An equal or newer main pin is left alone, including on an open bump branch.
 #
 # When the pin-bump branch is absent or holds only pin-bump commits (commits
 # that change nothing but submodule gitlinks), update_consumer rebuilds it from
@@ -324,8 +325,8 @@ pull_request_body() {
 
 refresh_existing_pull_request() {
 	# refresh_existing_pull_request <repo> <base_branch> <newline_separated_paths> [bump_path]
-	# An open pull request for BRANCH already exists (the create call returned
-	# 409). Find its index and PATCH its title and body so they name the sha
+	# Called after a create conflict or when the open bump already pins NEW_SHA.
+	# Find its index and, on the rebuild path, PATCH its title and body to name the sha
 	# the branch now pins, instead of leaving the wording from when the pull
 	# request was first opened (file-wizard#478).
 	local repo="$1" base_branch="$2" paths="$3" bump_path="${4:-rebuild}"
@@ -339,11 +340,11 @@ refresh_existing_pull_request() {
 	case "$exit_code" in
 	0) ;;
 	2)
-		record "$repo" "failed" "PR create returned 409 but no pull request is open for $BRANCH against $base_branch"
+		record "$repo" "failed" "cannot refresh: no pull request is open for $BRANCH against $base_branch"
 		return 1
 		;;
 	3)
-		record "$repo" "failed" "PR create returned 409 but more than one pull request is open for $BRANCH against $base_branch; refusing to guess which to update"
+		record "$repo" "failed" "cannot refresh: more than one pull request is open for $BRANCH against $base_branch; refusing to guess which to update"
 		return 1
 		;;
 	*)
@@ -408,14 +409,56 @@ open_pull_request() {
 	esac
 }
 
+compare_pins() {
+	# Return 0 if all pins match, 1 if a bump is needed, 2 on a read error,
+	# and 3 if any pin would roll back. Never undo even one newer pin.
+	local repo_dir="$1" ref="$2" paths="$3"
+	local path entry mode pin object_type needs_bump=0
+	while IFS= read -r path; do
+		entry="$(git -C "$repo_dir" ls-tree "$ref" -- ":(literal)$path")" || return 2
+		read -r mode _ pin _ <<<"$entry"
+		if [ "$mode" = "$GITLINK_MODE" ] && [ "$pin" = "$NEW_SHA" ]; then
+			continue
+		fi
+		needs_bump=1
+		[ "$mode" = "$GITLINK_MODE" ] || continue
+		object_type="$(git --git-dir="$MFTLIB_HISTORY" cat-file --batch-check='%(objecttype)' <<<"$pin")" || return 2
+		[ "$object_type" = commit ] || continue
+		git --git-dir="$MFTLIB_HISTORY" merge-base --is-ancestor "$NEW_SHA" "$pin"
+		case $? in
+		1) continue ;;
+		0) ;;
+		*) return 2 ;;
+		esac
+		git --git-dir="$MFTLIB_HISTORY" merge-base --is-ancestor "$pin" HEAD
+		case $? in
+		0) return 3 ;;
+		1) ;;
+		*) return 2 ;;
+		esac
+	done <<<"$paths"
+	return "$needs_bump"
+}
+
 update_consumer() {
-	# update_consumer <repo> <default_branch> <clone_url> <newline_separated_paths>
-	local repo="$1" branch="$2" clone_url="$3" paths="$4"
+	local repo="$1" branch="$2" clone_url="$3" paths="$4" stale_paths="$5"
 	local repo_dir="$SCRATCH/$repo"
 	rm -rf "$repo_dir"
 
-	local push_url
+	local push_url open_bump=false
 	push_url="$(authed_url "$clone_url")"
+
+	# Look up the PR before cloning: a PR that just merged is represented by
+	# the fresh default branch, not by a surviving closed bump ref.
+	find_open_pull_request_index "$repo" "$branch" "$BRANCH" >/dev/null
+	case $? in
+	0) open_bump=true ;;
+	2) ;;
+	*)
+		record "$repo" "failed" "could not identify the open pull request for $BRANCH"
+		return 1
+		;;
+	esac
 
 	# No --recurse-submodules: the consumer's submodule content is irrelevant
 	# to a gitlink bump, and fetching it would pull all of MFTLib's history.
@@ -427,6 +470,10 @@ update_consumer() {
 	local bump_path="rebuild" remote_heads expected_branch_tip=""
 	if ! remote_heads="$(git -C "$repo_dir" ls-remote --heads origin "refs/heads/$BRANCH" 2>/dev/null)"; then
 		record "$repo" "failed" "could not look up $BRANCH on the remote"
+		return 1
+	fi
+	if [ "$open_bump" = true ] && [ -z "$remote_heads" ]; then
+		record "$repo" "failed" "open pull request branch $BRANCH disappeared; retry against the current refs"
 		return 1
 	fi
 	if [ -n "$remote_heads" ]; then
@@ -452,8 +499,38 @@ update_consumer() {
 		esac
 	fi
 
+	local ref
+	local -a pin_refs=("refs/heads/$branch")
+	if [ "$open_bump" = true ]; then
+		pin_refs+=("$expected_branch_tip")
+	fi
+	for ref in "${pin_refs[@]}"; do
+		compare_pins "$repo_dir" "$ref" "$paths"
+		case $? in
+		0)
+			if [ "$ref" = "$expected_branch_tip" ]; then
+				# The push may have succeeded before PR publication failed.
+				PUSHED_HEAD_SHA="$expected_branch_tip"
+				refresh_existing_pull_request "$repo" "$branch" "$stale_paths" "$bump_path"
+				return $?
+			fi
+			record "$repo" "skipped" "gitlinks at $ref already pin $SHORT_SHA"
+			return 0
+			;;
+		1) ;;
+		3)
+			record "$repo" "skipped" "gitlinks at $ref include a newer main commit"
+			return 0
+			;;
+		*)
+			record "$repo" "failed" "could not compare gitlinks at $ref with MFTLib main"
+			return 1
+			;;
+		esac
+	done
+
 	local nothing_to_commit=0
-	bump_gitlink "$repo_dir" "$BRANCH" "$paths" "$bump_path"
+	bump_gitlink "$repo_dir" "$BRANCH" "$stale_paths" "$bump_path"
 	case $? in
 	0) ;;
 	3) nothing_to_commit=1 ;;
@@ -474,7 +551,7 @@ update_consumer() {
 	fi
 
 	PUSHED_HEAD_SHA="$(git -C "$repo_dir" rev-parse HEAD)"
-	open_pull_request "$repo" "$branch" "$paths" "$bump_path"
+	open_pull_request "$repo" "$branch" "$stale_paths" "$bump_path"
 }
 
 discover_repo() {
@@ -528,6 +605,7 @@ discover_repo() {
 	PLAN_REPOS+=("$repo")
 	PLAN_BRANCHES+=("$branch")
 	PLAN_CLONE_URLS+=("$clone_url")
+	PLAN_PATHS+=("$paths")
 	PLAN_STALE_PATHS+=("${stale_paths%$'\n'}")
 }
 
@@ -542,7 +620,17 @@ bump_discovered_consumers() {
 			continue
 		fi
 		attempted=$((attempted + 1))
-		if ! update_consumer "$repo" "${PLAN_BRANCHES[$index]}" "${PLAN_CLONE_URLS[$index]}" "${PLAN_STALE_PATHS[$index]}"; then
+		if [ ! -d "$MFTLIB_HISTORY" ] && ! {
+			git clone --quiet --bare --reject-shallow --single-branch --no-tags --branch main \
+				"$(authed_url "$SELF_REPO_URL.git")" "$MFTLIB_HISTORY" &&
+				git --git-dir="$MFTLIB_HISTORY" merge-base --is-ancestor "$NEW_SHA" HEAD
+		} >/dev/null 2>&1; then
+			record "$repo" "failed" "could not verify pin $SHORT_SHA in MFTLib main history"
+			failed=$((failed + 1))
+			return
+		fi
+		if ! update_consumer "$repo" "${PLAN_BRANCHES[$index]}" "${PLAN_CLONE_URLS[$index]}" \
+			"${PLAN_PATHS[$index]}" "${PLAN_STALE_PATHS[$index]}"; then
 			failed=$((failed + 1))
 		fi
 	done
@@ -578,6 +666,7 @@ main() {
 
 	SCRATCH="$(mktemp -d)"
 	trap 'rm -rf "$SCRATCH"' EXIT
+	MFTLIB_HISTORY="$SCRATCH/mftlib-main.git"
 	auth_header="Authorization: token $GITEA_TOKEN"
 
 	SUMMARY=()
@@ -587,6 +676,7 @@ main() {
 	PLAN_REPOS=()
 	PLAN_BRANCHES=()
 	PLAN_CLONE_URLS=()
+	PLAN_PATHS=()
 	PLAN_STALE_PATHS=()
 	candidates_seen=0
 	matched=0

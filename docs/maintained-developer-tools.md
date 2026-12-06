@@ -72,10 +72,11 @@ have Syntax as their baseline coverage.
 | `scripts/release.ps1` | Build, validate, package and optionally publish a release | release | Syntax; Windows test-release-notes.ps1, test-release-package-validation.ps1 and build-windows.tests.ps1 |
 | `scripts/run-coverage.ps1` | Collect managed coverage with optional elevated tests | attended, agent, release, CI | Syntax; Windows test-native-coverage-elevated.ps1 and Run coverage |
 | `scripts/script-syntax.tests.ps1` | Prove script discovery, rejection and non-execution | agent, CI | Syntax; Windows Test script syntax gate |
+| `scripts/settle_before_sync.sh` | Read origin's exact `refs/heads/main` SHA after a quiet window, or without waiting for manual and retried writers | CI via sync settle and fan-out jobs | Syntax; Linux sync_consumers.tests.sh (`sync` path scope) |
 | `scripts/smoke-package-linux.sh` | Verify Linux package-native resolution through a local consumer | agent, release, CI | Syntax; Linux package Smoke test the package |
 | `scripts/smoke-package-windows.ps1` | Verify Windows build and RID-less publish package resolution | agent, release, CI | Syntax; Windows Smoke Windows NuGet native resolution |
-| `scripts/sync_consumers.sh` | Check discovered consumers against the expected-consumers list, then publish gitlink updates and pull requests, or stay dormant | release, CI on each main push that changes more than TEST-REPORT.md, docs or benchmark baselines, and on manual dispatch | Syntax; Linux sync_consumers.tests.sh |
-| `scripts/sync_consumers.tests.sh` | Regress consumer discovery, the expected-consumers list and pin updates offline | agent, CI | Syntax; Linux Test the consumer sync script |
+| `scripts/sync_consumers.sh` | Check discovered consumers against the expected-consumers list, then publish gitlink updates and pull requests, or stay dormant | release, CI after the settle window on qualifying main pushes (changing more than TEST-REPORT.md, docs or benchmark baselines), and serialized manual dispatch on exact `refs/heads/main` without a settle wait | Syntax; Linux sync_consumers.tests.sh |
+| `scripts/sync_consumers.tests.sh` | Regress consumer discovery, the expected-consumers list, settle batching and pin updates offline | agent, CI | Syntax; Linux Test the consumer sync script |
 | `scripts/test-agent-instructions.sh` | Restore, build and run managed instruction guards | agent, CI | Syntax; docs job |
 | `scripts/test-coverage-status.ps1` | Regress coverage validation and publication decisions offline | agent, CI | Syntax; Windows Test coverage status guard |
 | `scripts/test-native-coverage-elevated.ps1` | Regress child protocol, streaming and coverage callers | agent, CI | Syntax; Windows Test shared coverage child runner |

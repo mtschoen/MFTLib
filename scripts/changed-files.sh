@@ -66,6 +66,7 @@ changed_files_path_scope_rules=(
     'scripts/optional-provisioning/*' init
     'scripts/sync_consumers.sh' sync
     'scripts/sync_consumers.tests.sh' sync
+    'scripts/settle_before_sync.sh' sync
     'scripts/mftlib_submodules.sh' sync
     'scripts/expected_consumers.sh' sync
     'scripts/expected_consumers.txt' sync
