@@ -9,7 +9,10 @@ namespace MFTLib.Tests;
 public partial class BenchmarkRunnerTests
 {
     static readonly string[] MftEnumerationBlocks =
-        ["mft-enumeration-scan", "mft-enumeration-rows", "mft-enumeration-exact-name", "mft-enumeration-substring-name"];
+    [
+        "mft-enumeration-scan", "mft-enumeration-rows", "mft-enumeration-exact-name", "mft-enumeration-substring-name",
+        .. MftEnumerationShapeBlocks
+    ];
 
     [TestMethod]
     [DataRow("--synthetic", "15")]
@@ -17,6 +20,10 @@ public partial class BenchmarkRunnerTests
     [DataRow("--synthetic", "10000001")]
     [DataRow("--dump", "")]
     [DataRow("--dump", " ")]
+    [DataRow("--exact-many-records", "15")]
+    [DataRow("--exact-many-records", "10000001")]
+    [DataRow("--exact-many-records", "invalid")]
+    [DataRow("--exact-many-records", "64", "--exact-many-records", "64")]
     [DataRow("--synthetic", "64", "--dump", "volume.mft")]
     [DataRow("--iterations", "0")]
     [DataRow("--iterations", "invalid")]
@@ -45,7 +52,7 @@ public partial class BenchmarkRunnerTests
         var reportPath = Path.Combine(_directory, "mft report.txt");
 
         Assert.AreEqual(0, await runner.RunAsync(["MFT-ENUMERATION", "--synthetic", "4096",
-            "--iterations", iterations.ToString(CultureInfo.InvariantCulture), "--out", reportPath]), output.ToString());
+            "--exact-many-records", "4096", "--iterations", iterations.ToString(CultureInfo.InvariantCulture), "--out", reportPath]), output.ToString());
 
         var report = await File.ReadAllTextAsync(reportPath, TestContext.CancellationToken);
         Assert.StartsWith(report, output.ToString());
@@ -54,16 +61,21 @@ public partial class BenchmarkRunnerTests
         Assert.Contains($"the median of {iterations}", report);
         // Each timed interval reads the stepping clock twice, so every median is one step.
         Assert.MatchesRegex(@"--- mft-enumeration-scan ---\n  Median: 2\.000 ms; Records: 4096; Slots: [1-9][0-9]*; Live rows: [1-9][0-9]*\n", Normalize(report));
-        Assert.AreEqual(4, Regex.Count(report, @"(?m)^  Median: 2\.000 ms; Records: [1-9][0-9]*;"));
+        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Median: 2\.000 ms; Records: [1-9][0-9]*;"));
         Assert.Contains("Records per second: 2048000", report);
         Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
         Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: 2\.000 ms; Records: [0-9]+; Matches: [1-9]", report);
-        Assert.AreEqual(4, Regex.Count(report, @"(?m)^  Peak private bytes: 200\r?$"));
-        Assert.AreEqual(4, Regex.Count(report, @"(?m)^  Memory measurement: windows-os-peak\r?$"));
+        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Peak private bytes: 200\r?$"));
+        Assert.AreEqual(MftEnumerationBlocks.Length, Regex.Count(report, @"(?m)^  Memory measurement: windows-os-peak\r?$"));
 
         Assert.HasCount(MftEnumerationBlocks.Length, memoryInputs);
-        Assert.AreEqual(1, memoryInputs.Distinct().Count());
-        Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(memoryInputs[0])), "The generated dump is deleted.");
+        // The command input serves its ten blocks; exact-many and each of six small-index sizes read a dump of their own.
+        Assert.AreEqual(8, memoryInputs.Distinct().Count());
+        foreach (var input in memoryInputs.Distinct())
+        {
+            Assert.IsFalse(File.Exists(input), "Each generated dump is deleted.");
+        }
+
         foreach (var scenario in MftEnumerationBlocks)
         {
             Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath, scenario]), output.ToString());
@@ -129,7 +141,8 @@ public partial class BenchmarkRunnerTests
     public async Task MeasureMemory_MftEnumeration_RunsEachScenarioInAWorkerAndRejectsInvalidRequests()
     {
         var dump = MftDumpFixture.WriteFile(_directory, MftDumpFixture.Standard());
-        foreach (var scenario in MftEnumerationBlocks)
+        foreach (var scenario in MftEnumerationBlocks.Where(block =>
+                     !block.Contains("small-index", StringComparison.Ordinal) || block.EndsWith("-1000", StringComparison.Ordinal)))
         {
             var result = await ScenarioMemoryProcess.MeasureAsync(
                 new ScenarioMemoryRequest(scenario, dump, 1), TestContext.CancellationToken);

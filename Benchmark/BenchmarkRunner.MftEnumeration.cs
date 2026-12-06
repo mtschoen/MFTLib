@@ -8,7 +8,7 @@ namespace Benchmark;
 public partial class BenchmarkRunner
 {
     const string MftEnumerationUsage =
-        "Usage: Benchmark.exe mft-enumeration [--synthetic N|--dump path] [--iterations K] [--out report.txt]";
+        "Usage: Benchmark.exe mft-enumeration [--synthetic N|--dump path] [--exact-many-records N] [--iterations K] [--out report.txt]";
 
     const uint DefaultMftEnumerationRecords = 1_000_000;
     internal const string MftEnumerationExactName = ".git";
@@ -18,17 +18,10 @@ public partial class BenchmarkRunner
     internal const string MftEnumerationExact = "mft-enumeration-exact-name";
     internal const string MftEnumerationSubstring = "mft-enumeration-substring-name";
 
-    internal static readonly string[] MftEnumerationScenarios =
-        [MftEnumerationScan, MftEnumerationRows, MftEnumerationExact, MftEnumerationSubstring];
-
-    static readonly SearchQuery MftEnumerationAllRows = new(null);
-    static readonly SearchQuery MftEnumerationExactQuery = new(MftEnumerationExactName, NameMatchMode.Exact);
-    static readonly SearchQuery MftEnumerationSubstringQuery = new(MftEnumerationSubstringName);
-
     async Task<int> RunMftEnumerationAsync(string[] arguments)
     {
         if (!TryParseMftEnumerationArguments(arguments, out var records, out var dumpPath, out var iterations,
-                out var outputPath))
+                out var outputPath, out var exactManyRecords))
         {
             await _output.WriteLineAsync(MftEnumerationUsage).ConfigureAwait(false);
             return 1;
@@ -36,6 +29,7 @@ public partial class BenchmarkRunner
 
         var report = new ReportWriter(_output);
         DirectoryInfo? temporary = null;
+        DirectoryInfo? ownInputs = null;
         try
         {
             var inputDescription = "saved dump";
@@ -51,6 +45,9 @@ public partial class BenchmarkRunner
             LogSystemInfo(report.Log);
             await MeasureMftEnumerationAsync(Path.GetFullPath(dumpPath), inputDescription, iterations, report.Log)
                 .ConfigureAwait(false);
+            ownInputs = Directory.CreateTempSubdirectory("mftlib-mft-enumeration-shapes-");
+            await MeasureMftEnumerationOwnInputsAsync(ownInputs.FullName, exactManyRecords, iterations, report.Log)
+                .ConfigureAwait(false);
             await report.SaveAsync(outputPath).ConfigureAwait(false);
             return 0;
         }
@@ -64,13 +61,15 @@ public partial class BenchmarkRunner
         finally
         {
             temporary?.Delete(recursive: true);
+            ownInputs?.Delete(recursive: true);
         }
     }
 
     static bool TryParseMftEnumerationArguments(string[] arguments, out uint records, out string? dumpPath,
-        out int iterations, out string? outputPath)
+        out int iterations, out string? outputPath, out uint exactManyRecords)
     {
         records = DefaultMftEnumerationRecords;
+        exactManyRecords = DefaultExactManyRecords;
         dumpPath = null;
         iterations = 5;
         outputPath = null;
@@ -93,6 +92,8 @@ public partial class BenchmarkRunner
             {
                 "--synthetic" => uint.TryParse(value, CultureInfo.InvariantCulture, out records) &&
                                  records is >= MinimumSyntheticRecords and <= 10_000_000,
+                "--exact-many-records" => uint.TryParse(value, CultureInfo.InvariantCulture, out exactManyRecords) &&
+                                          exactManyRecords is >= MinimumSyntheticRecords and <= 10_000_000,
                 "--iterations" => int.TryParse(value, CultureInfo.InvariantCulture, out iterations) && iterations > 0,
                 "--dump" => !string.IsNullOrWhiteSpace(dumpPath = value),
                 "--out" => !string.IsNullOrWhiteSpace(outputPath = value),
@@ -124,47 +125,77 @@ public partial class BenchmarkRunner
         log($"Runs: one untimed warm-up, then the median of {iterations}; each run opens a fresh index over the dump source (never cached)");
         log("Timing: scan is FileIndex.OpenAsync until the root is Ready; row passes run on that open index; disposal is not timed");
         log("Records per second: MFT records examined for the scan; index slots covered for row passes (exact matching reads name postings)");
+        await MeasureMftEnumerationScenariosAsync(dumpPath, MftEnumerationScenarios, iterations, examined, log)
+            .ConfigureAwait(false);
+    }
 
-        double[][] samples = [new double[iterations], new double[iterations], new double[iterations], new double[iterations]];
-        var results = new long[MftEnumerationScenarios.Length];
+    /// <summary>
+    ///     Times each scenario on a fresh index per run, then measures each in its own process, then prints one block
+    ///     per scenario. A scenario named <see cref="MftEnumerationScan" /> times the open itself.
+    /// </summary>
+    async Task MeasureMftEnumerationScenariosAsync(string dumpPath, string[] scenarios, int iterations,
+        ulong examined, Action<string> log)
+    {
+        var timesScan = scenarios[0] == MftEnumerationScan;
+        var samples = scenarios.Select(_ => new double[iterations]).ToArray();
+        var results = new MftEnumerationPassResult[scenarios.Length];
         uint slots = 0;
         uint liveRows = 0;
         for (var iteration = -1; iteration < iterations; iteration++)
         {
             var started = _timeProvider.GetTimestamp();
             await using var index = await OpenMftEnumerationIndexAsync(dumpPath).ConfigureAwait(false);
-            RecordPipelineSample(samples[0], iteration, started);
+            if (timesScan)
+            {
+                RecordPipelineSample(samples[0], iteration, started);
+            }
+
             (slots, liveRows) = MftEnumerationRowCounts(index);
-            for (var scenario = 1; scenario < MftEnumerationScenarios.Length; scenario++)
+            var passes = MftEnumerationPasses.Prepare(index);
+            for (var scenario = timesScan ? 1 : 0; scenario < scenarios.Length; scenario++)
             {
                 started = _timeProvider.GetTimestamp();
-                results[scenario] = RunMftEnumerationPass(index, MftEnumerationScenarios[scenario]);
+                results[scenario] = passes.Run(scenarios[scenario]);
                 RecordPipelineSample(samples[scenario], iteration, started);
             }
         }
 
-        var memory = new List<ScenarioMemoryResult>(MftEnumerationScenarios.Length);
-        foreach (var scenario in MftEnumerationScenarios)
+        var memory = new Dictionary<string, ScenarioMemoryResult>(scenarios.Length);
+        foreach (var scenario in scenarios)
         {
-            memory.Add(await _measureMemory(new ScenarioMemoryRequest(scenario, dumpPath, iterations))
-                .ConfigureAwait(false));
+            memory[scenario] = await _measureMemory(new ScenarioMemoryRequest(scenario, dumpPath, iterations))
+                .ConfigureAwait(false);
         }
 
-        for (var scenario = 0; scenario < MftEnumerationScenarios.Length; scenario++)
+        foreach (var (name, scenarioSamples, result) in scenarios.Zip(samples, results))
         {
-            var median = Median(samples[scenario]);
-            var covered = scenario == 0 ? examined : slots;
-            log($"--- {MftEnumerationScenarios[scenario]} ---");
-            var suffix = scenario switch
-            {
-                0 => $"; Slots: {slots}; Live rows: {liveRows}",
-                1 => $"; Name checksum: {results[scenario]}",
-                _ => $"; Matches: {results[scenario]}"
-            };
+            var median = Median(scenarioSamples);
+            var covered = name == MftEnumerationScan ? examined : slots * CallsPerSample(name);
+            log($"--- {name} ---");
+            var suffix = name == MftEnumerationScan
+                ? $"; Slots: {slots}; Live rows: {liveRows}"
+                : MftEnumerationResultSuffix(name, result);
             log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Records: {covered}{suffix}"));
             log(RecordsPerSecond(covered, median));
-            PrintMemory(memory[scenario], log);
+            PrintMemory(memory[name], log);
         }
+    }
+
+    static uint CallsPerSample(string scenario) => scenario.StartsWith("mft-enumeration-small-index-", StringComparison.Ordinal)
+        ? MftEnumerationPasses.SmallIndexCallsPerSample
+        : 1;
+
+    static string MftEnumerationResultSuffix(string scenario, MftEnumerationPassResult result)
+    {
+        if (IsMftEnumerationRowPass(scenario))
+        {
+            return $"; Rows: {result.Count}; Name checksum: {result.Checksum}";
+        }
+
+        var suffix = $"; Matches: {result.Count}";
+        return scenario == MftEnumerationExactMany
+            ? suffix + $"; Above {MftEnumerationParallelCandidateThreshold} (parallel candidate path): {(result.Count > MftEnumerationParallelCandidateThreshold ? "yes" : "no")}"
+            : suffix;
     }
 
     static string RecordsPerSecond(ulong records, double medianMilliseconds) => medianMilliseconds > 0
@@ -201,37 +232,10 @@ public partial class BenchmarkRunner
         return (header.RowCount, header.LiveRowCount);
     }
 
-    /// <summary>
-    ///     Runs one consumer-shaped row pass: every live row with its name consumed, or a name-filtered search.
-    ///     Returns the name checksum or the match count, so the work cannot be skipped.
-    /// </summary>
-    static long RunMftEnumerationPass(FileIndex index, string scenario)
-    {
-        switch (scenario)
-        {
-            case MftEnumerationRows:
-                long checksum = 0;
-                foreach (var row in index.EnumerateRows(MftEnumerationAllRows))
-                {
-                    foreach (var character in row.Name)
-                    {
-                        checksum = unchecked(checksum * 31 + character);
-                    }
-                }
-                return checksum;
-            case MftEnumerationExact:
-                return index.Search(MftEnumerationExactQuery).Count;
-            case MftEnumerationSubstring:
-                return index.Search(MftEnumerationSubstringQuery).Count;
-            default:
-                throw new ArgumentException($"Unknown MFT enumeration row pass '{scenario}'.");
-        }
-    }
-
     internal static async Task<ScenarioMemoryResult> MeasureMftEnumerationMemoryAsync(
         ScenarioMemoryRequest request, ScenarioMemoryCapture capture)
     {
-        if (!MftEnumerationScenarios.Contains(request.Scenario) || request.Index is not null || request.Rows != 0 ||
+        if (!IsMftEnumerationScenario(request.Scenario) || request.Index is not null || request.Rows != 0 ||
             !File.Exists(request.InputPath))
         {
             throw new ArgumentException("Invalid MFT enumeration memory request.");
@@ -249,9 +253,10 @@ public partial class BenchmarkRunner
         }
 
         await using var index = await OpenMftEnumerationIndexAsync(request.InputPath).ConfigureAwait(false);
+        var passes = MftEnumerationPasses.Prepare(index);
         for (long iteration = 0; iteration <= request.Iterations; iteration++)
         {
-            RunMftEnumerationPass(index, request.Scenario);
+            passes.Run(request.Scenario);
             capture.Sample();
         }
 
