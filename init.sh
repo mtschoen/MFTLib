@@ -155,7 +155,7 @@ if [ "$BUILD" -eq 1 ]; then
 
     echo
     echo "Building managed projects..."
-    dotnet build "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" -c Release -p:Platform=x64 --no-restore
+    dotnet build "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" -c Release -p:Platform=x64 -p:MFTLibNativeLinuxFlavor=Release --no-restore
     completed+=("Native and managed output built")
 fi
 

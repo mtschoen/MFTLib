@@ -208,9 +208,14 @@ internal static class AdapterTests
         {
             Check(failed.Invoke(entry, true), failed, 3, 23);
             var calls = failed.Calls();
-            TestProgram.Equal(true, calls.Any(call => call[0] == "dotnet" && call.ElementAtOrDefault(1) == "build"), "build forwarding");
+            var finalManagedBuild = calls.Last(call => call[0] == "dotnet" && call.ElementAtOrDefault(1) == "build");
             TestProgram.Equal(true, calls.Any(call => call[0] == (OperatingSystem.IsWindows() ? "MSBuild" : "cmake")), "native build forwarding");
-            if (!OperatingSystem.IsWindows()) CheckManagedSmokeInvocation(failed, calls);
+            if (!OperatingSystem.IsWindows())
+            {
+                TestProgram.Equal(true, finalManagedBuild.Contains("-p:MFTLibNativeLinuxFlavor=Release"),
+                    "final managed build selects the Release native library");
+                CheckManagedSmokeInvocation(failed, calls);
+            }
         }
         // Windows init.ps1 branch logic (launcher, restore and build failure) is tested in process by
         // scripts/init.tests.ps1; Linux has no in-process tests, so init.sh keeps these launches.

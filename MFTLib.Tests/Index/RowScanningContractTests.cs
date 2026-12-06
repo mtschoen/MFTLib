@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     One contract per behavior, run over all six row-scanning operations: results across a multi-root
+///     One contract per behavior, run over all seven row-scanning operations: results across a multi-root
 ///     index, call-time argument checks, cancellation, disposal, and the snapshot borrow each holds.
 /// </summary>
 [TestClass]
@@ -25,6 +25,28 @@ public sealed class RowScanningContractTests
         yield return ["EnumerateRows", (QueryCall)((index, _, _, token) => CountRows(index, new SearchQuery("readme"), token)), 2];
         yield return ["Root", (QueryCall)((index, _, _, token) => index.Root(token).IsValid ? 1 : 0), 1];
         yield return ["Children", (QueryCall)((_, root, _, token) => root.Children(token).Count), 2];
+        yield return ["SearchExactNames", (QueryCall)((index, _, _, token) =>
+            new FileIndexSet([index]).SearchExactNames(["readme.md"], null, token)[0].Count), 2];
+    }
+
+    // Records every member's outstanding borrow count each time the set reads a requested name, which it does
+    // only while the member it is scanning is borrowed.
+    sealed class BorrowObservingNames(FileIndex[] members) : IReadOnlyList<string>
+    {
+        public List<int[]> Observations { get; } = [];
+        public int Count => 1;
+
+        public string this[int position]
+        {
+            get
+            {
+                Observations.Add([.. members.Select(BorrowCount)]);
+                return "readme.md";
+            }
+        }
+
+        public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)new[] { "readme.md" }).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     sealed class BodyRecord
@@ -219,6 +241,27 @@ public sealed class RowScanningContractTests
 
             Assert.AreSequenceEqual(expected, rows, query.ToString());
         }
+    }
+
+    [TestMethod]
+    public async Task SearchExactNames_BorrowsOneSetMemberAtATime()
+    {
+        using var tree = new TwoRootQueryFixture();
+        var set = await tree.OpenSetAsync();
+        var members = set.Indices.ToArray();
+        var names = new BorrowObservingNames(members);
+
+        var results = set.SearchExactNames(names, null, TestContext.CancellationToken);
+
+        Assert.HasCount(1, results);
+        Assert.HasCount(members.Length, names.Observations);
+        for (var member = 0; member < members.Length; member++)
+        {
+            Assert.AreSequenceEqual(members.Select((_, other) => other == member ? 1 : 0).ToArray(),
+                names.Observations[member], $"member {member}");
+        }
+
+        Assert.IsTrue(members.All(member => BorrowCount(member) == 0));
     }
 
     [TestMethod]
