@@ -138,7 +138,7 @@ public class BlockFileTests
 
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.ThrowsExactly<InvalidDataException>(() => MFTLibTestExtensions.SyntheticNamePool.ReadRowName(block, childRow));
+        Assert.ThrowsExactly<InvalidDataException>(() => SyntheticNamePool.ReadRowName(block, childRow));
     }
 
     [TestMethod]
@@ -154,7 +154,7 @@ public class BlockFileTests
 
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.ThrowsExactly<InvalidDataException>(() => MFTLibTestExtensions.SyntheticNamePool.ReadRowName(block, childRow));
+        Assert.ThrowsExactly<InvalidDataException>(() => SyntheticNamePool.ReadRowName(block, childRow));
     }
 
     [TestMethod]

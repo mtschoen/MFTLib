@@ -21,7 +21,7 @@ public partial class BlockWriterTests
         Assert.AreNotEqual(originalNameId, block.Rows[1].NameId);
         Assert.AreEqual(originalEntryCount + 1, block.NameEntryCount);
         Assert.AreEqual("README.md", NamePool.ReadRowName(block, 1).ToString());
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 
     [TestMethod]
@@ -40,7 +40,7 @@ public partial class BlockWriterTests
         Assert.AreEqual("Notes.txt", NamePool.ReadRowName(block, 10).ToString());
         Assert.AreEqual("notes.txt", NamePool.ReadRowName(block, 11).ToString());
         Assert.AreEqual(sharedNameId, block.Rows[11].NameId);
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 
     [TestMethod]

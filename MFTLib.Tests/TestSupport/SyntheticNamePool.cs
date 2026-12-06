@@ -1,6 +1,6 @@
 using MFTLib.Index;
 
-namespace MFTLibTestExtensions;
+namespace MFTLib.Tests.TestSupport;
 
 /// <summary>Production forwarding for tests of packed name storage.</summary>
 internal static class SyntheticNamePool

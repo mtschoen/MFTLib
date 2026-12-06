@@ -1,6 +1,6 @@
 using MFTLib.Index;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using NamePool = MFTLibTestExtensions.SyntheticNamePool;
+using NamePool = MFTLib.Tests.TestSupport.SyntheticNamePool;
 using Support = MFTLib.Tests.Index.PostingQueryTestSupport;
 
 namespace MFTLib.Tests.Index;

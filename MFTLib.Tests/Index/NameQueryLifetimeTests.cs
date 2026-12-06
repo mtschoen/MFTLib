@@ -1,4 +1,7 @@
 using MFTLib.Index;
+#if QUERY_TEST_INSTRUMENTATION
+using MFTLib.Tests.TestSupport;
+#endif
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -106,9 +109,9 @@ public sealed class NameQueryLifetimeTests
 
         Assert.IsTrue(renamed);
         Assert.AreEqual("zzz-interned-during-the-pass",
-            MFTLibTestExtensions.SyntheticNamePool.ReadRowName(block, renamedRow).ToString());
+            SyntheticNamePool.ReadRowName(block, renamedRow).ToString());
         Assert.IsFalse(names.Matches(in block.Rows[(int)renamedRow]));
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 #endif
 

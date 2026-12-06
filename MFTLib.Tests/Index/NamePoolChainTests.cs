@@ -1,5 +1,6 @@
 #if QUERY_TEST_INSTRUMENTATION
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -185,7 +186,7 @@ public sealed class NamePoolChainTests
         // A chain scan per name would be about casings * casings / 2 pool reads.
         Assert.IsLessThan(40L * casings, adding);
         Assert.IsLessThan(40L * casings, hitting);
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 
     /// <summary>Names that all land in one bucket; with 16 tag bits they almost always carry different tags.</summary>
@@ -272,7 +273,7 @@ public sealed class NamePoolChainTests
 
         Assert.IsLessThan(40L * count, adding);
         Assert.IsLessThan(40L * count, hitting);
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 
     [TestMethod]
@@ -334,7 +335,7 @@ public sealed class NamePoolChainTests
         Assert.AreEqual(total, ids.Values.Distinct().Count());
         Assert.IsLessThan(40L * total, adding);
         Assert.IsLessThan(40L * total, hitting);
-        Assert.IsNull(MFTLibTestExtensions.SyntheticNamePool.CheckIntegrity(block));
+        Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
 
     [TestMethod]
