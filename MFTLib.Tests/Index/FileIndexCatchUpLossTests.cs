@@ -68,7 +68,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(0, root.Watch.ConsecutiveLostCatchUps);
         Assert.AreEqual(StandardCatchUpLoss('T'), root.Watch.CheckpointLoss, "the retry keeps the report the loss produced");
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
-        Assert.AreSame(harness.BlockFor('T'), index.Root(TestContext.CancellationToken).RootBlock.Block, "the second block is published");
+        Assert.AreSame(harness.BlockFor('T'), index.RootEntry(TestContext.CancellationToken).RootBlock.Block, "the second block is published");
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9500), harness.Source.TargetsFor('T')[^1],
             "the watch starts from the second block's cursor");
     }
@@ -94,7 +94,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.IsTrue(failure.IsRecoveryStopped);
         Assert.AreEqual(StandardCatchUpLoss('T'), statusesAtLoss[^1].Watch.CheckpointLoss);
 
-        Assert.AreSame(harness.BlockFor('T'), harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock.Block,
+        Assert.AreSame(harness.BlockFor('T'), harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block,
             "the root keeps its third block, queryable");
         var root = harness.RootFor('T');
         Assert.AreEqual(RootState.Ready, root.State);
@@ -211,7 +211,7 @@ public partial class FileIndexCatchUpLossTests
     public async Task CatchUpFailureNotProven_ScanFailsWithNoBlock_CountUnchangedNoReport()
     {
         using var harness = new WatchHarness('T');
-        var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
+        var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var producerFailure = new InvalidOperationException("the broker reported an error after ScanReady");
         harness.FailNextProduction('T', producerFailure);
 
@@ -224,7 +224,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(0, root.Watch.ConsecutiveLostCatchUps);
         Assert.IsNull(root.Watch.CheckpointLoss);
         Assert.IsEmpty(CatchUpLosses(harness, 'T'));
-        Assert.AreSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock);
+        Assert.AreSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
     }
 
     [TestMethod]
@@ -264,7 +264,7 @@ public partial class FileIndexCatchUpLossTests
         await heldRetry.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
-        Assert.AreEqual(900L, harness.IndexFor('U').Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(900L, harness.IndexFor('U').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         harness.ScriptScans('U', Lost('U'), Held);
         harness.SetNextProducedCursor('U', WatchHarness.JournalIdentifier, 900);
         await harness.IndexFor('U').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);

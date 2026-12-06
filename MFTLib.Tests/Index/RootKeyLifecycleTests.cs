@@ -56,7 +56,7 @@ public class RootKeyLifecycleTests
         var changes = await harness.Index.ApplyJournalEntriesAsync('t', [WatchHarness.Create(9, "created.txt")],
             WatchHarness.JournalIdentifier, 200);
         Assert.AreEqual(new VolumeKey('T'), changes.Single().Entry.RecordKey.Root);
-        Assert.AreEqual(new VolumeKey('T'), harness.IndexFor('t').Root(TestContext.CancellationToken).RecordKey.Root);
+        Assert.AreEqual(new VolumeKey('T'), harness.IndexFor('t').RootEntry(TestContext.CancellationToken).RecordKey.Root);
         await harness.IndexFor('t').StartWatchingAsync(CancellationToken.None);
         harness.Source.WatchFor('t').FailVolume(new IOException("scripted root failure"));
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 't');

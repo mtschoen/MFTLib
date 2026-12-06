@@ -119,8 +119,8 @@ public partial class IndexNavigationTests
     {
         using var harness = new WatchHarness('T', 'U');
         var set = new FileIndexSet([harness.IndexFor('T'), harness.IndexFor('U')]);
-        var firstRoot = harness.IndexFor('T').Root(TestContext.CancellationToken);
-        var secondRoot = harness.IndexFor('U').Root(TestContext.CancellationToken);
+        var firstRoot = harness.IndexFor('T').RootEntry(TestContext.CancellationToken);
+        var secondRoot = harness.IndexFor('U').RootEntry(TestContext.CancellationToken);
 
         Assert.DoesNotContain(entry => entry.Root == new VolumeKey('U'), set.Search(new SearchQuery(null, Subtree: firstRoot), TestContext.CancellationToken));
         Assert.DoesNotContain(entry => entry.Root == new VolumeKey('T'), set.Search(new SearchQuery(null, Subtree: secondRoot), TestContext.CancellationToken));

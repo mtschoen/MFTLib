@@ -23,7 +23,7 @@ public sealed class RowScanningContractTests
         yield return ["Search", (QueryCall)((index, _, _, token) => index.Search(new SearchQuery("readme"), token).Count), 2];
         yield return ["Enumerate", (QueryCall)((index, _, _, token) => index.Enumerate(new SearchQuery("readme"), token).Count()), 2];
         yield return ["EnumerateRows", (QueryCall)((index, _, _, token) => CountRows(index, new SearchQuery("readme"), token)), 2];
-        yield return ["Root", (QueryCall)((index, _, _, token) => index.Root(token).IsValid ? 1 : 0), 1];
+        yield return ["Root", (QueryCall)((index, _, _, token) => index.RootEntry(token).IsValid ? 1 : 0), 1];
         yield return ["Children", (QueryCall)((_, root, _, token) => root.Children(token).Count), 2];
         yield return ["SearchExactNames", (QueryCall)((index, _, _, token) =>
             new FileIndexSet([index]).SearchExactNames(["readme.md"], null, token)[0].Count), 2];
@@ -296,7 +296,7 @@ public sealed class RowScanningContractTests
         await using var index = await tree.OpenAsync();
 
         Assert.AreEqual(typeof(OperationCanceledException),
-            ThrownBy(call, index, index.Root(TestContext.CancellationToken), Path.Combine(tree.FirstRoot, "Documents", "readme.md"), Cancelled), api);
+            ThrownBy(call, index, index.RootEntry(TestContext.CancellationToken), Path.Combine(tree.FirstRoot, "Documents", "readme.md"), Cancelled), api);
         Assert.AreEqual(0, BorrowCount(index), api);
     }
 
@@ -306,7 +306,7 @@ public sealed class RowScanningContractTests
     {
         using var tree = new TwoRootQueryFixture();
         var index = await tree.OpenAsync();
-        var root = index.Root(TestContext.CancellationToken);
+        var root = index.RootEntry(TestContext.CancellationToken);
         var path = Path.Combine(tree.FirstRoot, "Documents", "readme.md");
         var block = index.CurrentBlock!;
         await index.DisposeAsync();
@@ -323,7 +323,7 @@ public sealed class RowScanningContractTests
         await using var index = await tree.OpenAsync();
 
         var path = Path.Combine(tree.FirstRoot, "Documents", "readme.md");
-        Assert.AreEqual(expectedCount, call(index, index.Root(TestContext.CancellationToken), path, CancellationToken.None), api);
+        Assert.AreEqual(expectedCount, call(index, index.RootEntry(TestContext.CancellationToken), path, CancellationToken.None), api);
         Assert.AreEqual(0, BorrowCount(index), api);
     }
 
@@ -411,7 +411,7 @@ public sealed class RowScanningContractTests
             row => row == sentinel ? chainEnd : row is > chainStart and <= chainEnd ? row - 1 : 5);
         using var cancellation = new CancellationTokenSource();
 
-        var query = new SearchQuery("needle", Subtree: index.Root(TestContext.CancellationToken));
+        var query = new SearchQuery("needle", Subtree: index.RootEntry(TestContext.CancellationToken));
         var visited = VisitUntilCancelled(index, rows, query, 1, cancellation, out var cancelled);
 
         Assert.IsTrue(cancelled);

@@ -139,6 +139,7 @@ public sealed class WatchHostModeTests : IDisposable
         Assert.AreEqual(0, result);
         Assert.Contains("producer Enumeration; MFT unavailable: NotNtfs", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains($"Volume serial: {expectedSerial}", lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains("Volume: C", lines, string.Join(Environment.NewLine, lines));
     }
 
     [TestMethod]

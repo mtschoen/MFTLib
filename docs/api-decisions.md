@@ -220,6 +220,26 @@ predicate and one fallback rule remove the copies, and a fallback that is limite
 **Revisit only if:** a choice is needed that `ProducerKind` cannot identify in a block header, or a consumer needs
 a mid-scan fallback.
 
+## RootStatus publishes the volume, and FileIndex.RootEntry returns the root entry
+
+**Decision (owner rulings 2026-12-05, group G2 of the 0.3 audit,
+[issue 1130 comment](/schoen/MFTLib/issues/1130#issuecomment-201218)):**
+1. `RootStatus.Volume` is a `VolumeKey?` with the same type and meaning as `WatchStateChange.Volume`: the lettered
+   volume under the root, fixed when the index opens. It is read under the same state lock and from the same resolved
+   root as `VolumeSerial`, so a status never disagrees with an event already delivered for that root, and rescans,
+   replacement publication and watch changes never alter it. A bound directory view that reads Offline because its
+   directory is absent from the published block (including at open) retains its volume. It is null for a blockless root
+   rejected as absent at open (which never reached selection), for a root with no lettered volume, and for dump sources;
+   none of those can raise a watch state change. `VolumeSerial` stays as ruled below.
+2. `FileIndex.Root()` is renamed `FileIndex.RootEntry()`. Its existence, signature and refusal text are unchanged.
+
+**Reason:** git-wizard rebuilt each root's volume from `WatchStateChanged` events into a `RootKey` to `VolumeKey` map
+because the status did not carry it; a read of `Status` replaces the map. `Root` means `RootKey` everywhere else on
+the surface (`RootStatus.Root`, `FileIndexOptions.Root`, `FileEntry.Root`), so a method named `Root` that returns an
+entry misleads a reader.
+
+**Revisit only if:** issue 915 redefines the volume identifier.
+
 ## RootStatus publishes the reported volume serial
 
 **Decision (owner ruling 2026-10-28, issue 844 ruling 17; width by owner ruling 2026-11-20,
@@ -709,7 +729,7 @@ the rule.
 
 **Decision:** `SyntheticIndexInspection` and `SyntheticRootHeader` are internal to
 `MFTLibTestExtensions`, available to `MFTLib.Tests` through its existing friend-assembly access.
-Consumer tests read `index.Root().RecordKey.ProducerKind` for the producer and
+Consumer tests read `index.RootEntry().RecordKey.ProducerKind` for the producer and
 `status.Block!.LiveRowCount` for live inventory. `RootBlockStatus.ScanTimestamp` supplies the stored scan time.
 
 **Reason:** the only consumer uses are two git-wizard assertions already answered by the index.
@@ -1082,20 +1102,20 @@ and `SearchQuery.IncludeDeleted`; the Direct sample exercises them.
 
 **Revisit only if:** a consumer needs an exclusive bound or a size filter that keeps unknown sizes.
 
-## Public XML comments name public members, and Root says why it refused
+## Public XML comments name public members, and RootEntry says why it refused
 
 **Decision (API review findings F17 and F18; updated for issue 829):**
 a public XML comment refers only to public members and states the contract the code has. `MftIndexSource` names
 `BrokerSession.CreateIndexSource` and `MftIndexSources`, `JournalCheckpointLoss.SizeThatWouldHaveRetained` states that
 the library reports the size and the consumer owns the growth decision, and
 `BrokerDiagnostics` documents the public diagnostics configuration. A broker failure
-does not fall back to a direct scan. `FileIndex.Root(CancellationToken = default)` documents its
+does not fall back to a direct scan. `FileIndex.RootEntry(CancellationToken = default)` documents its
 `InvalidOperationException`, `Find` documents that null means no entry, and `Search` and `Enumerate` document
-`ArgumentNullException` for a null query. `FileIndex.Root` throws `InvalidOperationException` with `"Root X has no block (state: Offline)."` (the root's current `RootState`) when the root has no block.
+`ArgumentNullException` for a null query. `FileIndex.RootEntry` throws `InvalidOperationException` with `"Root X has no block (state: Offline)."` (the root's current `RootState`) when the root has no block.
 
-**Reason:** a reader following public documentation landed on types they cannot see, and a root configured in `FileIndexOptions.Root` that settled `Offline` or `Failed` needs a state-bearing refusal message. Both git-wizard `Root` call sites can meet such a root.
+**Reason:** a reader following public documentation landed on types they cannot see, and a root configured in `FileIndexOptions.Root` that settled `Offline` or `Failed` needs a state-bearing refusal message. Both git-wizard `RootEntry` call sites can meet such a root.
 
-**Revisit only if:** `Root` gains a non-throwing form for a root without a block.
+**Revisit only if:** `RootEntry` gains a non-throwing form for a root without a block.
 
 ## A volume scan's pump owns fault attribution
 
@@ -1400,13 +1420,13 @@ growth outcome classification.
 Each `FileIndex` coordinates one root: `FileIndexOptions.Root` (`RootKey?`) replaces `FileIndexOptions.Roots`,
 `FileIndex.Status` (`RootStatus`) replaces `FileIndex.Roots`, and `FileIndex.StartWatchingAsync`,
 `StopWatchingAsync`, `WaitForCatchUpAsync`, and `RescanAsync` take only a required `CancellationToken` and return
-`Task<RootOperationResult>`. `FileIndex.Root(CancellationToken = default)` returns the root `FileEntry` of that index
+`Task<RootOperationResult>`. `FileIndex.RootEntry(CancellationToken = default)` returns the root `FileEntry` of that index
 and throws `InvalidOperationException` (`"Root {root} has no block (state: {state})."`) when the index has no block.
 `FileIndexOptions.DriveOpenProgress` and `IndexDriveOpened` are deleted. `DriveStatus` is renamed to `RootStatus`, and `SyntheticVolumeFacts.Apply` and `SyntheticVolumeFacts.Override` are the test package's volume seams.
 
 `FileIndexSet` is a public sealed read-only query coordinator over a fixed ordered list of distinct-root `FileIndex`
 instances (`new FileIndexSet(IReadOnlyList<FileIndex> indices)`, which rejects null entries and repeated `RootKey`s; nested roots such as `D:\` beside `D:\src` are accepted, see below). It exposes `Indices`, `Find`, `Search`, `Enumerate`,
-and `EnumerateRows`; it has no `Root` method (`Root` stays on each `FileIndex`), no lifecycle methods, no events, and
+and `EnumerateRows`; it has no `RootEntry` method (`RootEntry` stays on each `FileIndex`), no lifecycle methods, no events, and
 does not implement `IAsyncDisposable` or `IDisposable`. `FileIndexSet` borrows one member's block at a time in `Indices`
 order (or the single outermost available matching member for `Find`, or the single matching member for a `Subtree` anchor) and never
 holds borrows across two members at once.

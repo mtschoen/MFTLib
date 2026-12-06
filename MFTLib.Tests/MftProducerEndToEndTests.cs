@@ -46,7 +46,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
 
         AssertReady(index);
         Assert.AreEqual(24u, index.HeaderOf('C').RowCount);
-        Assert.AreEqual(_rootDirectory, index.Root(TestContext.CancellationToken).Path);
+        Assert.AreEqual(_rootDirectory, index.RootEntry(TestContext.CancellationToken).Path);
         var notes = index.Find(At("documents", "notes.txt"), TestContext.CancellationToken)!.Value;
         Assert.AreEqual(20UL, notes.RecordKey.RecordNumber);
         Assert.AreEqual(4096L, notes.Size);
@@ -60,7 +60,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         var deleted = index.Find(At("documents", "obsolete.txt"), TestContext.CancellationToken)!.Value;
         var renamed = index.Find(At("documents", "draft.txt"), TestContext.CancellationToken)!.Value;
         Assert.IsNull(index.Status.Watch.CheckpointLoss);
-        var block = index.Root(TestContext.CancellationToken).RootBlock.Block;
+        var block = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
         Assert.AreEqual(ArmedCursor.NextUsn, block.Header.UsnNextUsn);
         Assert.IsNull(index.Find(At("documents", "created.txt"), TestContext.CancellationToken));
 
@@ -184,7 +184,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         await index.RescanAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(2, scanCount.Value);
-        var replacementBlock = index.Root(TestContext.CancellationToken).RootBlock.Block;
+        var replacementBlock = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
         Assert.AreEqual(RootState.Ready, index.Status.State);
         Assert.AreNotSame(previousBlock, replacementBlock);
         Assert.AreEqual(RearmedCursor.NextUsn, replacementBlock.Header.UsnNextUsn);
@@ -216,7 +216,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         var loss = index.Status.Watch.CheckpointLoss;
         Assert.IsNotNull(loss);
         Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, loss.DetectedDuring);
-        var block = index.Root(TestContext.CancellationToken).RootBlock.Block;
+        var block = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(ArmedCursor.NextUsn, block.Header.UsnNextUsn);
         Assert.AreEqual(ProducerKind.Mft, index.HeaderOf('C').ProducerKind);

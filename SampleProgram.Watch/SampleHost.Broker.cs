@@ -167,6 +167,7 @@ partial class SampleHost
     // A cached verb adds where the block came from, the watch state and any lost checkpoint to the status line.
     void ReportRoot(WatchArguments parsed, RootStatus status)
     {
+        _output.WriteLine($"Volume: {status.Volume?.ToString() ?? "none"}");
         _output.WriteLine($"Volume serial: {status.VolumeSerial?.ToString("X16", CultureInfo.InvariantCulture) ?? "none"}");
         if (parsed.Verb is WatchVerb.Scan)
         {
@@ -230,7 +231,7 @@ partial class SampleHost
 
         if (index.Status.Producer == ProducerKind.Mft)
         {
-            var path = index.Root(cancellationToken).Path;
+            var path = index.RootEntry(cancellationToken).Path;
             var holder = _volumes()
                 .Where(candidate => path.StartsWith(candidate.RootDirectory, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(candidate => candidate.RootDirectory.Length)

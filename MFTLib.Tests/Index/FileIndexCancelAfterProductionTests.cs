@@ -48,7 +48,7 @@ public sealed class FileIndexCancelAfterProductionTests
         for (var iteration = 0; iteration < iterations; iteration++)
         {
             using var cancellation = new CancellationTokenSource();
-            var original = index.Root(TestContext.CancellationToken).RootBlock.Block;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
             cancelOnProduce.Enqueue(cancellation.Cancel);
             try
             {
@@ -60,7 +60,7 @@ public sealed class FileIndexCancelAfterProductionTests
                 cancelOnProduce.Clear();
             }
 
-            if (!ReferenceEquals(original, index.Root(TestContext.CancellationToken).RootBlock.Block))
+            if (!ReferenceEquals(original, index.RootEntry(TestContext.CancellationToken).RootBlock.Block))
             {
                 committed++;
             }
@@ -88,7 +88,7 @@ public sealed class FileIndexCancelAfterProductionTests
             };
             await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
             await index.StartWatchingAsync(TestContext.CancellationToken);
-            var original = index.Root(TestContext.CancellationToken).RootBlock.Block;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
             blocked.Arm();
             try
             {
@@ -100,7 +100,7 @@ public sealed class FileIndexCancelAfterProductionTests
                 await blocked.ReleaseAsync();
             }
 
-            Assert.AreSame(original, index.Root(TestContext.CancellationToken).RootBlock.Block,
+            Assert.AreSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock.Block,
                 "a rescan whose every caller cancelled never publishes");
             Assert.HasCount(1, source.Starts);
             Assert.AreEqual(0, source.Watches.Single().DisposeCount);

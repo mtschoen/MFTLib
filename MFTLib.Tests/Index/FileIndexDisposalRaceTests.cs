@@ -71,7 +71,7 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
         try
         {
             progress.Armed = true;
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
 
             // Parks inside the scan while holding the root's lifecycle gate, so the call below
             // queues behind it.
@@ -114,7 +114,7 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
         try
         {
             progress.Armed = true;
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             var gateHolder = index.RescanAsync(CancellationToken.None);
             Assert.IsTrue(progress.WaitUntilParked(),
                 "the first rescan never reached its progress callback, so it never took the gate");

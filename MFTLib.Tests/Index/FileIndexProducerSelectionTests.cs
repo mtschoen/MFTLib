@@ -186,7 +186,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             await RootResultAssertions.FailureAsync<InvalidOperationException>(
                 () => index.RescanAsync(CancellationToken.None));
 
-            Assert.AreEqual(4096L, index.Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+            Assert.AreEqual(4096L, index.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
             Assert.AreEqual(RootState.Ready, index.Status.State);
             Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
             Assert.AreEqual("elevation declined during rescan", index.Status.Failure?.Message);
@@ -196,7 +196,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         }
 
         await using var reopened = await FileIndex.OpenAsync(options, CancellationToken.None);
-        Assert.AreEqual(4096L, reopened.Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(4096L, reopened.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.AreEqual(RootState.Ready, reopened.Status.State);
         Assert.AreEqual(0, reopened.Status.Block!.SkippedRecordCount);
         Assert.AreEqual(0, reopened.Status.Block!.AccessDeniedSubtreeCount);
@@ -227,7 +227,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         await index.RescanAsync(CancellationToken.None);
 
         Assert.IsNull(index.Status.Failure);
-        Assert.AreEqual(12288L, index.Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(12288L, index.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
     }
 
     [TestMethod]
@@ -242,14 +242,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
 
         await using var index = await FileIndex.OpenAsync(Options(ProducerKind.Mft, Produce),
             CancellationToken.None);
-        var previousRoot = index.Root(TestContext.CancellationToken);
+        var previousRoot = index.RootEntry(TestContext.CancellationToken);
 
         await index.RescanAsync(CancellationToken.None);
 
         Assert.AreEqual(2, invocationCount);
         Assert.AreEqual(ProducerKind.Mft, index.HeaderOf().ProducerKind);
         Assert.IsFalse(index.Status.Watch.IsSupported, "the source offers no watch source");
-        Assert.AreEqual(8192L, index.Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(8192L, index.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.AreEqual(4096L, previousRoot.RootBlock.Block.Header.UsnNextUsn);
         Assert.AreEqual(TreeRoot, previousRoot.Path);
     }
@@ -430,7 +430,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         Assert.AreEqual(BlockOrigin.ProducedByScan, status.Block!.Origin);
         Assert.AreEqual(ProducerKind.Mft, index.HeaderOf().ProducerKind);
         Assert.IsFalse(status.Watch.IsSupported, "the source offers no watch source");
-        Assert.AreEqual(4096L, index.Root(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
+        Assert.AreEqual(4096L, index.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
     }
 
     [TestMethod]

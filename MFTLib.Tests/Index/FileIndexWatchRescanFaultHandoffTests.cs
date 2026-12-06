@@ -62,19 +62,19 @@ public class FileIndexWatchRescanFaultHandoffTests
             index.Hooks.BeforeWatchChanged = () => HoldSynchronously(held);
             var delivering = handle.Queue(WatchHarness.Batch(10, "during.txt"));
             await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             harness.SetNextProducedCursor('T', 13, 9000);
             var publication = IndexPublication.ObserveNextAsync(index);
             rescan = index.RescanAsync(Token);
             await publication;
-            Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock);
+            Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);
             Assert.IsFalse(delivering.IsCompleted, "the retired pump is held during its drain");
             Assert.AreEqual(0, handle.DisposeCount);
         }
         else
         {
             var published = faultAfterRetirement ? harness.TrackGate() : null;
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             if (faultAfterRetirement)
             {
                 index.Hooks.BeforeWatchChanged = () => HoldSynchronously(delivery!);
@@ -114,7 +114,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             if (faultAfterRetirement)
             {
                 await published!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-                while (ReferenceEquals(original, index.Root(TestContext.CancellationToken).RootBlock))
+                while (ReferenceEquals(original, index.RootEntry(TestContext.CancellationToken).RootBlock))
                 {
                     await Task.Yield();
                 }
@@ -215,7 +215,7 @@ public class FileIndexWatchRescanFaultHandoffTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        var original = index.Root(TestContext.CancellationToken).RootBlock;
+        var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
         var handle = harness.Source.WatchFor('T');
         var production = harness.HoldNextProduction('T');
         var rescan = index.RescanAsync(Token);
@@ -255,7 +255,7 @@ public class FileIndexWatchRescanFaultHandoffTests
 
         await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
 
-        Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock);
+        Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);
         Assert.AreEqual(0, handle.DisposeCount, "the fault handler still holds the old pump");
         Assert.IsFalse(rescan.IsCompleted);
         Assert.AreEqual(WatchState.Faulted, index.Status.Watch.State,

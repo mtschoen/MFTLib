@@ -120,7 +120,7 @@ public partial class FileIndexWatchRecoveryTests
     public async Task StopDuringRecovery_CommitsWithoutRestart()
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
-        var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
+        var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var producedBefore = harness.ProductionCount('T');
         var held = harness.HoldNextProduction('T');
 
@@ -131,7 +131,7 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
-        Assert.AreNotSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock, "the recovery committed its block");
+        Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock, "the recovery committed its block");
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the stopped watch is not restarted");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));

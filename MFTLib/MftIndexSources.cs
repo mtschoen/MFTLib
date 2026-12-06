@@ -32,7 +32,7 @@ public static class MftIndexSources
     ///     Supply the result through <see cref="FileIndexOptions.MftSource" />. The source supplies its
     ///     one virtual volume (the normalized upper-case <paramref name="volume" />,
     ///     root <c>"dump:/" + letter</c>, serial zero, MFT producer), which
-    ///     <see cref="FileIndex.Status" /> and <see cref="FileIndex.Root" /> then report.
+    ///     <see cref="FileIndex.Status" /> and <see cref="FileIndex.RootEntry" /> then report.
     ///     <see cref="FileIndexOptions.Root" /> must be null;
     ///     <see cref="FileIndexOptions.CacheMode" /> and <see cref="FileIndexOptions.CacheDirectory" />
     ///     must be null, and <see cref="FileIndexOptions.CacheTag" /> must be default.

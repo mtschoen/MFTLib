@@ -367,7 +367,7 @@ public sealed class FileIndexSetTests
             }
         });
 
-        var foreignEntry = foreign.Root(Token);
+        var foreignEntry = foreign.RootEntry(Token);
         var foreignQuery = new SearchQuery(null, Subtree: foreignEntry);
         Assert.ThrowsExactly<ArgumentException>(() => set.Search(foreignQuery, Token));
         Assert.ThrowsExactly<ArgumentException>(() => set.Enumerate(foreignQuery, Token).ToArray());

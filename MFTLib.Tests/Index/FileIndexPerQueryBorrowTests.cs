@@ -115,7 +115,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         var firstIndex = await FileIndex.OpenAsync(FirstRootOptions(), TestContext.CancellationToken);
         var secondIndex = await FileIndex.OpenAsync(SecondRootOptions(), TestContext.CancellationToken);
         var set = new FileIndexSet([firstIndex, secondIndex]);
-        return (firstIndex, secondIndex, set, firstIndex.Root(TestContext.CancellationToken));
+        return (firstIndex, secondIndex, set, firstIndex.RootEntry(TestContext.CancellationToken));
     }
 
     /// <summary>A suspended Enumerate anchored on root T does not delay root U's retired block.</summary>
@@ -169,7 +169,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         {
             HeldQuery.EnumerateRows => ConsumeRows,
             HeldQuery.Find => () => _ = set.Find(ReadmePath, TestContext.CancellationToken),
-            HeldQuery.Root => () => _ = firstIndex.Root(TestContext.CancellationToken),
+            HeldQuery.Root => () => _ = firstIndex.RootEntry(TestContext.CancellationToken),
             _ => () => _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken)
         };
         var noun = heldQuery switch
@@ -199,7 +199,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
             observed.Add((firstRelease.Hooks.OutstandingBorrowCount, secondRelease.Hooks.OutstandingBorrowCount));
 
         _ = set.Find(ReadmePath, TestContext.CancellationToken);
-        _ = firstIndex.Root(TestContext.CancellationToken);
+        _ = firstIndex.RootEntry(TestContext.CancellationToken);
         _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken);
         _ = set.Enumerate(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken).ToList();
         foreach (var row in set.EnumerateRows(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken))

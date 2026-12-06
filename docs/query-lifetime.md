@@ -66,7 +66,7 @@
       scan reaches it, releasing the previous member's borrow first. `foreach` releases the active borrow on completion, `break`, an exception or cancellation.
       `IndexRow.Root` and retained handles' `FileEntry.Root` are `RootKey` values;
       `FileEntry.Root` equals `RecordKey.Root` and uses the same per-access release check.
-      `FileIndex.Root(CancellationToken = default)` returns the root `FileEntry` of that index.
+      `FileIndex.RootEntry(CancellationToken = default)` returns the root `FileEntry` of that index.
       The token is observed before the first row and at least every 4096 examined rows (table rows, or
       for an exact name query posting entries and candidate rows), including rows rejected by the query. The result (`IndexRowEnumerable`), its enumerator (`IndexRowEnumerator`) and
       each `IndexRow` are ref structs: holding one across an `await`, capturing it in a lambda or storing

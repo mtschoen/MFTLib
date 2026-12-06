@@ -94,7 +94,7 @@ public class LookupEngineTests
     [TestMethod]
     public void Root_ReturnsTheRootRoot()
     {
-        Assert.AreEqual(TestRootDirectory.For('T'), LookupEngine.Root(PinnedRootBlock.Current(_rootBlock), cancellationToken: TestContext.CancellationToken).Path);
+        Assert.AreEqual(TestRootDirectory.For('T'), LookupEngine.RootEntry(PinnedRootBlock.Current(_rootBlock), cancellationToken: TestContext.CancellationToken).Path);
     }
 
     [TestMethod]
@@ -118,7 +118,7 @@ public class LookupEngineTests
         var rootBlock = new RootBlock(new VolumeKey('V'), block, rootDirectoryPath: TestRootDirectory.For('V'));
         try
         {
-            Assert.AreEqual(rootRow, LookupEngine.Root(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken).RowIndex);
+            Assert.AreEqual(rootRow, LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken).RowIndex);
             var entry = LookupEngine.Find(PinnedRootBlock.Current(rootBlock), Path.Combine(TestRootDirectory.For('V'), "Documents", "report.pdf"), cancellationToken: TestContext.CancellationToken);
             Assert.IsTrue(entry.HasValue);
             Assert.AreEqual("report.pdf", entry.GetValueOrDefault().Name);
@@ -137,7 +137,7 @@ public class LookupEngineTests
         Assert.IsNull(validation);
         var rootBlock = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'));
 
-        var root = LookupEngine.Root(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken);
+        var root = LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken);
 
         Assert.AreEqual(5u, root.RowIndex);
     }

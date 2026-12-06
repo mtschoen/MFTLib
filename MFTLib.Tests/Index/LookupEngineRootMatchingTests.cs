@@ -186,8 +186,8 @@ public class LookupEngineRootMatchingTests
             var entry = index.Find(Path.Combine(root, "file.txt"), TestContext.CancellationToken);
             Assert.IsTrue(entry.HasValue);
             Assert.AreEqual(Path.Combine(root, "file.txt"), entry.GetValueOrDefault().Path);
-            Assert.AreEqual(index.Root(TestContext.CancellationToken).RecordKey, index.Find(root, TestContext.CancellationToken)!.Value.RecordKey);
-            Assert.AreEqual(index.Root(TestContext.CancellationToken).RecordKey, index.Find(root + Path.DirectorySeparatorChar, TestContext.CancellationToken)!.Value.RecordKey);
+            Assert.AreEqual(index.RootEntry(TestContext.CancellationToken).RecordKey, index.Find(root, TestContext.CancellationToken)!.Value.RecordKey);
+            Assert.AreEqual(index.RootEntry(TestContext.CancellationToken).RecordKey, index.Find(root + Path.DirectorySeparatorChar, TestContext.CancellationToken)!.Value.RecordKey);
         }
     }
 

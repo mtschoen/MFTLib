@@ -13,7 +13,7 @@ partial class SampleHost
 
     async Task<int> CheckAccuracyAsync(FileIndex index, DirectArguments parsed, DateTime scanStartUtc, CancellationToken cancellationToken)
     {
-        var rootPath = index.Root(cancellationToken).Path;
+        var rootPath = index.RootEntry(cancellationToken).Path;
         var mftRows = ReadMftRows(index, cancellationToken);
         await _output.WriteLineAsync($"Read {mftRows.Count} MFTLib rows; walking {rootPath}.").ConfigureAwait(false);
         var walk = DirectoryWalk.Run(rootPath, cancellationToken);

@@ -40,7 +40,7 @@ public class FileIndexWatchRescanCacheTests
         try
         {
             await index.StartWatchingAsync(token);
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             var handle = source.WatchFor('T');
             var catchUp = index.WaitForCatchUpAsync(token);
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -61,7 +61,7 @@ public class FileIndexWatchRescanCacheTests
                 await RootResultAssertions.FailureAsync<InvalidOperationException>(() => rescan);
             }
 
-            Assert.AreSame(original, index.Root(TestContext.CancellationToken).RootBlock);
+            Assert.AreSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);
             Assert.AreSame(handle, source.WatchFor('T'));
             Assert.HasCount(1, source.TargetsFor('T'));
             Assert.IsFalse(catchUp.IsCompleted);

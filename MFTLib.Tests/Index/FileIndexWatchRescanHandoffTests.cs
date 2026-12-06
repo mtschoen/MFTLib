@@ -41,11 +41,11 @@ public class FileIndexWatchRescanHandoffTests
         {
             var delivered = source.WatchFor('T').Queue(WatchHarness.Batch(9, "replayed.txt", 700));
             await delivering.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-            var original = index.Root(TestContext.CancellationToken).RootBlock;
+            var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             var publication = IndexPublication.ObserveNextAsync(index);
             var rescan = index.RescanAsync(Token);
             await publication;
-            Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock,
+            Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock,
                 "publication need not wait for an already applied change's delivery");
             Assert.IsEmpty(changes);
             Assert.IsEmpty(index.Search(new SearchQuery("replayed.txt", NameMatchMode.Exact), Token), "queries await the new catch-up");
@@ -74,7 +74,7 @@ public class FileIndexWatchRescanHandoffTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        var original = index.Root(TestContext.CancellationToken).RootBlock;
+        var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
         var catchUp = index.WaitForCatchUpAsync(Token);
         var applying = harness.TrackGate();
         index.Hooks.ApplyJournalEntriesEntered = () =>
@@ -87,7 +87,7 @@ public class FileIndexWatchRescanHandoffTests
         var publishing = harness.TrackGate();
         index.Hooks.PublishInsideWriteGate = () =>
         {
-            Assert.AreSame(original, index.Root(TestContext.CancellationToken).RootBlock);
+            Assert.AreSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);
             Assert.IsFalse(catchUp.IsCompleted, "retirement must wait until the locked commit");
             if (cancelWhileQueued)
             {
@@ -126,7 +126,7 @@ public class FileIndexWatchRescanHandoffTests
         }
 
         await publication;
-        Assert.AreNotSame(original, index.Root(TestContext.CancellationToken).RootBlock, "publication precedes the pump drain");
+        Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock, "publication precedes the pump drain");
         Assert.IsFalse(rescan.IsCompleted);
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp);
         await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
@@ -207,7 +207,7 @@ public class FileIndexWatchRescanHandoffTests
             faultSettled.WaitForRelease();
         };
         var production = harness.HoldNextProduction('T');
-        var original = harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock;
+        var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var rescan = harness.IndexFor('T').RescanAsync(Token);
         await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         Assert.AreEqual(0, harness.Source.WatchFor('T').DisposeCount);
@@ -229,7 +229,7 @@ public class FileIndexWatchRescanHandoffTests
         await DrainRootWriteGateForTest(harness.Index, HangGuard, TestContext.CancellationToken);
         faultSettled.Release();
         await restart.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        Assert.AreNotSame(original, harness.IndexFor('T').Root(TestContext.CancellationToken).RootBlock);
+        Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
         Assert.AreEqual(0, harness.RecoveryCount('T'));
         Assert.AreEqual(WatchState.Faulted, stateAtFault);
         restart.Release();

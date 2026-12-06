@@ -9,10 +9,13 @@ public sealed partial class FileIndex
             var resolved = view.Resolved;
             // The platform reports no serial as zero; the public status reports it as null.
             ulong? serial = resolved.VolumeSerial != 0 ? resolved.VolumeSerial : null;
+            // A dump's virtual volume is no live volume and never raises a watch state change.
+            var volume = resolved.IsDump ? null : resolved.Volume;
             if (view.OpenFailure is { } declined)
             {
                 return new RootStatus(view.Root, RootState.Failed)
                 {
+                    Volume = volume,
                     VolumeSerial = serial,
                     Failure = declined,
                     Producer = resolved.Producer,
@@ -27,6 +30,7 @@ public sealed partial class FileIndex
                 var reachedSelection = BlocklessState != RootState.Offline;
                 return new RootStatus(root, BlocklessState)
                 {
+                    Volume = reachedSelection ? volume : null,
                     VolumeSerial = reachedSelection ? serial : null,
                     Failure = _scanFailure?.Failure,
                     Watch = DescribeWatchLocked(view),
@@ -41,6 +45,7 @@ public sealed partial class FileIndex
                 // offline with no block: the volume block stays mapped and watched, and a later batch can bring it back.
                 return new RootStatus(root, RootState.Offline)
                 {
+                    Volume = volume,
                     VolumeSerial = serial,
                     Watch = DescribeWatchLocked(view),
                     Producer = resolved.Producer,
@@ -55,6 +60,7 @@ public sealed partial class FileIndex
             var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
             return new RootStatus(root, RootState.Ready)
             {
+                Volume = volume,
                 VolumeSerial = serial,
                 Failure = _scanFailure?.Failure,
                 Producer = resolved.Producer,

@@ -17,7 +17,7 @@ public partial class FileIndexWatchRecoveryTests
     {
         using var harness = new WatchHarness('T');
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        var armed = harness.IndexFor('T').Root(Token).RootBlock;
+        var armed = harness.IndexFor('T').RootEntry(Token).RootBlock;
         var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
         harness.ScriptScans('T', [Lost('T'), .. Enumerable.Range(0, delays.Length + 1).Select(attempt =>
             new WatchHarnessScan(Failure: new IOException($"T was detached (scan {attempt})")))]);
@@ -31,7 +31,7 @@ public partial class FileIndexWatchRecoveryTests
 
         await harness.WaitForFaultAsync(WatchFaultKind.Recovery, 'T');
         await harness.WaitForRecoveryAsync('T');
-        Assert.AreNotSame(armed, harness.IndexFor('T').Root(Token).RootBlock,
+        Assert.AreNotSame(armed, harness.IndexFor('T').RootEntry(Token).RootBlock,
             "the recovery published its lost block before the volume went away");
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
         Assert.IsTrue(harness.ArrivalRegistration.IsHeld, "the exhausted recovery keeps listening for its volume");
