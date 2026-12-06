@@ -45,6 +45,44 @@
           ],
           "user_authorized": [],
           "rejected": []
+        },
+        {
+          "timestamp": "2026-12-06T20:25:35Z",
+          "head": "cc86c6fb717cb74c0a3ca8d09b6c43080d81388d",
+          "automated": [
+            {
+              "kind": "hygiene_survey",
+              "action": "Verified clean tree and preserved job harness files without deleting untracked files",
+              "detail": "git status clean; .llm-harness/ and .markdownlintignore are job infrastructure; no tracked temp files, empty directory husks, or TODO/FIXME/XXX markers found"
+            },
+            {
+              "kind": "stale_memory",
+              "action": "Found no project-scoped stale memory",
+              "detail": "project-tracker find-stale-memory --days 30 --json returned an empty list"
+            },
+            {
+              "kind": "branch_triage",
+              "action": "Deferred fetch/prune and branch deletion under Phase 1 and isolated worktree rules",
+              "detail": "No local refs or remote branches changed"
+            },
+            {
+              "kind": "clean_init_check",
+              "action": "Verified clean-tree invariant, init scripts, gitattributes EOLs, and agent-instruction layout",
+              "detail": "AGENTS.md (LF), CLAUDE.md and GEMINI.md (@AGENTS.md), .gitignore (!.maintenance.json and .claude/*), .gitattributes (init.sh LF, init.bat CRLF), .claude/settings.json, and .aislop/config.yml all conform"
+            },
+            {
+              "kind": "docs_content_drift",
+              "action": "Proposed updating four stale managed-project counts after VolumeAccuracy became the seventh managed project",
+              "detail": "docs/checkout-maintenance.md, docs/quality-gates.md, docs/test-isolation.md, and scripts/build-windows.ps1; proposed by this automated maintenance run and awaiting owner approval on the pull request"
+            },
+            {
+              "kind": "maintenance_breadcrumb",
+              "action": "Used the documented direct-file fallback for the isolated worktree",
+              "detail": "Appended this run entry directly to .maintenance.json without mutating live project-tracker state or other checkouts"
+            }
+          ],
+          "user_authorized": [],
+          "rejected": []
         }
       ]
     }

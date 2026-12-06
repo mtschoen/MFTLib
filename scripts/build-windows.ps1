@@ -77,7 +77,7 @@ function Invoke-WindowsBuild {
             '-p:PlatformToolset=v143', '-p:BuildProjectReferences=false', "-p:SolutionDir=$RepositoryRoot\", '-v:minimal', '-nologo'
         )
 
-        # MFTLib.Tests references every other managed project, so one build produces all six outputs.
+        # MFTLib.Tests references every other managed project, so one build produces all seven outputs.
         Write-Host "Building managed projects ($Configuration|x64)..." -ForegroundColor Cyan
         Invoke-WindowsBuildCommand 'dotnet' @(
             'build', (Join-Path $RepositoryRoot 'MFTLib.Tests/MFTLib.Tests.csproj'),
