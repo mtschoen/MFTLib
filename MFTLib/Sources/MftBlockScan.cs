@@ -20,7 +20,9 @@ static class MftBlockScan
 
     /// <summary>
     ///     Writes the source's rows as it parses, stamps the journal cursor, reports <see cref="BlockScanPhase.Indexing" />
-    ///     and completes the block. A scan whose name regions ran out reports no indexing: its producer re-runs it.
+    ///     and completes the block. An attempt skips posting construction and <see cref="BlockScanPhase.Indexing" /> only
+    ///     when it will be retried with a larger name region and discarded; a clamped attempt cannot grow, so it builds
+    ///     postings and reports <see cref="BlockScanPhase.Indexing" />.
     /// </summary>
     /// <param name="block">The block section to fill.</param>
     /// <param name="stamp">The journal cursor and completion clock to stamp into the block; a dump or uncached local producer passes a zero cursor.</param>
@@ -37,7 +39,8 @@ static class MftBlockScan
         var operation = reporting.Operation;
         var result = MftBlockRowWriter.Write(writer, source, scanOptions, operation, cancellationToken);
         writer.SetJournalCursor(stamp.Cursor.JournalIdentifier, stamp.Cursor.NextUsn);
-        // A producer re-runs a scan whose name regions ran out, so the posting build would be discarded with it.
+        // An attempt skips posting construction and the Indexing report only when it will be retried with a larger name
+        // region and discarded; a clamped attempt cannot grow, so it builds postings and reports Indexing.
         var buildPostings = !writer.NameRegionsNeedGrowth;
         if (buildPostings)
         {
