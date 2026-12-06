@@ -85,18 +85,13 @@ public sealed partial class FileIndex
             Block is { Kind.CanWatch: true } block ? block : null;
 
         /// <summary>
-        ///     Refuses a volume's watch because its block's journal cursor cannot be resumed: a
+        ///     The failure of a watch over a volume whose block's journal cursor cannot be resumed: a
         ///     cache-only open adopted the block despite a lost checkpoint, or the scan that produced it
         ///     lost its journal catch-up. Resuming from that cursor would read a position the journal no
-        ///     longer holds. Reported the way any other start failure is, through
-        ///     <see cref="RootWatchStatus.FailureMessage" /> and a faulted
-        ///     <see cref="RootWatchStatus.State" />, and returned for the start to throw. Like a
-        ///     start whose source threw, the refusal records the watch as requested and faults any
-        ///     restart-pending wait. A rescan whose catch-up holds writes a fresh cursor, which clears
-        ///     the root's unresumable checkpoint fact and this refusal,
-        ///     and then starts the requested watch. The caller holds <see cref="StateLock" />.
+        ///     longer holds. Reads the consecutive-loss count and writes nothing. The caller holds
+        ///     <see cref="StateLock" />.
         /// </summary>
-        InvalidOperationException RecordUnresumableCheckpointWatchFailureLocked(RootBlock rootBlock,
+        InvalidOperationException UnresumableCheckpointFailure(RootBlock rootBlock,
             UnresumableCheckpointReason reason)
         {
             var because = reason == UnresumableCheckpointReason.LostCatchUp
@@ -104,33 +99,43 @@ public sealed partial class FileIndex
                   "journal cursor could no longer be resumed."
                 : "a cache-only open adopted its cached block despite a journal checkpoint that could no longer " +
                   "be resumed.";
-            var failure = new InvalidOperationException(
+            return new InvalidOperationException(
                 $"Root {rootBlock.Root} cannot be watched: {because} Call FileIndex.RescanAsync " +
                 "for this root before watching it.");
-            _watchFailureMessage = failure.Message;
-            _refusedStartFault = failure;
-            FaultRestartPendingWaiterLocked(failure);
-            return failure;
         }
 
         /// <summary>
-        ///     The failure of a start over a volume with no MFT-backed block. A restart whose rescan
-        ///     replaced the block with one that cannot be watched withdraws the watch request, since
-        ///     the root can no longer be watched at all, and faults any restart-pending wait. A
-        ///     faulted watch the rescan retained is superseded with its status, so the root reads
-        ///     <see cref="WatchState.NotStarted" /> whether its old watch was healthy or
-        ///     faulted. That fault was already raised through <see cref="WatchFaulted" />, and no stop
-        ///     remains to rethrow it. The caller holds <see cref="StateLock" />.
+        ///     Records a refused start the way any other start failure is reported, through
+        ///     <see cref="RootWatchStatus.FailureMessage" /> and a faulted
+        ///     <see cref="RootWatchStatus.State" />. Like a start whose source threw, the refusal
+        ///     leaves the existing watch request in place and faults any restart-pending wait. A rescan whose
+        ///     catch-up holds writes a fresh cursor, which clears the root's unresumable checkpoint fact
+        ///     and this refusal, and then starts the requested watch. The caller holds
+        ///     <see cref="StateLock" />.
         /// </summary>
-        InvalidOperationException RefuseStartWithoutWatchableBlockLocked(bool restart)
+        void RecordRefusedStartLocked(InvalidOperationException failure)
         {
-            var failure = new InvalidOperationException(
-                $"Root {Root} has no MFT-backed block, so there is no journal cursor to watch from.");
-            if (!restart)
-            {
-                return failure;
-            }
+            _watchFailureMessage = failure.Message;
+            _refusedStartFault = failure;
+            FaultRestartPendingWaiterLocked(failure);
+        }
 
+        /// <summary>
+        ///     The failure of a start over a volume with no MFT-backed block. Writes nothing.
+        /// </summary>
+        InvalidOperationException StartWithoutWatchableBlockFailure() =>
+            new($"Root {Root} has no MFT-backed block, so there is no journal cursor to watch from.");
+
+        /// <summary>
+        ///     A restart whose rescan replaced the block with one that cannot be watched withdraws the
+        ///     watch request, since the root can no longer be watched at all, and faults any
+        ///     restart-pending wait. A faulted watch the rescan retained is superseded with its status,
+        ///     so the root reads <see cref="WatchState.NotStarted" /> whether its old watch was healthy
+        ///     or faulted. That fault was already raised through <see cref="WatchFaulted" />, and no
+        ///     stop remains to rethrow it. The caller holds <see cref="StateLock" />.
+        /// </summary>
+        void WithdrawRestartedWatchLocked(InvalidOperationException failure)
+        {
             ClearRequestsLocked();
             _refusedStartFault = null;
             foreach (var view in _views)
@@ -141,8 +146,6 @@ public sealed partial class FileIndex
             _ = RetireCurrentLocked();
 
             _watchFailureMessage = null;
-
-            return failure;
         }
 
         /// <summary>The watch target at the journal cursor persisted in the volume's block header.</summary>

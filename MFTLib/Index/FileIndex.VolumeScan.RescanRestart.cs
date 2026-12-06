@@ -103,7 +103,7 @@ public sealed partial class FileIndex
 
                     if (AnyRequestLocked)
                     {
-                        _ = RecordUnresumableCheckpointWatchFailureLocked(rootBlock, reason);
+                        RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock, reason));
                         NoteWatchStateLocked();
                     }
                 }

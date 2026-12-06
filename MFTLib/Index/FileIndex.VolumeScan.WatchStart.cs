@@ -209,12 +209,20 @@ public sealed partial class FileIndex
 
                     if (FindWatchableRootBlockLocked() is not { } armedBlock)
                     {
-                        throw RefuseStartWithoutWatchableBlockLocked(restart);
+                        var noBlockFailure = StartWithoutWatchableBlockFailure();
+                        if (restart)
+                        {
+                            WithdrawRestartedWatchLocked(noBlockFailure);
+                        }
+
+                        throw noBlockFailure;
                     }
 
                     if (_unresumableCheckpoint is { } unresumable)
                     {
-                        throw RecordUnresumableCheckpointWatchFailureLocked(armedBlock, unresumable);
+                        var refusal = UnresumableCheckpointFailure(armedBlock, unresumable);
+                        RecordRefusedStartLocked(refusal);
+                        throw refusal;
                     }
 
                     if (Current is { IsHealthyRunning: true })
