@@ -93,8 +93,8 @@ Defender module by absolute path (`Import-Module` of `$env:SystemRoot\System32\W
 elevated session, then runs one single-quoted module-qualified `Defender\Add-MpPreference -ExclusionProcess`
 literal per name, so a name cannot inject a command. PowerShell receives the script as
 `-NoProfile -NonInteractive -Command <script>`: no temporary file is written and no encoded command is used. The direct
-launch (by an already elevated process) passes it through `ArgumentList`; the `runas` launch goes through ShellExecute, which ignores `ArgumentList`, so
-it passes one `Arguments` string with the script wrapped as a single quoted argument.
+launch (by an already elevated process) passes the script as a separate `ArgumentList` entry; for the `runas` branch,
+this runner chooses to set one `Arguments` string with the script quoted as one argument.
 
 Tests use `MFTLibTestExtensions.DefenderExclusionIsolation.ScriptPowerShell`, a process-global scope (use a nonparallel
 fixture) that returns a `ScriptedPowerShell`, which records each PowerShell launch in `Launches` and reports a chosen outcome. A fake `IElevationProvider` decides the

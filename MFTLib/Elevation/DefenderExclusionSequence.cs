@@ -110,8 +110,9 @@ sealed class DefenderExclusionSequence
 
     /// <summary>
     ///     Runs <paramref name="script" /> in Windows PowerShell as <c>-NoProfile -NonInteractive -Command</c>; true only
-    ///     for exit code zero within <see cref="PowerShellTimeout" />. The elevated launch goes through ShellExecute, which
-    ///     ignores <see cref="ProcessStartInfo.ArgumentList" />, so its arguments are one quoted string.
+    ///     for exit code zero within <see cref="PowerShellTimeout" />. The direct branch passes the script as a separate
+    ///     <see cref="ProcessStartInfo.ArgumentList" /> entry; for the <c>runas</c> branch, this runner chooses to set one
+    ///     <see cref="ProcessStartInfo.Arguments" /> string with the script quoted as one argument.
     /// </summary>
     internal bool RunPowerShell(string script, bool elevated)
     {
