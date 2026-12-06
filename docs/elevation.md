@@ -118,10 +118,13 @@ $env:MFTLIB_SAMPLE_UNATTENDED = '1'      # PowerShell
 export MFTLIB_SAMPLE_UNATTENDED=1        # bash
 ```
 
-With the value exactly `1` and a process that is not elevated, the sample prints one line saying it is running
-unattended and elevation was skipped, prints the manual-elevation fallback, and exits with code 1, the same code as a
-declined prompt. It shows no dialog and requests no elevation, including for the Watch verbs, whose broker would
-otherwise prompt. An already elevated Direct process ignores the variable; an elevated Watch run that is watching uses it to limit the watch to ten seconds when `--seconds` is omitted. Both samples skip the exit pause when unattended. Any other value, or no variable, means the attended
+With the value exactly `1`, an unelevated command that requires elevation (Direct local-volume verbs on Windows and
+`exclude-defender`, and the Watch index verbs `scan`, `watch`, `rescan` and `journal`, whose broker would otherwise
+prompt) shows no dialog, requests no elevation, prints one line saying it is running unattended and elevation was
+skipped, prints the manual-elevation fallback, and exits with code 1, the same code as a declined prompt. Commands that
+require no elevation, such as a Direct `--source dump` scan, a Watch `cache` listing or Watch `elevation-status`,
+bypass the unattended elevation guard and run normally without prompting or exiting 1 from skipped elevation.
+An already elevated Direct process ignores the variable; an elevated Watch run that is watching uses it to limit the watch to ten seconds when `--seconds` is omitted. Both samples skip the exit pause when unattended. Any other value, or no variable, means the attended
 behavior. The variable is read by the samples only; the MFTLib library has no such switch.
 
 While unattended:
