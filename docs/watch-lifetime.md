@@ -31,9 +31,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       absent from the published block (at open or after a journal batch) reads `Offline` and retains its volume. It is
       null for a blockless root rejected as absent at open, a root with no lettered volume and dump sources.
     - **Reported volume serial**: `RootStatus.VolumeSerial` publishes the containing volume's full 64-bit serial resolved at
-      open, with zero represented as null. It is null for a root Offline at open and whenever the platform reports
-      none, including Linux roots, network shares, unlettered mounts, unavailable volumes and dump sources.
-      A directory view that later becomes Offline retains its resolved serial. No substitute identity is supplied.
+      open, with zero represented as null. It is null for a blockless root rejected as absent at open and whenever the
+      platform reports none, including Linux roots, network shares, unlettered mounts, unavailable volumes and dump
+      sources. A directory view attached to the volume block whose directory row is absent from that block retains its
+      resolved serial while `Offline`, whether on its first status at open or later. No substitute identity is supplied.
     - **Fault recovery classification**: `WatchFault.IsRecovering` is true for `Volume` and
       `Apply`, and for `CatchUpLost` only when its exception is a
       `JournalCatchUpLostException` with `IsRecoveryStopped` false. It is false for `Subscriber`,

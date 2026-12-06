@@ -27,8 +27,9 @@ public sealed record RootStatus
     /// <summary>
     ///     The containing volume's full reported serial, all 64 bits, or null before volume facts are read or when the platform
     ///     reports none (including Linux roots, network shares, unlettered mounts, unavailable volumes and dump sources).
-    ///     A root that is <see cref="RootState.Offline" /> at open reports null. A reported zero is null;
-    ///     no substitute identity is generated.
+    ///     A blockless root rejected as absent at open reports null; a directory view attached to its volume's block
+    ///     retains its resolved serial while <see cref="RootState.Offline" /> because its directory row is absent from that
+    ///     block, whether on its first status or later. A reported zero is null; no substitute identity is generated.
     /// </summary>
     public ulong? VolumeSerial { get; init; }
 

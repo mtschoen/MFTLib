@@ -53,6 +53,7 @@ public partial class FileIndexWatchStateChangedTests
         var initialStatus = offlineView.Status;
         Assert.AreEqual(RootState.Offline, initialStatus.State);
         Assert.AreEqual(fixture.Volume, initialStatus.Volume);
+        Assert.AreEqual(fixture.VolumeSerial, initialStatus.VolumeSerial);
 
         await volume.StartWatchingAsync(Token).WaitAsync(HangGuard, Token);
         await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync().WaitAsync(HangGuard, Token);

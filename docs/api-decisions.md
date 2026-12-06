@@ -249,8 +249,9 @@ already resolved at open. The volume serial is 64 bits everywhere: `RootStatus`,
 and the cache file names all carry the same full value, and every comparison uses all 64 bits. An NTFS volume reports
 64 bits; a file system with a 32-bit serial (FAT, exFAT) reports it zero-extended. Internal zero maps to null at the
 public boundary. Linux roots, network shares, unlettered mounts, volumes without a reported serial and dump sources
-report null, as does a root that is Offline at open. A directory view that becomes Offline after opening
-retains its resolved volume serial. No substitute identity is invented.
+report null, as does a blockless root rejected as absent at open. A directory view attached to its volume's block but
+missing its directory row retains its resolved volume serial while Offline, whether on its first status at open or
+later. No substitute identity is invented.
 
 **Reason:** git-wizard keys dismissed journal warnings by serial in
 `GitWizard/Watch/IndexVolumeChangeSource.Journals.cs` (`GitWizardConfiguration.IgnoredJournalWarnings`)
