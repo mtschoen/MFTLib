@@ -63,11 +63,14 @@ is tried before any block byte is read or validated, and a held lock reports `In
 key storage holds. Once the lock is held, the stored key of a directory-shaped file names the result. Only an unselected
 directory-shaped file has no identity until its key page is read; when its lock is held by another owner that page is read
 to say which root is in use, and a file whose key cannot be read (or whose name is not the one the key derives) has no
-identity to report and is reported through `rejectedFile` like any other non-canonical name, never deleted.
+identity to report and is reported through `rejectedFile` as "Unreadable block root key.", never deleted.
 
-`InspectCached` accepts an optional `Action<CachedBlockRejection>? rejectedFile` parameter. Each non-canonical filename encountered by the existing top-level `*.mlix` enumeration is reported with its full `Path` and a human-readable `Message` (`Invalid block filename.`). The canonical lists returned by these APIs do not include rejected files. Rejections are reported before volume filtering, including when the selected volume set is empty, because a rejected name has no validated volume identity. A lowercase drive letter, an uppercase hash digit or a lowercase hexadecimal serial is non-canonical even on a case-insensitive filesystem.
+`InspectCached` accepts an optional `Action<CachedBlockRejection>? rejectedFile` parameter, which receives the full `Path` and a human-readable `Message` of each rejected file. The canonical lists returned by these APIs do not include rejected files. Rejection has two phases with different guarantees.
 
-Reporting does not open, validate, lock, rename, or delete the rejected file. Lock siblings, retired siblings, and subdirectories are not inventory candidates. The callback is synchronous, its ordering is unspecified, and it should return promptly without modifying the enumerated directory. A thrown callback exception aborts the call before any canonical inspection or deletion begins. Missing or empty directories produce no notifications. A call that omits `rejectedFile` silently excludes rejected names.
+- **Malformed file name** (`Invalid block filename.`): reported while the top-level `*.mlix` enumeration runs, before root filtering and before any lock attempt, including when the selected root set is empty, because a rejected name has no validated volume identity. The file is never opened, validated, locked, renamed or deleted, and an exception thrown from this report propagates before any canonical inspection or deletion begins. A lowercase drive letter, an uppercase hash digit or a lowercase hexadecimal serial is non-canonical even on a case-insensitive filesystem.
+- **Unreadable hashed key** (`Unreadable block root key.`): an unfiltered call (`roots` null) identifies a hashed directory-shaped name after its owner lock was attempted, by reading its stored key. When the key cannot be read, or does not derive the file name, the file is left in place and reported. That late report can follow candidates already inspected or deleted, may follow the creation of the file's `.lock` sibling, and an exception thrown from it propagates at that point. An explicit root selection skips a hashed name that matches no selected root before its lock or key is touched, so it never produces this report. For a selected root whose stored key cannot be read under a held lock, the selected root names the file: inspection reports it `Invalid` and deletion proceeds under the lock.
+
+Lock siblings, retired siblings, and subdirectories are not inventory candidates. The callback is synchronous, its ordering is unspecified, and it should return promptly without modifying the enumerated directory. Missing or empty directories produce no notifications. A call that omits `rejectedFile` silently excludes rejected names.
 
 ```csharp
 var rejected = new List<CachedBlockRejection>();
@@ -78,7 +81,7 @@ foreach (var entry in rejected)
 }
 ```
 
-Each `CachedBlockStatus` carries a `CachedBlockFile` (volume, volume serial, full path, size and
+Each `CachedBlockStatus` carries a `CachedBlockFile` (root key, volume serial, full path, size and
 last-write time) and an `Availability` of `Available`, `InUse` or `Invalid`. `Validation` is
 null unless the block is invalid, and then gives the rejection reason.
 
@@ -198,7 +201,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 48 | USN journal identifier | u64 | Zero for enumeration blocks |
 | 56 | USN next USN | i64 | |
 | 64 | generation | u64 | Change version: bumped once per applied mutation batch; a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
-| 72 | live row count | u32 | Rows in use and not tombstoned; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
+| 72 | live row count | u32 | Rows in use and neither tombstoned nor delete-pending; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
 | 76 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
 | 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
 | 84 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
@@ -260,7 +263,7 @@ directory path longer than 1981 UTF-16 code units, so no walked root can produce
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
 delete-on-close (`BlockFile.DeletesOnClose`): no open outlives it and every mapping shares the page cache, so nothing
-ever reads it back from disk. A cached block, and a section the broker opened by name, flush as before.
+ever reads it back from disk. A cached block flushes as before, and so does a section the broker opened by name unless the request asked for delete-on-close.
 
 The root row is a row index, not a producer-independent constant. Enumeration
 blocks assign the configured starting directory, which can be any directory and not
@@ -370,9 +373,9 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 | Create, or hydration of a row the index never had | zero, size unknown | zero, last-write unknown | from the record |
 | `DataOverwrite`, `DataExtend` or `DataTruncation` | zero, size unknown | zero, last-write unknown | from the record |
 | `BasicInfoChange` | kept, with its flag | zero, last-write unknown | from the record |
-| Rename, move, close, any other reason | kept, with its flag | kept, with its flag | from the record |
+| Rename, move or close alone, or any reason not listed above | kept, with its flag | kept, with its flag | from the record |
 
-A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
+A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
 only refreshes the attributes. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
 no usable size remains size-unknown, and an enumeration root whose metadata
@@ -603,7 +606,7 @@ nothing to the posting regions.
 | Delta heads | u32 newest delta entry for each head, one head per name bucket. Zero is an empty chain. The head of name `n` is `n & (bucket count - 1)`, the identifier rather than the hash, so the writer needs no hash |
 | Delta entries | 12-byte `{ row u32, name identifier u32, next u32 }`; entry zero is reserved. `next` is strictly smaller than the entry's own index, or zero |
 
-`BlockWriter.Complete` builds the base before it sets the complete flag, by a two-pass counting sort over the descriptor
+`BlockWriter.Complete` builds the base before it sets the complete flag (except for a block a re-runnable producer is about to discard, which is never read), by a two-pass counting sort over the descriptor
 of every row: count the rows per name, turn the counts into list starts, then place each row at its name's next slot.
 Rows are visited in ascending order, so every list is ascending with no sort, and no array proportional to the block is
 allocated on the managed heap. `Complete` takes a `CancellationToken` that is observed every 4096 rows in both passes;
@@ -612,20 +615,23 @@ the processing step `posting build` at the start of each pass and every 1,048,57
 processing-progress rule holds on a huge volume. A `Complete` on a block completed before clears the flag, rebuilds the
 base from the rows and restarts the delta chain empty.
 
-The base needs no stored "built" flag: an incomplete block is rejected, and a complete block always has its base. The
+The base needs no stored "built" flag: an incomplete block is rejected, and a complete block that is read has its base. The
 writer keeps an in-memory `PostingsBuilt` bit, set by `Complete`, by opening a complete block and by adopting a
 broker-completed section; a journal name change appends a delta entry only while it is set. The base is never rewritten
 after completion. A rescan, an enumeration walk's completion or a watch growth builds a new base in the replacement
 block; after a compacting watch growth the base name count is the compacted name count.
 
-The journal appends in exactly two writer members, `BlockWriter.TryWriteRow` and `BlockWriter.TryRenameRow`, and only
-when a row's name identifier changes to a nonzero value: a create on a reused slot with the same name, a rewrite, a
-parent-only move, a tombstone and a detach append nothing, and a rename back to an earlier spelling appends a second
+The journal appends in four writer members: `BlockWriter.TryWriteRow`, `BlockWriter.TryRenameRow`,
+`BlockWriter.MarkDeletePending` (the full pre-move path) and `BlockWriter.MarkTombstone` when it completes a
+delete-pending row (the restored bare name). Each appends only when a row's name identifier changes to a nonzero
+value: a create on a reused slot with the same name, a rewrite, a parent-only move, a tombstone of a row that is not
+delete-pending and a detach append nothing, and a rename back to an earlier spelling appends a second
 association that readers de-duplicate. `TryAppendDelta` writes the whole entry with `Next` set to the current head,
 publishes the entry count, then publishes the head with a volatile store, and only then does the writer store the row's
 descriptor word. A crash between those steps leaves unreachable entry storage or a stale association, never a descriptor
-without an association. When `DeltaEntryCount >= D` the write is refused before anything of it is stored, exactly
-like a name that does not fit: the journal apply stops at that record and grows the block, whose rebuilt base empties
+without an association. When `DeltaEntryCount >= D` a write that needs a new association (a nonempty name that differs from the row's current
+one) is refused before anything of it is stored, exactly like a name that does not fit (a write that keeps the row's
+spelling or stores no name is not refused): the journal apply stops at that record and grows the block, whose rebuilt base empties
 the delta (see Capacity), then applies the record on the replacement.
 
 Invariant: every row whose descriptor holds name `n` other than zero has an association `(r, n)` in name `n`'s base list
@@ -651,7 +657,8 @@ query is never missed, because its association was published before the query be
 renamed or created during the query may or may not appear, as for any query. Results are in ascending row order. There
 is no row-scan fallback for an exact query. The one exception is the empty name, identifier zero: the build skips
 unnamed rows, so an exact query for `""` reads the descriptors of the captured rows once to collect the in-use rows
-that hold it (in practice the volume root).
+that hold it; scans never write an empty name (the MFT root is stored as `.`), so only a journal record with an empty
+file name can produce one.
 
 The internal multi-name search (`SearchEngine.SearchExactNames`, `FileIndex.SearchExactNames`) resolves each requested
 name, gathers the union of their identifiers once and verifies each candidate row once. Result `i` is for `names[i]`,
@@ -824,13 +831,13 @@ as other blocks. Enumeration blocks have no journal cursor and their
 Rows are dense by NTFS record number: row i is record i, with unused slots left
 empty and the volume root at row 5 (`BlockHeader.RootRow`). `RowCount` is the
 highest written slot plus one. `LiveRowCount` counts records that are in use and
-not tombstoned, excluding free slots and deleted files. Use the live count when
+neither tombstoned nor delete-pending, excluding free slots and deleted files. Use the live count when
 displaying a row count; `RootBlockStatus.LiveRowCount` reads it from the header. `LiveFileCount` counts
 the live rows that are not directories; use it when displaying a file count, and `RootBlockStatus.LiveFileCount`
 reads it from the header. A
 size-unknown row carries `RowFlags.SizeUnknown` and a zero size when no usable data size was
-found in the base record, including data in an extension record that the parser
-does not follow or a negative non-resident data size. A known zero size means an
+found in the base record or in any in-use extension record of the same base and sequence (a named stream, a nonzero
+lowest VCN, a negative non-resident size or no $DATA at all), or when a journal event invalidated the scanned size. A known zero size means an
 empty file or a directory.
 
 A row takes its name and parent from the base record's first non-DOS `$FILE_NAME`.
@@ -953,4 +960,4 @@ faults still reach `WatchFaulted`, `RootWatchStatus.FailureMessage`, and
 A follow-up children table is a separate file next to the block. It is never a format change. The per-name
 posting index is not a sidecar: it lives in the block (see [Posting regions](#posting-regions)), so one owner lock
 covers one crash state. A sidecar is bound to the block file it was built from,
-not to `generation`, which restarts when a cache is deleted or a process starts anew.
+not to `generation`, which restarts when a cache is deleted and its block is recreated.

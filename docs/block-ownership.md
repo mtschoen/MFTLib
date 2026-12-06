@@ -42,8 +42,15 @@ ownership; block operations still follow the locks described below.
       cache untouched. `.lock` files are deliberately never unlinked (unlinking races a fresh
       create-and-lock), so cache-pruning tooling must leave `*.mlix.lock` alone. `FileIndexOptions.Diagnostics`
       receives one line with the path and reason for each block file the index deletes
-      explicitly; null by default (the internal block creation options forward it). Reuse the same source instance,
-      volume, serial, normalized cache directory and CacheTag to share a scan. A null source is a key value too.
+      explicitly, except that an enumeration growth reports the superseded file only through its single
+      "Grew block file" line and a discarded replacement not at all; null by default (the internal block
+      creation options forward it). Sharing is decided at root resolution: volume roots and directory
+      views that resolve to the same MFT-eligible volume (not a dump, and no resolution fact such as platform, drive
+      type, file system or readiness ruling the MFT out) share one scan when they also reuse the same source
+      instance, serial, normalized cache directory (none under `CacheMode.Disabled`) and CacheTag. Walk-only roots,
+      dump sources and roots whose resolution rules the MFT out never share. A null source is a key value too and
+      does not rule the MFT out at resolution: such opens still register and share one scan, and an open that needs
+      production then reports `NoMftSource` (a failure under `MftOnly`).
       The registry retains a closing scan's Closed task until canonical ownership is released, so a racing reopen waits
       rather than taking a private fallback. A view's disposal leaves the mapping and owner lock live for other views.
       `CacheMode.Disabled` and private fallback blocks are created delete-on-close, so the

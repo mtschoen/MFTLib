@@ -52,7 +52,7 @@ Tests that reference the process-wide native hooks in `MFTLibNative.Hooks`,
 must carry class-level `[DoNotParallelize]`, cleanup resets, and one explicit
 control-code dispatcher when a scenario needs multiple `DeviceIoControl` operations. Keep cleanup
 resets, but do not rely on them for isolation from concurrently running test classes. The same rule
-applies to any member of `NativeTestHooks` (the native failure-injection and observation
+applies to any static method or property accessor of `NativeTestHooks` (the native failure-injection and observation
 hooks), whose calls mutate process-global native state. The guard checks compiled
 IL references, including nested generated methods and local test helpers. Run it
 on Windows as well as Linux: the Linux build leaves out the real WMI tests and its
@@ -60,7 +60,7 @@ run filters out `UsnJournalSyntheticTests`. For stress validation, use 32 ClassL
 MSTest workers with the existing Linux platform exclusions in `scripts/coverage-linux.sh`;
 do not add new exclusions to hide seam races.
 
-The shared `MFTLibNative.Hooks` object owns ABI-query, controlled parse and result-free substitutions. `FileUtilities.Hooks` owns ordinary and watch-volume handle substitution. `Kernel32.Hooks` owns CreateFile, DeviceIoControl and GetDiskSpaceInformation substitution. These are process-global even though the delegates are instance fields. Tests accessing the objects or their members require class-level DoNotParallelize and restore defaults only after their operations have stopped. `NativeSeamIsolationTests` recognizes the hooks-object types and their access fields, including calls through generated methods and test helpers. Higher-level broker and local-producer tests inject IVolumeAccess instead.
+The shared `MFTLibNative.Hooks` object owns ABI-query, controlled parse (buffered and streaming), inline-content read and result-free substitutions. `FileUtilities.Hooks` owns ordinary and watch-volume handle substitution. `Kernel32.Hooks` owns CreateFile, DeviceIoControl, GetDiskSpaceInformation and volume-serial read substitution. These are process-global even though the delegates are instance fields. Tests accessing the objects or their members require class-level DoNotParallelize and restore defaults only after their operations have stopped. `NativeSeamIsolationTests` recognizes the hooks-object types and their access fields, including calls through generated methods and test helpers. Higher-level broker and local-producer tests inject IVolumeAccess instead.
 
 The retained native substitutions remain for targeted low-level testing:
 - `MFTLibNative.Hooks._getMftNativeAbiVersion`: ABI-mismatch handling in `MftResultTests.Batches.cs` and `MftDumpInputFaultTests.cs`.
@@ -98,7 +98,7 @@ no readable journal already answers; the outcome becomes deterministic instead
 of becoming an error. Without a synthetic override, a new index opened under the guard reports no
 CheckpointLoss from journal observations. Consumer tests can call
 MFTLibTestExtensions.JournalIsolation.OverrideJournalWindow with a
-Func<VolumeKey, SyntheticJournalWindow?> to volume real open-time and watch-fault
+Func<VolumeKey, SyntheticJournalWindow?> to supply real open-time and watch-fault
 checks. SyntheticJournalWindow carries JournalIdentifier, FirstUsn, NextUsn,
 AllocationDelta, and MaximumSize; null means "cannot say" and never falls back
 to a live read. The callback is evaluated for each query and may run on any
@@ -122,19 +122,20 @@ classes remain parallel. `IndexPublication` observes a real publication leaving 
 a rescan performs synchronous work before returning its task.
 
 TestSupport owns temporary resources. `TempDirectory` gives each owned root a GUID,
-supports a deferred path for missing-directory scenarios, and retries recursive
-deletion five times before tolerating a Windows IOException from a still-locked
-file. Other deletion failures propagate. `TempFile` composes `TempDirectory` for
-single-file inputs and generated `.mft`/`.img` siblings so every temporary file
-and companion lives under a disposable directory owner. Dispose indexes, watches,
+supports a deferred path for missing-directory scenarios, and makes five recursive
+deletion attempts (25 ms apart) and then tolerates an IOException on Windows only, for a still-locked
+file. Other deletion failures propagate. `TempFile` composes `TempDirectory` and owns one
+file inside it, so anything a test creates beside it lives under the same
+disposable directory owner. Dispose indexes, watches,
 enumerators, writers, handles and mapped blocks before disposing their directory
 or file owners.
 
 Helper methods that allocate a mapped block or temporary directory return a
 composite disposable or accept a caller-owned `TempDirectory`; they never discard
 the owner path after opening a mapping. Raw `Path.GetTempPath()` in `MFTLib.Tests`
-is limited to `TempDirectory` itself and temp-path assertions/inputs
-(`ElevatedEntryPointTests`, `BrokerDiagnosticsTests`, and
+is limited to `TempDirectory`, `TestBlocks.Options` (a unique delete-on-close block file),
+and temp-path assertions/inputs (`ElevatedEntryPointTests`, `BrokerDiagnosticsTests`,
+`SyntheticVolumeFactsTests`, `WindowsFileByIdTests`, `WatchArgumentsTests`, and
 `DefenderExclusionSequenceTests.AssertNoScriptFile`). Non-existent path literals
 that never touch disk use `AppContext.BaseDirectory`, `TestRootDirectory.For(...)`, or
 a `TempDirectory(..., create: false)` owner.
@@ -152,8 +153,8 @@ test classes require `[DoNotParallelize]`.
 
 `IndexTreeFixture` owns a tree and a deferred cache path. Its default tree contains
 `Documents/readme.md` with `hello`; custom-tree scenarios opt out of that seed and
-write their own data. Its `Root` and `Options` methods retain explicit producer,
-serial and cache-mode choices. `CheckpointLossFixture` adds MFT cache seeding and
+write their own data. Its `Options` method retains explicit producer,
+serial and cache-mode choices, and `TreeRoot` and `CacheDirectory` expose the owned paths. `CheckpointLossFixture` adds MFT cache seeding and
 named roots; scenario code still owns watch and fault choreography.
 
 MSTest classes sharing an index tree inherit `IndexTreeTestBase`. Its inherited
@@ -217,8 +218,8 @@ DoNotParallelize and call Dependencies.ResetToDefaults only after their launches
 and sessions have stopped. NativeSeamIsolationTests recognizes the owner type
 and its access field, including access through helpers and generated methods.
 
-DefaultElevatedEntryRunner captures TimeProvider and Action<int> at construction.
-Its production constructor uses TimeProvider.System and Environment.Exit.
+DefaultElevatedEntryRunner captures TimeProvider, Action<int> and the connect timeout at construction.
+Its production constructor uses TimeProvider.System, Environment.Exit and BrokerLiveness.ElevatedConnectTimeout.
 Internal entry dispatch also receives an explicit exit action for rejected
 diagnostics arguments. Tests supply recording actions to both routes; runner
 cleanup cannot change an existing runner's captured exit action. Fixtures that
@@ -271,7 +272,7 @@ in finally blocks, and dispose the index before discarding callback state.
 
 | Member | Purpose | Test owner |
 | --- | --- | --- |
-| `EnumerateCacheFiles` | stale-sibling sweep listing, when the scan takes the owner lock at open or on a rescan | `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling`; `FileIndexRescanSweepTests.cs` |
+| `EnumerateCacheFiles` | stale-sibling sweep listing, when the scan takes the owner lock at open or on a rescan | `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling` |
 | `RootsReadBeforeLock` | Roots read before the state lock | `FileIndexRootStatusTests.cs`; `FileIndexQueryTests.cs:RootAcrossDisposalAsync` |
 | `ReaderAdmitted` | query admitted, before first row | `FileIndexDisposeCancelsQueryTests.cs:ReadAcrossDisposalAsync`; `SubtreeAnchorTests.cs` |
 | `LifecycleGatesTakenForDisposal` | disposal holds lifecycle gates | `FileIndexDisposalOrderTests.cs` |
@@ -284,7 +285,7 @@ in finally blocks, and dispose the index before discarding callback state.
 | `RestartBeforeRegistration` | restart before registration | `FileIndexWatchRecoveryTests.StopWindow.cs`; `FileIndexAdmittedOperationDisposalTests.cs` |
 | `ApplyJournalEntriesEntered` | pump enters apply | `WatchHarness.cs:HoldFirstApply`; `FileIndexWatchRescanHandoffTests.cs` |
 | `ApplyJournalEntriesInsideWriteGate` | apply inside the write gate | `FileIndexConcurrentRescanTests.cs` |
-| `PumpFaultSettlementWrapper` | wraps pump fault settlement | `FileIndexBatchedOperationTests.cs`; `FileIndexWatchRecoveryTests.cs` |
+| `PumpFaultSettlementWrapper` | wraps pump fault settlement | `FileIndexBatchedOperationTests.cs`; `FileIndexWatchRecoveryTests.WaitConsistency.cs` |
 | `BeforeWatchChanged` | before the Changed event | `FileIndexWatchRescanHandoffTests.cs`; fault-handoff tests |
 
 `RecoveryCompletionWrapper` is retained for `FileIndexWatchRecoveryTests.RecoveryTicketCompletion_ContinuationNotInline`. Its callback brackets the actual `RecoveryTicket.Complete` call with a thread-static marker while a continuation requests `ExecuteSynchronously`. `TryGetRecoveryCompletionForTest` identifies the task but does not identify its completing stack. `RecoveryBeforeLifecycleGate`, producer gates and state/fault events all precede completion and cannot bracket it. Retain the wrapper so the test detects inline continuation execution rather than inferring it from timing. The wrapper runs after lifecycle release and outside the state lock; it must invoke completion exactly once, must not throw, and must not wait for disposal, which drains the ticket.
@@ -295,7 +296,7 @@ in finally blocks, and dispose the index before discarding callback state.
 
 Single access paths remain for non-substitutable test observation and gate control:
 - `Task FileIndex.WaitForRootWriteGateForTest()` and `void FileIndex.ReleaseRootWriteGateForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Tests own a real gate acquisition and release it in `finally`. Used by `FileIndexRescanCleanupTests.cs:RescanAsync_CancelledAtTheWriteGate_RestoresTheRenamedAsideCacheFile` and `FileIndexWatchFailedRescanTests.cs:CancelledPublication_PreservesFaultAndDisposesUnpublishedBlock` to test cancellation while queued at the write gate, and by handoff tests to observe publication leaving its write gate.
-- `bool FileIndex.AreRootGatesFreeForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Nonblocking acquire/release of lifecycle and write gates under a test-controlled ordering. Owned by `FileIndexConcurrentRescanTests.cs:ApplyJournalEntries_TakesOnlyItsRootsWriteGate`, `FileIndexCatchUpLossTests.cs:CatchUpLost_HandlerRunsWithLifecycleGateHeld`, and `FileIndexDisposalOrderTests.cs:Dispose_DuringGatedRescans_CancelsThemAwaitsPumpsReleasesGates`.
+- `bool FileIndex.AreRootGatesFreeForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Nonblocking acquire/release of lifecycle and write gates under a test-controlled ordering. Owned by `FileIndexConcurrentRescanTests.cs:ApplyJournalEntries_TakesOnlyItsRootsWriteGate`, `FileIndexCatchUpLossTests.Operations.cs:CatchUpLost_HandlerRunsWithLifecycleGateHeld`, and `FileIndexDisposalOrderTests.cs:Dispose_DuringGatedRescans_CancelsThemAwaitsPumpsReleasesGates`.
 - `bool FileIndex.TryGetRecoveryCompletionForTest([NotNullWhen(true)] out Task?)` in `MFTLib/Index/FileIndex.TestSeams.cs`: Exposes exact recovery ticket completion identity under the state lock. Owned by `FileIndexWatchRecoveryTests.cs:RecoveryTicketCompletion_ContinuationNotInline`, `QueuedRecovery_SupersededByConsumerStart_DoesNotScan`, and harness recovery waits.
 - `long FileIndex.ContendedWatchStateDeliveriesForTest` in `MFTLib/Index/FileIndex.TestSeams.cs` observes actual failed `DeliveryLock.TryEnter` attempts through the per-view Interlocked counter in `FileIndex.IndexView.Delivery.cs`. `FileIndexWatchStateChangedTests.Paths.cs:FaultStateTakenByAConcurrentStop_IsDeliveredBeforeTheFaultIsReported` holds the stop's Faulted subscriber until the pump has actually contended for delivery. `BeforeWatchChanged` belongs to file-change delivery after journal application and is absent from this fault path. A signal before lock acquisition, or the final event history alone, cannot establish that the pump attempted delivery while the subscriber was held. Retain the counter to preserve that deterministic race witness.
 
@@ -331,7 +332,7 @@ before disposing the host harness.
 
 | Component owner/members | Lifetime | Tests |
 | --- | --- | --- |
-| `EnumerationWalkLimit.Hooks._walkQueued` | Process-global; reset after opens drain. | `FileIndexConcurrentOpenTests.Open_EnumerationWalks_NeverExceedTheWalkLimit` |
+| `EnumerationWalkLimit.Hooks` (`_walkQueued`, `_directoryEntered`, `_directoryExited`) | Process-global; reset after opens drain. | `FileIndexConcurrentOpenTests.Open_EnumerationWalks_NeverExceedTheWalkLimit` |
 | `CacheDirectory.Hooks._beforeDelete` | Process-global; runs under the owner lock, reset after deletion drains. | `CacheDirectoryDeletionLiveOwnerTests`; `CacheDirectoryDeletionTests` |
 | `FileEntry.Dependencies._openById` | Process-global; defaults to `DefaultOpenById`. | `FileEntryOpenTests`; `FileEntryIncarnationTests`; `MftDumpPathTests`; `DirectHostTests` |
 | `UsnJournalSettingsQuery.Dependencies._queryOverride` | Process-global; null selects the platform query. | `FileIndexJournalSettingsTests`; `MftDumpApplicabilityTests`; `UsnJournalSettingsQueryLiveTests` |
@@ -340,7 +341,7 @@ before disposing the host harness.
 | `BlockWriter.Hooks._rowCaptured`, `_completeAccessTaken` | Per writer; set before work, no reset. | `BlockWriterDisposalRaceTests`; `BlockWriterCompleteDisposalRaceTests`; `JournalMutatorMetadataDisposalRaceTests` |
 | `JournalMutator.Hooks._beforeModificationPath` | Per mutator; after the metadata writer scope ends, before handle and path reads, with the batch access held. Set before application, release gates in finally and drain application before cleanup; no global reset. | `JournalMutatorMetadataDisposalRaceTests.ModificationPath_RacingDispose_KeepsTheViewMapped_Issue850` |
 | `JournalMutator` delete-pending detector (`FileIndexTestAccess.CreateJournalMutator`) | Per mutator; optional `DeletePendingRenameDetector` injected at construction, defaulting to `$Extend\$Deleted` under root record 5; no global reset. | `JournalMutatorTests.DeletePending_InjectedDetectorSeam_ClassifiesOrdinaryRenameAsDeletePending` |
-| `BlockFile.Hooks` (`_disposeStarted`, `_flushRangeBytes`, `_flushViewRange`, `_synchronizeViewRange`, `_pauseMilliseconds`, `_spinOnce`) | Per block; set before work, ends with the block. | `BlockFileFlushDisposalRaceTests`; `BlockFileRangedFlushTests`; the writer race classes |
+| `BlockFile.Hooks` (`_disposeStarted`, `_freedRowCheckpoint`, `_viewReleased`, `_flushRangeBytes`, `_flushViewRange`, `_synchronizeViewRange`, `_trimViewRange`, `_pauseMilliseconds`, `_spinOnce`) | Per block; set before work, ends with the block. | `BlockFileFlushDisposalRaceTests`; `BlockFileRangedFlushTests`; the writer race classes |
 | `RootBlockRelease.Hooks` (`_releaseStarted`, `_readerAdmitted`, `OutstandingBorrowCount`) | Per release object; count read under `_gate`. | `RootBlockTests`; `FileIndexBlockReleaseTests`; `FileIndexDisposeCancelsQueryTests`; `SnapshotBorrowTests`; `FileIndexPublicationTests` |
 | `DeletedChildLinks.Observations` (`_descendantsVisited`, `_siblingsExamined`) | Per links object; accumulates, no reset. | `DeletedChildLinksTests`; `JournalMutatorFreedRowTests` |
 
@@ -365,13 +366,13 @@ dotnet restore MFTLib.Tests/MFTLib.Tests.csproj --locked-mode P
 dotnet test MFTLib.Tests/MFTLib.Tests.csproj --no-restore P -p:CollectCoverage=false --filter "TestCategory=QueryInstrumentation" --environment MFTLIB_EXPECT_QUERY_TESTS=1 --results-directory REPORT --logger "trx;LogFileName=query-instrumentation.trx"
 ```
 
-where `P` is `-p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release` (`REPORT` = `MFTLib.Tests/coverage-report`) on Windows and `-p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage` (`REPORT` = `coverage-report`) on Linux. `QueryInstrumentationTests.QueryInstrumentationSentinel_MatchesExpectedBuildFlavour` is always compiled in `TestCategory("QueryInstrumentation")`: when `MFTLIB_EXPECT_QUERY_TESTS` is `1` it fails if `QUERY_TEST_INSTRUMENTATION` is absent, exercises positive single-thread deltas on all three counters plus a live observer callback against the loaded library, and verifies that `QueryInstrumentationMetadata` rejects the instrumented `MFTLib.dll`; when `MFTLIB_EXPECT_QUERY_TESTS` is unset or `0` (set explicitly in ordinary CI) it requires the symbol to be absent and verifies that both the loaded shipping `MFTLib.dll` and the recorded pre-Coverlet copy pass `QueryInstrumentationMetadata`.
+(the Linux script passes `MFTLIB_EXPECT_QUERY_TESTS=1` as an environment prefix instead of `--environment`) where `P` is `-p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release` (`REPORT` = `MFTLib.Tests/coverage-report`) on Windows and `-p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage` (`REPORT` = `coverage-report`) on Linux. `QueryInstrumentationTests.QueryInstrumentationSentinel_MatchesExpectedBuildFlavour` is always compiled in `TestCategory("QueryInstrumentation")`: when `MFTLIB_EXPECT_QUERY_TESTS` is `1` it fails if `QUERY_TEST_INSTRUMENTATION` is absent, exercises positive single-thread deltas on all three counters plus a live observer callback against the loaded library, and verifies that `QueryInstrumentationMetadata` rejects the instrumented `MFTLib.dll`; when `MFTLIB_EXPECT_QUERY_TESTS` is unset or `0` (set explicitly in ordinary CI) it requires the symbol to be absent and verifies that both the loaded shipping `MFTLib.dll` and the recorded pre-Coverlet copy pass `QueryInstrumentationMetadata`.
 
 ## Direct sample algorithm observations
 
 `SampleProgram.Direct` keeps only per-call observation callbacks that cannot be replaced by row-enumeration cancellation or returned results:
 - `DuplicateNameSieve.Find(..., Action<int>? resultAssembledForTest = null, Action<int>? nameMaterializedForTest = null)` in `SampleProgram.Direct/DuplicateNameSieve.cs`: `nameMaterializedForTest` counts candidate names materialized after the hash passes in `DirectDuplicateNameSieveTests.cs:Find_TwentyThousandUniqueNames_ProducesNoGroupsAndMaterializesAtMostOnePercentOfNames`, because unique names return an empty group list; `resultAssembledForTest` triggers cancellation between completed duplicate groups after row enumeration has already finished in `DirectDuplicateNameSieveTests.cs:Find_CancellationDuringResultAssembly_StopsBeforeMoreWorkOrReturn`. Bitmap capacity always comes from `SieveBitmap.ComputeBucketCount(LiveRowCount(index))`; collision tests construct colliding input names for that natural capacity.
-- `LargestFiles.Find(..., Action<int>? resultAssembledForTest = null)` in `SampleProgram.Direct/LargestFiles.cs`: triggers cancellation while draining the bounded heap into final output after row enumeration has finished in `DirectLargestFilesTests.cs:Find_CancellationDuringResultAssembly_StopsBeforeMoreWorkOrReturn`. Each callback is invocation-local, runs synchronously on the caller's thread after the snapshot borrow has been released, and needs no reset or `[DoNotParallelize]`.
+- `LargestFiles.Find(..., Action<int>? resultAssembledForTest = null)` in `SampleProgram.Direct/LargestFiles.cs`: triggers cancellation while draining the bounded heap into final output after row enumeration has finished in `DirectLargestFilesTests.cs:Largest_CancellationDuringResultAssembly_StopsBeforeMoreWorkOrReturn`. Each callback is invocation-local, runs synchronously on the caller's thread after the snapshot borrow has been released, and needs no reset or `[DoNotParallelize]`.
 
 ## Object lifetime
 

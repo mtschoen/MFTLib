@@ -1,10 +1,11 @@
 # Broker lifetime
 
 - Index contracts:
-    - **VolumeBroker**: `BrokerProcess` owns one elevated process and its control pipe, with one
-      UAC prompt per consumer session. Nonzero request ids route concurrent `OpenChannel`,
-      `QueryVolume`, and `GrowUsnJournal` replies; an id remains reserved until its reply arrives
-      or the process ends. Opening a volume operation creates a client-owned pipe, sends its name
+    - **VolumeBroker**: `BrokerProcess` owns the control pipe of one elevated broker process and its volume channels,
+      with one UAC prompt per launch; the broker exits when the control pipe closes. Nonzero request ids route concurrent `OpenChannel`,
+      `QueryVolume`, and `GrowUsnJournal` replies; once its frame starts writing, an id remains
+      reserved until its reply arrives or the process ends; a request cancelled before it starts
+      writing sends nothing and releases its id. Opening a volume operation creates a client-owned pipe, sends its name
       on the control pipe, waits for both the host connection and `ChannelOpened`, and writes one
       request. A VolumeScan owns one channel per production and one per watch instance; an inline content read opens one channel per chunk of requests ([inline content protocol](#inline-content-protocol)); attached views share those
       operations. Each scan or watch then owns that volume channel, so closing or faulting it cancels
@@ -28,7 +29,7 @@
       its own channel. See [session ownership](#session-ownership) for the public lifetime.
       `BrokerMftBlockProducer` checks the published cursors and transfers the final block
       to the index for validation, while `BrokerIndexWatchSource` opens one
-      channel per volume watch. `ElevatedEntryPoint` and `BrokerLauncher` dispatch `--broker` mode.
+      channel per volume watch. `BrokerLauncher` relaunches the executable in `--broker` mode and `ElevatedEntryPoint` dispatches it.
       `BrokerDiagnostics` writes through a bounded background queue and filters the two diagnostic
       logs from journal batches unless `MFTLIB_BROKER_DIAG_INCLUDE_SELF=1` opts in.
 
@@ -117,9 +118,9 @@ The broker-internal scan result carries the completed block, independently recei
 
 `RootStatus` exposes the block's row and skipped counts and, after proven loss, `RootWatchStatus.CheckpointLoss`. Proven loss still returns the completed block. `BrokerScanResult` carries the block, skipped record count, armed cursor and proven catch-up loss; row count and name-pool size are in the header. The section writer returns row count, name-pool usage and skipped record count; capacity exhaustion is read from the block header. The watch replays the scan window and anything after it, provided those entries are still retained when watching starts. A loss after scanning is reported by the watch.
 
-Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure.
+Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written, except that a scan sends none when its name entries or name pool ran out and a larger region exists to retry with, because it is re-run; a flagged block that ran out of rows or sits at its region limit is not re-run and still sends one, so the sample signals posting construction, not that the block is adopted), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure.
 
-`Indexing` starts before posting construction. The host completes the block, disposes
+When postings will be built, `Indexing` starts before posting construction. The host completes the block, disposes
 its view and releases its parse registration before `ScanReady`. The client then
 releases the section name and waits for catch-up, the terminal frame and channel EOF
 before returning the block. A cached block (`ArmAndScan` delete-on-close byte 0) is
@@ -233,8 +234,8 @@ nothing and takes no part in the parse-thread budget. It runs while the batch's 
 published and republishes it per answer, so the 30-second processing limit measures the time between answers. A lookup
 that throws is logged to broker diagnostics with its message, never classified, and leaves every file it did not
 answer `Unreadable`; the watch continues. A batch whose entries carry no hard-link change makes no lookup. A 64 KiB
-journal read holds at most 1,024 entries (a `USN_RECORD_V2` is at least 64 bytes), and an answer is at most 533 bytes
-(23 fixed bytes, the 4-byte name length and 255 UTF-16 units), so the file names add at most about 546 KB to a frame.
+journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECORD_V2` is at least 64 bytes), and an answer is at most 533 bytes
+(23 fixed bytes, including the 4-byte name length, plus 255 UTF-16 units), so the file names add at most about 546 KB to a frame.
 
 ## Control requests
 
