@@ -205,7 +205,7 @@ public sealed partial class FileIndex
         ///     volume to lose.
         /// </summary>
         bool IsVolumeAbsent() =>
-            !Resolved.IsDump && !RootResolution.ReadVolumeFacts(Options, Root, Resolved.RootDirectory).IsReady;
+            !Resolved.Kind.IsDump && !RootResolution.ReadVolumeFacts(Options, Root, Resolved.RootDirectory).IsReady;
 
         /// <summary>
         ///     Waits out one retry pause on the index's clock. A volume arrival probes the volume and

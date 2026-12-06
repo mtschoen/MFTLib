@@ -41,9 +41,13 @@
       there is no `using` for an import rule to match. Growing the allowlist is a review decision.
     - **MFT dump roots**: a source built with a dump identity (`MftDumpSourceIdentity`) makes its volume a virtual
       inventory with the root `dump:/{DRIVE}` (upper-case letter), rendered with `/` and read with `/` or `\`,
-      case-insensitive on every platform; `MftDumpPaths` owns those rules and touches no filesystem. The block
-      carries an internal `RootKind`, selected from the block's producer and the
-      source identity. Its live-volume, directory-walk and dump policies own root normalization,
+      case-insensitive on every platform; `MftDumpPaths` owns those rules and touches no filesystem. Each resolved root
+      carries one internal `RootKind` (live volume, directory walk or dump). When an `Automatic` cold open
+      falls back from MFT to a directory walk, it changes the resolved kind to `DirectoryWalk`.
+      `RootBlock` preserves a supplied dump kind because the header cannot distinguish a dump from a live MFT.
+      For every other block, the header's producer decides live volume versus directory walk, even when it
+      differs from the resolved kind. A replacement walk block therefore remains ineligible for a watch.
+      The three policies own root normalization,
       path syntax, entry-open eligibility, watch eligibility and journal-settings eligibility.
       Only the live-volume kind permits a watch, which additionally needs a watch source; a
       live-volume root, and a directory root that is a view of an MFT block, permit the journal-settings query route; a root produced by a directory walk refuses it. The dump policy skips host-root

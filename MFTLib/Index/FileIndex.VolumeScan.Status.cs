@@ -10,7 +10,7 @@ public sealed partial class FileIndex
             // The platform reports no serial as zero; the public status reports it as null.
             ulong? serial = resolved.VolumeSerial != 0 ? resolved.VolumeSerial : null;
             // A dump's virtual volume is no live volume and never raises a watch state change.
-            var volume = resolved.IsDump ? null : resolved.Volume;
+            var volume = resolved.Kind.IsDump ? null : resolved.Volume;
             if (view.OpenFailure is { } declined)
             {
                 return new RootStatus(view.Root, RootState.Failed)
@@ -18,7 +18,7 @@ public sealed partial class FileIndex
                     Volume = volume,
                     VolumeSerial = serial,
                     Failure = declined,
-                    Producer = resolved.Producer,
+                    Producer = resolved.Kind.ProducerKind,
                     Watch = DescribeWatchLocked(view)
                 };
             }
@@ -34,7 +34,7 @@ public sealed partial class FileIndex
                     VolumeSerial = reachedSelection ? serial : null,
                     Failure = _scanFailure?.Failure,
                     Watch = DescribeWatchLocked(view),
-                    Producer = reachedSelection ? resolved.Producer : null,
+                    Producer = reachedSelection ? resolved.Kind.ProducerKind : null,
                     MftUnavailable = reachedSelection ? unavailable : null
                 };
             }
@@ -48,7 +48,7 @@ public sealed partial class FileIndex
                     Volume = volume,
                     VolumeSerial = serial,
                     Watch = DescribeWatchLocked(view),
-                    Producer = resolved.Producer,
+                    Producer = resolved.Kind.ProducerKind,
                     MftUnavailable = unavailable
                 };
             }
@@ -63,7 +63,7 @@ public sealed partial class FileIndex
                 Volume = volume,
                 VolumeSerial = serial,
                 Failure = _scanFailure?.Failure,
-                Producer = resolved.Producer,
+                Producer = resolved.Kind.ProducerKind,
                 MftUnavailable = unavailable,
                 Block = new RootBlockStatus
                 {
@@ -121,7 +121,7 @@ public sealed partial class FileIndex
         {
             return new RootWatchStatus
             {
-                IsSupported = Block is { Kind.CanWatch: true } && WatchSourceOrNull is not null,
+                IsSupported = Block is { Kind.IsLiveVolume: true } && WatchSourceOrNull is not null,
                 IsRequested = IsRequestedLocked(view),
                 State = GetWatchStateLocked(),
                 StateVersion = _watchStateVersion,
@@ -132,20 +132,20 @@ public sealed partial class FileIndex
             };
         }
 
-        public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && Block is { Kind.CanWatch: true };
+        public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && Block is { Kind.IsLiveVolume: true };
 
         internal bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
             (!AnyRequestLocked && (Current is not null || _retiring is not null));
 
         public UsnJournalSettings QueryUsnJournalSettings()
         {
-            if (Resolved.IsDump)
+            if (Resolved.Kind.IsDump)
             {
                 throw new InvalidOperationException(
                     MftIndexSource.FormatUnavailable(Volume, MftIndexSource.NoJournalSettingsReason));
             }
 
-            if (Resolved is not { Producer: ProducerKind.Mft, Volume: { } volume })
+            if (Resolved is not { Kind.ProducerKind: ProducerKind.Mft, Volume: { } volume })
             {
                 throw new InvalidOperationException(
                     $"Root {Root} is walked rather than read from the MFT, so it has no USN journal settings.");

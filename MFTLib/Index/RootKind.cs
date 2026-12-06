@@ -5,25 +5,27 @@ sealed partial class RootKind
 {
     enum Kind { LiveVolume, DirectoryWalk, Dump }
 
-    static readonly RootKind LiveVolume = new(Kind.LiveVolume);
+    internal static readonly RootKind LiveVolume = new(Kind.LiveVolume);
     internal static readonly RootKind DirectoryWalk = new(Kind.DirectoryWalk);
-    static readonly RootKind Dump = new(Kind.Dump);
+    internal static readonly RootKind Dump = new(Kind.Dump);
     readonly Kind _kind;
 
     internal static bool? _directoryCaseSensitiveOverride;
 
     RootKind(Kind kind) => _kind = kind;
 
-    // Producer values have already been validated at option/block admission.
-    internal static RootKind For(ProducerKind producer, MftIndexSource? source) =>
-        For(producer, source?.DumpIdentity is not null);
+    /// <summary>The kind a reader that holds only a block header can name: a dump reads as a live volume there.</summary>
+    internal static RootKind ForBlockHeader(ProducerKind producer) =>
+        producer == ProducerKind.Enumeration ? DirectoryWalk : LiveVolume;
 
-    internal static RootKind For(ProducerKind producer, bool isDump) =>
-        producer == ProducerKind.Enumeration ? DirectoryWalk :
-        isDump ? Dump : LiveVolume;
+    /// <summary>What the rows are: the stamp in the block header, the status report and the record keys.</summary>
+    internal ProducerKind ProducerKind => _kind == Kind.DirectoryWalk ? ProducerKind.Enumeration : ProducerKind.Mft;
 
+    /// <summary>True for rows read from a live volume's MFT. Only this kind is eligible for a watch.</summary>
+    internal bool IsLiveVolume => _kind == Kind.LiveVolume;
+
+    internal bool IsDump => _kind == Kind.Dump;
     internal bool CanOpen => _kind != Kind.Dump;
-    internal bool CanWatch => _kind == Kind.LiveVolume;
     internal bool IsCaseSensitive => _kind == Kind.DirectoryWalk &&
         (_directoryCaseSensitiveOverride ?? !OperatingSystem.IsWindows());
     bool UsesBackslashSeparators => _kind == Kind.Dump || OperatingSystem.IsWindows();

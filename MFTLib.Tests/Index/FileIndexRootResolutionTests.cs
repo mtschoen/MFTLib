@@ -308,13 +308,13 @@ public sealed class FileIndexRootResolutionTests
         {
             Root = RootKey.FromDirectory(alias),
             RootDirectory = real,
-            Producer = ProducerKind.Enumeration
+            Kind = RootKind.DirectoryWalk
         };
         var plainResolved = new ResolvedRoot
         {
             Root = RootKey.FromDirectory(real),
             RootDirectory = real,
-            Producer = ProducerKind.Enumeration
+            Kind = RootKind.DirectoryWalk
         };
 
         await using var index = await FileIndex.OpenAsync(aliasOptions, Token);

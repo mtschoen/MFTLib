@@ -33,7 +33,7 @@ public partial class IndexNavigationTests
         var block = builder.OpenForReading(out _)!;
         var rootDirectory = isDump ? MftDumpIndexes.Root : builder.DirectoryPath;
         RootBlock[] snapshot = [new RootBlock(new VolumeKey('D'), block, rootDirectoryPath: rootDirectory,
-            mftSource: isDump ? MftDumpIndexes.Source() : null)];
+            kind: isDump ? RootKind.Dump : RootKind.LiveVolume)];
         try
         {
             var separator = isDump ? '/' : Path.DirectorySeparatorChar;
@@ -83,7 +83,7 @@ public partial class IndexNavigationTests
         var expected = isDump
             ? MftDumpPaths.Join(root, names.Where(name => name.Length != 0).ToArray())
             : Path.Combine([root, .. names]);
-        Assert.AreEqual(expected, RootKind.For(ProducerKind.Mft, isDump).JoinPath(block, root, identifiers));
+        Assert.AreEqual(expected, (isDump ? RootKind.Dump : RootKind.LiveVolume).JoinPath(block, root, identifiers));
     }
 
     [TestMethod]

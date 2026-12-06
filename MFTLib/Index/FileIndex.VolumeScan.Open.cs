@@ -18,19 +18,19 @@ public sealed partial class FileIndex
         {
             // A platform without an MFT is a fact about the host, not about the root: an MftOnly open reports it
             // even though the root's host path (a drive letter off Windows) does not exist there.
-            if (Resolved is { Producer: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
+            if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
             {
                 RecordOutcome(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
                 return;
             }
 
-            if (!Resolved.IsDump && !Directory.Exists(Resolved.RootDirectory))
+            if (!Resolved.Kind.IsDump && !Directory.Exists(Resolved.RootDirectory))
             {
                 RecordOutcome(ScanOutcome.Offline);
                 return;
             }
 
-            if (Resolved is { Producer: ProducerKind.Mft, MftUnavailable: { } ineligible })
+            if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
             {
                 RecordOutcome(DescribeUnavailable(ineligible));
                 return;
@@ -80,7 +80,7 @@ public sealed partial class FileIndex
 
             // A missing source is judged here and only here at open: the open has to produce, and a cached block
             // would already have been adopted above.
-            if (Resolved.Producer == ProducerKind.Mft && Options.MftSource is null)
+            if (Resolved.Kind.ProducerKind == ProducerKind.Mft && Options.MftSource is null)
             {
                 RecordOutcome(DescribeUnavailable(MftUnavailableReason.NoMftSource)
                     .WithCheckpointLoss(warmStart.CheckpointLoss));

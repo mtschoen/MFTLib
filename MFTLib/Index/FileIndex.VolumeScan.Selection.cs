@@ -21,7 +21,7 @@ public sealed partial class FileIndex
         ///     view of it. Journal records are addressed by volume, so a view receives its volume's batches.
         /// </summary>
         public bool ServesVolume(VolumeKey volume) =>
-            Resolved is { IsDump: false, Producer: ProducerKind.Mft, Volume: { } own } && own == volume;
+            Resolved is { Kind.IsLiveVolume: true, Volume: { } own } && own == volume;
 
         /// <summary>The lettered volume the MFT is read from; walks and unlettered roots have none.</summary>
         public VolumeKey Volume => Resolved.Volume

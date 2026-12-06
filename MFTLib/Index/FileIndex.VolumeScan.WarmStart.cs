@@ -25,12 +25,12 @@ public sealed partial class FileIndex
             if (BlockFile.OpenCanonical(path, Resolved.VolumeSerial, out var validation) is { } block)
             {
                 block.Diagnostics = Diagnostics;
-                if (block.Header.ProducerKind != Resolved.Producer)
+                if (block.Header.ProducerKind != Resolved.Kind.ProducerKind)
                 {
                     var storedProducerKind = block.Header.ProducerKind;
                     block.Dispose();
                     DiscardRejectedBlock(writes, path,
-                        $"cache producer kind mismatch: stored {storedProducerKind}; requested {Resolved.Producer}");
+                        $"cache producer kind mismatch: stored {storedProducerKind}; requested {Resolved.Kind.ProducerKind}");
                     return new WarmStartResult(null, null);
                 }
 

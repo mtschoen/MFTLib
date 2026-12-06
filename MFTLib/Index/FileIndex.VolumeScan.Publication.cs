@@ -13,7 +13,7 @@ public sealed partial class FileIndex
         {
             block.Diagnostics = Diagnostics;
             return new RootBlock(BlockRoot, block, rootDirectoryPath: Resolved.RenderRootDirectory,
-                mftSource: Options.MftSource);
+                kind: Resolved.Kind);
         }
 
         /// <summary>

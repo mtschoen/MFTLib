@@ -11,18 +11,20 @@ sealed class RootBlock
     readonly ViewBorrows? _viewBorrows;
 
     public RootBlock(RootKey root, BlockFile block,
-        string? rootDirectoryPath = null, MftIndexSource? mftSource = null, ViewRoot? view = null)
-        : this(root, new MappedBlock(block), null, rootDirectoryPath, mftSource, view)
+        string? rootDirectoryPath = null, RootKind? kind = null, ViewRoot? view = null)
+        : this(root, new MappedBlock(block), null, rootDirectoryPath, kind, view)
     {
     }
 
     internal RootBlock(RootKey root, MappedBlock mapped, ViewBorrows? viewBorrows,
-        string? rootDirectoryPath, MftIndexSource? mftSource, ViewRoot? view)
+        string? rootDirectoryPath, RootKind? kind, ViewRoot? view)
     {
         Root = root.Validated();
         Mapped = mapped;
         _viewBorrows = viewBorrows;
-        Kind = RootKind.For(ProducerKind, mftSource);
+        // The block's own header decides live volume versus walk, so a block that disagrees with its root's
+        // resolved kind (a rescan that replaced it) is recognized as unwatchable; only a dump is not in the header.
+        Kind = kind is { IsDump: true } ? kind : RootKind.ForBlockHeader(ProducerKind);
         RootDirectoryPath = Kind.NormalizeRoot(rootDirectoryPath);
         View = view ?? ViewRoot.ForBlockRoot(Block.Header.RootRow);
         MatchableRootDirectoryPath = View.MatchablePath ?? Kind.ToMatchablePrefix(RootDirectoryPath);

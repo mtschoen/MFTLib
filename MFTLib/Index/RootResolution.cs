@@ -42,8 +42,7 @@ static class RootResolution
                 RootDirectory = identity.Root,
                 Volume = identity.Volume,
                 VolumeRootDirectory = identity.Root,
-                Producer = ProducerKind.Mft,
-                IsDump = true
+                Kind = RootKind.Dump
             };
         }
 
@@ -64,11 +63,11 @@ static class RootResolution
             VolumeRootDirectory = facts.VolumeRootDirectory,
             VolumeSerial = facts.VolumeSerial,
             VolumeNotReady = unavailable == MftUnavailableReason.VolumeNotReady,
-            Producer = ProducerKind.Mft
+            Kind = RootKind.LiveVolume
         };
         return prepared.Producer switch
         {
-            ProducerSelection.WalkOnly => resolved with { Producer = ProducerKind.Enumeration },
+            ProducerSelection.WalkOnly => resolved with { Kind = RootKind.DirectoryWalk },
             ProducerSelection.MftOnly => resolved with { MftUnavailable = unavailable },
             _ => unavailable is { } reason ? resolved.AsWalk(reason) : resolved
         };

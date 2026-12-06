@@ -1185,6 +1185,21 @@ issue 675 is closed as superseded; the Windows directory-walk watch is issue 922
 
 **Revisit only if:** the 0.4.0 plan changes shape.
 
+## The producer seam stays internal in 0.3.0; the public backend contract is 0.4.0
+
+**Decision (2026-12-05):** issue 914 (a public backend contract) is a 0.4.0 item. In 0.3.0 the producer seam
+stays internal: no public backend type, no opaque watch cursor, no filesystem-neutral change stream and no
+per-root backend list. `ProducerSelection`, `FileIndexOptions.MftSource`, `ProducerKind` and the
+MFT-unavailable and checkpoint-loss status members keep the names and meaning ruled above. The one 0.3.0
+change is internal: each resolved root carries one `RootKind` (live volume, directory walk or dump) in place of
+the former producer-plus-dump-flag pair that call sites combined by hand.
+
+**Reason:** NTFS is the only filesystem, so a public contract would be designed against one implementation and
+would likely be wrong for the FSEvents (event id plus volume identity) and fanotify (no history) backends the
+0.4.0 plan names. The three producers are a closed set in one assembly and only one of them can be watched.
+
+**Revisit only if:** a second filesystem backend is designed in 0.4.0.
+
 ## Windows-only annotations sit on the member that reaches Windows
 
 **Decision (2026-10-26; updated for issue 829):** `[SupportedOSPlatform("windows")]` sits on the narrowest member that reaches a

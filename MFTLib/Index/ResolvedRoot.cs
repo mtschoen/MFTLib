@@ -28,25 +28,22 @@ sealed record ResolvedRoot
     /// <summary>The known local volume was not ready at open, so its identity cannot be used for caching.</summary>
     public bool VolumeNotReady { get; init; }
 
-    /// <summary>The selected producer, fixed for the index's life.</summary>
-    public required ProducerKind Producer { get; init; }
+    /// <summary>The selected producer and root policy, fixed for the index's life.</summary>
+    public required RootKind Kind { get; init; }
 
     /// <summary>Why the MFT cannot serve this root; null when it can, or when a walk was asked for.</summary>
     public MftUnavailableReason? MftUnavailable { get; init; }
-
-    /// <summary>True for a dump source, whose single virtual volume is never cached or watched.</summary>
-    public bool IsDump { get; init; }
 
     /// <summary>
     ///     The root key stored in the block header and named by the cache file: the volume for an MFT block, whatever
     ///     the view's root, and the root itself for a walk.
     /// </summary>
-    public RootKey BlockRoot => Producer == ProducerKind.Mft && Volume is { } volume ? volume : Root;
+    public RootKey BlockRoot => Kind.ProducerKind == ProducerKind.Mft && Volume is { } volume ? volume : Root;
 
     /// <summary>The root that entry paths render under: the volume root for an MFT block, the walked root otherwise.</summary>
-    public string RenderRootDirectory => Producer == ProducerKind.Mft ? VolumeRootDirectory ?? RootDirectory : RootDirectory;
+    public string RenderRootDirectory => Kind.ProducerKind == ProducerKind.Mft ? VolumeRootDirectory ?? RootDirectory : RootDirectory;
 
     /// <summary>The same root served by a walk because the MFT could not be used for <paramref name="reason" />.</summary>
     public ResolvedRoot AsWalk(MftUnavailableReason reason) =>
-        this with { Producer = ProducerKind.Enumeration, MftUnavailable = reason };
+        this with { Kind = RootKind.DirectoryWalk, MftUnavailable = reason };
 }

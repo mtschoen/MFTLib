@@ -82,7 +82,7 @@ public sealed partial class FileIndex
         ///     rescan replaced is recognizable as a different one.
         /// </summary>
         RootBlock? FindWatchableRootBlockLocked() =>
-            Block is { Kind.CanWatch: true } block ? block : null;
+            Block is { Kind.IsLiveVolume: true } block ? block : null;
 
         /// <summary>
         ///     The failure of a watch over a volume whose block's journal cursor cannot be resumed: a

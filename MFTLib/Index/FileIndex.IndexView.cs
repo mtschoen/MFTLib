@@ -46,7 +46,7 @@ public sealed partial class FileIndex
         internal CancellationToken DisposalToken => Index.DisposalToken;
         Lock StateLock => Scan.StateLock;
         internal RootKey Root => Resolved.Root;
-        internal RootKind Kind => RootKind.For(Resolved.Producer, Resolved.IsDump);
+        internal RootKind Kind => Resolved.Kind;
         internal string RootDirectory => Resolved.RootDirectory;
         internal string? MatchableRootDirectoryPath => Kind.ToMatchablePrefix(Kind.NormalizeRoot(RootDirectory));
 
@@ -56,14 +56,14 @@ public sealed partial class FileIndex
                 ? ViewRoot.ForDirectory(Resolved.RootDirectory, Kind, Resolved.RenderRootDirectory)
                 : null;
             var block = new RootBlock(Root, mapped, Borrows, Resolved.RenderRootDirectory,
-                Index._options.MftSource, view);
+                Resolved.Kind, view);
             view?.Resolve(block, Scan.ClosingToken);
             return block;
         }
 
         bool IsDirectoryViewOfVolume()
         {
-            if (Resolved.Producer != ProducerKind.Mft || Resolved.IsDump || Root.IsVolume ||
+            if (!Resolved.Kind.IsLiveVolume || Root.IsVolume ||
                 Resolved.VolumeRootDirectory is not { } volumeRoot)
             {
                 return false;

@@ -21,7 +21,7 @@ static class ScanShape
     /// <param name="options">The admitted index options.</param>
     /// <returns>The expected scan shape.</returns>
     public static ulong For(ResolvedRoot root, FileIndexOptions options) =>
-        root.Producer == ProducerKind.Enumeration
+        root.Kind == RootKind.DirectoryWalk
             ? ForEnumeration(options.DirectoryWalk, root.Root, root.RootDirectory)
             : ForMft(options.MftSource?.IncludeFreed ?? false);
 

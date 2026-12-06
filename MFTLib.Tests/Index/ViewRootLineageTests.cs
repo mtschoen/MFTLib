@@ -125,7 +125,7 @@ public sealed class ViewRootLineageTests
             Original = Seed("target");
             Replacement = Seed("away");
             Mapped = new MappedBlock(Original);
-            var kind = RootKind.For(ProducerKind.Mft, isDump: false);
+            var kind = RootKind.LiveVolume;
             View = ViewRoot.ForDirectory(Path.Combine(_volume.Path, "target"), kind, _volume.Path);
             RootBlock = new RootBlock(new VolumeKey('T'), Mapped, new ViewBorrows(), _volume.Path, null, View);
         }

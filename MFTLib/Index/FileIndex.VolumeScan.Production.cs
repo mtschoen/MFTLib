@@ -17,7 +17,7 @@ public sealed partial class FileIndex
         {
             try
             {
-                if (Resolved.Producer == ProducerKind.Enumeration)
+                if (Resolved.Kind == RootKind.DirectoryWalk)
                 {
                     using var walkLease = await EnumerationWalkLimit.EnterAsync(cancellationToken).ConfigureAwait(false);
                     // ReSharper disable once AccessToDisposedClosure
