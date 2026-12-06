@@ -98,7 +98,11 @@ job runs `scripts/test-agent-instructions.sh`.
 When enabled, the Windows and Linux CI jobs run the offline init/provisioning regressions on main and merge-train pushes
 and on scheduled runs. On pull requests they run the regressions when the [path rules](quality-gates.md#path-scopes)
 select `init`. Workflow edits and globally unclassified paths select all scopes, including `init`.
-The Windows job also runs the in-process Pester tests whenever its build steps are selected. The harness uses an owned
+On pull requests the Windows job runs the in-process Pester tests (`init-pester`) only when the
+[path rules](quality-gates.md#path-scopes) select that scope: a change to `init.ps1`, `scripts/init.tests.ps1`,
+`scripts/test-init-pester.ps1` or `scripts/windows-tools.ps1`, a workflow edit, or a globally unclassified path. A
+managed-only pull request skips the step even though its build steps run. Main pushes, merge-train pushes and nightly
+runs always run it. The harness uses an owned
 temporary checkout layout and executable command doubles; it never invokes the
 installed provisioner. Run the same host gate with:
 

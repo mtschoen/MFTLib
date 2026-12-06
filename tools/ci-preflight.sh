@@ -151,9 +151,9 @@ preflight_main() {
         preflight_gate init init-windows windows init
     fi
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
-        preflight_gate windows init-pester windows yes
+        preflight_gate windows init-pester windows init-pester
     else
-        preflight_gate init init-pester windows yes
+        preflight_gate init init-pester windows init-pester
     fi
     if [[ "$mode" == only && " ${scopes[*]} " == *" linux "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate linux init-linux linux init

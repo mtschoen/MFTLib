@@ -65,7 +65,7 @@ jobs:
         run: pwsh -NoProfile -File scripts/build-windows.tests.ps1
 
       - name: Test init.ps1 in process (Pester)
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.run_init_pester != 'false'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/test-init-pester.ps1
 
@@ -95,7 +95,7 @@ jobs:
         run: bash scripts/test-release-offline.sh
 
       - name: Test benchmark report tooling
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.run_benchmark_report != 'false'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/benchmark-report.tests.ps1
 
@@ -276,11 +276,11 @@ jobs:
         run: bash scripts/ci-preflight.tests.sh
 
       - name: Test the native build cache
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.run_native_build_cache != 'false'
         run: bash scripts/native-build-cache.tests.sh
 
       - name: Test the benchmark report workflow
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.run_benchmark_report != 'false'
         run: bash scripts/benchmark-report-workflow.tests.sh
 
       - name: Test summary report generator

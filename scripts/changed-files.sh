@@ -4,7 +4,7 @@
 # Tooling self-test scopes, in output order; docs/quality-gates.md records how each input set was derived.
 changed_files_all_path_scopes=(
     preflight-tests build-script aislop-tests coverage-child coverage-status
-    generate-test-report release-offline init sync linux-package-tests
+    generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache
 )
 
 # Pairs of a case-sensitive glob ("*" also matches "/") and the scope it selects. A path collects every
@@ -72,10 +72,29 @@ changed_files_path_scope_rules=(
     'scripts/auto_bump_pull_request.sh' sync
     'scripts/check-linux-native.sh' linux-package-tests
     'scripts/check-linux-native.tests.sh' linux-package-tests
+    'init.ps1' init-pester
+    'scripts/init.tests.ps1' init-pester
+    'scripts/test-init-pester.ps1' init-pester
+    'scripts/windows-tools.ps1' init-pester
+    'scripts/benchmark-quiet-gate.ps1' benchmark-report
+    'scripts/benchmark-report-capture.ps1' benchmark-report
+    'scripts/benchmark-report-issue.ps1' benchmark-report
+    'scripts/benchmark-report-refresh.ps1' benchmark-report
+    'scripts/benchmark-report.tests.ps1' benchmark-report
+    'scripts/benchmark-report-workflow.tests.sh' benchmark-report
+    'scripts/native-build-cache.tests.sh' native-build-cache
+    'scripts/native-build-cache-key.sh' native-build-cache
+    'scripts/build-linux.sh' native-build-cache
+    'scripts/build-windows.ps1' native-build-cache
+    'scripts/coverage-linux.sh' native-build-cache
+    'scripts/windows-tools.ps1' native-build-cache
+    'Directory.Build.props' native-build-cache
+    'Directory.Build.targets' native-build-cache
+    'MFTLibNative.Linux.props' native-build-cache
+    'MFTLibNative/*' native-build-cache
     'MFTLib/*' none
     'MFTLib.Tests/*' none
     'MFTLibTestExtensions/*' none
-    'MFTLibNative/*' none
     'SampleProgram.Direct/*' none
     'SampleProgram.Shared/*' none
     'SampleProgram.Watch/*' none

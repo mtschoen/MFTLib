@@ -78,12 +78,12 @@ managed and native test suites.
 Changes to `.gitea/workflows/*`, `scripts/changed-files.sh`,
 `scripts/ci-changed-files.sh`, `tools/ci-preflight.sh` and
 `scripts/ci-preflight.tests.sh` select every scope. Paths under
-`MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, `MFTLibNative/`, the
+`MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, the
 three sample directories, `Benchmark/` and `ExternalAnnotations/`, plus
 `scripts/package-smoke/Directory.Build.props`, `Program.cs` and
 `packages.lock.json`, `MFTLib.sln.DotSettings`,
 `LICENSE.txt`, `.plan` and `.maintenance.json`, are known and select no scope
-by themselves. A project file under them still selects its scopes below; any
+by themselves. Paths under `MFTLibNative/` select `native-build-cache`. A project file under them still selects its scopes below; any
 other file under `scripts/package-smoke/` (such as `Notes.txt`) is unknown
 and selects every scope.
 
@@ -105,13 +105,19 @@ directory are not inputs.
 | `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
 | `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
+| `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
+| `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
+| `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
 The script syntax steps run before the detector and stay unconditional. The
 Linux initialization check, which runs a real `./init.sh --build`, keeps the
 `skip_build` guard because it builds the product. No step exercises native code
 alone: managed tests load the native library, Linux native line coverage comes
 from the managed suite, and the package job runs the managed Smoke tier, so
-native-relevant paths gate nothing separately.
+native-relevant paths gate no product step separately; only the cache-key test, which preprocesses and
+configures the native sources, selects on them (`native-build-cache`). The Windows
+`Smoke the native coverage collector`, both query-instrumentation steps and
+`Smoke Windows NuGet native resolution` build and run the product, so they keep the `skip_build` guard.
 
 The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 10-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
 
@@ -133,7 +139,7 @@ initialization produced the expected output; the `docs` job runs
 
 The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). It runs only on the push to `main`: the step is guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'` (plus the skip-build check), never by workflow-level `paths`, which leaves a required check pending on Gitea (issue 36895). The step stays in the same job and checkout, after the build and tests, because the first `git clean -ffxd` plus `git status --porcelain` assertion detects a build or test that modified a tracked file. A pull request therefore never proves the clean-tree invariant; the merge to `main` does.
 
-The `windows` job also runs `scripts/test-init-pester.ps1` (Pester 6, one process, mocks) for the branch logic of `init.ps1`, guarded by the same skip-build condition. Pester 6 is a checked, never installed, Windows prerequisite: a runner without it fails that step and is fixed at the service.
+The `windows` job also runs `scripts/test-init-pester.ps1` (Pester 6, one process, mocks) for the branch logic of `init.ps1`, guarded by the `init-pester` [path scope](#path-scopes). Pester 6 is a checked, never installed, Windows prerequisite: a runner without it fails that step and is fixed at the service.
 
 Both platform test jobs also run the package-free init/provisioning regression harness before coverage, guarded by the `init` [path scope](#path-scopes). These offline checks exercise the actual entry points with command doubles, including absent and failed optional provisioning, and run on pull requests. They are separate from the Windows main-push-only post-clean verification and the Linux real-build initialization check.
 
@@ -380,7 +386,7 @@ above decides whether build, coverage, and package gates may be skipped, and
 the [path scopes](#path-scopes) skip each tooling self-test gate
 (`preflight-tests`, `build-script`, `aislop-tests`, `coverage-child`,
 `coverage-status`, `generate-test-report`, `release-offline`, `init-windows`,
-`init-linux`, `sync`, `linux-package-tests`) whose inputs did not change,
+`init-linux`, `init-pester`, `sync`, `linux-package-tests`) whose inputs did not change,
 reported as `SKIP <gate>: changed paths exercise none of its inputs`. Empty
 input, inspection failure (including a failed untracked-file enumeration with
 partial output), and failure to load or run the classifier run all selected gates. `--all` and
@@ -399,7 +405,7 @@ unfiltered, subject to their existing host availability.
 | `coverage-status` | Run (pwsh) | Run (requires pwsh) | `scripts/test-coverage-status.ps1`, offline publisher regression tests |
 | `generate-test-report` | Run (Python 3.11+) | Run (Python 3.11+) | `tools/test_generate_test_report.py`, offline summary-generator regressions |
 | `init` / `init-windows`, `init-linux` | Windows adapter matrix | Linux adapter matrix | `scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --adapters`; also selected by the matching platform scope |
-| `init` / `init-pester` | Run | Skip | `scripts/test-init-pester.ps1`, in-process Pester 6 tests of `init.ps1` branch logic; also selected by the Windows scope |
+| `init` / `init-pester` | Run | Skip | `scripts/test-init-pester.ps1`, in-process Pester 6 tests of `init.ps1` branch logic; selected by the `init-pester` path scope |
 | `windows` | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive` (including native and managed build) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
 | `linux` | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |

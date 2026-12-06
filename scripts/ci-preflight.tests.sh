@@ -162,7 +162,7 @@ for paths in \
 done
 
 # Path scopes: each tooling self-test is selected by its own inputs; unknown, unsafe or empty input selects all.
-all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests'
+all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache'
 check_scope_case() {
     local expected="$1" paths="$2" selection
     selection="$(changed_files_path_scopes <<< "$paths")"
@@ -181,29 +181,29 @@ done <<'CASES'
 |MFTLib/Index/FileIndex.cs
 |MFTLib/Index/FileIndex.cs\ndocs/page.md\nREADME.md
 |MFTLib.Tests/Index/FileIndexTests.cs\nMFTLibTestExtensions/JournalIsolation.cs
-|MFTLibNative/src/parse.cpp\nMFTLibNative/CMakeLists.txt
+native-build-cache|MFTLibNative/src/parse.cpp\nMFTLibNative/CMakeLists.txt
 |SampleProgram.Direct/Program.cs\nSampleProgram.Shared/Host.cs\nSampleProgram.Watch/Program.cs
 |Benchmark/baselines/report.json\nExternalAnnotations/MFTLib.xml
 |.plan\n.maintenance.json\nLICENSE.txt\nMFTLib.sln.DotSettings\nTEST-REPORT.md
 |scripts/package-smoke/Program.cs\nscripts/package-smoke/Directory.Build.props\nscripts/package-smoke/packages.lock.json
-build-script|MFTLibNative/MFTLibNative.vcxproj
+build-script native-build-cache|MFTLibNative/MFTLibNative.vcxproj
 build-script|MFTLib/MFTLib.csproj
 build-script|scripts/package-smoke/PackageSmoke.csproj
-build-script|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
+build-script native-build-cache|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
 build-script coverage-status|MFTLib.Tests/MFTLib.Tests.csproj
 preflight-tests coverage-child|scripts/ci-post-clean-destructive.ps1
 build-script coverage-child|scripts/build-windows.tests.ps1
 build-script coverage-child|scripts/test-query-instrumentation.ps1
 build-script coverage-child|scripts/coverage-log.ps1
-build-script coverage-child init|scripts/build-windows.ps1
-build-script coverage-child release-offline init|scripts/windows-tools.ps1
+build-script coverage-child init native-build-cache|scripts/build-windows.ps1
+build-script coverage-child release-offline init init-pester native-build-cache|scripts/windows-tools.ps1
 aislop-tests coverage-child|scripts/ci-aislop.ps1
 aislop-tests|.gitignore
 coverage-child|scripts/native-coverage-elevated.ps1
 coverage-child|scripts/smoke-package-windows.ps1
 coverage-child coverage-status|scripts/coverage-status.ps1
 build-script coverage-child coverage-status|scripts/run-coverage.ps1
-coverage-child coverage-status|scripts/coverage-linux.sh
+coverage-child coverage-status native-build-cache|scripts/coverage-linux.sh
 generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
 coverage-child release-offline|scripts/test-release-notes.ps1
@@ -215,8 +215,16 @@ init|scripts/optional-provisioning/Program.cs
 init|scripts/optional-provisioning/tests/AdapterTests.cs
 init|init.bat
 build-script init|init.sh
-build-script init|init.ps1
-coverage-child init|scripts/build-linux.sh
+build-script init init-pester|init.ps1
+coverage-child init native-build-cache|scripts/build-linux.sh
+coverage-child init-pester|scripts/init.tests.ps1
+coverage-child init-pester|scripts/test-init-pester.ps1
+coverage-child benchmark-report|scripts/benchmark-report.tests.ps1
+coverage-child benchmark-report|scripts/benchmark-report-workflow.tests.sh
+coverage-child benchmark-report|scripts/benchmark-quiet-gate.ps1
+coverage-child benchmark-report|scripts/benchmark-report-refresh.ps1
+coverage-child native-build-cache|scripts/native-build-cache.tests.sh
+coverage-child native-build-cache|scripts/native-build-cache-key.sh
 coverage-child sync|scripts/sync_consumers.sh
 sync|scripts/expected_consumers.txt
 coverage-child sync|scripts/expected_consumers.sh
@@ -287,6 +295,16 @@ check_gate_selection 'scripts/expected_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/test-release-offline.sh' coverage-child release-offline
 check_gate_selection 'tools/ci-preflight.sh' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync
 check_gate_selection 'unknown.txt' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync
+for case_paths in 'scripts/init.tests.ps1' 'init.ps1' 'scripts/windows-tools.ps1'; do
+    changed_paths="$case_paths"
+    inspection_status=0
+    run_case --changed-from main
+    assert_contains "$output" 'PASS init-pester'
+done
+changed_paths='MFTLib/Index/FileIndex.cs'
+inspection_status=0
+run_case --changed-from main
+assert_contains "$output" 'SKIP init-pester: changed paths exercise none of its inputs'
 changed_paths='CHANGELOG.md'
 run_case --changed-from main
 assert_equal 0 "$status"
@@ -838,13 +856,13 @@ assert_equal 'Setup MSBuild: skip_build
 Select runner-provisioned reportgenerator: skip_build
 Test the CI preflight dispatcher: run_preflight_tests
 Test Windows build script: run_build_script
-Test init.ps1 in process (Pester): skip_build
+Test init.ps1 in process (Pester): run_init_pester
 Test optional provisioning and Windows init: run_init
 Test pinned aislop checkout gate: run_aislop_tests
 Test coverage status guard: run_coverage_status
 Test shared coverage child runner: run_coverage_child
 Test offline release guards: run_release_offline
-Test benchmark report tooling: skip_build
+Test benchmark report tooling: run_benchmark_report
 Compute the native build cache key: skip_build
 Cache the native build output: skip_build
 Run coverage: skip_build
@@ -856,8 +874,8 @@ Post coverage status: skip_build
 Verify post-clean initialization (destructive): skip_build' "$(step_guards windows)"
 assert_equal 'Test the consumer sync script: run_sync
 Test the CI preflight dispatcher: run_preflight_tests
-Test the native build cache: skip_build
-Test the benchmark report workflow: skip_build
+Test the native build cache: run_native_build_cache
+Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test optional provisioning and Linux init: run_init
 Verify Linux init Release x64 output: skip_build
