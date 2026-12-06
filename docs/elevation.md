@@ -124,7 +124,7 @@ prompt) shows no dialog, requests no elevation, prints one line saying it is run
 skipped, prints the manual-elevation fallback, and exits with code 1, the same code as a declined prompt. Commands that
 require no elevation, such as a Direct `--source dump` scan, a Watch `cache` listing or Watch `elevation-status`,
 bypass the unattended elevation guard and run normally without prompting or exiting 1 from skipped elevation.
-An already elevated Direct process ignores the variable; an elevated Watch run that is watching uses it to limit the watch to ten seconds when `--seconds` is omitted. Both samples skip the exit pause when unattended. Any other value, or no variable, means the attended
+For an already elevated Direct process, `MFTLIB_SAMPLE_UNATTENDED` does not affect the elevation decision; an elevated Watch run that is watching uses the variable to limit the watch to ten seconds when `--seconds` is omitted. Both samples skip an otherwise applicable exit pause when unattended, including an already elevated Direct `--source dump` run in its own unredirected console when the value is `1`. Any other value, or no variable, means the attended
 behavior. The variable is read by the samples only; the MFTLib library has no such switch.
 
 While unattended:
