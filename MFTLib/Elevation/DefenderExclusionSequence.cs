@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
@@ -30,17 +29,11 @@ sealed class DefenderExclusionSequence
 
     internal static PowerShellRunner Production { get; } = new DefenderExclusionSequence(new ElevationSeams()).RunPowerShell;
 
-    readonly Func<ProcessStartInfo, Process?> _startProcess;
-    readonly Func<Process, TimeSpan, bool> _waitForExit;
-    readonly Action<Process> _killProcess;
-    readonly Func<Process, int> _getExitCode;
+    readonly ElevatedProcessRunner _runner;
 
     internal DefenderExclusionSequence(ElevationSeams seams)
     {
-        _startProcess = seams.StartProcess ?? Process.Start;
-        _waitForExit = seams.WaitForExit ?? WaitForExit;
-        _killProcess = seams.KillProcess ?? Kill;
-        _getExitCode = seams.GetExitCode ?? ExitCode;
+        _runner = new ElevatedProcessRunner(seams);
     }
 
     internal static bool WaitForExit(Process process, TimeSpan timeout) => process.WaitForExit(timeout);
@@ -142,26 +135,7 @@ sealed class DefenderExclusionSequence
             startInfo.ArgumentList.Add(script);
         }
 
-        try
-        {
-            using var process = _startProcess(startInfo);
-            if (process is null)
-            {
-                return false;
-            }
-
-            if (!_waitForExit(process, PowerShellTimeout))
-            {
-                _killProcess(process);
-                return false;
-            }
-
-            return _getExitCode(process) == 0;
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-            return false;
-        }
+        return _runner.Run(startInfo, PowerShellTimeout);
     }
 
     // One command-line argument by the Windows C runtime rules: wrapped in double quotes, with each embedded quote

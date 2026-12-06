@@ -12,22 +12,16 @@ sealed class DefaultElevationProvider : IElevationProvider
     // that cannot be triggered in a normal Windows test environment.
     readonly Func<bool> _isWindows;
     readonly Func<string?> _getProcessPath;
-    readonly Func<ProcessStartInfo, Process?> _startProcess;
+    readonly ElevatedProcessRunner _runner;
     readonly Func<bool> _isUserInteractive;
-    readonly Func<Process, TimeSpan, bool> _waitForExit;
-    readonly Action<Process> _killProcess;
-    readonly Func<Process, int> _getExitCode;
 
     internal DefaultElevationProvider(ElevationSeams? seams = null)
     {
         seams ??= new ElevationSeams();
         _isWindows = seams.IsWindows ?? (() => RuntimeInformation.IsOSPlatform(OSPlatform.Windows));
         _getProcessPath = seams.GetProcessPath ?? (() => Environment.ProcessPath);
-        _startProcess = seams.StartProcess ?? Process.Start;
+        _runner = new ElevatedProcessRunner(seams);
         _isUserInteractive = seams.IsUserInteractive ?? (() => Environment.UserInteractive);
-        _waitForExit = seams.WaitForExit ?? ((process, timeout) => process.WaitForExit(timeout));
-        _killProcess = seams.KillProcess ?? (process => process.Kill());
-        _getExitCode = seams.GetExitCode ?? (process => process.ExitCode);
     }
 
     [SuppressMessage("Interoperability", "CA1416", Justification = "Guarded by the _isWindows runtime check")]
@@ -87,38 +81,19 @@ sealed class DefaultElevationProvider : IElevationProvider
 
         var exePath = _getProcessPath();
 
-        try
+        var startInfo = new ProcessStartInfo
         {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Verb = "runas",
-                UseShellExecute = true,
-                CreateNoWindow = true
-            };
-            foreach (var argument in arguments)
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
-
-            using var process = _startProcess(startInfo);
-            if (process == null)
-            {
-                return false;
-            }
-
-            if (!_waitForExit(process, timeout))
-            {
-                _killProcess(process);
-                return false;
-            }
-
-            return _getExitCode(process) == 0;
-        }
-        catch
+            FileName = exePath,
+            Verb = "runas",
+            UseShellExecute = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in arguments)
         {
-            return false;
+            startInfo.ArgumentList.Add(argument);
         }
+
+        return _runner.Run(startInfo, timeout);
     }
 }
 
