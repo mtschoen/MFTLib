@@ -19,10 +19,10 @@ partial class SampleHost
     const string DefenderNeed = "Adding a Windows Defender process exclusion needs administrator rights, so ";
     const string DefenderReason = "SampleProgram.Direct asks Windows to run the exclusion elevated.";
 
-    // An elevated run is the relaunched child (or an elevated terminal): its output goes to output.log and it never
-    // waits for a key, like every other elevated verb. An unelevated run is skipped when unattended and otherwise
-    // shows the heads-up once, before the library raises the UAC prompt on either of its elevation routes. The
-    // relaunched child reaches the same member and, being elevated, runs the exclusions itself.
+    // An elevated Defender run writes to output.log and skips the exit pause because its output is redirected there.
+    // An unelevated run is skipped when unattended and otherwise shows the heads-up once, before the library raises
+    // the UAC prompt on either of its elevation routes. The relaunched child reaches the same member and, being
+    // elevated, runs the exclusion itself.
     int RunExcludeDefender(string[] arguments)
     {
         if (_isElevated())
