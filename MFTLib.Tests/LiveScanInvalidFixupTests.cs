@@ -104,7 +104,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         var produced = await MftIndexSources.FromLocalVolumes().Producer(request, CancellationToken.None);
 
         using var block = produced.Block;
-        Assert.AreEqual(1, produced.SkippedRecordCount);
+        Assert.AreEqual(1u, produced.SkippedRecordCount);
         Assert.IsFalse(block.Rows[(int)corruptRecord].IsInUse, "the corrupt record has no row");
         Assert.IsTrue(block.Rows[(int)corruptRecord + 1].IsInUse, "the record after it is imported");
     }

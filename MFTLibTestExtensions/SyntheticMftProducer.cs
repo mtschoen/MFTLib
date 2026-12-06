@@ -30,7 +30,7 @@ public sealed class SyntheticMftProducer
     // SyntheticBlockTests.Producer_WritesItsRowsThroughTheRealWriterAndReportsItsSettings
     // uses this to verify propagation of a producer's skipped-record count.
     /// <summary>Becomes <see cref="RootBlockStatus.SkippedRecordCount" />; zero means the scan placed every record.</summary>
-    internal int SkippedRecordCount { get; init; }
+    internal uint SkippedRecordCount { get; init; }
 
     /// <summary>The capacities of every block this producer builds; null plans them from the rows.</summary>
     internal BlockCapacities? Capacities { get; init; }

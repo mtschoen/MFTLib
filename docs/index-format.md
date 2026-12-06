@@ -22,7 +22,7 @@ not enter during the scan that built the block, including directories that vanis
 The header stores it, so a warm start reports the count of the scan that built the block.
 `RootBlockStatus.SkippedRecordCount` counts records the MFT producer could not place,
 including unsupported record identifiers, empty names and exhausted block capacity.
-All MFT producers saturate this diagnostic at `int.MaxValue` when the scan's count is larger.
+All MFT producers saturate this diagnostic at `uint.MaxValue` when the scan's count is larger.
 Records excluded by `MftScanOptions.IncludeFreed` contribute to neither count,
 and neither does a directory `FileIndexOptions.DirectoryWalk` records without entering. These diagnostics describe the
 current block's production: successful rescans replace the counts, and failed or cancelled

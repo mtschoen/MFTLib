@@ -75,7 +75,7 @@ public sealed partial class FileIndex
                     Generation = block.Generation,
                     IsCapacityExhausted = header.IsCapacityExhausted,
                     SkippedRecordCount = facts.SkippedRecordCount,
-                    AccessDeniedSubtreeCount = (int)Math.Min(header.AccessDeniedSubtreeCount, int.MaxValue)
+                    AccessDeniedSubtreeCount = header.AccessDeniedSubtreeCount
                 },
                 Watch = DescribeWatchLocked(view)
             };

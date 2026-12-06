@@ -15,8 +15,8 @@ static class MftBlockScan
     internal const string PostingBuildStep = "posting build";
 
     /// <summary>Fits a scan's skipped count into the public diagnostic without failing a completed scan.</summary>
-    internal static int SaturateSkippedRecordCount(long skippedRecordCount) =>
-        (int)Math.Min(skippedRecordCount, int.MaxValue);
+    internal static uint SaturateSkippedRecordCount(long skippedRecordCount) =>
+        (uint)Math.Clamp(skippedRecordCount, 0L, uint.MaxValue);
 
     /// <summary>
     ///     Writes the source's rows as it parses, stamps the journal cursor, reports <see cref="BlockScanPhase.Indexing" />

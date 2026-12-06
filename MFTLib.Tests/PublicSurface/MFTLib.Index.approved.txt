@@ -312,7 +312,7 @@ MFTLib.Index.RootBlockStatus :: method public override GetHashCode() : int
 MFTLib.Index.RootBlockStatus :: method public override ToString() : string
 MFTLib.Index.RootBlockStatus :: method public static op_Equality(MFTLib.Index.RootBlockStatus? left, MFTLib.Index.RootBlockStatus? right) : bool
 MFTLib.Index.RootBlockStatus :: method public static op_Inequality(MFTLib.Index.RootBlockStatus? left, MFTLib.Index.RootBlockStatus? right) : bool
-MFTLib.Index.RootBlockStatus :: property public AccessDeniedSubtreeCount { get; init; } : int
+MFTLib.Index.RootBlockStatus :: property public AccessDeniedSubtreeCount { get; init; } : uint
 MFTLib.Index.RootBlockStatus :: property public CacheLocation { get; init; } : MFTLib.Index.CacheLocation?
 MFTLib.Index.RootBlockStatus :: property public Generation { get; init; } : ulong
 MFTLib.Index.RootBlockStatus :: property public IsCapacityExhausted { get; init; } : bool
@@ -320,7 +320,7 @@ MFTLib.Index.RootBlockStatus :: property public LiveFileCount { get; init; } : u
 MFTLib.Index.RootBlockStatus :: property public LiveRowCount { get; init; } : uint
 MFTLib.Index.RootBlockStatus :: property public Origin { get; init; } : MFTLib.Index.BlockOrigin
 MFTLib.Index.RootBlockStatus :: property public ScanTimestamp { get; init; } : System.DateTime
-MFTLib.Index.RootBlockStatus :: property public SkippedRecordCount { get; init; } : int
+MFTLib.Index.RootBlockStatus :: property public SkippedRecordCount { get; init; } : uint
 MFTLib.Index.RootBlockStatus :: type public sealed class : System.IEquatable<MFTLib.Index.RootBlockStatus>
 MFTLib.Index.RootFailure :: method public <Clone>$() : MFTLib.Index.RootFailure
 MFTLib.Index.RootFailure :: method public Equals(MFTLib.Index.RootFailure? other) : bool

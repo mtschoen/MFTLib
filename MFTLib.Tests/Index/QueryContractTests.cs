@@ -29,7 +29,7 @@ public class QueryContractTests
             SyntheticNotifications.CreateRootBlockStatus(BlockOrigin.ProducedByScan, 40, false,
                 new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc)), null);
 
-        Assert.AreEqual(0, status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, status.Block!.AccessDeniedSubtreeCount);
         Assert.IsNull(status.Watch.FailureMessage);
         Assert.IsNull(status.Failure);
     }

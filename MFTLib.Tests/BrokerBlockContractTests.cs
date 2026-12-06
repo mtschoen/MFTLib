@@ -80,7 +80,7 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
         var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
         using var block = result.Block;
 
-        Assert.AreEqual(1, result.SkippedRecordCount);
+        Assert.AreEqual(1u, result.SkippedRecordCount);
     }
 
     public TestContext TestContext { get; set; } = null!;

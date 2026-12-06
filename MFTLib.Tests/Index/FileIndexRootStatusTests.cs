@@ -165,27 +165,23 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         var options = Options(progress: new DeleteSubtreeOnReport(documentsPath, vanishingPath));
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
-        Assert.AreEqual(1, index.Status.Block!.AccessDeniedSubtreeCount);
-        Assert.AreEqual(0, index.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(1u, index.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, index.Status.Block!.SkippedRecordCount);
     }
 
     [TestMethod]
     public async Task OpenAsync_WarmStart_ReportsTheAccessDeniedCountOfTheScanThatBuiltTheBlock()
     {
-        var documentsPath = Path.Combine(TreeRoot, "Documents");
-        var vanishingPath = Path.Combine(documentsPath, "Vanishing");
-        Directory.CreateDirectory(vanishingPath);
-        await File.WriteAllTextAsync(Path.Combine(vanishingPath, "inner.txt"), "gone soon", TestContext.CancellationToken);
-        await using (var scanned = await FileIndex.OpenAsync(
-            Options(progress: new DeleteSubtreeOnReport(documentsPath, vanishingPath)), CancellationToken.None))
+        const uint deniedSubtrees = (uint)int.MaxValue + 1;
+        await using (var scanned = await FileIndex.OpenAsync(Options(), TestContext.CancellationToken))
         {
-            Assert.AreEqual(1, scanned.Status.Block!.AccessDeniedSubtreeCount);
+            new BlockWriter(scanned.CurrentBlock!.Block).SetAccessDeniedSubtreeCount(deniedSubtrees);
         }
 
-        await using var warm = await FileIndex.OpenAsync(Options(), CancellationToken.None);
+        await using var warm = await FileIndex.OpenAsync(Options(), TestContext.CancellationToken);
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, warm.Status.Block!.Origin);
-        Assert.AreEqual(1, warm.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(deniedSubtrees, warm.Status.Block!.AccessDeniedSubtreeCount);
     }
 
     [TestMethod]
@@ -196,15 +192,15 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         var progress = new DeleteSubtreeOnReport(documentsPath, vanishingPath);
 
         await using var index = await FileIndex.OpenAsync(Options(progress: progress), CancellationToken.None);
-        Assert.AreEqual(0, index.Status.Block!.AccessDeniedSubtreeCount);
-        Assert.AreEqual(0, index.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(0u, index.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, index.Status.Block!.SkippedRecordCount);
 
         Directory.CreateDirectory(vanishingPath);
         await File.WriteAllTextAsync(Path.Combine(vanishingPath, "inner.txt"), "gone soon", TestContext.CancellationToken);
         await index.RescanAsync(CancellationToken.None);
 
-        Assert.AreEqual(1, index.Status.Block!.AccessDeniedSubtreeCount);
-        Assert.AreEqual(0, index.Status.Block!.SkippedRecordCount);
+        Assert.AreEqual(1u, index.Status.Block!.AccessDeniedSubtreeCount);
+        Assert.AreEqual(0u, index.Status.Block!.SkippedRecordCount);
     }
 
     /// <summary>

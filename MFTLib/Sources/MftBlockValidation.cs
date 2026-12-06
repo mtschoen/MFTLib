@@ -26,7 +26,7 @@ static class MftBlockValidation
     }
 
     internal static MftBlockProduceResult Finish(MftBlockProduceRequest request, BlockFile block,
-        UsnJournalCursor armed, int skippedRecordCount, JournalCheckpointLoss? catchUpLoss)
+        UsnJournalCursor armed, uint skippedRecordCount, JournalCheckpointLoss? catchUpLoss)
     {
         try
         {

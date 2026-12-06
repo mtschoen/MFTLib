@@ -122,7 +122,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(0UL, block.Header.UsnJournalIdentifier);
         Assert.AreEqual(0L, block.Header.UsnNextUsn);
-        Assert.AreEqual(0, result.SkippedRecordCount);
+        Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.IsNull(result.CatchUpLoss);
         Assert.AreEqual(22u, block.Header.RowCount);
         Assert.AreEqual(new DateTime(2031, 2, 3, 4, 7, 6, DateTimeKind.Utc), block.Header.ScanTimestampUtc);
@@ -142,14 +142,14 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     {
         var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, _, _, recordsOmitted, _) =>
         {
-            recordsOmitted((long)int.MaxValue + 1);
+            recordsOmitted((long)uint.MaxValue + 1);
             return [new[] { Record(5, ".", 3) }];
         }));
 
         var result = await ProducerOf(producer)(Request(), TestContext.CancellationToken);
         using var block = result.Block;
 
-        Assert.AreEqual(int.MaxValue, result.SkippedRecordCount);
+        Assert.AreEqual(uint.MaxValue, result.SkippedRecordCount);
         Assert.IsTrue(block.Header.IsComplete);
     }
 

@@ -1775,3 +1775,11 @@ because the export table changed.
 export list. Nothing has shipped, so the rename costs only the listed edits.
 
 **Revisit only if:** the owner prefers another casing for the NTFS name in exports.
+
+## The scan diagnostic counts are unsigned
+
+**Decision (decide-and-report, 2026-12-05, [issue 1130](/schoen/MFTLib/issues/1130)):** `RootBlockStatus.AccessDeniedSubtreeCount` and `RootBlockStatus.SkippedRecordCount` are `uint`, like `LiveRowCount`, `LiveFileCount` and `IndexScanProgress.WrittenRowCount`. Status reads the access-denied count directly from the block header, including on a warm open. The MFT producer saturates its `long` tally of skipped records at `uint.MaxValue`. That diagnostic is not stored, so a warm open reports zero skipped records.
+
+**Reason:** `int` and `uint` are both 32 bits, but `int` cannot represent counts above `int.MaxValue`. Unsigned status properties preserve the full range of the header count and give the scan diagnostic the same range without changing the block format.
+
+**Revisit only if:** a count must report a negative value or exceed 32 bits.

@@ -73,7 +73,7 @@ sealed record MftBlockProduceRequest
 ///     One finished block. <paramref name="SkippedRecordCount" /> counts records the producer could
 ///     not place, reported as <see cref="RootBlockStatus.SkippedRecordCount" />.
 /// </summary>
-sealed record MftBlockProduceResult(BlockFile Block, int SkippedRecordCount)
+sealed record MftBlockProduceResult(BlockFile Block, uint SkippedRecordCount)
 {
     /// <summary>
     ///     Set only when the journal proved that catch-up after the scan lost the armed cursor: the
