@@ -72,3 +72,6 @@ M:System.Threading.Monitor.Wait(System.Object,System.Int32);Wait for the signal 
 M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan);Wait for the signal without a timeout
 M:System.Threading.Monitor.Wait(System.Object,System.Int32,System.Boolean);Wait for the signal without a timeout
 M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Wait for the signal without a timeout
+
+// Measuring elapsed time: Stopwatch has no fake. Order by step or inject a TimeProvider. Benchmark projects are excepted by not referencing this list.
+T:System.Diagnostics.Stopwatch;Order events by step, or read an injected TimeProvider (FakeTimeProvider in tests)

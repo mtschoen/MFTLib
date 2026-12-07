@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
@@ -444,13 +443,18 @@ public partial class BrokerProcessTests
             "InlineContentCompleted received="
         ];
 
+        var previousStep = 0L;
         foreach (var label in stageLabels[..4])
         {
             var value = ExtractField(channel0, label, ',');
             Assert.AreNotEqual("not reached", value, $"channel[0] {label} should be recorded");
-            Assert.IsTrue(value.EndsWith(" ms", StringComparison.Ordinal) &&
-                          double.TryParse(value[..^3], NumberStyles.Float, CultureInfo.InvariantCulture, out _),
-                $"channel[0] {label} should hold a millisecond value, got '{value}'");
+            Assert.IsTrue(value.StartsWith("step ", StringComparison.Ordinal),
+                $"channel[0] {label} should hold a step number, got '{value}'");
+            Assert.IsTrue(long.TryParse(value[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var step),
+                $"channel[0] {label} should hold a step number, got '{value}'");
+            Assert.IsGreaterThan(previousStep, step,
+                $"channel[0] {label} should follow step {previousStep}, got '{value}'");
+            previousStep = step;
         }
 
         Assert.AreEqual("not reached", ExtractField(channel0, stageLabels[4], ','));
@@ -493,7 +497,7 @@ public partial class BrokerProcessTests
     sealed class InlineContentReadRecorder
     {
         readonly ChannelMilestones[] _channels = [new(), new()];
-        long _startTimestamp = Stopwatch.GetTimestamp();
+        long _lastStep;
         int _baselineGeneration0;
         int _baselineGeneration1;
         int _baselineGeneration2;
@@ -507,11 +511,11 @@ public partial class BrokerProcessTests
             _baselineGeneration0 = GC.CollectionCount(0);
             _baselineGeneration1 = GC.CollectionCount(1);
             _baselineGeneration2 = GC.CollectionCount(2);
-            Volatile.Write(ref _startTimestamp, Stopwatch.GetTimestamp());
+            Volatile.Write(ref _lastStep, 0L);
         }
 
-        public long ElapsedTicks() =>
-            Math.Max(0L, Stopwatch.GetElapsedTime(Volatile.Read(ref _startTimestamp)).Ticks);
+        // Milestones are ordered by step number, not by elapsed time: the report says which came first.
+        public long NextStep() => Interlocked.Increment(ref _lastStep);
 
         public Stream WrapClientStream(string pipeName, Stream inner)
         {
@@ -526,18 +530,17 @@ public partial class BrokerProcessTests
                 : inner;
         }
 
-        public void RecordControlOpenChannelStart(long elapsedTicks)
+        public void RecordControlOpenChannelStart(long step)
         {
             var channelIndex = Interlocked.Increment(ref _controlOpenChannels) - 1;
             if (channelIndex < _channels.Length)
             {
-                _channels[channelIndex].RecordOpenChannelWriteStart(elapsedTicks);
+                _channels[channelIndex].RecordOpenChannelWriteStart(step);
             }
         }
 
         public string FormatGuardFailure(TimeSpan guardTimeout, TaskStatus readStatus)
         {
-            var elapsedMilliseconds = TimeSpan.FromTicks(ElapsedTicks()).TotalMilliseconds;
             var channel0 = _channels[0].Format(0);
             var channel1 = _channels[1].Format(1);
             var generation0Delta = GC.CollectionCount(0) - _baselineGeneration0;
@@ -548,7 +551,7 @@ public partial class BrokerProcessTests
             var pendingWorkItemCount = ThreadPool.PendingWorkItemCount;
 
             return string.Create(CultureInfo.InvariantCulture,
-                $"Inline-content read timed out after {guardTimeout.TotalMilliseconds:F1} ms (elapsed {elapsedMilliseconds:F3} ms, read task {readStatus}).\n" +
+                $"Inline-content read timed out after {guardTimeout.TotalMilliseconds:F1} ms (read task {readStatus}).\n" +
                 $"{channel0}\n" +
                 $"{channel1}\n" +
                 $"runtime: GC collection deltas gen0={generation0Delta}, gen1={generation1Delta}, gen2={generation2Delta}; " +
@@ -561,57 +564,57 @@ public partial class BrokerProcessTests
     sealed class ChannelMilestones
     {
         const long NotReached = -1;
-        long _openChannelWriteStartTicks = NotReached;
-        long _firstOperationWriteStartTicks = NotReached;
-        long _requestFlushedTicks = NotReached;
-        long _firstBatchReceivedTicks = NotReached;
-        long _completedReceivedTicks = NotReached;
+        long _openChannelWriteStartStep = NotReached;
+        long _firstOperationWriteStartStep = NotReached;
+        long _requestFlushedStep = NotReached;
+        long _firstBatchReceivedStep = NotReached;
+        long _completedReceivedStep = NotReached;
 
-        public bool HasOpenChannelWriteStarted => Interlocked.Read(ref _openChannelWriteStartTicks) != NotReached;
-        public bool HasFirstOperationWriteStarted => Interlocked.Read(ref _firstOperationWriteStartTicks) != NotReached;
-        public bool HasRequestFlushed => Interlocked.Read(ref _requestFlushedTicks) != NotReached;
-        public bool HasFirstBatchReceived => Interlocked.Read(ref _firstBatchReceivedTicks) != NotReached;
-        public bool HasCompletedReceived => Interlocked.Read(ref _completedReceivedTicks) != NotReached;
+        public bool HasOpenChannelWriteStarted => Interlocked.Read(ref _openChannelWriteStartStep) != NotReached;
+        public bool HasFirstOperationWriteStarted => Interlocked.Read(ref _firstOperationWriteStartStep) != NotReached;
+        public bool HasRequestFlushed => Interlocked.Read(ref _requestFlushedStep) != NotReached;
+        public bool HasFirstBatchReceived => Interlocked.Read(ref _firstBatchReceivedStep) != NotReached;
+        public bool HasCompletedReceived => Interlocked.Read(ref _completedReceivedStep) != NotReached;
 
-        public void RecordOpenChannelWriteStart(long elapsedTicks) =>
-            Interlocked.CompareExchange(ref _openChannelWriteStartTicks, elapsedTicks, NotReached);
+        public void RecordOpenChannelWriteStart(long step) =>
+            Interlocked.CompareExchange(ref _openChannelWriteStartStep, step, NotReached);
 
-        public void RecordFirstOperationWriteStart(long elapsedTicks) =>
-            Interlocked.CompareExchange(ref _firstOperationWriteStartTicks, elapsedTicks, NotReached);
+        public void RecordFirstOperationWriteStart(long step) =>
+            Interlocked.CompareExchange(ref _firstOperationWriteStartStep, step, NotReached);
 
-        public void RecordRequestFlushed(long elapsedTicks) =>
-            Interlocked.CompareExchange(ref _requestFlushedTicks, elapsedTicks, NotReached);
+        public void RecordRequestFlushed(long step) =>
+            Interlocked.CompareExchange(ref _requestFlushedStep, step, NotReached);
 
-        public void RecordFirstBatchReceived(long elapsedTicks) =>
-            Interlocked.CompareExchange(ref _firstBatchReceivedTicks, elapsedTicks, NotReached);
+        public void RecordFirstBatchReceived(long step) =>
+            Interlocked.CompareExchange(ref _firstBatchReceivedStep, step, NotReached);
 
-        public void RecordCompletedReceived(long elapsedTicks) =>
-            Interlocked.CompareExchange(ref _completedReceivedTicks, elapsedTicks, NotReached);
+        public void RecordCompletedReceived(long step) =>
+            Interlocked.CompareExchange(ref _completedReceivedStep, step, NotReached);
 
         public string Format(int channelIndex) =>
             $"channel[{channelIndex}]: " +
-            $"control OpenChannel write start={FormatStage(ref _openChannelWriteStartTicks)}, " +
-            $"first operation-stream write start (after handshake and request serialization)={FormatStage(ref _firstOperationWriteStartTicks)}, " +
-            $"request flush={FormatStage(ref _requestFlushedTicks)}, " +
-            $"first InlineContentBatch received={FormatStage(ref _firstBatchReceivedTicks)}, " +
-            $"InlineContentCompleted received={FormatStage(ref _completedReceivedTicks)}";
+            $"control OpenChannel write start={FormatStage(ref _openChannelWriteStartStep)}, " +
+            $"first operation-stream write start (after handshake and request serialization)={FormatStage(ref _firstOperationWriteStartStep)}, " +
+            $"request flush={FormatStage(ref _requestFlushedStep)}, " +
+            $"first InlineContentBatch received={FormatStage(ref _firstBatchReceivedStep)}, " +
+            $"InlineContentCompleted received={FormatStage(ref _completedReceivedStep)}";
 
-        static string FormatStage(ref long ticksField)
+        static string FormatStage(ref long stepField)
         {
-            var ticks = Interlocked.Read(ref ticksField);
-            return ticks == NotReached
+            var step = Interlocked.Read(ref stepField);
+            return step == NotReached
                 ? "not reached"
-                : string.Create(CultureInfo.InvariantCulture, $"{TimeSpan.FromTicks(ticks).TotalMilliseconds:F3} ms");
+                : string.Create(CultureInfo.InvariantCulture, $"step {step}");
         }
     }
 
     sealed class ControlWriteRecordingStream(Stream inner, InlineContentReadRecorder recorder) : DelegatingStream(inner)
     {
-        FrameStreamScanner _scanner = new(recorder, (kind, startedTicks) =>
+        FrameStreamScanner _scanner = new(recorder, (kind, startedStep) =>
         {
             if (kind == BrokerFrameKind.OpenChannel)
             {
-                recorder.RecordControlOpenChannelStart(startedTicks);
+                recorder.RecordControlOpenChannelStart(startedStep);
             }
         }, frameCompleted: null);
 
@@ -625,15 +628,15 @@ public partial class BrokerProcessTests
     sealed class OperationRecordingStream(Stream inner, InlineContentReadRecorder recorder, ChannelMilestones milestones)
         : DelegatingStream(inner)
     {
-        FrameStreamScanner _scanner = new(recorder, frameStarted: null, (kind, completedTicks) =>
+        FrameStreamScanner _scanner = new(recorder, frameStarted: null, (kind, completedStep) =>
         {
             if (kind == BrokerFrameKind.InlineContentBatch)
             {
-                milestones.RecordFirstBatchReceived(completedTicks);
+                milestones.RecordFirstBatchReceived(completedStep);
             }
             else if (kind == BrokerFrameKind.InlineContentCompleted)
             {
-                milestones.RecordCompletedReceived(completedTicks);
+                milestones.RecordCompletedReceived(completedStep);
             }
         });
 
@@ -641,7 +644,7 @@ public partial class BrokerProcessTests
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            milestones.RecordFirstOperationWriteStart(recorder.ElapsedTicks());
+            milestones.RecordFirstOperationWriteStart(recorder.NextStep());
             await Inner.WriteAsync(buffer, cancellationToken);
             Volatile.Write(ref _wroteRequest, true);
         }
@@ -651,7 +654,7 @@ public partial class BrokerProcessTests
             await Inner.FlushAsync(cancellationToken);
             if (Volatile.Read(ref _wroteRequest))
             {
-                milestones.RecordRequestFlushed(recorder.ElapsedTicks());
+                milestones.RecordRequestFlushed(recorder.NextStep());
             }
         }
 
@@ -676,7 +679,7 @@ public partial class BrokerProcessTests
         int _remainingBytes;
         bool _awaitingKind;
         bool _malformed;
-        long _frameStartTicks;
+        long _frameStartStep;
         BrokerFrameKind _currentKind;
 
         public void Advance(ReadOnlySpan<byte> data)
@@ -694,7 +697,7 @@ public partial class BrokerProcessTests
                 {
                     _currentKind = (BrokerFrameKind)data[index];
                     _awaitingKind = false;
-                    frameStarted?.Invoke(_currentKind, _frameStartTicks);
+                    frameStarted?.Invoke(_currentKind, _frameStartStep);
                 }
 
                 var consumed = Math.Min(_remainingBytes, data.Length - index);
@@ -702,7 +705,7 @@ public partial class BrokerProcessTests
                 _remainingBytes -= consumed;
                 if (_remainingBytes == 0)
                 {
-                    frameCompleted?.Invoke(_currentKind, recorder.ElapsedTicks());
+                    frameCompleted?.Invoke(_currentKind, recorder.NextStep());
                     _headerBytes = 0;
                 }
             }
@@ -712,7 +715,7 @@ public partial class BrokerProcessTests
         {
             if (_headerBytes == 0)
             {
-                _frameStartTicks = recorder.ElapsedTicks();
+                _frameStartStep = recorder.NextStep();
                 _headerAccumulator = 0;
             }
 
