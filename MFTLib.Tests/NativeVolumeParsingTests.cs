@@ -20,24 +20,23 @@ public partial class NativeVolumeParsingTests
         FileUtilities.Hooks.ResetToDefaults();
     }
 
-    // A named pipe makes the volume record-size query fail: its driver does not support the request.
+    // A pipe makes the volume record-size query fail: its driver does not support the request.
     // A plain file handle on an NTFS volume actually lets
     // FSCTL_GET_NTFS_VOLUME_DATA pass through successfully (verified
     // empirically), so a genuinely non-filesystem handle is needed instead: a
-    // named pipe, whose driver (NPFS) does not implement that FSCTL at all,
+    // pipe, whose driver (NPFS) does not implement that FSCTL at all,
     // distinct from the earlier "Volume handle is invalid" short-circuit that
-    // only guards INVALID_HANDLE_VALUE.
+    // only guards INVALID_HANDLE_VALUE. The pipe is anonymous: a named pipe on Linux is a Unix-domain
+    // socket path under the process temp directory, which overflows the 108-character limit when an
+    // isolated run nests TMPDIR before the parser is ever called.
 
     [TestMethod]
     public void ParseMftRecordsWithProgress_NonVolumeHandle_RecordSizeQueryFails()
     {
-        var pipeName = "mftlib_test_" + Guid.NewGuid().ToString("N");
-        using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1);
-        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
-        client.Connect(5000);
+        using var pipe = new AnonymousPipeServerStream(PipeDirection.In);
 
         var resultPointer = MFTLibNative.Hooks._parseMftRecordsWithProgress(
-            client.SafePipeHandle, false, 256, IntPtr.Zero, default);
+            pipe.SafePipeHandle, false, 256, IntPtr.Zero, default);
         Assert.AreNotEqual(IntPtr.Zero, resultPointer);
         try
         {
