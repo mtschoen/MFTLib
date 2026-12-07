@@ -1,8 +1,8 @@
 # Test report: generated on main by CI; must not be edited in a pull request
 
-Source commit: 63041288d38a35c64f578e69b4a904e99564ba88
-Workflow run: 68097
-Generated at: 2026-12-07T17:47:08Z (workflow run creation time).
+Source commit: 96e28eaee8b5fdeea5b3c9e6766db8318c028ef0
+Workflow run: 68139
+Generated at: 2026-12-07T18:22:48Z (workflow run creation time).
 
 ## Windows unelevated
 
@@ -22,7 +22,7 @@ Generated at: 2026-12-07T17:47:08Z (workflow run creation time).
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.cobertura.xml | 92.09% | 90.12% |
+| coverage.cobertura.xml | 92.09% | 90.10% |
 
 Native coverage: lines: 95.3% (2227 out of 2338)
 
