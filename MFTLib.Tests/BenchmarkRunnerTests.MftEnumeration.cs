@@ -111,7 +111,7 @@ public partial class BenchmarkRunnerTests
 }
 
 [TestClass]
-public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
+public sealed class BenchmarkRunnerMftEnumerationSyntheticTests
 {
     public TestContext TestContext { get; set; } = null!;
 
@@ -161,33 +161,5 @@ public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
         {
             Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath, scenario]), output.ToString());
         }
-    }
-}
-
-[TestClass]
-public sealed partial class BenchmarkRunnerMftEnumerationSavedDumpTests
-{
-    [TestMethod]
-    public async Task Run_MftEnumeration_SavedDump_CountsTheFixtureMatchesAndKeepsTheDump()
-    {
-        using var directory = new TempDirectory("benchmark-host");
-        await using var outputWriter = new StringWriter();
-        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
-        var records = MftDumpFixture.StandardRecords();
-        records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
-        records[12] = new DumpRecord("config", 11) { Size = 5 };
-        records[13] = new DumpRecord("app.CONFIG.json", 6) { Size = 7 };
-        var dump = MftDumpFixture.WriteFile(directory.Path, MftDumpFixture.Build(1024, 16, records));
-
-        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--dump", dump, "--iterations", "1"]),
-            outputWriter.ToString());
-
-        var output = outputWriter.ToString();
-        Assert.Contains("saved dump 'volume.mft': 16 records of 1024 bytes", output);
-        // Records 0 to 13 give fourteen slots; ten of them are in use with a name.
-        Assert.MatchesRegex(@"Records: 16; Slots: 14; Live rows: 10\r?\n", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 1\r?\n", output);
-        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 2\r?\n", output);
-        Assert.IsTrue(File.Exists(dump), "A caller's dump is never deleted.");
     }
 }

@@ -53,10 +53,11 @@ public partial class BenchmarkRunnerTests
     }
 }
 
-public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
+[TestClass]
+public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
 {
     [TestMethod]
-    public async Task Run_MftEnumeration_SavedDump_CountsEveryShapeOnTheFixture()
+    public async Task Run_MftEnumeration_SavedDump_CountsEveryShapeOnTheFixtureAndKeepsTheDump()
     {
         using var directory = new TempDirectory("benchmark-host");
         await using var outputWriter = new StringWriter();
@@ -72,6 +73,12 @@ public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
             "--iterations", "1"]), outputWriter.ToString());
 
         var output = outputWriter.ToString();
+        Assert.Contains("saved dump 'volume.mft': 16 records of 1024 bytes", output);
+        // Records 0 to 14 give fifteen slots; eleven of them are in use with a name.
+        Assert.MatchesRegex(@"Records: 16; Slots: 15; Live rows: 11\r?\n", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-exact-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 1\r?\n", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-substring-name ---\r?\n  Median: [0-9.]+ ms; Records: [0-9]+; Matches: 2\r?\n", output);
+        Assert.IsTrue(File.Exists(dump), "A caller's dump is never deleted.");
         // Eleven live rows in record order; the first directory below the root, documents, owns six of them.
         AssertRowBlock(output, "mft-enumeration-rows", 11,
             "$MFT", ".", "documents", "Notes.txt", "Deep", "leaf.txt", "sizeless.bin", ".git", "config",
@@ -110,10 +117,7 @@ public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
         var text = BenchmarkRunnerTests.BlockText(output, block);
         Assert.Contains($"; Matches: {matches}", text, block);
     }
-}
 
-public sealed partial class BenchmarkRunnerMftEnumerationSavedDumpTests
-{
     [TestMethod]
     public async Task Run_MftEnumeration_SmallIndexBlocks_ReportTheRealSlotsOfEachDump()
     {
