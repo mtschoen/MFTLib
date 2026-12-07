@@ -32,6 +32,13 @@ sealed unsafe partial class BlockFile
     /// </summary>
     internal void FlushUnderHeldAccess(Action<long>? rangeFlushed)
     {
+        if (!Store.PersistsBlocks)
+        {
+            // Nothing to write out: the store keeps the only copy in memory.
+            rangeFlushed?.Invoke(Length);
+            return;
+        }
+
         var rangeBytes = Hooks._flushRangeBytes;
         for (long start = 0; start < Length; start += rangeBytes)
         {

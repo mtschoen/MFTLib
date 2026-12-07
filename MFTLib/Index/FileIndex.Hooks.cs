@@ -17,10 +17,10 @@ public sealed partial class FileIndex
     {
         /// <summary>
         ///     Lists cache files for the stale ".retired-*" and ".growing-*" sweep; owner lock held, no state/write gate.
-        ///     A hold must not wait for an operation needing the same ownership/lifecycle gate.
+        ///     A hold must not wait for an operation needing the same ownership/lifecycle gate. Null lists the index's
+        ///     block store.
         /// </summary>
-        internal Func<string, string, IEnumerable<string>> EnumerateCacheFiles { get; init; } =
-            Directory.EnumerateFiles;
+        internal Func<string, string, IEnumerable<string>>? EnumerateCacheFiles { get; init; }
 
         /// <summary>
         ///     Invoked by the <see cref="Status" /> getter before state-lock acquisition; no lifecycle/write/state lock held.

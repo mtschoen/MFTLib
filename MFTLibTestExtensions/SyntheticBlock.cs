@@ -114,10 +114,23 @@ public static class SyntheticBlock
     /// <summary>
     ///     Creates the block file at <paramref name="path" />, writes the rows and the header
     ///     values, and returns the open handle. Internal because the handle is not public surface:
-    ///     <see cref="SyntheticMftProducer" /> and the MFTLib tests transfer it to an index.
+    ///     the MFTLib tests transfer it to an index.
     /// </summary>
     internal static BlockFile Build(string path, RootKey root, ulong volumeSerial, bool deleteOnClose,
-        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows)
+        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows) =>
+        Build(new Placement(BlockStore.Files, path, deleteOnClose), root, volumeSerial, options, rows);
+
+    /// <summary>Creates the block a producer request names, in the request's store, as <see cref="SyntheticMftProducer" /> does.</summary>
+    internal static BlockFile Build(MftBlockProduceRequest request, SyntheticBlockOptions options,
+        IEnumerable<SyntheticRow> rows) =>
+        Build(new Placement(request.Store, request.BlockPath, request.DeleteOnClose), request.Volume,
+            request.VolumeSerial, options, rows);
+
+    /// <summary>Where a synthetic block is created: its store, its name there, and whether it deletes on close.</summary>
+    readonly record struct Placement(BlockStore Store, string Path, bool DeleteOnClose);
+
+    static BlockFile Build(Placement placement, RootKey root, ulong volumeSerial, SyntheticBlockOptions options,
+        IEnumerable<SyntheticRow> rows)
     {
         var planned = rows as IReadOnlyList<SyntheticRow> ?? rows.ToList();
         var highestRow = planned.Count == 0 ? 0u : planned.Max(row => row.Row);
@@ -130,7 +143,7 @@ public static class SyntheticBlock
             BlockLayout.ComputeDeltaCapacity(slotCapacity));
         var block = BlockFile.Create(new BlockFileCreateOptions
         {
-            Path = path,
+            Path = placement.Path,
             Root = root,
             VolumeSerial = volumeSerial,
             ProducerKind = options.ProducerKind,
@@ -139,7 +152,8 @@ public static class SyntheticBlock
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
-            DeleteOnClose = deleteOnClose,
+            DeleteOnClose = placement.DeleteOnClose,
+            Store = placement.Store,
             CacheTag = options.CacheTag,
             ScanShape = options.ResolveScanShape()
         });

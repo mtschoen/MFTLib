@@ -54,7 +54,7 @@ public sealed partial class FileIndex : IAsyncDisposable
         CacheDirectoryPath = cacheDirectoryPath;
         Hooks = hooks;
         _view = new IndexView(this, resolved);
-        var key = Directory.Exists(resolved.RootDirectory)
+        var key = resolved.IsPresent
             ? VolumeScanKey.For(resolved, options, cacheDirectoryPath)
             : null;
         var scanRoot = key is null ? resolved : resolved with
@@ -170,7 +170,7 @@ public sealed partial class FileIndex : IAsyncDisposable
             }
 
             cacheDirectoryPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(suppliedCacheDirectory));
-            CacheDirectory.EnsureCreated(cacheDirectoryPath);
+            options.BlockStore.PrepareDirectory(cacheDirectoryPath);
         }
 
         var index = new FileIndex(options, resolved, cacheDirectoryPath, hooks);

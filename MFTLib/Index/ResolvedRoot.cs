@@ -34,6 +34,12 @@ sealed record ResolvedRoot
     /// <summary>Why the MFT cannot serve this root; null when it can, or when a walk was asked for.</summary>
     public MftUnavailableReason? MftUnavailable { get; init; }
 
+    /// <summary>Whether the root is present, as test volume facts stated it; null asks the file system.</summary>
+    public bool? StatedPresence { get; init; }
+
+    /// <summary>True when the root's host directory exists, or when test volume facts stated the root present.</summary>
+    public bool IsPresent => StatedPresence ?? Directory.Exists(RootDirectory);
+
     /// <summary>
     ///     The root key stored in the block header and named by the cache file: the volume for an MFT block, whatever
     ///     the view's root, and the root itself for a walk.

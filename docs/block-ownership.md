@@ -28,6 +28,20 @@ the index-cache directory. `CacheMode.Disabled` opens do not create a cache dire
 Dump sources require null `CacheMode` and `CacheDirectory` and default `CacheTag`. Directory preparation takes no block-slot
 ownership; block operations still follow the locks described below.
 
+## Block store
+
+Every cache operation on a block goes through one internal `BlockStore`: preparing the directory, existence and length
+checks, create and open (which return the mapping the block keeps its pointer from), rename, delete, listing, owner
+locks and the stored-key read. The store is consulted once per scan, publication, growth or cache command, never per
+row or per access. Production uses `FileBlockStore`, which is the file-system code these contracts describe. The
+internal `FileIndexOptions.BlockStore` selects `MemoryBlockStore` for tests: blocks live in unnamed shared-memory
+sections, a name holds one reference to its section as a directory entry holds a file, a rename refuses an existing
+destination, an owner lock is a name that persists after release, and nothing is flushed. Ownership, warm-start,
+publication, growth, and cache inspection/deletion contracts hold over either store; cross-process contention,
+access-control failures, crash residue, missing-directory deletion errors, and filesystem path semantics (such as
+malformed path validation) are file-store-only and need real files.
+Broker sections are file-backed named sections and refuse the memory store.
+
 - Index contracts:
     - **Block ownership**: a cache-mode `VolumeScan` holds one sibling `<block>.lock` (opened with
       `FileShare.None`, an exclusive non-blocking `flock` on Unix) for as long as it owns a canonical

@@ -72,7 +72,7 @@ public sealed class SyntheticMftProducer
 
         cancellationToken.ThrowIfCancellationRequested();
         var cursor = JournalCursor;
-        return Describe(SyntheticBlock.Build(request.BlockPath, request.Volume, request.VolumeSerial, request.DeleteOnClose,
+        return Describe(SyntheticBlock.Build(request,
             new SyntheticBlockOptions
             {
                 JournalCursor = cursor,

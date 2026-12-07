@@ -105,7 +105,7 @@ public sealed partial class FileIndex
 
             ReportGrowth(rootBlock, refusal, entry, capacities, plan.CompactsNames ? references.Usage : null);
             Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
-            if (!replacement.DeletesOnClose)
+            if (replacement.FlushesOnCompletion)
             {
                 Volatile.Write(ref _lastGrowthFlush, Task.Run(() => FlushGrownBlock(replacement), CancellationToken.None));
             }
@@ -137,6 +137,7 @@ public sealed partial class FileIndex
                 Root = BlockRoot,
                 VolumeSerial = source.Header.VolumeSerial,
                 ProducerKind = source.Header.ProducerKind,
+                Store = Store,
                 RootRow = source.Header.RootRow,
                 SlotCapacity = capacities.SlotCapacity,
                 NameEntryCapacity = capacities.NameEntryCapacity,
@@ -163,11 +164,11 @@ public sealed partial class FileIndex
             string canonicalPath, CancellationToken cancellationToken)
         {
             var retiredPath = $"{canonicalPath}.retired-{Guid.NewGuid():N}";
-            File.Move(canonicalPath, retiredPath);
+            Store.Move(canonicalPath, retiredPath);
             try
             {
                 Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedAside, cancellationToken);
-                File.Move(replacementPath, canonicalPath);
+                Store.Move(replacementPath, canonicalPath);
             }
             catch
             {
@@ -179,11 +180,11 @@ public sealed partial class FileIndex
             replacement.AdoptRenamedPath(canonicalPath);
         }
 
-        static void TryRestoreRenamedAside(string retiredPath, string canonicalPath)
+        void TryRestoreRenamedAside(string retiredPath, string canonicalPath)
         {
             try
             {
-                File.Move(retiredPath, canonicalPath);
+                Store.Move(retiredPath, canonicalPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

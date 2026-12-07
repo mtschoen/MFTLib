@@ -73,7 +73,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
         RootKey[] keys = [Folder("Stored Folder"), new VolumeKey('T')];
         foreach (var key in keys)
         {
-            using var block = BlockFile.OpenCanonical(Seed(key), Serial, out var validation);
+            using var block = BlockFile.OpenCanonical(BlockStore.Files, Seed(key), Serial, out var validation);
 
             Assert.IsNull(validation);
             Assert.IsNotNull(block);
@@ -87,7 +87,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
         var root = Path.GetPathRoot(Environment.CurrentDirectory)!;
         var key = RootKey.FromDirectory(root + new string('x', RootKey.MaximumTextUnits - root.Length));
 
-        using var block = BlockFile.OpenCanonical(Seed(key), Serial, out var validation);
+        using var block = BlockFile.OpenCanonical(BlockStore.Files, Seed(key), Serial, out var validation);
 
         Assert.IsNull(validation);
         Assert.AreEqual(key, block!.Root);
@@ -165,7 +165,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
         var misnamed = TestBlocks.CanonicalPath(_directoryOwner.Path, Folder("Another"), Serial);
         File.Move(path, misnamed);
 
-        using var block = BlockFile.OpenCanonical(misnamed, Serial, out var validation);
+        using var block = BlockFile.OpenCanonical(BlockStore.Files, misnamed, Serial, out var validation);
 
         Assert.IsNull(block);
         Assert.AreEqual(BlockValidationResult.WrongRootDirectory, validation);
@@ -176,7 +176,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
     {
         var path = Seed(new VolumeKey('T'));
 
-        using var block = BlockFile.OpenCanonical(path, Serial + 1, out var validation);
+        using var block = BlockFile.OpenCanonical(BlockStore.Files, path, Serial + 1, out var validation);
 
         Assert.IsNull(block);
         Assert.AreEqual(BlockValidationResult.WrongVolumeSerial, validation);

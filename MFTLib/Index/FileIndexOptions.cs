@@ -119,11 +119,17 @@ public sealed record FileIndexOptions
 
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>Where the index keeps its blocks and owner locks. Production uses the file store; tests may use memory.</summary>
+    internal BlockStore BlockStore { get; init; } = BlockStore.Files;
+
     /// <summary>The volume arrivals automatic recovery wakes on; tests raise their own.</summary>
     internal VolumeArrivalSignal VolumeArrivals { get; init; } = VolumeArrivalSignal.Platform;
 
     /// <summary>Reads the volume facts of a root. Null lets the test package's scoped override or the platform supply them.</summary>
     internal VolumeFactsReader? VolumeFacts { get; init; }
+
+    /// <summary>Test root presence, used before and after final-path resolution. Null probes the file system.</summary>
+    internal bool? StatedRootPresence { get; init; }
 
     /// <summary>Resolves a directory root's final path at open. Null reads the platform; tests choose what a path resolves to.</summary>
     internal FinalPathResolver? FinalPath { get; init; }

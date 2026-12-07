@@ -83,6 +83,24 @@ public sealed class NamedBlockSectionTests : IDisposable
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
+    public void Create_FileOpenFails_PreservesTheExistingFile()
+    {
+        const string originalContents = "existing block";
+        File.WriteAllText(_blockPath, originalContents);
+        var options = TestBlocks.Options(_blockPath, ProducerKind.Mft, namePoolCapacity: 256);
+        var sectionName = NamedBlockSection.BuildSectionName('T');
+
+        using (File.Open(_blockPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            Assert.ThrowsExactly<IOException>(() => NamedBlockSection.Create(options, sectionName));
+        }
+
+        Assert.AreEqual(originalContents, File.ReadAllText(_blockPath));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
     public void OpenExisting_UnknownSectionName_ThrowsFileNotFound()
     {
         Assert.ThrowsExactly<FileNotFoundException>(() =>

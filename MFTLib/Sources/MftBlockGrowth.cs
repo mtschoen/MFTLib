@@ -58,7 +58,7 @@ static class MftBlockGrowth
         result.Block.Dispose();
         if (!request.DeleteOnClose)
         {
-            BlockFile.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
+            request.Store.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
                 $"the scan exhausted {header.NameEntryCapacity} name entries and {header.NamePoolCapacity} name-pool bytes; " +
                 "it runs again with the exhausted regions grown");
         }

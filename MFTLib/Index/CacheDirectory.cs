@@ -20,22 +20,21 @@ public static partial class CacheDirectory
     ///     attempt acquired it. A missing directory yields no candidates. A malformed file name is reported to
     ///     <paramref name="rejectedFile" /> as it is met, before any root filtering, and is not a candidate.
     /// </summary>
-    static List<CacheCandidate> EnumerateCandidates(string cacheDirectoryPath,
+    static List<CacheCandidate> EnumerateCandidates(BlockStore store, string cacheDirectoryPath,
         Action<CachedBlockRejection>? rejectedFile, Dictionary<string, RootKey>? selected)
     {
         ArgumentException.ThrowIfNullOrEmpty(cacheDirectoryPath);
-        var directory = new DirectoryInfo(cacheDirectoryPath);
         var candidates = new List<CacheCandidate>();
-        if (!directory.Exists)
+        if (!store.DirectoryExists(cacheDirectoryPath))
         {
             return candidates;
         }
 
-        foreach (var file in directory.EnumerateFiles("*" + BlockFileExtension))
+        foreach (var file in store.EnumerateEntries(cacheDirectoryPath, "*" + BlockFileExtension))
         {
-            if (!TryParseBlockFileName(file.Name, out var parsed))
+            if (!TryParseBlockFileName(Path.GetFileName(file.Path), out var parsed))
             {
-                rejectedFile?.Invoke(new CachedBlockRejection(file.FullName, "Invalid block filename."));
+                rejectedFile?.Invoke(new CachedBlockRejection(file.Path, "Invalid block filename."));
                 continue;
             }
 
@@ -50,7 +49,7 @@ public static partial class CacheDirectory
                 root ??= selectedRoot;
             }
 
-            candidates.Add(new CacheCandidate(parsed, file.FullName, file.Length, file.LastWriteTimeUtc, root));
+            candidates.Add(new CacheCandidate(parsed, file.Path, file.Length, file.LastWriteTimeUtc, root));
         }
 
         return candidates;
@@ -95,17 +94,25 @@ public static partial class CacheDirectory
     /// <exception cref="ArgumentException"><paramref name="cacheDirectoryPath" /> is null or empty, or <paramref name="roots" /> holds the default key.</exception>
     public static IReadOnlyList<CachedBlockStatus> InspectCached(
         string cacheDirectoryPath, IEnumerable<RootKey>? roots = null,
-        Action<CachedBlockRejection>? rejectedFile = null)
+        Action<CachedBlockRejection>? rejectedFile = null) =>
+        InspectCached(BlockStore.Files, cacheDirectoryPath, roots, rejectedFile);
+
+    /// <summary>
+    ///     <see cref="InspectCached(string, IEnumerable{RootKey}?, Action{CachedBlockRejection}?)" /> over the blocks
+    ///     <paramref name="store" /> holds in <paramref name="cacheDirectoryPath" />.
+    /// </summary>
+    internal static IReadOnlyList<CachedBlockStatus> InspectCached(BlockStore store,
+        string cacheDirectoryPath, IEnumerable<RootKey>? roots, Action<CachedBlockRejection>? rejectedFile)
     {
         ArgumentException.ThrowIfNullOrEmpty(cacheDirectoryPath);
         var selected = SelectedRoots(roots);
         var statuses = new List<CachedBlockStatus>();
-        foreach (var candidate in EnumerateCandidates(cacheDirectoryPath, rejectedFile, selected))
+        foreach (var candidate in EnumerateCandidates(store, cacheDirectoryPath, rejectedFile, selected))
         {
-            using var owner = BlockOwnerLock.TryAcquire(candidate.Path);
+            using var owner = store.TryAcquireOwner(candidate.Path);
             if (owner is null)
             {
-                if (IdentifyContended(candidate, rejectedFile) is { } contended)
+                if (IdentifyContended(store, candidate, rejectedFile) is { } contended)
                 {
                     statuses.Add(new CachedBlockStatus(contended, CachedBlockAvailability.InUse, null, null, null));
                 }
@@ -113,9 +120,9 @@ public static partial class CacheDirectory
                 continue;
             }
 
-            if (IdentifyHeld(candidate, rejectedFile) is { } file)
+            if (IdentifyHeld(store, candidate, rejectedFile) is { } file)
             {
-                statuses.Add(InspectHeldFile(file));
+                statuses.Add(InspectHeldFile(store, file));
             }
         }
 
@@ -129,9 +136,10 @@ public static partial class CacheDirectory
     ///     cannot be read or does not derive the file name, the file is reported as rejected and null is returned,
     ///     since it has no identity to report.
     /// </summary>
-    static CachedBlockFile? IdentifyContended(CacheCandidate candidate, Action<CachedBlockRejection>? rejectedFile)
+    static CachedBlockFile? IdentifyContended(BlockStore store, CacheCandidate candidate,
+        Action<CachedBlockRejection>? rejectedFile)
     {
-        var root = candidate.Root ?? ReadStoredRoot(candidate);
+        var root = candidate.Root ?? ReadStoredRoot(store, candidate);
         if (root is null)
         {
             rejectedFile?.Invoke(new CachedBlockRejection(candidate.Path, "Unreadable block root key."));
@@ -147,9 +155,10 @@ public static partial class CacheDirectory
     ///     volume. An unselected directory-shaped file with no readable key is reported as rejected and null is
     ///     returned.
     /// </summary>
-    static CachedBlockFile? IdentifyHeld(CacheCandidate candidate, Action<CachedBlockRejection>? rejectedFile)
+    static CachedBlockFile? IdentifyHeld(BlockStore store, CacheCandidate candidate,
+        Action<CachedBlockRejection>? rejectedFile)
     {
-        var root = (candidate.Parsed.Volume is null ? ReadStoredRoot(candidate) : null) ?? candidate.Root;
+        var root = (candidate.Parsed.Volume is null ? ReadStoredRoot(store, candidate) : null) ?? candidate.Root;
         if (root is null)
         {
             rejectedFile?.Invoke(new CachedBlockRejection(candidate.Path, "Unreadable block root key."));
@@ -159,16 +168,16 @@ public static partial class CacheDirectory
         return candidate.ToFile(root.Value);
     }
 
-    static RootKey? ReadStoredRoot(CacheCandidate candidate) =>
-        BlockFile.TryReadStoredRootKey(candidate.Path, out var root) &&
+    static RootKey? ReadStoredRoot(BlockStore store, CacheCandidate candidate) =>
+        BlockFile.TryReadStoredRootKey(store, candidate.Path, out var root) &&
         string.Equals(BlockFileName(root, candidate.Parsed.VolumeSerial), Path.GetFileName(candidate.Path),
             StringComparison.Ordinal)
             ? root
             : null;
 
-    static CachedBlockStatus InspectHeldFile(CachedBlockFile file)
+    static CachedBlockStatus InspectHeldFile(BlockStore store, CachedBlockFile file)
     {
-        using var block = BlockFile.OpenCanonical(file.Path, file.VolumeSerial, out var validation);
+        using var block = BlockFile.OpenCanonical(store, file.Path, file.VolumeSerial, out var validation);
         if (block is null)
         {
             return new CachedBlockStatus(file, CachedBlockAvailability.Invalid, validation, null, null);
@@ -213,7 +222,7 @@ public static partial class CacheDirectory
     /// <exception cref="ArgumentException"><paramref name="cacheDirectoryPath" /> is null or empty, or <paramref name="roots" /> holds the default key.</exception>
     public static IReadOnlyList<CachedBlockDeletionResult> DeleteCached(
         string cacheDirectoryPath, IEnumerable<RootKey>? roots = null)
-        => DeleteCached(cacheDirectoryPath, roots, null);
+        => DeleteCached(BlockStore.Files, cacheDirectoryPath, roots, null);
 
     /// <summary>
     ///     Eagerly deletes selected canonical cached blocks under their non-blocking slot locks.
@@ -227,6 +236,7 @@ public static partial class CacheDirectory
     ///     The returned results do not reserve a slot against later cache creation.
     ///     Each returned result carries the deletion outcome and a failure reason when applicable.
     /// </summary>
+    /// <param name="store">The store that holds the cache directory's blocks.</param>
     /// <param name="cacheDirectoryPath">The cache directory to clear.</param>
     /// <param name="roots">Root keys to include, or null for all. The default key is rejected.</param>
     /// <param name="rejectedFile">
@@ -250,16 +260,16 @@ public static partial class CacheDirectory
     ///     enumeration lists only files whose name this class wrote. Filtering precedes lock acquisition. Retired siblings,
     ///     unrelated names and subdirectories are not candidates.
     /// </remarks>
-    internal static IReadOnlyList<CachedBlockDeletionResult> DeleteCached(
+    internal static IReadOnlyList<CachedBlockDeletionResult> DeleteCached(BlockStore store,
         string cacheDirectoryPath, IEnumerable<RootKey>? roots,
         Action<CachedBlockRejection>? rejectedFile)
     {
         ArgumentException.ThrowIfNullOrEmpty(cacheDirectoryPath);
         var selected = SelectedRoots(roots);
         var results = new List<CachedBlockDeletionResult>();
-        foreach (var candidate in EnumerateCandidates(cacheDirectoryPath, rejectedFile, selected))
+        foreach (var candidate in EnumerateCandidates(store, cacheDirectoryPath, rejectedFile, selected))
         {
-            if (DeleteCachedCandidate(candidate, rejectedFile) is { } result)
+            if (DeleteCachedCandidate(store, candidate, rejectedFile) is { } result)
             {
                 results.Add(result);
             }
@@ -273,24 +283,24 @@ public static partial class CacheDirectory
     /// <summary>Process-global test hooks for cache directory deletion.</summary>
     internal sealed class DeletionHooks
     {
-        /// <summary>Invoked with the owner lock held, before File.Delete.</summary>
+        /// <summary>Invoked with the owner lock held, before the store deletes the block.</summary>
         internal Action<string>? _beforeDelete;
 
         internal void ResetToDefaults() => _beforeDelete = null;
     }
 
-    static CachedBlockDeletionResult? DeleteCachedCandidate(CacheCandidate candidate,
+    static CachedBlockDeletionResult? DeleteCachedCandidate(BlockStore store, CacheCandidate candidate,
         Action<CachedBlockRejection>? rejectedFile)
     {
-        using var owner = BlockOwnerLock.TryAcquire(candidate.Path);
+        using var owner = store.TryAcquireOwner(candidate.Path);
         if (owner is null)
         {
-            return IdentifyContended(candidate, rejectedFile) is { } contended
+            return IdentifyContended(store, candidate, rejectedFile) is { } contended
                 ? new CachedBlockDeletionResult(contended, CachedBlockDeletionOutcome.InUse, null)
                 : null;
         }
 
-        if (IdentifyHeld(candidate, rejectedFile) is not { } file)
+        if (IdentifyHeld(store, candidate, rejectedFile) is not { } file)
         {
             return null;
         }
@@ -299,7 +309,7 @@ public static partial class CacheDirectory
 
         try
         {
-            File.Delete(file.Path);
+            store.Delete(file.Path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

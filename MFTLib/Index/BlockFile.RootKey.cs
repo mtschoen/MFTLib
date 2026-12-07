@@ -71,16 +71,13 @@ sealed unsafe partial class BlockFile
     ///     owner lock. The key text is written once when the block is created and never changes, so a concurrent
     ///     writer cannot make this observe a half-updated key; a file still being created reads as unreadable.
     /// </summary>
-    internal static bool TryReadStoredRootKey(string path, out RootKey root)
+    internal static bool TryReadStoredRootKey(BlockStore store, string path, out RootKey root)
     {
         root = default;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
             var page = new byte[BlockLayout.HeaderRegionBytes];
-            return stream.ReadAtLeast(page, page.Length, throwOnEndOfStream: false) == page.Length &&
-                   TryParseRootKey(page, out root);
+            return store.TryReadStart(path, page) && TryParseRootKey(page, out root);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -89,13 +86,13 @@ sealed unsafe partial class BlockFile
     }
 
     /// <summary>
-    ///     Opens a block at its canonical cache path: everything <see cref="Open" /> checks, plus that the file name is
+    ///     Opens a block at its canonical cache path: everything <see cref="Open(BlockStore, string, ulong, out BlockValidationResult?)" /> checks, plus that the file name is
     ///     exactly the name the stored key and the header's volume serial derive.
     /// </summary>
-    internal static BlockFile? OpenCanonical(string path, ulong expectedVolumeSerial,
+    internal static BlockFile? OpenCanonical(BlockStore store, string path, ulong expectedVolumeSerial,
         out BlockValidationResult? validation)
     {
-        var block = Open(path, expectedVolumeSerial, out validation);
+        var block = Open(store, path, expectedVolumeSerial, out validation);
         if (block is null)
         {
             return null;

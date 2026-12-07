@@ -14,23 +14,8 @@ sealed partial class BlockFile
         ArgumentNullException.ThrowIfNull(options);
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
             options.NamePoolCapacity);
-        var (mappedFile, view) = OpenMapping(options.Path, FileMode.Create, length, length,
-            options.DeleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        var block = BuildAndInitialize(options, length, mappedFile, view);
-        if (options.DeleteOnClose && !OperatingSystem.IsWindows())
-        {
-            try
-            {
-                File.Delete(options.Path);
-            }
-            catch
-            {
-                block.Dispose();
-                throw;
-            }
-        }
-
-        return block;
+        var (mappingOwner, view) = options.Store.CreateMapping(options.Path, length, options.DeleteOnClose);
+        return BuildAndInitialize(options, length, mappingOwner, view);
     }
 
     /// <summary>
@@ -73,39 +58,18 @@ sealed partial class BlockFile
     ///     <c>FlushViewOfFile</c> over the whole view, a synchronous write of every dirty page. A
     ///     delete-on-close block is never read back from disk (every mapping of its file shares the
     ///     page cache), so its view handle is disposed alone: that only unmaps, and the lazy writer
-    ///     owns the dirty pages. Every other block keeps the accessor's flushing disposal.
+    ///     owns the dirty pages. A block in a store that persists nothing is unmapped the same way. Every other block
+    ///     keeps the accessor's flushing disposal.
     /// </summary>
     void ReleaseView()
     {
-        Hooks._viewReleased?.Invoke(!DeletesOnClose);
-        if (DeletesOnClose)
+        Hooks._viewReleased?.Invoke(FlushesOnCompletion);
+        if (!FlushesOnCompletion)
         {
             _view.SafeMemoryMappedViewHandle.Dispose();
             return;
         }
 
         _view.Dispose();
-    }
-
-    internal static void TryDeleteFailedCreate(string path, Action<string>? diagnostics = null,
-        string reason = "block creation or header initialization failed")
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-            // Best effort, and only ever a cleanup: the caller's own exception is the one worth
-            // surfacing, and a header-less file left behind is rejected by the next Open anyway.
-            return;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Same reasoning as the IOException case above.
-            return;
-        }
-
-        DiagnosticsReport.Send(diagnostics, $"Deleted block file '{path}': {reason}.");
     }
 }

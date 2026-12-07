@@ -8,7 +8,11 @@ namespace MFTLib;
 /// </summary>
 static class MftBlockCapacity
 {
-    internal readonly record struct FileLocation(VolumeKey Volume, string Path, ulong VolumeSerial, bool DeleteOnClose);
+    internal readonly record struct FileLocation(VolumeKey Volume, string Path, ulong VolumeSerial, bool DeleteOnClose)
+    {
+        /// <summary>The store that holds <see cref="Path" />.</summary>
+        public BlockStore Store { get; init; } = BlockStore.Files;
+    }
 
     /// <summary>
     ///     Minimum row count floor used when volume information is unqueried.
@@ -53,6 +57,7 @@ static class MftBlockCapacity
             Root = location.Volume,
             VolumeSerial = location.VolumeSerial,
             DeleteOnClose = location.DeleteOnClose,
+            Store = location.Store,
             ProducerKind = ProducerKind.Mft,
             RootRow = 5,
             SlotCapacity = capacities.SlotCapacity,
