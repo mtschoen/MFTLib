@@ -175,6 +175,21 @@ and overrides. Journal overrides still require class-level isolation and the
 scope/lifetime rules above. Consumer-facing journal isolation tests exercise the
 public scopes directly.
 
+The test host owns the real-time bound on every test.
+`MFTLib.Tests/MFTLib.Tests.runsettings`, named by the test project's
+`RunSettingsFilePath`, sets MSTest's `TestTimeout` to 600000 ms (10 minutes) with
+`CooperativeCancellationTimeout`: at the limit MSTest cancels
+`TestContext.CancellationToken`, so an async wait given that token fails its test
+by name and the run continues. Native coverage passes `native-coverage.runsettings`
+to `dotnet-coverage collect`, which reads it as coverage configuration only, so
+the `dotnet test` it launches still applies the project file. A test blocked
+synchronously never observes the token; the suite commands in
+`scripts/run-coverage.ps1`, `scripts/native-coverage.ps1` and
+`scripts/coverage-linux.sh` pass `--blame-hang-timeout 15m`, which writes a dump
+of the test host, names the running test and ends the run. The default
+(non-cooperative) mode was measured to starve broker tests under load, so it is
+not used.
+
 The single ten-second `TestTimeouts.HangGuard` lives in the test package's
 `TestSupport` directory and is imported by the test assembly's TestSupport global
 using. Longer watchdogs are explicit multiples. Protocol timeout assertions and

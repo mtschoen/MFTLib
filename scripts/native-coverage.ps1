@@ -87,7 +87,7 @@ Write-Host "`n=== Running tests with coverage collection ===" -ForegroundColor C
     --settings $settings `
     --output $coberturaOutput `
     --output-format cobertura `
-    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug @filterArguments
+    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug --blame-hang-timeout 15m @filterArguments
 $collectionExitCode = $LASTEXITCODE
 if ($collectionExitCode -ne 0) {
     Write-Warning "Coverage collection failed with exit code $collectionExitCode"
