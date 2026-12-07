@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexBlockOriginTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     FileIndexOptions Options(ProducerKind producer = ProducerKind.Enumeration, MftBlockProducer? mftProducer = null) =>

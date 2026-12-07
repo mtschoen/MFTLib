@@ -64,6 +64,7 @@ static class RootResolution
             VolumeSerial = facts.VolumeSerial,
             VolumeNotReady = unavailable == MftUnavailableReason.VolumeNotReady,
             StatedPresence = prepared.StatedRootPresence ?? facts.IsRootPresent,
+            DirectorySource = prepared.DirectorySource,
             Kind = RootKind.LiveVolume
         };
         return prepared.Producer switch
@@ -83,7 +84,7 @@ static class RootResolution
     /// </summary>
     static string ResolveDirectory(FileIndexOptions prepared, RootKey root, string named)
     {
-        if (!(prepared.StatedRootPresence ?? Directory.Exists(named)))
+        if (!(prepared.StatedRootPresence ?? ResolvedRoot.Exists(prepared.DirectorySource, named)))
         {
             return named;
         }

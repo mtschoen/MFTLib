@@ -16,12 +16,12 @@ public sealed class FileIndexOpenProgressTests : IndexTreeTestBase
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
+    protected override bool UsesMemoryTree => true;
 
     string CreateRoot(string name)
     {
         var root = Path.Combine(TreeRoot, name);
-        Directory.CreateDirectory(root);
-        File.WriteAllText(Path.Combine(root, "readme.md"), "hello");
+        MemoryTree.AddFile(Path.Combine(root, "readme.md"), length: 5);
         return root;
     }
 

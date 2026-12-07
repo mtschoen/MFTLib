@@ -20,6 +20,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDisposeCancelsQueryTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime FixedMoment = new(2026, 9, 14, 0, 0, 0, DateTimeKind.Utc);
 
     const uint RowCount = 64;

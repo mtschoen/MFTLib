@@ -91,7 +91,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         {
             var diagnostics = new List<string>();
             var options = CrowdedTreeOptions(diagnostics);
-            var firstPlan = BlockLayout.PlanCapacities(EnumerationProducer.EstimateRowCount(CrowdedTreeRoot), default);
+            var firstPlan = BlockLayout.PlanCapacities(EnumerationProducer.EstimateRowCount(CrowdedTreeRoot, FileSystemDirectorySource.Instance), default);
 
             await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
             Assert.Contains(line => line.Contains("capacity exhausted", StringComparison.OrdinalIgnoreCase), diagnostics);

@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexLifetimeTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     FileIndexOptions Options(bool cacheDisabled = false, ProducerKind producerKind = ProducerKind.Enumeration) =>
         Fixture.Options(volumeSerial: UniqueVolumeSerial, producer: SyntheticRoot.SelectionFor(producerKind),
             cacheMode: cacheDisabled ? CacheMode.Disabled : CacheMode.Persistent);
@@ -103,7 +105,7 @@ public sealed class FileIndexLifetimeTests : IndexTreeTestBase
         var oldEntry = FileEntry.Create(oldBlock, rowIndex: 0);
         var rowsBefore = index.HeaderOf().RowCount;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
 
         Assert.AreNotSame(oldBlock, index.CurrentBlock);

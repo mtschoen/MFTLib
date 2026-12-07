@@ -13,6 +13,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class FreedRowsIndexTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly NtfsVolumeInformation Volume = new(1024 * 1000, 1024);
     static readonly DateTime FixedMoment = new(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc);
 

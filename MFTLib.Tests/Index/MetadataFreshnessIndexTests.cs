@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const ulong Serial = 0x2468;
     static readonly DateTime ScannedMoment = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     static readonly DateTime OtherScannedMoment = new(2021, 6, 7, 8, 9, 10, DateTimeKind.Utc);

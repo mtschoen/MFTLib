@@ -13,6 +13,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexEnumerateTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime FixedMoment = new(2026, 9, 16, 0, 0, 0, DateTimeKind.Utc);
 
     protected override bool SeedDocuments => false;

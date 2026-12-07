@@ -14,4 +14,7 @@ sealed record EnumerationProducerOptions
 
     /// <summary>The admitted walk options: which directories are recorded but not entered.</summary>
     public DirectoryWalkOptions DirectoryWalk { get; init; } = new();
+
+    /// <summary>Where directories are read from: the file system, or a tree held in memory by a test.</summary>
+    public IDirectorySource DirectorySource { get; init; } = FileSystemDirectorySource.Instance;
 }

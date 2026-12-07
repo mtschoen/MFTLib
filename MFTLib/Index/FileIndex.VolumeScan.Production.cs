@@ -135,7 +135,7 @@ public sealed partial class FileIndex
             EnumerationWalkLimit.Lease walkLease, CancellationToken cancellationToken)
         {
             var capacities = BlockLayout.PlanCapacities(
-                EnumerationProducer.EstimateRowCount(Resolved.RootDirectory), GrowthMinimumLocked());
+                EnumerationProducer.EstimateRowCount(Resolved.RootDirectory, DirectorySource), GrowthMinimumLocked());
 
             cancellationToken.ThrowIfCancellationRequested();
             using var growth = new EnumerationBlockGrowth(this, blockPath, deleteOnClose, capacities);
@@ -143,7 +143,8 @@ public sealed partial class FileIndex
             {
                 RootDirectory = Resolved.RootDirectory,
                 Root = BlockRoot,
-                DirectoryWalk = Options.DirectoryWalk
+                DirectoryWalk = Options.DirectoryWalk,
+                DirectorySource = DirectorySource
             })
             {
                 GrowWriter = growth.Grow

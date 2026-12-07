@@ -11,6 +11,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexGenerationTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     static ulong GenerationOf(FileIndex index) => index.Status.Block!.Generation;

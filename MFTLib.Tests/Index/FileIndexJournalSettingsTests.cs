@@ -16,6 +16,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexJournalSettingsTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     protected override bool SeedDocuments => false;
 
     [TestCleanup]

@@ -51,28 +51,43 @@ sealed class EnumerationProducer
     ///     copy, not a second walk: FileIndex grows an exhausted block geometrically while the walk
     ///     continues, up to the block layout's capacity clamp.
     /// </summary>
-    public static uint EstimateRowCount(string rootDirectory)
+    public static uint EstimateRowCount(string rootDirectory, IDirectorySource source)
     {
         ArgumentException.ThrowIfNullOrEmpty(rootDirectory);
+        ArgumentNullException.ThrowIfNull(source);
         try
         {
-            var topLevel = 0u;
-            var directories = 0u;
-            foreach (var path in Directory.EnumerateFileSystemEntries(rootDirectory))
-            {
-                topLevel++;
-                if (Directory.Exists(path))
-                {
-                    directories++;
-                }
-            }
-
-            return EstimateFromCounts(topLevel, directories);
+            var tally = new TopLevelTally();
+            source.Read(rootDirectory, new TopLevelCounts(tally));
+            return EstimateFromCounts(tally.TopLevel, tally.Directories);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return MinimumEstimatedRowCount;
         }
+    }
+
+    /// <summary>Counts the root's entries and, among them, its directories; the tally lives in a shared box because a source takes its consumer by value.</summary>
+    readonly struct TopLevelCounts(TopLevelTally tally) : IDirectoryEntryConsumer
+    {
+        public void BeforeAdvance()
+        {
+        }
+
+        public void Accept(in DirectoryEntry entry)
+        {
+            tally.TopLevel++;
+            if (entry.IsDirectory)
+            {
+                tally.Directories++;
+            }
+        }
+    }
+
+    sealed class TopLevelTally
+    {
+        public uint TopLevel;
+        public uint Directories;
     }
 
     internal static uint EstimateFromCounts(uint topLevel, uint directories)
@@ -108,7 +123,7 @@ sealed class EnumerationProducer
         cancellationToken.ThrowIfCancellationRequested();
 
         var workers = Math.Min(maximumWorkers, Environment.ProcessorCount);
-        if (!TryWriteRowGrowing(ref writer, 0, Options.RootDirectory, ReadRootColumns(Options.RootDirectory)))
+        if (!TryWriteRowGrowing(ref writer, 0, Options.RootDirectory, ReadRootColumns(Options.RootDirectory, Options.DirectorySource)))
         {
             return;
         }
@@ -244,19 +259,17 @@ sealed class EnumerationProducer
     ///     time. A root that cannot be read still gets a row, with the last-write time marked unknown, because the
     ///     walk that follows reports the unreadable directory as a skipped subtree. The clock is never consulted.
     /// </summary>
-    static RowColumns ReadRootColumns(string rootDirectory)
+    static RowColumns ReadRootColumns(string rootDirectory, IDirectorySource source)
     {
         var flags = RowFlags.InUse | RowFlags.Directory;
         var attributes = FileAttributes.Directory;
         var modifiedTicks = 0L;
         try
         {
-            // A missing directory reads as the 1601 epoch with no exception, which is not an observation.
-            var information = new DirectoryInfo(rootDirectory);
-            if (information.Exists)
+            if (source.TryReadDirectory(rootDirectory, out var observedAttributes, out var lastWriteTimeUtc))
             {
-                attributes = information.Attributes | FileAttributes.Directory;
-                modifiedTicks = information.LastWriteTimeUtc.Ticks;
+                attributes = observedAttributes | FileAttributes.Directory;
+                modifiedTicks = lastWriteTimeUtc.Ticks;
             }
             else
             {

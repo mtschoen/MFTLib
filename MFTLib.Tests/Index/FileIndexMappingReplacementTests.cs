@@ -12,6 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Deleting the block file is the proof that every mapping of it was released.
     protected override bool UsesDiskCache => true;
 
@@ -120,8 +122,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
     {
         await using var index = await FileIndex.OpenAsync(Options(), TestContext.CancellationToken);
         var before = index.CurrentBlock!.Mapped;
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second",
-            TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
 
         await index.RescanAsync(TestContext.CancellationToken);
 

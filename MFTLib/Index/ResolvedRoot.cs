@@ -37,8 +37,14 @@ sealed record ResolvedRoot
     /// <summary>Whether the root is present, as test volume facts stated it; null asks the file system.</summary>
     public bool? StatedPresence { get; init; }
 
-    /// <summary>True when the root's host directory exists, or when test volume facts stated the root present.</summary>
-    public bool IsPresent => StatedPresence ?? Directory.Exists(RootDirectory);
+    /// <summary>Where the root's directories are read and its presence asked; null is the file system.</summary>
+    public IDirectorySource? DirectorySource { get; init; }
+
+    /// <summary>True when the root's directory exists in its directory source, or when test volume facts stated the root present.</summary>
+    public bool IsPresent => StatedPresence ?? Exists(DirectorySource, RootDirectory);
+
+    internal static bool Exists(IDirectorySource? source, string directory) =>
+        (source ?? FileSystemDirectorySource.Instance).TryReadDirectory(directory, out _, out _);
 
     /// <summary>
     ///     The root key stored in the block header and named by the cache file: the volume for an MFT block, whatever

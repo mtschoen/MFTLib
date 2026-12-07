@@ -7,6 +7,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // The capacity probe reads the produced block file.
     protected override bool UsesDiskCache => true;
 

@@ -466,8 +466,8 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     [TestMethod]
     public void EstimateRowCount_IsAtLeastTheMinimumAndDoesNotThrowOnAMissingDirectory()
     {
-        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(_treeRoot));
-        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(Path.Combine(_treeRoot, "nope")));
+        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(_treeRoot, FileSystemDirectorySource.Instance));
+        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(Path.Combine(_treeRoot, "nope"), FileSystemDirectorySource.Instance));
     }
 
     [TestMethod]

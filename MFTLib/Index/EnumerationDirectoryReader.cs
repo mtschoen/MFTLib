@@ -1,4 +1,3 @@
-using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 
 namespace MFTLib.Index;
@@ -10,7 +9,7 @@ sealed class EnumerationDirectoryReader
     readonly HashSet<string> _prunedPaths;
     readonly FileAttributes _prunedAttributes;
     readonly bool _pruneDotDirectories;
-    readonly EnumerationOptions _enumerationOptions;
+    readonly IDirectorySource _source;
 
     public EnumerationDirectoryReader(EnumerationProducerOptions options)
     {
@@ -23,7 +22,7 @@ sealed class EnumerationDirectoryReader
         _prunedPaths = new HashSet<string>(walk.PathsWithin(options.Root, options.RootDirectory), DirectoryWalkOptions.PathComparer);
         _prunedAttributes = walk.PrunedDirectoryAttributes;
         _pruneDotDirectories = walk.PruneDotDirectories;
-        _enumerationOptions = EnumerationProducer.CreateDirectoryEnumerationOptions();
+        _source = options.DirectorySource;
     }
 
     internal Action<string, int>? BeforeMoveNext { get; set; }
@@ -31,53 +30,10 @@ sealed class EnumerationDirectoryReader
     public EnumerationDirectoryBuffer Read(EnumerationDirectoryWork directory, CancellationToken cancellationToken)
     {
         var result = new EnumerationDirectoryBuffer(directory);
-        var observed = 0;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            var enumerable = new FileSystemEnumerable<bool>(directory.Path,
-                (ref entry) =>
-                {
-                    observed++;
-                    var isDirectory = entry.IsDirectory;
-                    var isReparsePoint = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
-                    var canDescend = false;
-                    if (isDirectory && !isReparsePoint && !IsPrunedByName(ref entry))
-                    {
-                        if (_prunedPaths.Count == 0)
-                        {
-                            canDescend = true;
-                        }
-                        else
-                        {
-                            var fullPath = entry.ToFullPath();
-                            canDescend = !_prunedPaths.Contains(DirectoryWalkOptions.NormalizePath(fullPath));
-                        }
-                    }
-
-                    var offset = result.Names.WrittenCount;
-                    entry.FileName.CopyTo(result.Names.GetSpan(entry.FileName.Length));
-                    result.Names.Advance(entry.FileName.Length);
-
-                    var columns = new RowColumns(directory.RowIndex,
-                        RowFlags.InUse | (isDirectory ? RowFlags.Directory : RowFlags.None),
-                        (uint)entry.Attributes, isDirectory ? 0 : entry.Length,
-                        entry.LastWriteTimeUtc.UtcDateTime.Ticks, SequenceNumber: 0);
-
-                    result.Entries.Add(new EnumerationBufferedEntry(offset, entry.FileName.Length,
-                        columns, canDescend));
-                    return true;
-                },
-                _enumerationOptions);
-
-            using var enumerator = enumerable.GetEnumerator();
-            do
-            {
-                BeforeMoveNext?.Invoke(directory.Path, observed);
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-            while (enumerator.MoveNext());
+            _source.Read(directory.Path, new EntryBuffer(this, directory, result, cancellationToken));
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException
                                               or DirectoryNotFoundException or IOException)
@@ -88,11 +44,60 @@ sealed class EnumerationDirectoryReader
         return result;
     }
 
-    bool IsPrunedByName(ref FileSystemEntry entry) =>
+    /// <summary>Copies each entry into the directory's buffer; a struct, so the source calls it without dispatch.</summary>
+    struct EntryBuffer(EnumerationDirectoryReader reader, EnumerationDirectoryWork directory,
+        EnumerationDirectoryBuffer result, CancellationToken cancellationToken) : IDirectoryEntryConsumer
+    {
+        int _observed;
+
+        public readonly void BeforeAdvance()
+        {
+            reader.BeforeMoveNext?.Invoke(directory.Path, _observed);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        public void Accept(in DirectoryEntry entry)
+        {
+            _observed++;
+            reader.Buffer(in entry, directory, result);
+        }
+    }
+
+    void Buffer(in DirectoryEntry entry, EnumerationDirectoryWork directory, EnumerationDirectoryBuffer result)
+    {
+        var isDirectory = entry.IsDirectory;
+        var isReparsePoint = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+        var canDescend = false;
+        if (isDirectory && !isReparsePoint && !IsPrunedByName(in entry))
+        {
+            if (_prunedPaths.Count == 0)
+            {
+                canDescend = true;
+            }
+            else
+            {
+                var fullPath = Path.Join(directory.Path, entry.Name);
+                canDescend = !_prunedPaths.Contains(DirectoryWalkOptions.NormalizePath(fullPath));
+            }
+        }
+
+        var offset = result.Names.WrittenCount;
+        entry.Name.CopyTo(result.Names.GetSpan(entry.Name.Length));
+        result.Names.Advance(entry.Name.Length);
+
+        var columns = new RowColumns(directory.RowIndex,
+            RowFlags.InUse | (isDirectory ? RowFlags.Directory : RowFlags.None),
+            (uint)entry.Attributes, isDirectory ? 0 : entry.Length,
+            entry.LastWriteTimeUtc.UtcDateTime.Ticks, SequenceNumber: 0);
+
+        result.Entries.Add(new EnumerationBufferedEntry(offset, entry.Name.Length, columns, canDescend));
+    }
+
+    bool IsPrunedByName(in DirectoryEntry entry) =>
         (entry.Attributes & _prunedAttributes) != 0 ||
-        (_pruneDotDirectories && entry.FileName is ['.', ..]) ||
-        _prunedNames.Contains(entry.FileName) ||
-        MatchesPrunedPattern(entry.FileName);
+        (_pruneDotDirectories && entry.Name is ['.', ..]) ||
+        _prunedNames.Contains(entry.Name) ||
+        MatchesPrunedPattern(entry.Name);
 
     bool MatchesPrunedPattern(ReadOnlySpan<char> fileName)
     {

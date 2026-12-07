@@ -16,26 +16,26 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
+    protected override bool UsesMemoryTree => true;
 
     string CreateRoot(string name)
     {
         var root = Path.Combine(TreeRoot, name);
-        Directory.CreateDirectory(root);
-        File.WriteAllText(Path.Combine(root, "readme.md"), "hello");
+        MemoryTree.AddFile(Path.Combine(root, "readme.md"), length: 5);
         return root;
     }
 
     FileIndexOptions Options(SyntheticRoot root, ConcurrentQueue<IndexScanProgress> samples,
         ProducerKind producer = ProducerKind.Enumeration, MftBlockProducer? mftProducer = null)
     {
-        return new FileIndexOptions
+        return Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = mftProducer is null ? null : new MftIndexSource(mftProducer),
             ScanProgress = new SynchronousProgress<IndexScanProgress>(samples.Enqueue)
-        }.WithSyntheticRoot(root with { Producer = producer });
+        }.WithSyntheticRoot(root with { Producer = producer }));
     }
 
     /// <summary>The root's Finished sample; asserts the count and that it follows every other sample.</summary>

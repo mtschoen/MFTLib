@@ -166,7 +166,7 @@ named roots; scenario code still owns watch and fault choreography.
 The cache is a `MemoryCacheDirectory` unless the fixture is built with `diskCache`:
 `Options` and `WithCache` apply it, and `CacheStore` is the store test code reads and seeds
 through (`TestBlocks`, `SeededBlocks` and `WatchGrowthFixture` take it, and test producers pass
-the request's `Store`). The tree stays real, because the walk reads it. A memory cache's name
+the request's `Store`). A memory cache's name
 must never reach the disk: `MemoryCacheGuard` deletes a directory created under it at disposal
 and throws, so a test that bypasses the store fails instead of leaving residue. A class whose
 point is the real file (byte rewrites, held handles, deleting a file to prove a mapping was
@@ -174,6 +174,18 @@ released, crash residue, flush counts) overrides `IndexTreeTestBase.UsesDiskCach
 comment saying why; a single such test builds its own disk fixture
 (`CheckpointLossFixture.OnDisk`, `SharedScanFixture(diskCache: true)`). `WatchHarness` and
 `CrossRootScenario` always use a memory cache.
+
+The tree is real unless a class overrides `IndexTreeTestBase.UsesMemoryTree`: the fixture then builds a
+`MemoryDirectoryTree` (seeded with `Documents/readme.md` unless `SeedDocuments` is false), points
+`Options` and `WithTree` at it as the options' internal directory source, and `TreeRoot` names a directory that is
+never created. The test edits the tree through `MemoryTree` (`AddFile`, `AddDirectory`, `Remove`, `FailRead`) instead of
+`File` and `Directory`, and the next scan or rescan reads the edit. The source is instance-scoped, carried on the
+options, so such classes stay parallel and need no resets. Disposal fails a test that created the memory tree's
+name on the real disk, as `MemoryCacheGuard` does for the cache. Options a test builds itself (rather than through
+`Fixture.Options`) wrap them in `Fixture.WithTree`. Classes whose subject is the real file system keep real trees:
+pruning by real attributes and reparse points, long and non-ASCII names, junction resolution, and any case that opens
+a file behind an entry. `MemoryDirectoryTreeTests` pins that the memory source and the file system serve the same
+entries for one tree.
 
 MSTest classes sharing an index tree inherit `IndexTreeTestBase`. Its inherited
 `InitializeIndexTree` creates the fixture and a unique serial before derived

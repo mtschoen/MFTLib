@@ -13,6 +13,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
 
     FileIndexOptions Options(IProgress<IndexScanProgress> progress) =>
         Fixture.Options() with

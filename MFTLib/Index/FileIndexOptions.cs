@@ -131,6 +131,9 @@ public sealed record FileIndexOptions
     /// <summary>Test root presence, used before and after final-path resolution. Null probes the file system.</summary>
     internal bool? StatedRootPresence { get; init; }
 
+    /// <summary>Where an enumeration walk reads directories from. Null reads the file system; tests may serve a tree in memory.</summary>
+    internal IDirectorySource? DirectorySource { get; init; }
+
     /// <summary>Resolves a directory root's final path at open. Null reads the platform; tests choose what a path resolves to.</summary>
     internal FinalPathResolver? FinalPath { get; init; }
 

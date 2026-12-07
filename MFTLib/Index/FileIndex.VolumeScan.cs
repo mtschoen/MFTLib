@@ -77,6 +77,7 @@ public sealed partial class FileIndex
 
         /// <summary>Where this volume's blocks and owner lock live.</summary>
         BlockStore Store => creation.Options.BlockStore;
+        IDirectorySource DirectorySource => creation.Options.DirectorySource ?? FileSystemDirectorySource.Instance;
         IndexHooks Hooks => creation.Hooks;
         // Like the gates, this source stays readable by operations racing completed teardown.
         readonly CancellationTokenSource _closing = new();

@@ -201,6 +201,16 @@
       Enumeration roots have no live watch, even when MFT roots use a watch-capable source.
       Their refresh contract is rescan-by-age: a consumer compares `RootBlockStatus.ScanTimestamp` with its own
       maximum age and calls `FileIndex.RescanAsync` ([API decisions](api-decisions.md#live-watch-is-mft-only-in-030-walked-roots-refresh-by-age)).
+    - **Directory source**: the walk reads a directory, the root's own attributes and the root's presence through the
+      internal `IDirectorySource`, never the file system directly. Production uses `FileSystemDirectorySource`
+      (a `FileSystemEnumerator`); `FileIndexOptions.DirectorySource` and `EnumerationProducerOptions.DirectorySource`
+      are internal, so only the test assemblies can replace it, with an in-memory tree
+      (`MFTLib.Tests.TestSupport.MemoryDirectoryTree`). The seam is one generic call per directory: the source takes the
+      reader's consumer as a struct type argument, so each entry is a direct call and the hot path has no per-entry
+      interface dispatch or allocation. Pruning by name, pattern, attribute, reparse point and path, scheduling and
+      buffering stay in `EnumerationDirectoryReader` and the producer, so an in-memory tree exercises them for real.
+      A walk benchmark gate (`Benchmark.exe enumeration-walk`, medians over alternating runs, base against branch)
+      guards the seam against regression.
     - **Enumeration traversal**: concurrent directory readers copy every entry's name and metadata
       into owned buffers. One calling-thread writer commits completed directories and reports
       progress, writing every parent before scheduling its children. Root is row zero and

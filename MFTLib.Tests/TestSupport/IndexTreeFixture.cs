@@ -5,18 +5,23 @@ using Microsoft.Extensions.Time.Testing;
 namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     A real tree to walk and a cache directory, in memory unless the test's point is the real file
-///     (<c>diskCache</c>). A memory cache's name must never reach the disk: disposal deletes a directory created
-///     under it and throws, so a test that bypasses <see cref="Options" /> and writes through the file system is
-///     caught and given a disk cache instead.
+///     A tree to walk and a cache directory. The cache is in memory unless the test's point is the real file
+///     (<c>diskCache</c>); the tree is real unless <c>memoryTree</c> is set. A memory cache's or memory tree's name
+///     must never reach the disk: disposal deletes a directory created under it and throws, so a test that
+///     bypasses <see cref="Options" /> and writes through the file system is caught and given a real one instead.
 /// </summary>
 sealed class IndexTreeFixture : IDisposable
 {
-    readonly TempDirectory _tree;
+    readonly TempDirectory? _tree;
+    readonly MemoryDirectoryTree? _memoryTree;
     readonly TempDirectory? _diskCache;
     readonly MemoryCacheDirectory? _memoryCache;
 
-    public string TreeRoot => _tree.Path;
+    public string TreeRoot => _memoryTree?.RootPath ?? _tree!.Path;
+
+    /// <summary>The in-memory tree the walk reads; throws for a fixture whose tree is on disk.</summary>
+    internal MemoryDirectoryTree Tree =>
+        _memoryTree ?? throw new InvalidOperationException("This fixture walks a real tree on disk.");
 
     public string CacheDirectory => _memoryCache?.Path ?? _diskCache!.Path;
 
@@ -27,9 +32,18 @@ sealed class IndexTreeFixture : IDisposable
     public MemoryCacheDirectory MemoryCache =>
         _memoryCache ?? throw new InvalidOperationException("This fixture keeps its cache on disk.");
 
-    public IndexTreeFixture(bool seedDocuments = true, bool diskCache = false)
+    public IndexTreeFixture(bool seedDocuments = true, bool diskCache = false, bool memoryTree = false)
     {
-        _tree = new TempDirectory("mftlib-tree");
+        if (memoryTree)
+        {
+            // Named like a temp directory, never created: nothing may reach the disk under it.
+            _memoryTree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        }
+        else
+        {
+            _tree = new TempDirectory("mftlib-tree");
+        }
+
         if (diskCache)
         {
             _diskCache = new TempDirectory("mftlib-cache", create: false);
@@ -41,7 +55,11 @@ sealed class IndexTreeFixture : IDisposable
 
         try
         {
-            if (seedDocuments)
+            if (seedDocuments && _memoryTree is { } seededTree)
+            {
+                seededTree.AddFile(Path.Combine(TreeRoot, "Documents", "readme.md"), length: 5);
+            }
+            else if (seedDocuments)
             {
                 var documents = Path.Combine(TreeRoot, "Documents");
                 Directory.CreateDirectory(documents);
@@ -58,12 +76,18 @@ sealed class IndexTreeFixture : IDisposable
     /// <summary>Options that open the drive letter as a synthetic volume rooted at <see cref="TreeRoot" />.</summary>
     public FileIndexOptions Options(char drive = 'T', ulong volumeSerial = 0x0BADF00D,
         ProducerSelection producer = ProducerSelection.WalkOnly, CacheMode? cacheMode = null) =>
-        WithCache(SyntheticVolumeFacts.Apply(new FileIndexOptions
+        WithTree(WithCache(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = new VolumeKey(drive),
             Producer = producer,
             CacheMode = cacheMode
-        }, volumeSerial, volume: new VolumeKey(drive), volumeRootDirectory: TreeRoot));
+        }, volumeSerial, volume: new VolumeKey(drive), volumeRootDirectory: TreeRoot)));
+
+    /// <summary>Points <paramref name="options" /> at this fixture's in-memory tree, for the walk and the root's presence; a real tree needs nothing.</summary>
+    internal FileIndexOptions WithTree(FileIndexOptions options) =>
+        _memoryTree is { } tree
+            ? options with { DirectorySource = tree }
+            : options;
 
     /// <summary>Points <paramref name="options" /> at this fixture's cache directory, in memory or on disk.</summary>
     public FileIndexOptions WithCache(FileIndexOptions options) =>
@@ -82,7 +106,20 @@ sealed class IndexTreeFixture : IDisposable
         }
         finally
         {
-            _tree.Dispose();
+            _tree?.Dispose();
+        }
+
+        RequireNothingOnDisk();
+    }
+
+    /// <summary>Fails a test that wrote through the file system under the memory tree's name, which no walk reads.</summary>
+    void RequireNothingOnDisk()
+    {
+        if (_memoryTree is not null && Directory.Exists(TreeRoot))
+        {
+            Directory.Delete(TreeRoot, recursive: true);
+            throw new InvalidOperationException(
+                $"A test wrote to the real file system under the memory tree's name '{TreeRoot}'; give it a real tree.");
         }
     }
 }

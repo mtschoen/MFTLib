@@ -14,6 +14,7 @@ public abstract class IndexTreeTestBase : IDisposable
     private protected IndexTreeFixture Fixture => _fixture!;
 
     protected string TreeRoot => Fixture.TreeRoot;
+    private protected MemoryDirectoryTree MemoryTree => Fixture.Tree;
     protected string CacheDirectoryPath => Fixture.CacheDirectory;
     protected MemoryCacheDirectory MemoryCache => Fixture.MemoryCache;
     private protected BlockStore CacheStore => Fixture.CacheStore;
@@ -52,11 +53,14 @@ public abstract class IndexTreeTestBase : IDisposable
     /// <summary>True for a class whose point is the real block file: its cache directory is on disk, not in memory.</summary>
     protected virtual bool UsesDiskCache => false;
 
+    /// <summary>True for a class that walks a tree held in memory: <see cref="TreeRoot" /> names no directory on the disk, and the tree is edited through <see cref="MemoryTree" />.</summary>
+    protected virtual bool UsesMemoryTree => false;
+
     [TestInitialize]
     public void InitializeIndexTree()
     {
         UniqueVolumeSerial = TestVolumeSerial.GetNext();
-        _fixture = new IndexTreeFixture(SeedDocuments, UsesDiskCache);
+        _fixture = new IndexTreeFixture(SeedDocuments, UsesDiskCache, UsesMemoryTree);
     }
 
     public virtual void Dispose()
