@@ -12,6 +12,7 @@
 #include <memory>
 #include <new>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "../framework.h"
@@ -107,7 +108,11 @@ struct DumpPartAllocator : std::allocator<T> {
     template <typename U>
     DumpPartAllocator(const DumpPartAllocator<U>&) noexcept {}
     T* allocate(size_t count) {
-        ThrowInjectedException(ExceptionTestPoint::DumpSetup);
+        // Debug standard libraries allocate a container proxy through the rebound allocator inside the noexcept
+        // vector constructor, so only the part list's own storage may throw there.
+        if constexpr (std::is_same_v<T, mftlib::platform::File*>) {
+            ThrowInjectedException(ExceptionTestPoint::DumpSetup);
+        }
         return std::allocator<T>::allocate(count);
     }
 };
