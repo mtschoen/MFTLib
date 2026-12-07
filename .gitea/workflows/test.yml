@@ -20,7 +20,7 @@ jobs:
   windows:
     if: vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
 
@@ -197,7 +197,8 @@ jobs:
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
             -NoNewWindow -PassThru
           $null = $process.Handle
-          $guardMinutes = 20
+          # Leave time for Debug build, instrumentation and dump finalization around the 15-minute VSTest backstop.
+          $guardMinutes = 25
           $finished = $process.WaitForExit([TimeSpan]::FromMinutes($guardMinutes))
           if (-not $finished -and -not $process.HasExited) {
             try { $process.Kill($true) } catch [System.InvalidOperationException] {
@@ -233,6 +234,8 @@ jobs:
             MFTLib.Tests/coverage-report/**
             MFTLib.Tests/coverage-run.stdout.log
             MFTLib.Tests/coverage-run.stderr.log
+            MFTLib.Tests/native-collector-smoke.stdout.log
+            MFTLib.Tests/native-collector-smoke.stderr.log
 
       - name: Post coverage status
         if: always() && steps.changed-files.outputs.skip_build != 'true'
