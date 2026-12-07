@@ -329,7 +329,13 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_SendsTheBlocksDeleteOnCloseMode(bool deleteOnClose)
     {
         await using var broker = new ScriptedBroker();
-        var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { DeleteOnClose = deleteOnClose },
+        using var blockDirectory = new TempDirectory("broker-process-block");
+        var target = TestBlockSections.Target() with
+        {
+            BlockPath = Path.Combine(blockDirectory.Path, "block.bin"),
+            DeleteOnClose = deleteOnClose
+        };
+        var scan = broker.Process.ScanVolumeAsync(target,
             new MftScanOptions(), null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
