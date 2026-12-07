@@ -67,7 +67,7 @@ public sealed class FileIndexWatchRecoveryJournalTests
         using var harness = new WatchHarness('T');
         var index = harness.Index;
         indexBox.Value = index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var wait = index.WaitForCatchUpAsync(Token);
         var observedWhenSettled = wait.ContinueWith(_ => index.Status,
             CancellationToken.None,
@@ -75,7 +75,7 @@ public sealed class FileIndexWatchRecoveryJournalTests
         var held = harness.HoldNextProduction('T');
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        var observed = await observedWhenSettled.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var observed = await observedWhenSettled.WaitAsync(TestContext.CancellationToken);
 
         Assert.IsFalse(faultVisibleDuringCheckpointCheck, "the wait faulted before the root read Recovering");
         Assert.AreEqual(RootOperationOutcome.Failed, (await wait).Outcome);

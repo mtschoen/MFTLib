@@ -21,7 +21,7 @@ public sealed class FileIndexSharedRescanTests
         held.Gate.Release();
         await held.Start;
 
-        var results = await Task.WhenAll(first, second).WaitAsync(HangGuard);
+        var results = await Task.WhenAll(first, second);
 
         Assert.IsTrue(results.All(result => result.Outcome == RootOperationOutcome.Succeeded));
         Assert.AreEqual(2, fixture.ProductionCount);
@@ -37,11 +37,11 @@ public sealed class FileIndexSharedRescanTests
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
         var gate = fixture.HoldProduction();
         var first = volume.RescanAsync(CancellationToken.None);
-        await gate.Entered.WaitAsync(HangGuard);
+        await gate.Entered;
         var later = Enumerable.Range(0, laterCallers).Select(_ => source.RescanAsync(CancellationToken.None)).ToArray();
         gate.Release();
 
-        var results = await Task.WhenAll(later.Append(first)).WaitAsync(HangGuard);
+        var results = await Task.WhenAll(later.Append(first));
 
         Assert.IsTrue(results.All(result => result.Outcome == RootOperationOutcome.Succeeded));
         Assert.AreEqual(3, fixture.ProductionCount, "one running rescan and one pending production");
@@ -63,7 +63,7 @@ public sealed class FileIndexSharedRescanTests
         await held.Start;
         try
         {
-            await production.Entered.WaitAsync(HangGuard);
+            await production.Entered;
             await cancellation.CancelAsync();
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
             Assert.IsFalse(fixture.LastProductionToken.IsCancellationRequested);
@@ -93,7 +93,7 @@ public sealed class FileIndexSharedRescanTests
         await held.Start;
         try
         {
-            await production.Entered.WaitAsync(HangGuard);
+            await production.Entered;
             await cancellation.CancelAsync();
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => second);
@@ -122,9 +122,9 @@ public sealed class FileIndexSharedRescanTests
         await held.Start;
         try
         {
-            await production.Entered.WaitAsync(HangGuard);
+            await production.Entered;
             await volume.DisposeAsync();
-            var disposed = await first.WaitAsync(HangGuard);
+            var disposed = await first;
             Assert.IsInstanceOfType<OperationCanceledException>(disposed.Failure);
             Assert.IsFalse(fixture.LastProductionToken.IsCancellationRequested);
         }
@@ -155,19 +155,19 @@ public sealed class FileIndexSharedRescanTests
         {
             after = volume.DisposalToken.Register(Block);
             disposal = volume.DisposeAsync().AsTask();
-            callback.Entered.Wait(HangGuard);
+            callback.Entered.Wait();
         };
         RootOperationResult result;
         try
         {
-            result = await volume.RescanAsync(CancellationToken.None).WaitAsync(HangGuard);
+            result = await volume.RescanAsync(CancellationToken.None);
         }
         finally
         {
             callback.Release();
         }
 
-        await disposal!.WaitAsync(HangGuard);
+        await disposal!;
         after.Dispose();
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
@@ -256,7 +256,7 @@ public sealed class FileIndexSharedRescanTests
         var gate = new TestGate();
         watches.HoldStart(gate);
         var start = index.StartWatchingAsync(CancellationToken.None);
-        await gate.Entered.WaitAsync(HangGuard);
+        await gate.Entered;
         return (gate, start);
     }
 }

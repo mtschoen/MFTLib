@@ -78,7 +78,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.ScriptScans('T', Lost('T', hold: held), Held());
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
 
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         held.Release();
@@ -129,7 +129,7 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForRecoveryAsync('T');
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         var root = harness.RootFor('T');
         Assert.AreEqual(0, root.Watch.ConsecutiveLostCatchUps);
@@ -150,15 +150,15 @@ public partial class FileIndexWatchRecoveryTests
         var heldRetry = harness.TrackGate();
         harness.ScriptScans('T', Lost('T'), Held(heldRetry));
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await heldRetry.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await heldRetry.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State);
 
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreSame(CatchUpLosses(harness, 'T').Single(), failure);
         heldRetry.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
     }
 }

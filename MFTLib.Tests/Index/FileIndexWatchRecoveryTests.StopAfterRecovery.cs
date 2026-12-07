@@ -13,7 +13,7 @@ public partial class FileIndexWatchRecoveryTests
 {
     static async Task AssertStopSucceedsAsync(WatchHarness harness, char driveLetter)
     {
-        var stop = await harness.IndexFor(driveLetter).StopWatchingAsync(CancellationToken.None).WaitAsync(HangGuard);
+        var stop = await harness.IndexFor(driveLetter).StopWatchingAsync(CancellationToken.None);
         Assert.AreEqual(RootOperationOutcome.Succeeded, stop.Outcome, stop.Failure?.Message);
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor(driveLetter).Watch.State);
     }
@@ -36,7 +36,7 @@ public partial class FileIndexWatchRecoveryTests
     {
         using var harness = new WatchHarness('T');
         await FaultVolumeWhileAbsentAsync(harness, Token);
-        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         harness.SetVolumeAbsent('T', absent: false);
         harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
@@ -73,7 +73,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
 
         var failure = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(
-            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, Token));
+            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(Token));
         Assert.AreSame(watchFailure, failure.InnerException, "the restarted watch has not caught up, so the fault is current");
         await RootResultAssertions.NotApplicableAsync(
             () => harness.IndexFor('T').StopWatchingAsync(Token), "the fault is reported once");

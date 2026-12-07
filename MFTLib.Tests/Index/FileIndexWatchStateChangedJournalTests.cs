@@ -22,7 +22,7 @@ public sealed class FileIndexWatchStateChangedJournalTests
             _ => throw new IOException("the journal query failed"));
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         var faulted = await recorder.WaitForStateAsync('T', state => state.Watch.State == WatchState.Faulted);

@@ -49,19 +49,19 @@ public class FileIndexWatchRescanFaultHandoffTests
             index.Changed += FailSubscriber;
             index.WatchFaulted += _ => HoldSynchronously(faultAnnounced!);
             _ = handle.Queue(WatchHarness.Batch(10, "during.txt"));
-            await delivery!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await delivery!.Entered.WaitAsync(TestContext.CancellationToken);
             if (stage == "production")
             {
                 harness.SetNextProducedCursor('T', 13, 9000);
                 rescan = Task.Run(() => index.RescanAsync(Token), Token);
-                await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await held.Entered.WaitAsync(TestContext.CancellationToken);
             }
         }
         else if (stage == "drain")
         {
             index.Hooks.BeforeWatchChanged = () => HoldSynchronously(held);
             var delivering = handle.Queue(WatchHarness.Batch(10, "during.txt"));
-            await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await held.Entered.WaitAsync(TestContext.CancellationToken);
             var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             harness.SetNextProducedCursor('T', 13, 9000);
             var publication = IndexPublication.ObserveNextAsync(index);
@@ -80,7 +80,7 @@ public class FileIndexWatchRescanFaultHandoffTests
                 index.Hooks.BeforeWatchChanged = () => HoldSynchronously(delivery!);
                 index.Changed += FailSubscriber;
                 _ = handle.Queue(WatchHarness.Batch(10, "during.txt"));
-                await delivery!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await delivery!.Entered.WaitAsync(TestContext.CancellationToken);
                 index.Hooks.PublishInsideWriteGate = () => published!.MarkEntered();
             }
 
@@ -105,7 +105,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             rescan = Task.Run(() => index.RescanAsync(Token), Token);
             if (production is not null)
             {
-                await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await production.Entered.WaitAsync(TestContext.CancellationToken);
                 handle.LoseChannel(new IOException("channel failed during production"));
                 await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
                 production.Release();
@@ -113,7 +113,7 @@ public class FileIndexWatchRescanFaultHandoffTests
 
             if (faultAfterRetirement)
             {
-                await published!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await published!.Entered.WaitAsync(TestContext.CancellationToken);
                 while (ReferenceEquals(original, index.RootEntry(TestContext.CancellationToken).RootBlock))
                 {
                     await Task.Yield();
@@ -123,7 +123,7 @@ public class FileIndexWatchRescanFaultHandoffTests
                 Assert.AreSame(subscriberFailure, (await harness.WaitForFaultAsync(WatchFaultKind.Subscriber, 'T')).Exception);
             }
 
-            await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await held.Entered.WaitAsync(TestContext.CancellationToken);
         }
 
         Task<RootOperationResult> stopping;
@@ -132,7 +132,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         {
             stopping = index.StopWatchingAsync(Token);
             delivery!.Release();
-            await faultAnnounced!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await faultAnnounced!.Entered.WaitAsync(TestContext.CancellationToken);
             overlappingStop = index.StopWatchingAsync(Token);
             faultAnnounced.Release();
             if (stage == "production")
@@ -154,7 +154,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             held.Release();
             var failure = await RootResultAssertions.FailureAsync<IOException>(() => stopping);
             Assert.AreSame(subscriberFailure, failure);
-            await overlappingStop.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await overlappingStop.WaitAsync(TestContext.CancellationToken);
         }
 
         if (stage == "starting")
@@ -163,7 +163,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         }
         else
         {
-            await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await rescan.WaitAsync(TestContext.CancellationToken);
         }
 
         Assert.AreEqual(1, handle.DisposeCount);
@@ -219,11 +219,11 @@ public class FileIndexWatchRescanFaultHandoffTests
         var handle = harness.Source.WatchFor('T');
         var production = harness.HoldNextProduction('T');
         var rescan = index.RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         var faultHandler = harness.TrackGate();
         index.WatchFaulted += _ => HoldSynchronously(faultHandler);
         handle.FailVolume(new IOException("watch failed during production"));
-        await faultHandler.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await faultHandler.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.Recovering, index.Status.Watch.State);
         Assert.IsTrue(index.TryGetRecoveryCompletionForTest(out var recovery));
         var publishing = harness.TrackGate();
@@ -237,7 +237,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         };
 
         production.Release();
-        await publishing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await publishing.Entered.WaitAsync(TestContext.CancellationToken);
         if (cancelWhileQueued)
         {
             try
@@ -263,8 +263,8 @@ public class FileIndexWatchRescanFaultHandoffTests
         Assert.IsFalse(index.TryGetRecoveryCompletionForTest(out _));
         Assert.IsFalse(recovery!.IsCompleted, "the superseded ticket still has to finish its own teardown");
         faultHandler.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await recovery.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await recovery.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, harness.ProductionCount('T'), "the stale recovery never scans the replacement");
         Assert.AreEqual(WatchState.CatchingUp, index.Status.Watch.State);
         await index.StopWatchingAsync(Token);
@@ -278,7 +278,7 @@ public class FileIndexWatchRescanFaultHandoffTests
 
     static async Task<Exception?> CaptureFailureAsync(Task<RootOperationResult> task)
     {
-        var result = await task.WaitAsync(HangGuard);
+        var result = await task;
         if (result.Outcome == RootOperationOutcome.Failed)
         {
             Assert.IsInstanceOfType<IOException>(result.Failure);

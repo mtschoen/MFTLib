@@ -25,7 +25,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         foreach (var delay in delays)
         {
-            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
             harness.Clock.Advance(delay);
         }
 

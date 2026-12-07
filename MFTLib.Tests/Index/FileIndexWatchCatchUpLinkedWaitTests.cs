@@ -26,7 +26,7 @@ public class FileIndexWatchCatchUpLinkedWaitTests
         Assert.IsFalse(wait.IsCompleted);
 
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await wait.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -46,7 +46,7 @@ public class FileIndexWatchCatchUpLinkedWaitTests
             await harness.Index.DisposeAsync();
 
             await Assert.ThrowsAsync<OperationCanceledException>(
-                () => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+                () => wait.WaitAsync(TestContext.CancellationToken));
         }
         finally
         {

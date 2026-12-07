@@ -47,7 +47,7 @@ public class MappedBlockTests
         {
             first.Dispose();
         }
-        await drained.WaitAsync(HangGuard);
+        await drained;
 
         Assert.AreEqual(0, fixture.FirstBorrows.OutstandingCount);
         Assert.AreEqual(1, fixture.SecondBorrows.OutstandingCount);

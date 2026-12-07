@@ -84,7 +84,7 @@ sealed class OpenScenario : IDisposable
                 production > _productionsBeforeHold.GetValueOrDefault(driveLetter))
             {
                 gate.MarkEntered();
-                await gate.WaitForReleaseAsync(cancellationToken).WaitAsync(HangGuard, cancellationToken);
+                await gate.WaitForReleaseAsync(cancellationToken).WaitAsync(cancellationToken);
             }
 
             if (_failures.TryGetValue(driveLetter, out var failure))

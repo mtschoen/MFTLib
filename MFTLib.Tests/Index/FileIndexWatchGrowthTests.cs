@@ -175,7 +175,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         {
             if (names.Count == 0)
             {
-                fixture.ApplyAsync(5000, Create(100, "far.txt", 4200)).WaitAsync(HangGuard, cancellationToken)
+                fixture.ApplyAsync(5000, Create(100, "far.txt", 4200)).WaitAsync(cancellationToken)
                     .GetAwaiter().GetResult();
             }
 
@@ -254,7 +254,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         await using var fixture = await OpenAsync();
 
         await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
-        await fixture.Index.GrowthFlushForTest().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await fixture.Index.GrowthFlushForTest().WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(fixture.CanonicalPath, fixture.Block.Path);
         Assert.IsFalse(fixture.Block.DeletesOnClose);

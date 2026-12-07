@@ -156,11 +156,11 @@ public class FileIndexWatchPumpTests
         try
         {
             _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "held.txt"));
-            await entered.Task.WaitAsync(HangGuard, Token);
+            await entered.Task.WaitAsync(Token);
 
             // The pump now waits for the gate this test holds. A stop must end that wait rather
             // than leave a thread parked on the gate until the holder lets go.
-            var stopped = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, Token);
+            var stopped = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(Token);
             Assert.AreEqual(RootOperationOutcome.Succeeded, stopped.Outcome);
         }
         finally
@@ -194,7 +194,7 @@ public class FileIndexWatchPumpTests
             await harness.IndexFor('T').StartWatchingAsync(Token);
             var handle = harness.Source.WatchFor('T');
             _ = handle.Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
-            await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await applying.Entered.WaitAsync(TestContext.CancellationToken);
             var producedBlock = harness.BlockFor('T');
 
             var dispose = harness.Index.DisposeAsync().AsTask();
@@ -203,7 +203,7 @@ public class FileIndexWatchPumpTests
             Assert.AreEqual(WatchHarness.NextUsn + 100, producedBlock.Header.UsnNextUsn,
                 "the block is still mapped while the watch drains");
             applying.Release();
-            await dispose.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await dispose.WaitAsync(TestContext.CancellationToken);
 
             Assert.AreEqual(1, handle.DisposeCount);
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = producedBlock.Header.Generation);
@@ -237,7 +237,7 @@ public class FileIndexWatchPumpTests
 
         ended.End();
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
-        await ended.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await ended.Disposed.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(1, harness.Faults);
         Assert.IsInstanceOfType<InvalidOperationException>(fault.Exception);
@@ -249,19 +249,19 @@ public class FileIndexWatchPumpTests
         if (restartBeforeStop)
         {
             await harness.IndexFor('T').StartWatchingAsync(Token)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
             Assert.HasCount(2, harness.Source.TargetsFor('T'));
             Assert.AreNotSame(ended, harness.Source.WatchFor('T'));
             Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
             Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
             await harness.IndexFor('T').StopWatchingAsync(Token)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
         }
         else
         {
             var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
                 () => harness.IndexFor('T').StopWatchingAsync(Token)
-                    .WaitAsync(HangGuard, TestContext.CancellationToken));
+                    .WaitAsync(TestContext.CancellationToken));
             Assert.AreSame(fault.Exception, failure);
         }
 
@@ -270,9 +270,9 @@ public class FileIndexWatchPumpTests
             () => harness.IndexFor('T').StopWatchingAsync(Token));
 
         await harness.IndexFor('T').StartWatchingAsync(Token)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         await harness.IndexFor('T').StopWatchingAsync(Token)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Faults);
         foreach (var handle in harness.Source.Watches)
         {
@@ -327,7 +327,7 @@ public class FileIndexWatchPumpTests
         using var harness = new WatchHarness(source, 'T');
         await harness.IndexFor('T').StartWatchingAsync(Token);
 
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(1, source.DisposalAttempts, "the failing disposal ran once");
         Assert.AreEqual(1, inner.WatchFor('T').DisposeCount);

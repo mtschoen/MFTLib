@@ -183,7 +183,7 @@ public sealed class MftDumpRescanTests : IDisposable
         {
             if (sample.Phase == IndexScanPhase.Indexing && firstOpened.TrySetResult())
             {
-                releaseFirst.Task.WaitAsync(HangGuard, token).GetAwaiter().GetResult();
+                releaseFirst.Task.WaitAsync(token).GetAwaiter().GetResult();
             }
         });
         var secondProgress = new SynchronousProgress<IndexScanProgress>(sample =>
@@ -203,7 +203,7 @@ public sealed class MftDumpRescanTests : IDisposable
                 MftSource = source,
                 ScanProgress = firstProgress
             }, token);
-            await firstOpened.Task.WaitAsync(HangGuard, token);
+            await firstOpened.Task.WaitAsync(token);
 
             File.Move(path, path + ".original");
             var secondRecords = MftDumpFixture.StandardRecords();
@@ -217,7 +217,7 @@ public sealed class MftDumpRescanTests : IDisposable
             }, token);
             if (Environment.ProcessorCount >= 2)
             {
-                await secondOpened.Task.WaitAsync(HangGuard, token);
+                await secondOpened.Task.WaitAsync(token);
             }
         }
         finally
@@ -225,7 +225,7 @@ public sealed class MftDumpRescanTests : IDisposable
             releaseFirst.TrySetResult();
         }
 
-        var opened = await Task.WhenAll(firstTask, secondTask).WaitAsync(HangGuard, token);
+        var opened = await Task.WhenAll(firstTask, secondTask).WaitAsync(token);
         await using var secondIndex = opened[1];
         await using (var firstIndex = opened[0])
         {

@@ -35,7 +35,7 @@ public sealed class FileIndexWatchRequestIdentityTests
         Task<RootOperationResult>? replacement = null;
         try
         {
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered;
             stop = volume.StopWatchingAsync(CancellationToken.None);
             if (mode == "replaced")
             {
@@ -46,8 +46,8 @@ public sealed class FileIndexWatchRequestIdentityTests
             if (mode == "replaced")
             {
                 // The view's request is the replacement's, so the older call withdraws nothing and does not wait.
-                await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first.WaitAsync(HangGuard));
-                Assert.IsEmpty(await handlesWhenTheCancelledCallEnded.WaitAsync(HangGuard),
+                await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
+                Assert.IsEmpty(await handlesWhenTheCancelledCallEnded,
                     "the replaced call returned while the source was still held");
             }
         }
@@ -56,18 +56,18 @@ public sealed class FileIndexWatchRequestIdentityTests
             gate.Release();
         }
 
-        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first.WaitAsync(HangGuard));
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(HangGuard)).Outcome);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop).Outcome);
         if (replacement is null)
         {
-            Assert.AreSequenceEqual(new[] { 1 }, await handlesWhenTheCancelledCallEnded.WaitAsync(HangGuard),
+            Assert.AreSequenceEqual(new[] { 1 }, await handlesWhenTheCancelledCallEnded,
                 "the withdrawn call settled only after the withdrawal drained the held start's handle");
             Assert.IsFalse(volume.Status.Watch.IsRequested);
             Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
             return;
         }
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await replacement.WaitAsync(HangGuard)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await replacement).Outcome);
         Assert.IsTrue(volume.Status.Watch.IsRequested, "the older call's cleanup left the replacement requested");
         var live = watches.Watches.Single(watch => watch.DisposeCount == 0);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);

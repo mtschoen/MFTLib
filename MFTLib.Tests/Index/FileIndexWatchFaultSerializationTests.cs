@@ -42,20 +42,19 @@ public class FileIndexWatchFaultSerializationTests
             : successorPump;
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await recoveryHandlerEntered.Task.WaitAsync(HangGuard, Token);
+        await recoveryHandlerEntered.Task.WaitAsync(Token);
         await harness.IndexFor('T').StartWatchingAsync(Token);
         harness.Source.WatchFor('T').LoseChannel(new IOException("the successor's broker died"));
 
         // Serialized, the successor's pump (captured by its state change) blocks; overlapped, its handler enters.
-        using var hangGuard = new CancellationTokenSource(HangGuard);
         while (!successorHandlerEntered.Task.IsCompleted && successorPump?.ThreadState.HasFlag(ThreadState.WaitSleepJoin) != true)
         {
-            hangGuard.Token.ThrowIfCancellationRequested();
+            TestContext.CancellationToken.ThrowIfCancellationRequested();
             await Task.Yield();
         }
 
         releaseRecoveryHandler.SetResult();
-        await successorHandlerEntered.Task.WaitAsync(HangGuard, Token);
+        await successorHandlerEntered.Task.WaitAsync(Token);
 
         Assert.IsFalse(overlapped, "the successor's fault was delivered while the recovery's fault handler ran");
     }

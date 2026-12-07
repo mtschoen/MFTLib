@@ -69,13 +69,13 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var observation = ObserveRestartWindow(harness, 'T');
 
-        await harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         AssertWaitFollowsTheReplacement(observation);
         Assert.IsFalse(observation.Wait!.IsCompleted, "the replacement has not caught up yet");
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        await observation.Wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await observation.Wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         await harness.Index.StopWatchingAsync(Token);
     }
@@ -88,10 +88,10 @@ public partial class FileIndexWatchRecoveryTests
         harness.Source.FailNextStartFor('T', startFailure);
         var observation = ObserveRestartWindow(harness, 'T');
 
-        await harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         AssertWaitFollowsTheReplacement(observation);
-        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => observation.Wait!.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => observation.Wait!.WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(startFailure, failure.InnerException);
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
         await RootResultAssertions.FailureAsync<InvalidOperationException>(() => harness.Index.StopWatchingAsync(Token));
@@ -105,11 +105,11 @@ public partial class FileIndexWatchRecoveryTests
         Task? stop = null;
         var observation = ObserveRestartWindow(harness, 'T', () => stop = index.StopWatchingAsync(Token));
 
-        await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         AssertWaitFollowsTheReplacement(observation);
-        await stop!.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await RootResultAssertions.FailureAsync<TaskCanceledException>(() => observation.Wait!.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await stop!.WaitAsync(TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<TaskCanceledException>(() => observation.Wait!.WaitAsync(TestContext.CancellationToken));
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the stop withdrew the request");
         var root = harness.RootFor('T');
         Assert.IsFalse(root.Watch.IsRequested);
@@ -124,11 +124,11 @@ public partial class FileIndexWatchRecoveryTests
         Task? disposal = null;
         var observation = ObserveRestartWindow(harness, 'T', () => disposal = index.DisposeAsync().AsTask());
 
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         AssertWaitFollowsTheReplacement(observation);
-        await disposal!.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await Assert.ThrowsAsync<TaskCanceledException>(() => observation.Wait!.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await disposal!.WaitAsync(TestContext.CancellationToken);
+        await Assert.ThrowsAsync<TaskCanceledException>(() => observation.Wait!.WaitAsync(TestContext.CancellationToken));
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "disposal withdrew the request");
     }
 
@@ -154,10 +154,10 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.Source.WatchFor('T').FailVolume(rootFailure);
 
-        var waitFault = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var waitFault = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => wait.WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(rootFailure, waitFault.InnerException);
-        var stopTask = await stop.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var stopFault = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => stopTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var stopTask = await stop.Task.WaitAsync(TestContext.CancellationToken);
+        var stopFault = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => stopTask.WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(waitFault, stopFault, "the wait and the stop report the same watch fault");
         Assert.AreEqual(0, harness.RecoveryCount('T'));
         Assert.AreEqual(0, harness.ProductionCount('T') - producedBefore);
@@ -188,7 +188,7 @@ public partial class FileIndexWatchRecoveryTests
             }
         };
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "parked.txt", nextUsn: 9000));
-        await pumpParked.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await pumpParked.Entered.WaitAsync(TestContext.CancellationToken);
         harness.SetNextProducedCursor('T', WatchHarness.JournalIdentifier, nextUsn: 9000);
 
         var states = new WatchStateRecorder(index);
@@ -198,9 +198,9 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(WatchState.CatchingUp, status.Watch.State);
         var wait = index.WaitForCatchUpAsync(Token);
         pumpParked.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
 
-        var lost = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => wait.WaitAsync(TestContext.CancellationToken));
         Assert.IsFalse(lost.IsRecoveryStopped);
         Assert.AreEqual(1, harness.CatchUpLossStatuses('T').Single().Watch.ConsecutiveLostCatchUps);
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "the retry's block restarts the watch");

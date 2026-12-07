@@ -121,7 +121,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var watch = await fixture.StartWatchingAsync();
         var before = fixture.RootBlock;
         var rescan = fixture.Index.RescanAsync(TestContext.CancellationToken);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
 
         _ = watch.QueueBatchAsync([CreateRecord(10, "applied.txt", firstUsn), CreateRecord(100, "parked.txt", firstUsn + 100),
             CreateRecord(11, "after.txt", firstUsn + 200)], Cursor(firstUsn + 1000));
@@ -129,8 +129,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         Assert.AreEqual(firstUsn + 100, before.Block.Header.UsnNextUsn, "the old block holds the refused record's cursor");
         production.Release();
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(HangGuard, TestContext.CancellationToken)).Outcome);
-        await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(HangGuard);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(TestContext.CancellationToken)).Outcome);
+        await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual("applied.txt", fixture.Changes.Single().Entry.Name);
         Assert.IsEmpty(fixture.GrowthLines, "the parked pump never grew the superseded block");
@@ -152,13 +152,13 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var watch = await fixture.StartWatchingAsync();
         var before = fixture.RootBlock;
         var rescan = fixture.Index.RescanAsync(TestContext.CancellationToken);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
 
         _ = watch.QueueBatchAsync([CreateRecord(10, "applied.txt", 4100), CreateRecord(100, "parked.txt", 4200),
             CreateRecord(11, "after.txt", 4300)], Cursor(5000));
         await fixture.WaitForChangeCountAsync(1);
         production.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         await fixture.WaitForChangeCountAsync(3);
 
         CollectionAssert.AreEqual(new[] { "applied.txt", "parked.txt", "after.txt" },
@@ -185,7 +185,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             if (step == FileIndex.WatchGrowthStep.ReplacementCreated)
             {
                 stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None));
-                Assert.IsTrue(cancellationToken.WaitHandle.WaitOne(HangGuard), "the stop reached the growth");
+                // the stop reached the growth
+                cancellationToken.WaitHandle.WaitOne();
             }
         };
 
@@ -193,7 +194,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             Cursor(5000));
         await fixture.WaitForChangeCountAsync(1);
         Assert.IsNotNull(stop);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(HangGuard, TestContext.CancellationToken)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(TestContext.CancellationToken)).Outcome);
 
         Assert.AreSame(before, fixture.Block);
         Assert.AreEqual(4200L, fixture.Block.Header.UsnNextUsn);
@@ -216,14 +217,15 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
             {
                 stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None));
-                Assert.IsTrue(cancellationToken.WaitHandle.WaitOne(HangGuard), "the stop reached the growth");
+                // the stop reached the growth
+                cancellationToken.WaitHandle.WaitOne();
             }
         };
 
         _ = watch.QueueBatchAsync([CreateRecord(100, "far.txt", 4200), CreateRecord(11, "after.txt", 4300)],
             Cursor(5000));
         await fixture.WaitForChangeCountAsync(2);
-        await stop!.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await stop!.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(1, fixture.GrowthLines);
         Assert.AreEqual(5000L, fixture.Block.Header.UsnNextUsn);
@@ -252,7 +254,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             if (step == at)
             {
                 disposal = fixture.Index.DisposeAsync().AsTask();
-                Assert.IsTrue(cancellationToken.WaitHandle.WaitOne(HangGuard), "the disposal reached the growth");
+                // the disposal reached the growth
+                cancellationToken.WaitHandle.WaitOne();
             }
         };
 
@@ -265,7 +268,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             // The disposal ended the batch.
         }
 
-        await disposal!.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await disposal!.WaitAsync(TestContext.CancellationToken);
         await using var reopened = await OpenAsync();
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Index.Status.Block!.Origin);

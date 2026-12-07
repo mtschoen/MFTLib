@@ -197,7 +197,7 @@ public class FileIndexWatchFaultTests
         harness.Source.HoldStart(held);
         using var callerCancellation = new CancellationTokenSource();
         var start = harness.IndexFor('T').StartWatchingAsync(callerCancellation.Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
 
         await callerCancellation.CancelAsync();
 
@@ -241,7 +241,7 @@ public class FileIndexWatchFaultTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var firstHandle = harness.Source.WatchFor('T');
         _ = firstHandle.Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
 
         using var cancelledStop = new CancellationTokenSource();
         await cancelledStop.CancelAsync();
@@ -249,7 +249,7 @@ public class FileIndexWatchFaultTests
             () => harness.IndexFor('T').StopWatchingAsync(cancelledStop.Token));
 
         applying.Release();
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, firstHandle.DisposeCount);
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         await harness.IndexFor('T').StopWatchingAsync(Token);

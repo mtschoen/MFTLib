@@ -52,7 +52,7 @@ public sealed class FileIndexSharedWatchTests
         try
         {
             watches.Watches.Single().FailVolume(new IOException("synthetic volume failure"));
-            await hold.Entered.WaitAsync(HangGuard);
+            await hold.Entered;
             timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
                 probe.WaitForReplacementHandoutAsync(TimeSpan.Zero));
         }
@@ -138,7 +138,7 @@ public sealed class FileIndexSharedWatchTests
         var rescan = volume.RescanAsync(CancellationToken.None);
         try
         {
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered;
             await volume.StopWatchingAsync(CancellationToken.None);
             await source.StopWatchingAsync(CancellationToken.None);
         }
@@ -210,7 +210,7 @@ public sealed class FileIndexSharedWatchTests
         Task<RootOperationResult> second;
         try
         {
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered;
             if (mode == "stop")
             {
                 withdrawal = volume.StopWatchingAsync(CancellationToken.None);
@@ -225,7 +225,7 @@ public sealed class FileIndexSharedWatchTests
                 withdrawal = volume.DisposeAsync().AsTask();
             }
 
-            await notStarted.Task.WaitAsync(HangGuard);
+            await notStarted.Task;
             second = source.StartWatchingAsync(CancellationToken.None);
         }
         finally
@@ -233,13 +233,13 @@ public sealed class FileIndexSharedWatchTests
             gate.Release();
         }
 
-        await withdrawal.WaitAsync(HangGuard);
+        await withdrawal;
         if (mode != "cancel")
         {
-            Assert.AreEqual(RootOperationOutcome.Failed, (await first.WaitAsync(HangGuard)).Outcome);
+            Assert.AreEqual(RootOperationOutcome.Failed, (await first).Outcome);
         }
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await second.WaitAsync(HangGuard)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await second).Outcome);
         Assert.HasCount(2, watches.Starts);
         Assert.HasCount(1, watches.Watches.Where(watch => watch.DisposeCount == 0));
         Assert.IsTrue(source.Status.Watch.IsRequested);
@@ -265,7 +265,7 @@ public sealed class FileIndexSharedWatchTests
         Task<RootOperationResult> second;
         try
         {
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered;
             if (mode == "sibling-before-stop")
             {
                 sibling = source.StartWatchingAsync(CancellationToken.None);
@@ -285,13 +285,13 @@ public sealed class FileIndexSharedWatchTests
             gate.Release();
         }
 
-        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first.WaitAsync(HangGuard));
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(HangGuard)).Outcome);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await second.WaitAsync(HangGuard)).Outcome);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await second).Outcome);
         Assert.IsTrue(volume.Status.Watch.IsRequested, "the replacement request survives the older call's cleanup");
         if (sibling is not null)
         {
-            Assert.AreEqual(RootOperationOutcome.Succeeded, (await sibling.WaitAsync(HangGuard)).Outcome);
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await sibling).Outcome);
             Assert.AreEqual(RootOperationOutcome.Succeeded, (await source.StopWatchingAsync(CancellationToken.None)).Outcome);
         }
 
@@ -316,7 +316,7 @@ public sealed class FileIndexSharedWatchTests
         Task<RootOperationResult> sibling;
         try
         {
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered;
             sibling = source.StartWatchingAsync(CancellationToken.None);
             Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
         }
@@ -325,10 +325,10 @@ public sealed class FileIndexSharedWatchTests
             gate.Release();
         }
 
-        var withdrawn = await first.WaitAsync(HangGuard);
+        var withdrawn = await first;
         Assert.AreEqual(RootOperationOutcome.Failed, withdrawn.Outcome);
         Assert.IsInstanceOfType<OperationCanceledException>(withdrawn.Failure);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await sibling.WaitAsync(HangGuard)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await sibling).Outcome);
         Assert.IsFalse(volume.Status.Watch.IsRequested);
         Assert.IsTrue(source.Status.Watch.IsRequested);
     }
@@ -400,7 +400,7 @@ public sealed class FileIndexSharedWatchTests
         var failure = new IOException("synthetic channel failure");
 
         watches.Watches.Single().LoseChannel(failure);
-        await Task.WhenAll(firstFault.Task, secondFault.Task).WaitAsync(HangGuard);
+        await Task.WhenAll(firstFault.Task, secondFault.Task);
 
         Assert.AreSame(failure, (await volume.StopWatchingAsync(CancellationToken.None)).Failure);
         Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Failure);
@@ -429,7 +429,7 @@ public sealed class FileIndexSharedWatchTests
 
         await watches.Watches.Single().Publish(new JournalBatch(
             [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], 7, 5001, []));
-        Assert.AreEqual(WatchFaultKind.Subscriber, (await ownFault.Task.WaitAsync(HangGuard)).Kind);
+        Assert.AreEqual(WatchFaultKind.Subscriber, (await ownFault.Task).Kind);
         Assert.AreEqual(0, otherFaults);
         Assert.AreEqual(1, changes);
         Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Failure);

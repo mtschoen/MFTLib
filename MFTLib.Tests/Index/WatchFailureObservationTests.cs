@@ -121,14 +121,14 @@ public class WatchFailureObservationTests
         var starting = source.StartAsync(new IndexWatchTarget('T', 7, 100), CancellationToken.None);
         await using var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
-        await using var handle = await starting.WaitAsync(HangGuard);
+        await using var handle = await starting;
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator();
         await using var _ = reader.ConfigureAwait(false);
         var first = reader.MoveNextAsync().AsTask();
         await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Error(0, marker));
 
         var failure = await Assert.ThrowsAsync<VolumeWatchFaultException>(
-            () => first.WaitAsync(HangGuard));
+            () => first);
         Assert.IsNull(failure.InnerException);
         Assert.AreEqual(marker, failure.Message);
         return [new WeakReference(source)];

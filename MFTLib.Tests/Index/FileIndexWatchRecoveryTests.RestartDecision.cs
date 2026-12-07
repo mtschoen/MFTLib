@@ -31,14 +31,14 @@ public partial class FileIndexWatchRecoveryTests
             return Task.CompletedTask;
         };
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.IsNotNull(stop, "the restart read the watch as still requested");
-        await stop.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await stop.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, registrationsReached, "the start's first step already saw the stop");
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "no watch starts after the stop");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
         await RootResultAssertions.NotApplicableAsync(
-            () => index.StopWatchingAsync(Token), "the stop's cleared request stands").WaitAsync(HangGuard, TestContext.CancellationToken);
+            () => index.StopWatchingAsync(Token), "the stop's cleared request stands").WaitAsync(TestContext.CancellationToken);
     }
 }

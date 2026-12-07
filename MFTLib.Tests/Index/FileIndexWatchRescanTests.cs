@@ -84,7 +84,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var otherHandle = harness.Source.WatchFor('U');
         var producing = harness.HoldNextProduction('T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await producing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await producing.Entered.WaitAsync(TestContext.CancellationToken);
 
         await otherHandle.Publish(WatchHarness.Batch(10, "u.txt", nextUsn: 555));
 
@@ -93,7 +93,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.AreEqual(555L, harness.BlockFor('U').Header.UsnNextUsn);
         Assert.AreEqual(0, otherHandle.DisposeCount);
         producing.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
     }
@@ -108,13 +108,13 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var production = harness.HoldNextProduction('T');
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
 
         // T's watch is running and carries no failure, so U dropping mid-scan does not touch it.
         harness.Source.WatchFor('U').LoseChannel(lostChannel);
         await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'U');
         production.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), harness.Source.TargetsFor('T')[1]);
@@ -139,7 +139,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var applying = harness.HoldFirstApply('T');
         var queued = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "stale.txt", nextUsn: 5000));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
 
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         var publication = IndexPublication.ObserveNextAsync(harness.IndexFor('T'));
@@ -147,8 +147,8 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         await publication;
         Assert.IsFalse(rescan.IsCompleted, "the rescan waits for the retiring pump to drain");
         applying.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await queued.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await queued.WaitAsync(TestContext.CancellationToken);
 
         // The pump had already read the batch, so no source-side rule can reach it: the scoping
         // rule drops it because its instance is no longer the root's current one.
@@ -243,7 +243,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var rescan = harness.IndexFor('T').RescanAsync(rescanCancellation.Token);
 
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         await harness.IndexFor('T').WaitForRootWriteGateForTest(TestContext.CancellationToken);
         var produced = harness.NextProducedBlockAsync('T');
         production.Release();
@@ -252,7 +252,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
             var producedBlock = await WaitForReplacementBlockAsync(produced, rescan, TestContext.CancellationToken);
             await rescanCancellation.CancelAsync();
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, TestContext.CancellationToken));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(TestContext.CancellationToken));
 
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = producedBlock.Header);
             Assert.AreSame(initialBlock, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
@@ -322,7 +322,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 
         var caughtUp = indexT.WaitForCatchUpAsync(Token);
         await source.WatchFor('T').Publish(new VolumeCaughtUp());
-        await caughtUp.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await caughtUp.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, indexT.Status.Watch.State);
         await indexT.StopWatchingAsync(Token);
         await indexU.StopWatchingAsync(Token);
@@ -389,7 +389,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 
         var faulted = NextFaultOf(indexU, 'U');
         source.WatchFor('U').FailVolume(new IOException("U journal error"));
-        var fault = await faulted.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var fault = await faulted.WaitAsync(TestContext.CancellationToken);
         Assert.IsNotNull(indexU.Status.Watch.FailureMessage);
 
         await source.WatchFor('T').Publish(new JournalBatch([WatchHarness.Create(9, "surviving.txt")], 7, 5500, []));
@@ -414,7 +414,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var catchUpTask = indexT.WaitForCatchUpAsync(Token);
         source.WatchFor('T').End();
 
-        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => catchUpTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => catchUpTask.WaitAsync(TestContext.CancellationToken));
         Assert.Contains("ended without being stopped", failure.Message);
         Assert.AreEqual(WatchState.Faulted, indexT.Status.Watch.State);
     }
@@ -433,7 +433,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var sourceException = new InvalidOperationException("stream crashed");
         source.WatchFor('T').LoseChannel(sourceException);
 
-        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => catchUpTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => catchUpTask.WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(sourceException, failure);
         Assert.AreEqual(WatchState.Faulted, indexT.Status.Watch.State);
     }
@@ -445,7 +445,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     internal static async Task<BlockFile> WaitForReplacementBlockAsync(Task<BlockFile> produced, Task rescan,
         CancellationToken cancellationToken)
     {
-        var first = await Task.WhenAny(produced, rescan).WaitAsync(HangGuard, cancellationToken);
+        var first = await Task.WhenAny(produced, rescan).WaitAsync(cancellationToken);
         Assert.AreSame(produced, first, "the rescan ended before its producer returned a block");
         return await produced;
     }

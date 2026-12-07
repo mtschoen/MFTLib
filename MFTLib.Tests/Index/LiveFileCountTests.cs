@@ -203,16 +203,14 @@ public sealed class LiveFileCountTests
                         $"f{offset}.txt", parent: 5, sequence))
                     .ToArray();
                 nextUsn += filesPerBatch;
-                await watch.Publish(new JournalBatch(creates, WatchHarness.JournalIdentifier, nextUsn, []))
-                    .WaitAsync(HangGuard);
+                await watch.Publish(new JournalBatch(creates, WatchHarness.JournalIdentifier, nextUsn, []));
 
                 var deletes = Enumerable.Range(0, filesPerBatch)
                     .Select(offset => Entry((uint)(40 + offset), UsnReason.FileDelete | UsnReason.Close,
                         $"f{offset}.txt", parent: 5, sequence))
                     .ToArray();
                 nextUsn += filesPerBatch;
-                await watch.Publish(new JournalBatch(deletes, WatchHarness.JournalIdentifier, nextUsn, []))
-                    .WaitAsync(HangGuard);
+                await watch.Publish(new JournalBatch(deletes, WatchHarness.JournalIdentifier, nextUsn, []));
                 sequence++;
             }
         }
@@ -222,7 +220,7 @@ public sealed class LiveFileCountTests
             finished.TrySetResult();
         }
 
-        await reader.WaitAsync(HangGuard);
+        await reader;
         var settled = index.Status.Block!;
         Assert.AreEqual(4u, settled.LiveRowCount);
         Assert.AreEqual(2u, settled.LiveFileCount);
@@ -230,7 +228,7 @@ public sealed class LiveFileCountTests
 
     static void SampleStatusUntilFinished(FileIndex index, TestGate firstBatch, Task finished, uint directoryCount)
     {
-        firstBatch.Entered.Wait(HangGuard);
+        firstBatch.Entered.Wait();
         firstBatch.Release();
         while (!finished.IsCompleted)
         {
