@@ -72,15 +72,20 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
-    public async Task MeasureMemory_MftEnumeration_RunsEachScenarioInAWorkerAndRejectsInvalidRequests()
+    public async Task MeasureMemory_MftEnumeration_RunsEachScenarioThroughTheWorkerEntryAndRejectsInvalidRequests()
     {
+        // The worker's request, entry point and result parsing, in this process. MemoryProcess_UsesANewProcessForEveryScenario
+        // proves the process boundary itself, so the scenarios here need no process each.
         var dump = MftDumpFixture.WriteFile(_directory, MftDumpFixture.Standard());
         foreach (var scenario in MftEnumerationBlocks.Where(block =>
                      !block.Contains("small-index", StringComparison.Ordinal) || block.EndsWith("-1000", StringComparison.Ordinal)))
         {
-            var result = await ScenarioMemoryProcess.MeasureAsync(
-                new ScenarioMemoryRequest(scenario, dump, 1), TestContext.CancellationToken);
-            Assert.AreNotEqual(Environment.ProcessId, result.ProcessId);
+            using var workerOut = new StringWriter();
+            using var workerError = new StringWriter();
+            var exitCode = await BenchmarkRunner.RunMemoryWorkerAsync(new StringReader(
+                System.Text.Json.JsonSerializer.Serialize(new ScenarioMemoryRequest(scenario, dump, 1))), workerOut, workerError);
+            var result = ScenarioMemoryProcess.ParseWorkerResult(scenario, Environment.ProcessId, exitCode,
+                workerOut.ToString(), workerError.ToString());
             Assert.IsGreaterThan(0, result.PeakPrivateBytes);
         }
 
