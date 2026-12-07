@@ -118,7 +118,9 @@ public sealed partial class BenchmarkRunnerMftEnumerationSyntheticTests
     [TestMethod]
     public async Task Run_MftEnumeration_Synthetic_ReportsEveryBlockAndDeletesTheGeneratedDump()
     {
-        const int iterations = 3;
+        // The stepping clock makes every sample equal, so more timed runs add work and no evidence; each run also
+        // repeats the whole own-input catalog.
+        const int iterations = 1;
         var memoryInputs = new List<string>();
         using var directory = new TempDirectory("benchmark-host");
         await using var output = new StringWriter();
