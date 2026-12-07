@@ -125,6 +125,8 @@ EXPORT void SetReadFailCountdown(int countdown);
 // Fails read N (counted from the call, 1-based, up to 64) when bit N-1 of mask is set; zero disarms.
 EXPORT void SetReadFailMask(uint64_t mask);
 EXPORT void SetMaxThreads(unsigned maximumThreads);
+// Serves the volume reads of handle from image (core/test_hooks_volume_reads.cpp); a null handle disarms.
+EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, uint64_t size);
 EXPORT void ResetTestState();
 }
 bool ShouldFailAllocation();
@@ -178,6 +180,23 @@ uint32_t VolumeSectorAlignmentOverride();
 uint32_t VolumeMemoryAlignmentOverride();
 // Counts a volume read that went through a bounce buffer, for GetBouncedVolumeReads.
 void NoteBouncedVolumeRead();
+// What the test hooks decide about one positioned volume read.
+enum class VolumeReadHook : uint8_t {
+    // No hook is armed for this read: the platform reads it.
+    Proceed,
+    // An injected failure (SetReadFailCountdown, SetReadFailMask) or a read the alignment SetVolumeAlignmentOverride
+    // armed does not allow; the platform's last error says why when the alignment refused it.
+    Failed,
+    // The in-memory test volume answered it; *served is how many bytes arrived.
+    Served
+};
+// Consulted once per positioned volume read, before the platform read, so an unarmed read pays one call. Checks the
+// read-fail countdown and mask, then the armed alignment, then the in-memory test volume (TryReadVolumeMemory).
+VolumeReadHook ConsultVolumeReadHooks(const void* handle, void* buffer, uint64_t from, uint32_t count,
+                                      uint32_t* served);
+// When handle is the in-memory test volume SetVolumeMemorySource armed, copies the at most count bytes of its image at
+// from into buffer (none at or past its end, as a file read there succeeds with none), sets *served and returns true.
+bool TryReadVolumeMemory(const void* handle, void* buffer, uint64_t from, uint32_t count, uint32_t* served);
 
 #ifdef _WIN32
 bool ShouldFailUsnIo(DWORD& outError);

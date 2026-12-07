@@ -1,3 +1,4 @@
+using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static MFTLib.Tests.TestSupport.SyntheticNtfsImage;
@@ -100,38 +101,51 @@ public partial class NativeMftProcessingTests
         }
     }
 
+    // Off Windows a file descriptor's boot sector sizes the records: a real file, the subject being the pread of it.
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
-    [DataRow((byte)0xF6, true, DisplayName = "-10 declares 1024-byte records")]
-    [DataRow((byte)0x00, false, DisplayName = "zero declares no record size")]
-    [DataRow((byte)0xE0, false, DisplayName = "-32 declares a size past the supported range")]
+    [DataRow((byte)0xF6, "", DisplayName = "-10 declares 1024-byte records")]
+    [DataRow((byte)0x00, RecordSizeRefusal, DisplayName = "zero declares no record size")]
     public void ParseMFTRecords_OffWindowsWithoutAnOverride_TakesTheRecordSizeFromTheBootSector(
-        byte clustersPerFileRecord, bool parses)
+        byte clustersPerFileRecord, string expectedError)
     {
-        try
-        {
-            var data = BuildBootSector();
-            data[0x40] = clustersPerFileRecord;
-            WriteFileRecord(data, 4096, recordSize: 1024);
-            const int dataAttribute = 4096 + 0x38;
-            var dataLength = WriteNonResidentDataAttribute(
-                data, dataAttribute, 1024L * 1024, 1, 256);
-            WriteEndMarker(data, dataAttribute + dataLength);
+        AssertBootSectorRecordSize(NativeTestHooks.ParseImageFile(BuildBootSectorSizedImage(clustersPerFileRecord)),
+            expectedError);
+    }
 
-            var result = NativeTestHooks.ParseImage(data);
-            if (parses)
-            {
-                Assert.AreEqual(string.Empty, result.ErrorMessage);
-                Assert.AreEqual(1024UL, result.TotalRecords);
-            }
-            else
-            {
-                Assert.AreEqual("Failed to query volume record size or unsupported record size", result.ErrorMessage);
-            }
-        }
-        finally
+    // An in-memory volume has no file system to ask on any platform, so its boot sector sizes the records.
+    [TestMethod]
+    [DataRow((byte)0xF6, "", DisplayName = "-10 declares 1024-byte records")]
+    [DataRow((byte)0x01, "MFT record 0 has an invalid fixup", DisplayName = "one cluster declares 4096-byte records")]
+    [DataRow((byte)0x00, RecordSizeRefusal, DisplayName = "zero declares no record size")]
+    [DataRow((byte)0xE0, RecordSizeRefusal, DisplayName = "-32 declares a size past the supported range")]
+    public void ParseMFTRecords_MemoryVolumeWithoutAnOverride_TakesTheRecordSizeFromTheBootSector(
+        byte clustersPerFileRecord, string expectedError)
+    {
+        AssertBootSectorRecordSize(NativeTestHooks.ParseImage(BuildBootSectorSizedImage(clustersPerFileRecord)),
+            expectedError);
+    }
+
+    const string RecordSizeRefusal = "Failed to query volume record size or unsupported record size";
+
+    // 1024-byte records in a 1 MiB $MFT at cluster 1, under a boot sector declaring clustersPerFileRecord.
+    static byte[] BuildBootSectorSizedImage(byte clustersPerFileRecord)
+    {
+        var data = BuildBootSector();
+        data[0x40] = clustersPerFileRecord;
+        WriteFileRecord(data, 4096, recordSize: 1024);
+        const int dataAttribute = 4096 + 0x38;
+        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 1024L * 1024, 1, 256);
+        WriteEndMarker(data, dataAttribute + dataLength);
+        return data;
+    }
+
+    static void AssertBootSectorRecordSize(MftParseResult result, string expectedError)
+    {
+        Assert.AreEqual(expectedError, result.ErrorMessage);
+        if (expectedError.Length == 0)
         {
-            NativeTestHooks.NativeResetTestState();
+            Assert.AreEqual(1024UL, result.TotalRecords);
         }
     }
 }

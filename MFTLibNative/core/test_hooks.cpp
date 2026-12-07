@@ -439,6 +439,7 @@ EXPORT void ResetTestState() {
             g_volumeSectorAlignmentOverride = 0;
             g_volumeMemoryAlignmentOverride = 0;
             g_bouncedVolumeReads = 0;
+            SetVolumeMemorySource(nullptr, nullptr, 0);
             ClearRecordedParseThreadCounts();
             g_cancelCheckCountdownArmed = false;
             g_cancelCheckCountdown = 0;
@@ -479,6 +480,7 @@ EXPORT void ResetTestState() {
             g_volumeSectorAlignmentOverride = 0;
             g_volumeMemoryAlignmentOverride = 0;
             g_bouncedVolumeReads = 0;
+            SetVolumeMemorySource(nullptr, nullptr, 0);
             ClearRecordedParseThreadCounts();
             g_cancelCheckCountdownArmed = false;
             g_cancelCheckCountdown = 0;

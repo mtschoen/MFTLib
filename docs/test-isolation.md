@@ -142,10 +142,15 @@ a `TempDirectory(..., create: false)` owner.
 
 `TempFile` owns one uniquely created temporary file; dispose its streams before
 disposing the owner. `NativeTestHooks.ParseImage(byte[] image, uint bufferSizeRecords = 256)`
-writes an image, parses it and releases its stream, native result and file before
-returning a marshalled `MftParseResult` metadata snapshot. `ParseHandle(IntPtr
-volumeHandle, uint bufferSizeRecords = 256)` borrows a caller-owned handle and returns
-a nullable metadata snapshot, preserving native result-allocation failure as null.
+opens a null-device handle via `OpenMemoryVolume`, pins the image so native volume reads
+are served from memory, parses it, and disarms the memory source, unpins the image, and
+releases its handle and native result before returning a marshalled `MftParseResult`
+metadata snapshot. For scenarios whose subject is real file I/O (such as EOF, short reads,
+or aligned file reads), use `NativeTestHooks.ParseImageFile(byte[] image, uint bufferSizeRecords = 256)`,
+which writes the image to a `TempFile`, parses its read stream, and releases the stream,
+native result, and file. `ParseHandle(IntPtr volumeHandle, uint bufferSizeRecords = 256)`
+borrows a caller-owned handle and returns a nullable metadata snapshot, preserving native
+result-allocation failure as null.
 Copied error strings and scalar fields survive release; `Entries` and `EntryStrings`
 are freed pointer values that may be checked for nullness but never dereferenced.
 Scenarios own geometry overrides, failure injection and cleanup resets, and their

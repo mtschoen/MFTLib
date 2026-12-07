@@ -27,12 +27,6 @@ bool Complies(const VolumeAlignment& alignment, const void* buffer, uint64_t fro
            count % alignment.sectorBytes == 0;
 }
 
-// Under SetVolumeAlignmentOverride, a read the armed alignment does not allow fails as a noncached handle's would.
-bool BreaksArmedAlignment(const void* buffer, uint64_t from, uint64_t count) {
-    const VolumeAlignment armed{VolumeSectorAlignmentOverride(), VolumeMemoryAlignmentOverride()};
-    return armed.sectorBytes != 0 && !Complies(armed, buffer, from, count);
-}
-
 // Leaves the reason a read was not issued where the platform's last error is read.
 void SetReadError(const bool outOfMemory) {
 #ifdef _WIN32
@@ -77,16 +71,7 @@ VolumeAlignment QueryVolumeAlignment(HANDLE handle) {
     return {};
 }
 
-// One positioned read with the destination, offset and length exactly as given.
-BOOL ReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead) {
-    *bytesRead = 0;
-    if (ShouldFailRead()) {
-        return FALSE;
-    }
-    if (BreaksArmedAlignment(buffer, from.value, count)) {
-        SetReadError(false);
-        return FALSE;
-    }
+BOOL PlatformReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead) {
     // The offset travels with the request, so reads on one handle cannot move each other's position.
     OVERLAPPED position{};
     position.Offset = static_cast<DWORD>(from.value & 0xFFFFFFFF);
@@ -100,15 +85,7 @@ BOOL ReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD 
 #else
 // The handle is a file descriptor. Like ReadFile on a file, a read that reaches the end of the
 // file succeeds with fewer bytes than asked for.
-BOOL ReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead) {
-    *bytesRead = 0;
-    if (ShouldFailRead()) {
-        return FALSE;
-    }
-    if (BreaksArmedAlignment(buffer, from.value, count)) {
-        SetReadError(false);
-        return FALSE;
-    }
+BOOL PlatformReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead) {
     const auto fileDescriptor = static_cast<int>(reinterpret_cast<intptr_t>(handle));
     auto* target = static_cast<uint8_t*>(buffer);
     while (*bytesRead < count) {
@@ -127,6 +104,24 @@ BOOL ReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD 
     return TRUE;
 }
 #endif  // _WIN32
+
+// One positioned read with the destination, offset and length exactly as given. The test hooks are consulted once, in
+// one call: an injected failure, a read the armed alignment does not allow, or an in-memory test volume
+// (SetVolumeMemorySource) decides the read before the platform sees it.
+BOOL ReadAt(HANDLE handle, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead) {
+    *bytesRead = 0;
+    uint32_t served = 0;
+    switch (ConsultVolumeReadHooks(handle, buffer, from.value, count, &served)) {
+        case VolumeReadHook::Failed:
+            return FALSE;
+        case VolumeReadHook::Served:
+            *bytesRead = served;
+            return TRUE;
+        case VolumeReadHook::Proceed:
+            break;
+    }
+    return PlatformReadAt(handle, buffer, from, count, bytesRead);
+}
 
 // Reads the whole sectors around [from, from + count) into an aligned buffer and copies the asked-for bytes out.
 BOOL ReadThroughBounceBuffer(const RawVolume& volume, uint8_t* buffer, uint64_t from, DWORD count, PDWORD bytesRead) {

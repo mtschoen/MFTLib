@@ -62,6 +62,9 @@
     <ClCompile Include="core\test_hooks.cpp">
       <Filter>Source Files\core</Filter>
     </ClCompile>
+    <ClCompile Include="core\test_hooks_volume_reads.cpp">
+      <Filter>Source Files\core</Filter>
+    </ClCompile>
     <ClCompile Include="core\platform_win32.cpp">
       <Filter>Source Files\core</Filter>
     </ClCompile>

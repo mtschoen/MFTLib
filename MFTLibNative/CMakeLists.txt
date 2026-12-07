@@ -16,6 +16,7 @@ endif()
 
 set(SOURCES
     core/test_hooks.cpp
+    core/test_hooks_volume_reads.cpp
     mft/mft.cpp
     mft/mft.dump_input.cpp
     mft/mft.inline_content.cpp
