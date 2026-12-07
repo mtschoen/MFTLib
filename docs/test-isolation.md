@@ -121,10 +121,11 @@ owned cache directories. `SharedScanFixture` supplies that isolation and determi
 classes remain parallel. `IndexPublication` observes a real publication leaving its write gate instead of assuming
 a rescan performs synchronous work before returning its task.
 
-TestSupport owns temporary resources. `TempDirectory` gives each owned root a GUID,
-supports a deferred path for missing-directory scenarios, and makes five recursive
-deletion attempts (25 ms apart) and then tolerates an IOException on Windows only, for a still-locked
-file. Other deletion failures propagate. `TempFile` composes `TempDirectory` and owns one
+TestSupport owns temporary resources. `TempDirectory` gives each owned root a GUID
+and supports a deferred path for missing-directory scenarios. On disposal, it attempts
+one recursive delete. An absent directory is a no-op. Other `IOException`s are tolerated
+only on Windows, where a still-locked file can leave the directory behind. All other
+deletion failures propagate. `TempFile` composes `TempDirectory` and owns one
 file inside it, so anything a test creates beside it lives under the same
 disposable directory owner. Dispose indexes, watches,
 enumerators, writers, handles and mapped blocks before disposing their directory
