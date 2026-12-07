@@ -9,7 +9,7 @@
   </ItemGroup>
 
   <!-- Windows: build native DLL via MSBuild vcxproj -->
-  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' == 'true'">
     <ProjectReference Include="..\MFTLibNative\MFTLibNative.vcxproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

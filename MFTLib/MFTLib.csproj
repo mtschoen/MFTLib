@@ -36,14 +36,14 @@
     <InternalsVisibleTo Include="Benchmark" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' == 'true'">
     <ProjectReference Include="..\MFTLibNative\MFTLibNative.vcxproj" PrivateAssets="all" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <Import Project="..\MFTLibNative.Linux.props" />
 
   <!-- Pack the native DLL into the NuGet package (Windows only: the vcxproj output) -->
-  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' == 'true'">
     <None Include="..\x64\$(Configuration)\MFTLibNative.dll" Pack="true" PackagePath="runtimes/win-x64/native" Visible="false" />
   </ItemGroup>
 

@@ -4,6 +4,13 @@
     <Version>0.3.0</Version>
   </PropertyGroup>
 
+  <!-- The host check reads the platform, never the OS environment variable: a stripped environment (review worktree
+       setup) does not define OS, which silently dropped every Windows-only item. A caller may pass
+       -p:MFTLibHostIsWindows=true or false to evaluate another host's items. -->
+  <PropertyGroup>
+    <MFTLibHostIsWindows Condition="'$(MFTLibHostIsWindows)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</MFTLibHostIsWindows>
+  </PropertyGroup>
+
   <!-- Managed defaults and analyzer/code-style settings apply only to C# projects.
        MFTLibNative.vcxproj also imports this file. -->
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">

@@ -620,14 +620,14 @@ try {
         Copy-Item -LiteralPath (Join-Path $sourceRoot $relativeProject) -Destination $destination
     }
     $cases = @(
-        @{ Name = 'absent'; OperatingSystem = 'Unix'; Sources = @(); Expected = '' },
-        @{ Name = 'ordinary'; OperatingSystem = 'Unix'; Sources = @('linux'); Expected = 'linux' },
-        @{ Name = 'coverage'; OperatingSystem = 'Unix'; Sources = @('linux-coverage'); Expected = 'linux-coverage' },
-        @{ Name = 'coverage-wins'; OperatingSystem = 'Unix'; Sources = @('linux', 'linux-coverage'); Expected = 'linux-coverage' },
-        @{ Name = 'release-flavor'; OperatingSystem = 'Unix'; Flavor = 'Release'; Sources = @('linux', 'linux-coverage'); Expected = 'linux' },
-        @{ Name = 'release-flavor-no-release'; OperatingSystem = 'Unix'; Flavor = 'Release'; Sources = @('linux-coverage'); Expected = '' },
-        @{ Name = 'coverage-flavor'; OperatingSystem = 'Unix'; Flavor = 'Coverage'; Sources = @('linux', 'linux-coverage'); Expected = 'linux-coverage' },
-        @{ Name = 'windows'; OperatingSystem = 'Windows_NT'; Sources = @('linux', 'linux-coverage'); Expected = '' }
+        @{ Name = 'absent'; HostIsWindows = 'false'; Sources = @(); Expected = '' },
+        @{ Name = 'ordinary'; HostIsWindows = 'false'; Sources = @('linux'); Expected = 'linux' },
+        @{ Name = 'coverage'; HostIsWindows = 'false'; Sources = @('linux-coverage'); Expected = 'linux-coverage' },
+        @{ Name = 'coverage-wins'; HostIsWindows = 'false'; Sources = @('linux', 'linux-coverage'); Expected = 'linux-coverage' },
+        @{ Name = 'release-flavor'; HostIsWindows = 'false'; Flavor = 'Release'; Sources = @('linux', 'linux-coverage'); Expected = 'linux' },
+        @{ Name = 'release-flavor-no-release'; HostIsWindows = 'false'; Flavor = 'Release'; Sources = @('linux-coverage'); Expected = '' },
+        @{ Name = 'coverage-flavor'; HostIsWindows = 'false'; Flavor = 'Coverage'; Sources = @('linux', 'linux-coverage'); Expected = 'linux-coverage' },
+        @{ Name = 'windows'; HostIsWindows = 'true'; Sources = @('linux', 'linux-coverage'); Expected = '' }
     )
     foreach ($case in $cases) {
         $buildDirectory = Join-Path $fixtureRoot 'build'
@@ -639,7 +639,7 @@ try {
         }
         foreach ($relativeProject in $projects) {
             $projectPath = Join-Path $fixtureRoot $relativeProject
-            $msbuildArguments = @($projectPath, '-nologo', '-verbosity:quiet', '-getItem:None', "-p:OS=$($case.OperatingSystem)",
+            $msbuildArguments = @($projectPath, '-nologo', '-verbosity:quiet', '-getItem:None', "-p:MFTLibHostIsWindows=$($case.HostIsWindows)",
                 '-p:ImportDirectoryBuildTargets=false')
             if ($case.Flavor) { $msbuildArguments += "-p:MFTLibNativeLinuxFlavor=$($case.Flavor)" }
             $output = & dotnet msbuild @msbuildArguments
@@ -681,7 +681,7 @@ try {
             Set-Content -LiteralPath $existing -Value "source-$($switch.Previous)" -NoNewline
             (Get-Item -LiteralPath $existing).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(1)
             $projectPath = Join-Path $fixtureRoot $relativeProject
-            $copyOutput = & dotnet msbuild $projectPath -nologo -verbosity:quiet -restore '-p:OS=Unix' "-p:MFTLibNativeLinuxFlavor=$($switch.Flavor)" `
+            $copyOutput = & dotnet msbuild $projectPath -nologo -verbosity:quiet -restore '-p:MFTLibHostIsWindows=false' "-p:MFTLibNativeLinuxFlavor=$($switch.Flavor)" `
                 "-p:OutDir=$outputDirectory" '-p:ImportDirectoryBuildTargets=false' `
                 '-t:GetCopyToOutputDirectoryItems;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyOutOfDateSourceItemsToOutputDirectory' |
                 Out-String

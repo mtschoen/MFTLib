@@ -65,10 +65,10 @@
   </ItemGroup>
 
   <!-- Windows: build the native vcxproj. -->
-  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' == 'true'">
     <ProjectReference Include="..\MFTLibNative\MFTLibNative.vcxproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
-  <ItemGroup Condition="'$(OS)' == 'Windows_NT' And '$(MSBuildRuntimeType)' == 'Full'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' == 'true' And '$(MSBuildRuntimeType)' == 'Full'">
     <ProjectReference Include="..\NativeParseDemo\NativeParseDemo.vcxproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
@@ -93,8 +93,8 @@
   <!-- Visual Studio builds the demo through the project reference; the CLI build scripts build it first.
        Copy after Build so the demo need not exist when MSBuild evaluates the test project. -->
   <PropertyGroup>
-    <NativeParseDemoPath Condition="'$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)..\x64\$(Configuration)\NativeParseDemo.exe</NativeParseDemoPath>
-    <NativeParseDemoPath Condition="'$(OS)' != 'Windows_NT' And '$(MFTLibNativeLinuxLibrary)' != ''">$([System.IO.Path]::GetDirectoryName('$(MFTLibNativeLinuxLibrary)'))/NativeParseDemo</NativeParseDemoPath>
+    <NativeParseDemoPath Condition="'$(MFTLibHostIsWindows)' == 'true'">$(MSBuildThisFileDirectory)..\x64\$(Configuration)\NativeParseDemo.exe</NativeParseDemoPath>
+    <NativeParseDemoPath Condition="'$(MFTLibHostIsWindows)' != 'true' And '$(MFTLibNativeLinuxLibrary)' != ''">$([System.IO.Path]::GetDirectoryName('$(MFTLibNativeLinuxLibrary)'))/NativeParseDemo</NativeParseDemoPath>
   </PropertyGroup>
   <Target Name="CopyNativeParseDemo" AfterTargets="Build"
           Condition="'$(NativeParseDemoPath)' != '' And Exists('$(NativeParseDemoPath)')">
@@ -102,7 +102,7 @@
   </Target>
 
   <!-- Linux leaves out only tests whose subject is a Windows-only API that cannot be faked. -->
-  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' != 'true'">
     <!-- Real WMI queries: System.Management throws PlatformNotSupportedException off Windows. -->
     <Compile Remove="SystemInfoWmiTests.cs" />
   </ItemGroup>

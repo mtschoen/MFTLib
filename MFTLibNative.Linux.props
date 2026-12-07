@@ -4,17 +4,17 @@
        (scripts/coverage-linux.sh). Both scripts pass it explicitly, so neither can run against the other's
        library. The default, used by a plain dotnet build, is Coverage when that library exists, otherwise
        Release. The unselected library is never included, and Always copies the selected one regardless of timestamps (PreserveNewest skips it when the output holds a newer copy of the other flavor). -->
-  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+  <PropertyGroup Condition="'$(MFTLibHostIsWindows)' != 'true'">
     <MFTLibNativeLinuxFlavor Condition="'$(MFTLibNativeLinuxFlavor)' == '' And Exists('$(MSBuildThisFileDirectory)build/linux-coverage/libMFTLibNative.so')">Coverage</MFTLibNativeLinuxFlavor>
     <MFTLibNativeLinuxFlavor Condition="'$(MFTLibNativeLinuxFlavor)' == ''">Release</MFTLibNativeLinuxFlavor>
     <MFTLibNativeLinuxLibrary Condition="'$(MFTLibNativeLinuxFlavor)' == 'Coverage'">$(MSBuildThisFileDirectory)build/linux-coverage/libMFTLibNative.so</MFTLibNativeLinuxLibrary>
     <MFTLibNativeLinuxLibrary Condition="'$(MFTLibNativeLinuxFlavor)' == 'Release'">$(MSBuildThisFileDirectory)build/linux/libMFTLibNative.so</MFTLibNativeLinuxLibrary>
   </PropertyGroup>
   <Target Name="ValidateMFTLibNativeLinuxFlavor" BeforeTargets="BeforeBuild;BeforeResolveReferences"
-          Condition="'$(OS)' != 'Windows_NT' And '$(MFTLibNativeLinuxFlavor)' != 'Release' And '$(MFTLibNativeLinuxFlavor)' != 'Coverage'">
+          Condition="'$(MFTLibHostIsWindows)' != 'true' And '$(MFTLibNativeLinuxFlavor)' != 'Release' And '$(MFTLibNativeLinuxFlavor)' != 'Coverage'">
     <Error Text="MFTLibNativeLinuxFlavor must be Release or Coverage, not '$(MFTLibNativeLinuxFlavor)'." />
   </Target>
-  <ItemGroup Condition="'$(OS)' != 'Windows_NT' And '$(MFTLibNativeLinuxLibrary)' != '' And Exists('$(MFTLibNativeLinuxLibrary)')">
+  <ItemGroup Condition="'$(MFTLibHostIsWindows)' != 'true' And '$(MFTLibNativeLinuxLibrary)' != '' And Exists('$(MFTLibNativeLinuxLibrary)')">
     <None Include="$(MFTLibNativeLinuxLibrary)">
       <Link>libMFTLibNative.so</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
