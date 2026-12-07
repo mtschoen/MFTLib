@@ -182,8 +182,9 @@ fake-clock inputs remain independent scenario data.
 
 ## Wall-clock ban
 
-Tests never use real time. A real-time wait or measurement fails a correct run
-on a slow runner and lets a broken run pass on a fast one. MFTLib.Tests and
+New tests must not introduce real time; existing uses are being retired in
+stages. A real-time wait or measurement fails a correct run on a slow runner
+and lets a broken run pass on a fast one. MFTLib.Tests and
 MFTLibTestExtensions reference `Microsoft.CodeAnalysis.BannedApiAnalyzers`, and
 `MFTLib.Tests/BannedSymbols.txt` lists the banned symbols as documentation
 comment IDs. Each project raises RS0030 to an error through
