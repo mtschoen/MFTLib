@@ -3,11 +3,20 @@
   <!-- The single real-time bound on a test (issue 1247). Cooperative mode only cancels
        TestContext.CancellationToken at the limit, so a wait given that token fails its test by name
        and the run continues. A wait that never observes the token (a plain await, a blocking wait
-       without it) is not ended; the 15-minute blame-hang-timeout option on the CI and coverage
-       dotnet test commands ends that run with a dump. native-coverage.runsettings is the coverage tool's configuration, not the test
-       run's, so native coverage runs also apply this file. -->
+       without it) is not ended by TestTimeout; the 15-minute blame-hang collector below ends that
+       run with a dump even on a bare local dotnet test command. native-coverage.runsettings is the
+       coverage tool's configuration, not the test run's, so native coverage runs also apply this file. -->
   <MSTest>
     <TestTimeout>600000</TestTimeout>
     <CooperativeCancellationTimeout>true</CooperativeCancellationTimeout>
   </MSTest>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="blame" enabled="True">
+        <Configuration>
+          <CollectDumpOnTestSessionHang TestTimeout="15m" HangDumpType="Full" />
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
 </RunSettings>

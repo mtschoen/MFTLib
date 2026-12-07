@@ -63,10 +63,11 @@ $solutionRoot = Split-Path -Parent $PSScriptRoot
 $nativeDll = Join-Path $solutionRoot "MFTLib.Tests\bin\x64\Debug\net10.0\MFTLibNative.dll"
 $testProject = Join-Path $solutionRoot "MFTLib.Tests\MFTLib.Tests.csproj"
 $coberturaOutput = Join-Path $solutionRoot "native-coverage.cobertura.xml"
+$resultsDirectory = Join-Path $solutionRoot "MFTLib.Tests\coverage-report\native-test-results"
 $filterArguments = if ($TestFilter) { @('--filter', $TestFilter) } else { @() }
 $settings = Join-Path $solutionRoot "native-coverage.runsettings"
 $htmlOutput = Join-Path $solutionRoot 'native-coverage-html'
-$evidencePaths = @($coberturaOutput)
+$evidencePaths = @($coberturaOutput, $resultsDirectory)
 if ($HtmlReport) { $evidencePaths += $htmlOutput }
 foreach ($path in $evidencePaths) {
     if (Test-Path -LiteralPath $path) {
@@ -87,7 +88,7 @@ Write-Host "`n=== Running tests with coverage collection ===" -ForegroundColor C
     --settings $settings `
     --output $coberturaOutput `
     --output-format cobertura `
-    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug --blame-hang-timeout 15m @filterArguments
+    -- dotnet test $testProject -p:Platform=x64 --no-build -c Debug --results-directory $resultsDirectory --blame-hang-timeout 15m @filterArguments
 $collectionExitCode = $LASTEXITCODE
 if ($collectionExitCode -ne 0) {
     Write-Warning "Coverage collection failed with exit code $collectionExitCode"
