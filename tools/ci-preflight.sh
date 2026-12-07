@@ -12,7 +12,7 @@ preflight_platform() {
 }
 
 preflight_changed_paths() {
-    # The workflows compare directly with the base tip, not the merge base.
+    # Local adapter: compares the supplied ref directly with the working tree. CI's adapter (scripts/ci-changed-files.sh) diffs FETCH_HEAD...HEAD.
     git diff --no-renames --name-only "$1" -- &&
         git ls-files --others --exclude-standard
 }

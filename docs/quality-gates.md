@@ -2,7 +2,7 @@
 
 ## CI
 
-Gitea Actions workflow at `.gitea/workflows/test.yml` defines four shared validation jobs on every PR and on push to `main` or to a `pr-crew/merge-train/**` branch (the merge train validates a batch there before landing it): `windows`, `linux`, `docs`, and `linux-package`. The report-specific jobs are described below. The coverage jobs (`windows` and `linux`) run their respective coverage scripts (`scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`). Branch protection on `main` requires the `test / windows`, `test / linux`, `test / linux-package` and `aislop / quality-gate` `(pull_request)` checks to pass before merge; the `test / docs (pull_request)` check runs on every pull request but is not a required check.
+Gitea Actions workflow at `.gitea/workflows/test.yml` defines four shared validation jobs on every PR and on push to `main` or to a `pr-crew/merge-train/**` branch (the merge train validates a batch there before landing it): `windows`, `linux`, `docs`, and `linux-package`. The report-specific jobs are described below. The coverage jobs (`windows` and `linux`) run their respective coverage scripts (`scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`). Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / windows`, `test / linux`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
 
 The Windows job first parses every maintained script and runs the syntax gate's
 offline regression suite. Both steps run before `id: changed-files`, including
@@ -377,7 +377,7 @@ covers only the selected host gates, not the complete remote CI verdict.
 
 `--changed-from` keeps its local input adapter,
 `preflight_changed_paths` in `tools/ci-preflight.sh`: it compares the supplied
-base tip directly with the working tree, including staged and unstaged
+ref directly with the working tree (CI's adapter, `scripts/ci-changed-files.sh`, instead diffs `FETCH_HEAD...HEAD`, the merge-base comparison), including staged and unstaged
 changes, then enumerates untracked, unignored files. It makes no fetch;
 refresh a stale local reference before running. Only after both Git commands
 succeed does `preflight_main` source `scripts/changed-files.sh` and pass their
@@ -552,9 +552,9 @@ Workflow preparation and host provisioning remain separate responsibilities.
 It deliberately does NOT use `actions/setup-node`
 (its 7zr extraction dies with exit code 2 on the host-mode act_runner). The
 build step calls `scripts/build-windows.ps1`, the same Windows recipe used by coverage and `init.ps1 -Build`. The shared script requires amd64 MSBuild; a 32-bit binary cannot resolve legacy SYSTEM-profile checkout paths. `aislop / quality-gate
-(pull_request)` is one of the four required status checks in the branch protection
-rule on `main`, alongside `test / windows (pull_request)`, `test / linux (pull_request)` and `test / linux-package (pull_request)`, so a failing gate
-blocks the merge. The `test / docs (pull_request)` check runs on every pull request but is not a required check.
+(pull_request)` is covered by the wildcard status context `*` in the branch protection
+rule on `main`, as is every other check reported on the pull request (including `test / docs`),
+which must resolve as success or Skipped before merge, so a failing gate blocks the merge.
 
 The global pin is a commit-ish, not a version. Do not assume a tag: the `v0.14.1`
 tag and the commit currently installed both report version `0.14.1` but are

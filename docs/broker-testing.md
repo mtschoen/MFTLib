@@ -136,7 +136,7 @@ their extended-length paths. These cases run only on Windows. Child-dispatch tes
 
 The client clock, per-pipe connection failures, held host writes, the host clock and the
 processor count are not exposed: no consumer drives them. They stay internal seams that
-`MFTLib.Tests` reaches through the same assembly, together with the section recorders that
+`MFTLib.Tests` reaches through friend-assembly access (`InternalsVisibleTo` on `MFTLib` and `MFTLibTestExtensions`), together with the section recorders that
 back `Scans`, which live in `MFTLibTestExtensions` as internal types.
 `InProcessBroker`, the test wrapper that pairs a `BrokerProcess` with a host and those recorders, and
 `SyntheticNamePool`, the forwarder to the internal name pool, live in `MFTLib.Tests/TestSupport`.

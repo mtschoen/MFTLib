@@ -82,7 +82,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 ## CI and quality gates
 
-[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` defines the `windows`, `linux`, `docs` and `linux-package` jobs for PRs, main and merge-train pushes, and enabled nightly runs. The Windows coverage step runs `scripts/run-coverage.ps1 -NonInteractive`; the Linux coverage step runs `scripts/coverage-linux.sh`. The `test / windows`, `test / linux`, `test / linux-package` and `aislop / quality-gate` PR checks must pass before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
+[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` defines the `windows`, `linux`, `docs` and `linux-package` jobs for PRs, main and merge-train pushes, and enabled nightly runs. The Windows coverage step runs `scripts/run-coverage.ps1 -NonInteractive`; the Linux coverage step runs `scripts/coverage-linux.sh`. Branch protection requires the wildcard status context `*`: every PR check, including `test / docs`, must resolve as success or Skipped before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
 
 `TEST-REPORT.md` is generated on main by CI and never edited in a pull request.
 
