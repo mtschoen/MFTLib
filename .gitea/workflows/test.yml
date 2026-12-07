@@ -272,7 +272,15 @@ jobs:
       # no consumer at all, and nothing in CI exercised it.
       - name: Test the consumer sync script
         if: steps.changed-files.outputs.run_sync != 'false'
-        run: bash scripts/sync_consumers.tests.sh
+        run: |
+          test_tmp="$(mktemp -d)"
+          trap 'rm -rf "$test_tmp"' EXIT
+          TMPDIR="$test_tmp" bash scripts/sync_consumers.tests.sh
+          leftovers="$(find "$test_tmp" -mindepth 1 -maxdepth 1 -print)"
+          if [[ -n "$leftovers" ]]; then
+            printf 'Consumer sync tests left temporary entries:\n%s\n' "$leftovers" >&2
+            exit 1
+          fi
 
       - name: Test the CI preflight dispatcher
         if: steps.changed-files.outputs.run_preflight_tests != 'false'

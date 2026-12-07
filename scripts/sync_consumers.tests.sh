@@ -619,7 +619,7 @@ run_transport_test() {
 	GITEA_OWNER="schoen"
 	SHORT_SHA="abc123456789"
 	NEW_SHA="abc123456789abc123456789abc123456789abc"
-	SCRATCH="$(mktemp -d)"
+	SCRATCH="$(mktemp -d "$FIXTURE_ROOT/tmp.XXXXXXXXXX")" || return 1
 	SUMMARY=()
 
 	refresh_existing_pull_request "$repo" "$base_branch" "$paths"
@@ -732,7 +732,7 @@ run_auto_bump_test() {
 	GITEA_URL="https://fixture.invalid"
 	GITEA_OWNER="schoen"
 	BRANCH="chore/mftlib-pin-bump"
-	SCRATCH="$(mktemp -d)"
+	SCRATCH="$(mktemp -d "$FIXTURE_ROOT/tmp.XXXXXXXXXX")" || return 1
 	SUMMARY=()
 	: >"$AUTO_BUMP_CURL_LOG"
 	"$@"
@@ -933,7 +933,7 @@ run_identity_test() {
 	}
 	auth_header="Authorization: token fixture-token"
 	GITEA_URL="https://fixture.invalid"
-	SCRATCH="$(mktemp -d)"
+	SCRATCH="$(mktemp -d "$FIXTURE_ROOT/tmp.XXXXXXXXXX")" || return 1
 	resolve_bot_identity
 	printf 'STATUS=%s\nLOGIN=%s\nEMAIL=%s\n' "$?" "$BOT_LOGIN" "$BOT_EMAIL"
 }
