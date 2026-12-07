@@ -469,8 +469,8 @@ $collectCommands = @($nativeSyntax.FindAll({
 }, $true))
 Assert-Equal $collectCommands.Count 1 'one coverage collection command'
 Assert-Equal (($collectCommands[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|') `
-    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|--blame-hang-timeout|15m|@filterArguments' 'native collect executable tokens'
-Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug --blame-hang-timeout 15m @filterArguments') $true 'native platform argument remains contiguous'
+    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|--results-directory|$resultsDirectory|--blame-hang-timeout|15m|@filterArguments' 'native collect executable tokens'
+Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug --results-directory $resultsDirectory --blame-hang-timeout 15m @filterArguments') $true 'native platform argument remains contiguous'
 $htmlCommands = @($nativeSyntax.FindAll({
     param($node)
     $node -is [Management.Automation.Language.CommandAst] -and
