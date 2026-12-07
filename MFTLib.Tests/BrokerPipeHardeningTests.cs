@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -159,10 +160,16 @@ public class BrokerPipeHardeningTests
         Assert.AreEqual(TokenImpersonationLevel.Identification, level);
     }
 
+    // No-server deadline fixtures never pass this name across the broker protocol; on Linux, rooting a 22-byte
+    // Base64Url GUID under temp skips .NET's CoreFxPipe_ prefix so nested temp directories fit in the 108-byte socket limit.
+    static string UniqueMissingPipeName(string prefix) => OperatingSystem.IsLinux()
+        ? Path.Combine(Path.GetTempPath(), Base64Url.EncodeToString(Guid.NewGuid().ToByteArray()))
+        : PipeNames.Unique(prefix);
+
     [TestMethod]
     public async Task ConnectVolumePipeAsync_NoServerAnswers_TimesOutOnTheInjectedClock()
     {
-        var pipeName = PipeNames.Unique("mftlib-hardening-test");
+        var pipeName = UniqueMissingPipeName("mftlib-hardening-test");
         var clock = new TimerSignalingClock();
         var timeout = TimeSpan.FromSeconds(7);
         var connect = DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName, timeout, clock,
@@ -179,7 +186,7 @@ public class BrokerPipeHardeningTests
     [TestMethod]
     public async Task RunBroker_NoServerAnswers_ExitsWithFailureOnceTheInjectedTimeoutElapses()
     {
-        var pipeName = PipeNames.Unique("mftlib-runner-test");
+        var pipeName = UniqueMissingPipeName("mftlib-runner-test");
         var clock = new TimerSignalingClock();
         var timeout = TimeSpan.FromSeconds(7);
         var exitCodes = new List<int>();
