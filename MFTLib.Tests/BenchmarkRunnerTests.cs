@@ -18,6 +18,14 @@ namespace MFTLib.Tests;
 public partial class BenchmarkRunnerTests
 {
     [TestMethod]
+    public void Constructor_NullTimeProvider_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsExactly<ArgumentNullException>(
+            () => new BenchmarkRunner(_output, null!));
+        Assert.AreEqual("timeProvider", exception.ParamName);
+    }
+
+    [TestMethod]
     [DataRow("--synthetic", "0")]
     [DataRow("--synthetic", "invalid")]
     [DataRow("--synthetic", "4294967295")]
