@@ -27,7 +27,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_EmitsCursorProgressReadyAndCatchUpInOrderThenCloses()
     {
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var capturedBlock = sectionWriter.Block;
         var cursorArmed = false;
         UsnJournalCursor? caughtUpFrom = null;
@@ -206,7 +206,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task MftRecordBatchSource_StreamsBatchesToBlockSectionWriter()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => new UsnJournalCursor(7UL, 0L),
@@ -239,7 +239,7 @@ public class JournalBrokerHostScanTests
             ScanVolume = (_, _, _, _, _, _) => [[ScanRecord(5, ".", 3)]],
             QueryVolumeInformation = _ => ControlVolume
         });
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, blockWriter);
         var pipe = await harness.OpenChannelAsync('C');
 
@@ -273,7 +273,7 @@ public class JournalBrokerHostScanTests
             ScanVolume = (_, _, _, _, _, _) => [[ScanRecord(5, ".", 3)]],
             QueryVolumeInformation = _ => ControlVolume
         });
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, blockWriter);
 
         var frames = await ScanFramesAsync(harness, 'D');
@@ -386,7 +386,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_WritesEveryRecord()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => ArmedCursor,
@@ -407,7 +407,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_RecordsTheSourceOmitted_AreAddedToTheSkippedRecordCount()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => ArmedCursor,
@@ -447,7 +447,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_BlockSourceFailureLeavesIncompleteBlockAndEmitsNoScanReady()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
 
         static IEnumerable<IReadOnlyList<MftRecord>> Batches()
         {
@@ -473,7 +473,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_BlockProgressReportsScanningThenIndexing()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var parsingReported = new TestGate();
         var host = BrokerHostFactory.Create(new()
         {
@@ -534,7 +534,7 @@ public class JournalBrokerHostScanTests
     [TestMethod]
     public async Task ScanChannel_CancelledBlockScanLeavesIncompleteBlockWithoutErrorOrScanReady()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var scanParked = new TestGate();
 
         // The second batch is yielded only once the session has ended, so the writer meets a
@@ -590,7 +590,7 @@ public class JournalBrokerHostScanTests
     {
         var cursorQueries = 0;
         var scanCalls = 0;
-        using var writer = new RecordingBlockSectionWriter();
+        using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var volumeInfo = new NtfsVolumeInformation(1024 * 1000, 1024);
         var host = BrokerHostFactory.Create(new()
         {
@@ -631,7 +631,7 @@ public class JournalBrokerHostScanTests
     [DataRow("mftlib-block-C-0123456789abcdefABCDEF0123456789")]
     public async Task ScanChannel_ValidHexSectionNames_AreAccepted(string validSectionName)
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => ArmedCursor,
@@ -658,7 +658,7 @@ public class JournalBrokerHostScanTests
             [BrokerHostFactory.Record(30, "other.txt"), new MftRecord(1UL << 33, 5, new MftRecordFields(1), "huge")]
         ];
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 9, 3, 0, 0, 0, TimeSpan.Zero));
-        using var hostWriter = new RecordingBlockSectionWriter(timeProvider: timeProvider);
+        using var hostWriter = new RecordingBlockSectionWriter(timeProvider);
         var hostFrames = await ScanAsync(BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => ArmedCursor,

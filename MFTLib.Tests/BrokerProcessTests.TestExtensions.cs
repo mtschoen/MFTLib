@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -63,7 +64,7 @@ public partial class BrokerProcessTests
     {
         if (edge == HandleDisposalEdge.Sequential)
         {
-            var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+            var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
             var process = handle.Process;
             try
             {
@@ -85,7 +86,7 @@ public partial class BrokerProcessTests
         var scanStarted = new TestGate();
         var cleanupGate = new TestGate();
         var handleWithScan = BrokerTestHarness.StartInProcess(ScriptedVolumes(scan =>
-            BatchesWithHeldCleanup(scanStarted, cleanupGate, scan.CancellationToken)));
+            BatchesWithHeldCleanup(scanStarted, cleanupGate, scan.CancellationToken)), new FakeTimeProvider());
         var activeProcess = handleWithScan.Process;
         try
         {
@@ -121,8 +122,8 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScriptedVolumes_QueryVolumeOverridesTheDefault()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes() with { QueryVolume = _ => Volume });
-        await using var other = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes() with { QueryVolume = _ => Volume }, new FakeTimeProvider());
+        await using var other = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
         using var cancellation = new CancellationTokenSource();
         handle.Process.Hooks.AfterControlWriteLockAcquired = cancellation.Cancel;
         await AssertCancelledAsync(handle.Process.QueryVolumeAsync('C', cancellation.Token));
@@ -139,9 +140,18 @@ public partial class BrokerProcessTests
     [TestMethod]
     public void ScriptedVolumes_RejectNullVolumesBeforeStarting()
     {
-        var failure = Assert.ThrowsExactly<ArgumentNullException>(() => BrokerTestHarness.StartInProcess(null!));
+        var failure = Assert.ThrowsExactly<ArgumentNullException>(() => BrokerTestHarness.StartInProcess(null!, new FakeTimeProvider()));
 
         Assert.AreEqual("volumes", failure.ParamName);
+    }
+
+    [TestMethod]
+    public void ScriptedVolumes_RejectANullClockBeforeStarting()
+    {
+        var failure = Assert.ThrowsExactly<ArgumentNullException>(() =>
+            BrokerTestHarness.StartInProcess(ScriptedVolumes(), null!));
+
+        Assert.AreEqual("timeProvider", failure.ParamName);
     }
 
     [TestMethod]
@@ -152,10 +162,10 @@ public partial class BrokerProcessTests
         Exception failure = cancelled ? new OperationCanceledException("host cancelled")
             : new InvalidOperationException("host unavailable");
         // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to InProcessBrokerHandle on Start
-        var resources = ScriptedBrokerResources.Create();
+        var resources = ScriptedBrokerResources.Create(new FakeTimeProvider());
         var handle = BrokerTestHarness.Start(
             BrokerHostFactory.Create(new() { TimeProvider = new UnavailableHostClock(failure) }), resources,
-            new BrokerTestHarnessOptions(), null, null);
+            new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null, null);
         var process = handle.Process;
         try
         {
@@ -176,7 +186,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task Crash_EndsTheClientAsABrokerDeathDoes()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
         var process = handle.Process;
         await process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
 
@@ -201,7 +211,7 @@ public partial class BrokerProcessTests
             BlockPath = Path.Combine(directory.Path, "scan.mlix"),
             DeleteOnClose = true
         };
-        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             handle.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
@@ -246,7 +256,7 @@ public partial class BrokerProcessTests
 
                     return [[SyntheticRecord(5, ".", 3)]];
                 }
-            });
+            }, new FakeTimeProvider());
 
             var scanC = handle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options, null, CancellationToken.None);
             await firstCallbackEntered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -281,7 +291,9 @@ public partial class BrokerProcessTests
             ScanVolume = scanVolume
         };
 
-        await using var singleHandle = BrokerTestHarness.StartInProcess(volumes);
+        var clock = new TimerSignalingClock();
+        clock.Advance(TimeSpan.FromDays(1));
+        await using var singleHandle = BrokerTestHarness.StartInProcess(volumes, clock);
 
         if (recordingCase is ScanRecordingCase.SynchronousSourceFailure or ScanRecordingCase.CursorQueryFailure)
         {
@@ -298,12 +310,16 @@ public partial class BrokerProcessTests
             return;
         }
 
-        var result = await singleHandle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options,
-            null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var scanTask = singleHandle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options,
+            null, CancellationToken.None);
+        await clock.TimerCreated(BrokerLiveness.ControlReplyTimeout, occurrence: 2)
+            .WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await scanTask.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(Armed, result.ArmedCursor);
         Assert.IsNull(result.CatchUpLoss);
         Assert.IsGreaterThan(0u, result.Block.Header.RowCount);
+        Assert.AreEqual(clock.GetUtcNow().UtcDateTime, result.Block.Header.ScanTimestampUtc);
         var scan = singleHandle.Scans.Single();
         Assert.AreEqual('C', scan.Volume);
     }
@@ -321,7 +337,7 @@ public partial class BrokerProcessTests
             scan.ReportParsed(2, 2);
             parsedSeen.Task.Wait(HangGuard, TestContext.CancellationToken);
             return [[SyntheticRecord(5, ".", 3)], [SyntheticRecord(20, "file.txt")]];
-        }));
+        }), new FakeTimeProvider());
         var progressSink = new SynchronousProgress<BlockWriteProgress>(report =>
         {
             if (report.Phase == BlockScanPhase.Scanning)
@@ -394,7 +410,7 @@ public partial class BrokerProcessTests
                 JournalSettings = target
             }
         };
-        await using var handle = BrokerTestHarness.StartInProcess(volumes);
+        await using var handle = BrokerTestHarness.StartInProcess(volumes, new FakeTimeProvider());
 
         var scan = await handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
@@ -412,7 +428,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScriptedVolumes_WithoutGrowRefuseTheRequest()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             handle.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None)
@@ -442,7 +458,7 @@ public partial class BrokerProcessTests
         {
             WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.OneBatchThenQuiet([entry], cursor, cancellationToken)
         };
-        await using var handle = BrokerTestHarness.StartInProcess(volumes);
+        await using var handle = BrokerTestHarness.StartInProcess(volumes, new FakeTimeProvider());
         using var deadline = new CancellationTokenSource(HangGuard);
 
         await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),
@@ -476,7 +492,7 @@ public partial class BrokerProcessTests
         {
             WatchVolume = (_, _, _) => OneBatchThenEnd([entry], cursor, ended)
         };
-        await using var handle = BrokerTestHarness.StartInProcess(volumes);
+        await using var handle = BrokerTestHarness.StartInProcess(volumes, new FakeTimeProvider());
         using var deadline = new CancellationTokenSource(HangGuard);
 
         await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),
@@ -488,7 +504,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScriptedVolumes_WithoutWatchVolumeRefuseTheWatch()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
         using var deadline = new CancellationTokenSource(HangGuard);
 
         await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),

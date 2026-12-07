@@ -36,12 +36,14 @@ an application-owned refusal stays in the application's own error path.
 
 ## BrokerTestHarness
 
-`BrokerTestHarness.StartInProcess(ScriptedBrokerVolumes)` runs the real broker host on a
+`BrokerTestHarness.StartInProcess(ScriptedBrokerVolumes, TimeProvider)` runs the real broker host on a
 background task and returns an `InProcessBrokerHandle` exposing `Ended`, `Crash()`,
 `Scans` and `DisposeAsync`, connected through in-memory control and volume pipes. It needs no
 elevation and launches no child process. Consumer tests therefore exercise the same
 request routing, per-volume channels, frame decoding, timeouts, producer, and watch source
-used in production. The harness supplies everything except the volumes: the client creates
+used in production. The caller supplies the volumes and the client's clock, which measures the client's write and
+reply timeouts and stamps the written blocks: a test passes a `FakeTimeProvider`, a production-like caller passes
+`TimeProvider.System`, and there is no default. The harness supplies everything else: the client creates
 real block sections, and each scan's records are written through the production row writer.
 
 `BrokerTestHarness.CreateSession(launchAsync)` returns a `BrokerSession` whose launch callback hands it
@@ -79,7 +81,7 @@ await using var broker = BrokerTestHarness.StartInProcess(new ScriptedBrokerVolu
             RecordNumber = 5, ParentRecordNumber = 5, FileName = ".", IsDirectory = true
         }]];
     }
-});
+}, new FakeTimeProvider());
 ```
 
 `InProcessBrokerHandle.Scans` lists every scan the host began, in start order, including scans whose cursor query or scan source failed or was refused, as an

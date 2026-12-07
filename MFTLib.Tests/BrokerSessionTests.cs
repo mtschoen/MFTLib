@@ -2,6 +2,7 @@ using System.ComponentModel;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -670,7 +671,7 @@ public partial class BrokerSessionTests
                     }
                 ]
             ]
-        });
+        }, new FakeTimeProvider());
         var brokerProcess = handle.Process;
         var launches = 0;
         await using var session = CreateSession(_ =>
@@ -771,7 +772,7 @@ public partial class BrokerSessionTests
         {
             QueryJournalCursor = _ => throw new NotSupportedException("no scan in this test"),
             GrowUsnJournal = grow
-        });
+        }, new FakeTimeProvider());
 
     static BrokerSession CreateSession(Func<CancellationToken, Task<BrokerProcess>> launchAsync) =>
         new(launchAsync);

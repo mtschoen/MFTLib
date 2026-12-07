@@ -3,7 +3,7 @@ MFTLibTestExtensions.BrokerDiagnosticsIsolation :: method public static Log(stri
 MFTLibTestExtensions.BrokerDiagnosticsIsolation :: method public static Reset() : void
 MFTLibTestExtensions.BrokerDiagnosticsIsolation :: type public static class
 MFTLibTestExtensions.BrokerTestHarness :: method public static CreateSession(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<MFTLibTestExtensions.InProcessBrokerHandle>> launchAsync) : MFTLib.BrokerSession
-MFTLibTestExtensions.BrokerTestHarness :: method public static StartInProcess(MFTLibTestExtensions.ScriptedBrokerVolumes volumes) : MFTLibTestExtensions.InProcessBrokerHandle
+MFTLibTestExtensions.BrokerTestHarness :: method public static StartInProcess(MFTLibTestExtensions.ScriptedBrokerVolumes volumes, System.TimeProvider timeProvider) : MFTLibTestExtensions.InProcessBrokerHandle
 MFTLibTestExtensions.BrokerTestHarness :: type public static class
 MFTLibTestExtensions.DefenderExclusionIsolation :: method public static ScriptPowerShell(bool succeeds = true) : MFTLibTestExtensions.ScriptedPowerShell
 MFTLibTestExtensions.DefenderExclusionIsolation :: type public static class

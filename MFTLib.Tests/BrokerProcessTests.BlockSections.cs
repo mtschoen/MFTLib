@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -145,11 +146,11 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_LifetimeDisposeThrowingAfterScanReady_IsNotRetriedAndBlockIsReleased()
     {
         var sections = new ThrowingLifetimeSections();
-        var writer = new RecordingBlockSectionWriter(sections.Inner.Resolve);
+        var writer = new RecordingBlockSectionWriter(new FakeTimeProvider(), sections.Inner.Resolve);
         // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to InProcessBrokerHandle on Start
         var resources = new ScriptedBrokerResources(sections.Inner, writer, sections.Create);
         await using var handle = BrokerTestHarness.Start(BrokerHostFactory.Create(), resources,
-            new BrokerTestHarnessOptions(), null, null);
+            new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null, null);
 
         var exception = await Assert.ThrowsExactlyAsync<IOException>(() => handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
 

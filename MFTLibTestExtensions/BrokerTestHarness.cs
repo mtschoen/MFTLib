@@ -21,13 +21,15 @@ public static class BrokerTestHarness
     ///     sections.
     /// </summary>
     /// <param name="volumes">The fake volumes the host serves.</param>
+    /// <param name="timeProvider">The client's clock, which measures its write and reply timeouts.</param>
     /// <returns>The handle a test passes to <see cref="CreateSession" /> to volume the in-process broker.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="volumes" /> is null.</exception>
-    public static InProcessBrokerHandle StartInProcess(ScriptedBrokerVolumes volumes)
+    /// <exception cref="ArgumentNullException"><paramref name="volumes" /> or <paramref name="timeProvider" /> is null.</exception>
+    public static InProcessBrokerHandle StartInProcess(ScriptedBrokerVolumes volumes, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(volumes);
-        return Start(CreateHost(volumes), ScriptedBrokerResources.Create(),
-            new BrokerTestHarnessOptions(), null, null);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        return Start(CreateHost(volumes), ScriptedBrokerResources.Create(timeProvider),
+            new BrokerTestHarnessOptions { TimeProvider = timeProvider }, null, null);
     }
 
     /// <summary>

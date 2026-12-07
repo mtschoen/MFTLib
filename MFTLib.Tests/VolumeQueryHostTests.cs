@@ -1,5 +1,6 @@
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -69,7 +70,7 @@ public class VolumeQueryHostTests
             QueryVolumeInformation = _ => new NtfsVolumeInformation(1024, 1024),
             ProcessorCount = null
         });
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, blockWriter);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(5, 'C'));

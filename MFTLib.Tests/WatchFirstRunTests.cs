@@ -207,7 +207,7 @@ public sealed class WatchFirstRunTests : IDisposable
         await using var handle = BrokerTestHarness.StartInProcess(Volumes() with
         {
             WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.OneBatchThenQuiet([created], new SyntheticJournalCursor(7, 1500), cancellationToken)
-        });
+        }, new FakeTimeProvider());
         var lines = new List<string>();
         var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var notifyingWriter = new LineCollectingWriter(lines, line =>
@@ -234,7 +234,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [Timeout(60000, CooperativeCancellation = true)]
     public async Task Run_CancelledWhileWaitingForALine_StopsWithoutInput()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var neverPressed = new TaskCompletionSource();
         // The cancellation lands while the read is blocked, the way a stopped run meets a console nobody touches.
@@ -261,7 +261,7 @@ public sealed class WatchFirstRunTests : IDisposable
     public async Task Run_BareLaunch_NobodyAtTheKeyboard_WatchesForTheDefaultSecondsInstead(bool unattended, bool interactive)
     {
         using var scope = new UnattendedEnvironmentScope(unattended ? "1" : null);
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var clock = new AutoAdvanceClock(TimeSpan.FromSeconds(WatchArguments.DefaultSeconds));
         var host = HostOver(lines, new FailingReader("Nobody is at the keyboard."), timeProvider: clock, interactive: interactive);
@@ -278,7 +278,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [TestMethod]
     public async Task Run_SecondsGiven_WinsOverInteractiveCommands()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var clock = new AutoAdvanceClock(TimeSpan.FromSeconds(3));
         var host = HostOver(TextWriter.Null, new FailingReader("--seconds replaces interactive commands."), timeProvider: clock, interactive: true);
         var sessionLaunch = Task.FromResult(handle);
@@ -293,7 +293,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [TestMethod]
     public async Task Run_OneOfTwoRootsFails_ExitsOneAndStillWatchesTheOther()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var clock = new AutoAdvanceClock(TimeSpan.FromSeconds(WatchArguments.DefaultSeconds));
         var host = HostOver(lines, timeProvider: clock, interactive: false);
@@ -314,7 +314,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [TestMethod]
     public async Task Run_WatchOfOnlyFailingRoots_WaitsForNothingAndExitsOne()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var host = HostOver(lines, new FailingReader("There is no root to watch, so no key is awaited."));
         var sessionLaunch = Task.FromResult(handle);
@@ -332,7 +332,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [TestMethod]
     public async Task Run_ScanOfOneFailingRoot_ExitsOne()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var host = HostOver(TextWriter.Null);
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);

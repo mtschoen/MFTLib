@@ -20,7 +20,7 @@ sealed class ScriptedBroker : IAsyncDisposable
     {
         var (client, host) = new InMemoryPipePair();
         _hostControl = host;
-        Pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions(), wrapClientVolumePipe);
+        Pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, wrapClientVolumePipe);
         var processPipes = wrapPipeFactory?.Invoke(Pipes) ?? Pipes;
         Process = new BrokerProcess(wrapClientControl?.Invoke(client) ?? client, processPipes, Sections.Create,
             clock ?? new FakeTimeProvider());

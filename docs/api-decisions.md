@@ -1787,3 +1787,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** `int` and `uint` are both 32 bits, but `int` cannot represent counts above `int.MaxValue`. Unsigned status properties preserve the full range of the header count and give the scan diagnostic the same range without changing the block format.
 
 **Revisit only if:** a count must report a negative value or exceed 32 bits.
+
+## The test harness clock is required
+
+**Decision (owner, 2026-12-07, [issue 1256](/schoen/MFTLib/issues/1256), refs [issue 1248](/schoen/MFTLib/issues/1248)):** `BrokerTestHarness.StartInProcess` takes the client's `TimeProvider` as a required argument, and the internal `BrokerTestHarnessOptions.TimeProvider` and `RecordingBlockSectionWriter` clock are required. No overload or default keeps the real clock, and MFTLibTestExtensions gains no dependency on `Microsoft.Extensions.TimeProvider.Testing`: the consumer's test project supplies the fake clock.
+
+**Reason:** a defaulted real clock let a test run on wall-clock time unnoticed, which the test rules forbid. A required argument makes the compiler list every caller, and a consumer that really wants real time says `TimeProvider.System` in the call.
+
+**Revisit only if:** the package must serve a caller that cannot name a clock, which no consumer does.

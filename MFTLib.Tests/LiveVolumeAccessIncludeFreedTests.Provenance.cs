@@ -107,8 +107,9 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: ServedSerial, sizingSerial: ServedSerial);
-        var host = new JournalBrokerHost(new FixedCursorVolumeAccess(), new FakeTimeProvider(), processorCount: 2);
-        using var blockWriter = new RecordingBlockSectionWriter();
+        var timeProvider = new FakeTimeProvider();
+        var host = new JournalBrokerHost(new FixedCursorVolumeAccess(), timeProvider, processorCount: 2);
+        using var blockWriter = new RecordingBlockSectionWriter(timeProvider);
         await using var harness = new HostChannelHarness(host, blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('C', expectedVolumeSerial: expectedSerial);
