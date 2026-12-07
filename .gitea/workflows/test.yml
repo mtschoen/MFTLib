@@ -295,7 +295,7 @@ jobs:
           dotnet run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj -c Release -p:Platform=x64 --no-restore -- --adapters .
 
       - name: Verify Linux init Release x64 output
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.run_init != 'false'
         shell: bash
         run: |
           set -euo pipefail

@@ -1026,7 +1026,7 @@ Test the native build cache: run_native_build_cache
 Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test optional provisioning and Linux init: run_init
-Verify Linux init Release x64 output: skip_build
+Verify Linux init Release x64 output: run_init
 Compute the native build cache key: skip_build
 Cache the native coverage build: skip_build
 Fetch pinned timing reporter: skip_build
