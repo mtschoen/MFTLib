@@ -62,7 +62,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
                 ParentRow: 5, Flags: RowFlags.InUse | RowFlags.Directory,
                 Attributes: 0, Size: 0, ModifiedTicks: 0, SequenceNumber: 0)));
             writer.SetJournalCursor(7, 1_000);
-            writer.Complete(DateTime.UtcNow, null, cancellationToken: TestContext.CancellationToken);
+            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
         }
 
         return Task.FromResult(new MftBlockProduceResult(

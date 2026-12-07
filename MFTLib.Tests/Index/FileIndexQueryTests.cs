@@ -244,7 +244,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
         var reader = Task.Run(() => RootFailure(index, cancellationToken), CancellationToken.None);
         try
         {
-            var cancellationTask = Task.Delay(Timeout.Infinite, cancellationToken);
+            var cancellationTask = CancellationWaits.UntilCancelledAsync(cancellationToken);
             var completed = await Task.WhenAny(admitted.Task, reader, cancellationTask);
             if (completed == admitted.Task)
             {

@@ -297,7 +297,7 @@ public partial class BrokerProcessTests
         watching.MarkEntered();
         try
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
         finally
         {

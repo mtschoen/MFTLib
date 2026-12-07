@@ -195,6 +195,32 @@ The single ten-second `TestTimeouts.HangGuard` lives in the test package's
 using. Longer watchdogs are explicit multiples. Protocol timeout assertions and
 fake-clock inputs remain independent scenario data.
 
+## Wall-clock ban
+
+Tests never use real time. A real-time wait or measurement fails a correct run
+on a slow runner and lets a broken run pass on a fast one. MFTLib.Tests and
+MFTLibTestExtensions reference `Microsoft.CodeAnalysis.BannedApiAnalyzers`, and
+`MFTLib.Tests/BannedSymbols.txt` lists the banned symbols as documentation
+comment IDs. Each project raises RS0030 to an error through
+`WarningsAsErrors`, so a banned call fails the build. The ban has no
+suppressions, no `#pragma` exemptions and no baseline of grandfathered sites.
+A symbol joins the list once its last test use is converted.
+
+The sanctioned replacement depends on what the test needs time for:
+
+| Purpose | Replacement |
+| --- | --- |
+| Reading the clock or measuring elapsed time | The production class takes a `TimeProvider`; the test passes a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`) and reads it. |
+| Timers, heartbeats, intervals, throttles | The test advances the `FakeTimeProvider` with `Advance`. |
+| Sleeping until something happens, or polling a condition | Await the event itself, or a `TaskCompletionSource` that the code under test or a test double completes. A double that parks until its operation is cancelled awaits `CancellationWaits.UntilCancelledAsync(token)`. |
+| A timestamp the code under test only records | A fixed `DateTime` value. |
+| Asserting that something has not happened yet | Order the check against a gate the test controls; never against a delay. |
+| Bounding a wait so a broken test cannot hang | Retain the existing `HangGuard` wait for now; a configured test-host per-test timeout is planned in issue #1247. |
+
+Production code takes its clock through internal constructors or options
+(`TimeProvider` parameters on the broker, block writer and index classes), so
+converting a test changes no public member.
+
 `TestBlocks` centralizes production-backed block setup in the test assembly.
 `Create` returns an incomplete, unseeded block owned by the caller; `Options`
 supplies the same defaults to named-section and low-level construction tests.
@@ -322,7 +348,7 @@ Single access paths remain for non-substitutable test observation and gate contr
 - `Task FileIndex.WaitForRootWriteGateForTest()` and `void FileIndex.ReleaseRootWriteGateForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Tests own a real gate acquisition and release it in `finally`. Used by `FileIndexRescanCleanupTests.cs:RescanAsync_CancelledAtTheWriteGate_RestoresTheRenamedAsideCacheFile` and `FileIndexWatchFailedRescanTests.cs:CancelledPublication_PreservesFaultAndDisposesUnpublishedBlock` to test cancellation while queued at the write gate, and by handoff tests to observe publication leaving its write gate.
 - `bool FileIndex.AreRootGatesFreeForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Nonblocking acquire/release of lifecycle and write gates under a test-controlled ordering. Owned by `FileIndexConcurrentRescanTests.cs:ApplyJournalEntries_TakesOnlyItsRootsWriteGate`, `FileIndexCatchUpLossTests.Operations.cs:CatchUpLost_HandlerRunsWithLifecycleGateHeld`, and `FileIndexDisposalOrderTests.cs:Dispose_DuringGatedRescans_CancelsThemAwaitsPumpsReleasesGates`.
 - `bool FileIndex.TryGetRecoveryCompletionForTest([NotNullWhen(true)] out Task?)` in `MFTLib/Index/FileIndex.TestSeams.cs`: Exposes exact recovery ticket completion identity under the state lock. Owned by `FileIndexWatchRecoveryTests.cs:RecoveryTicketCompletion_ContinuationNotInline`, `QueuedRecovery_SupersededByConsumerStart_DoesNotScan`, and harness recovery waits.
-- `long FileIndex.ContendedWatchStateDeliveriesForTest` in `MFTLib/Index/FileIndex.TestSeams.cs` observes actual failed `DeliveryLock.TryEnter` attempts through the per-view Interlocked counter in `FileIndex.IndexView.Delivery.cs`. `FileIndexWatchStateChangedTests.Paths.cs:FaultStateTakenByAConcurrentStop_IsDeliveredBeforeTheFaultIsReported` holds the stop's Faulted subscriber until the pump has actually contended for delivery. `BeforeWatchChanged` belongs to file-change delivery after journal application and is absent from this fault path. A signal before lock acquisition, or the final event history alone, cannot establish that the pump attempted delivery while the subscriber was held. Retain the counter to preserve that deterministic race witness.
+- `IndexHooks.WatchStateDeliveryContended` in `MFTLib/Index/FileIndex.Hooks.cs` fires after a failed `DeliveryLock.TryEnter` in `FileIndex.IndexView.Delivery.cs`, before the blocking acquire. `FileIndexWatchStateChangedTests.Paths.cs:FaultStateTakenByAConcurrentStop_IsDeliveredBeforeTheFaultIsReported` holds the stop's Faulted subscriber until the pump has actually contended for delivery, awaiting the hook instead of polling. `BeforeWatchChanged` belongs to file-change delivery after journal application and is absent from this fault path. A signal before the lock attempt, or the final event history alone, cannot establish that the pump attempted delivery while the subscriber was held; the hook fires only after the failed attempt, so it is the deterministic race witness.
 
 Lifecycle races are tested behaviorally without one-use test seams:
 - Freedom from `_stateLock` during `WatchStateChanged` delivery is tested positively in `FileIndexWatchStateChangedTests.cs:Handler_RunsWithoutTheStateLock_SeesItsChange_AndCannotCallLifecycleMethods`: a held subscriber permits a concurrent second thread to read `Drives` while asserting that the subscriber has not yet exited.
@@ -340,6 +366,7 @@ class-level isolation.
 | --- | --- | --- |
 | `ScanStarting` | Records an admitted scan before its cursor query, including attempts that subsequently fail. Runs on the scan worker without pipe locks and with its parse registration held; callbacks must be thread-safe, nonblocking and nonthrowing. | `BrokerTestHarness` connects `ScriptedBrokerResources.RecordScan`; `BrokerProcessTests.TestExtensions.cs` verifies public scan-log ordering, volumes and failed attempts. |
 | `HeartbeatVisited` | Signals completion of a sender pass on the dedicated background thread, outside pipe and sender-list locks. Started writes may still be in flight. Callbacks must not block, throw or wait for session disposal. | `JournalBrokerHostLivenessTests` paces fake-clock ticks and proves thread identity; `ScriptedWatchBrokerHarness` supplies `CrossRootScenario` synchronization. |
+| `ParseThreads.Changed` (on `ParseThreadAllocator`) | Invoked after every admission, queued arrival, queue departure and release, outside the allocator lock, on the thread that made the change. Callbacks must not throw or block. | `JournalBrokerHostChannelTests.Allocation.cs` awaits a queue length, a share or a cancelled scan instead of polling. |
 
 Scan progress uses a fixed 250 ms minimum interval between intermediate reports. `JournalBrokerHostTests.Progress.cs` supplies per-host `FakeTimeProvider` instances: frozen clocks exercise throttling and completion flushing, and advancing one host by 250 ms exercises emission independently of another host. Source gates and consumed pipe frames order reports against clock advancement. A source iterator can pause after a yielded batch because the real block writer reports its byte progress before requesting the next batch. Tests release all gates in `finally` before host disposal.
 

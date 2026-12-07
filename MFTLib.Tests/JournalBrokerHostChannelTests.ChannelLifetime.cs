@@ -203,7 +203,7 @@ breakableControl: true);
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             breaker.BreakReads();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
     }
 
@@ -251,7 +251,7 @@ breakableControl: true);
         try
         {
             entered.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
         finally
         {

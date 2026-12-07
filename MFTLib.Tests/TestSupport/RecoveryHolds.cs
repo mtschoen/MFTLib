@@ -16,7 +16,7 @@ static class RecoveryHolds
     public static void HoldEveryRecovery(this FileIndex index)
     {
         index.Hooks.RecoveryBeforeLifecycleGate =
-            static cancellationToken => Task.Delay(Timeout.Infinite, cancellationToken);
+            static cancellationToken => CancellationWaits.UntilCancelledAsync(cancellationToken);
     }
 
     public static void HoldEveryRecovery(this WatchHarness harness)

@@ -101,18 +101,18 @@ public class FileIndexWatchFailedRescanTests
         var before = harness.RootFor('T');
         var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var startCount = harness.Source.TargetsFor('T').Count;
-        var initialProducedBlock = harness.BlockFor('T');
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var production = harness.HoldNextProduction('T');
         var rescan = harness.IndexFor('T').RescanAsync(cancellation.Token);
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
         await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         await harness.IndexFor('T').WaitForRootWriteGateForTest(TestContext.CancellationToken);
+        var produced = harness.NextProducedBlockAsync('T');
         production.Release();
         try
         {
             var unpublished = await FileIndexWatchRescanTests.WaitForReplacementBlockAsync(
-                harness, 'T', initialProducedBlock, rescan);
+                produced, rescan, TestContext.CancellationToken);
             await cancellation.CancelAsync();
             await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, TestContext.CancellationToken));
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = unpublished.Header);

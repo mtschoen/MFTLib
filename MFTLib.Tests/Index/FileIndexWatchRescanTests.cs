@@ -237,7 +237,6 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     {
         using var harness = new WatchHarness('T');
         var initialBlock = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
-        var initialProducedBlock = harness.BlockFor('T');
         using var rescanCancellation = new CancellationTokenSource();
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         var production = harness.HoldNextProduction('T');
@@ -246,10 +245,11 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
         await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         await harness.IndexFor('T').WaitForRootWriteGateForTest(TestContext.CancellationToken);
+        var produced = harness.NextProducedBlockAsync('T');
         production.Release();
         try
         {
-            var producedBlock = await WaitForReplacementBlockAsync(harness, 'T', initialProducedBlock, rescan);
+            var producedBlock = await WaitForReplacementBlockAsync(produced, rescan, TestContext.CancellationToken);
             await rescanCancellation.CancelAsync();
 
             await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, TestContext.CancellationToken));
@@ -439,20 +439,15 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     }
 
     /// <summary>
-    ///     Polls until the producer has handed back a block other than <paramref name="original" />
-    ///     for the root, which is the moment the rescan holds a finished, unpublished scan.
+    ///     Completes with the block the producer hands back, which is the moment the rescan holds a
+    ///     finished, unpublished scan; fails if the rescan ends first.
     /// </summary>
-    internal static async Task<BlockFile> WaitForReplacementBlockAsync(WatchHarness harness, char driveLetter,
-        BlockFile original, Task rescan)
+    internal static async Task<BlockFile> WaitForReplacementBlockAsync(Task<BlockFile> produced, Task rescan,
+        CancellationToken cancellationToken)
     {
-        using var timeout = new CancellationTokenSource(HangGuard);
-        while (ReferenceEquals(harness.BlockFor(driveLetter), original))
-        {
-            Assert.IsFalse(rescan.IsCompleted, "the rescan ended before its producer returned a block");
-            await Task.Delay(10, timeout.Token);
-        }
-
-        return harness.BlockFor(driveLetter);
+        var first = await Task.WhenAny(produced, rescan).WaitAsync(HangGuard, cancellationToken);
+        Assert.AreSame(produced, first, "the rescan ended before its producer returned a block");
+        return await produced;
     }
 
     /// <summary>Completes with the first fault the index raises for the root after this call.</summary>

@@ -11,6 +11,6 @@ static class ScriptedJournalStreams
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         yield return (entries, cursor);
-        await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+        await CancellationWaits.UntilCancelledAsync(cancellationToken).ConfigureAwait(false);
     }
 }

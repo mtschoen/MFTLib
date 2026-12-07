@@ -62,7 +62,7 @@ public sealed class WatchHostModeTests : IDisposable
         UsnJournalCursor since, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         yield return ([], since);
-        await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+        await CancellationWaits.UntilCancelledAsync(cancellationToken).ConfigureAwait(false);
     }
 
     TempDirectory _directoryOwner = null!;

@@ -407,7 +407,7 @@ public sealed class FileIndexInlineContentTests
             Before = async token =>
             {
                 reached.SetResult();
-                await Task.Delay(Timeout.Infinite, token);
+                await CancellationWaits.UntilCancelledAsync(token);
             }
         };
         await using var index = await OpenAsync(reader);
@@ -428,7 +428,7 @@ public sealed class FileIndexInlineContentTests
             Before = async token =>
             {
                 reached.SetResult();
-                await Task.Delay(Timeout.Infinite, token);
+                await CancellationWaits.UntilCancelledAsync(token);
             }
         };
         var index = await OpenAsync(reader);

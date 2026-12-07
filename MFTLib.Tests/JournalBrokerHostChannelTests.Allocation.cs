@@ -91,7 +91,7 @@ public partial class JournalBrokerHostChannelTests
                 break;
         }
 
-        await WaitUntilAsync(() => scans['D'].Allowance!.Count == 4);
+        await UntilAsync(host.ParseThreads, () => scans['D'].Allowance!.Count == 4);
         scans['D'].Gate.Release();
         await HostChannelHarness.ReadToEndAsync(pipeD);
     }
@@ -165,9 +165,9 @@ public partial class JournalBrokerHostChannelTests
         await scans['C'].Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
 
         var pipeD = await harness.OpenScanChannelAsync('D');
-        await WaitUntilAsync(() => host.ParseThreads.QueuedScanCount == 1);
+        await UntilAsync(host.ParseThreads, () => host.ParseThreads.QueuedScanCount == 1);
         await pipeD.DisposeAsync();
-        await WaitUntilAsync(() => host.ParseThreads.QueuedScanCount == 0);
+        await UntilAsync(host.ParseThreads, () => host.ParseThreads.QueuedScanCount == 0);
 
         scans['C'].Gate.Release();
         await HostChannelHarness.ReadToEndAsync(pipeC);
@@ -196,10 +196,10 @@ public partial class JournalBrokerHostChannelTests
         var pipeD = await harness.OpenScanChannelAsync('D');
         await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
         var pipeE = await harness.OpenScanChannelAsync('E');
-        await WaitUntilAsync(() => host.ParseThreads.QueuedScanCount == 1);
+        await UntilAsync(host.ParseThreads, () => host.ParseThreads.QueuedScanCount == 1);
 
         await pipeC.DisposeAsync();
-        await WaitUntilAsync(() => scans['C'].Token.IsCancellationRequested);
+        await CancelledAsync(scans['C'].Token).WaitAsync(HangGuard, TestContext.CancellationToken);
 
         Assert.AreEqual(1, scans['D'].Allowance!.Count, "The closed scan's share is still in use by its source.");
         Assert.AreEqual(1, host.ParseThreads.QueuedScanCount);
@@ -267,13 +267,38 @@ public partial class JournalBrokerHostChannelTests
         return running;
     }
 
-    static async Task WaitUntilAsync(Func<bool> condition)
+    /// <summary>Completes once <paramref name="condition" /> holds, checked after every change the allocator makes.</summary>
+    async Task UntilAsync(ParseThreadAllocator allocator, Func<bool> condition)
     {
-        using var guard = new CancellationTokenSource(HangGuard);
-        while (!condition())
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        allocator.Changed = () =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(10), guard.Token);
+            if (condition())
+            {
+                reached.TrySetResult();
+            }
+        };
+        try
+        {
+            if (condition())
+            {
+                reached.TrySetResult();
+            }
+
+            await reached.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
         }
+        finally
+        {
+            allocator.Changed = null;
+        }
+    }
+
+    /// <summary>Completes once <paramref name="token" /> is cancelled.</summary>
+    static Task CancelledAsync(CancellationToken token)
+    {
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        token.Register(() => cancelled.TrySetResult());
+        return cancelled.Task;
     }
 
     // One held scan source per volume: records its allowance and token, reports entry, and parks

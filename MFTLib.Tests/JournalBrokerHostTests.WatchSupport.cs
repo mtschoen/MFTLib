@@ -53,7 +53,7 @@ public partial class JournalBrokerHostTests
             yield return batch;
         }
 
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        await CancellationWaits.UntilCancelledAsync(cancellationToken);
     }
 
     // Yields its batches and then completes normally, so the channel ends by itself.
@@ -87,7 +87,7 @@ public partial class JournalBrokerHostTests
         yield return firstBatch;
         await secondBatchGate.WaitAsync(cancellationToken);
         yield return secondBatch;
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        await CancellationWaits.UntilCancelledAsync(cancellationToken);
     }
 
     // Yields one batch, parks until the gate completes, then faults for real. With the pipe

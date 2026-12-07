@@ -377,7 +377,7 @@ public partial class JournalBrokerHostChannelTests
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         operation.WaitingOnVolume();
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        await CancellationWaits.UntilCancelledAsync(cancellationToken);
         yield break;
     }
 
