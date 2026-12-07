@@ -10,7 +10,50 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed partial class WallClockBanTests
 {
+    [ThreadStatic]
+    static bool _insideCancel;
+
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task CancellationWait_ParkedAwaiterResumesOutsideCancelStack()
+    {
+        using var source = new CancellationTokenSource();
+        var token = source.Token;
+        var observation = ObserveCancellationAsync(token);
+        Assert.IsFalse(observation.IsCompleted, "The awaiter should park before cancellation.");
+
+        await Task.Run(() =>
+        {
+            _insideCancel = true;
+            try
+            {
+                source.Cancel();
+            }
+            finally
+            {
+                _insideCancel = false;
+            }
+        });
+
+        var (ranInsideCancel, observedToken) = await observation.WaitAsync(TestContext.CancellationToken);
+        Assert.IsFalse(ranInsideCancel, "A parked awaiter must not unwind on the Cancel() stack.");
+        Assert.AreEqual(token, observedToken);
+
+        static async Task<(bool RanInsideCancel, CancellationToken Token)> ObserveCancellationAsync(CancellationToken token)
+        {
+            try
+            {
+                await CancellationWaits.UntilCancelledAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception)
+            {
+                return (_insideCancel, exception.CancellationToken);
+            }
+
+            throw new AssertFailedException("The wait completed without cancellation.");
+        }
+    }
 
     [TestMethod]
     [DataRow("MFTLib.Tests/MFTLib.Tests.csproj")]

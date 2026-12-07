@@ -6,6 +6,12 @@ static class CancellationWaits
     ///     Completes as cancelled once <paramref name="cancellationToken" /> is cancelled and never completes otherwise:
     ///     a double that parks until its operation is cancelled, without a real-time delay.
     /// </summary>
-    public static Task UntilCancelledAsync(CancellationToken cancellationToken) =>
-        new TaskCompletionSource().Task.WaitAsync(cancellationToken);
+    public static async Task UntilCancelledAsync(CancellationToken cancellationToken)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = cancellationToken.Register(
+            static (state, token) => ((TaskCompletionSource)state!).TrySetCanceled(token),
+            completion);
+        await completion.Task.ConfigureAwait(false);
+    }
 }
