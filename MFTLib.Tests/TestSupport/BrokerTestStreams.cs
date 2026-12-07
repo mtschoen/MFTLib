@@ -61,7 +61,7 @@ sealed class HeldWrites
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref held._attempts);
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
     }
 }

@@ -22,6 +22,7 @@ sealed partial class WatchHarness : IDisposable
     readonly Dictionary<char, IndexWatchTarget> _cursorsByDrive;
     readonly Dictionary<char, FileIndex> _indicesByDrive = [];
     readonly ConcurrentDictionary<char, BlockFile> _producedBlocks = [];
+    readonly ConcurrentDictionary<char, TaskCompletionSource<BlockFile>> _nextProducedBlocks = [];
     readonly ConcurrentDictionary<char, Exception> _productionFailuresByDrive = [];
     readonly ConcurrentDictionary<char, TestGate> _productionHoldsByDrive = [];
     readonly ConcurrentDictionary<char, ConcurrentQueue<WatchHarnessScan>> _scriptedScansByDrive = [];
@@ -145,6 +146,11 @@ sealed partial class WatchHarness : IDisposable
     }
 
     public BlockFile BlockFor(char driveLetter) => _producedBlocks[char.ToUpperInvariant(driveLetter)];
+
+    /// <summary>Completes with the next block the producer hands back for the root after this call.</summary>
+    public Task<BlockFile> NextProducedBlockAsync(char driveLetter) =>
+        _nextProducedBlocks.GetOrAdd(char.ToUpperInvariant(driveLetter),
+            static _ => new TaskCompletionSource<BlockFile>(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
 
     public RootStatus RootFor(char driveLetter) => IndexFor(driveLetter).Status;
 
@@ -396,6 +402,11 @@ sealed partial class WatchHarness : IDisposable
         var block = _blockBuilders[driveLetter].OpenForReading(out var validation) ??
                     throw new InvalidOperationException($"Synthetic watch block was invalid: {validation}.");
         _producedBlocks[driveLetter] = block;
+        if (_nextProducedBlocks.TryRemove(driveLetter, out var nextProduced))
+        {
+            nextProduced.TrySetResult(block);
+        }
+
         return new MftBlockProduceResult(block, SkippedRecordCount: 0)
         {
             CatchUpLoss = scripted.CatchUpLoss

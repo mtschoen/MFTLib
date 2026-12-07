@@ -117,7 +117,7 @@ public partial class JournalBrokerHostLivenessTests
             _wedgedEntered.MarkEntered();
             await Wedged.WaitForReleaseAsync(cancellationToken);
             yield return ([JournalEntries.Create(1, Tip.NextUsn, "entry.txt")], Tip with { NextUsn = Tip.NextUsn + 100 });
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
 
         ObservedWriteStream Wrap(string pipeName, Stream hostEnd)

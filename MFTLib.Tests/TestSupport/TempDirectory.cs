@@ -15,26 +15,19 @@ sealed class TempDirectory : IDisposable
 
     public void Dispose()
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        try
         {
-            try
-            {
-                Directory.Delete(Path, recursive: true);
-                return;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return;
-            }
-            catch (IOException) when (attempt < 4)
-            {
-                Thread.Sleep(25);
-            }
-            catch (IOException) when (OperatingSystem.IsWindows())
-            {
-                // A just-unmapped block file can stay locked briefly on Windows.
-                return;
-            }
+            Directory.Delete(Path, recursive: true);
+        }
+        catch (DirectoryNotFoundException exception)
+        {
+            _ = exception;
+        }
+        catch (IOException exception) when (OperatingSystem.IsWindows())
+        {
+            // A just-unmapped block file can stay locked on Windows. A timed retry is not the cure: in a full
+            // run the one directory that hit it was still locked after four 25 ms retries, so it is left behind.
+            _ = exception;
         }
     }
 }

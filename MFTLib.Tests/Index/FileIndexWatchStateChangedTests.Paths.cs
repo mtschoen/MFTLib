@@ -41,11 +41,12 @@ public partial class FileIndexWatchStateChangedTests
             stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None), Token);
             stopDelivering.Entered.Wait(HangGuard, TestContext.CancellationToken);
         };
-        var contendedBefore = index.ContendedWatchStateDeliveriesForTest;
+        var pumpContended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Hooks.WatchStateDeliveryContended = () => pumpContended.TrySetResult();
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await stopDelivering.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await Polling.UntilAsync(() => index.ContendedWatchStateDeliveriesForTest > contendedBefore, HangGuard);
+        await pumpContended.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
         stopDelivering.Release();
         await recorder.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
 

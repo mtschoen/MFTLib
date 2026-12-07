@@ -118,7 +118,7 @@ public partial class JournalBrokerHostTests
     {
         try
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(cancellationToken);
         }
         finally
         {

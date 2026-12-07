@@ -25,10 +25,6 @@ public sealed partial class FileIndex
         /// </summary>
         Lock FaultDeliveryLock { get; } = new();
 
-        long _contendedWatchStateDeliveries;
-
-        public long ContendedWatchStateDeliveries => Interlocked.Read(ref _contendedWatchStateDeliveries);
-
         internal void QueueWatchStateLocked(WatchStateChange change) => (_pendingWatchStates ??= []).Add(change);
 
         /// <summary>
@@ -47,7 +43,7 @@ public sealed partial class FileIndex
         {
             if (!DeliveryLock.TryEnter())
             {
-                Interlocked.Increment(ref _contendedWatchStateDeliveries);
+                Index.Hooks.WatchStateDeliveryContended?.Invoke();
                 DeliveryLock.Enter();
             }
 

@@ -191,8 +191,9 @@ public partial class FileIndexWatchRecoveryTests
         await pumpParked.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
         harness.SetNextProducedCursor('T', WatchHarness.JournalIdentifier, nextUsn: 9000);
 
+        var states = new WatchStateRecorder(index);
         var rescan = index.RescanAsync(Token);
-        await Polling.UntilAsync(() => harness.RootFor('T').Watch.State != WatchState.CaughtUp, HangGuard);
+        await states.WaitForStateAsync('T', change => change.Watch.State != WatchState.CaughtUp);
         var status = harness.RootFor('T');
         Assert.AreEqual(WatchState.CatchingUp, status.Watch.State);
         var wait = index.WaitForCatchUpAsync(Token);

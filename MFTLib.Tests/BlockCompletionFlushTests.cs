@@ -22,7 +22,7 @@ public sealed class BlockCompletionFlushTests : IDisposable
             deleteOnClose: deleteOnClose);
         var flushedRanges = 0;
 
-        new BlockWriter(block).Complete(DateTime.UtcNow, _ => flushedRanges++);
+        new BlockWriter(block).Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), _ => flushedRanges++);
 
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(deleteOnClose, block.DeletesOnClose);

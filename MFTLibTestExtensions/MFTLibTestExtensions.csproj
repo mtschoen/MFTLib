@@ -28,7 +28,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.401" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Real time is banned in test code (docs/test-isolation.md, "Wall-clock ban"); the list lives with MFTLib.Tests. -->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="..\MFTLib.Tests\BannedSymbols.txt" Link="BannedSymbols.txt" />
   </ItemGroup>
 
   <ItemGroup>

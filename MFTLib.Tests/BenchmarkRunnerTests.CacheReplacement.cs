@@ -75,7 +75,7 @@ public partial class BenchmarkRunnerTests
         {
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "file-0000000001", new RowColumns(0, RowFlags.InUse, 0, 1, 0, 0)));
         }
-        writer.Complete(DateTime.UtcNow, null);
+        writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null);
     }
 
     /// <summary>Runs an action once, when the first line containing a marker is written.</summary>

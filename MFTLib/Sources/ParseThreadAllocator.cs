@@ -34,6 +34,13 @@ sealed class ParseThreadAllocator
         }
     }
 
+    /// <summary>
+    ///     Test seam: invoked after every admission, queued arrival, queue departure and release, with the
+    ///     allocator's lock released, so a test can await a queue length or a share instead of polling.
+    ///     Runs on the thread that made the change; must not throw or block.
+    /// </summary>
+    internal Action? Changed { get; set; }
+
     /// <summary>Scans waiting for admission, in arrival order.</summary>
     internal int QueuedScanCount
     {
@@ -54,19 +61,25 @@ sealed class ParseThreadAllocator
     public ValueTask<ParseThreadRegistration> AdmitAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        LinkedListNode<TaskCompletionSource<ParseThreadRegistration>> node;
+        var admission = default(ValueTask<ParseThreadRegistration>);
+        LinkedListNode<TaskCompletionSource<ParseThreadRegistration>>? queued = null;
         lock (_gate)
         {
             if (_queue.Count == 0 && _running.Count < _processorCount)
             {
-                return ValueTask.FromResult(AdmitLocked());
+                admission = ValueTask.FromResult(AdmitLocked());
             }
-
-            node = _queue.AddLast(
-                new TaskCompletionSource<ParseThreadRegistration>(TaskCreationOptions.RunContinuationsAsynchronously));
+            else
+            {
+                queued = _queue.AddLast(
+                    new TaskCompletionSource<ParseThreadRegistration>(TaskCreationOptions.RunContinuationsAsynchronously));
+            }
         }
 
-        return new ValueTask<ParseThreadRegistration>(WaitForAdmissionAsync(node, cancellationToken));
+        Changed?.Invoke();
+        return queued is null
+            ? admission
+            : new ValueTask<ParseThreadRegistration>(WaitForAdmissionAsync(queued, cancellationToken));
     }
 
     async Task<ParseThreadRegistration> WaitForAdmissionAsync(
@@ -92,6 +105,7 @@ sealed class ParseThreadAllocator
             _queue.Remove(node);
         }
 
+        Changed?.Invoke();
         node.Value.TrySetCanceled(cancellationToken);
     }
 
@@ -113,6 +127,8 @@ sealed class ParseThreadAllocator
 
             RebalanceLocked();
         }
+
+        Changed?.Invoke();
 
         // Completed outside the lock: a waiter's continuation never runs while the split is held.
         foreach (var (waiter, admittedRegistration) in admitted)
