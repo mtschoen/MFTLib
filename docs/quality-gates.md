@@ -451,7 +451,14 @@ score-affecting findings were reported. Full diagnostics remain in the JSON.
 Run the gate regression checks with
 `pwsh -NoProfile -File scripts/ci-aislop.tests.ps1` and the preflight caller
 checks with `bash scripts/ci-preflight.tests.sh`. The gate tests include real
-Git/Node fixtures and deterministic heartbeat observations.
+Git/Node fixtures and deterministic heartbeat observations. The preflight
+caller checks run their cases in one shell and capture output through files
+in a scratch directory under the ignored `artifacts/`, deleted at exit, because
+a fork costs tens of milliseconds on Windows. Only harness setup and cleanup,
+the dispatcher's own subshells, cases that would leak shell state, and the
+deliberate real launches (the classifier and detector command lines, the real
+Git merge-base fixture and the Windows post-clean PowerShell fixture) start
+processes.
 
 The runtime also lists checks that cannot be reproduced offline on either host:
 coverage status publication (Gitea token and historical main-line statuses),

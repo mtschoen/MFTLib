@@ -6,6 +6,48 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/tools/ci-preflight.sh" || exit 1
 source "$root/scripts/changed-files.sh" || exit 1
+source "$root/scripts/ci-changed-files.sh" || exit 1
+# The cases run in this one shell wherever they can: on Windows every fork (a command substitution, a pipeline, a
+# subshell or an external tool) costs tens of milliseconds, so output is captured through a file and parsed with
+# builtins. A case keeps a subshell only where it changes shell state the dispatcher would otherwise leak, and says so.
+# The dispatcher's own subshells (each gate, the classifier) are part of the contract under test and stay.
+real_functions="$(declare -f preflight_execute preflight_changed_paths)"
+real_functions="${real_functions/preflight_execute ()/real_preflight_execute ()}"
+eval "${real_functions/preflight_changed_paths ()/real_preflight_changed_paths ()}"
+mkdir -p "$root/artifacts" || exit 1
+scratch="$(mktemp -d "$root/artifacts/ci-preflight-tests.XXXXXXXX")" || exit 1
+trap 'rm -rf -- "$scratch"' EXIT
+# The scratch directory sits inside this checkout; the ceiling keeps every real Git call below it from ever
+# reaching the checkout's own repository, even if a fixture repository failed to initialize.
+export GIT_CEILING_DIRECTORIES="$scratch"
+capture="$scratch/capture"
+
+# Reads a captured file into the named variable, dropping trailing newlines as a command substitution does.
+read_capture() {
+    local -n read_target="$1"
+    IFS= read -r -d '' read_target < "$2" || true
+    read_target="${read_target%"${read_target##*[!$'\n']}"}"
+}
+# Variables that only read_capture assigns, through its name reference.
+cli_output='' git_calls='' emitted_outputs='' file_text='' status_count=''
+
+# Sets line_count to the number of lines of $1 equal to $2 (grep -cx).
+count_exact_lines() {
+    local line
+    line_count=0
+    while IFS= read -r line; do
+        [[ "$line" == "$2" ]] && line_count=$((line_count + 1))
+    done <<< "$1"
+}
+
+# Sets line_count to the number of lines of $1 that contain $2 (grep -c with a fixed string).
+count_lines_containing() {
+    local line
+    line_count=0
+    while IFS= read -r line; do
+        [[ "$line" == *"$2"* ]] && line_count=$((line_count + 1))
+    done <<< "$1"
+}
 
 failures=0
 checks=0
@@ -30,8 +72,9 @@ preflight_execute() {
 }
 preflight_changed_paths() { printf '%s\n' "$changed_paths"; return "$inspection_status"; }
 run_case() {
-    output="$(preflight_main "$@" 2>&1)"
+    preflight_main "$@" > "$capture" 2>&1
     status=$?
+    read_capture output "$capture"
 }
 
 for arguments in '' '--unknown' '--only' '--changed-from' '--only missing' '--all --only docs' '--all --all'; do
@@ -103,8 +146,9 @@ if [[ "$output" == *'EXECUTED windows'* ]]; then failures=$((failures + 1)); fi
 
 check_path_case() {
     local expected="$1" paths="$2" decision decision_status
-    decision="$(changed_files_skip_build <<< "$paths")"
+    changed_files_skip_build <<< "$paths" > "$capture"
     decision_status=$?
+    read_capture decision "$capture"
     assert_equal 0 "$decision_status"
     assert_equal "$expected" "$decision"
     changed_paths="$paths"
@@ -127,8 +171,9 @@ check_path_case() {
 # The pin-only verdict is true only when every changed path is exactly the aislop pin file.
 check_pin_only_case() {
     local expected="$1" paths="$2" decision
-    decision="$(changed_files_pin_only <<< "$paths")"
+    changed_files_pin_only <<< "$paths" > "$capture"
     assert_equal 0 "$?"
+    read_capture decision "$capture"
     assert_equal "$expected" "$decision"
 }
 for paths in '.aislop/fork-commit' $'.aislop/fork-commit\r\n' $'\n.aislop/fork-commit\n'; do
@@ -141,9 +186,16 @@ for paths in \
     './.aislop/fork-commit' '.aislop//fork-commit' '.aislop/fork-commit/' '.aislop\\fork-commit'; do
     check_pin_only_case false "$paths"
 done
-assert_equal true "$(printf '.aislop/fork-commit\n' | bash "$root/scripts/changed-files.sh" --pin-only)"
-assert_equal false "$(printf '.aislop/fork-commit\nREADME.md\n' | bash "$root/scripts/changed-files.sh" --pin-only)"
-assert_equal false "$(printf '.AISLOP/fork-commit\n' | bash -O nocasematch "$root/scripts/changed-files.sh" --pin-only)"
+# Real launches of the executable on purpose: the CLI entry point and its option parsing are the subject.
+bash "$root/scripts/changed-files.sh" --pin-only <<< '.aislop/fork-commit' > "$capture"
+read_capture cli_output "$capture"
+assert_equal true "$cli_output"
+bash "$root/scripts/changed-files.sh" --pin-only <<< $'.aislop/fork-commit\nREADME.md' > "$capture"
+read_capture cli_output "$capture"
+assert_equal false "$cli_output"
+bash -O nocasematch "$root/scripts/changed-files.sh" --pin-only <<< '.AISLOP/fork-commit' > "$capture"
+read_capture cli_output "$capture"
+assert_equal false "$cli_output"
 
 for paths in \
     'docs/quality-gates.md' '.aislop/fork-commit' 'AGENTS.md' \
@@ -167,8 +219,9 @@ done
 all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache'
 check_scope_case() {
     local expected="$1" paths="$2" selection
-    selection="$(changed_files_path_scopes <<< "$paths")"
+    changed_files_path_scopes <<< "$paths" > "$capture"
     assert_equal 0 "$?"
+    read_capture selection "$capture"
     selection="${selection//$'\n'/ }"
     selection="${selection% }"
     if [[ "$expected" != "$selection" ]]; then
@@ -178,7 +231,8 @@ check_scope_case() {
 }
 while IFS='|' read -r expected paths; do
     [[ "$expected" == all ]] && expected="$all_path_scopes"
-    check_scope_case "$expected" "$(printf '%b' "$paths")"
+    printf -v expanded_paths '%b' "$paths"
+    check_scope_case "$expected" "$expanded_paths"
 done <<'CASES'
 |MFTLib/Index/FileIndex.cs
 |MFTLib/Index/FileIndex.cs\ndocs/page.md\nREADME.md
@@ -258,15 +312,18 @@ all|MFTLib/../scripts/x.ps1
 all|MFTLib//Code.cs
 all|MFTLib/
 CASES
-selection="$(printf 'MFTLib/Code.cs\n' | bash "$root/scripts/changed-files.sh" --unknown-option 2> /dev/null)"
+bash "$root/scripts/changed-files.sh" --unknown-option <<< 'MFTLib/Code.cs' > "$capture" 2> /dev/null
 assert_equal 2 "$?"
+read_capture selection "$capture"
 assert_equal '' "$selection"
 # The documented no-argument CLI and the --path-scopes CLI each get one real launch of the executable.
-cli_output="$(printf 'docs/page.md\n' | bash "$root/scripts/changed-files.sh")"
+bash "$root/scripts/changed-files.sh" <<< 'docs/page.md' > "$capture"
 assert_equal 0 "$?"
+read_capture cli_output "$capture"
 assert_equal true "$cli_output"
-cli_output="$(printf 'CHANGELOG.md\n' | bash "$root/scripts/changed-files.sh" --path-scopes)"
+bash "$root/scripts/changed-files.sh" --path-scopes <<< 'CHANGELOG.md' > "$capture"
 assert_equal 0 "$?"
+read_capture cli_output "$capture"
 assert_equal release-offline "$cli_output"
 
 # Local --changed-from applies the same path scopes as CI.
@@ -326,11 +383,12 @@ for selection in all only; do
     assert_contains "$output" 'PASS build-script'
 done
 
-# A sourceable classifier must not inherit case-insensitive matching.
+# A sourceable classifier must not inherit case-insensitive matching. The subshell keeps nocasematch and the
+# re-sourced classifier out of this shell.
 decision="$(
     shopt -s nocasematch
     source "$root/scripts/changed-files.sh" || exit 2
-    printf 'Docs/page.md\n' | changed_files_skip_build
+    changed_files_skip_build <<< 'Docs/page.md'
 )"
 assert_equal 0 "$?"
 assert_equal false "$decision"
@@ -379,41 +437,54 @@ assert_equal 0 "$status"
 assert_contains "$output" 'SKIP script-syntax: requires windows (host linux)'
 assert_contains "$output" 'SKIP script-syntax-tests: requires windows (host linux)'
 
+# The scenarios below run the real executor in this shell and double only the external launchers it calls.
+# restore_harness_doubles removes the launcher doubles before anything later starts a real bash.
+use_real_executor() {
+    preflight_execute() { real_preflight_execute "$@"; }
+}
+restore_harness_doubles() {
+    unset -f pwsh python3 bash dotnet
+    preflight_execute() {
+        printf 'EXECUTED %s\n' "$1"
+        [[ "$1" != "${failing_gate:-}" ]]
+    }
+    preflight_platform() { printf 'linux'; }
+}
+
 for dispatch_gate in build-script generate-test-report; do
     case "$dispatch_gate" in
         build-script) command='-NoProfile -File scripts/build-windows.tests.ps1' ;;
         generate-test-report) command='-B tools/test_generate_test_report.py' ;;
     esac
     for dispatch_selection in only all; do
-        output="$(
-            # Restore the real executor; double only external script launchers.
-            source "$root/tools/ci-preflight.sh"
-            preflight_platform() { printf 'windows'; }
-            pwsh() {
-                printf 'INVOKED %s\n' "$*"
-                if [[ "$dispatch_gate" == build-script && "$*" == "$command" ]]; then
-                    [[ "$#" -eq 3 ]] || return 97
-                    return 23
-                fi
-                return 0
-            }
-            python3() {
-                printf 'INVOKED %s\n' "$*"
-                if [[ "$dispatch_gate" == generate-test-report && "$*" == "$command" ]]; then
-                    [[ "$#" -eq 2 ]] || return 97
-                    return 23
-                fi
-                return 0
-            }
-            bash() { printf 'INVOKED %s\n' "$*"; }
-            dotnet() { printf 'INVOKED %s\n' "$*"; }
-            if [[ "$dispatch_selection" == only ]]; then
-                preflight_main --only "$dispatch_gate"
-            else
-                preflight_main --all
+        use_real_executor
+        preflight_platform() { printf 'windows'; }
+        pwsh() {
+            printf 'INVOKED %s\n' "$*"
+            if [[ "$dispatch_gate" == build-script && "$*" == "$command" ]]; then
+                [[ "$#" -eq 3 ]] || return 97
+                return 23
             fi
-        )"
+            return 0
+        }
+        python3() {
+            printf 'INVOKED %s\n' "$*"
+            if [[ "$dispatch_gate" == generate-test-report && "$*" == "$command" ]]; then
+                [[ "$#" -eq 2 ]] || return 97
+                return 23
+            fi
+            return 0
+        }
+        bash() { printf 'INVOKED %s\n' "$*"; }
+        dotnet() { printf 'INVOKED %s\n' "$*"; }
+        if [[ "$dispatch_selection" == only ]]; then
+            preflight_main --only "$dispatch_gate" > "$capture"
+        else
+            preflight_main --all > "$capture"
+        fi
         status=$?
+        restore_harness_doubles
+        read_capture output "$capture"
         assert_equal 1 "$status"
         assert_contains "$output" "INVOKED $command"
         assert_contains "$output" "FAIL $dispatch_gate: exit 23"
@@ -429,21 +500,21 @@ for dispatch_gate in build-script generate-test-report; do
 done
 
 for scenario in success coverage-failure companion-failure; do
-    output="$(
-        source "$root/tools/ci-preflight.sh"
-        preflight_platform() { printf 'windows'; }
-        pwsh() {
-            printf 'INVOKED %s\n' "$*"
-            case "$scenario:$*" in
-                'coverage-failure:'*'scripts/run-coverage.ps1'*) return 19 ;;
-                'companion-failure:'*'scripts/test-query-instrumentation.ps1'*) return 29 ;;
-            esac
-            return 0
-        }
-        dotnet() { return 0; }
-        preflight_main --only windows
-    )"
+    use_real_executor
+    preflight_platform() { printf 'windows'; }
+    pwsh() {
+        printf 'INVOKED %s\n' "$*"
+        case "$scenario:$*" in
+            'coverage-failure:'*'scripts/run-coverage.ps1'*) return 19 ;;
+            'companion-failure:'*'scripts/test-query-instrumentation.ps1'*) return 29 ;;
+        esac
+        return 0
+    }
+    dotnet() { return 0; }
+    preflight_main --only windows > "$capture"
     status=$?
+    restore_harness_doubles
+    read_capture output "$capture"
     assert_contains "$output" 'INVOKED -NoProfile -File scripts/run-coverage.ps1 -NonInteractive'
     if [[ "$scenario" == coverage-failure ]]; then
         assert_equal 1 "$status"
@@ -464,17 +535,17 @@ for scenario in success coverage-failure companion-failure; do
 done
 
 for scenario in success coverage-failure companion-failure; do
-    output="$(
-        source "$root/tools/ci-preflight.sh"
-        preflight_platform() { printf 'linux'; }
-        bash() {
-            printf 'INVOKED bash %s\n' "$*"
-            [[ "$scenario" != coverage-failure && ( "$*" != *--query-instrumentation-only* || "$scenario" != companion-failure ) ]]
-        }
-        dotnet() { return 0; }
-        preflight_main --only linux
-    )"
+    use_real_executor
+    preflight_platform() { printf 'linux'; }
+    bash() {
+        printf 'INVOKED bash %s\n' "$*"
+        [[ "$scenario" != coverage-failure && ( "$*" != *--query-instrumentation-only* || "$scenario" != companion-failure ) ]]
+    }
+    dotnet() { return 0; }
+    preflight_main --only linux > "$capture"
     status=$?
+    restore_harness_doubles
+    read_capture output "$capture"
     assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh'
     if [[ "$scenario" == coverage-failure ]]; then
         assert_equal 1 "$status"
@@ -494,20 +565,20 @@ for scenario in success coverage-failure companion-failure; do
 done
 
 for scenario in success build-failure scan-failure; do
-    output="$(
-        source "$root/tools/ci-preflight.sh"
-        preflight_platform() { printf 'windows'; }
-        pwsh() {
-            printf 'INVOKED %s\n' "$*"
-            case "$scenario:$*" in
-                'build-failure:'*'scripts/build-windows.ps1'*) return 23 ;;
-                'scan-failure:'*'scripts/ci-aislop.ps1'*) return 17 ;;
-            esac
-            return 0
-        }
-        preflight_main --only aislop
-    )"
+    use_real_executor
+    preflight_platform() { printf 'windows'; }
+    pwsh() {
+        printf 'INVOKED %s\n' "$*"
+        case "$scenario:$*" in
+            'build-failure:'*'scripts/build-windows.ps1'*) return 23 ;;
+            'scan-failure:'*'scripts/ci-aislop.ps1'*) return 17 ;;
+        esac
+        return 0
+    }
+    preflight_main --only aislop > "$capture"
     status=$?
+    restore_harness_doubles
+    read_capture output "$capture"
     assert_contains "$output" 'INVOKED -NoProfile -File scripts/build-windows.ps1'
     if [[ "$scenario" == build-failure ]]; then
         assert_equal 1 "$status"
@@ -518,7 +589,10 @@ for scenario in success build-failure scan-failure; do
         fi
     else
         assert_contains "$output" 'INVOKED -NoProfile -File scripts/ci-aislop.ps1'
-        calls="$(printf '%s\n' "$output" | grep '^INVOKED ')"
+        calls=''
+        while IFS= read -r line; do
+            [[ "$line" == 'INVOKED '* ]] && calls+="${calls:+$'\n'}$line"
+        done <<< "$output"
         assert_equal $'INVOKED -NoProfile -File scripts/build-windows.ps1\nINVOKED -NoProfile -File scripts/ci-aislop.ps1' "$calls"
         if [[ "$scenario" == scan-failure ]]; then
             assert_equal 1 "$status"
@@ -530,29 +604,28 @@ for scenario in success build-failure scan-failure; do
     fi
 done
 
-output="$(
-    source "$root/tools/ci-preflight.sh"
-    preflight_platform() { printf 'linux'; }
-    dotnet() {
-        printf 'INVOKED %s\n' "$*"
-        [[ "$1" != run ]]
-    }
-    preflight_main --only init
-)"
+use_real_executor
+preflight_platform() { printf 'linux'; }
+dotnet() {
+    printf 'INVOKED %s\n' "$*"
+    [[ "$1" != run ]]
+}
+preflight_main --only init > "$capture"
 status=$?
+restore_harness_doubles
+read_capture output "$capture"
 assert_equal 1 "$status"
 assert_contains "$output" 'INVOKED restore scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --locked-mode'
 assert_contains "$output" 'INVOKED run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj -c Release -p:Platform=x64 --no-restore'
 assert_contains "$output" 'FAIL init-linux: exit 1'
 
-scratch="$(mktemp -d)" || exit 1
-trap 'rm -rf -- "$scratch"' EXIT
 git_log="$scratch/git calls.txt"
-emitted_outputs="$scratch/emitted outputs.txt"
 export GITHUB_OUTPUT="$scratch/actions output.txt"
 
 mkdir -p "$scratch/tools" "$scratch/scripts"
 cp "$root/tools/ci-preflight.sh" "$scratch/tools/"
+# These cases source a copy of the dispatcher whose root is the scratch directory, so each keeps a subshell: the
+# copy redefines the dispatcher's root and functions, which must not leak into this shell.
 output="$(
     exec 2>&1
     source "$scratch/tools/ci-preflight.sh" || exit 2
@@ -563,9 +636,12 @@ output="$(
 )"
 assert_equal 0 "$?"
 assert_contains "$output" 'changed-file classification failed; running all gates'
-assert_equal 2 "$(grep -cx 'PASS windows' <<< "$output")"
-assert_equal 2 "$(grep -cx 'PASS build-script' <<< "$output")"
-assert_equal 3 "$(grep -cx 'PASS docs' <<< "$output")"
+count_exact_lines "$output" 'PASS windows'
+assert_equal 2 "$line_count"
+count_exact_lines "$output" 'PASS build-script'
+assert_equal 2 "$line_count"
+count_exact_lines "$output" 'PASS docs'
+assert_equal 3 "$line_count"
 
 # A classifier that exits, even successfully, cannot end preflight or select fewer gates.
 for early_exit in 'exit 9' 'exit 0' 'changed_files_skip_build() { printf "true\n"; return 9; }' 'changed_files_path_scopes() { printf "release-offline\n"; return 9; }'; do
@@ -587,57 +663,62 @@ for early_exit in 'exit 9' 'exit 0' 'changed_files_skip_build() { printf "true\n
     assert_contains "$output" 'PREFLIGHT PASS'
 done
 
+# Sets expected_outputs to the GITHUB_OUTPUT text the detector should leave.
 expected_ci_outputs() {
     local skip="$1" selected="$2" pin_only="${3:-false}" scope value
     [[ "$selected" == all ]] && selected="$all_path_scopes"
-    printf 'existing=value\nskip_build=%s\npin_only=%s' "$skip" "$pin_only"
+    printf -v expected_outputs 'existing=value\nskip_build=%s\npin_only=%s' "$skip" "$pin_only"
     for scope in $all_path_scopes; do
         value=false
         if [[ " $selected " == *" $scope "* ]]; then value=true; fi
-        printf '\nrun_%s=%s' "${scope//-/_}" "$value"
+        printf -v expected_outputs '%s\nrun_%s=%s' "$expected_outputs" "${scope//-/_}" "$value"
     done
 }
+# The detector runs in this shell. Its Git boundary is the git double below, defined until the CLI section replaces
+# it; a failing classifier is redefined for one case and restored by sourcing the classifier again.
+git() {
+    [[ "$1" == rev-parse ]] || printf '%s\n' "$*" >> "$git_log"
+    case "$1" in
+        rev-parse)
+            printf '%s\n' "$shallow_state" ;;
+        fetch)
+            printf '%s\n' 'docs/fetch-diagnostic.md'
+            return "$fetch_status" ;;
+        diff)
+            printf '%s' "$diff_paths"
+            return "$diff_status" ;;
+        *) printf 'Unexpected git command: %s\n' "$*" >&2; return 97 ;;
+    esac
+}
 run_ci_case() {
-    local expected="$1" requested_scopes="${2:-all}" expected_pin_only="${3:-false}"
+    local expected="$1" requested_scopes="${2:-all}" expected_pin_only="${3:-false}" actual_outputs
     : > "$git_log"
     printf 'existing=value\n' > "$GITHUB_OUTPUT"
-    output="$(
-        source "$root/scripts/ci-changed-files.sh" || exit 2
-        case "${failing_classifier:-}" in
-            skip-build) changed_files_skip_build() { printf 'true\n'; return 9; } ;;
-            path-scopes) changed_files_path_scopes() { return 9; } ;;
-            pin-only) changed_files_pin_only() { printf 'true\n'; return 9; } ;;
-        esac
-        git() {
-            [[ "$1" == rev-parse ]] || printf '%s\n' "$*" >> "$git_log"
-            case "$1" in
-                rev-parse)
-                    printf '%s\n' "$shallow_state" ;;
-                fetch)
-                    printf '%s\n' 'docs/fetch-diagnostic.md'
-                    return "$fetch_status" ;;
-                diff)
-                    printf '%s' "$diff_paths"
-                    return "$diff_status" ;;
-                *) printf 'Unexpected git command: %s\n' "$*" >&2; return 97 ;;
-            esac
-        }
-        ci_changed_files_main
-    )"
+    case "${failing_classifier:-}" in
+        skip-build) changed_files_skip_build() { printf 'true\n'; return 9; } ;;
+        path-scopes) changed_files_path_scopes() { return 9; } ;;
+        pin-only) changed_files_pin_only() { printf 'true\n'; return 9; } ;;
+    esac
+    ci_changed_files_main > "$capture"
     status=$?
+    if [[ -n "${failing_classifier:-}" ]]; then source "$root/scripts/changed-files.sh"; fi
     assert_equal 0 "$status"
-    assert_equal "$(expected_ci_outputs "$expected" "$requested_scopes" "$expected_pin_only")" "$(cat "$GITHUB_OUTPUT")"
+    expected_ci_outputs "$expected" "$requested_scopes" "$expected_pin_only"
+    read_capture actual_outputs "$GITHUB_OUTPUT"
+    assert_equal "$expected_outputs" "$actual_outputs"
 }
 
 export GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main
 shallow_state=true
 fetch_status=0 diff_status=0 diff_paths=$'docs/page.md\nREADME.md\n'
 run_ci_case true none
-assert_equal $'fetch --no-tags --unshallow origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal $'fetch --no-tags --unshallow origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$git_calls"
 
 shallow_state=false
 run_ci_case true none
-assert_equal $'fetch --no-tags origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal $'fetch --no-tags origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$git_calls"
 shallow_state=true
 for diff_paths in '' $'docs/page.md\nnew.cs' 'Docs/page.md' '.gitea/workflows/test.yml' 'scripts/changed-files.sh'; do
     run_ci_case false
@@ -663,11 +744,13 @@ run_ci_case false
 diff_paths='docs/page.md'
 diff_status=23
 run_ci_case false
-assert_contains "$(cat "$git_log")" 'diff --no-renames --name-only'
+read_capture git_calls "$git_log"
+assert_contains "$git_calls" 'diff --no-renames --name-only'
 diff_status=0
 fetch_status=24
 run_ci_case false
-assert_equal 'fetch --no-tags --unshallow origin main' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal 'fetch --no-tags --unshallow origin main' "$git_calls"
 fetch_status=0
 
 # A failing classifier runs everything, whatever it printed.
@@ -682,16 +765,19 @@ failing_classifier=''
 export EVENT_BEFORE=1111111111111111111111111111111111111111 EVENT_AFTER=2222222222222222222222222222222222222222
 for GITHUB_EVENT_NAME in '' workflow_dispatch unknown push schedule; do
     run_ci_case false
-    assert_equal '' "$(cat "$git_log")"
+    read_capture git_calls "$git_log"
+    assert_equal '' "$git_calls"
 done
 GITHUB_EVENT_NAME=pull_request
 GITHUB_BASE_REF=''
 run_ci_case false
-assert_equal '' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal '' "$git_calls"
 GITHUB_BASE_REF=missing-reference
 fetch_status=1
 run_ci_case false
-assert_equal 'fetch --no-tags --unshallow origin missing-reference' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal 'fetch --no-tags --unshallow origin missing-reference' "$git_calls"
 fetch_status=0
 GITHUB_BASE_REF=main
 
@@ -706,62 +792,68 @@ export git_log
 GITHUB_EVENT_NAME=unknown
 : > "$git_log"
 printf 'existing=value\n' > "$GITHUB_OUTPUT"
-output="$(bash "$root/scripts/ci-changed-files.sh")"
+# Real launches of the detector script on purpose: its direct-execution guard is the subject.
+bash "$root/scripts/ci-changed-files.sh" > "$capture"
 assert_equal 0 "$?"
-assert_equal "$(expected_ci_outputs false all)" "$(cat "$GITHUB_OUTPUT")"
-cp "$GITHUB_OUTPUT" "$emitted_outputs"
-assert_equal '' "$(cat "$git_log")"
-output="$(GITHUB_OUTPUT="$scratch/missing/output" bash "$root/scripts/ci-changed-files.sh" 2>&1)"
+expected_ci_outputs false all
+read_capture emitted_outputs "$GITHUB_OUTPUT"
+assert_equal "$expected_outputs" "$emitted_outputs"
+read_capture git_calls "$git_log"
+assert_equal '' "$git_calls"
+GITHUB_OUTPUT="$scratch/missing/output" bash "$root/scripts/ci-changed-files.sh" > "$capture" 2>&1
 status=$?
 assert_equal 1 "$status"
-output="$(GITHUB_OUTPUT='' bash "$root/scripts/ci-changed-files.sh" 2>&1)"
+GITHUB_OUTPUT='' bash "$root/scripts/ci-changed-files.sh" > "$capture" 2>&1
 status=$?
 assert_equal 1 "$status"
-assert_equal '' "$(cat "$git_log")"
+read_capture git_calls "$git_log"
+assert_equal '' "$git_calls"
 unset -f git
 
 # Exercise the real local input adapter, replacing only its Git boundary.
 for scenario in allowed untracked-source diff-failure untracked-failure; do
     : > "$git_log"
-    output="$(
-        source "$root/tools/ci-preflight.sh" || exit 2
-        preflight_platform() { printf 'windows'; }
-        preflight_execute() { printf 'EXECUTED %s\n' "$1"; }
-        git() {
-            printf '%s\n' "$*" >> "$git_log"
-            case "$1" in
-                diff)
-                    printf 'docs/tracked.md\n'
-                    [[ "$scenario" != diff-failure ]] ;;
-                ls-files)
-                    if [[ "$scenario" == untracked-source ]]; then
-                        printf 'new.cs\n'
-                    else
-                        printf 'docs/untracked.md\n'
-                    fi
-                    [[ "$scenario" != untracked-failure ]] ;;
-                *) printf 'Unexpected git command: %s\n' "$*" >&2; return 97 ;;
-            esac
-        }
-        preflight_main --changed-from main
-    )"
+    preflight_changed_paths() { real_preflight_changed_paths "$@"; }
+    preflight_platform() { printf 'windows'; }
+    preflight_execute() { printf 'EXECUTED %s\n' "$1"; }
+    git() {
+        printf '%s\n' "$*" >> "$git_log"
+        case "$1" in
+            diff)
+                printf 'docs/tracked.md\n'
+                [[ "$scenario" != diff-failure ]] ;;
+            ls-files)
+                if [[ "$scenario" == untracked-source ]]; then
+                    printf 'new.cs\n'
+                else
+                    printf 'docs/untracked.md\n'
+                fi
+                [[ "$scenario" != untracked-failure ]] ;;
+            *) printf 'Unexpected git command: %s\n' "$*" >&2; return 97 ;;
+        esac
+    }
+    preflight_main --changed-from main > "$capture"
     assert_equal 0 "$?"
+    unset -f git
+    read_capture output "$capture"
     if [[ "$scenario" == allowed ]]; then
         assert_contains "$output" 'SKIP windows: workflow docs-only/pin-only filter'
     else
         assert_contains "$output" 'PASS windows'
     fi
     if [[ "$scenario" == diff-failure ]]; then
-        assert_equal 'diff --no-renames --name-only main --' "$(cat "$git_log")"
+        read_capture git_calls "$git_log"
+        assert_equal 'diff --no-renames --name-only main --' "$git_calls"
     else
-        assert_equal $'diff --no-renames --name-only main --\nls-files --others --exclude-standard' "$(cat "$git_log")"
+        read_capture git_calls "$git_log"
+        assert_equal $'diff --no-renames --name-only main --\nls-files --others --exclude-standard' "$git_calls"
     fi
     if [[ "$scenario" == *failure ]]; then
         assert_contains "$output" 'changed-file inspection failed; running all gates'
     fi
 done
 
-# Real Git, no doubles: a pin-only branch that is behind its base reads as pin-only, and base-side paths never count.
+# Real Git on purpose, no doubles: a pin-only branch that is behind its base reads as pin-only, and base-side paths never count.
 # The bare origin and the shallow clone model the runner checkout; the base advances after the branch point.
 merge_base_root="$scratch/merge-base"
 mkdir -p "$merge_base_root"
@@ -784,6 +876,7 @@ git -C "$merge_base_root/work" add -A
 git -C "$merge_base_root/work" "${git_identity[@]}" commit -q -m 'base moves ahead'
 git -C "$merge_base_root/work" push -q origin main 2> /dev/null
 git clone -q --depth=1 --branch bump "file://$merge_base_root/origin.git" "$merge_base_root/runner" 2> /dev/null
+# The subshell keeps the cd and the re-sourced detector out of this shell.
 behind_paths="$(
     cd "$merge_base_root/runner" || exit 2
     GITHUB_BASE_REF=main
@@ -791,71 +884,121 @@ behind_paths="$(
     ci_changed_paths 2> /dev/null
 )"
 assert_equal '.aislop/fork-commit' "$behind_paths"
-assert_equal true "$(changed_files_pin_only <<< "$behind_paths")"
-rm -rf "$merge_base_root"
+changed_files_pin_only <<< "$behind_paths" > "$capture"
+read_capture decision "$capture"
+assert_equal true "$decision"
 
+# The workflow checks below parse test.yml with builtins: each helper sets a global instead of printing, so no
+# command substitution or awk, grep or sed process is needed. The file is re-read on every call because the negative
+# cases rewrite the copy under $root.
+
+# Sets workflow_block to the lines of job $1 (from its header to the next job header), without carriage returns.
 workflow_job() {
-    awk -v requested="$1" '
-        { sub(/\r$/, "") }
-        /^  [a-z][a-z-]*:$/ { selected = ($0 == "  " requested ":") }
-        selected { print }
-    ' "$root/.gitea/workflows/test.yml"
+    local requested="$1" line selected=false
+    local -a lines
+    workflow_block=''
+    mapfile -t lines < "$root/.gitea/workflows/test.yml"
+    for line in "${lines[@]}"; do
+        line="${line%$'\r'}"
+        if [[ "$line" =~ ^\ \ [a-z][a-z-]*:$ ]]; then
+            selected=false
+            [[ "$line" == "  $requested:" ]] && selected=true
+        fi
+        if [[ "$selected" == true ]]; then workflow_block+="$line"$'\n'; fi
+    done
+    workflow_block="${workflow_block%"${workflow_block##*[!$'\n']}"}"
 }
-block="$(workflow_job windows)"
+# Sets line_count to the number of lines of $1 that match the extended regular expression $2 (grep -E -c).
+count_lines_matching() {
+    local line
+    line_count=0
+    while IFS= read -r line; do
+        [[ "$line" =~ $2 ]] && line_count=$((line_count + 1))
+    done <<< "$1"
+}
+# Sets file_text to the contents of the file $1.
+read_file() { read_capture file_text "$1"; }
+
+workflow_job windows
+block="$workflow_block"
 prefix="${block%%      - name: Determine changed files*}"
 assert_contains "$prefix" 'run: pwsh -NoProfile -File scripts/test-script-syntax.ps1'
 assert_contains "$prefix" 'run: pwsh -NoProfile -File scripts/script-syntax.tests.ps1'
 # Step-level guards only: the job-level WINDOWS_CI switch sits at four spaces and is allowed.
-assert_equal 0 "$(printf '%s\n' "$prefix" | grep -c -E '^      (- |  )if:')"
-block="$(workflow_job linux-package)"
+count_lines_matching "$prefix" '^      (- |  )if:'
+assert_equal 0 "$line_count"
+workflow_job linux-package
+block="$workflow_block"
 assert_contains "$block" 'run: bash scripts/check-linux-native.tests.sh'
 for job in windows linux linux-package; do
-    block="$(workflow_job "$job")"
-    assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'id: changed-files')"
+    workflow_job "$job"
+    block="$workflow_block"
+    count_lines_containing "$block" 'id: changed-files'
+    assert_equal 1 "$line_count"
     assert_contains "$block" 'id: native-key
         continue-on-error: true'
     assert_contains "$block" "id: native-cache
         continue-on-error: true
         if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
-    assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'bash scripts/ci-changed-files.sh')"
+    count_lines_containing "$block" 'bash scripts/ci-changed-files.sh'
+    assert_equal 1 "$line_count"
     for obsolete in 'check_files()' 'git fetch' 'git diff' '-notmatch'; do
-        assert_equal 0 "$(printf '%s\n' "$block" | grep -F -c -- "$obsolete")"
+        count_lines_containing "$block" "$obsolete"
+        assert_equal 0 "$line_count"
     done
 done
-assert_equal 0 "$(grep -F -c 'path: ~/.nuget/packages' "$root/.gitea/workflows/test.yml")"
+read_file "$root/.gitea/workflows/test.yml"
+count_lines_containing "$file_text" 'path: ~/.nuget/packages'
+assert_equal 0 "$line_count"
 # Every step after a job's detector is guarded: tooling self-tests by their own run_<scope> output, everything
 # else (build, coverage, package, upload, status) by skip_build. Upload and status steps also run always().
-step_guards() {
-    workflow_job "$1" | awk '
-        function flush() {
-            if (name != "" && seen) {
-                guard = "unguarded"
-                if (index(condition, "steps.changed-files.outputs.skip_build != '\''true'\''")) guard = "skip_build"
-                else if (condition == "        if: steps.changed-files.outputs.pin_only != '\''true'\''") guard = "pin_only"
-                else if (match(condition, /steps\.changed-files\.outputs\.run_[a-z_]+ != '\''false'\''/)) {
-                    guard = substr(condition, RSTART + 28, RLENGTH - 39)
-                    if (condition != "        if: steps.changed-files.outputs." guard " != '\''false'\''") guard = "invalid " condition
-                }
-                if (name ~ /^(Upload|Post coverage status)/ && index(condition, "always()") == 0) guard = guard " without always()"
-                print name ": " guard
-            }
-            name = ""; condition = ""
-        }
-        /^      - / { flush() }
-        /^      - name: / { name = substr($0, 15) }
-        /^        id: changed-files/ { seen = 2 }
-        /^        if: / { condition = $0 }
-        /^      - name: Determine changed files/ { name = "" }
-        END { flush() }
-    '
+# Appends one "name: guard" line to step_guard_lines for a step seen after the detector.
+append_step_guard() {
+    local name="$1" condition="$2" guard=unguarded
+    local run_guard="steps\\.changed-files\\.outputs\\.(run_[a-z_]+) != 'false'"
+    [[ -n "$name" && "$3" == true ]] || return 0
+    if [[ "$condition" == *"steps.changed-files.outputs.skip_build != 'true'"* ]]; then
+        guard=skip_build
+    elif [[ "$condition" == "        if: steps.changed-files.outputs.pin_only != 'true'" ]]; then
+        guard=pin_only
+    elif [[ "$condition" =~ $run_guard ]]; then
+        guard="${BASH_REMATCH[1]}"
+        if [[ "$condition" != "        if: steps.changed-files.outputs.$guard != 'false'" ]]; then guard="invalid $condition"; fi
+    fi
+    if [[ "$name" =~ ^(Upload|Post\ coverage\ status) && "$condition" != *'always()'* ]]; then guard+=' without always()'; fi
+    step_guard_lines+="$name: $guard"$'\n'
 }
+# Sets step_guard_lines to one "name: guard" line per step after job $1's detector.
+step_guards() {
+    local line name='' condition='' seen=false
+    step_guard_lines=''
+    workflow_job "$1"
+    while IFS= read -r line; do
+        if [[ "$line" == '      - '* ]]; then
+            append_step_guard "$name" "$condition" "$seen"
+            name=''
+            condition=''
+        fi
+        if [[ "$line" == '      - name: '* ]]; then name="${line:14}"; fi
+        if [[ "$line" == '        id: changed-files'* ]]; then seen=true; fi
+        if [[ "$line" == '        if: '* ]]; then condition="$line"; fi
+        if [[ "$line" == '      - name: Determine changed files'* ]]; then name=''; fi
+    done <<< "$workflow_block"
+    append_step_guard "$name" "$condition" "$seen"
+    step_guard_lines="${step_guard_lines%$'\n'}"
+}
+# Sets unemitted_guard_lines to the step guards of job $1 that name an output the detector did not emit.
 unemitted_guards() {
     local line guard
+    unemitted_guard_lines=''
+    step_guards "$1"
     while IFS= read -r line; do
         guard="${line##*: }"
-        if ! grep -q "^$guard=" "$emitted_outputs"; then printf '%s\n' "$line"; fi
-    done <<< "$(step_guards "$1")"
+        if [[ $'\n'"$emitted_outputs" != *$'\n'"$guard="* ]]; then unemitted_guard_lines+="$line"$'\n'; fi
+    done <<< "$step_guard_lines"
+    unemitted_guard_lines="${unemitted_guard_lines%"${unemitted_guard_lines##*[!$'\n']}"}"
 }
+step_guards windows
 assert_equal 'Setup MSBuild: skip_build
 Select runner-provisioned reportgenerator: skip_build
 Test the CI preflight dispatcher: run_preflight_tests
@@ -875,7 +1018,8 @@ Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
 Upload coverage artifact: skip_build
 Post coverage status: skip_build
-Verify post-clean initialization (destructive): skip_build' "$(step_guards windows)"
+Verify post-clean initialization (destructive): skip_build' "$step_guard_lines"
+step_guards linux
 assert_equal 'Test the consumer sync script: run_sync
 Test the CI preflight dispatcher: run_preflight_tests
 Test the native build cache: run_native_build_cache
@@ -891,8 +1035,9 @@ Run coverage: skip_build
 Write test timings even if tests failed: skip_build
 Upload test timings: skip_build
 Run query instrumentation tests: skip_build
-Upload coverage artifact: skip_build' "$(step_guards linux)"
-block="$(workflow_job linux)"
+Upload coverage artifact: skip_build' "$step_guard_lines"
+workflow_job linux
+block="$workflow_block"
 assert_contains "$block" "id: timing_fetch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
         continue-on-error: true"
@@ -908,36 +1053,88 @@ assert_contains "$block" "if: always() && steps.timing_report.outcome == 'succes
         uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
         with:
           name: ci-timings-linux"
+step_guards linux-package
 assert_equal 'Test Linux native acceptance checks: run_linux_package_tests
 Compute the native build cache key: skip_build
 Cache the native Release library: skip_build
 Build the Release library and run the managed Smoke tier: skip_build
 Check the library: skip_build
 Smoke test the package: skip_build
-Upload library artifact: skip_build' "$(step_guards linux-package)"
+Upload library artifact: skip_build' "$step_guard_lines"
 # The docs job checks documentation and agent instructions, so a docs-only change keeps it; only the aislop pin
 # file alone skips it. Its detector step is the single runner of the classifier.
-block="$(workflow_job docs)"
-assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'id: changed-files')"
-assert_equal 1 "$(printf '%s\n' "$block" | grep -c 'bash scripts/ci-changed-files.sh')"
-assert_equal 'Restore, build and run agent instruction tests (managed only): pin_only' "$(step_guards docs)"
+workflow_job docs
+block="$workflow_block"
+count_lines_containing "$block" 'id: changed-files'
+assert_equal 1 "$line_count"
+count_lines_containing "$block" 'bash scripts/ci-changed-files.sh'
+assert_equal 1 "$line_count"
+step_guards docs
+assert_equal 'Restore, build and run agent instruction tests (managed only): pin_only' "$step_guard_lines"
 for job in windows linux linux-package docs; do
-    assert_equal '' "$(unemitted_guards "$job")"
+    unemitted_guards "$job"
+    assert_equal '' "$unemitted_guard_lines"
 done
+# Writes the negative copy of the workflow under $root: the real workflow with one edit applied.
+write_negative_workflow() {
+    local edit="$1" job="${2:-}" line replaced=false next=false
+    local -a lines edited=()
+    mapfile -t lines < "$real_root/.gitea/workflows/test.yml"
+    for line in "${lines[@]}"; do
+        if [[ "$next" == true ]]; then
+            # The line after the job header: its job-level condition, if it has one.
+            next=false
+            if [[ "$line" == '    if: '* ]]; then
+                case "$edit" in
+                    job-true) line='    if: true' ;;
+                    job-nightly) line="    if: vars.NIGHTLY_CI != 'off'" ;;
+                    job-delete) continue ;;
+                esac
+            fi
+            edited+=("$line")
+            continue
+        fi
+        case "$edit" in
+            first-skip-build-true)
+                if [[ "$replaced" == false && "$line" == "        if: steps.changed-files.outputs.skip_build != 'true'" ]]; then
+                    line='        if: true'
+                    replaced=true
+                fi ;;
+            drop-always) line="${line/"always() && "/}" ;;
+            rename-run-output) line="${line/"outputs.run_build_script "/"outputs.run_build_scripts "}" ;;
+            false-and-guard)
+                line="${line/"if: steps.changed-files.outputs.run_build_script"/"if: false && steps.changed-files.outputs.run_build_script"}" ;;
+            drop-nightly) line="${line/" && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')"/}" ;;
+            nightly-only) line="${line/"(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')"/"vars.NIGHTLY_CI != 'off'"}" ;;
+            job-*) [[ "$line" == "  $job:" ]] && next=true ;;
+        esac
+        edited+=("$line")
+    done
+    printf '%s\n' "${edited[@]}" > "$root/.gitea/workflows/test.yml"
+}
 real_root="$root"
 mkdir -p "$scratch/negative/.gitea/workflows"
 root="$scratch/negative"
-sed "0,/^        if: steps.changed-files.outputs.skip_build != 'true'\$/s//        if: true/" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal 'Setup MSBuild: unguarded' "$(step_guards windows | head -n 1)"
-sed 's/always() && //' "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
+write_negative_workflow first-skip-build-true
+step_guards windows
+assert_equal 'Setup MSBuild: unguarded' "${step_guard_lines%%$'\n'*}"
+write_negative_workflow drop-always
+step_guards linux
+upload_guards=''
+while IFS= read -r line; do
+    [[ "$line" == Upload* ]] && upload_guards+="${upload_guards:+$'\n'}$line"
+done <<< "$step_guard_lines"
 assert_equal 'Upload test timings: skip_build without always()
-Upload coverage artifact: skip_build without always()' "$(step_guards linux | grep '^Upload')"
-sed 's/outputs\.run_build_script /outputs.run_build_scripts /' "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal 'Test Windows build script: run_build_scripts' "$(unemitted_guards windows)"
-sed "s/if: steps.changed-files.outputs.run_build_script/if: false \&\& steps.changed-files.outputs.run_build_script/" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal "Test Windows build script: invalid         if: false && steps.changed-files.outputs.run_build_script != 'false'" "$(unemitted_guards windows)"
+Upload coverage artifact: skip_build without always()' "$upload_guards"
+write_negative_workflow rename-run-output
+unemitted_guards windows
+assert_equal 'Test Windows build script: run_build_scripts' "$unemitted_guard_lines"
+write_negative_workflow false-and-guard
+unemitted_guards windows
+assert_equal "Test Windows build script: invalid         if: false && steps.changed-files.outputs.run_build_script != 'false'" "$unemitted_guard_lines"
 root="$real_root"
-block="$(workflow_job windows)"
+workflow_job windows
+block="$workflow_block"
 assert_contains "$block" 'run: bash scripts/ci-preflight.tests.sh'
 assert_contains "$block" 'run: pwsh -NoProfile -File scripts/test-init-pester.ps1'
 assert_contains "$block" "if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }"
@@ -945,93 +1142,144 @@ assert_contains "$block" "- name: Verify post-clean initialization (destructive)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1"
-assert_equal 0 "$(printf '%s\n' "$block" | grep -c 'git clean')"
-block="$(workflow_job docs)"
+count_lines_containing "$block" 'git clean'
+assert_equal 0 "$line_count"
+workflow_job docs
+block="$workflow_block"
 assert_contains "$block" 'bash scripts/test-agent-instructions.sh'
-assert_equal 0 "$(printf '%s\n' "$block" | grep -c 'skip_build')"
-assert_equal 0 "$(grep -c 'skip_build' "$root/.gitea/workflows/aislop.yml")"
-assert_equal 0 "$(grep -E -c '^[[:space:]]+paths(-ignore)?:' "$root/.gitea/workflows/test.yml")"
+count_lines_containing "$block" 'skip_build'
+assert_equal 0 "$line_count"
+read_file "$root/.gitea/workflows/aislop.yml"
+count_lines_containing "$file_text" 'skip_build'
+assert_equal 0 "$line_count"
+read_file "$root/.gitea/workflows/test.yml"
+count_lines_matching "$file_text" '^[[:space:]]+paths(-ignore)?:'
+assert_equal 0 "$line_count"
+# Sets job_condition_text to job $1's job-level condition, joining a folded (>-) condition into one line.
 job_condition() {
-    workflow_job "$1" | awk '
-        /^    if: >-\r?$/ { multi = 1; next }
-        multi && /^      / { sub(/^      /, ""); line = (line == "" ? $0 : line " " $0); next }
-        multi { print line; exit }
-        /^    if: / { sub(/^    if: /, ""); print; exit }
-        /^    [a-z]/ && !/^    (needs|if):/ { print ""; exit }
-    '
+    local line multi=false joined=''
+    job_condition_text=''
+    workflow_job "$1"
+    while IFS= read -r line; do
+        if [[ "$line" == '    if: >-' ]]; then
+            multi=true
+            continue
+        fi
+        if [[ "$multi" == true && "$line" == '      '* ]]; then
+            line="${line#      }"
+            if [[ -z "$joined" ]]; then joined="$line"; else joined+=" $line"; fi
+            continue
+        fi
+        if [[ "$multi" == true ]]; then
+            job_condition_text="$joined"
+            return
+        fi
+        if [[ "$line" == '    if: '* ]]; then
+            job_condition_text="${line#    if: }"
+            return
+        fi
+        if [[ "$line" =~ ^\ \ \ \ [a-z] && ! "$line" =~ ^\ \ \ \ (needs|if): ]]; then return; fi
+    done <<< "$workflow_block"
 }
-assert_equal "vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$(job_condition windows)"
+job_condition windows
+assert_equal "vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$job_condition_text"
 for job in linux docs linux-package; do
-    assert_equal "(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$(job_condition "$job")"
+    job_condition "$job"
+    assert_equal "(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$job_condition_text"
 done
-assert_equal "github.event_name == 'pull_request'" "$(job_condition report-guard)"
-assert_equal "always() && !cancelled() && needs.linux.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || (github.event_name == 'push' && github.actor != 'test-report-bot'))" "$(job_condition publish-report)"
-block="$(workflow_job publish-report)"
+job_condition report-guard
+assert_equal "github.event_name == 'pull_request'" "$job_condition_text"
+job_condition publish-report
+assert_equal "always() && !cancelled() && needs.linux.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || (github.event_name == 'push' && github.actor != 'test-report-bot'))" "$job_condition_text"
+workflow_job publish-report
+block="$workflow_block"
 assert_contains "$block" 'runs-on: ubuntu-latest'
 assert_contains "$block" "- name: Download the Windows coverage artifact
         if: needs.windows.result == 'success'"
 assert_contains "$block" 'skipped) windows_arguments=(--windows-skipped)'
-assert_contains "$(workflow_job linux)" 'run: python3 -B tools/test_generate_test_report.py'
+workflow_job linux
+assert_contains "$workflow_block" 'run: python3 -B tools/test_generate_test_report.py'
 root="$scratch/negative"
-sed "s/ && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')//" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal "vars.WINDOWS_CI != 'off'" "$(job_condition windows)"
-sed "s/(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')/vars.NIGHTLY_CI != 'off'/" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-assert_equal "vars.WINDOWS_CI != 'off' && vars.NIGHTLY_CI != 'off'" "$(job_condition windows)"
+write_negative_workflow drop-nightly
+job_condition windows
+assert_equal "vars.WINDOWS_CI != 'off'" "$job_condition_text"
+write_negative_workflow nightly-only
+job_condition windows
+assert_equal "vars.WINDOWS_CI != 'off' && vars.NIGHTLY_CI != 'off'" "$job_condition_text"
 for job in linux docs linux-package; do
-    sed "/^  $job:\$/{n;s/^    if: .*/    if: true/;}" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-    assert_equal 'true' "$(job_condition "$job")"
-    sed "/^  $job:\$/{n;s/^    if: .*/    if: vars.NIGHTLY_CI != 'off'/;}" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-    assert_equal "vars.NIGHTLY_CI != 'off'" "$(job_condition "$job")"
-    sed "/^  $job:\$/{n;/^    if: /d;}" "$real_root/.gitea/workflows/test.yml" > "$root/.gitea/workflows/test.yml"
-    assert_equal '' "$(job_condition "$job")"
+    write_negative_workflow job-true "$job"
+    job_condition "$job"
+    assert_equal 'true' "$job_condition_text"
+    write_negative_workflow job-nightly "$job"
+    job_condition "$job"
+    assert_equal "vars.NIGHTLY_CI != 'off'" "$job_condition_text"
+    write_negative_workflow job-delete "$job"
+    job_condition "$job"
+    assert_equal '' "$job_condition_text"
 done
 root="$real_root"
 
 # The Actions runner exports RUNNER_OS=windows (any casing) only in the Windows job; the post-clean fixture is required there.
-# Prints what is missing when that job cannot run the fixture; prints nothing otherwise.
+# Sets fixture_gap_text to what is missing when that job cannot run the fixture, or to nothing otherwise.
 post_clean_fixture_gap() {
     local runner_os="$1" shell_type="$2" pwsh_path="$3"
+    fixture_gap_text=''
     [[ "${runner_os,,}" == windows ]] || return 0
     [[ ( "$shell_type" == msys* || "$shell_type" == cygwin* ) && -n "$pwsh_path" ]] && return 0
-    printf 'Windows post-clean fixture cannot run: OSTYPE=%s (needs msys* or cygwin*), pwsh=%s' "$shell_type" "${pwsh_path:-not found on PATH}"
+    printf -v fixture_gap_text 'Windows post-clean fixture cannot run: OSTYPE=%s (needs msys* or cygwin*), pwsh=%s' "$shell_type" "${pwsh_path:-not found on PATH}"
 }
-assert_equal '' "$(post_clean_fixture_gap Linux linux-gnu '')"
-assert_equal '' "$(post_clean_fixture_gap '' linux-gnu '')"
-assert_equal '' "$(post_clean_fixture_gap Windows msys /c/pwsh.exe)"
-assert_equal '' "$(post_clean_fixture_gap windows msys /c/pwsh.exe)"
-assert_equal '' "$(post_clean_fixture_gap Windows cygwin /c/pwsh.exe)"
-assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' \
-    "$(post_clean_fixture_gap windows msys '')"
-assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' \
-    "$(post_clean_fixture_gap Windows msys '')"
-assert_equal 'Windows post-clean fixture cannot run: OSTYPE=linux-gnu (needs msys* or cygwin*), pwsh=/usr/bin/pwsh' \
-    "$(post_clean_fixture_gap Windows linux-gnu /usr/bin/pwsh)"
-fixture_gap="$(post_clean_fixture_gap "${RUNNER_OS:-}" "$OSTYPE" "$(command -v pwsh || true)")"
-if [[ -n "$fixture_gap" ]]; then
+post_clean_fixture_gap Linux linux-gnu ''
+assert_equal '' "$fixture_gap_text"
+post_clean_fixture_gap '' linux-gnu ''
+assert_equal '' "$fixture_gap_text"
+post_clean_fixture_gap Windows msys /c/pwsh.exe
+assert_equal '' "$fixture_gap_text"
+post_clean_fixture_gap windows msys /c/pwsh.exe
+assert_equal '' "$fixture_gap_text"
+post_clean_fixture_gap Windows cygwin /c/pwsh.exe
+assert_equal '' "$fixture_gap_text"
+post_clean_fixture_gap windows msys ''
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' "$fixture_gap_text"
+post_clean_fixture_gap Windows msys ''
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=msys (needs msys* or cygwin*), pwsh=not found on PATH' "$fixture_gap_text"
+post_clean_fixture_gap Windows linux-gnu /usr/bin/pwsh
+assert_equal 'Windows post-clean fixture cannot run: OSTYPE=linux-gnu (needs msys* or cygwin*), pwsh=/usr/bin/pwsh' "$fixture_gap_text"
+# hash records the command's path in BASH_CMDS without a command substitution.
+pwsh_path=''
+if hash pwsh 2> /dev/null; then pwsh_path="${BASH_CMDS[pwsh]}"; fi
+post_clean_fixture_gap "${RUNNER_OS:-}" "$OSTYPE" "$pwsh_path"
+if [[ -n "$fixture_gap_text" ]]; then
     checks=$((checks + 1))
     failures=$((failures + 1))
-    printf 'FAIL: %s\n' "$fixture_gap" >&2
+    printf 'FAIL: %s\n' "$fixture_gap_text" >&2
 fi
 
-if [[ ( "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ) ]] && command -v pwsh > /dev/null; then
+# Real PowerShell and real Git on purpose: the destructive post-clean script and its Git status handling are the
+# subject. The fixture lives in the scratch directory, which the exit trap deletes.
+if [[ ( "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ) && -n "$pwsh_path" ]]; then
     fixture_failures="$failures"
-    fixture="$(mktemp -d)"
-    git -C "$fixture" init -q
+    fixture="$scratch/post-clean"
+    git init -q "$fixture"
     printf 'exit 0\n' > "$fixture/init.ps1"
     printf '@exit /b 0\r\n' > "$fixture/init.bat"
     git -C "$fixture" add -A
     git -C "$fixture" -c user.email=ci@example.invalid -c user.name=ci commit -q -m fixture
     printf 'untracked\n' > "$fixture/untracked.txt"
-    pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$(cygpath -m "$fixture")" > /dev/null
+    fixture_windows_path="$(cygpath -m "$fixture")"
+    pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$fixture_windows_path" > /dev/null
     assert_equal 0 "$?"
-    assert_equal false "$([[ -e "$fixture/untracked.txt" ]] && echo true || echo false)"
+    fixture_untracked_exists=false
+    [[ -e "$fixture/untracked.txt" ]] && fixture_untracked_exists=true
+    assert_equal false "$fixture_untracked_exists"
     printf 'exit 3\n' > "$fixture/init.ps1"
-    output="$(pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$(cygpath -m "$fixture")")"
+    pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$fixture_windows_path" > "$capture"
     assert_equal 1 "$?"
+    read_capture output "$capture"
     assert_contains "$output" 'Dirty tree after git clean -ffxd'
     printf 'exit 0\n' > "$fixture/init.ps1"
-    fake_git="$(mktemp -d)"
-    cat > "$fake_git/git.ps1" <<'POWERSHELL'
+    fake_git="$scratch/fake-git"
+    mkdir -p "$fake_git"
+    IFS= read -r -d '' fake_git_script <<'POWERSHELL' || true
 if ($args[0] -eq "status") {
     $n = 1 + [int](Get-Content -LiteralPath "$PSScriptRoot/count" -ErrorAction SilentlyContinue)
     Set-Content -LiteralPath "$PSScriptRoot/count" -Value $n
@@ -1040,22 +1288,27 @@ if ($args[0] -eq "status") {
 & $env:REAL_GIT @args
 exit $LASTEXITCODE
 POWERSHELL
+    printf '%s' "$fake_git_script" > "$fake_git/git.ps1"
+    hash git
+    real_git_windows_path="$(cygpath -m "${BASH_CMDS[git]}")"
     for observation in 1 2 3 4 5; do
-        rm -f "$fake_git/count"
-        output="$(REAL_GIT="$(cygpath -m "$(command -v git)")" FAIL_STATUS_AT=$observation PATH="$fake_git:$PATH" \
-            pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$(cygpath -m "$fixture")" 2>&1)"
+        # An empty count file reads as zero, as a missing one does.
+        : > "$fake_git/count"
+        REAL_GIT="$real_git_windows_path" FAIL_STATUS_AT=$observation PATH="$fake_git:$PATH" \
+            pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$fixture_windows_path" > "$capture" 2>&1
         assert_equal 1 "$?"
+        read_capture output "$capture"
         assert_contains "$output" 'git status exited with code 128'
-        assert_equal "$observation" "$(tr -d '\r\n' < "$fake_git/count")"
+        read_capture status_count "$fake_git/count"
+        assert_equal "$observation" "${status_count//[$'\r\n']/}"
     done
-    rm -rf "$fake_git"
     printf 'exit 0
 ' > "$fixture/init.ps1"
     git -C "$fixture" config status.showUntrackedFiles invalid
-    output="$(pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$(cygpath -m "$fixture")" 2>&1)"
+    pwsh -NoProfile -File "$root/scripts/ci-post-clean-destructive.ps1" -RepositoryRoot "$fixture_windows_path" > "$capture" 2>&1
     assert_equal 1 "$?"
+    read_capture output "$capture"
     assert_contains "$output" 'git status exited with code'
-    rm -rf "$fixture"
     if [[ "$failures" -eq "$fixture_failures" ]]; then
         printf 'PASS: post-clean fixture\n'
     fi
