@@ -10,6 +10,7 @@ namespace MFTLib.Tests;
 ///     <c>$DATA</c> of an in-use base record with the expected sequence number is ever returned.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class InlineContentNativeTests : IDisposable
 {
     readonly TempDirectory _directory = new("mftlib-inline");

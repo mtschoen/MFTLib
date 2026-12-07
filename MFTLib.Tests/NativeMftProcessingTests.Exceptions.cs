@@ -8,6 +8,7 @@ namespace MFTLib.Tests;
 public partial class NativeMftProcessingTests
 {
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void GenerateDump_ThreadStartExceptionReturnsFalseAndNextGenerationSucceeds()
     {
         using var temporaryFile = new TempFile();
@@ -24,6 +25,7 @@ public partial class NativeMftProcessingTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     [DataRow(-1, "Out of memory in native operation")]
     [DataRow(-2, "Native exception in operation")]
     [DataRow(-4, "Native exception in operation")]
@@ -70,6 +72,7 @@ public partial class NativeMftProcessingTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     [DataRow(1u)]
     [DataRow(2u)]
     public void ParseDump_ExceptionAfterCompletedChunkDiscardsPartialOutput(uint threads)

@@ -12,6 +12,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     [TestMethod]
     [DataRow(2)]
     [DataRow(3)]
+    [TestCategory("DumpFile")]
     public void Parse_ReadBufferAllocationFails_ReturnsTheError(int allocationToFail)
     {
         var path = WriteSynthetic(10, 256);
@@ -23,6 +24,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_EntryArrayAllocationFails_ReturnsTheError()
     {
         var path = WriteSynthetic(10, 256);
@@ -33,6 +35,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_StringPoolAllocationFails_ReturnsTheError()
     {
         var path = WriteSynthetic(10, 256);
@@ -47,6 +50,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     // 32768-unit string pool, and one 8192-record chunk holds them all, so the first growth is the
     // entry array's and is the sixth allocation however many workers produced the slices.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_FirstEntryArrayGrowthFails_ReturnsTheError()
     {
         var path = WriteSynthetic(4000, 8192);
@@ -59,6 +63,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     // The first growth (1024 to 2048, ordinal 6) succeeds and the second (2048 to 4096, ordinal 7)
     // fails; the rows merged before it stay in the result beside the error.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_SecondEntryArrayGrowthFails_KeepsThePartialResult()
     {
         var path = WriteSynthetic(4000, 8192);
@@ -72,6 +77,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     // One thread and 256-record chunks: each chunk merges once, and the merge that passes 1024
     // entries makes the sixth allocation.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_OneThreadEntryArrayGrowthFails_KeepsThePartialResult()
     {
         var path = WriteSynthetic(5000, 256);
@@ -87,6 +93,7 @@ public sealed partial class DumpParseNativeTests : IDisposable
     [TestMethod]
     [DataRow(1)]
     [DataRow(2)]
+    [TestCategory("DumpFile")]
     public void GenerateSyntheticMFT_AllocationFails_ReturnsFalse(int allocationToFail)
     {
         var path = Path.Combine(TemporaryDirectoryPath, "generated.mft");

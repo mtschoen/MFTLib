@@ -5,6 +5,7 @@ namespace MFTLib.Tests;
 
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class MftFixtureTests : IDisposable
 {
     internal const long ModifiedBaseFileTime = 132000000000000000L;

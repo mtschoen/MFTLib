@@ -11,6 +11,7 @@ namespace MFTLib.Tests;
 ///     file's resident data from a dump with no elevation and prints what the read found.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class DirectContentVerbTests : IDisposable
 {
     const string DumpRoot = "dump:/D";

@@ -14,6 +14,7 @@ public partial class DumpParseNativeTests
     [DataRow("fixture.mft", DisplayName = "Issue655_AsciiFixture")]
     [DataRow("fixture-\u00e9-\u6d4b\u8bd5.mft", DisplayName = "Issue655_Utf8Fixture")]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void Parse_FixtureRowsAndStrings_AreByteIdentical(string fileName)
     {
         var path = Path.Combine(TemporaryDirectoryPath, fileName);
@@ -40,6 +41,7 @@ public partial class DumpParseNativeTests
 
     [TestMethod]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void GenerateSyntheticMFT_Output_IsByteIdentical()
     {
         var path = Path.Combine(TemporaryDirectoryPath, "synthetic.mft");

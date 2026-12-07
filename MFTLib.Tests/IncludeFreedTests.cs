@@ -9,6 +9,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class IncludeFreedTests : IDisposable
 {
     const int RecordSize = 1024;

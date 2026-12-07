@@ -64,7 +64,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 [Coverage procedures](docs/development-coverage.md): run `.\scripts\run-coverage.ps1` (admin/UAC) or `.\scripts\run-coverage.ps1 -NonInteractive` (headless). Native coverage: `./scripts/native-coverage.ps1` or `./scripts/native-coverage.ps1 -HtmlReport`. USN tests need admin; `scripts/native-coverage-elevated.ps1` self-elevates and streams `native-coverage-elevated.log`.
 
-[Coverage status gate](docs/development-coverage.md): >10-point drops from main, zero-hit tested namespaces, and failed or missing reports fail closed. Extend the namespace list and `scripts/test-coverage-status.ps1` fixtures for new tested namespaces.
+[Coverage status gate](docs/development-coverage.md): nightly gate; >10-point drops from main, zero-hit tested namespaces, and failed or missing reports fail closed. Extend the namespace list and `scripts/test-coverage-status.ps1` fixtures for new tested namespaces.
 
 ### Test isolation
 
@@ -84,7 +84,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 ## CI and quality gates
 
-[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` defines the `windows`, `linux`, `docs` and `linux-package` jobs for PRs, main and merge-train pushes, and enabled nightly runs. The Windows coverage step runs `scripts/run-coverage.ps1 -NonInteractive`; the Linux coverage step runs `scripts/coverage-linux.sh`. Branch protection requires the wildcard status context `*`: every PR check, including `test / docs`, must resolve as success or Skipped before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
+[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs `windows`, `linux`, `docs` and `linux-package` on PRs, main and merge-train pushes; `windows` and `linux` run `scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`, without `DumpFile` tests (`windows` adds advisory managed coverage, never failing). Full coverage gates and `DumpFile` run nightly, which comments on one issue when coverage drops; a test that writes a dump file carries `[TestCategory("DumpFile")]`. Branch protection requires the wildcard status context `*`: every PR check, including `test / docs`, must resolve as success or Skipped before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
 
 `TEST-REPORT.md` is generated on main by CI and never edited in a pull request.
 

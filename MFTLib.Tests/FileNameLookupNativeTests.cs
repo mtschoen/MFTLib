@@ -12,6 +12,7 @@ namespace MFTLib.Tests;
 ///     (issue 1008).
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class FileNameLookupNativeTests : IDisposable
 {
     readonly TempDirectory _directory = new("mftlib-file-names");

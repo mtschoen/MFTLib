@@ -18,6 +18,7 @@ public partial class DumpParseNativeTests
     [DataRow(0, 24, 8u, 1u, false, 1024, 123456789L, DisplayName = "Issue895_BaseRecordZero")]
     [DataRow(10, 24, 8u, 1u, false, 1024, 0L, DisplayName = "Issue895_EmptyExtensionClearsUnknown")]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void Parse_ExtensionData_ResolvesSizeAcrossSlicesAndReads(int baseRecordNumber,
         int extensionRecordNumber, uint bufferSizeRecords, uint threadCount, bool resident, int recordSize, long expectedSize)
     {
@@ -46,6 +47,7 @@ public partial class DumpParseNativeTests
     [DataRow("missing-before", DisplayName = "Issue895_MissingBaseBeforeRows")]
     [DataRow("missing-after", DisplayName = "Issue895_MissingBaseAfterRows")]
     [DataRow("high-reference", DisplayName = "Issue895_HighBaseReferenceNotTruncated")]
+    [TestCategory("DumpFile")]
     public void Parse_IneligibleExtension_KeepsSizeUnknown(string scenario)
     {
         var options = scenario switch
@@ -75,6 +77,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow(false, 17L, DisplayName = "Issue895_KnownBaseNotOverwritten")]
     [DataRow(true, 0L, DisplayName = "Issue895_DirectoryNotOverwritten")]
+    [TestCategory("DumpFile")]
     public void Parse_ExtensionData_PreservesKnownBaseSize(bool directory, long expectedSize)
     {
         var options = new ExtensionDataFixture.Options
@@ -91,6 +94,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task FileIndex_ExtensionData_ExposesKnownFileSize_Issue895()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, ExtensionDataFixture.Build());
@@ -109,6 +113,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow(true, ExtensionDataFixture.DataSize, true, DisplayName = "Issue895_VolumeExtensionSize")]
     [DataRow(false, 0L, false, DisplayName = "Issue895_IncludeFreedCannotDonate")]
+    [TestCategory("DumpFile")]
     public void Volume_ExtensionData_RequiresAllocatedExtension_Issue895(bool inUse, long expectedSize,
         bool expectedKnown)
     {

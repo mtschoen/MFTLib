@@ -32,6 +32,7 @@ public sealed class NativeParseDemoTests : IDisposable
 
     [TestMethod]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public async Task Run_FixtureDump_PrintsTheCountsAndNamesTheManagedParseReturns()
     {
         const string fileName = "fixture.mft";

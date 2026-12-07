@@ -69,6 +69,7 @@ public sealed class MftDumpValidationTests : IDisposable
 
     [TestMethod]
     [DynamicData(nameof(RejectedDumps))]
+    [TestCategory("DumpFile")]
     public async Task Open_RejectedDump_SettlesAsProducerFailedWithTheChecksMessage(string description,
         byte[] dump, string message)
     {
@@ -97,6 +98,7 @@ public sealed class MftDumpValidationTests : IDisposable
     [TestMethod]
     [DataRow(1024)]
     [DataRow(4096)]
+    [TestCategory("DumpFile")]
     public async Task Open_ValidDump_IsReadyWithEveryRecordsNameSizeAndTime(int recordSize)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(recordSize));
@@ -123,6 +125,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Open_RecordWithAMalformedAttribute_IsOmittedAndNotCountedAsSkipped()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, Changed(dump => BreakFirstAttribute(dump, 9)));
@@ -138,6 +141,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Open_NeverTouchesTheLiveVolumeThatSharesTheLetter()
     {
         FileUtilities.Hooks._getVolumeHandle = path => throw new AssertFailedException($"A dump opened the volume {path}.");
@@ -156,6 +160,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Produce_ValidDump_CompletesABlockWithAZeroCursorAndTheRequestedIdentity()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -178,6 +183,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Produce_ReportsTheScanTotalThenIndexing()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -199,6 +205,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Produce_ReleasesTheDumpFileAfterSuccessAndAfterFailure()
     {
         var valid = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(), "valid.mft");
@@ -217,6 +224,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Produce_RejectedDump_LeavesNoBlockFileBehind()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, WithRecords(records => records.Remove(5)));
@@ -230,6 +238,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Produce_DumpTheParserRejects_SurfacesTheRejectionAndLeavesNoBlockFile()
     {
         // The parse streams into a block created first, so a rejected dump leaves only scratch space

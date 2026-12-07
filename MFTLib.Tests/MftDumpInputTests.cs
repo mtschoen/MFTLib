@@ -33,6 +33,7 @@ public sealed class MftDumpInputTests : IDisposable
     [TestMethod]
     [DataRow(1024)]
     [DataRow(4096)]
+    [TestCategory("DumpFile")]
     public void Open_ValidDump_ReportsTheFilesOwnLengthAndRecordSize(int recordSize)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(recordSize));
@@ -49,6 +50,7 @@ public sealed class MftDumpInputTests : IDisposable
     [DataRow(1024)]
     [DataRow(4096)]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void Parse_ValidDump_ReturnsEveryAllocatedRecordWithItsColumns(int recordSize)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(recordSize));
@@ -97,6 +99,7 @@ public sealed class MftDumpInputTests : IDisposable
     [TestMethod]
     [DynamicData(nameof(RejectedContent))]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void Open_RejectedContent_ThrowsInvalidDataWithTheChecksMessage(string description, byte[] content,
         string message)
     {
@@ -108,6 +111,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Open_RejectedContent_LeavesTheFileUnlocked()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, WithDeclaredRecordSize(2048));
@@ -134,6 +138,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Open_PathWithAnEmbeddedNull_IsRefusedInsteadOfOpeningTheFileBeforeTheNull()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -144,6 +149,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Open_NonAsciiPath_OpensTheFileItNames()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard(), "dépôt-日本.mft");
@@ -154,6 +160,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_PathRenamedAndReplacedAfterTheOpen_StillReadsTheOpenedFile()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -172,6 +179,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_PathDeletedAfterTheOpen_StillReadsTheOpenedFile()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -204,6 +212,7 @@ public sealed class MftDumpInputTests : IDisposable
     [DataRow(1024L * 8)]
     [DataRow((1024L * 15) + 1)]
     [DataRow(1024L * 17)]
+    [TestCategory("DumpFile")]
     public void Parse_FileLengthChangedAfterTheOpen_FailsAsIncomplete(long newLength)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -220,6 +229,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_YieldsMaterializedBatchesOfTheAskedSize()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -234,6 +244,7 @@ public sealed class MftDumpInputTests : IDisposable
     [TestMethod]
     [DataRow(0)]
     [DataRow(-1)]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_ZeroOrNegativeBatchSize_ThrowsAtTheCall(int batchSize)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -244,6 +255,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_AfterDispose_ThrowsAtTheCall()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -254,6 +266,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_TokenCancelledBetweenBatches_Throws()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -264,6 +277,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_TwoParsesOfOneInput_EachReadTheWholeFile()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -273,6 +287,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_AfterDispose_ThrowsObjectDisposed()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
@@ -284,6 +299,7 @@ public sealed class MftDumpInputTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Dispose_ReleasesTheFile()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());

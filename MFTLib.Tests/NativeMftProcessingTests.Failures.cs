@@ -110,6 +110,7 @@ public partial class NativeMftProcessingTests
     // --- Platform pread/pwrite failure branches (platform_win32.cpp) ---
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void GenerateSyntheticMFT_PlatformWriteFail_ReturnsFalse()
     {
         // More than one buffer makes the generator observe the failed asynchronous

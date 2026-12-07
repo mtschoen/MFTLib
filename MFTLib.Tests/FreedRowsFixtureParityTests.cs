@@ -11,6 +11,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class FreedRowsFixtureParityTests : IDisposable
 {
     static readonly ulong[] TrustedFreedRecords = [12, 13, 14, 15];

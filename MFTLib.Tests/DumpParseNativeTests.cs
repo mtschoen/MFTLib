@@ -31,6 +31,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_OneThread_GrowsTheEntryArrayPastItsInitialCapacity()
     {
         var path = WriteSynthetic(5000, 256);
@@ -43,6 +44,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_EveryCore_GrowsEachSliceAndTheMergedArray()
     {
         // A 4096-record chunk gives each worker more rows than its initial slice capacity of a
@@ -56,6 +58,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_InUseFlagCleared_SkipsThatRecord()
     {
         var path = WriteSynthetic(20, 256);
@@ -73,6 +76,7 @@ public partial class DumpParseNativeTests
     // TryExtractFileName's second bounds check (ValueOffset + requiredNameSize > RecordLength), reached
     // only once the FileNameLength byte claims more units than the attribute's RecordLength holds.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_FileNameLengthOverflow_SkipsRecord()
     {
         var path = WriteSynthetic(20, 256);
@@ -93,6 +97,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow(0x38)]
     [DataRow(0x98)]
+    [TestCategory("DumpFile")]
     public void Parse_MalformedResidentValueOffset_SkipsRecord(int attributeOffset)
     {
         var path = WriteSynthetic(20, 256);
@@ -111,6 +116,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow((ushort)10)]
     [DataRow((ushort)1022)]
+    [TestCategory("DumpFile")]
     public void Parse_InvalidFirstAttributeOffset_SkipsRecord(ushort firstAttributeOffset)
     {
         var data = new byte[1024];
@@ -128,6 +134,7 @@ public partial class DumpParseNativeTests
     // The attribute walk's bounds check, reached when a well-formed first attribute's RecordLength
     // advances the walk to within 3 bytes of the record boundary.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_AttributeWalkOverflow_SkipsRecord()
     {
         var data = new byte[1024];
@@ -150,6 +157,7 @@ public partial class DumpParseNativeTests
     // A parse on one thread numbers each chunk's records from that chunk's base, exactly as the
     // multi-threaded path does; a parse thread allowance of 1 takes this path in production.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_OneThreadAcrossChunks_NumbersRecordsLikeEveryCore()
     {
         var path = WriteSynthetic(1000, 256);

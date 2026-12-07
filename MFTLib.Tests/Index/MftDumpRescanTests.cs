@@ -11,6 +11,7 @@ namespace MFTLib.Tests.Index;
 ///     share an opened input.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class MftDumpRescanTests : IDisposable
 {
     const string NotesPath = "dump:/D/documents/Notes.txt";

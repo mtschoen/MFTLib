@@ -442,7 +442,8 @@ Run the companion lane from the repository root after building the native librar
 
 ```bash
 pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows  # Windows
-bash scripts/coverage-linux.sh --query-instrumentation-only                  # Linux
+bash scripts/coverage-linux.sh --query-instrumentation-only --release-native # Linux Release
+bash scripts/coverage-linux.sh --query-instrumentation-only                  # Linux after coverage
 ```
 
 The runner executes the locked restore and test pair without Coverlet:
@@ -452,7 +453,9 @@ dotnet restore MFTLib.Tests/MFTLib.Tests.csproj --locked-mode P
 dotnet test MFTLib.Tests/MFTLib.Tests.csproj --no-restore P -p:CollectCoverage=false --filter "TestCategory=QueryInstrumentation" --environment MFTLIB_EXPECT_QUERY_TESTS=1 --results-directory REPORT --logger "trx;LogFileName=query-instrumentation.trx"
 ```
 
-(the Linux script passes `MFTLIB_EXPECT_QUERY_TESTS=1` as an environment prefix instead of `--environment`) where `P` is `-p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release` (`REPORT` = `MFTLib.Tests/coverage-report`) on Windows and `-p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage` (`REPORT` = `coverage-report`) on Linux. `QueryInstrumentationTests.QueryInstrumentationSentinel_MatchesExpectedBuildFlavour` is always compiled in `TestCategory("QueryInstrumentation")`: when `MFTLIB_EXPECT_QUERY_TESTS` is `1` it fails if `QUERY_TEST_INSTRUMENTATION` is absent, exercises positive single-thread deltas on all three counters plus a live observer callback against the loaded library, and verifies that `QueryInstrumentationMetadata` rejects the instrumented `MFTLib.dll`; when `MFTLIB_EXPECT_QUERY_TESTS` is unset or `0` (set explicitly in ordinary CI) it requires the symbol to be absent and verifies that both the loaded shipping `MFTLib.dll` and the recorded pre-Coverlet copy pass `QueryInstrumentationMetadata`.
+`P` includes `-p:QueryTestInstrumentation=true`. Windows adds `-p:Platform=x64 -p:Configuration=Release` and uses `MFTLib.Tests/coverage-report`. Linux passes `MFTLIB_EXPECT_QUERY_TESTS=1` as an environment prefix instead of `--environment`, uses `coverage-report`, and sets `Configuration` and `MFTLibNativeLinuxFlavor` to `Release` with `--release-native`, or `Debug` and `Coverage` respectively without it.
+
+`QueryInstrumentationTests.QueryInstrumentationSentinel_MatchesExpectedBuildFlavour` is always compiled in `TestCategory("QueryInstrumentation")`: when `MFTLIB_EXPECT_QUERY_TESTS` is `1` it fails if `QUERY_TEST_INSTRUMENTATION` is absent, exercises positive single-thread deltas on all three counters plus a live observer callback against the loaded library, and verifies that `QueryInstrumentationMetadata` rejects the instrumented `MFTLib.dll`; when `MFTLIB_EXPECT_QUERY_TESTS` is unset or `0` (set explicitly in ordinary CI) it requires the symbol to be absent and verifies that both the loaded shipping `MFTLib.dll` and the recorded pre-Coverlet copy pass `QueryInstrumentationMetadata`.
 
 ## Direct sample algorithm observations
 

@@ -14,6 +14,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 {
     const int ClusterSize = 4096;

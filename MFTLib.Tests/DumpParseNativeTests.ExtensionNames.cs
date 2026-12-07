@@ -16,6 +16,7 @@ public partial class DumpParseNativeTests
     [DataRow(8, false, 8u, 2u, DisplayName = "Issue998_BeforeBaseAcrossReadsParallel")]
     [DataRow(24, false, 32u, 4u, DisplayName = "Issue998_AcrossSlicesParallel")]
     [TestCategory("Smoke")]
+    [TestCategory("DumpFile")]
     public void Parse_DirectoryNamedOnlyInExtension_IsEmitted(int extensionRecordNumber, bool baseKeepsDosName,
         uint bufferSizeRecords, uint threadCount)
     {
@@ -47,6 +48,7 @@ public partial class DumpParseNativeTests
     [DataRow("freed", DisplayName = "Issue998_FreedExtensionGetsNoName")]
     [DataRow("dos", DisplayName = "Issue998_DosOnlyExtensionGetsNoName")]
     [DataRow("no-list", DisplayName = "Issue998_BaseWithoutAttributeListGetsNoName")]
+    [TestCategory("DumpFile")]
     public void Parse_IneligibleExtensionName_LeavesTheBaseOut(string scenario)
     {
         var options = scenario switch
@@ -67,6 +69,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow(20, "Second", DisplayName = "Issue998_LowerExtensionNameWins")]
     [DataRow(28, ExtensionNameFixture.DirectoryName, DisplayName = "Issue998_HigherExtensionNameLoses")]
+    [TestCategory("DumpFile")]
     public void Parse_SeveralExtensionNames_TakeTheLowestExtensionRecord(int secondExtensionRecordNumber,
         string expectedName)
     {
@@ -81,6 +84,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_FileNamedOnlyInExtension_KeepsItsSizeUnknown_Issue998()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath,
@@ -97,6 +101,7 @@ public partial class DumpParseNativeTests
     [TestMethod]
     [DataRow(1u, DisplayName = "Issue998_StreamedSerial")]
     [DataRow(4u, DisplayName = "Issue998_StreamedParallel")]
+    [TestCategory("DumpFile")]
     public async Task FileIndex_ChildOfDirectoryNamedOnlyInExtension_IsRooted_Issue998(uint threadCount)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, ExtensionNameFixture.Build());
@@ -113,6 +118,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Volume_DirectoryNamedOnlyInExtension_IsEmitted_Issue998()
     {
         using var result = FixtureVolume.Parse(Path.Combine(TemporaryDirectoryPath, "volume.img"),

@@ -216,7 +216,7 @@ for paths in \
 done
 
 # Path scopes: each tooling self-test is selected by its own inputs; unknown, unsafe or empty input selects all.
-all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache'
+all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert'
 check_scope_case() {
     local expected="$1" paths="$2" selection
     changed_files_path_scopes <<< "$paths" > "$capture"
@@ -259,9 +259,15 @@ coverage-child|scripts/native-coverage-elevated.ps1
 coverage-child|scripts/smoke-package-windows.ps1
 coverage-child coverage-status|scripts/coverage-status.ps1
 build-script coverage-child coverage-status|scripts/run-coverage.ps1
+build-script coverage-child|scripts/run-tests.ps1
+coverage-child|scripts/run-tests-linux.sh
+coverage-child nightly-alert|scripts/nightly-alert-issue.sh
+coverage-child nightly-alert|scripts/nightly-alert-issue.tests.sh
 coverage-child coverage-status native-build-cache|scripts/coverage-linux.sh
 generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
+generate-test-report|tools/coverage_decrease.py
+generate-test-report|tools/test_coverage_decrease.py
 coverage-child release-offline|scripts/test-release-notes.ps1
 coverage-child release-offline|scripts/test-release-package-validation.ps1
 release-offline|scripts/QueryInstrumentationMetadata.cs
@@ -505,7 +511,7 @@ for scenario in success coverage-failure companion-failure; do
     pwsh() {
         printf 'INVOKED %s\n' "$*"
         case "$scenario:$*" in
-            'coverage-failure:'*'scripts/run-coverage.ps1'*) return 19 ;;
+            'coverage-failure:'*'scripts/run-tests.ps1'*) return 19 ;;
             'companion-failure:'*'scripts/test-query-instrumentation.ps1'*) return 29 ;;
         esac
         return 0
@@ -515,7 +521,11 @@ for scenario in success coverage-failure companion-failure; do
     status=$?
     restore_harness_doubles
     read_capture output "$capture"
-    assert_contains "$output" 'INVOKED -NoProfile -File scripts/run-coverage.ps1 -NonInteractive'
+    assert_contains "$output" 'INVOKED -NoProfile -File scripts/run-tests.ps1'
+    if [[ "$output" == *'scripts/run-coverage.ps1'* ]]; then
+        printf 'FAIL: the windows gate ran the nightly coverage script\n' >&2
+        failures=$((failures + 1))
+    fi
     if [[ "$scenario" == coverage-failure ]]; then
         assert_equal 1 "$status"
         assert_contains "$output" 'FAIL windows: exit 19'
@@ -542,7 +552,7 @@ for scenario in success coverage-failure companion-failure; do
         [[ "$scenario" != coverage-failure && ( "$*" != *--query-instrumentation-only* || "$scenario" != companion-failure ) ]]
     }
     dotnet() { return 0; }
-    preflight_main --only linux > "$capture"
+    preflight_main --only linux-coverage > "$capture"
     status=$?
     restore_harness_doubles
     read_capture output "$capture"
@@ -556,13 +566,47 @@ for scenario in success coverage-failure companion-failure; do
     elif [[ "$scenario" == companion-failure ]]; then
         assert_equal 1 "$status"
         assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only'
-        assert_contains "$output" 'FAIL linux: exit 1'
+        assert_contains "$output" 'FAIL linux-coverage: exit 1'
     else
         assert_equal 0 "$status"
         assert_contains "$output" 'INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only'
-        assert_contains "$output" 'PASS linux'
+        assert_contains "$output" 'PASS linux-coverage'
     fi
 done
+
+# The pull request gates run without full coverage and keep the query companion.
+for platform_name in windows linux; do
+    use_real_executor
+    preflight_platform() { printf '%s' "$platform_name"; }
+    bash() { printf 'INVOKED bash %s\n' "$*"; }
+    pwsh() { printf 'INVOKED pwsh %s\n' "$*"; }
+    python3() { printf 'INVOKED python3 %s\n' "$*"; }
+    dotnet() { return 0; }
+    { preflight_main --only "$platform_name"; preflight_main --all; } > "$capture"
+    restore_harness_doubles
+    read_capture output "$capture"
+    if [[ "$platform_name" == windows ]]; then
+        assert_contains "$output" 'INVOKED pwsh -NoProfile -File scripts/run-tests.ps1'
+    else
+        assert_contains "$output" 'INVOKED bash scripts/run-tests-linux.sh
+INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only --release-native'
+    fi
+    assert_contains "$output" 'SKIP nightly-coverage: runs only when named'
+    count_lines_containing "$output" 'scripts/run-coverage.ps1'
+    assert_equal 0 "$line_count"
+    count_lines_containing "${output//scripts\/coverage-linux.sh --query-instrumentation-only --release-native/}" 'scripts/coverage-linux.sh'
+    assert_equal 0 "$line_count"
+done
+use_real_executor
+preflight_platform() { printf 'windows'; }
+pwsh() { printf 'INVOKED pwsh %s\n' "$*"; }
+preflight_main --only windows-coverage > "$capture"
+status=$?
+restore_harness_doubles
+read_capture output "$capture"
+assert_equal 0 "$status"
+assert_contains "$output" 'INVOKED pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive'
+assert_contains "$output" 'PASS windows-coverage'
 
 for scenario in success build-failure scan-failure; do
     use_real_executor
@@ -947,6 +991,31 @@ for job in windows linux linux-package; do
         assert_equal 0 "$line_count"
     done
 done
+# The nightly coverage jobs have no changed-files detector: a scheduled run never filters paths.
+for job in windows-coverage linux-coverage; do
+    workflow_job "$job"
+    count_lines_containing "$workflow_block" 'changed-files'
+    assert_equal 0 "$line_count"
+    assert_contains "$workflow_block" "id: native-cache
+        continue-on-error: true
+        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
+done
+workflow_job windows-coverage
+assert_contains "$workflow_block" "\$coverageArguments = @('-NoProfile', '-File', 'scripts/run-coverage.ps1', '-NonInteractive')"
+workflow_job linux-coverage
+assert_contains "$workflow_block" "run: bash scripts/coverage-linux.sh \${{"
+assert_contains "$workflow_block" 'run: bash scripts/coverage-linux.sh --query-instrumentation-only'
+workflow_job windows
+assert_contains "$workflow_block" "\$testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')"
+for forbidden in run-coverage.ps1 native-coverage.ps1 reportgenerator; do
+    count_lines_containing "$workflow_block" "$forbidden"
+    assert_equal 0 "$line_count"
+done
+workflow_job linux
+assert_contains "$workflow_block" "run: bash scripts/run-tests-linux.sh \${{"
+assert_contains "$workflow_block" 'run: bash scripts/coverage-linux.sh --query-instrumentation-only --release-native'
+count_lines_containing "$workflow_block" 'run: bash scripts/coverage-linux.sh'
+assert_equal 1 "$line_count"
 read_file "$root/.gitea/workflows/test.yml"
 count_lines_containing "$file_text" 'path: ~/.nuget/packages'
 assert_equal 0 "$line_count"
@@ -965,7 +1034,7 @@ append_step_guard() {
         guard="${BASH_REMATCH[1]}"
         if [[ "$condition" != "        if: steps.changed-files.outputs.$guard != 'false'" ]]; then guard="invalid $condition"; fi
     fi
-    if [[ "$name" =~ ^(Upload|Post\ coverage\ status) && "$condition" != *'always()'* ]]; then guard+=' without always()'; fi
+    if [[ "$name" =~ ^(Upload|Post\ advisory\ coverage\ status) && "$condition" != *'always()'* ]]; then guard+=' without always()'; fi
     step_guard_lines+="$name: $guard"$'\n'
 }
 # Sets step_guard_lines to one "name: guard" line per step after job $1's detector.
@@ -1000,7 +1069,6 @@ unemitted_guards() {
 }
 step_guards windows
 assert_equal 'Setup MSBuild: skip_build
-Select runner-provisioned reportgenerator: skip_build
 Test the CI preflight dispatcher: run_preflight_tests
 Test Windows build script: run_build_script
 Test init.ps1 in process (Pester): run_init_pester
@@ -1012,12 +1080,10 @@ Test offline release guards: run_release_offline
 Test benchmark report tooling: run_benchmark_report
 Compute the native build cache key: skip_build
 Cache the native build output: skip_build
-Run coverage: skip_build
-Smoke the native coverage collector: skip_build
+Run tests: skip_build
 Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
-Upload coverage artifact: skip_build
-Post coverage status: skip_build
+Post advisory coverage status: skip_build
 Verify post-clean initialization (destructive): skip_build' "$step_guard_lines"
 step_guards linux
 assert_equal 'Test the consumer sync script: run_sync
@@ -1025,17 +1091,18 @@ Test the CI preflight dispatcher: run_preflight_tests
 Test the native build cache: run_native_build_cache
 Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
+Test the coverage decrease tool: run_generate_test_report
+Test the nightly alert script: run_nightly_alert
 Test optional provisioning and Linux init: run_init
 Verify Linux init Release x64 output: run_init
 Compute the native build cache key: skip_build
-Cache the native coverage build: skip_build
+Cache the native Release library: skip_build
 Fetch pinned timing reporter: skip_build
 Stamp job start: skip_build
-Run coverage: skip_build
+Run tests: skip_build
 Write test timings even if tests failed: skip_build
 Upload test timings: skip_build
-Run query instrumentation tests: skip_build
-Upload coverage artifact: skip_build' "$step_guard_lines"
+Run query instrumentation tests: skip_build' "$step_guard_lines"
 workflow_job linux
 block="$workflow_block"
 assert_contains "$block" "id: timing_fetch
@@ -1047,8 +1114,8 @@ assert_contains "$block" "id: timing_start
 assert_contains "$block" "id: timing_report
         if: always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'"
 assert_contains "$block" "JOB_CONTEXT: \${{ github.workflow }} / linux (\${{ github.event_name }})"
-assert_contains "$block" '--artifact-dir coverage-report/managed/test-results'
-assert_contains "$block" "--trx-glob 'managed.trx'"
+assert_contains "$block" '--artifact-dir TestResults/linux'
+assert_contains "$block" "--trx-glob 'tests.trx'"
 assert_contains "$block" "if: always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
         uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
         with:
@@ -1104,8 +1171,7 @@ write_negative_workflow() {
             rename-run-output) line="${line/"outputs.run_build_script "/"outputs.run_build_scripts "}" ;;
             false-and-guard)
                 line="${line/"if: steps.changed-files.outputs.run_build_script"/"if: false && steps.changed-files.outputs.run_build_script"}" ;;
-            drop-nightly) line="${line/" && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')"/}" ;;
-            nightly-only) line="${line/"(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')"/"vars.NIGHTLY_CI != 'off'"}" ;;
+            drop-event-filter) line="${line/" && (github.event_name == 'pull_request' || github.event_name == 'push')"/}" ;;
             job-*) [[ "$line" == "  $job:" ]] && next=true ;;
         esac
         edited+=("$line")
@@ -1124,8 +1190,13 @@ upload_guards=''
 while IFS= read -r line; do
     [[ "$line" == Upload* ]] && upload_guards+="${upload_guards:+$'\n'}$line"
 done <<< "$step_guard_lines"
-assert_equal 'Upload test timings: skip_build without always()
-Upload coverage artifact: skip_build without always()' "$upload_guards"
+assert_equal 'Upload test timings: skip_build without always()' "$upload_guards"
+step_guards windows
+post_guards=''
+while IFS= read -r line; do
+    [[ "$line" == Post* ]] && post_guards+="${post_guards:+$'\n'}$line"
+done <<< "$step_guard_lines"
+assert_equal 'Post advisory coverage status: skip_build without always()' "$post_guards"
 write_negative_workflow rename-run-output
 unemitted_guards windows
 assert_equal 'Test Windows build script: run_build_scripts' "$unemitted_guard_lines"
@@ -1135,6 +1206,9 @@ assert_equal "Test Windows build script: invalid         if: false && steps.chan
 root="$real_root"
 workflow_job windows
 block="$workflow_block"
+assert_contains "$block" "- name: Post advisory coverage status
+        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true"
 assert_contains "$block" 'run: bash scripts/ci-preflight.tests.sh'
 assert_contains "$block" 'run: pwsh -NoProfile -File scripts/test-init-pester.ps1'
 assert_contains "$block" "if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }"
@@ -1181,31 +1255,43 @@ job_condition() {
         if [[ "$line" =~ ^\ \ \ \ [a-z] && ! "$line" =~ ^\ \ \ \ (needs|if): ]]; then return; fi
     done <<< "$workflow_block"
 }
+# Pull requests and pushes (main and merge train) run the uninstrumented jobs; the coverage jobs run only on the
+# enabled nightly schedule or a manual dispatch.
 job_condition windows
-assert_equal "vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$job_condition_text"
-for job in linux docs linux-package; do
+assert_equal "vars.WINDOWS_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')" "$job_condition_text"
+job_condition linux
+assert_equal "github.event_name == 'pull_request' || github.event_name == 'push'" "$job_condition_text"
+job_condition windows-coverage
+assert_equal "vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
+job_condition linux-coverage
+assert_equal "(github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch'" "$job_condition_text"
+for job in docs linux-package; do
     job_condition "$job"
     assert_equal "(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$job_condition_text"
 done
 job_condition report-guard
 assert_equal "github.event_name == 'pull_request'" "$job_condition_text"
 job_condition publish-report
-assert_equal "always() && !cancelled() && needs.linux.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || (github.event_name == 'push' && github.actor != 'test-report-bot'))" "$job_condition_text"
+assert_equal "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
+job_condition nightly-alert
+assert_equal "always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'" "$job_condition_text"
+workflow_job nightly-alert
+assert_contains "$workflow_block" 'needs: [windows-coverage, linux-coverage, docs, linux-package, publish-report]'
+assert_contains "$workflow_block" 'run: bash scripts/nightly-alert-issue.sh'
+assert_contains "$workflow_block" "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}"
 workflow_job publish-report
 block="$workflow_block"
 assert_contains "$block" 'runs-on: ubuntu-latest'
+assert_contains "$block" 'needs: [windows-coverage, linux-coverage]'
 assert_contains "$block" "- name: Download the Windows coverage artifact
-        if: needs.windows.result == 'success'"
+        if: needs.windows-coverage.result == 'success'"
 assert_contains "$block" 'skipped) windows_arguments=(--windows-skipped)'
 workflow_job linux
 assert_contains "$workflow_block" 'run: python3 -B tools/test_generate_test_report.py'
 root="$scratch/negative"
-write_negative_workflow drop-nightly
+write_negative_workflow drop-event-filter
 job_condition windows
 assert_equal "vars.WINDOWS_CI != 'off'" "$job_condition_text"
-write_negative_workflow nightly-only
-job_condition windows
-assert_equal "vars.WINDOWS_CI != 'off' && vars.NIGHTLY_CI != 'off'" "$job_condition_text"
 for job in linux docs linux-package; do
     write_negative_workflow job-true "$job"
     job_condition "$job"

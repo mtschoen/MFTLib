@@ -31,6 +31,7 @@ public partial class NativeMftProcessingTests
     // Each chunk read lands in the chunk buffer directly at both alignments. At 4096 only the 512-byte boot sector and
     // the 1024-byte record 0 go through the bounce buffer.
     [TestMethod]
+    [TestCategory("DumpFile")]
     [DataRow(512U, 0UL)]
     [DataRow(4096U, 2UL)]
     public void Scan_UnderAnEnforcedAlignment_ReturnsTheRecordsOfAnUnenforcedScan(uint alignment, ulong bouncedReads)

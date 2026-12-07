@@ -39,6 +39,7 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Run_MftEnumeration_MemoryFailure_ReportsErrorKeepsReportAndDeletesTheGeneratedDump()
     {
         var reportPath = Path.Combine(_directory, "report.txt");
@@ -60,6 +61,7 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Run_MftEnumeration_MissingOrInvalidDump_ReportsError()
     {
         Assert.AreEqual(1, await _runner.RunAsync(["mft-enumeration", "--dump", Path.Combine(_directory, "absent.mft")]));
@@ -73,6 +75,7 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task MeasureMemory_MftEnumeration_RunsEachScenarioThroughTheWorkerEntryAndRejectsInvalidRequests()
     {
         // The worker's request, entry point and result parsing, in this process. MemoryProcess_UsesANewProcessForEveryScenario
@@ -122,6 +125,7 @@ public sealed class BenchmarkRunnerMftEnumerationSyntheticTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Run_MftEnumeration_Synthetic_ReportsEveryBlockAndDeletesTheGeneratedDump()
     {
         // The stepping clock makes every sample equal, so more timed runs add work and no evidence; each run also

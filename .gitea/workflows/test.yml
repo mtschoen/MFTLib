@@ -7,7 +7,10 @@ on:
   pull_request:
   schedule:
     # Scheduled runs skip every job while the repository variable NIGHTLY_CI is "off" (unset runs them).
+    # The nightly run collects full coverage and runs the DumpFile suite; Windows PR and push coverage is advisory.
     - cron: '23 5 * * *'
+  # Runs the nightly jobs by hand, on any branch; only a main run publishes TEST-REPORT.md.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,10 +20,11 @@ env:
   DOTNET_NOLOGO: 'true'
 
 jobs:
+  # Pull requests, main pushes and merge-train pushes: advisory managed coverage, excluding DumpFile tests.
   windows:
-    if: vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
+    if: vars.WINDOWS_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: windows-latest
-    timeout-minutes: 65
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -44,15 +48,6 @@ jobs:
       - name: Setup MSBuild
         if: steps.changed-files.outputs.skip_build != 'true'
         uses: microsoft/setup-msbuild@v2
-
-      - name: Select runner-provisioned reportgenerator
-        if: steps.changed-files.outputs.skip_build != 'true'
-        shell: pwsh
-        run: |
-          if (-not $env:SCHOEN_LAB_TOOL_STORE_ROOT) { throw "Runner tool store is not configured" }
-          $resolver = Join-Path $env:SCHOEN_LAB_TOOL_STORE_ROOT "resolver/use-tool.ps1"
-          & pwsh -NoProfile -File $resolver reportgenerator --add-to-path
-          if ($LASTEXITCODE -ne 0) { throw "ReportGenerator is not provisioned; run runner-converge" }
 
       - name: Test the CI preflight dispatcher
         if: steps.changed-files.outputs.run_preflight_tests != 'false'
@@ -124,9 +119,88 @@ jobs:
             x64/Release/MFTLibNative.lib
           key: ${{ steps.native-key.outputs.key }}
 
+      - name: Run tests
+        id: run-tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        env:
+          NATIVE_CACHE_HIT: ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+        run: |
+          $testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')
+          if ($env:NATIVE_CACHE_HIT -eq 'true') { $testArguments += '-NativeOutputSupplied' }
+          & pwsh @testArguments
+          exit $LASTEXITCODE
+
+      - name: Run query instrumentation tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
+
+      - name: Smoke Windows NuGet native resolution
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/smoke-package-windows.ps1
+
+      # Advisory: the managed coverage of this run's test selection. It posts
+      # success whatever the number (the nightly run is the coverage gate), and it gives the merge train the terminal
+      # pr-crew/coverage status it waits for on its batch commit.
+      - name: Post advisory coverage status
+        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TESTS_OUTCOME: ${{ steps.run-tests.outcome }}
+        run: pwsh -NoProfile -File scripts/post-coverage-status.ps1 -Advisory
+
+      # Run in this job's original checkout: tracked build/test dirt must survive
+      # until the script's first post-clean status observation.
+      - name: Verify post-clean initialization (destructive)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1
+
+  # Nightly (and manual dispatch): managed and native coverage over every non-admin test, DumpFile tests included.
+  windows-coverage:
+    if: vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Select runner-provisioned reportgenerator
+        shell: pwsh
+        run: |
+          if (-not $env:SCHOEN_LAB_TOOL_STORE_ROOT) { throw "Runner tool store is not configured" }
+          $resolver = Join-Path $env:SCHOEN_LAB_TOOL_STORE_ROOT "resolver/use-tool.ps1"
+          & pwsh -NoProfile -File $resolver reportgenerator --add-to-path
+          if ($LASTEXITCODE -ne 0) { throw "ReportGenerator is not provisioned; run runner-converge" }
+
+      - name: Compute the native build cache key
+        id: native-key
+        continue-on-error: true
+        shell: bash
+        env:
+          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
+        run: bash scripts/native-build-cache-key.sh windows-release
+
+      - name: Cache the native build output
+        id: native-cache
+        continue-on-error: true
+        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            x64/Release/MFTLibNative.dll
+            x64/Release/MFTLibNative.pdb
+            x64/Release/MFTLibNative.lib
+          key: ${{ steps.native-key.outputs.key }}
+
       - name: Run coverage
         id: coverage
-        if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         working-directory: ${{ github.workspace }}
         env:
@@ -182,7 +256,6 @@ jobs:
       # native report (issue 1067). The filter is the non-admin dump-parse tests on synthetic input.
       - name: Smoke the native coverage collector
         id: native-collector-smoke
-        if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         working-directory: ${{ github.workspace }}
         run: |
@@ -213,18 +286,8 @@ jobs:
           }
           exit $process.ExitCode
 
-      - name: Run query instrumentation tests
-        if: steps.changed-files.outputs.skip_build != 'true'
-        shell: pwsh
-        run: pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
-
-      - name: Smoke Windows NuGet native resolution
-        if: steps.changed-files.outputs.skip_build != 'true'
-        shell: pwsh
-        run: pwsh -NoProfile -File scripts/smoke-package-windows.ps1
-
       - name: Upload coverage artifact
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always()
         # Gitea-native fork: uploads from actions/upload-artifact@v3 never appear in the artifacts REST API that pr-crew reads.
         uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
         with:
@@ -238,22 +301,17 @@ jobs:
             MFTLib.Tests/native-collector-smoke.stderr.log
 
       - name: Post coverage status
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always()
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
           COVERAGE_OUTCOME: ${{ steps.coverage.outcome }}
         run: pwsh -NoProfile -File scripts/post-coverage-status.ps1
 
-      # Run in this job's original checkout: tracked build/test dirt must survive
-      # until the script's first post-clean status observation.
-      - name: Verify post-clean initialization (destructive)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
-        shell: pwsh
-        run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1
-
+  # Pull requests, main pushes and merge-train pushes: the suite against the Release native library, without coverlet,
+  # gcov or DumpFile tests.
   linux:
-    if: (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     env:
       CXX: g++
@@ -298,6 +356,14 @@ jobs:
         if: steps.changed-files.outputs.run_generate_test_report != 'false'
         run: python3 -B tools/test_generate_test_report.py
 
+      - name: Test the coverage decrease tool
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        run: python3 -B tools/test_coverage_decrease.py
+
+      - name: Test the nightly alert script
+        if: steps.changed-files.outputs.run_nightly_alert != 'false'
+        run: bash scripts/nightly-alert-issue.tests.sh
+
       - name: Test optional provisioning and Linux init
         if: steps.changed-files.outputs.run_init != 'false'
         shell: bash
@@ -322,17 +388,15 @@ jobs:
         shell: bash
         env:
           CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh linux-coverage
+        run: bash scripts/native-build-cache-key.sh linux-release
 
-      # The coverage build directory restores at this same workspace path (CMake and gcov record absolute paths; the
-      # key includes the path). Restored .gcda counters are discarded before testing.
-      - name: Cache the native coverage build
+      - name: Cache the native Release library
         id: native-cache
         continue-on-error: true
         if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
         uses: actions/cache@v4
         with:
-          path: build/linux-coverage
+          path: build/linux/libMFTLibNative.so
           key: ${{ steps.native-key.outputs.key }}
 
       - name: Fetch pinned timing reporter
@@ -359,9 +423,9 @@ jobs:
           DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
         run: python3 "$DIRECTORY/timing_report.py" --write-start-stamp "$DIRECTORY/start.json"
 
-      - name: Run coverage
+      - name: Run tests
         if: steps.changed-files.outputs.skip_build != 'true'
-        run: bash scripts/coverage-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+        run: bash scripts/run-tests-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       - name: Write test timings even if tests failed
         id: timing_report
@@ -371,8 +435,8 @@ jobs:
           JOB_CONTEXT: ${{ github.workflow }} / linux (${{ github.event_name }})
         run: |
           python3 "$DIRECTORY/timing_report.py" \
-            --artifact-dir coverage-report/managed/test-results \
-            --trx-glob 'managed.trx' --job-name "$JOB_CONTEXT" \
+            --artifact-dir TestResults/linux \
+            --trx-glob 'tests.trx' --job-name "$JOB_CONTEXT" \
             --start-stamp "$DIRECTORY/start.json" --output "$DIRECTORY/ci-timings.json"
 
       - name: Upload test timings
@@ -385,10 +449,46 @@ jobs:
 
       - name: Run query instrumentation tests
         if: steps.changed-files.outputs.skip_build != 'true'
+        run: bash scripts/coverage-linux.sh --query-instrumentation-only --release-native
+
+  # Nightly (and manual dispatch): native gcov and managed coverlet coverage over the whole suite, DumpFile tests
+  # included, then the query-instrumentation companion against the coverage build.
+  linux-coverage:
+    if: (github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      CXX: g++
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute the native build cache key
+        id: native-key
+        continue-on-error: true
+        shell: bash
+        env:
+          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
+        run: bash scripts/native-build-cache-key.sh linux-coverage
+
+      # The coverage build directory restores at this same workspace path (CMake and gcov record absolute paths; the
+      # key includes the path). Restored .gcda counters are discarded before testing.
+      - name: Cache the native coverage build
+        id: native-cache
+        continue-on-error: true
+        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
+        uses: actions/cache@v4
+        with:
+          path: build/linux-coverage
+          key: ${{ steps.native-key.outputs.key }}
+
+      - name: Run coverage
+        run: bash scripts/coverage-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+
+      - name: Run query instrumentation tests
         run: bash scripts/coverage-linux.sh --query-instrumentation-only
 
       - name: Upload coverage artifact
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always()
         uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
         with:
           name: linux-coverage
@@ -502,15 +602,15 @@ jobs:
             exit 1
           fi
 
+  # The report carries coverage, so only the nightly (or a manual dispatch on main) publishes it.
   publish-report:
-    needs: [windows, linux]
-    # Validate the report bot's push in full without publishing another report for it.
+    needs: [windows-coverage, linux-coverage]
     if: >-
       always() && !cancelled() &&
-      needs.linux.result == 'success' &&
-      (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
+      needs.linux-coverage.result == 'success' &&
+      (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || (github.event_name == 'push' && github.actor != 'test-report-bot'))
+      ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -519,7 +619,7 @@ jobs:
           ref: ${{ github.sha }}
           token: ${{ secrets.CI_REPORT_TOKEN }}
       - name: Download the Windows coverage artifact
-        if: needs.windows.result == 'success'
+        if: needs.windows-coverage.result == 'success'
         # Gitea-native fork, paired with the upload pin: the stock download action cannot read artifacts uploaded by it.
         uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7
         with:
@@ -539,15 +639,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SOURCE_COMMIT: ${{ github.sha }}
           WORKFLOW_RUN: ${{ github.run_id }}
-          WINDOWS_RESULT: ${{ needs.windows.result }}
+          WINDOWS_RESULT: ${{ needs.windows-coverage.result }}
         run: |
           set -euo pipefail
           git fetch origin main
-          main_commit=$(git rev-parse FETCH_HEAD)
-          if [[ "$main_commit" != "$SOURCE_COMMIT" ]]; then
-            echo 'Main advanced; a newer run owns report publication.'
-            exit 0
-          fi
           run=$(curl -fsS -H "Authorization: token $GITEA_TOKEN" \
             "$SERVER_URL/api/v1/repos/$REPOSITORY/actions/runs/$WORKFLOW_RUN")
           if [[ $(jq -er '.head_sha' <<< "$run") != "$SOURCE_COMMIT" ]]; then
@@ -562,8 +657,43 @@ jobs:
           esac
           python3 -B tools/generate_test_report.py "${windows_arguments[@]}" \
             --linux-artifact "$RUNNER_TEMP/test-report-linux" --commit "$SOURCE_COMMIT" \
-            --run-id "$WORKFLOW_RUN" --generated-at "$generated_at" --output-path TEST-REPORT.md
+            --run-id "$WORKFLOW_RUN" --generated-at "$generated_at" --output-path "$RUNNER_TEMP/TEST-REPORT.md"
+          # Commit on main's fetched tip even if code advanced since the measured commit.
+          git checkout -q --detach FETCH_HEAD
+          : > "$RUNNER_TEMP/coverage-decreases.txt"
+          if [[ -f TEST-REPORT.md ]]; then
+            # The generator writes fixed-width UTC timestamps, so text order is creation order.
+            report_timestamp() { sed -n 's/^Generated at: \(.*\) (workflow run creation time)\.$/\1/p' "$1"; }
+            previous_at=$(report_timestamp TEST-REPORT.md)
+            candidate_at=$(report_timestamp "$RUNNER_TEMP/TEST-REPORT.md")
+            if [[ -z "$previous_at" || -z "$candidate_at" ]]; then
+              echo 'Missing workflow run creation time in a generated test report' >&2
+              exit 1
+            fi
+            if [[ "$candidate_at" < "$previous_at" ]]; then
+              echo "Skipping older report ($candidate_at); main already has the $previous_at report."
+              exit 0
+            fi
+            python3 -B tools/coverage_decrease.py --previous TEST-REPORT.md --current "$RUNNER_TEMP/TEST-REPORT.md" \
+              > "$RUNNER_TEMP/coverage-decreases.txt"
+          fi
+          cp -- "$RUNNER_TEMP/TEST-REPORT.md" TEST-REPORT.md
           printf 'publish=true\n' >> "$GITHUB_OUTPUT"
+
+      # A decrease is advisory, but a delivery failure must leave the previous baseline available for retry.
+      - name: Report a coverage decrease against the previous nightly
+        if: steps.summary.outputs.publish == 'true'
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          DECREASES=$(cat "$RUNNER_TEMP/coverage-decreases.txt")
+          export DECREASES
+          bash scripts/nightly-alert-issue.sh decrease
+
       - name: Commit the generated report as test-report-bot
         if: steps.summary.outputs.publish == 'true'
         shell: bash
@@ -587,3 +717,26 @@ jobs:
           git -c user.name=test-report-bot -c "user.email=test-report-bot@$domain" \
             commit -m "chore: regenerate TEST-REPORT.md from $WORKFLOW_RUN"
           git push origin HEAD:main
+
+  # A failed nightly files (or comments on) the "Nightly test run failed" issue; a green one closes it.
+  nightly-alert:
+    needs: [windows-coverage, linux-coverage, docs, linux-package, publish-report]
+    if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: File, update or close the nightly failure issue
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: >-
+            windows-coverage=${{ needs.windows-coverage.result }}
+            linux-coverage=${{ needs.linux-coverage.result }}
+            docs=${{ needs.docs.result }}
+            linux-package=${{ needs.linux-package.result }}
+            publish-report=${{ needs.publish-report.result }}
+        run: bash scripts/nightly-alert-issue.sh

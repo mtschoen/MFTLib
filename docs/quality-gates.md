@@ -2,7 +2,7 @@
 
 ## CI
 
-Gitea Actions workflow at `.gitea/workflows/test.yml` defines four shared validation jobs on every PR and on push to `main` or to a `pr-crew/merge-train/**` branch (the merge train validates a batch there before landing it): `windows`, `linux`, `docs`, and `linux-package`. The report-specific jobs are described below. The coverage jobs (`windows` and `linux`) run their respective coverage scripts (`scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`). Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / windows`, `test / linux`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
+Gitea Actions workflow at `.gitea/workflows/test.yml` defines four shared validation jobs on every PR and on push to `main` or to a `pr-crew/merge-train/**` branch (the merge train validates a batch there before landing it): `windows`, `linux`, `docs`, and `linux-package`. The `windows` and `linux` jobs run the suite without the `DumpFile` tests (`scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`), `windows` with advisory managed coverage and `linux` with none; the full coverage gates run only in the nightly `windows-coverage` and `linux-coverage` jobs ([nightly coverage](#nightly-coverage-and-dump-file-tests)). The report-specific jobs are described below. Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / windows`, `test / linux`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
 
 The Windows job first parses every maintained script and runs the syntax gate's
 offline regression suite. Both steps run before `id: changed-files`, including
@@ -69,9 +69,9 @@ diff or classification writes
 `skip_build=false`, `pin_only=false` and every
 `run_<scope>=true`. Tooling steps with a path scope are guarded by
 `steps.changed-files.outputs.run_<scope> != 'false'`, so a missing output
-also runs the step. Main pushes, merge-train pushes and nightly runs execute
-all tooling self-tests and product suites as a backstop for missed inputs.
-Build, coverage, package, upload, status and post-clean steps keep the
+also runs the step. Main pushes and merge-train pushes execute all tooling
+self-tests and the pull request product suites as a backstop for missed inputs.
+Build, test, package, upload, status and post-clean steps keep the
 `skip_build` guard, so every non-docs change still builds and runs the
 managed and native test suites.
 
@@ -96,17 +96,18 @@ directory are not inputs.
 | Scope (output) | CI steps | Inputs |
 | --- | --- | --- |
 | `preflight-tests` (`run_preflight_tests`) | Windows and Linux Test the CI preflight dispatcher | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1` |
-| `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `test-query-instrumentation.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
+| `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `run-tests.ps1`, `test-query-instrumentation.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
 | `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `ci-aislop-evidence.ps1`, `ci-aislop-link-repair.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case: the test sources `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`, and scans every such script for the `runas` spelling |
 | `coverage-status` (`run_coverage_status`) | Windows Test coverage status guard | `scripts/coverage-status.ps1`, `test-coverage-status.ps1`, `run-coverage.ps1`, `coverage-linux.sh`; `MFTLib.Tests/MFTLib.Tests.csproj` |
-| `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py` |
+| `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py`, `tools/coverage_decrease.py`, `tools/test_coverage_decrease.py` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
 | `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
 | `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `settle_before_sync.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
 | `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
+| `nightly-alert` (`run_nightly_alert`) | Linux Test the nightly alert script | `scripts/nightly-alert-issue.sh`, `nightly-alert-issue.tests.sh` |
 | `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
 The script syntax steps run before the detector and stay unconditional. The
@@ -119,11 +120,11 @@ requests only. No step exercises native code
 alone: managed tests load the native library, Linux native line coverage comes
 from the managed suite, and the package job runs the managed Smoke tier, so
 native-relevant paths gate no product step separately; only the cache-key test, which preprocesses and
-configures the native sources, selects on them (`native-build-cache`). The Windows
-`Smoke the native coverage collector`, both query-instrumentation steps and
-`Smoke Windows NuGet native resolution` build and run the product, so they keep the `skip_build` guard.
+configures the native sources, selects on them (`native-build-cache`). The ordinary
+query-instrumentation steps and `Smoke Windows NuGet native resolution` build and run
+the product, so they keep the `skip_build` guard.
 
-The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 25-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
+The nightly `windows-coverage` job's `Smoke the native coverage collector` step (25-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
 
 The `docs` job runs on every event and skips its test step only on `pin_only=true` pull requests. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
 
@@ -134,7 +135,7 @@ script languages. `scripts/script-syntax.tests.ps1` proves invalid syntax fails,
 new nested scripts are discovered and parse-only checks do not execute tools.
 These steps use the Windows runner's existing PowerShell and Git Bash.
 
-The `linux` job verifies the initialization output before coverage whenever
+The `linux` job verifies the initialization output before its ordinary tests whenever
 `run_init` is not false: on every push to `main`, and on a pull request when
 `run_init` is selected (`init` scope inputs, all-scope changes, or diff
 fallback). It confirms `MFTLib.Tests.dll` is absent before running
@@ -148,18 +149,18 @@ The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-cl
 
 The `windows` job also runs `scripts/test-init-pester.ps1` (Pester 6, one process, mocks) for the branch logic of `init.ps1`, guarded by the `init-pester` [path scope](#path-scopes). Pester 6 is a checked, never installed, Windows prerequisite: a runner without it fails that step and is fixed at the service.
 
-Both platform test jobs also run the package-free init/provisioning regression harness before coverage, guarded by the `init` [path scope](#path-scopes). These offline checks exercise the actual entry points with command doubles, including absent and failed optional provisioning, and run on pull requests. They are separate from the Windows main-push-only post-clean verification and the Linux real-build initialization check.
+Both platform test jobs also run the package-free init/provisioning regression harness before the tests, guarded by the `init` [path scope](#path-scopes). These offline checks exercise the actual entry points with command doubles, including absent and failed optional provisioning, and run on pull requests. They are separate from the Windows main-push-only post-clean verification and the Linux real-build initialization check.
 
 The Windows job runs `bash scripts/test-release-offline.sh`, which runs
 `scripts/test-release-package-validation.ps1` and `scripts/test-release-notes.ps1`,
-before coverage when `run_release_offline` is not false. `ci-preflight.sh --all` runs the same bundle as `release-offline`.
+before the tests when `run_release_offline` is not false. `ci-preflight.sh --all` runs the same bundle as `release-offline`.
 These offline checks reject incomplete release packages and verify that a
 failed GitHub tag push stops before GitHub release creation; they also retain
 the release-note extraction and UTF-8 encoding checks.
 
-The Windows `Run coverage` step waits for `scripts/run-coverage.ps1` in one-minute slices and prints one heartbeat line per minute with the elapsed time, so the step is never silent. Its guard is 20 minutes (1,200 s): the slowest completed run on the loaded shared Windows runner took 461 s, the runs killed by the former eight-minute guard were 92 to 99.8 percent done (an estimated 500 to 600 s), and doubling that gives 1,200 s. The 65-minute job limit leaves 20 minutes outside the combined 20- and 25-minute coverage guards for the rest of the job, including artifact upload. The guards are ceilings for a loaded runner, not progress checks. The companion `Run query instrumentation tests` step has no guard of its own beyond the job limit.
+The `windows` job's `Run tests` step runs `scripts/run-tests.ps1` directly, bounded by the job limit. The nightly `windows-coverage` job's `Run coverage` step waits for `scripts/run-coverage.ps1` in one-minute slices and prints one heartbeat line per minute with the elapsed time, so the step is never silent. Its guard is 20 minutes (1,200 s): the slowest completed run on the loaded shared Windows runner took 461 s, the runs killed by the former eight-minute guard were 92 to 99.8 percent done (an estimated 500 to 600 s), and doubling that gives 1,200 s. The nightly job's 65-minute limit leaves 20 minutes outside the combined 20- and 25-minute coverage guards for the rest of the job, including artifact upload. The guards are ceilings for a loaded runner, not progress checks. The ordinary `Run query instrumentation tests` step has no guard of its own beyond the job limit.
 
-After coverage has built Release/x64, the Windows job runs
+After its tests have built Release/x64, the Windows job runs
 `scripts/smoke-package-windows.ps1`. It verifies Windows package-native resolution in
 ordinary build and RID-less publish outputs using an isolated PackageReference consumer
 and an empty package cache. The step follows the existing `skip_build` condition.
@@ -172,9 +173,34 @@ Windows jobs run on the host-mode `windows-latest` runner, where toolchains are 
 
 Keep `pwsh` on the runner account's PATH and configure `DOTNET_INSTALL_DIR` at the runner service, never through workflow bootstrap steps. Use amd64 MSBuild and the shared Windows build script. Keep coverlet's comma-separated include filter in the project file rather than passing it through PowerShell. Compute file hashes in the shell because `hashFiles()` can evaluate empty on this runner. Every workflow upload uses the pinned `ChristopherHX/gitea-upload-artifact` action, because `actions/upload-artifact@v3` uploads are not listed by this Gitea deployment's artifacts REST API, which pr-crew reviews read.
 
+## Nightly coverage and dump-file tests
+
+The full coverage gates and the tests that write MFT dump files run in the nightly run; pull requests and pushes run the suite with advisory managed coverage only (owner direction, issue 1292).
+
+| Event | Jobs | Test command |
+| --- | --- | --- |
+| Pull request, main push, merge-train push | `windows`, `linux`, `docs`, `linux-package`; `report-guard` on pull requests | Windows `scripts/run-tests.ps1`: Release x64 with `--filter "TestCategory!=RequiresAdmin&TestCategory!=DumpFile"`. Linux `scripts/run-tests-linux.sh`: the Release native library with `--filter "FullyQualifiedName!~UsnJournalSyntheticTests&TestCategory!=DumpFile"`. Managed coverlet only, advisory (below); no native coverage, no gcov. |
+| Nightly schedule (05:23 UTC), manual dispatch | `windows-coverage`, `linux-coverage`, `docs`, `linux-package`; `publish-report` on main; `nightly-alert` on the schedule | `scripts/run-coverage.ps1 -NonInteractive` and `scripts/coverage-linux.sh`: every non-admin test, `DumpFile` included, with managed and native coverage, then the Linux query-instrumentation companion. |
+
+The main push is never skipped and path filtering applies to pull requests only. `workflow_dispatch` runs the nightly jobs by hand on any branch; only a dispatch on main publishes `TEST-REPORT.md`, and only the schedule files the alert issue.
+
+**`DumpFile` category.** `[TestCategory("DumpFile")]` marks tests that create or write an MFT dump or NTFS image file. Tag the class only if every test does so, including through shared setup or helpers; otherwise tag the file-writing methods. Writers include `MftDumpFixture.WriteFile`, `NativeTestHooks.ParseImageFile`, `SyntheticNtfsImage.Write`, `FragmentedNtfsImage.Write*`, `FixtureVolume.Parse`, `MftFixture.Generate`, `MftVolume.GenerateSyntheticMFT`, and the `mft-enumeration` and `native-timings` benchmark tests that generate a synthetic dump. A temporary directory alone does not count. Neither do missing-path tests, memory-only `NativeTestHooks.ParseImage` calls, or tests that only write `.mlix` index blocks. The `linux-package` job's Smoke tier keeps the `Smoke`-tagged dump tests on pull requests on purpose: that job checks that the packed native library loads a dump file.
+
+The Windows package consumer also writes a small dump to check that the native library loaded from the package can read it, from both the build and publish outputs.
+
+**Coverage status.** The nightly `windows-coverage` job validates its measurement against the latest successful main-line `pr-crew/coverage` status ([coverage procedures](development-coverage.md)) and posts it on the commit it measured, so the comparison is effectively night against night. Nightly baselines read only nightly statuses (`N% line coverage`).
+
+**Advisory pull request coverage.** The `windows` job's `scripts/run-tests.ps1` collects coverlet Cobertura over the pull request selection (managed code only; no `DumpFile`, native or Linux coverage), and `scripts/post-coverage-status.ps1 -Advisory` attempts to post `pr-crew/coverage` from that measurement on every pull request and push as `N% line coverage (pull request selection)`, with line and branch figures in the job summary. The posted status is always success, and a measurement that cannot be read says `coverage unavailable: <cause>`. A delivery error is logged without failing the Windows job; the merge train can still wait for a missing batch receipt under its own policy. Keep coverage managed-only on this selection to limit instrumentation cost and file writes.
+
+**Nightly decrease.** The `publish-report` job compares the generated report with main's previous nightly report using `tools/coverage_decrease.py`. It flags any decrease in managed line or branch coverage per platform or in Linux native line coverage. Before publishing the report, `scripts/nightly-alert-issue.sh decrease` files or comments on "Nightly coverage decreased". The decrease is advisory; if notification fails, the previous report stays on main for the next comparison. The issue is closed by hand. The rejection of a drop of more than 10 points in the Windows measurement is unchanged.
+
+**Nightly failure.** The `nightly-alert` job runs after every scheduled run on main. When a nightly job failed or was cancelled, `scripts/nightly-alert-issue.sh` files the issue "Nightly test run failed" with the run link, or comments on it when it is already open; a nightly with no failed job comments on the open issue and closes it. It uses `CI_REPORT_TOKEN`. The red scheduled run and a nightly `pr-crew/coverage` error status remain visible as well. The `Test the coverage decrease tool` step (scope `generate-test-report`) runs `tools/test_coverage_decrease.py`.
+
+**Local preflight.** `bash tools/ci-preflight.sh --only windows` and `--only linux` run the pull request commands; `--only windows-coverage` and `--only linux-coverage` run the nightly ones, which `--all` and `--changed-from` never select.
+
 ## Native build cache
 
-The Windows job, the Linux job (coverage build) and the Linux-package job cache their native build output with
+The Windows and Windows coverage jobs (`windows-release`), the Linux and Linux-package jobs (`linux-release`) and the Linux coverage job (`linux-coverage`) cache their native build output with
 `actions/cache@v4`, so a run whose native inputs are unchanged restores the output and skips only the native build.
 Everything else runs: managed builds, tests, coverage, checks and artifacts. The cache applies to every event type
 (pull requests, main pushes, merge train, nightly); it is not path filtering.
@@ -209,8 +235,8 @@ sources and report `cache-hit` false while still leaving the files in place. Cac
 script discards before testing); Linux release `build/linux/libMFTLibNative.so`. The post step saves only when the job succeeds, and an
 exact hit is never saved again.
 
-A successful restore with an exact hit passes one input to the build scripts: `-NativeOutputSupplied` for `run-coverage.ps1` and
-`build-windows.ps1`, `--native-output-supplied` for `build-linux.sh` and `coverage-linux.sh`. The script validates the
+A successful restore with an exact hit passes one input to the build scripts: `-NativeOutputSupplied` for `run-tests.ps1`, `run-coverage.ps1` and
+`build-windows.ps1`, `--native-output-supplied` for `run-tests-linux.sh`, `build-linux.sh` and `coverage-linux.sh`. The script validates the
 restored files itself (Windows: dll, pdb and lib present and non-empty; coverage: library, `CMakeCache.txt` and a
 non-empty `.gcno` note for every object in Ninja's library input list; release: the library) and skips only the native
 step. Without a validated hit, Actions rebuilds coverage from an empty directory: a failed extraction can leave
@@ -222,9 +248,9 @@ they verify initialization itself.
 
 ## Query test instrumentation gate
 
-`-p:QueryTestInstrumentation=true` (default `false` in `Directory.Build.props`) builds all seven managed projects into isolated per-project trees under `artifacts/query-tests/<Project>/{bin,obj,nuspec}/` (or `<MFTLibSmokeArtifactsDirectory>/query-tests/<Project>/` when `MFTLibSmokeArtifactsDirectory` is set) and appends `QUERY_TEST_INSTRUMENTATION` only to `MFTLib` and `MFTLib.Tests`. Both managed flavours share the single already-built native binary (`x64/Release/MFTLibNative.{dll,pdb}` on Windows, `build/linux-coverage/libMFTLibNative.so` on Linux), with SHA-256 verification of the copied native outputs. `ValidateQueryTestInstrumentation` in `Directory.Build.targets` (`InitialTargets`) rejects non-boolean values and rejects `QueryTestInstrumentation=true` under full MSBuild or on `MFTLibNative.vcxproj`.
+`-p:QueryTestInstrumentation=true` (default `false` in `Directory.Build.props`) builds all seven managed projects into isolated per-project trees under `artifacts/query-tests/<Project>/{bin,obj,nuspec}/` (or `<MFTLibSmokeArtifactsDirectory>/query-tests/<Project>/` when `MFTLibSmokeArtifactsDirectory` is set) and appends `QUERY_TEST_INSTRUMENTATION` only to `MFTLib` and `MFTLib.Tests`. The companion reuses the job's already-built native binary (`x64/Release/MFTLibNative.{dll,pdb}` on Windows, `build/linux/libMFTLibNative.so` in ordinary Linux CI, `build/linux-coverage/libMFTLibNative.so` in Linux coverage), with SHA-256 verification of the copied native outputs. `ValidateQueryTestInstrumentation` in `Directory.Build.targets` (`InitialTargets`) rejects non-boolean values and rejects `QueryTestInstrumentation=true` under full MSBuild or on `MFTLibNative.vcxproj`.
 
-After shipping coverage succeeds (and after Linux `gcovr` reporting and `ci-timings.json` generation finish) and before coverage artifact upload, the `windows` and `linux` jobs in `.gitea/workflows/test.yml` run the companion suite under the `skip_build` guard: `pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows` on Windows and `bash scripts/coverage-linux.sh --query-instrumentation-only` on Linux. The runner performs a locked restore into the private `obj` tree, runs `--filter TestCategory=QueryInstrumentation` with `CollectCoverage=false` and `MFTLIB_EXPECT_QUERY_TESTS=1`, writes `query-instrumentation.trx` into the uploaded report directory (`MFTLib.Tests/coverage-report/` or `coverage-report/`), and requires `passed >= 23`, `failed == 0`, `notExecuted == 0` and `total == passed`. `scripts/release.ps1` runs the Windows companion step after `run-coverage.ps1` and before the WSL Linux native build and NuGet pack, and `tools/ci-preflight.sh` chains it onto the `windows` and `linux` gates.
+The `windows` and `linux` jobs run the companion after ordinary tests under the `skip_build` guard. Linux uses `bash scripts/coverage-linux.sh --query-instrumentation-only --release-native`; the nightly `linux-coverage` job omits `--release-native` and runs after `gcovr` reporting, before its artifact upload. The runner performs a locked restore into the private `obj` tree, runs `--filter TestCategory=QueryInstrumentation` with `CollectCoverage=false` and `MFTLIB_EXPECT_QUERY_TESTS=1`, writes `query-instrumentation.trx` into the report directory (`MFTLib.Tests/coverage-report/` or `coverage-report/`), and requires `passed >= 23`, `failed == 0`, `notExecuted == 0` and `total == passed`. `scripts/release.ps1` runs the Windows companion step after `run-coverage.ps1` and before the WSL Linux native build and NuGet pack, and `tools/ci-preflight.sh` chains the companion onto the `windows`, `linux` and `linux-coverage` gates.
 
 Three guards keep query test instrumentation out of shipped artifacts:
 
@@ -238,11 +264,11 @@ Three guards keep query test instrumentation out of shipped artifacts:
 `TEST-REPORT.md`, including additions and deletions. The report is generated on main
 by CI, never edited in a PR or written by local coverage scripts.
 
-The `test` workflow also runs nightly at 05:23 UTC. The `publish-report` job runs on
-`ubuntu-latest` on main pushes and enabled nightly runs. It requires `linux` to
-succeed and accepts `windows` succeeding or being skipped, not failing or being
-cancelled. A push by `test-report-bot` runs the full validation suite but skips
-`publish-report`, so publishing a report cannot trigger another publication.
+The `test` workflow also runs nightly at 05:23 UTC. The report carries coverage, so
+the `publish-report` job runs on `ubuntu-latest` only in enabled nightly runs and
+manual dispatches on main. It requires `linux-coverage` to succeed and accepts
+`windows-coverage` succeeding or being skipped, not failing or being cancelled. The
+report bot's push runs the pull request jobs like any main push and publishes nothing.
 Nightly runs collect fresh results even when main has not changed.
 
 The publisher downloads the current run's `linux-coverage` artifact and, when
@@ -255,14 +281,16 @@ run. The summary stays below
 managed Cobertura line and branch coverage, optional Linux native line coverage,
 source commit and workflow run id as plain text (no host links, so the tracked file passes the portability guard), and the run's creation timestamp. Skipped counts come from the per-result NotExecuted outcomes, because the producer leaves the Counters notExecuted attribute at zero. Full TRX
 and coverage output remain CI artifacts. Identical inputs produce identical bytes.
-The separate `pr-crew/coverage` gate still reads only the Windows reports.
+The separate `pr-crew/coverage` status still reads only the Windows reports.
 
 Publication uses `CI_REPORT_TOKEN`, the `test-report-bot` credential (the only bot allowed to
 push to a default branch), for the checkout, the push and the workflow-run lookup, and commits
 as `test-report-bot` (address `test-report-bot@<domain>`, the server host without its first label) with `chore: regenerate TEST-REPORT.md from <run id>`. An identical
-file is not committed. A run whose source is no longer main's tip does not publish;
-a concurrent main update makes the ordinary non-force push fail safely. The first
-report is created by CI after this workflow reaches main.
+file is not committed. An older rerun skips both comparison and publication when
+the fetched main tip already holds a report from a newer run, ordered by run
+creation time. A code-only advance does not prevent publication: the report is
+committed on main's fetched tip and still names the measured commit. A concurrent
+main update makes the ordinary non-force push fail safely.
 
 Run the offline fixtures with `python3 -B tools/test_generate_test_report.py`.
 To generate a local sample from unpacked artifacts, pass `--windows-artifact`
@@ -274,8 +302,8 @@ To generate a local sample from unpacked artifacts, pass `--windows-artifact`
 While no Windows runner is available, the repository variable `WINDOWS_CI` set to `off`
 skips the `windows` job in `test.yml` and the `quality-gate` job in `aislop.yml`, for pull
 requests, merge-train pushes and main. The variable has no expiry. While it is `off`,
-Windows coverage and the Windows aislop gate are not validated. The publisher
-still refreshes `TEST-REPORT.md` after a successful Linux run and marks Windows skipped.
+Windows tests, Windows coverage and the Windows aislop gate are not validated. The nightly
+publisher still refreshes `TEST-REPORT.md` after a successful Linux coverage run and marks Windows skipped.
 This is a temporary exception to the required checks above, not a change to them.
 
 The repository owner suspends Windows CI by setting the repository Actions variable
@@ -283,11 +311,11 @@ The repository owner suspends Windows CI by setting the repository Actions varia
 deleting the variable. Do not restore it by setting some other value.
 
 To confirm the restore, push to `main` after deleting the variable. The push must be eligible:
-not a push that only changes `TEST-REPORT.md` (`aislop.yml` ignores it) and not a push by
-`test-report-bot` (`publish-report` skips it). On that fresh `main` push, check that
-`test / windows` and `aislop / quality-gate` execute their steps rather than showing as
-skipped, and that `publish-report` then runs after `windows` and `linux` and either commits a
-fresh `TEST-REPORT.md` or logs `Report is unchanged.`
+not a push that only changes `TEST-REPORT.md` (`aislop.yml` ignores it). On that fresh `main`
+push, check that `test / windows` and `aislop / quality-gate` execute their steps rather than
+showing as skipped. The next nightly (or a manual dispatch on main) confirms `windows-coverage`
+and report publication: `publish-report` either commits a fresh `TEST-REPORT.md` or logs
+`Report is unchanged.`
 
 The nightly run is not a receipt for both Windows checks. Only `test.yml` has a `schedule`;
 `aislop.yml` runs on `pull_request`, `push` and `workflow_dispatch`, with no schedule. The
@@ -298,6 +326,7 @@ nightly confirms the Windows tests and report publication only, never the aislop
 The repository variable `NIGHTLY_CI` set to `off` skips every job of a scheduled run of `test.yml` and
 `benchmark-report.yml`. Unset, or any other value, does not suppress an otherwise eligible scheduled
 job: `WINDOWS_CI` set to `off` still skips the Windows jobs. Pushes and pull requests are unaffected.
+While it is `off` no coverage is measured and push runs keep carrying the last measurement forward.
 
 ### Timing reporter pin
 
@@ -393,7 +422,7 @@ above decides whether build, coverage, and package gates may be skipped, and
 the [path scopes](#path-scopes) skip each tooling self-test gate
 (`preflight-tests`, `build-script`, `aislop-tests`, `coverage-child`,
 `coverage-status`, `generate-test-report`, `release-offline`, `init-windows`,
-`init-linux`, `init-pester`, `sync`, `linux-package-tests`) whose inputs did not change,
+`init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`) whose inputs did not change,
 reported as `SKIP <gate>: changed paths exercise none of its inputs`. Empty
 input, inspection failure (including a failed untracked-file enumeration with
 partial output), and failure to load or run the classifier run all selected gates. `--all` and
@@ -413,8 +442,11 @@ unfiltered, subject to their existing host availability.
 | `generate-test-report` | Run (Python 3.11+) | Run (Python 3.11+) | `tools/test_generate_test_report.py`, offline summary-generator regressions |
 | `init` / `init-windows`, `init-linux` | Windows adapter matrix | Linux adapter matrix | `scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --adapters`; also selected by the matching platform scope |
 | `init` / `init-pester` | Run | Skip | `scripts/test-init-pester.ps1`, in-process Pester 6 tests of `init.ps1` branch logic; selected by the `init-pester` path scope |
-| `windows` | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive` (including native and managed build) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
-| `linux` | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
+| `windows` | Run | Skip | `scripts/run-tests.ps1` (native and managed build, the pull request selection with advisory managed coverage) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
+| `linux` | Skip | Run | `scripts/run-tests-linux.sh` (Release native build, the pull request selection without coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only --release-native` |
+| `nightly-alert` | Run | Run | `scripts/nightly-alert-issue.tests.sh`, offline nightly alert issue decisions (needs `jq`) |
+| `windows-coverage` (only with `--only`) | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive`, the nightly Windows coverage run |
+| `linux-coverage` (only with `--only`) | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |
 | `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures covering the bump, dormant and mismatch outcomes of the expected-consumers list |
 | `aislop` | Run | Skip | Windows build plus `scripts/ci-aislop.ps1`, shared with the quality workflow |

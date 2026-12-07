@@ -10,6 +10,7 @@ namespace MFTLib.Tests;
 ///     parse, and no hostile value reads or writes outside the record.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class NativeParserFixupTests : IDisposable
 {
     const string InvalidFixupMessage = "The dump contains an invalid MFT record fixup.";

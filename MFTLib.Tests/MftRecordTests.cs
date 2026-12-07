@@ -90,6 +90,7 @@ public class MftRecordTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_SequenceNumberMatchesSyntheticRecord()
     {
         using var temporaryFile = new TempFile("mftlib-sequence", create: false);

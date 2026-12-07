@@ -27,18 +27,24 @@ preflight_execute() {
         coverage-child) pwsh -NoProfile -File scripts/test-native-coverage-elevated.ps1 ;;
         aislop-tests) pwsh -NoProfile -File scripts/ci-aislop.tests.ps1 ;;
         coverage-status) pwsh -NoProfile -File scripts/test-coverage-status.ps1 ;;
-        generate-test-report) python3 -B tools/test_generate_test_report.py ;;
+        generate-test-report) python3 -B tools/test_generate_test_report.py && python3 -B tools/test_coverage_decrease.py ;;
         release-offline) bash scripts/test-release-offline.sh ;;
         windows)
-            pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive &&
+            pwsh -NoProfile -File scripts/run-tests.ps1 &&
                 pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
             ;;
+        windows-coverage) pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive ;;
         init-pester) pwsh -NoProfile -File scripts/test-init-pester.ps1 ;;
         windows-package-smoke) pwsh -NoProfile -File scripts/smoke-package-windows.ps1 ;;
         linux)
+            bash scripts/run-tests-linux.sh &&
+                bash scripts/coverage-linux.sh --query-instrumentation-only --release-native
+            ;;
+        linux-coverage)
             bash scripts/coverage-linux.sh &&
                 bash scripts/coverage-linux.sh --query-instrumentation-only
             ;;
+        nightly-alert) bash scripts/nightly-alert-issue.tests.sh ;;
         sync) bash scripts/sync_consumers.tests.sh ;;
         linux-package-tests) bash scripts/check-linux-native.tests.sh ;;
         linux-package-build) bash scripts/build-linux.sh ;;
@@ -99,7 +105,7 @@ preflight_main() {
             --only)
                 [[ ( -z "$mode" || "$mode" == only ) && $# -ge 2 ]] || return 2
                 case "$2" in
-                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|windows|linux|sync|linux-package|aislop|init) ;;
+                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|windows|linux|sync|linux-package|aislop|init|nightly-alert|windows-coverage|linux-coverage) ;;
                     *) printf 'Unknown scope: %s\n' "$2" >&2; return 2 ;;
                 esac
                 mode=only; scopes+=("$2"); shift 2 ;;
@@ -145,6 +151,7 @@ preflight_main() {
     preflight_gate coverage-status coverage-status any coverage-status
     preflight_gate generate-test-report generate-test-report any generate-test-report
     preflight_gate release-offline release-offline any release-offline
+    preflight_gate nightly-alert nightly-alert any nightly-alert
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate windows init-windows windows init
     else
@@ -169,8 +176,14 @@ preflight_main() {
     preflight_gate linux-package linux-package-check linux yes
     preflight_gate linux-package linux-package-smoke linux yes
     preflight_gate aislop aislop windows no
+    # The nightly coverage runs are not part of the pull request check; they run only when named with --only.
+    if [[ "$mode" == only ]]; then
+        preflight_gate windows-coverage windows-coverage windows no
+        preflight_gate linux-coverage linux-coverage linux no
+    fi
     if [[ "$mode" != only ]]; then
         printf 'SKIP coverage-publication: requires Gitea credentials and main-line status baseline (all hosts)\n'
+        printf 'SKIP nightly-coverage: runs only when named (--only windows-coverage, --only linux-coverage)\n'
         printf 'SKIP post-clean-init: destructive push-to-main check in CI checkout (Windows only)\n'
         printf 'SKIP sync-publication: workflow runs on eligible pushes to main and on dispatch, writes consumer repositories (all hosts)\n'
         printf 'SKIP actions-infrastructure: runner provisioning, caches and artifact uploads (all hosts)\n'

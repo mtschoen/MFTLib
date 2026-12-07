@@ -11,6 +11,7 @@ namespace MFTLib.Tests;
 // source standing in for the live volume of an elevated run. Runs on every platform.
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class DirectHostTests : IDisposable
 {
     const string DumpRoot = "dump:/D";

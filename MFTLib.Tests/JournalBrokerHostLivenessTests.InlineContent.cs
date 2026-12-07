@@ -127,6 +127,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    [TestCategory("DumpFile")]
     public async Task GroupReadsThatTakeTwentySecondsEach_AreNotStalledBecauseEveryCompletedGroupPublishesItsAnswers(
         bool fragmented)
     {
@@ -180,6 +181,7 @@ public partial class JournalBrokerHostLivenessTests
 
     // The negative control on the same shipped reader: one group read that takes 40 seconds is a genuine stall.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task OneGroupReadThatTakesFortySeconds_IsStalledAndWritesNothingMore()
     {
         var liveness = new Liveness();

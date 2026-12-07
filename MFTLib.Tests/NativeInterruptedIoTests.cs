@@ -11,6 +11,7 @@ namespace MFTLib.Tests;
 ///     hook replaces the system call's result, so no real signal is needed.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 [DoNotParallelize]
 public sealed class NativeInterruptedIoTests : IDisposable
 {

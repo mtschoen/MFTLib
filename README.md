@@ -267,14 +267,16 @@ On Windows:
   10.0.28000 (the native project pins it), and the .NET 10 SDK.
 - Run `.\init.ps1 -Build`, or `.\scripts\build-windows.ps1` to build without checkout
   initialization. The default is Release|x64; pass `-Configuration Debug` for Debug|x64.
-- Run `.\scripts\run-coverage.ps1 -NonInteractive` for the tests with coverage. See
+- Run `.\scripts\run-tests.ps1` for the pull request test selection, or
+  `.\scripts\run-coverage.ps1 -NonInteractive` for every test with coverage, as the nightly run does. See
   [coverage procedures](https://github.com/mtschoen/MFTLib/blob/main/docs/development-coverage.md).
 
 On Linux:
 
 - Install the .NET 10 SDK, cmake, ninja and g++.
 - Run `./init.sh --build` to build the native library and the managed projects.
-- Run `bash scripts/coverage-linux.sh` for the tests with coverage.
+- Run `bash scripts/run-tests-linux.sh` for the pull request test selection, or
+  `bash scripts/coverage-linux.sh` for every test with coverage, as the nightly run does.
 
 The [architecture contracts](https://github.com/mtschoen/MFTLib/blob/main/docs/architecture.md)
 describe the components and the source layout.

@@ -43,6 +43,41 @@ function Write-Report([string]$Percentage, [int]$IndexHits = 1) {
 "@ | Set-Content $coverage
 }
 try {
+    # Exercise the launcher in-process; only the build and dotnet test boundary are faked.
+    Copy-Item "$PSScriptRoot/run-tests.ps1" $directory
+    Set-Content (Join-Path $directory 'build-windows.ps1') 'param([switch] $NativeOutputSupplied); exit 0'
+    $previousWorkspace = $env:GITHUB_WORKSPACE
+    $env:GITHUB_WORKSPACE = $directory
+    $results = Join-Path $directory 'TestResults/windows'
+    New-Item -ItemType Directory $results | Out-Null
+    $trx = Join-Path $results 'tests.trx'
+    $cobertura = Join-Path $results 'coverage.cobertura.xml'
+    $passingTrx = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary outcome="Completed"><Counters total="2" executed="1" passed="1" failed="0" /></ResultSummary></TestRun>'
+    try {
+        function dotnet {
+            if ($args[0] -ne 'test') { throw "Unexpected dotnet command: $args" }
+            if ($case.Report) { Set-Content $trx $case.Report }
+            Set-Content $cobertura '<coverage />'
+            $global:LASTEXITCODE = 1
+        }
+        foreach ($case in @(
+            @{ Name = 'collector failed after passing tests'; Report = $passingTrx; Expected = 0 },
+            @{ Name = 'test failed'; Report = $passingTrx.Replace('failed="0"', 'failed="1"').Replace('Completed', 'Failed'); Expected = 1 },
+            @{ Name = 'run aborted'; Report = $passingTrx.Replace('Completed', 'Aborted'); Expected = 1 },
+            @{ Name = 'stale passing TRX'; Report = ''; Expected = 1 }
+        )) {
+            Set-Content $trx $passingTrx
+            & (Join-Path $directory 'run-tests.ps1')
+            Assert-Equal $LASTEXITCODE $case.Expected $case.Name
+            if ($case.Expected -eq 0) {
+                Assert-Equal (Test-Path -LiteralPath $cobertura) $false 'failed coverage is not published'
+            }
+        }
+    } finally {
+        Remove-Item Function:dotnet
+        $env:GITHUB_WORKSPACE = $previousWorkspace
+    }
+
     $culture = [Threading.Thread]::CurrentThread.CurrentCulture
     try {
         [Threading.Thread]::CurrentThread.CurrentCulture = 'de-DE'
@@ -218,6 +253,64 @@ try {
     Write-Report '97.2'
     $failedPost = { param($Body) throw 'POST unavailable' }
     Assert-Equal (Publish-CoverageMeasurement $summary $coverage 'success' 'url' $readApi $failedPost) 1 'POST failure'
+
+    # The nightly baseline reads only nightly statuses, never a pull request selection measurement.
+    function New-StatusApi([object[]]$Tip) {
+        return {
+            param($Path)
+            switch ($Path) {
+                '/branches/main' { return @{ commit = @{ id = 'abcdef0123' } } }
+                '/statuses/abcdef0123?sort=highestindex&page=1&limit=50' { return $Tip }
+                '/statuses/abcdef0123?sort=highestindex&page=2&limit=50' { return @() }
+                '/git/commits/abcdef0123' { return @{ parents = @() } }
+                default { throw "Unexpected API path: $Path" }
+            }
+        }.GetNewClosure()
+    }
+    $selectionStatus = @{ context='pr-crew/coverage'; status='success'; description='95.00% line coverage (pull request selection)' }
+    $nightlyStatus = @{ context='pr-crew/coverage'; status='success'; description='96.95% line coverage' }
+    Assert-Equal (Get-MainCoverageBaseline (New-StatusApi @($selectionStatus, $nightlyStatus))) (96.95d) 'nightly baseline skips selection statuses'
+    Assert-Throws { Get-MainCoverageBaseline (New-StatusApi @($selectionStatus)) } 'baseline'
+
+    # Pull request and push runs: the selection's managed coverage alone (no comparison with main), always posted as
+    # success, whatever the number.
+    $cobertura = Join-Path $directory 'selection.cobertura.xml'
+    $stepSummary = Join-Path $directory 'step-summary.md'
+    foreach ($case in @(
+        @{ Name='high'; Line='0.9512'; Outcome='success'; Description='95.12% line coverage (pull request selection)' },
+        @{ Name='low'; Line='0.40'; Outcome='success'; Description='40.00% line coverage (pull request selection)' },
+        @{ Name='tests failed'; Line='0.95'; Outcome='failure'; Description='coverage unavailable: tests failure' }
+    )) {
+        "<coverage line-rate=`"$($case.Line)`" branch-rate=`"0.9`"><packages/></coverage>" | Set-Content -LiteralPath $cobertura
+        Remove-Item -LiteralPath $stepSummary -ErrorAction SilentlyContinue
+        $posted.Clear()
+        $code = Publish-AdvisoryCoverage $cobertura $case.Outcome 'https://example.test/run' $postStatus $stepSummary
+        Assert-Equal $code 0 "$($case.Name) exit code"
+        Assert-Equal $posted.Count 1 "$($case.Name) single POST"
+        Assert-Equal $posted[0].context 'pr-crew/coverage' "$($case.Name) context"
+        Assert-Equal $posted[0].state 'success' "$($case.Name) state"
+        Assert-Equal $posted[0].description $case.Description "$($case.Name) description"
+        Assert-Equal $posted[0].target_url 'https://example.test/run' "$($case.Name) target URL"
+        if ((Get-Content -LiteralPath $stepSummary -Raw) -notlike '*Managed coverage, pull request selection (advisory)*') {
+            throw "$($case.Name) step summary missing"
+        }
+    }
+    Assert-Equal ((Get-Content -LiteralPath $stepSummary -Raw) -like '*coverage unavailable: tests failure*') $true 'failed tests summary'
+    foreach ($broken in @('<coverage line-rate="1.5" branch-rate="0.9"/>', '<other/>', 'not xml')) {
+        $broken | Set-Content -LiteralPath $cobertura
+        $posted.Clear()
+        Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $postStatus '') 0 'unreadable report exit code'
+        Assert-Equal $posted[0].state 'success' 'unreadable report state'
+        if ($posted[0].description -notlike 'coverage unavailable: *' -or $posted[0].description -match '%') {
+            throw "Unreadable report posted a measurement: $($posted[0].description)"
+        }
+    }
+    Remove-Item -LiteralPath $cobertura
+    $posted.Clear()
+    Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $postStatus '') 0 'missing report exit code'
+    Assert-Equal ($posted[0].description -like 'coverage unavailable: *') $true 'missing report description'
+    "<coverage line-rate=`"0.95`" branch-rate=`"0.9`"/>" | Set-Content -LiteralPath $cobertura
+    Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $failedPost '') 1 'advisory POST failure'
     # vstest kills a testhost that has not exited 100 ms after the run ends, which cuts coverlet's
     # exit-time hit-file flush short and drops modules from the report (Benchmark 33.45 percent,
     # SampleProgram.Watch 0 percent). Every coverage entry point must extend that grace period before it
@@ -239,6 +332,8 @@ try {
     $runCoverage = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run-coverage.ps1') -Raw
     $linuxCoverage = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'coverage-linux.sh') -Raw
     Assert-ShutdownTimeout $runCoverage $powerShellAssignment 1 $dotnetTestInvocation 'run-coverage.ps1'
+    $runTests = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run-tests.ps1') -Raw
+    Assert-ShutdownTimeout $runTests $powerShellAssignment 1 $dotnetTestInvocation 'run-tests.ps1'
     Assert-ShutdownTimeout $linuxCoverage $shellAssignment 1 $dotnetTestInvocation 'coverage-linux.sh'
     Assert-Throws { Assert-ShutdownTimeout ($runCoverage -replace '(?m)^(\s*)\$env:VSTEST', '$1# $env:VSTEST') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'
     Assert-Throws { Assert-ShutdownTimeout ($runCoverage -replace '"120000"', '"100"') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'

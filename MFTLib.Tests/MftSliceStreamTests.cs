@@ -37,6 +37,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Slices_OfATwoChunkDump_AreTheRecordsOfAWholeResultParse()
     {
         var path = WriteSynthetic(TwoChunkRecordCount);
@@ -63,6 +64,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void DumpExport_WithoutACompleteSink_FailsWithoutParsing()
     {
         var path = WriteSynthetic(20);
@@ -78,6 +80,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void VolumeExport_WithoutACompleteSink_FailsBeforeReadingTheHandle()
     {
         using var handle = File.OpenHandle(WriteSynthetic(20));
@@ -154,6 +157,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void WriteToBlock_WhenTheNameEntriesRunOut_StopsTheStreamedDumpWithoutIndexing()
     {
         var path = WriteSynthetic(TwoChunkRecordCount);

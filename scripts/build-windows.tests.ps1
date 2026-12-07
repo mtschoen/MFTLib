@@ -300,6 +300,7 @@ finally {
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $callers = @(
     @{ Path = 'scripts/run-coverage.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -Configuration $Configuration' },
+    @{ Path = 'scripts/run-tests.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -NativeOutputSupplied:$NativeOutputSupplied' },
     @{ Path = 'init.ps1'; Invocation = '& "$RepositoryRoot/scripts/build-windows.ps1" -Configuration Release -NoRestore' },
     @{ Path = '.gitea/workflows/aislop.yml'; Invocation = '& "$env:GITHUB_WORKSPACE/scripts/build-windows.ps1" -Configuration Release' },
     @{ Path = 'scripts/native-coverage.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -Configuration Debug' }

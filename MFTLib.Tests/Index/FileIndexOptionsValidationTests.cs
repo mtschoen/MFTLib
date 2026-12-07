@@ -49,10 +49,9 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
     [TestMethod]
     public async Task Dump_WithWalkOnly_IsRejected()
     {
-        var dumpFile = MftDumpFixture.WriteFile(TreeRoot, MftDumpFixture.Standard());
         var options = new FileIndexOptions
         {
-            MftSource = MftIndexSources.FromMftDumpFile(dumpFile, 'D'),
+            MftSource = MftIndexSources.FromMftDumpFile(Path.Combine(TreeRoot, "absent.dump"), 'D'),
             Producer = ProducerSelection.WalkOnly
         };
 
@@ -66,6 +65,7 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
     [TestMethod]
     [DataRow(ProducerSelection.Automatic)]
     [DataRow(ProducerSelection.MftOnly)]
+    [TestCategory("DumpFile")]
     public async Task Dump_WithAnMftSelection_Opens(ProducerSelection selection)
     {
         var dumpFile = MftDumpFixture.WriteFile(TreeRoot, MftDumpFixture.Standard());

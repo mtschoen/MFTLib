@@ -1,5 +1,7 @@
 # Coverage procedures
 
+CI gates coverage only in the nightly run (the `windows-coverage` and `linux-coverage` jobs); pull requests and pushes run `scripts/run-tests.ps1` (advisory managed coverlet over the pull request selection, never failing) and `scripts/run-tests-linux.sh` (no instrumentation) ([nightly coverage](quality-gates.md#nightly-coverage-and-dump-file-tests)). The scripts below are the nightly commands and the local coverage procedure.
+
 ### Test coverage
 
 **Managed (C#):** Run `scripts/run-coverage.ps1` - builds, runs all tests (including admin with UAC prompt), and reports coverage:
@@ -14,14 +16,14 @@ Managed admin tests retain `TestCategory=RequiresAdmin`, merge the non-admin `co
 
 Run `pwsh -NoProfile -File scripts/test-native-coverage-elevated.ps1` for both callers' offline regression checks and non-elevated fixture-child smokes. These checks do not run live-volume tests or UAC. Native `-NoElevation -ForceNonAdmin -TargetScript <fixture>` exercises the same shared protocol. Native `-TimeoutSeconds` remains a warning threshold while the child is alive, and `-HeartbeatSeconds` remains evaluated at two-second polling granularity. Logs are drained through the last unterminated line before completion is reported.
 
-The Windows CI publisher validates coverage before posting `pr-crew/coverage`.
+The nightly Windows coverage publisher validates coverage before posting `pr-crew/coverage`.
 A drop of more than 10 percentage points from the latest successful main-line
 coverage status, or zero covered executable lines in a tested namespace, posts
 a nonnumeric error status and fails the publishing step. Failed collection,
 missing/malformed reports, and unavailable baseline lookup also fail closed.
 The baseline follows main's first-parent history (up to 100 commits), using
 the latest successful coverage status on the nearest measured commit; it is
-not a hard-coded percentage. The tested namespace checks cover MFTLib,
+not a hard-coded percentage. Only nightly statuses (`N% line coverage`) count as a baseline, so the baseline a nightly reads is the previous nightly's measurement; the advisory pull request selection statuses (`post-coverage-status.ps1 -Advisory`) are skipped. The tested namespace checks cover MFTLib,
 MFTLib.Index, MFTLib.NativeInterop, SampleProgram.Direct, SampleProgram.Watch, Benchmark, VolumeAccuracy, and MFTLibTestExtensions; extend that list
 and its regression fixtures when adding another tested executable namespace.
 
@@ -74,7 +76,7 @@ Every gate reads hits only as zero or nonzero, so the measurement is unchanged.
 
 Native coverage resolves `Microsoft.CodeCoverage.Console.exe` through `scripts/windows-tools.ps1` in the Visual Studio installation selected by the shared checked discovery. The executable must exist under `Common7/IDE/Extensions/Microsoft/CodeCoverage.Console`; a missing coverage component fails with its expected path. Ordinary builds and init require MSBuild, not the optional coverage component. `scripts/native-coverage.ps1` calls `scripts/build-windows.ps1 -Configuration Debug`, including restore, before instrumenting `MFTLib.Tests/bin/x64/Debug/net10.0/MFTLibNative.dll`. Debug|x64 links with `/PROFILE`; `Directory.Build.targets` copies the root native DLL and PDB into the test output. Collection uses `native-coverage.runsettings` and passes no `--include-files` (with the instrumented DLL named there, the tool marks the module excluded and writes an empty report); `-HtmlReport` adds HTML reporting. `-TestFilter <expression>` adds `--filter <expression>` to the collected `dotnet test` run. After collection `Assert-NativeCoverageReport` requires well-formed Cobertura XML with exactly one `MFTLibNative` package, valid line and branch rates, and at least one line with hits; the empty report of issue 1067 fails it. Dot-sourcing the script defines that function and runs nothing else, so `scripts/build-windows.tests.ps1` calls it on fixture reports.
 
-**Native collector smoke:** The Windows CI job runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` right after a successful Run coverage step (the `Smoke the native coverage collector` step, under the `skip_build` guard). It builds Debug|x64, instruments `MFTLibNative.dll` with the real `Microsoft.CodeCoverage.Console` and collects the non-admin dump-parse tests on synthetic input, so a collector that excludes the instrumented DLL fails CI instead of passing with an empty report. The outer 25-minute guard leaves 10 minutes beyond the 15-minute VSTest backstop for build, instrumentation and dump finalization. The `windows-coverage` artifact includes native test results (including any blame-hang dumps) under `MFTLib.Tests/coverage-report/native-test-results`, plus the native smoke stdout and stderr logs, even on failure.
+**Native collector smoke:** The nightly `windows-coverage` job runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` right after a successful Run coverage step. It builds Debug|x64, instruments `MFTLibNative.dll` with the real `Microsoft.CodeCoverage.Console` and collects the non-admin dump-parse tests on synthetic input, so a collector that excludes the instrumented DLL fails CI instead of passing with an empty report. The outer 25-minute guard leaves 10 minutes beyond the 15-minute VSTest backstop for build, instrumentation and dump finalization. The `windows-coverage` artifact includes native test results (including any blame-hang dumps) under `MFTLib.Tests/coverage-report/native-test-results`, plus the native smoke stdout and stderr logs, even on failure.
 
 The USN journal tests need admin. Run `pwsh -NoProfile -File .\scripts\native-coverage-elevated.ps1`; from a non-elevated shell it self-elevates, runs `native-coverage.ps1` in a visible elevated console window that closes when the run ends, and streams results live to `native-coverage-elevated.log` at the repository root while the visible parent prints new log lines plus a heartbeat (every 30 seconds by default, configurable via `-HeartbeatSeconds` with a 2-second polling granularity). From an already elevated shell it runs `native-coverage.ps1` in process, with no child window, log file or heartbeat. Pass `-TimeoutSeconds <int>` (default 1800) to adjust the warning threshold when running on slower hardware (the parent warns but continues waiting as long as the child process remains alive).
 

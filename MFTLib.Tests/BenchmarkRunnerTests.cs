@@ -104,6 +104,7 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Run_NativeTimings_Synthetic_PrintsTheIoFixupParseTotalBreakdown()
     {
         var runner = new BenchmarkRunner(_output, new FakeTimeProvider());

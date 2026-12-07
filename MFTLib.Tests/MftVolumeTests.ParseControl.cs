@@ -9,6 +9,7 @@ namespace MFTLib.Tests;
 public partial class MftVolumeTests
 {
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_AllowanceLoweredBetweenChunks_LaterChunksUseTheNewCount()
     {
         WithImageVolume(volume =>
@@ -28,6 +29,7 @@ public partial class MftVolumeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_ParseInProgress_LeavesTheFinishedParsesCountsUntouched()
     {
         WithImageVolume(volume =>
@@ -51,6 +53,7 @@ public partial class MftVolumeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_TokenCancelledDuringParse_ThrowsBeforeFirstBatch()
     {
         WithImageVolume(volume =>
@@ -70,6 +73,7 @@ public partial class MftVolumeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ReadRecordBatches_TokenCancelledBetweenBatches_ThrowsBeforeNextBatch()
     {
         WithImageVolume(volume =>

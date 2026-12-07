@@ -7,6 +7,7 @@ namespace MFTLib.Tests;
 
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class MftDumpBlockProducerTests : IDisposable
 {
     TempDirectory _tempDirectory = null!;

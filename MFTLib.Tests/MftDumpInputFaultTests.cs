@@ -13,6 +13,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class MftDumpInputFaultTests : IDisposable
 {
     TempDirectory _tempDirectory = null!;

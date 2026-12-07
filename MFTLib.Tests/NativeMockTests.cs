@@ -19,6 +19,7 @@ public class NativeMockTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void GenerateSyntheticMFT_ReturnsFalse_ThrowsInvalidOperation()
     {
         using var temporaryFile = new TempFile();

@@ -9,6 +9,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed partial class DumpFileParseTests : IDisposable
 {
     TempFile _syntheticFile = null!;

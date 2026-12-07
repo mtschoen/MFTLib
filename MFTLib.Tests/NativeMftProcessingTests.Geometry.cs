@@ -103,6 +103,7 @@ public partial class NativeMftProcessingTests
 
     // Off Windows a file descriptor's boot sector sizes the records: a real file, the subject being the pread of it.
     [TestMethod]
+    [TestCategory("DumpFile")]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
     [DataRow((byte)0xF6, "", DisplayName = "-10 declares 1024-byte records")]
     [DataRow((byte)0x00, RecordSizeRefusal, DisplayName = "zero declares no record size")]

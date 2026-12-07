@@ -198,7 +198,7 @@ See [Linux package](linux-package.md) for the build and package acceptance contr
 ## Release measurement evidence
 
 Attach the coverage artifacts (managed TRX plus commit.txt), `windows-coverage` and
-`linux-coverage`, from the `windows` and `linux` jobs that tested `<release commit>`. Verify that each `commit.txt`
+`linux-coverage`, from the nightly (or manually dispatched) `windows-coverage` and `linux-coverage` jobs that tested `<release commit>`. Verify that each `commit.txt`
 holds that exact checkout commit and that the TRX `<Counters>` element carries the
 total, passed, failed, and skipped counts. The Windows files are in
 `MFTLib.Tests/coverage-report/`; the Linux files are in `coverage-report/`. Retain the

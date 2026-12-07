@@ -18,6 +18,7 @@ public partial class MftResultTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void NativeCancelledResult_ReportsFiftyTwoByteStrideAndMatchesManagedLayout()
     {
         var entryStrideOffset = (int)Marshal.OffsetOf<MftParseResult>(nameof(MftParseResult.EntryStride));

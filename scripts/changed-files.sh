@@ -6,6 +6,7 @@
 changed_files_all_path_scopes=(
     preflight-tests build-script aislop-tests coverage-child coverage-status
     generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache
+    nightly-alert
 )
 
 # Pairs of a case-sensitive glob ("*" also matches "/") and the scope it selects. A path collects every
@@ -25,6 +26,7 @@ changed_files_path_scope_rules=(
     'scripts/coverage-log.ps1' build-script
     'scripts/native-coverage.ps1' build-script
     'scripts/run-coverage.ps1' build-script
+    'scripts/run-tests.ps1' build-script
     'scripts/test-query-instrumentation.ps1' build-script
     'scripts/release.ps1' build-script
     'scripts/Test-ReleasePackages.ps1' build-script
@@ -49,6 +51,8 @@ changed_files_path_scope_rules=(
     'MFTLib.Tests/MFTLib.Tests.csproj' coverage-status
     'tools/generate_test_report.py' generate-test-report
     'tools/test_generate_test_report.py' generate-test-report
+    'tools/coverage_decrease.py' generate-test-report
+    'tools/test_coverage_decrease.py' generate-test-report
     'scripts/test-release-offline.sh' release-offline
     'scripts/test-release-package-validation.ps1' release-offline
     'scripts/test-release-notes.ps1' release-offline
@@ -84,6 +88,8 @@ changed_files_path_scope_rules=(
     'scripts/benchmark-report-refresh.ps1' benchmark-report
     'scripts/benchmark-report.tests.ps1' benchmark-report
     'scripts/benchmark-report-workflow.tests.sh' benchmark-report
+    'scripts/nightly-alert-issue.sh' nightly-alert
+    'scripts/nightly-alert-issue.tests.sh' nightly-alert
     'scripts/native-build-cache.tests.sh' native-build-cache
     'scripts/native-build-cache-key.sh' native-build-cache
     'scripts/build-linux.sh' native-build-cache

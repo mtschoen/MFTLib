@@ -25,6 +25,7 @@ public partial class BenchmarkRunnerTests
     ];
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task MftEnumerationPasses_SmallIndexScenarios_InvokeQueryOneHundredTimesPerSample()
     {
         var dump = MftDumpFixture.WriteFile(_directory, MftDumpFixture.Build(1024, 16, MftDumpFixture.StandardRecords()));
@@ -55,6 +56,7 @@ public partial class BenchmarkRunnerTests
 }
 
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
 {
     [TestMethod]
@@ -120,6 +122,7 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task Run_MftEnumeration_SmallIndexBlocks_ReportTheRealSlotsOfEachDump()
     {
         await using var outputWriter = new StringWriter();

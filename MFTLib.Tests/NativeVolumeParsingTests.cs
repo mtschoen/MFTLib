@@ -105,6 +105,7 @@ public partial class NativeVolumeParsingTests
     // A real native callback reports each completed chunk.
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ParseMftRecordsWithProgress_RealCallback_ReportsPerChunkProgress()
     {
         using var temporaryFile = new TempFile();
@@ -146,6 +147,7 @@ public partial class NativeVolumeParsingTests
     // parse and reports no progress: the scan did not reach any record. ---
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void ParseMftRecordsWithProgress_RealCallback_FirstChunkReadFails_FailsWithoutProgress()
     {
         using var temporaryFile = new TempFile();

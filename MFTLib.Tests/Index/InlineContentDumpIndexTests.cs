@@ -11,6 +11,7 @@ namespace MFTLib.Tests.Index;
 ///     replaced after the scan never substitutes another file's bytes.
 /// </summary>
 [TestClass]
+[TestCategory("DumpFile")]
 public sealed class InlineContentDumpIndexTests : IDisposable
 {
     const string NotesPath = "dump:/D/documents/Notes.txt";

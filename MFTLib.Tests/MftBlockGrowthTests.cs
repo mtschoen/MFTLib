@@ -23,6 +23,7 @@ public sealed class MftBlockGrowthTests : IDisposable
 
     // The standard dump plans 65536 slots and about 1.5 MB of name pool; 12000 distinct 255-character names need more.
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task DumpProduction_WithMoreDistinctNamesThanPlanned_CompletesWithEveryRow()
     {
         var path = MftDumpFixture.WriteFile(_tempDirectory.Path, DistinctNameDump(DistinctNameRows), "input.mft");

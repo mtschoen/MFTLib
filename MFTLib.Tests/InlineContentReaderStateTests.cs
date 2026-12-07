@@ -12,6 +12,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed partial class InlineContentReaderStateTests : IDisposable
 {
     readonly TempDirectory _directory = new("mftlib-inline-state");

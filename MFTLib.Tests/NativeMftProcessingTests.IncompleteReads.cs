@@ -89,6 +89,7 @@ public partial class NativeMftProcessingTests
     // ParseImage reads from memory, which ends as a file does. These cases keep a real file handle, the subject being
     // how its reads end: ReadFile's ERROR_HANDLE_EOF at the end on Windows, a short pread elsewhere.
     [TestMethod]
+    [TestCategory("DumpFile")]
     [DataRow(MftRunOffset + BatchBytes, DisplayName = "end of file at the second batch")]
     [DataRow(MftRunOffset + BatchBytes + 1024, DisplayName = "second batch holds one record")]
     public void ParseMFTRecords_ImageFileEndsInsideTheMft_FailsAndDiscardsOutput(int length)

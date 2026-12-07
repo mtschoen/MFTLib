@@ -6,8 +6,14 @@ function ConvertFrom-CoveragePercentage {
     return $number
 }
 
-function Get-MainCoverageBaseline {
-    param([scriptblock]$ReadApi)
+# The nightly run compares with the newest nightly measurement on main ("N% line coverage"). Pull request and push
+# runs report their advisory managed measurement without comparing to main.
+$script:NightlyCoveragePattern = '^(\d+(?:\.\d+)?)% line coverage$'
+
+# Walks main's first-parent history (up to 100 commits) and returns the percentage of the newest successful
+# pr-crew/coverage status whose description matches $Pattern.
+function Find-MainCoveragePercentage {
+    param([scriptblock]$ReadApi, [string]$Pattern)
     $branch = & $ReadApi '/branches/main'
     $commit = [string]$branch.commit.id
     for ($depth = 0; $depth -lt 100 -and $commit; $depth++) {
@@ -16,11 +22,10 @@ function Get-MainCoverageBaseline {
             $statuses = @(& $ReadApi "/statuses/${commit}?sort=highestindex&page=$page&limit=50")
             if ($statuses.Count -eq 0) { $exhausted = $true; break }
             foreach ($status in $statuses) {
-                if ($status.context -ne 'pr-crew/coverage' -or $status.status -ne 'success') { continue }
-                if ([string]$status.description -notmatch '^(\d+(?:\.\d+)?)% line coverage$') {
-                    throw 'Malformed successful main coverage baseline'
+                if ($status.context -eq 'pr-crew/coverage' -and $status.status -eq 'success' -and
+                    [string]$status.description -match $Pattern) {
+                    return ConvertFrom-CoveragePercentage $Matches[1]
                 }
-                return ConvertFrom-CoveragePercentage $Matches[1]
             }
         }
         if (-not $exhausted) { throw 'Coverage baseline status search limit reached' }
@@ -28,7 +33,61 @@ function Get-MainCoverageBaseline {
         $parents = @($details.parents)
         $commit = if ($parents.Count -gt 0) { [string]$parents[0].sha } else { '' }
     }
-    throw 'No successful main coverage baseline found within search limit'
+    throw 'No main coverage baseline status found within search limit'
+}
+
+function Get-MainCoverageBaseline {
+    param([scriptblock]$ReadApi)
+    Find-MainCoveragePercentage $ReadApi $script:NightlyCoveragePattern
+}
+
+function ConvertFrom-CoberturaRate {
+    param($Root, [string]$Name)
+    $text = [string]$Root.GetAttribute($Name)
+    if ($text -notmatch '^(0|1)(\.\d+)?$') { throw "Invalid Cobertura $Name" }
+    $rate = [decimal]::Parse($text, [cultureinfo]::InvariantCulture)
+    if ($rate -gt 1) { throw "Invalid Cobertura $Name" }
+    return [decimal]::Round($rate * 100, 2, [MidpointRounding]::AwayFromZero)
+}
+
+# Pull request and push runs: report the selection's managed coverage. The status
+# is always success, as schoen-lab's ci/post-coverage-status.py posts its
+# receipts: a coverage change never fails the run, and a measurement that cannot be read says
+# "coverage unavailable: <cause>". Only a failed POST returns 1.
+function Publish-AdvisoryCoverage {
+    param(
+        [string]$CoberturaPath, [string]$TestsOutcome, [string]$TargetUrl,
+        [scriptblock]$PostStatus, [string]$SummaryPath
+    )
+    try {
+        if ($TestsOutcome -ne 'success') { throw "tests $TestsOutcome" }
+        [xml]$report = Get-Content -LiteralPath $CoberturaPath -Raw -ErrorAction Stop
+        $root = $report.DocumentElement
+        if ($null -eq $root -or $root.Name -ne 'coverage') { throw 'no Cobertura report' }
+        $line = ConvertFrom-CoberturaRate $root 'line-rate'
+        $branch = ConvertFrom-CoberturaRate $root 'branch-rate'
+        $lineText = $line.ToString('0.00', [cultureinfo]::InvariantCulture)
+        $description = "$lineText% line coverage (pull request selection)"
+        $summary = @(
+            '### Managed coverage, pull request selection (advisory)', '',
+            "Line $lineText%, branch $($branch.ToString('0.00', [cultureinfo]::InvariantCulture))%.",
+            '', 'Advisory only: the nightly run measures every test with native coverage and gates on it.'
+        )
+    } catch {
+        $cause = ($_.Exception.Message -split "`n")[0].Trim()
+        if ($cause.Length -gt 160) { $cause = $cause.Substring(0, 160) }
+        $description = "coverage unavailable: $cause"
+        $summary = @('### Managed coverage, pull request selection (advisory)', '', "$description.")
+    }
+    Write-Host $description
+    if ($SummaryPath) { Add-Content -LiteralPath $SummaryPath -Value $summary -Encoding utf8 }
+    $body = @{ context='pr-crew/coverage'; state='success'; description=$description; target_url=$TargetUrl }
+    try { & $PostStatus $body | Out-Null }
+    catch {
+        Write-Host "::error::Coverage status could not be posted: $($_.Exception.Message)"
+        return 1
+    }
+    return 0
 }
 
 function Assert-ExtensionLineBranchEvidence {

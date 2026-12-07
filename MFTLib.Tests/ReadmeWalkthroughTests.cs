@@ -13,6 +13,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[TestCategory("DumpFile")]
 public sealed class ReadmeWalkthroughTests : IDisposable
 {
     static readonly DateTime ObservedTimestamp = new(2026, 10, 14, 12, 0, 0, DateTimeKind.Utc);

@@ -69,25 +69,30 @@ build_native_parse_demo() {
 }
 
 coverage_linux_query_instrumentation() {
+    local flavor="${1:-Coverage}" configuration=Debug
     local native="$BUILD_DIR/libMFTLibNative.so"
+    if [[ "$flavor" == Release ]]; then
+        configuration=Release
+        native="$ROOT/build/linux/libMFTLibNative.so"
+    fi
     local trx="$REPORT_DIR/query-instrumentation.trx"
     local artifacts="${MFTLibSmokeArtifactsDirectory:-$ROOT/artifacts}"
     [[ "$artifacts" == /* ]] || artifacts="$ROOT/$artifacts"
     local project copied expected_hash actual_hash
     rm -f "$trx"
-    [[ -s "$native" ]] || { echo "error: Linux coverage native library not found: $native" >&2; return 1; }
+    [[ -s "$native" ]] || { echo "error: Linux $flavor native library not found: $native" >&2; return 1; }
     mkdir -p "$REPORT_DIR"
 
     dotnet restore "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
         --locked-mode \
         -p:QueryTestInstrumentation=true \
-        -p:Configuration=Debug \
-        -p:MFTLibNativeLinuxFlavor=Coverage
+        "-p:Configuration=$configuration" \
+        "-p:MFTLibNativeLinuxFlavor=$flavor"
     MFTLIB_EXPECT_QUERY_TESTS=1 dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
         --no-restore \
         -p:QueryTestInstrumentation=true \
-        -p:Configuration=Debug \
-        -p:MFTLibNativeLinuxFlavor=Coverage \
+        "-p:Configuration=$configuration" \
+        "-p:MFTLibNativeLinuxFlavor=$flavor" \
         -p:CollectCoverage=false \
         --filter 'TestCategory=QueryInstrumentation' \
         --results-directory "$REPORT_DIR" \
@@ -97,7 +102,7 @@ coverage_linux_query_instrumentation() {
     expected_hash=$(sha256sum "$native")
     expected_hash=${expected_hash%% *}
     for project in MFTLib MFTLib.Tests; do
-        copied="$artifacts/query-tests/$project/bin/Debug/net10.0/libMFTLibNative.so"
+        copied="$artifacts/query-tests/$project/bin/$configuration/net10.0/libMFTLibNative.so"
         [[ -s "$copied" ]] || { echo "error: copied Linux native library not found: $copied" >&2; return 1; }
         actual_hash=$(sha256sum "$copied")
         actual_hash=${actual_hash%% *}
@@ -141,8 +146,13 @@ fi
 
 if [[ "${1:-}" == "--query-instrumentation-only" ]]; then
     shift
+    flavor=Coverage
+    if [[ "${1:-}" == "--release-native" ]]; then
+        flavor=Release
+        shift
+    fi
     [[ "$#" -eq 0 ]] || { echo "unknown flag: $1" >&2; exit 2; }
-    coverage_linux_query_instrumentation
+    coverage_linux_query_instrumentation "$flavor"
     exit
 fi
 

@@ -89,6 +89,7 @@ public class MftIndexSourcesDumpTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public async Task DumpProducer_ARequestMinimumRaisesOnlyThatRegion()
     {
         using var directory = new TempDirectory("mftlib-dump-minimum");

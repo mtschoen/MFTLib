@@ -74,6 +74,7 @@ public class SampleHostFirstRunTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void RunAndPause_ParseErrorAndSuccess_BothHoldTheWindowSoTheyReadAlike()
     {
         using var directoryOwner = new TempDirectory("sample-first-run");

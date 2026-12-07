@@ -55,6 +55,7 @@ public class MftParseTimingsTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void DumpParse_ReportsNonNegativePhaseTimingsBoundedByTheTotal()
     {
         using var directory = new TempDirectory("mftlib-timings");

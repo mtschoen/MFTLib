@@ -14,6 +14,7 @@ public partial class DumpParseNativeTests
     const uint AttributeEndMarker = 0xFFFFFFFF;
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_ThousandRecords_NumbersEveryRecordAndBoundsTheStringPool()
     {
         var path = WriteSynthetic(1024, 4096);
@@ -34,6 +35,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_NonresidentDataAttributeTooShortForItsFileSize_DropsTheRecord()
     {
         const int targetRecordNumber = 7;
@@ -61,6 +63,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_ZeroLengthFileName_KeepsTheRecordWithAnEmptyName()
     {
         var path = WriteSynthetic(20, 256);
@@ -77,6 +80,7 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
+    [TestCategory("DumpFile")]
     public void Parse_EightWorkersOverManyChunks_ReportsEveryChunkInOrder()
     {
         const ulong recordCount = 9000;
