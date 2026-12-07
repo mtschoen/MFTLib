@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Offline dispatcher contracts with gate and executable boundary doubles.
+# shellcheck disable=SC1091 # the sources are resolved from $root at run time, so no static path names them
+# shellcheck disable=SC2329 # the stub functions below are called indirectly by the sourced code under test
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/tools/ci-preflight.sh" || exit 1

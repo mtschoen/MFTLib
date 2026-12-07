@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # One conservative repository-relative path rule for CI and local preflight.
+# shellcheck disable=SC2030,SC2031 # the classifiers are subshell functions on purpose: LC_ALL and nocasematch never reach the sourcing caller
 
 # Tooling self-test scopes, in output order; docs/quality-gates.md records how each input set was derived.
 changed_files_all_path_scopes=(
@@ -192,7 +193,7 @@ changed_files_path_scopes() (
         esac
         for ((index = 0; index < ${#changed_files_path_scope_rules[@]}; index += 2)); do
             pattern="${changed_files_path_scope_rules[index]}"
-            # The unquoted right-hand side is the rule's glob.
+            # shellcheck disable=SC2053 # the unquoted right-hand side is deliberately a glob
             if [[ "$path" == $pattern ]]; then
                 known=true
                 selected["${changed_files_path_scope_rules[index + 1]}"]=1
