@@ -41,7 +41,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             writer.Complete();
             try
             {
-                await writer.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
+                await writer.FlushAsync(CancellationToken.None);
             }
             finally
             {
@@ -78,8 +78,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             secondWriter.Complete();
             try
             {
-                await Task.WhenAll(firstWriter.FlushAsync(CancellationToken.None), secondWriter.FlushAsync(CancellationToken.None))
-                    .WaitAsync(TestContext.CancellationToken);
+                await Task.WhenAll(firstWriter.FlushAsync(CancellationToken.None), secondWriter.FlushAsync(CancellationToken.None));
             }
             finally
             {
@@ -156,7 +155,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             }
             try
             {
-                await installation.WaitAsync(TestContext.CancellationToken);
+                await installation;
             }
             catch
             {
@@ -166,8 +165,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             {
                 try
                 {
-                    await Task.WhenAll(writers.Select(writer => writer.Completion))
-                        .WaitAsync(TestContext.CancellationToken);
+                    await Task.WhenAll(writers.Select(writer => writer.Completion));
                 }
                 finally
                 {

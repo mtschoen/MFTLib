@@ -92,7 +92,7 @@ public partial class UsnJournalSyntheticTests
                 await cancellation.CancelAsync();
                 try
                 {
-                    await watch.WaitAsync(TestContext.CancellationToken);
+                    await watch;
                 }
                 catch (InvalidOperationException) when (cancellation.IsCancellationRequested)
                 {
