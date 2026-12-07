@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -29,6 +30,7 @@ public partial class JournalBrokerHostTests
                 JournalWatch = watchVolume ?? ScriptedVolumeAccess.UnsupportedWatch,
                 VolumeInformation = _ => WatchVolume
             },
+            new FakeTimeProvider(),
             4,
             createLogFilter: createLogFilter);
     }

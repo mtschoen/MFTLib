@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -74,7 +75,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
-        var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
+        var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, null), CancellationToken.None);
 
         Assert.AreEqual(1L, written.SkippedRecordCount, "the source's omitted record is part of the written count");
@@ -127,7 +128,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(1),
             new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
-        var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
+        var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, null), CancellationToken.None);
 
         Assert.AreEqual(0L, written.SkippedRecordCount);

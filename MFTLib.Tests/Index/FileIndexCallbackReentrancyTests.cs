@@ -2,6 +2,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -323,6 +324,7 @@ public class FileIndexCallbackReentrancyTests
                     JournalSettings = new UsnJournalSettings { MaximumSize = maximumSize * 2, AllocationDelta = allocationDelta }
                 }
             },
+            new FakeTimeProvider(),
             processorCount: 4));
         var process = broker.Process;
         var outcome = NewSignal<(RootState State, long GrownSize, Exception? Failure)>();

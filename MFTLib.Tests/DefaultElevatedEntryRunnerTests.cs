@@ -29,8 +29,8 @@ public class DefaultElevatedEntryRunnerTests
     {
         var firstExits = new List<int>();
         var secondExits = new List<int>();
-        var first = new DefaultElevatedEntryRunner(TimeProvider.System, firstExits.Add, BrokerLiveness.ElevatedConnectTimeout);
-        var second = new DefaultElevatedEntryRunner(TimeProvider.System, secondExits.Add, BrokerLiveness.ElevatedConnectTimeout);
+        var first = new DefaultElevatedEntryRunner(new FakeTimeProvider(), firstExits.Add, BrokerLiveness.ElevatedConnectTimeout);
+        var second = new DefaultElevatedEntryRunner(new FakeTimeProvider(), secondExits.Add, BrokerLiveness.ElevatedConnectTimeout);
         first.RunBroker(null);
         second.RunBroker(null);
         first.RunBroker(null);
@@ -371,7 +371,7 @@ public class DefaultElevatedEntryRunnerTests
             Assert.AreSame(timeout, observed);
 
             var exits = new List<int>();
-            var delayedRunner = new DefaultElevatedEntryRunner(TimeProvider.System, exits.Add, BrokerLiveness.ElevatedConnectTimeout);
+            var delayedRunner = new DefaultElevatedEntryRunner(new FakeTimeProvider(), exits.Add, BrokerLiveness.ElevatedConnectTimeout);
             await Cleanup();
             delayedRunner.RunBroker(null);
             Assert.AreSequenceEqual([1], exits);

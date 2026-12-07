@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Benchmark;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -61,7 +62,7 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
     {
         using var directory = new TempDirectory("benchmark-host");
         await using var outputWriter = new StringWriter();
-        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
+        var runner = new BenchmarkRunner(outputWriter, new FakeTimeProvider(), BenchmarkRunnerTests.FixedMemoryAsync);
         var records = MftDumpFixture.StandardRecords();
         records[11] = new DumpRecord(".git", 5) { IsDirectory = true };
         records[12] = new DumpRecord("config", 11) { Size = 5 };
@@ -122,7 +123,7 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
     public async Task Run_MftEnumeration_SmallIndexBlocks_ReportTheRealSlotsOfEachDump()
     {
         await using var outputWriter = new StringWriter();
-        var runner = new BenchmarkRunner(outputWriter, TimeProvider.System, BenchmarkRunnerTests.FixedMemoryAsync);
+        var runner = new BenchmarkRunner(outputWriter, new FakeTimeProvider(), BenchmarkRunnerTests.FixedMemoryAsync);
 
         Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--synthetic", "64",
             "--iterations", "1"]), outputWriter.ToString());

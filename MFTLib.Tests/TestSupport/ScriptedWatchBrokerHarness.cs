@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using MFTLib.Index;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
@@ -45,8 +46,8 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
                 FileNameRead = seams.ReadFileNames ?? ScriptedVolumeAccess.UnsupportedFileNameRead,
                 VolumeInformation = _ => new NtfsVolumeInformation(1024 * 100, 1024)
             },
-            processorCount: 4,
-            timeProvider: seams.HostClock)
+            seams.HostClock ?? new FakeTimeProvider(),
+            processorCount: 4)
         {
             Hooks = { HeartbeatVisited = seams.HeartbeatVisited }
         };

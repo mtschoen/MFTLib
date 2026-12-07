@@ -335,7 +335,7 @@ public class JournalBrokerHostScanTests
             using var source = RowWriting.Source(
                 [[new MftRecord(5, 5, new MftRecordFields(3), "."),
                     new MftRecord(100, 5, new MftRecordFields(1, FileAttributes.Normal, 2048), "nöte.txt")]]);
-            var written = new RealBlockSectionWriter(TimeProvider.System).Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), cursor, source,
+            var written = new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), cursor, source,
                 new MftScanOptions(), default, CancellationToken.None);
 
             Assert.AreEqual(101L, written.RowCount);
@@ -373,7 +373,7 @@ public class JournalBrokerHostScanTests
                 ScanVolume = (_, _, _, _, _, _) => [[ScanRecord(100, "a.txt")]],
                 QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
             });
-            await using var harness = new HostChannelHarness(host, new RealBlockSectionWriter(TimeProvider.System));
+            await using var harness = new HostChannelHarness(host, new RealBlockSectionWriter(new FakeTimeProvider()));
 
             var frames = await ScanFramesAsync(harness, 'C', sectionName);
 

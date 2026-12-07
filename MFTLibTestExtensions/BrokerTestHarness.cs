@@ -82,7 +82,7 @@ public static class BrokerTestHarness
                     volume,
                     new UsnJournalSettings { MaximumSize = maximumSize, AllocationDelta = allocationDelta },
                     allowAboveMaximumRecommendedSize)
-        });
+        }, TimeProvider.System);
     }
 
     static (IReadOnlyList<SyntheticJournalRecord> Entries, SyntheticJournalCursor Updated) NothingNew(VolumeKey volume,

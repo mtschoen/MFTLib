@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -64,7 +65,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         {
             Root = new VolumeKey('C'),
             CacheDirectory = cacheDirectory,
-            MftSource = new LocalMftBlockProducer(TimeProvider.System, null, new FixedCursorVolumeAccess())
+            MftSource = new LocalMftBlockProducer(new FakeTimeProvider(), null, new FixedCursorVolumeAccess())
                 .CreateIndexSource()
         }, ServedSerial, volume: new VolumeKey('C'), volumeRootDirectory: volumeRoot);
         await using (await FileIndex.OpenAsync(options, CancellationToken.None))
@@ -106,7 +107,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: ServedSerial, sizingSerial: ServedSerial);
-        var host = new JournalBrokerHost(new FixedCursorVolumeAccess(), processorCount: 2);
+        var host = new JournalBrokerHost(new FixedCursorVolumeAccess(), new FakeTimeProvider(), processorCount: 2);
         using var blockWriter = new RecordingBlockSectionWriter();
         await using var harness = new HostChannelHarness(host, blockWriter);
 

@@ -7,12 +7,12 @@ sealed partial class JournalBrokerHost
     /// <returns>A host whose volume access needs the elevation that raw volume handles require.</returns>
     public static JournalBrokerHost CreateDefault()
     {
-        return CreateDefault(null);
+        return CreateDefault(TimeProvider.System);
     }
 
     /// <summary>The production host on a given clock, so a test can volume its timeouts.</summary>
-    internal static JournalBrokerHost CreateDefault(TimeProvider? timeProvider)
+    internal static JournalBrokerHost CreateDefault(TimeProvider timeProvider)
     {
-        return new JournalBrokerHost(LiveVolumeAccess.Instance, timeProvider: timeProvider);
+        return new JournalBrokerHost(LiveVolumeAccess.Instance, timeProvider);
     }
 }

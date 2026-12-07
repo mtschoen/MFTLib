@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -37,7 +38,7 @@ static class BrokerHostFactory
             ScanOpened = options.ScanOpened,
             JournalGrow = options.GrowUsnJournal ?? ScriptedVolumeAccess.UnsupportedGrow,
             InlineContentRead = options.ReadInlineContent ?? ScriptedVolumeAccess.UnsupportedInlineContentRead
-        }, options.ProcessorCount, options.TimeProvider);
+        }, options.TimeProvider ?? new FakeTimeProvider(), options.ProcessorCount);
     }
 
     public static MftRecord Record(ulong recordNumber, string name, ushort flags = 1)

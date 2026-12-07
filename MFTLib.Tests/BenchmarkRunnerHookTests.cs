@@ -31,7 +31,7 @@ public sealed class BenchmarkRunnerHookTests
         _directoryOwner = new TempDirectory("benchmark-host");
         _directory = _directoryOwner.Path;
         _output = new StringWriter();
-        _runner = new BenchmarkRunner(_output, TimeProvider.System, FixedMemoryAsync);
+        _runner = new BenchmarkRunner(_output, new FakeTimeProvider(), FixedMemoryAsync);
     }
 
     [TestCleanup]
@@ -185,7 +185,7 @@ public sealed class BenchmarkRunnerHookTests
             var report = Path.Combine(_directory, "report.txt");
             await File.WriteAllTextAsync(report, "keep me", TestContext.CancellationToken);
             var runner = throwDuringMemory
-                ? new BenchmarkRunner(_output, TimeProvider.System,
+                ? new BenchmarkRunner(_output, new FakeTimeProvider(),
                     _ => throw new InvalidOperationException("injected memory failure"))
                 : _runner;
             Assert.AreEqual(1, await runner.RunAsync(["enumeration-walk", "--directories", "2", "--out", report]));

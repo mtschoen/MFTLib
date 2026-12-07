@@ -131,7 +131,7 @@ public class BrokerPipeHardeningTests
 
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
             DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName, BrokerLiveness.ElevatedConnectTimeout,
-                TimeProvider.System, cancellation.Token));
+                new FakeTimeProvider(), cancellation.Token));
         await accepted;
     }
 
@@ -146,7 +146,7 @@ public class BrokerPipeHardeningTests
         var accepted = server.WaitForConnectionAsync(cancellation.Token);
 
         await using var client = await DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName,
-            BrokerLiveness.ElevatedConnectTimeout, TimeProvider.System, cancellation.Token);
+            BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), cancellation.Token);
         await accepted;
         // The server can only impersonate once the client has written.
         var received = server.ReadAsync(new byte[1], cancellation.Token).AsTask();

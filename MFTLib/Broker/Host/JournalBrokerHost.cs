@@ -20,17 +20,17 @@ sealed partial class JournalBrokerHost
 
     /// <summary>Builds a host over injected volume access, so it runs without real elevation in tests.</summary>
     /// <param name="volumeAccess">The volume operations this host can serve.</param>
+    /// <param name="timeProvider">The clock of every host timeout and heartbeat.</param>
     /// <param name="processorCount">The parse-thread budget every running scan shares; null is <see cref="Environment.ProcessorCount" />.</param>
-    /// <param name="timeProvider">The clock of every host timeout; null is <see cref="TimeProvider.System" />.</param>
     /// <param name="createLogFilter">Creates a fresh diagnostics filter per watch; null uses process diagnostics configuration and the real resolver.</param>
     public JournalBrokerHost(
         IVolumeAccess volumeAccess,
+        TimeProvider timeProvider,
         int? processorCount = null,
-        TimeProvider? timeProvider = null,
         Func<BrokerDiagnosticsLogFilter?>? createLogFilter = null)
     {
         _volumeAccess = volumeAccess;
-        _timeProvider = timeProvider ?? TimeProvider.System;
+        _timeProvider = timeProvider;
         ParseThreads = new ParseThreadAllocator(processorCount ?? Environment.ProcessorCount);
         _createLogFilter = createLogFilter ?? (() => BrokerDiagnostics.CreateLogFilter());
     }

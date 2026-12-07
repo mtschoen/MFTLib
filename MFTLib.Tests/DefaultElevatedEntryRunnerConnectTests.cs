@@ -1,4 +1,5 @@
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -16,7 +17,7 @@ public class DefaultElevatedEntryRunnerConnectTests
         try
         {
             await DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
-                pipeName, BrokerLiveness.ElevatedConnectTimeout, TimeProvider.System, cancellation.Token)
+                pipeName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), cancellation.Token)
                 .WaitAsync(HangGuard, TestContext.CancellationToken);
         }
         catch (OperationCanceledException)

@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -46,7 +47,7 @@ public sealed class BrokerNameRegionEarlyStopTests : IDisposable
         using (creator)
         {
             using var source = RowWriting.Source(Batches());
-            var result = new RealBlockSectionWriter(TimeProvider.System).Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), default, source,
+            var result = new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), default, source,
                 new MftScanOptions(), default, CancellationToken.None);
 
             Assert.AreEqual(1, batchesRequested);
