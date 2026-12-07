@@ -65,7 +65,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
 
         Assert.AreEqual("query failed", exception.Message);
         Assert.IsEmpty(broker.Sections.All());
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]
@@ -92,7 +92,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         var section = broker.Sections.Single();
         Assert.AreEqual(1, section.Lifetime.DisposeCount);
         BlockFileAssertions.IsDisposed(section.Block);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]

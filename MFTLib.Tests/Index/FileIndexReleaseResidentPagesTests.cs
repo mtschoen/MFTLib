@@ -57,7 +57,8 @@ public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBa
         {
             Root = new VolumeKey('T'),
             Producer = ProducerSelection.WalkOnly,
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: SharedTree.Path);
         _index = await FileIndex.OpenAsync(options, CancellationToken.None);
     }

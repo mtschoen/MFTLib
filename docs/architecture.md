@@ -312,7 +312,12 @@
   `SyntheticCacheSlot` holds a slot's production owner lock without touching the block, so a
   consumer test observes busy-versus-invalid slots through `CacheDirectory.InspectCached` and the
   cache commands without spelling the lock file name; disposing releases the slot and never unlinks
-  the lock, and `LockPathFor` names the sibling lock for asserting that a command left it. Ships as the separate
+  the lock, and `LockPathFor` names the sibling lock for asserting that a command left it.
+  `MemoryCacheDirectory` keeps a test's cache in memory: `Apply` points an open at it, the
+  `SyntheticBlock.WriteCached` and `Edit` and `SyntheticCacheSlot.Acquire` overloads that take it seed and hold
+  its slots, and its `InspectCached` and `DeleteCached` are the cache commands over it.
+  `SyntheticVolumeFacts.ApplyPresence`, or `isRootPresent` on `SyntheticVolumeFactsResult`, states whether a
+  root is present, so a root with no host directory opens. Ships as the separate
   `MFTLib.TestExtensions` NuGet package at publish time; never folded into the `MFTLib` package.
   `ScriptedWatchSource` and `ScriptedVolumeWatch` script the live watch an index runs beside its scan,
   without naming the internal `IIndexWatchSource` or `IIndexVolumeWatch` (an internal adapter presents them to the index),

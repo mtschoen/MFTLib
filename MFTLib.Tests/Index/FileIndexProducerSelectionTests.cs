@@ -55,10 +55,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         var secondRoot = Path.Combine(TreeRoot, "second");
         Directory.CreateDirectory(firstRoot);
         Directory.CreateDirectory(secondRoot);
-        Directory.CreateDirectory(CacheDirectoryPath);
-        await File.WriteAllTextAsync(
-            TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1), "invalid",
-            TestContext.CancellationToken);
+        WriteInvalidBlock(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1));
         var source = new MftIndexSource((request, _) => request.Volume == new VolumeKey('T')
             ? throw new UnauthorizedAccessException(failureMessage)
             : Task.FromResult(new MftBlockProduceResult(SeededBlocks.Build(request, 7, 4096, FixedMoment), 0)));
@@ -66,12 +63,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1)), TestContext.CancellationToken);
         await using var readyIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2)), TestContext.CancellationToken);
 
@@ -93,12 +92,13 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         var secondRoot = Path.Combine(TreeRoot, "second");
         Directory.CreateDirectory(firstRoot);
         Directory.CreateDirectory(secondRoot);
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         using (SeededBlocks.Build(new MftBlockProduceRequest
         {
             Volume = 'U',
             VolumeSerial = 2,
-            BlockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2)
+            BlockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2),
+            Store = CacheStore
         }, 7, 4096, FixedMoment))
         {
         }
@@ -108,12 +108,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1)), TestContext.CancellationToken);
         await using var warmIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2)), TestContext.CancellationToken);
 
@@ -143,6 +145,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource(CountingProducer),
             CacheMode = CacheMode.ExistingOnly
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)), TestContext.CancellationToken);
@@ -163,6 +166,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource(static (_, token) => throw new OperationCanceledException(token))
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)), TestContext.CancellationToken));
     }
@@ -306,7 +310,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         BlockFileAssertions.IsDisposed(producedBlock);
 
         var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D);
-        Assert.IsFalse(File.Exists(blockPath),
+        Assert.IsFalse(CacheStore.Exists(blockPath),
             "a rejected block must not survive to be warm-started by a later open");
 
         var invocationCount = 0;
@@ -414,6 +418,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource(Producer),
             CacheMode = CacheMode.ExistingOnly
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
@@ -441,6 +446,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource((_, _) => throw new UnauthorizedAccessException("elevation declined")),
             CacheMode = CacheMode.ExistingOnly
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
@@ -473,6 +479,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource(Producer)
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
         Assert.AreEqual(RootState.Failed, index.Status.State);

@@ -22,7 +22,7 @@ public sealed class FileIndexDirectoryWalkAdmissionTests : IndexTreeTestBase
             FileIndex.OpenAsync(options, TestContext.CancellationToken));
 
         Assert.Contains(expectedText, exception.Message);
-        Assert.IsFalse(Directory.Exists(Fixture.CacheDirectory));
+        Assert.IsFalse(Fixture.CacheStore.DirectoryExists(Fixture.CacheDirectory));
     }
 
     [TestMethod]
@@ -116,7 +116,7 @@ public sealed class FileIndexDirectoryWalkAdmissionTests : IndexTreeTestBase
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             FileIndex.OpenAsync(options, TestContext.CancellationToken));
-        Assert.IsFalse(Directory.Exists(Fixture.CacheDirectory));
+        Assert.IsFalse(Fixture.CacheStore.DirectoryExists(Fixture.CacheDirectory));
 
         var invalidPatterns = Fixture.Options(producer: ProducerSelection.MftOnly) with
         {
@@ -125,7 +125,7 @@ public sealed class FileIndexDirectoryWalkAdmissionTests : IndexTreeTestBase
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             FileIndex.OpenAsync(invalidPatterns, TestContext.CancellationToken));
-        Assert.IsFalse(Directory.Exists(Fixture.CacheDirectory));
+        Assert.IsFalse(Fixture.CacheStore.DirectoryExists(Fixture.CacheDirectory));
     }
 
     [TestMethod]

@@ -169,7 +169,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     public async Task Produce_ReportsProgress()
     {
         using var block = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
 
@@ -207,7 +207,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     public async Task Produce_ExhaustedSlotCapacity_SetsCapacityExhaustedAndDoesNotThrow()
     {
         using var block = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 3, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
         var producer = new EnumerationProducer(new EnumerationProducerOptions
@@ -292,7 +292,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     public async Task Produce_MissingRootDirectory_CountsAnAccessDeniedSubtreeAndDoesNotThrow()
     {
         using var block = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
         var producer = new EnumerationProducer(new EnumerationProducerOptions
@@ -315,7 +315,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     public async Task Produce_HonoursCancellation()
     {
         using var block = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
         using var cancellation = new CancellationTokenSource();

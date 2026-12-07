@@ -48,7 +48,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         };
 
     string Seed() =>
-        SyntheticBlock.WriteCached(Fixture.CacheDirectory, new VolumeKey('T'), Serial,
+        SyntheticBlock.WriteCached(Fixture.MemoryCache, new VolumeKey('T'), Serial,
             new SyntheticBlockOptions { JournalCursor = Cursor, ScanTimestamp = ScannedMoment }, Rows());
 
     static SyntheticJournalRecord Record(ulong recordNumber, ulong parent, string name, SyntheticJournalReason reason,
@@ -203,7 +203,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
             ], Cursor);
         }
 
-        var stored = SyntheticBlock.ReadRows(blockPath, Serial).ToDictionary(row => row.Row);
+        var stored = SyntheticBlock.ReadRows(Fixture.MemoryCache, blockPath, Serial).ToDictionary(row => row.Row);
         Assert.IsTrue(stored[7].IsLastWriteTimeUnknown);
         Assert.IsNull(stored[7].Size);
         Assert.IsFalse(stored[9].IsLastWriteTimeUnknown);

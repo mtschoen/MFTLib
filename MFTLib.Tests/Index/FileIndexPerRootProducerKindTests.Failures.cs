@@ -83,7 +83,7 @@ public partial class FileIndexPerRootProducerKindTests
         if (previousBytes is not null)
         {
             Assert.AreSequenceEqual(previousBytes, ReadSharedBlock(canonicalPath));
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+            Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
 
         progress.Failure = null;
@@ -121,14 +121,7 @@ public partial class FileIndexPerRootProducerKindTests
             reopened.Status.Block?.CacheLocation);
     }
 
-    static byte[] ReadSharedBlock(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
-        using var contents = new MemoryStream();
-        stream.CopyTo(contents);
-        return contents.ToArray();
-    }
+    byte[] ReadSharedBlock(string path) => ReadCachedBytes(path);
 
     sealed class FailingScanProgress : IProgress<IndexScanProgress>
     {

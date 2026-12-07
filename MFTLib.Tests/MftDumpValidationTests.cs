@@ -226,7 +226,7 @@ public sealed class MftDumpValidationTests : IDisposable
             () => new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None));
 
         Assert.AreEqual(NoRootMessage, failure.Message);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]
@@ -359,7 +359,7 @@ public sealed class MftDumpValidationTests : IDisposable
             () => WriteBatches(request, CancelAfterFirstBatch(cancel), token));
 
         Assert.AreEqual(token, cancelled.CancellationToken);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]
@@ -400,7 +400,7 @@ public sealed class MftDumpValidationTests : IDisposable
     {
         var request = Request();
         var failure = Assert.ThrowsExactly<InvalidDataException>(() => Produce(request, batches));
-        Assert.IsFalse(File.Exists(request.BlockPath), "a rejected import leaves no block file");
+        Assert.IsFalse(request.Store.Exists(request.BlockPath), "a rejected import leaves no block file");
         return failure;
     }
 

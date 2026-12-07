@@ -17,6 +17,11 @@ sealed class CheckpointLossFixture : IDisposable
     }
 
     public CheckpointLossFixture(bool seedDocuments, params char[] driveLetters)
+        : this(seedDocuments, diskCache: false, driveLetters)
+    {
+    }
+
+    CheckpointLossFixture(bool seedDocuments, bool diskCache, char[] driveLetters)
     {
         var letters = driveLetters is { Length: > 0 } ? driveLetters : ['T'];
         try
@@ -24,7 +29,7 @@ sealed class CheckpointLossFixture : IDisposable
             foreach (var letter in letters)
             {
                 var key = new VolumeKey(char.ToUpperInvariant(letter));
-                _trees[key] = new IndexTreeFixture(seedDocuments);
+                _trees[key] = new IndexTreeFixture(seedDocuments, diskCache);
             }
         }
         catch
@@ -34,7 +39,13 @@ sealed class CheckpointLossFixture : IDisposable
         }
     }
 
+    /// <summary>A fixture whose cache is on disk, for a test whose point is the real block file.</summary>
+    public static CheckpointLossFixture OnDisk(params char[] driveLetters) => new(true, diskCache: true, driveLetters);
+
     public string CacheDirectory => _trees.First().Value.CacheDirectory;
+
+    /// <summary>The store that holds <see cref="CacheDirectory" />.</summary>
+    internal BlockStore CacheStore => _trees.First().Value.CacheStore;
 
     public SyntheticRoot Root(char driveLetter = 'T')
     {
@@ -48,12 +59,11 @@ sealed class CheckpointLossFixture : IDisposable
         IIndexWatchSource? watchSource = null, CacheMode cacheMode = CacheMode.Persistent,
         SyntheticRoot? root = null, char driveLetter = 'T')
     {
-        return new FileIndexOptions
+        return _trees.First().Value.WithCache(new FileIndexOptions
         {
-            CacheDirectory = CacheDirectory,
             CacheMode = cacheMode,
             MftSource = new MftIndexSource(producer ?? ProduceMftShapedBlock, watchSource)
-        }.WithSyntheticRoot(root ?? Root(driveLetter));
+        }.WithSyntheticRoot(root ?? Root(driveLetter)));
     }
 
     static VolumeKey VolumeOf(RootKey root) =>

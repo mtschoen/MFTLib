@@ -46,13 +46,15 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
     FileIndexOptions FirstRootOptions() => new FileIndexOptions
     {
 
-        CacheDirectory = CacheDirectoryPath
+        CacheDirectory = CacheDirectoryPath,
+        BlockStore = CacheStore
     }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial, ProducerKind.Enumeration));
 
     FileIndexOptions SecondRootOptions() => new FileIndexOptions
     {
 
-        CacheDirectory = CacheDirectoryPath
+        CacheDirectory = CacheDirectoryPath,
+        BlockStore = CacheStore
     }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), _secondTree!.Path, _secondSerial, ProducerKind.Enumeration));
 
     string ReadmePath => Path.Combine(TreeRoot, "Documents", "readme.md");

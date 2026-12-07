@@ -14,6 +14,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexCapacityFlagFormatTests : IndexTreeTestBase
 {
+    // The test rewrites the canonical block file's bytes in place.
+    protected override bool UsesDiskCache => true;
+
     const int FormatVersionOffset = 4;
     const int FlagsOffset = 12;
 

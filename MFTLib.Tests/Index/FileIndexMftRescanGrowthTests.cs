@@ -7,6 +7,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
 {
+    // The capacity probe reads the produced block file.
+    protected override bool UsesDiskCache => true;
+
     static readonly DateTime FixedMoment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
@@ -107,7 +110,7 @@ public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
             var options = TestBlocks.Options(request.BlockPath, ProducerKind.Mft, slotCapacity: 64,
                 namePoolCapacity: 4096, nameEntryCapacity: 64, volumeSerial: request.VolumeSerial,
                 rootRow: 5, deleteOnClose: request.DeleteOnClose, cacheTag: request.CacheTag,
-                scanShape: request.ScanShape) with
+                scanShape: request.ScanShape, store: request.Store) with
             {
                 Root = request.Volume
             };

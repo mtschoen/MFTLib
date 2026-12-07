@@ -23,7 +23,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var section = broker.Sections.Single();
         Assert.AreSame(section.Block, block);
         Assert.AreEqual(request.BlockPath, block.Path);
-        Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(request.BlockPath),
+        Assert.AreEqual(OperatingSystem.IsWindows(), request.Store.Exists(request.BlockPath),
             "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(ProducerKind.Mft, block.Header.ProducerKind);
@@ -135,7 +135,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         Assert.Contains(nameof(BlockValidationResult.InconsistentRegions), exception.Message);
         var section = broker.Sections.Single();
         BlockFileAssertions.IsDisposed(section.Block);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]

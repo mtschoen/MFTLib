@@ -46,7 +46,7 @@ public sealed class FileIndexScanShapeMftTests : FileIndexScanShapeTestBase
         var block = TestBlocks.Create(request.BlockPath, ProducerKind.Mft, 16, 1024,
             volumeSerial: request.VolumeSerial, rootRow: 5,
             deleteOnClose: request.DeleteOnClose, cacheTag: request.CacheTag,
-            scanShape: request.ScanShape);
+            scanShape: request.ScanShape, store: request.Store);
         try
         {
             var writer = new BlockWriter(block);

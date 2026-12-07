@@ -12,6 +12,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
 {
+    // One test proves an invalid open leaves a real cache directory's files untouched.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
@@ -94,7 +97,7 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
     [TestMethod]
     public async Task InvalidConfiguration_LeavesAnExistingOwnedCacheDirectoryUntouched()
     {
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         var existingFile = Path.Combine(CacheDirectoryPath, "existing.txt");
         await File.WriteAllTextAsync(existingFile, "keep", TestContext.CancellationToken);
         var contentsBefore = SnapshotDirectory(CacheDirectoryPath);
@@ -104,6 +107,7 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
         {
             CacheMode = CacheMode.Persistent,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             Root = null,
             MftSource = new MftIndexSource((_, _) =>
             {
@@ -132,6 +136,7 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
         {
             CacheMode = CacheMode.Persistent,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource((_, _) =>
             {
                 Interlocked.Increment(ref producerCalls);
@@ -146,7 +151,7 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
 
         Assert.AreEqual(0, producerCalls);
         Assert.AreEqual(0, scanProgressCalls);
-        Assert.IsFalse(Directory.Exists(CacheDirectoryPath));
+        Assert.IsFalse(CacheStore.DirectoryExists(CacheDirectoryPath));
         return exception;
     }
 }

@@ -55,7 +55,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
             BlockLayout.ComputeSlotCapacity(8), BlockLayout.ComputeNamePoolCapacity(256),
             volumeSerial: request.VolumeSerial, rootRow: 5,
             deleteOnClose: request.DeleteOnClose, cacheTag: request.CacheTag,
-            scanShape: request.ScanShape))
+            scanShape: request.ScanShape, store: request.Store))
         {
             var writer = new BlockWriter(block);
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(5, ".", new RowColumns(
@@ -66,7 +66,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
         }
 
         return Task.FromResult(new MftBlockProduceResult(
-            BlockFile.Open(request.BlockPath, request.VolumeSerial, out _) ?? throw new InvalidOperationException("Failed to reopen produced block"),
+            BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _) ?? throw new InvalidOperationException("Failed to reopen produced block"),
             SkippedRecordCount: 0));
     }
 

@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 {
+    // One test holds the canonical file with FileShare.None so the restore fails, a Windows file-system case.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
@@ -22,7 +25,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync(Func<CancellationToken, Task>? beforeProduce = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce, store: CacheStore);
 
     [TestMethod]
     public async Task APumpedBatchThatGrows_RaisesEveryChangeOnceInOrder()
@@ -61,7 +64,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         {
             await RootResultAssertions.FailureAsync<OperationCanceledException>(
                 () => fixture.Index.RescanAsync(TestContext.CancellationToken));
-            var originalRetiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Single();
+            var originalRetiredPath = CacheFiles("*.retired-*").Single();
             Assert.Contains("deleting the partial replacement",
                 fixture.DiagnosticsLines.Single(line => line.Contains("Could not restore block file", StringComparison.Ordinal)));
 
@@ -71,13 +74,13 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 
             Assert.HasCount(1, changes);
             Assert.AreEqual(canonicalPath, fixture.Block.Path);
-            var partialRetiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*")
+            var partialRetiredPath = CacheFiles("*.retired-*")
                 .Single(path => path != originalRetiredPath);
             await fixture.DisposeAsync();
 
-            Assert.IsFalse(File.Exists(originalRetiredPath), "the original retired file remains owned until release");
-            Assert.IsFalse(File.Exists(partialRetiredPath), "the partial retired file remains owned until release");
-            Assert.IsTrue(File.Exists(canonicalPath));
+            Assert.IsFalse(CacheStore.Exists(originalRetiredPath), "the original retired file remains owned until release");
+            Assert.IsFalse(CacheStore.Exists(partialRetiredPath), "the partial retired file remains owned until release");
+            Assert.IsTrue(CacheStore.Exists(canonicalPath));
         }
         finally
         {
@@ -99,7 +102,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.AreNotSame(grown.Mapped, fixture.RootBlock.Mapped);
         Assert.AreEqual(SmallCapacities, WatchGrowthPlan.CapacitiesOf(fixture.Block), "a rescan returns to its own plan");
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
+        Assert.IsEmpty(CacheFiles("*.growing-*"));
     }
 
     /// <summary>
@@ -200,7 +203,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         Assert.AreEqual(4200L, fixture.Block.Header.UsnNextUsn);
         Assert.IsFalse(fixture.Block.Header.IsCapacityExhausted);
         Assert.IsEmpty(fixture.GrowthLines);
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
+        Assert.IsEmpty(CacheFiles("*.growing-*"));
         Assert.AreEqual("applied.txt", fixture.Changes.Single().Entry.Name);
     }
 
@@ -275,7 +278,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var expected = grown ? BlockLayout.PlanCapacities(101, SmallCapacities) : SmallCapacities;
         Assert.AreEqual(expected, WatchGrowthPlan.CapacitiesOf(reopened.Block));
         Assert.Contains(reopened.Block.Header.UsnNextUsn, new[] { 4200L, 5000L });
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+        Assert.IsEmpty(CacheFiles("*.growing-*"));
+        Assert.IsEmpty(CacheFiles("*.retired-*"));
     }
 }

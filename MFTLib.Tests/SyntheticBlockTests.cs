@@ -23,6 +23,9 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
 
     protected override bool SeedDocuments => false;
 
+    // The disk overloads of the facade are the point here; MemoryCacheDirectoryTests covers the memory ones.
+    protected override bool UsesDiskCache => true;
+
     static SyntheticBlockOptions Options() => new() { JournalCursor = Cursor, ScanTimestamp = Moment };
 
     static SyntheticRow[] SampleRows() =>
@@ -88,6 +91,19 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
 
         Assert.AreEqual(SyntheticBlock.CachedPath(CacheDirectoryPath, new VolumeKey('T'), Serial), path);
         Assert.AreSequenceEqual(SampleRows(), [.. SyntheticBlock.ReadRows(path, Serial)]);
+    }
+
+    [TestMethod]
+    [DataRow(true, "options")]
+    [DataRow(false, "rows")]
+    public void WriteCached_NullInput_DoesNotCreateTheCacheDirectory(bool nullOptions, string parameterName)
+    {
+        var failure = Assert.ThrowsExactly<ArgumentNullException>(() =>
+            SyntheticBlock.WriteCached(CacheDirectoryPath, new VolumeKey('T'), Serial,
+                nullOptions ? null! : Options(), nullOptions ? SampleRows() : null!));
+
+        Assert.AreEqual(parameterName, failure.ParamName);
+        Assert.IsFalse(Directory.Exists(CacheDirectoryPath));
     }
 
     [TestMethod]

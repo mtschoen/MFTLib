@@ -9,6 +9,9 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class LocalMftBlockProducerCursorTests : IndexTreeTestBase
 {
+    // Producer-level tests of real block files: delete-on-close unlink and the canonical file left on disk.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
@@ -87,7 +90,7 @@ public sealed class LocalMftBlockProducerCursorTests : IndexTreeTestBase
         if (!cacheDisabled)
         {
             Assert.AreEqual(RootFailureKind.ProducerFailed, status.Failure?.Kind);
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.mlix"));
+            Assert.IsEmpty(CacheFiles("*.mlix"));
         }
     }
 }

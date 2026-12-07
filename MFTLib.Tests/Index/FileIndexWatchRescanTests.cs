@@ -20,7 +20,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     [TestInitialize]
-    public void Initialize() => Directory.CreateDirectory(CacheDirectoryPath);
+    public void Initialize() => CacheStore.PrepareDirectory(CacheDirectoryPath);
 
     [TestMethod]
     public async Task RescanAsync_WhileWatching_RestartsOnlyTheRescannedRootFromTheFreshCursorAndClearsItsFailure()
@@ -256,7 +256,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = producedBlock.Header);
             Assert.AreSame(initialBlock, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
-            Assert.IsEmpty(Directory.GetFiles(harness.CacheDirectory, "*.retired-*"));
+            Assert.IsEmpty(harness.CacheStore.EnumerateEntries(harness.CacheDirectory, "*.retired-*"));
         }
         finally
         {
@@ -272,11 +272,12 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     FileIndexOptions CacheOnlyWatchOptions(ScriptedWatchSource source, char driveLetter, bool failRootT)
     {
         SeededBlocks.Write(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2),
-            volumeSerial: 2, journalIdentifier: 22, nextUsn: 8484, moment: SeededBlocks.SeededMoment);
+            volumeSerial: 2, journalIdentifier: 22, nextUsn: 8484, moment: SeededBlocks.SeededMoment, store: CacheStore);
         return new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource((request, cancellationToken) =>
             {
                 if (failRootT && char.ToUpperInvariant((request.Volume).Letter) == 'T')
@@ -284,9 +285,9 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
                     throw new UnauthorizedAccessException("elevation declined");
                 }
 
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
                 return Task.FromResult(new MftBlockProduceResult(
-                    BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                    BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             }, source.IndexSource),
             CacheMode = CacheMode.ExistingOnly

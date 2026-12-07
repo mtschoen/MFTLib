@@ -11,7 +11,7 @@ public sealed class VolumeScanRegistryProcessTests
     [TestMethod]
     public async Task RelativeCacheDirectory_StaysBoundToTheDirectoryResolvedAtOpen()
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         using var firstDirectory = new TempDirectory("first-working-directory");
         using var secondDirectory = new TempDirectory("second-working-directory");
         Directory.CreateDirectory(Path.Combine(secondDirectory.Path, "cache"));
@@ -50,7 +50,7 @@ public sealed class VolumeScanRegistryProcessTests
     [TestMethod]
     public async Task DefaultOptions_ShareThroughTheProcessRegistry()
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         var options = fixture.Options(fixture.Volume) with { ScanRegistry = null };
         var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
         var key = VolumeScanKey.For(resolved, options,

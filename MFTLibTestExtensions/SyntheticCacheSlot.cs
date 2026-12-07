@@ -11,9 +11,9 @@ namespace MFTLibTestExtensions;
 /// </summary>
 public sealed class SyntheticCacheSlot : IDisposable
 {
-    readonly BlockOwnerLock _owner;
+    readonly IDisposable _owner;
 
-    SyntheticCacheSlot(BlockOwnerLock owner, string blockPath)
+    SyntheticCacheSlot(IDisposable owner, string blockPath)
     {
         _owner = owner;
         BlockPath = blockPath;
@@ -45,7 +45,30 @@ public sealed class SyntheticCacheSlot : IDisposable
     {
         var blockPath = SyntheticBlock.CachedPath(cacheDirectory, root, volumeSerial);
         Directory.CreateDirectory(cacheDirectory);
-        var owner = BlockOwnerLock.TryAcquire(blockPath) ?? throw new InvalidOperationException(
+        return Acquire(BlockStore.Files, blockPath);
+    }
+
+    /// <summary>
+    ///     Takes ownership of the root's slot in a memory cache directory until the returned slot is disposed, so an
+    ///     index opened over that directory finds the slot owned as it would on disk. The lock is a name there, not a file.
+    /// </summary>
+    /// <param name="cache">The memory cache directory.</param>
+    /// <param name="root">The drive letter.</param>
+    /// <param name="volumeSerial">The volume serial number the index reports for the volume.</param>
+    /// <returns>The held slot.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cache" /> is null.</exception>
+    /// <exception cref="InvalidOperationException">An open index or another slot already owns it.</exception>
+    public static SyntheticCacheSlot Acquire(MemoryCacheDirectory cache, RootKey root, ulong volumeSerial)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var blockPath = SyntheticBlock.CachedPath(cache.Path, root, volumeSerial);
+        cache.Store.PrepareDirectory(cache.Path);
+        return Acquire(cache.Store, blockPath);
+    }
+
+    static SyntheticCacheSlot Acquire(BlockStore store, string blockPath)
+    {
+        var owner = store.TryAcquireOwner(blockPath) ?? throw new InvalidOperationException(
             $"The cache slot of {blockPath} is already owned. Dispose the index or slot that holds it first.");
         return new SyntheticCacheSlot(owner, blockPath);
     }

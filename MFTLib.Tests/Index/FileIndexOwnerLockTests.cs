@@ -13,6 +13,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 {
+    // Real-file ownership: the canonical file and its lock file are observed on disk.
+    protected override bool UsesDiskCache => true;
+
     FileIndexOptions Options(bool cacheOnly = false, IProgress<IndexScanProgress>? progress = null,
         Action<string>? diagnostics = null) =>
         Fixture.Options(volumeSerial: UniqueVolumeSerial,
@@ -31,7 +34,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         {
             Assert.AreEqual(CacheLocation.OwnedCanonical, first.Status.Block!.CacheLocation);
             Assert.AreEqual(BlockOrigin.ProducedByScan, first.Status.Block!.Origin);
-            Assert.IsTrue(File.Exists(CanonicalPath));
+            Assert.IsTrue(CacheStore.Exists(CanonicalPath));
 
             await using (var second = await FileIndex.OpenAsync(Options(cacheOnly: true), CancellationToken.None))
             {
@@ -42,12 +45,12 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
                 Assert.AreEqual(
                     "Root T: cache block is in use by another FileIndex and CacheMode.ExistingOnly forbids a scan.",
                     status.Failure?.Message);
-                Assert.IsTrue(File.Exists(CanonicalPath),
+                Assert.IsTrue(CacheStore.Exists(CanonicalPath),
                     "the second opener must not delete the first index's live block");
                 Assert.AreEqual(RootState.Ready, first.Status.State);
             }
 
-            Assert.IsTrue(File.Exists(CanonicalPath),
+            Assert.IsTrue(CacheStore.Exists(CanonicalPath),
                 "disposing the declined opener leaves the owner's block in place");
         }
 
@@ -114,7 +117,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             progress.Release();
             await AssertThrowsCancellation(() => rescan);
 
-            Assert.IsTrue(File.Exists(CanonicalPath), "the canonical file must be restored");
+            Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the canonical file must be restored");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
                 CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
         }
@@ -247,7 +250,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         await index.RescanAsync(CancellationToken.None);
 
         Assert.IsNull(index.Status.Block!.CacheLocation);
-        Assert.IsFalse(File.Exists(CanonicalPath));
+        Assert.IsFalse(CacheStore.Exists(CanonicalPath));
     }
 
     [TestMethod]

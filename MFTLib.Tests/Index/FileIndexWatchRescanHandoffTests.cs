@@ -24,8 +24,8 @@ public class FileIndexWatchRescanHandoffTests
             CacheDirectory = directory.Path,
             MftSource = new MftIndexSource((request, cancellationToken) =>
             {
-                SeededBlocks.Write(request.BlockPath, 1, WatchHarness.JournalIdentifier, 100, moment: SeededBlocks.SeededMoment);
-                var block = BlockFile.Open(request.BlockPath, 1, out _)!;
+                SeededBlocks.Write(request.BlockPath, 1, WatchHarness.JournalIdentifier, 100, moment: SeededBlocks.SeededMoment, store: request.Store);
+                var block = BlockFile.Open(request.Store, request.BlockPath, 1, out _)!;
                 return Task.FromResult(new MftBlockProduceResult(block, 0));
             }, source.IndexSource)
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), directory.Path, 1)), Token);

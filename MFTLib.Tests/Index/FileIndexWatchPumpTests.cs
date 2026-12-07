@@ -173,15 +173,8 @@ public class FileIndexWatchPumpTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task DisposeAsync_StopsTheWatchBeforeReleasingBlocks(bool holdCacheFile)
+    public async Task DisposeAsync_StopsTheWatchBeforeReleasingBlocks()
     {
-        if (holdCacheFile && !OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Windows sharing-violation cleanup case.");
-        }
-
         var harness = new WatchHarness();
         try
         {
@@ -208,17 +201,7 @@ public class FileIndexWatchPumpTests
             Assert.AreEqual(1, handle.DisposeCount);
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = producedBlock.Header.Generation);
 
-            using (holdCacheFile
-                       ? new FileStream(Path.Combine(harness.CacheDirectory, "held.tmp"),
-                           FileMode.Create, FileAccess.ReadWrite, FileShare.None)
-                       : null)
-            {
-                harness.Dispose();
-            }
-
-            // A second disposal after the outsider releases must remove the tolerated remnant.
             harness.Dispose();
-            Assert.IsFalse(Directory.Exists(harness.CacheDirectory));
         }
         finally
         {

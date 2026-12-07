@@ -13,7 +13,7 @@ public abstract class EnumerationProducerTestBase : IndexTreeTestBase
     public void Initialize()
     {
         _treeRoot = TreeRoot;
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         Directory.CreateDirectory(Path.Combine(_treeRoot, "Documents", "Projects"));
         Directory.CreateDirectory(Path.Combine(_treeRoot, "Pictures"));
         File.WriteAllText(Path.Combine(_treeRoot, "Documents", "Projects", "report.pdf"), new string('x', 100));
@@ -28,7 +28,7 @@ public abstract class EnumerationProducerTestBase : IndexTreeTestBase
         var root = rootDirectory ?? _treeRoot;
         // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned RootBlock snapshot, which callers release via ReleaseNowAsync
         var createdBlock = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: createdBlock, Writer: new BlockWriter(createdBlock));
         block = created.Block;

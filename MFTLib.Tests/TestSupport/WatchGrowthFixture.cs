@@ -110,6 +110,9 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     public FileIndexOptions Options { get; }
     public ScriptedWatchSource Watches { get; }
     public string CacheDirectory { get; }
+
+    /// <summary>The store that holds <see cref="CacheDirectory" />.</summary>
+    public BlockStore Store => Options.BlockStore;
     public ulong VolumeSerial { get; }
     public IReadOnlyCollection<FileChange> Changes
     {
@@ -138,12 +141,13 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Opens the index. <paramref name="beforeProduce" /> runs before every production after the open's, so a test
+    ///     Opens the index over <paramref name="cacheDirectory" /> in <paramref name="store" />, the file system when null.
+    ///     <paramref name="beforeProduce" /> runs before every production after the open's, so a test
     ///     can hold a rescan in production.
     /// </summary>
     public static async Task<WatchGrowthFixture> OpenAsync(string cacheDirectory, string treeRoot, ulong volumeSerial,
         BlockCapacities? capacities = null, Func<CancellationToken, Task>? beforeProduce = null,
-        CacheMode cacheMode = CacheMode.Persistent)
+        CacheMode cacheMode = CacheMode.Persistent, BlockStore? store = null)
     {
         var diagnostics = new ConcurrentQueue<string>();
         var watches = new ScriptedWatchSource();
@@ -167,6 +171,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             Producer = ProducerSelection.Automatic,
             CacheDirectory = cacheMode == CacheMode.Disabled ? null : cacheDirectory,
             CacheMode = cacheMode,
+            BlockStore = store ?? BlockStore.Files,
             MftSource = SyntheticIndexSource.Create(producer, watches),
             Diagnostics = diagnostics.Enqueue
         }, volumeSerial, volume: Volume, volumeRootDirectory: treeRoot);

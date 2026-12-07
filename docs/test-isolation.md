@@ -156,11 +156,23 @@ are freed pointer values that may be checked for nullness but never dereferenced
 Scenarios own geometry overrides, failure injection and cleanup resets, and their
 test classes require `[DoNotParallelize]`.
 
-`IndexTreeFixture` owns a tree and a deferred cache path. Its default tree contains
+`IndexTreeFixture` owns a tree and a cache directory. Its default tree contains
 `Documents/readme.md` with `hello`; custom-tree scenarios opt out of that seed and
 write their own data. Its `Options` method retains explicit producer,
 serial and cache-mode choices, and `TreeRoot` and `CacheDirectory` expose the owned paths. `CheckpointLossFixture` adds MFT cache seeding and
 named roots; scenario code still owns watch and fault choreography.
+
+The cache is a `MemoryCacheDirectory` unless the fixture is built with `diskCache`:
+`Options` and `WithCache` apply it, and `CacheStore` is the store test code reads and seeds
+through (`TestBlocks`, `SeededBlocks` and `WatchGrowthFixture` take it, and test producers pass
+the request's `Store`). The tree stays real, because the walk reads it. A memory cache's name
+must never reach the disk: `MemoryCacheGuard` deletes a directory created under it at disposal
+and throws, so a test that bypasses the store fails instead of leaving residue. A class whose
+point is the real file (byte rewrites, held handles, deleting a file to prove a mapping was
+released, crash residue, flush counts) overrides `IndexTreeTestBase.UsesDiskCache` with a
+comment saying why; a single such test builds its own disk fixture
+(`CheckpointLossFixture.OnDisk`, `SharedScanFixture(diskCache: true)`). `WatchHarness` and
+`CrossRootScenario` always use a memory cache.
 
 MSTest classes sharing an index tree inherit `IndexTreeTestBase`. Its inherited
 `InitializeIndexTree` creates the fixture and a unique serial before derived

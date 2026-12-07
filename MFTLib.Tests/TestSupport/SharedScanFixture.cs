@@ -6,13 +6,17 @@ namespace MFTLib.Tests.TestSupport;
 
 sealed class SharedScanFixture : IDisposable
 {
-    readonly IndexTreeFixture _tree = new(seedDocuments: false);
+    readonly IndexTreeFixture _tree;
     public ulong VolumeSerial { get; } = TestVolumeSerial.GetNext();
     readonly SyntheticMftProducer _producer;
     TestGate? _productionGate;
 
-    internal SharedScanFixture(ScriptedWatchSource? watches = null)
+    /// <summary>Builds the shared tree, its synthetic producer and a cache in memory or on disk.</summary>
+    /// <param name="watches">The scripted watch source, or null for none.</param>
+    /// <param name="diskCache">True when the test's point is the real cache files: sibling residue or a relative path.</param>
+    internal SharedScanFixture(ScriptedWatchSource? watches = null, bool diskCache = false)
     {
+        _tree = new IndexTreeFixture(seedDocuments: false, diskCache);
         Directory.CreateDirectory(Path.Combine(SourcePath, "deeper"));
         Directory.CreateDirectory(WorkPath);
         _producer = new SyntheticMftProducer(_ => Rows())
@@ -41,6 +45,7 @@ sealed class SharedScanFixture : IDisposable
     internal string SourcePath => Path.Combine(TreeRoot, "src");
     internal string WorkPath => Path.Combine(TreeRoot, "work");
     internal string CacheDirectoryPath => _tree.CacheDirectory;
+    internal BlockStore CacheStore => _tree.CacheStore;
     internal int ProductionCount => _producer.ProducedVolumes.Count;
     internal CancellationToken LastProductionToken { get; private set; }
     internal Action? BeforeProduction { get; set; }
@@ -54,15 +59,14 @@ sealed class SharedScanFixture : IDisposable
     }
 
     internal FileIndexOptions Options(RootKey root, CacheMode? mode = null, CacheTag tag = default) =>
-        SyntheticVolumeFacts.Apply(new FileIndexOptions
+        _tree.WithCache(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = root,
             CacheMode = mode,
             CacheTag = tag,
-            CacheDirectory = CacheDirectoryPath,
             MftSource = Source,
             ScanRegistry = Registry
-        }, VolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot);
+        }, VolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot));
 
     internal Task<FileIndex> OpenAsync(RootKey root, CancellationToken cancellationToken = default) =>
         FileIndex.OpenAsync(Options(root), cancellationToken);

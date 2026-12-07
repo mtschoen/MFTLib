@@ -156,7 +156,7 @@ public sealed class FileIndexEnumerateTests : IndexTreeTestBase
             BlockLayout.ComputeSlotCapacity(totalRows),
             BlockLayout.ComputeNamePoolCapacity(totalRows * 32),
             volumeSerial: request.VolumeSerial, rootRow: 5,
-            deleteOnClose: request.DeleteOnClose, scanShape: request.ScanShape))
+            deleteOnClose: request.DeleteOnClose, scanShape: request.ScanShape, store: request.Store))
         {
             var writer = new BlockWriter(block);
             writer.TryWriteRow(0, "$MFT",
@@ -192,7 +192,7 @@ public sealed class FileIndexEnumerateTests : IndexTreeTestBase
             writer.Complete(FixedMoment, null);
         }
 
-        return BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!;
+        return BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!;
     }
 
     public TestContext TestContext { get; set; } = null!;

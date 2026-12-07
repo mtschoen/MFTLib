@@ -57,7 +57,8 @@ public sealed class FileIndexBlockOriginTests : IndexTreeTestBase
         var options = new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);

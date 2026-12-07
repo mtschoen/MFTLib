@@ -38,6 +38,7 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
     {
 
         CacheDirectory = Fixture.CacheDirectory,
+        BlockStore = Fixture.CacheStore,
         MftSource = SyntheticIndexSource.Create(Producer())
     }.WithSyntheticRoot(root);
 

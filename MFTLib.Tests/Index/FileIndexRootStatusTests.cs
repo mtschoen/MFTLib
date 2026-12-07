@@ -52,7 +52,8 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         var options = new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
@@ -78,7 +79,8 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         await using var index = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration)), TestContext.CancellationToken);
 
         var status = index.Status;
@@ -99,7 +101,8 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         await File.WriteAllTextAsync(Path.Combine(nested, "three.txt"), "3", TestContext.CancellationToken);
         var options = new FileIndexOptions
         {
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration));
 
         await using (var walked = await FileIndex.OpenAsync(options, TestContext.CancellationToken))
@@ -122,7 +125,8 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         var options = new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);

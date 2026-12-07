@@ -18,7 +18,11 @@ sealed class OpenScenario : IDisposable
     readonly ConcurrentDictionary<char, Exception> _failures = [];
     readonly ConcurrentDictionary<char, ConcurrentQueue<JournalCheckpointLoss>> _losses = [];
     readonly ConcurrentDictionary<char, int> _productions = [];
-    readonly IndexTreeFixture _fixture = new(seedDocuments: false);
+    readonly IndexTreeFixture _fixture;
+
+    /// <summary>Builds the scenario over a cache in memory, or on disk for a test whose proof is the real file.</summary>
+    public OpenScenario(bool diskCache = false) => _fixture = new IndexTreeFixture(seedDocuments: false, diskCache);
+
     string TreeRoot => _fixture.TreeRoot;
     int _activeProducers;
 
@@ -50,9 +54,9 @@ sealed class OpenScenario : IDisposable
     public int ProductionsOf(char driveLetter) => _productions.GetValueOrDefault(driveLetter);
 
     /// <summary>The names of the cache directory's block files, without their owner-lock siblings.</summary>
-    public string[] BlockFileNames() => !Directory.Exists(CacheDirectory)
+    public string[] BlockFileNames() => !_fixture.CacheStore.DirectoryExists(CacheDirectory)
         ? []
-        : [.. Directory.GetFiles(CacheDirectory)
+        : [.. _fixture.CacheStore.EnumerateEntries(CacheDirectory, "*").Select(entry => entry.Path)
             .Where(path => !path.EndsWith(".lock", StringComparison.Ordinal))
             .Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
@@ -65,6 +69,7 @@ sealed class OpenScenario : IDisposable
     {
 
         CacheDirectory = CacheDirectory,
+        BlockStore = _fixture.CacheStore,
         MftSource = new MftIndexSource(ProduceAsync, Source.IndexSource),
         CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent
     }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), TreeRoot, SerialOf(driveLetter)));
@@ -93,11 +98,11 @@ sealed class OpenScenario : IDisposable
             }
 
             SeededBlocks.Write(request.BlockPath, request.VolumeSerial,
-                journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
             var loss = _losses.TryGetValue(driveLetter, out var queue) && queue.TryDequeue(out var scripted)
                 ? scripted
                 : null;
-            return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+            return new MftBlockProduceResult(BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                 SkippedRecordCount: 0)
             {
                 CatchUpLoss = loss

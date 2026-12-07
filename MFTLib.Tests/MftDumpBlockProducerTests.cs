@@ -118,7 +118,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
             Assert.AreEqual(1, queuedDuringScan, "The dump occupies the last running slot until cancellation.");
             Assert.AreEqual(Environment.ProcessorCount, Allocator.RunningScanCount);
             Assert.AreEqual(0, Allocator.QueuedScanCount);
-            Assert.IsFalse(File.Exists(request.BlockPath));
+            Assert.IsFalse(request.Store.Exists(request.BlockPath));
         }
         finally
         {

@@ -14,6 +14,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 {
+    // Real-file resilience: stale siblings left by a killed process, read-only files and rewritten block bytes.
+    protected override bool UsesDiskCache => true;
+
     FileIndexOptions Options(bool cacheDisabled = false, IProgress<IndexScanProgress>? progress = null,
         Action<string>? diagnostics = null) =>
         Fixture.Options(volumeSerial: UniqueVolumeSerial, cacheMode: cacheDisabled ? CacheMode.Disabled : CacheMode.Persistent) with
@@ -249,7 +252,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         Assert.HasCount(2, retiredPaths, "each rescan should retire a distinctly named file");
         Assert.AreNotEqual(retiredPaths[0], retiredPaths[1]);
         Assert.IsTrue(retiredPaths.All(File.Exists));
-        Assert.HasCount(1, Directory.GetFiles(CacheDirectoryPath, "*.mlix"), "exactly one canonical block file remains");
+        Assert.HasCount(1, CacheFiles("*.mlix"), "exactly one canonical block file remains");
         Assert.AreEqual(RootState.Ready, index.Status.State);
 
         await firstBlock.ReleaseNowAsync();
@@ -297,7 +300,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
         await index.RescanAsync(CancellationToken.None);
 
-        Assert.IsTrue(File.Exists(canonicalPath));
+        Assert.IsTrue(CacheStore.Exists(canonicalPath));
         Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
             CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
     }

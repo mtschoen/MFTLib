@@ -10,6 +10,9 @@ namespace MFTLib.Tests;
 [DoNotParallelize]
 public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
 {
+    // Producer-level tests of real block files: delete-on-close unlink and the canonical file left on disk.
+    protected override bool UsesDiskCache => true;
+
     static readonly NtfsVolumeInformation Volume = new(1024 * 1000, 1024);
     static readonly CacheTag RequestedTag = new("LOCL", 3);
 
@@ -188,7 +191,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
 
         var canonicalPath = Path.Combine(CacheDirectoryPath,
             CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
-        Assert.IsTrue(File.Exists(canonicalPath));
+        Assert.IsTrue(CacheStore.Exists(canonicalPath));
 
         await using (var reopenedIndex = await FileIndex.OpenAsync(CachingOptions(isCacheOnly: cacheOnly),
             TestContext.CancellationToken))
@@ -315,7 +318,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
             () => ProducerOf(producer)(request, cancellation.Token));
 
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     static MftRecordBatchSource CancellingScan(CancellationTokenSource cancellation) =>
@@ -357,7 +360,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
             () => ProducerOf(producer)(request, TestContext.CancellationToken));
 
         Assert.AreEqual(message, failure.Message);
-        Assert.IsFalse(File.Exists(request.BlockPath));
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]

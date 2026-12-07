@@ -2,7 +2,7 @@ using MFTLib.Index;
 
 namespace MFTLibTestExtensions;
 
-/// <summary>The header values of a block written by <see cref="SyntheticBlock.WriteCached" />.</summary>
+/// <summary>The header values of a block written by <see cref="SyntheticBlock" />.</summary>
 public sealed record SyntheticBlockOptions
 {
     /// <summary>The producer recorded in the header. An enumeration block uses <see cref="RootRow" /> 0.</summary>

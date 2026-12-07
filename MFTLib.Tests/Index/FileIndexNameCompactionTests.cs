@@ -23,7 +23,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities, store: CacheStore);
 
     /// <summary>
     ///     Sixteen name changes that fill the 16-entry delta and leave fourteen of twenty stored names unused: a create
@@ -276,7 +276,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
         Assert.AreEqual(storedBefore, fixture.Block.NameEntryCount);
         Assert.AreEqual(4200L, fixture.Block.Header.UsnNextUsn);
         Assert.IsEmpty(fixture.GrowthLines);
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
+        Assert.IsEmpty(CacheStore.EnumerateEntries(CacheDirectoryPath, "*.growing-*"));
         Assert.AreEqual("t14.tmp", FileEntry.Create(fixture.RootBlock, (uint)TemporaryRow).Name);
     }
 }

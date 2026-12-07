@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
 {
+    // Delete-on-close grown blocks keep a directory entry on Windows only.
+    protected override bool UsesDiskCache => true;
+
     /// <summary>
     ///     The root holds sibling directories, so the first plan is the 4096-row minimum: 69,632 slots, whose name pool
     ///     of 1,671,168 bytes (about 1.59 MiB) holds about 3,330 names of 496 to 502 bytes each before it is exhausted,
@@ -56,6 +59,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         Root = new VolumeKey('T'),
         Producer = ProducerSelection.WalkOnly,
         CacheDirectory = CacheDirectoryPath,
+        BlockStore = CacheStore,
         Diagnostics = diagnostics.Add
     }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: CrowdedTreeRoot);
 
@@ -116,9 +120,9 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             Assert.Contains(line => line.Contains(
                 $"{block.SlotCapacity} slots, {block.NameEntryCapacity} name entries and {block.NamePoolCapacity} name-pool bytes",
                 StringComparison.Ordinal), diagnostics);
-            Assert.AreEqual(Path.GetFileName(block.Path), Path.GetFileName(Directory.GetFiles(CacheDirectoryPath).Single(
+            Assert.AreEqual(Path.GetFileName(block.Path), Path.GetFileName(CacheFiles().Single(
                 path => !path.EndsWith(".lock", StringComparison.Ordinal))));
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
+            Assert.IsEmpty(CacheFiles("*.growing-*"));
         }
         finally
         {

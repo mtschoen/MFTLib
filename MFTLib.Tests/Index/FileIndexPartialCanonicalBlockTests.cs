@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 {
+    // Real-file cleanup: partial canonical files, a directory in the block's place and a held file handle.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     CancellationToken Token => TestContext.CancellationToken;
@@ -25,7 +28,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
     [TestInitialize]
     public void Initialize()
     {
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         _canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), VolumeSerial);
     }
 
@@ -45,8 +48,8 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
     static MftBlockProduceResult CompleteBlock(MftBlockProduceRequest request)
     {
-        SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
-        return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!, 0);
+        SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
+        return new MftBlockProduceResult(BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!, 0);
     }
 
     void AssertPartialDeleteLogged(ConcurrentQueue<string> diagnostics)
@@ -59,7 +62,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
     string DescribeCanonicalBlock(ConcurrentQueue<string> diagnostics)
     {
         using var block = BlockFile.Open(_canonicalPath, VolumeSerial, out var validation);
-        return $"Canonical path: {_canonicalPath}; exists: {File.Exists(_canonicalPath)}; " +
+        return $"Canonical path: {_canonicalPath}; exists: {CacheStore.Exists(_canonicalPath)}; " +
                $"complete: {block is not null}; validation: {validation}. Diagnostics: " +
                string.Join(Environment.NewLine, diagnostics);
     }
@@ -77,6 +80,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             ScanProgress = new CancelingProgress(cancellation, producerCancellation.Task),
             Diagnostics = diagnostics.Enqueue
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Enumeration));
@@ -84,7 +88,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
             () => FileIndex.OpenAsync(options, cancellation.Token));
 
-        Assert.IsFalse(File.Exists(_canonicalPath), $"the cancelled cold scan leaves no partial canonical block. {DescribeCanonicalBlock(diagnostics)}");
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath), $"the cancelled cold scan leaves no partial canonical block. {DescribeCanonicalBlock(diagnostics)}");
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -100,7 +104,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => FileIndex.OpenAsync(options, Token));
 
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -119,7 +123,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         var root = index.Status;
         Assert.AreEqual(RootState.Failed, root.State);
         Assert.AreEqual("the producer lost the volume", root.Failure?.Message);
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -169,7 +173,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
         await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));
 
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -186,7 +190,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => index.RescanAsync(Token));
 
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -214,7 +218,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         Assert.AreEqual(rowCount, index.HeaderOf().RowCount);
         Assert.IsGreaterThan(3, new FileInfo(_canonicalPath).Length,
             "the slot holds the complete previous block, not the partial replacement");
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+        Assert.IsEmpty(CacheFiles("*.retired-*"));
     }
 
     /// <summary>
@@ -252,7 +256,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             index =>
             {
                 Assert.AreEqual(RootState.Ready, index.Status.State);
-                retiredWhileOpen.Value = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Length;
+                retiredWhileOpen.Value = CacheFiles("*.retired-*").Length;
                 return Task.CompletedTask;
             });
 
@@ -264,7 +268,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         Assert.IsNotNull(released, $"releasing the block removes the retired file without claiming a rescan completed. {string.Join(Environment.NewLine, diagnostics)}");
         Assert.DoesNotContain(entry => entry.Contains("superseded by a completed rescan", StringComparison.Ordinal), diagnostics);
         Assert.AreEqual(1, retiredWhileOpen.Value, "the only complete copy is still on disk while its block is mapped");
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+        Assert.IsEmpty(CacheFiles("*.retired-*"),
             "the retired file stays scheduled for deletion, so releasing its block removes it and nothing is orphaned");
     }
 
@@ -277,7 +281,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             request =>
             {
                 WritePartialFile(request);
-                retiredPath = Directory.GetFiles(CacheDirectoryPath, "*.retired-*").Single();
+                retiredPath = CacheFiles("*.retired-*").Single();
                 hiddenPath = retiredPath + ".hidden";
                 File.Move(retiredPath, hiddenPath);
             },
@@ -293,11 +297,11 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             entry.Contains("Could not restore block file", StringComparison.Ordinal) &&
             entry.Contains("checking the renamed-aside file", StringComparison.Ordinal));
         Assert.IsNotNull(line, $"the failed source check is reported. {string.Join(Environment.NewLine, diagnostics)}");
-        Assert.IsTrue(File.Exists(_canonicalPath),
+        Assert.IsTrue(CacheStore.Exists(_canonicalPath),
             "the canonical slot is not deleted before checking the renamed-aside source");
         Assert.DoesNotContain(entry => entry.Contains($"Deleted block file '{_canonicalPath}':", StringComparison.Ordinal),
             diagnostics);
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+        Assert.IsEmpty(CacheFiles("*.retired-*"),
             "the scheduled delete stayed armed, so releasing the block cleaned up the retired file once accessible");
     }
 
@@ -320,7 +324,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             Assert.IsNotNull(diagnostics.SingleOrDefault(entry =>
                     entry.Contains("Could not restore block file") && entry.Contains("deleting the partial replacement") && entry.Contains(_canonicalPath)),
                 $"the failed delete is reported. {string.Join(Environment.NewLine, diagnostics)}");
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+            Assert.IsEmpty(CacheFiles("*.retired-*"),
                 "the retired file stays scheduled for deletion, so releasing its block removes it and nothing is orphaned");
         }
         finally
@@ -353,7 +357,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             Assert.AreEqual(RootState.Failed, index.Status.State);
         }
 
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
 
         deletable.Value = false;
         await using var second = await FileIndex.OpenAsync(options, Token);
@@ -374,7 +378,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         await using var index = await FileIndex.OpenAsync(options, Token);
 
         Assert.AreEqual("the producer lost the volume", index.Status.Failure?.Message);
-        Assert.IsFalse(File.Exists(_canonicalPath));
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath));
     }
 
     [TestMethod]
@@ -448,7 +452,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
                 Assert.AreEqual(RootState.Failed, index.Status.State);
             });
 
-        Assert.IsFalse(File.Exists(_canonicalPath), "the failed scan's partial replacement is deleted");
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath), "the failed scan's partial replacement is deleted");
         AssertPartialDeleteLogged(diagnostics);
     }
 
@@ -463,7 +467,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
             }, diagnostics,
             opening => Assert.ThrowsExactlyAsync<OperationCanceledException>(() => opening));
 
-        Assert.IsFalse(File.Exists(_canonicalPath), "the cancelled scan's partial replacement is deleted");
+        Assert.IsFalse(CacheStore.Exists(_canonicalPath), "the cancelled scan's partial replacement is deleted");
         AssertPartialDeleteLogged(diagnostics);
     }
 

@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 {
+    // Deleting the block file is the proof that every mapping of it was released.
+    protected override bool UsesDiskCache => true;
+
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);
 
     FileIndexOptions SecondRootOptions(string secondTreeRoot, ulong secondVolumeSerial)
@@ -22,7 +25,8 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         return new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondTreeRoot, secondVolumeSerial, ProducerKind.Enumeration));
     }
 
@@ -73,7 +77,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         var blockPath = Path.Combine(CacheDirectoryPath,
             CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
         BlockFileHoldAssertions.AssertNotHeld(blockPath);
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+        Assert.IsEmpty(CacheFiles("*.retired-*"));
     }
 
     /// <summary>
@@ -174,7 +178,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
                 CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+            Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
         {
@@ -345,7 +349,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
                 CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+            Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
         {
@@ -396,7 +400,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
                 CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"));
+            Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
         {

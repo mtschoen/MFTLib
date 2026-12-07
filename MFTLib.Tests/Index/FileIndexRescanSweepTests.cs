@@ -19,7 +19,7 @@ public sealed class FileIndexRescanSweepTests
     [TestMethod]
     public async Task Rescan_TakingAFreedCanonicalSlot_SweepsStaleSiblingsAndKeepsItsOwnRenamedAsideFile()
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         var blockFileName = CacheDirectory.BlockFileName(fixture.Volume, fixture.VolumeSerial);
         var owner = await fixture.OpenAsync(fixture.Volume, Token);
         FileIndex privateIndex;
@@ -65,7 +65,7 @@ public sealed class FileIndexRescanSweepTests
     [TestMethod]
     public async Task Rescan_CancelledAtTheWriteGateAfterTakingAFreedSlot_ReleasesTheOwnerLockItTook()
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         var blockFileName = CacheDirectory.BlockFileName(fixture.Volume, fixture.VolumeSerial);
         var swept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var owner = await fixture.OpenAsync(fixture.Volume, Token);
@@ -118,7 +118,7 @@ public sealed class FileIndexRescanSweepTests
     [TestMethod]
     public async Task Rescan_OfARootThatAlreadyHoldsTheSlot_DoesNotSweep()
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         var blockFileName = CacheDirectory.BlockFileName(fixture.Volume, fixture.VolumeSerial);
         await using var index = await fixture.OpenAsync(fixture.Volume, Token);
         var sibling = PlantSibling(fixture, blockFileName + ".retired-planted");

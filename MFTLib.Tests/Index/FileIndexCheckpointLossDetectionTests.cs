@@ -163,8 +163,8 @@ public sealed class FileIndexCheckpointLossDetectionTests : IDisposable
         var report = blockless.Status.Watch.CheckpointLoss;
         var canonicalPath = TestBlocks.CanonicalPath(_fixture.CacheDirectory, new VolumeKey('T'),
             _fixture.Root().VolumeSerial);
-        Assert.IsTrue(File.Exists(canonicalPath), "the failed scan kept the complete cached block");
-        File.Delete(canonicalPath);
+        Assert.IsTrue(_fixture.CacheStore.Exists(canonicalPath), "the failed scan kept the complete cached block");
+        _fixture.CacheStore.Delete(canonicalPath);
 
         await using var declined = await FileIndex.OpenAsync(options with { CacheMode = CacheMode.ExistingOnly }, Token);
 

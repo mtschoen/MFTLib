@@ -31,7 +31,32 @@ public static class SyntheticVolumeFacts
         ArgumentNullException.ThrowIfNull(options);
         return options with
         {
-            VolumeFacts = CreateReader(volumeSerial, isNtfs, isLocal, volume, volumeRootDirectory)
+            VolumeFacts = CreateReader(volumeSerial, isNtfs, isLocal, volume, volumeRootDirectory, null)
+        };
+    }
+
+    /// <summary>
+    ///     Returns <paramref name="options" /> whose synthetic facts, from <see cref="Apply" />, also state whether the
+    ///     root is present: true opens a root that has no host directory, false settles it Offline. Without this the
+    ///     file system is asked whether the root's directory exists.
+    /// </summary>
+    /// <param name="options">Options that already carry facts from <see cref="Apply" />.</param>
+    /// <param name="isRootPresent">Whether the root is present.</param>
+    /// <returns>A copy of <paramref name="options" /> whose facts state the root's presence.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="options" /> carries no facts from <see cref="Apply" />.</exception>
+    public static FileIndexOptions ApplyPresence(FileIndexOptions options, bool isRootPresent)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.VolumeFacts is null)
+        {
+            throw new InvalidOperationException(
+                "Apply synthetic volume facts before stating the root's presence.");
+        }
+
+        return options with
+        {
+            StatedRootPresence = isRootPresent
         };
     }
 
@@ -73,7 +98,7 @@ public static class SyntheticVolumeFacts
             RootResolution.Hooks.VolumeFactsOverride = (root, rootDirectory) =>
                 reader(root, rootDirectory) is { } result
                     ? CreateReader(result.VolumeSerial, result.IsNtfs, result.IsLocal,
-                        result.Volume, result.VolumeRootDirectory)(root, rootDirectory)
+                        result.Volume, result.VolumeRootDirectory, result.IsRootPresent)(root, rootDirectory)
                     : null;
             return () => RootResolution.Hooks.VolumeFactsOverride = null;
         });
@@ -89,7 +114,7 @@ public static class SyntheticVolumeFacts
     }
 
     static VolumeFactsReader CreateReader(ulong volumeSerial, bool isNtfs, bool isLocal,
-        VolumeKey? volume, string? volumeRootDirectory)
+        VolumeKey? volume, string? volumeRootDirectory, bool? isRootPresent)
     {
         volume?.Validated();
         if (volume is null != volumeRootDirectory is null)
@@ -103,7 +128,10 @@ public static class SyntheticVolumeFacts
         return (root, rootDirectory) =>
         {
             var (letter, volumeRoot) = Locate(root, rootDirectory, volume, volumeRootDirectory);
-            return new VolumeFacts(true, letter, volumeRoot, volumeSerial, true, driveType, format);
+            return new VolumeFacts(true, letter, volumeRoot, volumeSerial, true, driveType, format)
+            {
+                IsRootPresent = isRootPresent
+            };
         };
     }
 

@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 {
+    // The timeout message counts block flushes, which only a persisted block performs.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     CancellationToken Token => TestContext.CancellationToken;
@@ -22,7 +25,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     [TestInitialize]
-    public void Initialize() => Directory.CreateDirectory(CacheDirectoryPath);
+    public void Initialize() => CacheStore.PrepareDirectory(CacheDirectoryPath);
 
     [TestMethod]
     public async Task ConcurrentRescans_BothProducersInsideAtOnce_BothCommit_SnapshotHoldsBoth()
@@ -301,6 +304,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         {
 
             CacheDirectory = owner.CacheDirectoryPath,
+            BlockStore = owner.CacheStore,
             CacheMode = CacheMode.ExistingOnly,
             MftSource = new MftIndexSource(ProduceAsync)
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), owner.TreeRoot, driveLetter == 'T' ? 1u : 2u));
@@ -325,7 +329,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             // The live handle is handed over the way a real producer transfers ownership: closing and reopening it
             // here would add a runtime view flush to the guarded window that no hook can script.
             var block = SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial, journalIdentifier: 7,
-                nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe);
+                nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe, store: request.Store);
             trace.Reach("block written");
             return new MftBlockProduceResult(block, SkippedRecordCount: 0);
         }

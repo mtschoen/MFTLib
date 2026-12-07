@@ -17,6 +17,9 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
 {
+    // Real-file ownership: the canonical file and its lock file are observed on disk.
+    protected override bool UsesDiskCache => true;
+
     public override void Dispose()
     {
         try
@@ -50,7 +53,7 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
     public async Task DeleteCached_ClearingWhileALiveFileIndexOwnsABlock_DeletesUnownedBlocksReportsTheOwnedOneInUseAndPreservesEveryLockFile()
     {
         await using var owner = await FileIndex.OpenAsync(Options(), CancellationToken.None);
-        Assert.IsTrue(File.Exists(CanonicalPath), "the live index must have produced its canonical block");
+        Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the live index must have produced its canonical block");
 
         var unownedFirst = CreateDecoyBlock(CacheDirectoryPath, 'U');
         var unownedSecond = CreateDecoyBlock(CacheDirectoryPath, 'V');
@@ -68,8 +71,8 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
             Assert.IsFalse(File.Exists(unowned), "an unowned decoy block must be deleted");
         }
 
-        Assert.IsTrue(File.Exists(CanonicalPath), "the live owner's block must survive the clear");
-        Assert.IsTrue(File.Exists(BlockOwnerLock.LockPathFor(CanonicalPath)),
+        Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the live owner's block must survive the clear");
+        Assert.IsTrue(CacheStore.Exists(BlockOwnerLock.LockPathFor(CanonicalPath)),
             "the owner's own lock file must never be deleted");
         Assert.IsTrue(File.Exists(BlockOwnerLock.LockPathFor(unownedFirst)),
             "a lock file created while deleting an unowned block must be preserved");
@@ -103,7 +106,7 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
             var result = results.Single();
             Assert.AreEqual(CachedBlockDeletionOutcome.InUse, result.Outcome);
             Assert.IsNull(result.FailureMessage);
-            Assert.IsTrue(File.Exists(CanonicalPath),
+            Assert.IsTrue(CacheStore.Exists(CanonicalPath),
                 "a clear racing an in-flight rescan must never delete the block being written");
         }
         finally
@@ -161,7 +164,7 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
             var status = cacheOnlyOpen.Status;
             Assert.AreEqual(RootState.Failed, status.State);
             Assert.AreEqual(RootFailureKind.InUse, status.Failure?.Kind);
-            Assert.IsTrue(File.Exists(CanonicalPath),
+            Assert.IsTrue(CacheStore.Exists(CanonicalPath),
                 "a cache-only open racing a parked delete must not delete or adopt the slot");
             Assert.AreSequenceEqual(canonicalBytesBeforeRace, await SharedFileReader.ReadAllBytesAsync(CanonicalPath), "the slot must be byte-identical while the delete still holds it");
         }
@@ -186,8 +189,8 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
         var result = results.Single();
         Assert.AreEqual(CachedBlockDeletionOutcome.Deleted, result.Outcome);
 
-        Assert.IsFalse(File.Exists(CanonicalPath), "the clear completes once it releases the lock");
-        Assert.IsTrue(File.Exists(BlockOwnerLock.LockPathFor(CanonicalPath)), "the lock file itself is never deleted");
+        Assert.IsFalse(CacheStore.Exists(CanonicalPath), "the clear completes once it releases the lock");
+        Assert.IsTrue(CacheStore.Exists(BlockOwnerLock.LockPathFor(CanonicalPath)), "the lock file itself is never deleted");
 
         await using var freshOpen = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var freshStatus = freshOpen.Status;

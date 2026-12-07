@@ -12,6 +12,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
 {
+    // Deleting the block file is the proof that every mapping of it was released.
+    protected override bool UsesDiskCache => true;
+
     static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
 
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);

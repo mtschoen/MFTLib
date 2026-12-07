@@ -113,7 +113,8 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
         var enumerationOptions = new FileIndexOptions
         {
 
-            CacheDirectory = _fixture.CacheDirectory
+            CacheDirectory = _fixture.CacheDirectory,
+            BlockStore = _fixture.CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _fixture.Root().RootDirectory, 0x0BADF00D, ProducerKind.Enumeration));
         await using (await FileIndex.OpenAsync(enumerationOptions, CancellationToken.None))
         {
@@ -136,12 +137,14 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
     [TestMethod]
     public async Task UnrepresentableRetentionSize_RescansWithNullHintAndClosesCandidate()
     {
-        await _fixture.Seed(cancellationToken: TestContext.CancellationToken);
+        // The exclusive open in the producer is the proof that the candidate was closed, so the cache is on disk.
+        using var onDisk = CheckpointLossFixture.OnDisk();
+        await onDisk.Seed(cancellationToken: TestContext.CancellationToken);
         using var journal = Journal(
             firstUsn: CachedNextUsn + 500, nextUsn: long.MaxValue,
             allocationDelta: 1L << 62);
         var scanCount = 0;
-        var options = _fixture.Options() with
+        var options = onDisk.Options() with
         {
             MftSource = new MftIndexSource(async (request, cancellationToken) =>
             {
@@ -205,17 +208,19 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
     [TestMethod]
     public async Task CheckpointQueryThrows_PropagatesAndClosesUnpublishedCandidate()
     {
-        await _fixture.Seed(cancellationToken: TestContext.CancellationToken);
+        // The exclusive open below is the proof that no mapping of the candidate survives, so the cache is on disk.
+        using var onDisk = CheckpointLossFixture.OnDisk();
+        await onDisk.Seed(cancellationToken: TestContext.CancellationToken);
         var failure = new InvalidOperationException("Injected journal query failure.");
         using var journal = JournalIsolation.OverrideJournalWindow(_ => throw failure);
 
         var observed = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
         {
-            await using var unexpected = await FileIndex.OpenAsync(_fixture.Options(), CancellationToken.None);
+            await using var unexpected = await FileIndex.OpenAsync(onDisk.Options(), CancellationToken.None);
         });
 
         Assert.AreSame(failure, observed);
-        var blockPath = TestBlocks.CanonicalPath(_fixture.CacheDirectory, new VolumeKey('T'), 0x0BADF00D);
+        var blockPath = TestBlocks.CanonicalPath(onDisk.CacheDirectory, new VolumeKey('T'), 0x0BADF00D);
         await using var exclusive = new FileStream(blockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.IsGreaterThan(0, exclusive.Length);
     }

@@ -13,6 +13,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
 {
+    // Real-file publication: a locked replacement file and the rename-aside restore on disk.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     CancellationToken Token => TestContext.CancellationToken;
@@ -20,7 +23,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     [TestInitialize]
-    public void Initialize() => Directory.CreateDirectory(CacheDirectoryPath);
+    public void Initialize() => CacheStore.PrepareDirectory(CacheDirectoryPath);
 
     [TestMethod]
     public async Task RescanAsync_CancelledAtTheWriteGate_RestoresTheRenamedAsideCacheFile()
@@ -33,10 +36,11 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource(async (request, cancellationToken) =>
             {
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
-                var block = BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!;
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
+                var block = BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!;
                 producedBlocks.Add(block);
                 if (producedBlocks.Count == 2)
                 {
@@ -50,7 +54,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
         await using var index = await FileIndex.OpenAsync(options, Token);
         var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
-        Assert.IsTrue(File.Exists(canonicalPath), "the cold scan wrote the canonical cache file");
+        Assert.IsTrue(CacheStore.Exists(canonicalPath), "the cold scan wrote the canonical cache file");
 
         using var rescanCancellation = new CancellationTokenSource();
         var rescan = index.RescanAsync(rescanCancellation.Token);
@@ -69,8 +73,8 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             var produced = producedBlocks[1];
             Assert.ThrowsExactly<ObjectDisposedException>(() => _ = produced.Header,
                 "the unpublished replacement block is disposed by the failed commit");
-            Assert.IsTrue(File.Exists(canonicalPath), "the renamed-aside file was moved back");
-            Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+            Assert.IsTrue(CacheStore.Exists(canonicalPath), "the renamed-aside file was moved back");
+            Assert.IsEmpty(CacheFiles("*.retired-*"),
                 "no retired sibling is left behind");
             Assert.AreEqual(RootState.Ready, index.Status.State);
         }
@@ -94,6 +98,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = new MftIndexSource((request, cancellationToken) =>
             {
                 if (failTheScan.Value)
@@ -103,15 +108,15 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     throw producerFailure;
                 }
 
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
                 return Task.FromResult(new MftBlockProduceResult(
-                    BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                    BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
         await using var index = await FileIndex.OpenAsync(options, Token);
         var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
-        Assert.IsTrue(File.Exists(canonicalPath));
+        Assert.IsTrue(CacheStore.Exists(canonicalPath));
 
         try
         {
@@ -124,7 +129,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             Assert.AreEqual("the producer lost the volume", root.Failure?.Message);
             Assert.AreEqual(RootState.Ready, root.State,
                 "the root keeps its previous block when its rescan's producer fails");
-            Assert.HasCount(1, Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+            Assert.HasCount(1, CacheFiles("*.retired-*"),
                 "the restore could not move the renamed-aside file back over the locked replacement");
         }
         finally
@@ -145,6 +150,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             Diagnostics = _ =>
             {
                 if (failTheScan.Value)
@@ -160,9 +166,9 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     throw producerFailure;
                 }
 
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
                 return Task.FromResult(new MftBlockProduceResult(
-                    BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                    BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
@@ -181,9 +187,9 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                 Assert.AreSame(producerFailure, failure.InnerException,
                     "the scan's own failure is reported, not the callback's exception");
                 Assert.AreEqual(RootState.Ready, index.Status.State);
-                Assert.IsTrue(File.Exists(canonicalPath), "the renamed-aside previous block was moved back");
+                Assert.IsTrue(CacheStore.Exists(canonicalPath), "the renamed-aside previous block was moved back");
                 CollectionAssert.AreEqual(previousBlockBytes, await ReadSharedAsync(canonicalPath));
-                Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+                Assert.IsEmpty(CacheFiles("*.retired-*"),
                     "no retired sibling is left behind");
             }
             finally
@@ -194,7 +200,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         }
 
         // Releasing the previous block on dispose must not delete the restored canonical file.
-        Assert.IsTrue(File.Exists(canonicalPath), "the restored file is no longer scheduled for deletion");
+        Assert.IsTrue(CacheStore.Exists(canonicalPath), "the restored file is no longer scheduled for deletion");
         CollectionAssert.AreEqual(previousBlockBytes, await ReadSharedAsync(canonicalPath));
     }
 
@@ -207,6 +213,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             Diagnostics = line =>
             {
                 if (line.Contains("renamed-aside block file removed after its block was released", StringComparison.Ordinal))
@@ -216,9 +223,9 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             },
             MftSource = new MftIndexSource((request, cancellationToken) =>
             {
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
                 return Task.FromResult(new MftBlockProduceResult(
-                    BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                    BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
@@ -234,7 +241,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             await index.DisposeAsync();
         }
 
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+        Assert.IsEmpty(CacheFiles("*.retired-*"),
             "the superseded block's file was deleted");
     }
 
@@ -271,14 +278,15 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             CacheMode = CacheMode.ExistingOnly,
             MftSource = new MftIndexSource(async (request, cancellationToken) =>
             {
                 producerEntered.TrySetResult();
                 await producerMayReturn.Task;
-                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
                 return new MftBlockProduceResult(
-                    BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                    BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0);
             })
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));

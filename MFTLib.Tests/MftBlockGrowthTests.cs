@@ -36,7 +36,7 @@ public sealed class MftBlockGrowthTests : IDisposable
         Assert.AreEqual(DistinctNameRows + 6, block.Header.RowCount);
         Assert.AreEqual(0u, result.SkippedRecordCount);
         Assert.AreEqual(block.Path, request.BlockPath);
-        Assert.IsTrue(File.Exists(request.BlockPath));
+        Assert.IsTrue(request.Store.Exists(request.BlockPath));
         Assert.AreEqual(new string('n', 247) + "00011999", NamePool.ReadRowName(block, 12005).ToString());
     }
 
@@ -166,7 +166,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     static BlockFileCreateOptions Options(MftBlockProduceRequest request, uint slots, uint entries) =>
         TestBlocks.Options(request.BlockPath, ProducerKind.Mft, slotCapacity: slots, namePoolCapacity: 65536,
             nameEntryCapacity: entries, volumeSerial: request.VolumeSerial, rootRow: 5,
-            deleteOnClose: request.DeleteOnClose, cacheTag: request.CacheTag, scanShape: request.ScanShape) with
+            deleteOnClose: request.DeleteOnClose, cacheTag: request.CacheTag, scanShape: request.ScanShape, store: request.Store) with
         {
             Root = request.Volume
         };

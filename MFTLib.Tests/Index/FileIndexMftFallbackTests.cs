@@ -26,6 +26,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
             Root = root ?? VolumeT,
             Producer = selection,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }, serial ?? UniqueVolumeSerial, volume: volume ?? VolumeT, volumeRootDirectory: volumeRoot ?? TreeRoot);
 
@@ -152,7 +153,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
             TestContext.CancellationToken);
 
         Assert.AreEqual(ProducerKind.Enumeration, walked.Status.Producer);
-        var files = Directory.GetFiles(CacheDirectoryPath, "*.mlix").Select(Path.GetFileName).ToArray();
+        var files = CacheFiles("*.mlix").Select(Path.GetFileName).ToArray();
         Assert.AreSequenceEqual([CacheDirectory.BlockFileName(directoryKey, UniqueVolumeSerial)], files);
 
         await using var volumeIndex = await FileIndex.OpenAsync(

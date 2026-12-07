@@ -23,9 +23,9 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         _enumerationDir = new TempDirectory("mftlib-enumeration");
 
         // Seed a warm-start MFT block for volume 'T' so journal mutations are supported on it.
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 0x0BADF00D);
-        using (var block = TestBlocks.Create(blockPath, ProducerKind.Mft, 256, 4096))
+        using (var block = TestBlocks.Create(blockPath, ProducerKind.Mft, 256, 4096, store: CacheStore))
         {
             var writer = new BlockWriter(block);
             writer.TryWriteRow(0, "", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, ChangeMoment.Ticks, 0));
@@ -46,18 +46,21 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), CancellationToken.None);
         _enumIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), EnumerationRoot, 0x0E0E0E0E, ProducerKind.Enumeration)), CancellationToken.None);
         _offlineIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "does-not-exist"), 0xDEAD0000, ProducerKind.Enumeration)), CancellationToken.None);
     }
@@ -121,6 +124,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         {
 
             CacheDirectory = Path.Combine(CacheDirectoryPath, "enumeration-only"),
+            BlockStore = CacheStore,
             MftSource = TestMftSources.WatchOnly(source)
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), TreeRoot, 0x0E0E0E0E, ProducerKind.Enumeration)), CancellationToken.None);
 

@@ -23,7 +23,14 @@ internal readonly record struct VolumeFacts(
     ulong VolumeSerial,
     bool IsReady,
     DriveType DriveType,
-    string? Format);
+    string? Format)
+{
+    /// <summary>
+    ///     Whether the root is present, stated by test facts for a root with no host directory; null, as the platform
+    ///     reads it, leaves presence to the file system.
+    /// </summary>
+    public bool? IsRootPresent { get; init; }
+}
 
 /// <summary>Reads the facts of the volume under one root; <paramref name="rootDirectory" /> is the root's host path.</summary>
 internal delegate VolumeFacts VolumeFactsReader(RootKey root, string rootDirectory);

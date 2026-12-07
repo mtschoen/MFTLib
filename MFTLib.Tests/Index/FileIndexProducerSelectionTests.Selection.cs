@@ -32,6 +32,7 @@ public sealed partial class FileIndexProducerSelectionTests
             Root = Volume,
             Producer = selection,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             CacheMode = cacheMode,
             MftSource = source,
             VolumeFacts = (_, _) => facts
@@ -48,7 +49,7 @@ public sealed partial class FileIndexProducerSelectionTests
     };
 
     string[] MftBlockFiles() =>
-        Directory.Exists(CacheDirectoryPath) ? [.. Directory.GetFiles(CacheDirectoryPath, "*.mlix")] : [];
+        CacheFiles("*.mlix");
 
     [TestMethod]
     [DataRow(MftUnavailableReason.PlatformWithoutMft)]

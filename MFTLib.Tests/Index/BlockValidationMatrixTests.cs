@@ -7,6 +7,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class BlockValidationMatrixTests : IndexTreeTestBase
 {
+    // Real-file validation: the tests rewrite and truncate the block file's bytes.
+    protected override bool UsesDiskCache => true;
+
     FileIndexOptions Options(ulong volumeSerial = 0x0BADF00D) =>
         Fixture.Options(volumeSerial: volumeSerial);
 
@@ -178,7 +181,8 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         var options = new FileIndexOptions
         {
 
-            CacheDirectory = CacheDirectoryPath
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), differentTreeRoot, 0x0BADF00D, ProducerKind.Enumeration));
 
         await AssertColdScansAsync(options, BlockValidationResult.WrongRootDirectory);

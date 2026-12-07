@@ -14,6 +14,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
 {
+    // Deleting the block file is the proof that every mapping of it was released.
+    protected override bool UsesDiskCache => true;
+
     const ulong JournalIdentifier = 7;
     const uint RootRow = 5;
     const uint SourceRow = 30;
@@ -52,6 +55,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
             Root = RootKey.FromDirectory(SourcePath),
             Producer = ProducerSelection.Automatic,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => Rows())
             {
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),

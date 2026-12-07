@@ -52,6 +52,22 @@ public sealed class SyntheticVolumeFactsOverrideTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void StatedPresence_DecidesWhetherARootWithNoHostDirectoryIsPresent(bool isRootPresent)
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"mftlib-stated-presence-{Guid.NewGuid():N}");
+        using var scope = Override((_, _) =>
+            new SyntheticVolumeFactsResult(0x0BADF00D, volume: VolumeT, volumeRootDirectory: missing,
+                isRootPresent: isRootPresent));
+
+        var resolved = Resolve(Options(VolumeT));
+
+        Assert.AreEqual(isRootPresent, resolved.IsPresent);
+        Assert.IsFalse(Directory.Exists(missing));
+    }
+
+    [TestMethod]
     public async Task Override_ReadsAnAliasOnceUsingTheResolvedDirectory()
     {
         using var fixture = new IndexTreeFixture();

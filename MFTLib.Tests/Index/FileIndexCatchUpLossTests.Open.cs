@@ -108,7 +108,8 @@ public partial class FileIndexCatchUpLossTests
             };
 
         /// <summary>The cache directory's block files, without their owner-lock siblings.</summary>
-        public string?[] BlockFileNames() => [.. Directory.GetFiles(CacheDirectoryPath)
+        public string?[] BlockFileNames() => [.. _fixture.CacheStore.EnumerateEntries(CacheDirectoryPath, "*")
+            .Select(entry => entry.Path)
             .Where(path => !path.EndsWith(".lock", StringComparison.Ordinal))
             .Select(Path.GetFileName)];
 
@@ -123,10 +124,10 @@ public partial class FileIndexCatchUpLossTests
             }
 
             SeededBlocks.Write(request.BlockPath, request.VolumeSerial,
-                journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment);
+                journalIdentifier: 7, nextUsn: 4096, moment: SeededBlocks.SeededMoment, store: request.Store);
             var loss = Losses.Count > 0 ? Losses.Dequeue() : null;
             return Task.FromResult(new MftBlockProduceResult(
-                BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
+                BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                 SkippedRecordCount: 0)
             {
                 CatchUpLoss = loss

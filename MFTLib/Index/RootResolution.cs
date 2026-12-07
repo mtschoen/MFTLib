@@ -63,7 +63,7 @@ static class RootResolution
             VolumeRootDirectory = facts.VolumeRootDirectory,
             VolumeSerial = facts.VolumeSerial,
             VolumeNotReady = unavailable == MftUnavailableReason.VolumeNotReady,
-            StatedPresence = prepared.StatedRootPresence,
+            StatedPresence = prepared.StatedRootPresence ?? facts.IsRootPresent,
             Kind = RootKind.LiveVolume
         };
         return prepared.Producer switch

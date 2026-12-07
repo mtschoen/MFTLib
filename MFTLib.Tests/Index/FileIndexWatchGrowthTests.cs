@@ -19,7 +19,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null, CacheMode cacheMode = CacheMode.Persistent) =>
         WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities,
-            cacheMode: cacheMode);
+            cacheMode: cacheMode, store: CacheStore);
 
     [TestMethod]
     public async Task SlotRefusal_GrowsAndAppliesEveryRecordOnceInOrder()
@@ -258,9 +258,9 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
 
         Assert.AreEqual(fixture.CanonicalPath, fixture.Block.Path);
         Assert.IsFalse(fixture.Block.DeletesOnClose);
-        Assert.AreEqual(fixture.Block.Length, new FileInfo(fixture.CanonicalPath).Length);
-        Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath, "*.growing-*"));
-        Assert.HasCount(1, Directory.GetFiles(CacheDirectoryPath, "*.retired-*"),
+        Assert.AreEqual(fixture.Block.Length, CacheStore.TryGetLength(fixture.CanonicalPath));
+        Assert.IsEmpty(CacheFiles("*.growing-*"));
+        Assert.HasCount(1, CacheFiles("*.retired-*"),
             "the retired mapping keeps its renamed-aside file until the lineage is released");
         StringAssert.Contains(fixture.GrowthLines.Single(), "Retired mappings hold");
     }

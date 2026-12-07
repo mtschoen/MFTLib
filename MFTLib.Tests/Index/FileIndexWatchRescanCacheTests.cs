@@ -33,8 +33,8 @@ public class FileIndexWatchRescanCacheTests
                     throw new IOException("production failed after rename");
                 }
 
-                SeededBlocks.Write(request.BlockPath, 1, WatchHarness.JournalIdentifier, 100, moment: SeededBlocks.SeededMoment);
-                return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, 1, out _)!, 0);
+                SeededBlocks.Write(request.BlockPath, 1, WatchHarness.JournalIdentifier, 100, moment: SeededBlocks.SeededMoment, store: request.Store);
+                return new MftBlockProduceResult(BlockFile.Open(request.Store, request.BlockPath, 1, out _)!, 0);
             }, source.IndexSource)
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), directory.Path, 1)), token);
         try

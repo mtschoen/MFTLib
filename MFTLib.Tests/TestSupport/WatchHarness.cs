@@ -34,7 +34,7 @@ sealed partial class WatchHarness : IDisposable
     readonly Dictionary<char, List<Task>> _recoveriesByDrive = [];
     readonly List<(Func<WatchFault, bool> Match, TaskCompletionSource<WatchFault> Completion)> _faultWaiters = [];
     readonly HashSet<char> _blocklessDrives;
-    readonly TempDirectory _cache;
+    readonly MemoryCacheDirectory _cache = new();
 
     public WatchHarness(params char[] driveLetters)
         : this(null, driveLetters)
@@ -58,19 +58,15 @@ sealed partial class WatchHarness : IDisposable
         _cursorsByDrive = driveLetters.Select(char.ToUpperInvariant)
             .ToDictionary(letter => letter, letter => new IndexWatchTarget(letter, JournalIdentifier, NextUsn));
         _blockBuilders = _cursorsByDrive.ToDictionary(pair => pair.Key, pair => CreateMftBlock(pair.Value));
-        _cache = new TempDirectory("mftlib-watch-cache");
-
         try
         {
             var mftSource = new MftIndexSource(Produce, watchSource ?? Source.IndexSource);
             foreach (var (letter, builder) in _blockBuilders)
             {
-                var index = FileIndex.OpenAsync(WithClockAndVolumeAbsence(new FileIndexOptions
+                var index = FileIndex.OpenAsync(WithClockAndVolumeAbsence(_cache.Apply(new FileIndexOptions
                 {
-
-                    CacheDirectory = CacheDirectory,
                     MftSource = mftSource
-                }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), builder.DirectoryPath, builder.VolumeSerial)), letter), CancellationToken.None).GetAwaiter().GetResult();
+                }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), builder.DirectoryPath, builder.VolumeSerial)), letter), CancellationToken.None).GetAwaiter().GetResult();
                 index.Changed += _changes.Enqueue;
                 index.WatchFaulted += fault => RecordFault(index, fault);
                 _indicesByDrive[letter] = index;
@@ -127,8 +123,11 @@ sealed partial class WatchHarness : IDisposable
 
     public FileIndex IndexFor(char driveLetter) => _indicesByDrive[char.ToUpperInvariant(driveLetter)];
 
-    /// <summary>The owned temporary directory this harness gives the indices as their cache directory.</summary>
+    /// <summary>The memory cache directory this harness gives the indices; nothing of it is on disk.</summary>
     public string CacheDirectory => _cache.Path;
+
+    /// <summary>The store that holds <see cref="CacheDirectory" />.</summary>
+    internal BlockStore CacheStore => _cache.Store;
 
     public ScriptedWatchSource Source { get; } = new();
 
@@ -280,6 +279,7 @@ sealed partial class WatchHarness : IDisposable
         }
 
         _cache.Dispose();
+        MemoryCacheGuard.RequireNothingOnDisk(_cache);
     }
 
     /// <summary>

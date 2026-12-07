@@ -59,6 +59,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
             Root = RootKey.FromDirectory(SourcePath),
             Producer = ProducerSelection.Automatic,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = source
         }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot), TestContext.CancellationToken);
     }

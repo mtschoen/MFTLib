@@ -50,6 +50,7 @@ public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
             Root = root,
             Producer = ProducerSelection.Automatic,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => Rows(includeSource))
             {
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),

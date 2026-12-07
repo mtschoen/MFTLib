@@ -26,6 +26,13 @@ MFTLibTestExtensions.InProcessBrokerScan :: type public sealed class : System.IE
 MFTLibTestExtensions.JournalIsolation :: method public static ForbidLiveJournalReads() : void
 MFTLibTestExtensions.JournalIsolation :: method public static OverrideJournalWindow(System.Func<MFTLib.Index.VolumeKey, MFTLibTestExtensions.SyntheticJournalWindow?> journal) : System.IDisposable
 MFTLibTestExtensions.JournalIsolation :: type public static class
+MFTLibTestExtensions.MemoryCacheDirectory :: constructor public (System.TimeProvider? timeProvider = default)
+MFTLibTestExtensions.MemoryCacheDirectory :: method public Apply(MFTLib.Index.FileIndexOptions options) : MFTLib.Index.FileIndexOptions
+MFTLibTestExtensions.MemoryCacheDirectory :: method public DeleteCached(System.Collections.Generic.IEnumerable<MFTLib.Index.RootKey>? roots = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.CachedBlockDeletionResult>
+MFTLibTestExtensions.MemoryCacheDirectory :: method public Dispose() : void
+MFTLibTestExtensions.MemoryCacheDirectory :: method public InspectCached(System.Collections.Generic.IEnumerable<MFTLib.Index.RootKey>? roots = default, System.Action<MFTLib.Index.CachedBlockRejection>? rejectedFile = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.CachedBlockStatus>
+MFTLibTestExtensions.MemoryCacheDirectory :: property public Path { get; } : string
+MFTLibTestExtensions.MemoryCacheDirectory :: type public sealed class : System.IDisposable
 MFTLibTestExtensions.PowerShellLaunch :: property public IsElevated { get; } : bool
 MFTLibTestExtensions.PowerShellLaunch :: property public Script { get; } : string
 MFTLibTestExtensions.PowerShellLaunch :: type public sealed class
@@ -80,7 +87,9 @@ MFTLibTestExtensions.ScriptedWatchStart :: property public Cursor { get; init; }
 MFTLibTestExtensions.ScriptedWatchStart :: property public Volume { get; init; } : MFTLib.Index.VolumeKey
 MFTLibTestExtensions.ScriptedWatchStart :: type public readonly struct : System.IEquatable<MFTLibTestExtensions.ScriptedWatchStart>
 MFTLibTestExtensions.SyntheticBlock :: method public static CachedPath(string cacheDirectory, MFTLib.Index.RootKey root, ulong volumeSerial) : string
+MFTLibTestExtensions.SyntheticBlock :: method public static Edit(MFTLibTestExtensions.MemoryCacheDirectory cache, string blockPath, ulong volumeSerial, System.Action<MFTLibTestExtensions.SyntheticBlockEditor> edit) : void
 MFTLibTestExtensions.SyntheticBlock :: method public static Edit(string blockPath, ulong volumeSerial, System.Action<MFTLibTestExtensions.SyntheticBlockEditor> edit) : void
+MFTLibTestExtensions.SyntheticBlock :: method public static WriteCached(MFTLibTestExtensions.MemoryCacheDirectory cache, MFTLib.Index.RootKey root, ulong volumeSerial, MFTLibTestExtensions.SyntheticBlockOptions options, System.Collections.Generic.IEnumerable<MFTLibTestExtensions.SyntheticRow> rows) : string
 MFTLibTestExtensions.SyntheticBlock :: method public static WriteCached(string cacheDirectory, MFTLib.Index.RootKey root, ulong volumeSerial, MFTLibTestExtensions.SyntheticBlockOptions options, System.Collections.Generic.IEnumerable<MFTLibTestExtensions.SyntheticRow> rows) : string
 MFTLibTestExtensions.SyntheticBlock :: property public static MaximumPathDepth { get; } : int
 MFTLibTestExtensions.SyntheticBlock :: type public static class
@@ -107,6 +116,7 @@ MFTLibTestExtensions.SyntheticBlockOptions :: property public RootRow { get; ini
 MFTLibTestExtensions.SyntheticBlockOptions :: property public ScanTimestamp { get; init; } : System.DateTime
 MFTLibTestExtensions.SyntheticBlockOptions :: type public sealed class : System.IEquatable<MFTLibTestExtensions.SyntheticBlockOptions>
 MFTLibTestExtensions.SyntheticCacheSlot :: method public Dispose() : void
+MFTLibTestExtensions.SyntheticCacheSlot :: method public static Acquire(MFTLibTestExtensions.MemoryCacheDirectory cache, MFTLib.Index.RootKey root, ulong volumeSerial) : MFTLibTestExtensions.SyntheticCacheSlot
 MFTLibTestExtensions.SyntheticCacheSlot :: method public static Acquire(string cacheDirectory, MFTLib.Index.RootKey root, ulong volumeSerial) : MFTLibTestExtensions.SyntheticCacheSlot
 MFTLibTestExtensions.SyntheticCacheSlot :: method public static LockPathFor(string blockPath) : string
 MFTLibTestExtensions.SyntheticCacheSlot :: property public BlockPath { get; } : string
@@ -244,9 +254,10 @@ MFTLibTestExtensions.SyntheticScanRecord :: property public required RecordNumbe
 MFTLibTestExtensions.SyntheticScanRecord :: type public sealed class : System.IEquatable<MFTLibTestExtensions.SyntheticScanRecord>
 MFTLibTestExtensions.SyntheticVolumeFacts :: method public static AllowOverrides() : void
 MFTLibTestExtensions.SyntheticVolumeFacts :: method public static Apply(MFTLib.Index.FileIndexOptions options, ulong volumeSerial, bool isNtfs = true, bool isLocal = true, MFTLib.Index.VolumeKey? volume = default, string? volumeRootDirectory = default) : MFTLib.Index.FileIndexOptions
+MFTLibTestExtensions.SyntheticVolumeFacts :: method public static ApplyPresence(MFTLib.Index.FileIndexOptions options, bool isRootPresent) : MFTLib.Index.FileIndexOptions
 MFTLibTestExtensions.SyntheticVolumeFacts :: method public static Override(System.Func<MFTLib.Index.RootKey, string, MFTLibTestExtensions.SyntheticVolumeFactsResult?> reader) : System.IDisposable
 MFTLibTestExtensions.SyntheticVolumeFacts :: type public static class
-MFTLibTestExtensions.SyntheticVolumeFactsResult :: constructor public (ulong volumeSerial, bool isNtfs = true, bool isLocal = true, MFTLib.Index.VolumeKey? volume = default, string? volumeRootDirectory = default)
+MFTLibTestExtensions.SyntheticVolumeFactsResult :: constructor public (ulong volumeSerial, bool isNtfs = true, bool isLocal = true, MFTLib.Index.VolumeKey? volume = default, string? volumeRootDirectory = default, bool? isRootPresent = default)
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: method public Equals(MFTLibTestExtensions.SyntheticVolumeFactsResult other) : bool
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: method public override Equals(object obj) : bool
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: method public override GetHashCode() : int
@@ -255,6 +266,7 @@ MFTLibTestExtensions.SyntheticVolumeFactsResult :: method public static op_Equal
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: method public static op_Inequality(MFTLibTestExtensions.SyntheticVolumeFactsResult left, MFTLibTestExtensions.SyntheticVolumeFactsResult right) : bool
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public IsLocal { get; init; } : bool
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public IsNtfs { get; init; } : bool
+MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public IsRootPresent { get; init; } : bool?
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public Volume { get; init; } : MFTLib.Index.VolumeKey?
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public VolumeRootDirectory { get; init; } : string?
 MFTLibTestExtensions.SyntheticVolumeFactsResult :: property public VolumeSerial { get; init; } : ulong

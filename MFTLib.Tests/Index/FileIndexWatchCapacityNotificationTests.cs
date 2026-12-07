@@ -28,7 +28,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync() =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, store: CacheStore);
 
     /// <summary>The order changes and faults reach subscribers in, by name and by kind.</summary>
     static ConcurrentQueue<string> RecordEvents(FileIndex index)

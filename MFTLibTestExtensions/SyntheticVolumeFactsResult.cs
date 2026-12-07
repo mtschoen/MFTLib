@@ -11,9 +11,11 @@ public readonly record struct SyntheticVolumeFactsResult
     /// <param name="isLocal">Whether the volume is a fixed local drive; otherwise it is a network drive.</param>
     /// <param name="volume">The synthetic volume's drive letter, set together with <paramref name="volumeRootDirectory" />.</param>
     /// <param name="volumeRootDirectory">The host directory the synthetic volume is rooted at.</param>
+    /// <param name="isRootPresent">Whether the root is present; null asks the file system.</param>
     public SyntheticVolumeFactsResult(ulong volumeSerial, bool isNtfs = true, bool isLocal = true,
-        VolumeKey? volume = null, string? volumeRootDirectory = null)
+        VolumeKey? volume = null, string? volumeRootDirectory = null, bool? isRootPresent = null)
     {
+        IsRootPresent = isRootPresent;
         VolumeSerial = volumeSerial;
         IsNtfs = isNtfs;
         IsLocal = isLocal;
@@ -35,4 +37,10 @@ public readonly record struct SyntheticVolumeFactsResult
 
     /// <summary>The host path that makes the synthetic volume's letter resolve to a real directory tree.</summary>
     public string? VolumeRootDirectory { get; init; }
+
+    /// <summary>
+    ///     Whether the root is present: true opens a root that has no host directory, false settles it Offline. Null
+    ///     asks the file system whether the root's directory exists.
+    /// </summary>
+    public bool? IsRootPresent { get; init; }
 }

@@ -81,7 +81,7 @@ public sealed partial class EnumerationProducerHookTests
         };
 
         using var block = TestBlocks.Create(
-            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"),
+            Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
         using var cancellation = new CancellationTokenSource();

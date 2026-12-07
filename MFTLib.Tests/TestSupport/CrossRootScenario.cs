@@ -23,7 +23,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     const string ControlPipeName = "control";
     static readonly int HeartbeatLength = MeasureHeartbeat();
 
-    readonly TempDirectory _cache = new("broker-cross-drive-cache", create: false);
+    readonly MemoryCacheDirectory _cache = new();
     readonly TempDirectory _roots = new("broker-cross-drive-roots", create: false);
     readonly ConcurrentDictionary<char, int> _scans = new();
     readonly ConcurrentDictionary<char, bool> _frozen = new();
@@ -224,6 +224,7 @@ sealed class CrossRootScenario : IAsyncDisposable
                 try
                 {
                     _cache.Dispose();
+                    MemoryCacheGuard.RequireNothingOnDisk(_cache);
                 }
                 finally
                 {
@@ -240,13 +241,11 @@ sealed class CrossRootScenario : IAsyncDisposable
         var source = producer.CreateIndexSource();
         foreach (var (letter, serial) in new[] { ('T', 123u), ('U', 456u) })
         {
-            var index = await FileIndex.OpenAsync(new FileIndexOptions
+            var index = await FileIndex.OpenAsync(_cache.Apply(new FileIndexOptions
             {
-
-                CacheDirectory = _cache.Path,
                 CacheMode = CacheMode.Disabled,
                 MftSource = source
-            }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), _roots.Path, serial)), Token);
+            }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), _roots.Path, serial)), Token);
             index.WatchFaulted += fault => RecordFault(index, fault);
             _indices[letter] = index;
         }

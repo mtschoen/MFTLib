@@ -15,6 +15,9 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
 {
+    // Crash residue: the test snapshots the cache directory's files as a killed process leaves them.
+    protected override bool UsesDiskCache => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;

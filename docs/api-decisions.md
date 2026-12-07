@@ -1795,3 +1795,13 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** a defaulted real clock let a test run on wall-clock time unnoticed, which the test rules forbid. A required argument makes the compiler list every caller, and a consumer that really wants real time says `TimeProvider.System` in the call.
 
 **Revisit only if:** the package must serve a caller that cannot name a clock, which no consumer does.
+
+## A test selects the memory block store through MemoryCacheDirectory
+
+**Decision (owner, 2026-12-07, [issue 1254](/schoen/MFTLib/issues/1254)):** a consumer test keeps its cache blocks in memory through the public `MFTLibTestExtensions.MemoryCacheDirectory`. Its `Apply(FileIndexOptions)` sets the internal `FileIndexOptions.BlockStore` and a unique `CacheDirectory` name that is never created on disk, matching the `SyntheticVolumeFacts.Apply` precedent. `SyntheticBlock.WriteCached`, `SyntheticBlock.Edit` and `SyntheticCacheSlot.Acquire` gain overloads that take it beside their directory-string forms, which stay for tests whose point is the real file, and it carries its own `InspectCached` and `DeleteCached`. `SyntheticVolumeFacts.ApplyPresence` and `SyntheticVolumeFactsResult.IsRootPresent` state whether a root is present, so a synthetic volume needs no host directory. Production `CacheMode.Disabled` keeps its delete-on-close temporary file.
+
+**Reason:** tests that write real block files pay for file creation, mapping, flushes and Defender scans on every open ([issue 1253](/schoen/MFTLib/issues/1253)). An option the test package sets keeps every store decision out of production code. The rejected alternative, a virtual directory string every public cache API resolves to the memory store, would have made production code consult a test registry.
+
+**Trade-off accepted:** consumer production code that calls the public `CacheDirectory.DeleteCached(path)` or `InspectCached(path)` reads the file system, so its tests keep a real cache directory.
+
+**Revisit only if:** a consumer's production cache commands must run against the memory store in its tests.

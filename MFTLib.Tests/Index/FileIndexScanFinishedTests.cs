@@ -32,6 +32,7 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = mftProducer is null ? null : new MftIndexSource(mftProducer),
             ScanProgress = new SynchronousProgress<IndexScanProgress>(samples.Enqueue)
         }.WithSyntheticRoot(root with { Producer = producer });

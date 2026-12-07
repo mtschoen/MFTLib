@@ -37,7 +37,7 @@ public partial class FileIndexResilienceTests
     [TestMethod]
     public async Task OpenAsync_WithDiagnostics_LogsTheStaleRetiredSiblingSweep()
     {
-        Directory.CreateDirectory(CacheDirectoryPath);
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
         var staleRetiredPath = Path.Combine(CacheDirectoryPath,
             CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken);
@@ -87,6 +87,7 @@ public partial class FileIndexResilienceTests
         {
 
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             Diagnostics = deletions.Add
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), secondRoot, UniqueVolumeSerial, ProducerKind.Enumeration));
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);

@@ -41,22 +41,93 @@ public static class SyntheticBlock
         ArgumentNullException.ThrowIfNull(rows);
         var path = CachedPath(cacheDirectory, root, volumeSerial);
         Directory.CreateDirectory(cacheDirectory);
-        using var owner = AcquireSlot(path);
-        using var block = Build(path, root, volumeSerial, deleteOnClose: false, options, rows);
-        return path;
+        return WriteCached(BlockStore.Files, path, root, volumeSerial, options, rows);
+    }
+
+    /// <summary>
+    ///     Writes a complete block into the root's slot of a memory cache directory, closes it and returns its path
+    ///     there, as <see cref="WriteCached(string, RootKey, ulong, SyntheticBlockOptions, IEnumerable{SyntheticRow})" />
+    ///     does on disk.
+    /// </summary>
+    /// <param name="cache">The memory cache directory.</param>
+    /// <param name="root">The drive letter.</param>
+    /// <param name="volumeSerial">The volume serial number stamped into the header.</param>
+    /// <param name="options">The header values.</param>
+    /// <param name="rows">The rows to write, including the root row named by <see cref="SyntheticBlockOptions.RootRow" />.</param>
+    /// <returns>The block's path in <paramref name="cache" />, which exists only there.</returns>
+    public static string WriteCached(MemoryCacheDirectory cache, RootKey root, ulong volumeSerial,
+        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(rows);
+        var path = CachedPath(cache.Path, root, volumeSerial);
+        cache.Store.PrepareDirectory(cache.Path);
+        return WriteCached(cache.Store, path, root, volumeSerial, options, rows);
     }
 
     /// <summary>Opens an existing block, runs <paramref name="edit" />, rebuilds its posting base, flushes and closes it.</summary>
-    /// <param name="blockPath">The block file, as returned by <see cref="WriteCached" /> or <see cref="CachedPath" />.</param>
+    /// <param name="blockPath">The block file, as returned by <see cref="WriteCached(string, RootKey, ulong, SyntheticBlockOptions, IEnumerable{SyntheticRow})" /> or <see cref="CachedPath" />.</param>
     /// <param name="volumeSerial">The volume serial number the block was written for.</param>
     /// <param name="edit">The edit; the editor is valid only until it returns.</param>
     /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
-    public static void Edit(string blockPath, ulong volumeSerial, Action<SyntheticBlockEditor> edit)
+    public static void Edit(string blockPath, ulong volumeSerial, Action<SyntheticBlockEditor> edit) =>
+        Edit(BlockStore.Files, blockPath, volumeSerial, edit);
+
+    /// <summary>
+    ///     Edits a block held in a memory cache directory, as
+    ///     <see cref="Edit(string, ulong, Action{SyntheticBlockEditor})" /> edits one on disk.
+    /// </summary>
+    /// <param name="cache">The memory cache directory that holds the block.</param>
+    /// <param name="blockPath">The block's path there, as <see cref="WriteCached(MemoryCacheDirectory, RootKey, ulong, SyntheticBlockOptions, IEnumerable{SyntheticRow})" /> returns it.</param>
+    /// <param name="volumeSerial">The volume serial number the block was written for.</param>
+    /// <param name="edit">The edit; the editor is valid only until it returns.</param>
+    /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
+    public static void Edit(MemoryCacheDirectory cache, string blockPath, ulong volumeSerial,
+        Action<SyntheticBlockEditor> edit)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        Edit(cache.Store, blockPath, volumeSerial, edit);
+    }
+
+    /// <summary>Reads every row in use, tombstones included and free slots left out, in row order.</summary>
+    /// <param name="blockPath">The block file.</param>
+    /// <param name="volumeSerial">The volume serial number the block was written for.</param>
+    /// <returns>The rows as they are stored.</returns>
+    /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
+    internal static IReadOnlyList<SyntheticRow> ReadRows(string blockPath, ulong volumeSerial) =>
+        ReadRows(BlockStore.Files, blockPath, volumeSerial);
+
+    /// <summary>Reads the rows of a block held in a memory cache directory, as <see cref="ReadRows(string, ulong)" /> does on disk.</summary>
+    internal static IReadOnlyList<SyntheticRow> ReadRows(MemoryCacheDirectory cache, string blockPath,
+        ulong volumeSerial) => ReadRows(cache.Store, blockPath, volumeSerial);
+
+    /// <summary>Reads the header of an existing block, through the same validation and slot lock as <see cref="ReadRows(string, ulong)" />.</summary>
+    /// <param name="blockPath">The block file.</param>
+    /// <param name="volumeSerial">The volume serial number the block was written for.</param>
+    /// <returns>The producer, row count and cache tag the header stores.</returns>
+    /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
+    internal static SyntheticRootHeader ReadHeader(string blockPath, ulong volumeSerial) =>
+        ReadHeader(BlockStore.Files, blockPath, volumeSerial);
+
+    /// <summary>Reads the header of a block held in a memory cache directory, as <see cref="ReadHeader(string, ulong)" /> does on disk.</summary>
+    internal static SyntheticRootHeader ReadHeader(MemoryCacheDirectory cache, string blockPath,
+        ulong volumeSerial) => ReadHeader(cache.Store, blockPath, volumeSerial);
+
+    static string WriteCached(BlockStore store, string path, RootKey root, ulong volumeSerial,
+        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows)
+    {
+        using var owner = AcquireSlot(store, path);
+        using var block = Build(new Placement(store, path, false), root, volumeSerial, options, rows);
+        return path;
+    }
+
+    static void Edit(BlockStore store, string blockPath, ulong volumeSerial, Action<SyntheticBlockEditor> edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        RequireExists(blockPath);
-        using var owner = AcquireSlot(blockPath);
-        using var block = OpenExisting(blockPath, volumeSerial);
+        RequireExists(store, blockPath);
+        using var owner = AcquireSlot(store, blockPath);
+        using var block = OpenExisting(store, blockPath, volumeSerial);
         var editor = new SyntheticBlockEditor(block);
         try
         {
@@ -76,16 +147,11 @@ public static class SyntheticBlock
         block.Flush(null);
     }
 
-    /// <summary>Reads every row in use, tombstones included and free slots left out, in row order.</summary>
-    /// <param name="blockPath">The block file.</param>
-    /// <param name="volumeSerial">The volume serial number the block was written for.</param>
-    /// <returns>The rows as they are stored.</returns>
-    /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
-    internal static IReadOnlyList<SyntheticRow> ReadRows(string blockPath, ulong volumeSerial)
+    static List<SyntheticRow> ReadRows(BlockStore store, string blockPath, ulong volumeSerial)
     {
-        RequireExists(blockPath);
-        using var owner = AcquireSlot(blockPath);
-        using var block = OpenExisting(blockPath, volumeSerial);
+        RequireExists(store, blockPath);
+        using var owner = AcquireSlot(store, blockPath);
+        using var block = OpenExisting(store, blockPath, volumeSerial);
         var rows = new List<SyntheticRow>();
         for (var row = 0u; row < block.Header.RowCount; row++)
         {
@@ -98,16 +164,11 @@ public static class SyntheticBlock
         return rows;
     }
 
-    /// <summary>Reads the header of an existing block, through the same validation and slot lock as <see cref="ReadRows" />.</summary>
-    /// <param name="blockPath">The block file.</param>
-    /// <param name="volumeSerial">The volume serial number the block was written for.</param>
-    /// <returns>The producer, row count and cache tag the header stores.</returns>
-    /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
-    internal static SyntheticRootHeader ReadHeader(string blockPath, ulong volumeSerial)
+    static SyntheticRootHeader ReadHeader(BlockStore store, string blockPath, ulong volumeSerial)
     {
-        RequireExists(blockPath);
-        using var owner = AcquireSlot(blockPath);
-        using var block = OpenExisting(blockPath, volumeSerial);
+        RequireExists(store, blockPath);
+        using var owner = AcquireSlot(store, blockPath);
+        using var block = OpenExisting(store, blockPath, volumeSerial);
         return SyntheticRootHeader.From(block);
     }
 
@@ -117,8 +178,8 @@ public static class SyntheticBlock
     ///     the MFTLib tests transfer it to an index.
     /// </summary>
     internal static BlockFile Build(string path, RootKey root, ulong volumeSerial, bool deleteOnClose,
-        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows) =>
-        Build(new Placement(BlockStore.Files, path, deleteOnClose), root, volumeSerial, options, rows);
+        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows, BlockStore? store = null) =>
+        Build(new Placement(store ?? BlockStore.Files, path, deleteOnClose), root, volumeSerial, options, rows);
 
     /// <summary>Creates the block a producer request names, in the request's store, as <see cref="SyntheticMftProducer" /> does.</summary>
     internal static BlockFile Build(MftBlockProduceRequest request, SyntheticBlockOptions options,
@@ -224,23 +285,23 @@ public static class SyntheticBlock
         };
     }
 
-    static BlockOwnerLock AcquireSlot(string blockPath)
+    static IDisposable AcquireSlot(BlockStore store, string blockPath)
     {
-        return BlockOwnerLock.TryAcquire(blockPath) ?? throw new InvalidOperationException(
+        return store.TryAcquireOwner(blockPath) ?? throw new InvalidOperationException(
             $"The block {blockPath} is owned by an open index. Dispose the index before seeding, editing or reading it.");
     }
 
-    static void RequireExists(string blockPath)
+    static void RequireExists(BlockStore store, string blockPath)
     {
-        if (!File.Exists(blockPath))
+        if (!store.Exists(blockPath))
         {
             throw new InvalidOperationException($"The block {blockPath} does not exist.");
         }
     }
 
-    static BlockFile OpenExisting(string blockPath, ulong volumeSerial)
+    static BlockFile OpenExisting(BlockStore store, string blockPath, ulong volumeSerial)
     {
-        return BlockFile.Open(blockPath, volumeSerial, out var validation) ?? throw new InvalidOperationException(
+        return BlockFile.Open(store, blockPath, volumeSerial, out var validation) ?? throw new InvalidOperationException(
             $"The block {blockPath} failed validation: {validation}.");
     }
 }

@@ -4,7 +4,7 @@ namespace MFTLibTestExtensions;
 
 /// <summary>
 ///     Edits an open cache block without exposing the block format. Valid only inside
-///     <see cref="SyntheticBlock.Edit" />: any use after the edit returns throws
+///     an edit by <see cref="SyntheticBlock" />: any use after the edit returns throws
 ///     <see cref="InvalidOperationException" />.
 /// </summary>
 public sealed class SyntheticBlockEditor

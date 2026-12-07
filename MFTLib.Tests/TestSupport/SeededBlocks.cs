@@ -23,10 +23,10 @@ static class SeededBlocks
 
     /// <summary>Writes the block at <paramref name="path" /> and closes it, leaving only the file on disk.</summary>
     public static void Write(string path, ulong volumeSerial, ulong journalIdentifier, long nextUsn, DateTime moment,
-        bool deleteOnClose = false)
+        bool deleteOnClose = false, BlockStore? store = null)
     {
         using var block = Create(path, volumeSerial, deleteOnClose, default, journalIdentifier, nextUsn, moment,
-            RootRows(moment));
+            RootRows(moment), store);
     }
 
     /// <summary>
@@ -34,14 +34,14 @@ static class SeededBlocks
     ///     when it closes; <paramref name="created" /> sees the block before any row is written.
     /// </summary>
     public static BlockFile BuildObserved(string path, ulong volumeSerial, ulong journalIdentifier, long nextUsn,
-        DateTime moment, Action<BlockFile> created)
+        DateTime moment, Action<BlockFile> created, BlockStore? store = null)
     {
         return SyntheticBlock.Build(path, RootFor(path), volumeSerial, deleteOnClose: false, new SyntheticBlockOptions
         {
             JournalCursor = new SyntheticJournalCursor(journalIdentifier, nextUsn),
             ScanTimestamp = moment,
             Created = created
-        }, RootRows(moment));
+        }, RootRows(moment), store);
     }
 
     /// <summary>
@@ -50,8 +50,7 @@ static class SeededBlocks
     /// </summary>
     public static BlockFile Build(MftBlockProduceRequest request, ulong journalIdentifier, long nextUsn, DateTime moment)
     {
-        return Create(request.BlockPath, request.VolumeSerial, request.DeleteOnClose, request.CacheTag,
-            journalIdentifier, nextUsn, moment, RootRows(moment));
+        return Create(request, journalIdentifier, nextUsn, moment, RootRows(moment));
     }
 
     /// <summary>
@@ -67,8 +66,7 @@ static class SeededBlocks
                 Size = index,
                 LastWriteTime = moment
             }));
-        return Create(request.BlockPath, request.VolumeSerial, request.DeleteOnClose, request.CacheTag, 7, 4096,
-            moment, rows);
+        return Create(request, 7, 4096, moment, rows);
     }
 
     /// <summary>An MFT producer result over <see cref="Build(MftBlockProduceRequest, ulong, long, DateTime)" />, reporting the same cursor it stamped.</summary>
@@ -81,13 +79,25 @@ static class SeededBlocks
     }
 
     static BlockFile Create(string path, ulong volumeSerial, bool deleteOnClose, CacheTag cacheTag,
-        ulong journalIdentifier, long nextUsn, DateTime moment, IEnumerable<SyntheticRow> rows)
+        ulong journalIdentifier, long nextUsn, DateTime moment, IEnumerable<SyntheticRow> rows, BlockStore? store)
     {
         return SyntheticBlock.Build(path, RootFor(path), volumeSerial, deleteOnClose, new SyntheticBlockOptions
         {
             JournalCursor = new SyntheticJournalCursor(journalIdentifier, nextUsn),
             ScanTimestamp = moment,
             CacheTag = cacheTag
+        }, rows, store);
+    }
+
+    /// <summary>Builds in the request's store, so a producer over a memory cache never writes a file.</summary>
+    static BlockFile Create(MftBlockProduceRequest request, ulong journalIdentifier, long nextUsn, DateTime moment,
+        IEnumerable<SyntheticRow> rows)
+    {
+        return SyntheticBlock.Build(request, new SyntheticBlockOptions
+        {
+            JournalCursor = new SyntheticJournalCursor(journalIdentifier, nextUsn),
+            ScanTimestamp = moment,
+            CacheTag = request.CacheTag
         }, rows);
     }
 

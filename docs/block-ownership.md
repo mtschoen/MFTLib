@@ -40,7 +40,11 @@ destination, an owner lock is a name that persists after release, and nothing is
 publication, growth, and cache inspection/deletion contracts hold over either store; cross-process contention,
 access-control failures, crash residue, missing-directory deletion errors, and filesystem path semantics (such as
 malformed path validation) are file-store-only and need real files.
-Broker sections are file-backed named sections and refuse the memory store.
+Broker sections are file-backed named sections and refuse the memory store. Tests reach the memory store through the
+public `MFTLibTestExtensions.MemoryCacheDirectory` ([ruling](api-decisions.md#a-test-selects-the-memory-block-store-through-memorycachedirectory)):
+`Apply` sets the internal option and a unique cache directory name that never exists on disk. The public
+`CacheDirectory` commands always use the file store, so production code that calls them still needs a real directory
+in its tests.
 
 - Index contracts:
     - **Block ownership**: a cache-mode `VolumeScan` holds one sibling `<block>.lock` (opened with

@@ -10,15 +10,17 @@ static class TestBlocks
         ProducerKind producer = ProducerKind.Enumeration,
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
-        bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null)
+        bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
+        BlockStore? store = null)
         => BlockFile.Create(Options(path, producer, slotCapacity, namePoolCapacity, nameEntryCapacity,
-            volumeSerial, rootRow, deleteOnClose, cacheTag, scanShape, deltaCapacity));
+            volumeSerial, rootRow, deleteOnClose, cacheTag, scanShape, deltaCapacity, store));
 
     public static BlockFileCreateOptions Options(string? path = null,
         ProducerKind producer = ProducerKind.Enumeration,
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
-        bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null)
+        bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
+        BlockStore? store = null)
         => new()
         {
             Path = path ?? Path.Combine(Path.GetTempPath(), $"mftlib-block-{Guid.NewGuid():N}.mlix"),
@@ -32,7 +34,8 @@ static class TestBlocks
             RootRow = rootRow,
             DeleteOnClose = deleteOnClose ?? (path is null),
             CacheTag = cacheTag,
-            ScanShape = scanShape
+            ScanShape = scanShape,
+            Store = store ?? BlockStore.Files
         };
 
     /// <summary>Where the cache stores the block for a root and volume serial.</summary>
@@ -42,11 +45,11 @@ static class TestBlocks
     public static string WriteCache(string directory, char letter,
         ulong volumeSerial = 0x0BADF00D,
         ProducerKind producer = ProducerKind.Enumeration,
-        Action<BlockFile>? mutate = null)
+        Action<BlockFile>? mutate = null, BlockStore? store = null)
     {
         var path = CanonicalPath(directory, new VolumeKey(letter), volumeSerial);
         using var block = Create(path, producer, slotCapacity: 8, namePoolCapacity: 4096,
-            volumeSerial: volumeSerial, rootRow: producer == ProducerKind.Mft ? 5u : 0u);
+            volumeSerial: volumeSerial, rootRow: producer == ProducerKind.Mft ? 5u : 0u, store: store);
         var writer = new BlockWriter(block);
         var columns = new RowColumns(0, RowFlags.InUse, 0, 0, 0, 0);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, directory, columns));

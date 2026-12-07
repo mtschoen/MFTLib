@@ -1,4 +1,6 @@
+using MFTLib.Index;
 using MFTLib.Tests.Index;
+using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
@@ -13,14 +15,48 @@ public abstract class IndexTreeTestBase : IDisposable
 
     protected string TreeRoot => Fixture.TreeRoot;
     protected string CacheDirectoryPath => Fixture.CacheDirectory;
+    protected MemoryCacheDirectory MemoryCache => Fixture.MemoryCache;
+    private protected BlockStore CacheStore => Fixture.CacheStore;
+    /// <summary>The paths of the cache directory's entries matching <paramref name="pattern" />, or none when it does not exist.</summary>
+    private protected string[] CacheFiles(string pattern = "*") =>
+        CacheStore.DirectoryExists(CacheDirectoryPath)
+            ? [.. CacheStore.EnumerateEntries(CacheDirectoryPath, pattern).Select(entry => entry.Path)]
+            : [];
+
+    /// <summary>Stores bytes with no block header at <paramref name="path" /> in the cache directory.</summary>
+    private protected void WriteInvalidBlock(string path)
+    {
+        CacheStore.PrepareDirectory(CacheDirectoryPath);
+        var (owner, view) = CacheStore.CreateMapping(path, BlockLayout.PageSize, deleteOnClose: false);
+        view.Dispose();
+        owner.Dispose();
+    }
+
+    /// <summary>Every byte stored at <paramref name="path" /> in the cache directory, read while it may still be mapped.</summary>
+    private protected byte[] ReadCachedBytes(string path)
+    {
+        var length = CacheStore.TryGetLength(path) ?? throw new FileNotFoundException(path);
+        var (owner, view) = CacheStore.OpenMapping(path, length);
+        using (owner)
+        using (view)
+        {
+            var bytes = new byte[length];
+            view.ReadArray(0, bytes, 0, bytes.Length);
+            return bytes;
+        }
+    }
+
     protected ulong UniqueVolumeSerial { get; private set; }
     protected virtual bool SeedDocuments => true;
+
+    /// <summary>True for a class whose point is the real block file: its cache directory is on disk, not in memory.</summary>
+    protected virtual bool UsesDiskCache => false;
 
     [TestInitialize]
     public void InitializeIndexTree()
     {
         UniqueVolumeSerial = TestVolumeSerial.GetNext();
-        _fixture = new IndexTreeFixture(SeedDocuments);
+        _fixture = new IndexTreeFixture(SeedDocuments, UsesDiskCache);
     }
 
     public virtual void Dispose()

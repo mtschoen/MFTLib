@@ -27,7 +27,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         Assert.AreEqual(5u, header.RootRow);
         Assert.AreEqual(ProducerKind.Mft, header.ProducerKind);
         var cacheFile = TestBlocks.CanonicalPath(CacheDirectoryPath, VolumeT, UniqueVolumeSerial);
-        Assert.AreSequenceEqual([cacheFile], Directory.GetFiles(CacheDirectoryPath, "*.mlix"));
+        Assert.AreSequenceEqual([cacheFile], CacheFiles("*.mlix"));
     }
 
     [TestMethod]
@@ -295,6 +295,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
             Root = RootKey.FromDirectory(Path.Combine(SourcePath, "child")),
             Producer = ProducerSelection.Automatic,
             CacheDirectory = CacheDirectoryPath,
+            BlockStore = CacheStore,
             MftSource = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => AncestorRows())
             {
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),
