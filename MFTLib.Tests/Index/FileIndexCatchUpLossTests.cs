@@ -47,11 +47,11 @@ public partial class FileIndexCatchUpLossTests
         var producedBefore = harness.ProductionCount('T');
 
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, oldHandle.DisposeCount, "a lost catch-up still keeps the watch during production");
         Assert.IsFalse(pendingCatchUp.IsCompleted);
         production.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => pendingCatchUp);
 
         Assert.IsTrue(retiredAtFirstLoss, "the first publication drained the old watch before reporting the loss");
@@ -82,7 +82,7 @@ public partial class FileIndexCatchUpLossTests
         var producedBefore = harness.ProductionCount('T');
 
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(3, harness.ProductionCount('T') - producedBefore);
         var losses = CatchUpLosses(harness, 'T');
@@ -118,12 +118,12 @@ public partial class FileIndexCatchUpLossTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Held);
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
 
         harness.ScriptScans('T', Lost('T'), Held);
         var producedBefore = harness.ProductionCount('T');
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore, "a later single loss retries");
         var latest = CatchUpLosses(harness, 'T')[^1];
@@ -143,13 +143,13 @@ public partial class FileIndexCatchUpLossTests
         harness.ScriptScans('T', Lost('T'), Held);
         var producedBefore = harness.ProductionCount('T');
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
         Assert.IsTrue(failure.IsRecoveryStopped);
         Assert.AreEqual(4, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
         Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore);
         var root = harness.RootFor('T');
         Assert.AreEqual(0, root.Watch.ConsecutiveLostCatchUps);
@@ -176,7 +176,7 @@ public partial class FileIndexCatchUpLossTests
         harness.ScriptScans('T', Lost('T'), Held);
         var producedBefore = harness.ProductionCount('T');
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
@@ -196,7 +196,7 @@ public partial class FileIndexCatchUpLossTests
         harness.ScriptScans('T', new WatchHarnessScan(recreated), new WatchHarnessScan(recreated), new WatchHarnessScan(recreated));
 
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(recreated, harness.CatchUpLossStatuses('T')[^1].Watch.CheckpointLoss);
         Assert.IsTrue(failure.IsRecoveryStopped);
@@ -261,17 +261,17 @@ public partial class FileIndexCatchUpLossTests
         var heldRetry = harness.TrackGate();
         harness.ScriptScans('T', Lost('T'), Lost('T', hold: heldRetry), Lost('T'));
         var rescanOfT = harness.IndexFor('T').RescanAsync(Token);
-        await heldRetry.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await heldRetry.Entered.WaitAsync(TestContext.CancellationToken);
 
         await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
         Assert.AreEqual(900L, harness.IndexFor('U').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         harness.ScriptScans('U', Lost('U'), Held);
         harness.SetNextProducedCursor('U', WatchHarness.JournalIdentifier, 900);
-        await harness.IndexFor('U').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('U').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(rescanOfT.IsCompleted, "T is still retrying");
 
         heldRetry.Release();
-        await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => rescanOfT.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => rescanOfT.WaitAsync(TestContext.CancellationToken));
         var rootT = harness.RootFor('T');
         var rootU = harness.RootFor('U');
         Assert.AreEqual(3, rootT.Watch.ConsecutiveLostCatchUps);
@@ -297,7 +297,7 @@ public partial class FileIndexCatchUpLossTests
         harness.ScriptScans('T', Lost('T'), new WatchHarnessScan(Failure: producerFailure));
 
         var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
-            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreSame(producerFailure, failure.InnerException);
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the lost block's cursor is never started");

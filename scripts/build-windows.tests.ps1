@@ -410,7 +410,7 @@ function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
             if (-not $case.BuildExit -and -not $case.Stale) {
                 $collectEvent = @($global:WindowsCallerEvents | Where-Object { $_.Tool -eq 'coverage' -and $_.Arguments[0] -ceq 'collect' })[0]
                 $collectTail = ($collectEvent.Arguments | Select-Object -Last 2) -join '|'
-                $expectedTail = if ($case.Filter) { "--filter|$($case.Filter)" } else { '-c|Debug' }
+                $expectedTail = if ($case.Filter) { "--filter|$($case.Filter)" } else { "--results-directory|$(Join-Path $callerRoot 'MFTLib.Tests\coverage-report\native-test-results')" }
                 Assert-Equal $collectTail $expectedTail "$($case.Name) collected test filter"
             }
         }
@@ -469,8 +469,8 @@ $collectCommands = @($nativeSyntax.FindAll({
 }, $true))
 Assert-Equal $collectCommands.Count 1 'one coverage collection command'
 Assert-Equal (($collectCommands[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|') `
-    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|@filterArguments' 'native collect executable tokens'
-Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug @filterArguments') $true 'native platform argument remains contiguous'
+    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|--blame-hang-timeout|15m|--results-directory|$resultsDirectory|@filterArguments' 'native collect executable tokens'
+Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug --blame-hang-timeout 15m --results-directory $resultsDirectory @filterArguments') $true 'native platform argument remains contiguous'
 $htmlCommands = @($nativeSyntax.FindAll({
     param($node)
     $node -is [Management.Automation.Language.CommandAst] -and

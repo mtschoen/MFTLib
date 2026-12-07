@@ -25,7 +25,7 @@ public sealed class FileIndexFaultedPumpStartTests
         var faulted = harness.Source.WatchFor('T');
         faulted.LoseChannel(new IOException("the channel dropped"));
         await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
-        await faulted.Disposed.WaitAsync(HangGuard, Token);
+        await faulted.Disposed.WaitAsync(Token);
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
 
         var restarted = await index.StartWatchingAsync(Token);
@@ -42,7 +42,7 @@ public sealed class FileIndexFaultedPumpStartTests
 
         var caughtUp = index.WaitForCatchUpAsync(Token);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await caughtUp.WaitAsync(HangGuard, Token)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await caughtUp.WaitAsync(Token)).Outcome);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
     }
 }

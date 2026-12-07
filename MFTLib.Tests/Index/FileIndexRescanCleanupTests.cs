@@ -41,7 +41,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                 if (producedBlocks.Count == 2)
                 {
                     producerEntered.TrySetResult();
-                    await gateHeld.Task.WaitAsync(HangGuard, cancellationToken);
+                    await gateHeld.Task.WaitAsync(cancellationToken);
                     producerReturned.TrySetResult();
                 }
 
@@ -55,13 +55,13 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         using var rescanCancellation = new CancellationTokenSource();
         var rescan = index.RescanAsync(rescanCancellation.Token);
         // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
-        await producerEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await producerEntered.Task.WaitAsync(TestContext.CancellationToken);
         await index.WaitForRootWriteGateForTest(TestContext.CancellationToken);
         gateHeld.TrySetResult();
         try
         {
             // The rescan has produced its replacement block and is parked at the write gate.
-            await producerReturned.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await producerReturned.Task.WaitAsync(TestContext.CancellationToken);
             await rescanCancellation.CancelAsync();
 
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => rescan);
@@ -294,7 +294,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
             var rescan = index.RescanAsync(rescanCancellation.Token);
 
             // The scan takes the write gate briefly before it produces, so the gate is held once it is producing.
-            await producerEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await producerEntered.Task.WaitAsync(TestContext.CancellationToken);
             await index.WaitForRootWriteGateForTest(TestContext.CancellationToken);
             gateHeld = true;
             // Cancel before the producer returns: the scan completes normally, and the

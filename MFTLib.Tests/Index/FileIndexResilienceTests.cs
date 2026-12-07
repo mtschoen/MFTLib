@@ -45,7 +45,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
     {
         try
         {
-            await action().WaitAsync(HangGuard * 3);
+            await action();
         }
         catch (OperationCanceledException)
         {

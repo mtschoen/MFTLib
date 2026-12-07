@@ -31,10 +31,10 @@ public sealed class FileIndexPublicationTests
         FileIndex declinedIndex;
         try
         {
-            await production.Entered.WaitAsync(HangGuard, Token);
+            await production.Entered.WaitAsync(Token);
             declinedIndex = await FileIndex.OpenAsync(
                 fixture.Options(RootKey.FromDirectory(fixture.SourcePath), CacheMode.ExistingOnly), Token)
-                .WaitAsync(HangGuard, Token);
+                .WaitAsync(Token);
         }
         finally
         {
@@ -45,11 +45,11 @@ public sealed class FileIndexPublicationTests
         Assert.AreEqual(RootFailureKind.CacheDeclined, declined.Status.Failure!.Kind);
         FileEntry? routed = null;
         declined.Changed += change => routed ??= change.Entry;
-        var volume = await opening.WaitAsync(HangGuard, Token);
+        var volume = await opening.WaitAsync(Token);
         try
         {
             await SharedScanFixture.ApplyAsync(volume, SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate))
-                .WaitAsync(HangGuard, Token);
+                .WaitAsync(Token);
         }
         finally
         {
@@ -70,7 +70,7 @@ public sealed class FileIndexPublicationTests
         try
         {
             listing = Task.Run(() => source.Children(Token), Token);
-            await admitted.Task.WaitAsync(HangGuard, Token);
+            await admitted.Task.WaitAsync(Token);
             release.Hooks._readerAdmitted = null;
 
             Assert.AreEqual(RootOperationOutcome.Succeeded, (await declined.RescanAsync(Token)).Outcome);
@@ -81,7 +81,7 @@ public sealed class FileIndexPublicationTests
             resume.TrySetResult();
         }
 
-        var children = await listing.WaitAsync(HangGuard, Token);
+        var children = await listing.WaitAsync(Token);
         Assert.AreSequenceEqual(["a.txt", "deeper", "new.txt"],
             children.Select(child => child.Name).Order(StringComparer.Ordinal).ToArray());
     }
@@ -111,13 +111,13 @@ public sealed class FileIndexPublicationTests
                 if (++publishes == 2)
                 {
                     publishEntered.TrySetResult();
-                    publishResume.Task.Wait(HangGuard, Token);
+                    publishResume.Task.Wait(Token);
                 }
             },
             DisposedFlagSet = () =>
             {
                 publishResume.TrySetResult();
-                cleanedUp.Task.Wait(HangGuard, Token);
+                cleanedUp.Task.Wait(Token);
             }
         };
         var options = fixture.Options(fixture.Volume) with
@@ -136,9 +136,9 @@ public sealed class FileIndexPublicationTests
         var opening = FileIndex.OpenWithHooksAsync(options, hooks, cancellation.Token);
         try
         {
-            await publishEntered.Task.WaitAsync(HangGuard, Token);
+            await publishEntered.Task.WaitAsync(Token);
             await cancellation.CancelAsync();
-            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => opening.WaitAsync(HangGuard, Token));
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => opening.WaitAsync(Token));
         }
         finally
         {

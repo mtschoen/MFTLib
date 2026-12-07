@@ -118,16 +118,16 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
 
         var openingT = FileIndex.OpenAsync(
             Options(ProducerSelection.Automatic, source, volumeRoot: firstRoot), TestContext.CancellationToken);
-        await launchEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await launchEntered.Task.WaitAsync(TestContext.CancellationToken);
         // The second open joins the launch in flight: the signal fires after ConnectAsync has taken its place on it.
         var secondJoined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondSource = JoiningSource(session, secondJoined);
         var openingU = FileIndex.OpenAsync(Options(ProducerSelection.Automatic, secondSource, root: new VolumeKey('U'),
             volume: new VolumeKey('U'), volumeRoot: secondRoot, serial: UniqueVolumeSerial + 1), TestContext.CancellationToken);
-        await secondJoined.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await secondJoined.Task.WaitAsync(TestContext.CancellationToken);
         release.SetResult();
-        await using var indexT = await openingT.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await using var indexU = await openingU.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var indexT = await openingT.WaitAsync(TestContext.CancellationToken);
+        await using var indexU = await openingU.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(1, launches, "one elevation prompt serves both opens");
         foreach (var index in new[] { indexT, indexU })

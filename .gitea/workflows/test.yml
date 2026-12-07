@@ -197,7 +197,7 @@ jobs:
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
             -NoNewWindow -PassThru
           $null = $process.Handle
-          $guardMinutes = 10
+          $guardMinutes = 20
           $finished = $process.WaitForExit([TimeSpan]::FromMinutes($guardMinutes))
           if (-not $finished -and -not $process.HasExited) {
             try { $process.Kill($true) } catch [System.InvalidOperationException] {

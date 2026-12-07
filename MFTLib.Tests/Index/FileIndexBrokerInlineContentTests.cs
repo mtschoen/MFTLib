@@ -16,8 +16,6 @@ public sealed class FileIndexBrokerInlineContentTests
     // a handful of requests instead of a 16 MiB frame and 1,677,720 answers (issue 1186).
     const int SmallChunkLimit = 3;
 
-    static readonly TimeSpan FullChunkHangGuard = TimeSpan.FromSeconds(30);
-
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
@@ -61,7 +59,7 @@ public sealed class FileIndexBrokerInlineContentTests
 
         var result = await index.ReadInlineContentAsync(entries,
             answer => results.Add((answer.Index, answer.Outcome, answer.Content.ToArray())), CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.AreSequenceEqual([new MftRecordReadRequest(7, 3), new MftRecordReadRequest(8, 4)], hostRequests!,
@@ -85,7 +83,7 @@ public sealed class FileIndexBrokerInlineContentTests
         await using var index = await OpenAsync(new BrokerInlineContentReader(_ => Task.FromResult(process)));
 
         var result = await index.ReadInlineContentAsync([Entry(index, 7)], _ => { }, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.AreEqual("the volume went away", result.Failure!.Message);
@@ -116,7 +114,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 answers++;
                 answered[answer.Index] = true;
             }, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.AreEqual(1, hostReads, "the whole call fits one chunk, so no second channel opens");
@@ -155,7 +153,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 answers++;
                 answered[answer.Index] = true;
             }, CancellationToken.None)
-            .WaitAsync(FullChunkHangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.AreEqual(1, hostReads, "the whole call fits one request frame, so no second channel opens");
@@ -192,7 +190,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 answers++;
                 answered[answer.Index] = true;
             }, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.AreEqual("the volume serial no longer matches", result.Failure!.Message);
@@ -218,7 +216,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 // ReSharper disable once AccessToDisposedClosure
                 cancellation.Cancel();
                 throw thrown;
-            }, cancellation.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            }, cancellation.Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreSame(thrown, failure, "the handler's exception wins over the cancellation that closed the channel");
     }
@@ -238,7 +236,7 @@ public sealed class FileIndexBrokerInlineContentTests
                 answers++;
                 // ReSharper disable once AccessToDisposedClosure
                 cancellation.Cancel();
-            }, cancellation.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            }, cancellation.Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(1, answers, "the one answer was delivered before the cancellation ended the call");
     }

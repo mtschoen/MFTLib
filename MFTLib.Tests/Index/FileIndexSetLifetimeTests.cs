@@ -167,7 +167,7 @@ public sealed class FileIndexSetLifetimeTests
     static Task StartDisposalAndWaitForCancellation(FileIndex index, Task cancellationDelivered, CancellationToken token)
     {
         var disposal = index.DisposeAsync().AsTask();
-        cancellationDelivered.WaitAsync(HangGuard, token).GetAwaiter().GetResult();
+        cancellationDelivered.WaitAsync(token).GetAwaiter().GetResult();
         return disposal;
     }
 

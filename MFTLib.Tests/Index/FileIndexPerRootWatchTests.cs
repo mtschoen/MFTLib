@@ -71,11 +71,11 @@ public partial class FileIndexPerRootWatchTests
         harness.Source.HoldStart(held);
         using var callerCancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var start = harness.IndexFor('T').StartWatchingAsync(callerCancellation.Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         await callerCancellation.CancelAsync();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(TestContext.CancellationToken));
 
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         Assert.HasCount(1, harness.Source.Watches);
@@ -90,10 +90,10 @@ public partial class FileIndexPerRootWatchTests
         using var harness = new WatchHarness();
         var sourceFailure = new IOException("the broker could not be reached");
         harness.Source.FailNextStart(sourceFailure);
-        var failure = await RootResultAssertions.FailureAsync<IOException>(() => harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+        var failure = await RootResultAssertions.FailureAsync<IOException>(() => harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(sourceFailure, failure);
 
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         Assert.HasCount(1, harness.Source.Watches);
@@ -109,13 +109,13 @@ public partial class FileIndexPerRootWatchTests
         var held = harness.TrackGate();
         harness.Source.HoldStart(held);
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start.WaitAsync(TestContext.CancellationToken));
         Assert.IsEmpty(harness.Source.Watches, "the cancelled start returned no handle, so no pump ran");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
 
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         Assert.HasCount(1, harness.Source.Watches);
@@ -130,9 +130,9 @@ public partial class FileIndexPerRootWatchTests
         var held = harness.TrackGate();
         harness.Source.HoldStart(held);
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start);
     }
@@ -144,12 +144,12 @@ public partial class FileIndexPerRootWatchTests
         var held = harness.TrackGate();
         harness.Source.HoldStart(held, observeToken: false);
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         var stop = harness.IndexFor('T').StopWatchingAsync(Token);
 
         held.Release();
 
-        await stop.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await stop.WaitAsync(TestContext.CancellationToken);
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start);
         var handle = harness.Source.Watches.Single();
         Assert.AreEqual(1, handle.DisposeCount);
@@ -183,7 +183,7 @@ public partial class FileIndexPerRootWatchTests
 
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
 
-        await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
     }
 
@@ -256,14 +256,14 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         await harness.IndexFor('U').StartWatchingAsync(Token);
         var tConsumed = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "t.txt"));
-        await blocked.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await blocked.Entered.WaitAsync(TestContext.CancellationToken);
 
         await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt"));
 
         Assert.Contains(change => change.Entry.Name == "u.txt", harness.Changes);
         Assert.IsFalse(tConsumed.IsCompleted, "T's handler is still blocked");
         blocked.Release();
-        await tConsumed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await tConsumed.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]

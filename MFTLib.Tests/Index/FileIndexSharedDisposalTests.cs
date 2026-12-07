@@ -32,8 +32,8 @@ public sealed class FileIndexSharedDisposalTests
             [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], 7, 5001, []));
         try
         {
-            await held.Entered.WaitAsync(HangGuard);
-            await volume.DisposeAsync().AsTask().WaitAsync(HangGuard);
+            await held.Entered;
+            await volume.DisposeAsync().AsTask();
         }
         finally
         {
@@ -67,13 +67,13 @@ public sealed class FileIndexSharedDisposalTests
         var second = QueryOnWorkerAsync(source);
         try
         {
-            await Task.WhenAll(firstGate.Entered, secondGate.Entered).WaitAsync(HangGuard);
+            await Task.WhenAll(firstGate.Entered, secondGate.Entered);
             var disposal = volume.DisposeAsync().AsTask();
             Assert.IsTrue(volume.DisposalToken.IsCancellationRequested);
             Assert.IsFalse(source.DisposalToken.IsCancellationRequested);
             firstGate.Release();
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => first);
-            await disposal.WaitAsync(HangGuard);
+            await disposal;
             Assert.IsFalse(second.IsCompleted);
         }
         finally
@@ -126,7 +126,7 @@ public sealed class FileIndexSharedDisposalTests
         using var rows = source.Enumerate(new SearchQuery(null)).GetEnumerator();
         Assert.IsTrue(rows.MoveNext());
 
-        await volume.DisposeAsync().AsTask().WaitAsync(HangGuard);
+        await volume.DisposeAsync().AsTask();
 
         Assert.IsTrue(rows.MoveNext());
         Assert.AreEqual(RootState.Ready, source.Status.State);
@@ -154,7 +154,7 @@ public sealed class FileIndexSharedDisposalTests
         {
             rows.Dispose();
         }
-        await disposal.WaitAsync(HangGuard);
+        await disposal;
         Assert.IsTrue(mapped.ReleaseState.IsReleaseComplete);
         GC.KeepAlive(mapped);
     }
@@ -192,7 +192,7 @@ public sealed class FileIndexSharedDisposalTests
             gate.WaitForRelease();
         };
         var batch = SharedScanFixture.ApplyAsync(volume, SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate));
-        await gate.Entered.WaitAsync(HangGuard);
+        await gate.Entered;
         var disposal = volume.DisposeAsync().AsTask();
         try
         {
@@ -223,14 +223,14 @@ public sealed class FileIndexSharedDisposalTests
             gate.WaitForRelease();
         };
         var disposal = DisposeOnWorkerAsync(index);
-        await gate.Entered.WaitAsync(HangGuard);
+        await gate.Entered;
         if (cancelIntermediateReopen)
         {
             using var cancellation = new CancellationTokenSource();
             var intermediate = fixture.OpenAsync(fixture.Volume, cancellation.Token);
             Assert.IsFalse(intermediate.IsCompleted);
             await cancellation.CancelAsync();
-            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => intermediate).WaitAsync(HangGuard);
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => intermediate);
         }
 
         var reopening = fixture.OpenAsync(fixture.Volume);
@@ -269,7 +269,7 @@ public sealed class FileIndexSharedDisposalTests
         {
             rows.Dispose();
         }
-        await Task.WhenAll(first, second).WaitAsync(HangGuard);
+        await Task.WhenAll(first, second);
         Assert.AreEqual(0, fixture.Registry.LiveScanCount);
     }
 

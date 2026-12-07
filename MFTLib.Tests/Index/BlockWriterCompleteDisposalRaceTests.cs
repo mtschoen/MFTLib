@@ -40,26 +40,28 @@ public class BlockWriterCompleteDisposalRaceTests
         var completeTask = Task.Run(() => writer.Complete(Moment, null), TestContext.CancellationToken);
         try
         {
-            Assert.IsTrue(accessTaken.Entered.Wait(HangGuard * 3, TestContext.CancellationToken),
-                "Complete never took its access, so the race was never set up");
+            // Complete never took its access, so the race was never set up
+            accessTaken.Entered.Wait(TestContext.CancellationToken);
 
             disposeTask = Task.Run(block.Dispose, TestContext.CancellationToken);
-            Assert.IsTrue(disposeStarted.Entered.Wait(HangGuard * 3, TestContext.CancellationToken), "dispose never began, so the race was never set up");
+            // dispose never began, so the race was never set up
+            disposeStarted.Entered.Wait(TestContext.CancellationToken);
             Assert.IsTrue(disposeWillWait,
                 "dispose found no in-flight access to wait for, so Complete was not holding the block");
 
             releaseComplete.Release();
 
-            completeTask.Wait(HangGuard * 3, TestContext.CancellationToken);
+            completeTask.Wait(TestContext.CancellationToken);
             Assert.AreEqual(TaskStatus.RanToCompletion, completeTask.Status,
                 "Complete was admitted before disposal began and must finish its flush without throwing");
-            Assert.IsTrue(disposeTask.Wait(HangGuard * 3, TestContext.CancellationToken), "dispose never finished after Complete left the block");
+            // dispose never finished after Complete left the block
+            disposeTask.Wait(TestContext.CancellationToken);
         }
         finally
         {
             releaseComplete.Release();
-            completeTask.Wait(HangGuard * 3, TestContext.CancellationToken);
-            disposeTask?.Wait(HangGuard * 3, TestContext.CancellationToken);
+            completeTask.Wait(TestContext.CancellationToken);
+            disposeTask?.Wait(TestContext.CancellationToken);
         }
     }
 

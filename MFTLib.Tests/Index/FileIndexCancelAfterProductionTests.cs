@@ -93,7 +93,7 @@ public sealed class FileIndexCancelAfterProductionTests
             try
             {
                 await Assert.ThrowsExactlyAsync<OperationCanceledException>(
-                    () => index.RescanAsync(blocked.Token).WaitAsync(HangGuard));
+                    () => index.RescanAsync(blocked.Token).WaitAsync(TestContext.CancellationToken));
             }
             finally
             {
@@ -139,7 +139,7 @@ public sealed class FileIndexCancelAfterProductionTests
             {
                 _registrations.Add(_source.Token.Register(Block));
                 _cancelling = cancelAsynchronously ? _source.CancelAsync() : Task.Run(_source.Cancel, CancellationToken.None);
-                await _callback.Entered.WaitAsync(HangGuard, CancellationToken.None);
+                await _callback.Entered;
             }
 
             return produced;
@@ -148,7 +148,7 @@ public sealed class FileIndexCancelAfterProductionTests
         internal Task ReleaseAsync()
         {
             _callback.Release();
-            return _cancelling.WaitAsync(HangGuard);
+            return _cancelling;
         }
 
         void Block()

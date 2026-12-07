@@ -51,18 +51,18 @@ public sealed class FileIndexOpenRetryWatchRequestTests
         TestGate? third = null;
         try
         {
-            third = await thirdEntered.Task.WaitAsync(HangGuard, Token);
-            await third.Entered.WaitAsync(HangGuard, Token);
+            third = await thirdEntered.Task.WaitAsync(Token);
+            await third.Entered.WaitAsync(Token);
             var start = blockless.StartWatchingAsync(Token);
             third.Release();
-            opened = await opening.WaitAsync(HangGuard, Token);
-            Assert.AreEqual(RootOperationOutcome.Succeeded, (await start.WaitAsync(HangGuard, Token)).Outcome);
+            opened = await opening.WaitAsync(Token);
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await start.WaitAsync(Token)).Outcome);
 
             Assert.AreEqual(4, production);
             Assert.AreNotEqual(WatchState.Recovering, blockless.Status.Watch.State,
                 "no scan is retrying once the open settled");
             Assert.AreEqual(RootOperationOutcome.Succeeded,
-                (await blockless.WaitForCatchUpAsync(Token).WaitAsync(HangGuard, Token)).Outcome);
+                (await blockless.WaitForCatchUpAsync(Token).WaitAsync(Token)).Outcome);
             AssertOnlyTheSecondLossReachedTheRequester(recorder);
         }
         finally
@@ -124,26 +124,26 @@ public sealed class FileIndexOpenRetryWatchRequestTests
         TestGate? third = null;
         try
         {
-            third = await thirdEntered.Task.WaitAsync(HangGuard, Token);
-            await third.Entered.WaitAsync(HangGuard, Token);
+            third = await thirdEntered.Task.WaitAsync(Token);
+            await third.Entered.WaitAsync(Token);
             var start = blockless.StartWatchingAsync(Token);
             third.Release();
             if (publishThrows)
             {
-                await Assert.ThrowsExactlyAsync<IOException>(() => opening.WaitAsync(HangGuard, Token));
+                await Assert.ThrowsExactlyAsync<IOException>(() => opening.WaitAsync(Token));
             }
             else
             {
-                opened = await opening.WaitAsync(HangGuard, Token);
+                opened = await opening.WaitAsync(Token);
             }
 
-            var started = await start.WaitAsync(HangGuard, Token);
+            var started = await start.WaitAsync(Token);
 
             Assert.AreEqual(4, production);
             Assert.AreEqual(RootOperationOutcome.Failed, started.Outcome, "the lost block in place cannot be resumed");
             Assert.AreNotEqual(WatchState.Recovering, blockless.Status.Watch.State,
                 "no scan is retrying once the open's scan operation ended");
-            var wait = await blockless.WaitForCatchUpAsync(Token).WaitAsync(HangGuard, Token);
+            var wait = await blockless.WaitForCatchUpAsync(Token).WaitAsync(Token);
             Assert.AreEqual(RootOperationOutcome.Failed, wait.Outcome);
             Assert.IsNotInstanceOfType<JournalCatchUpLostException>(wait.Failure,
                 "the wait follows the refused start, not the retried loss");

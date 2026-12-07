@@ -202,6 +202,7 @@ dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
     -p:MFTLibNativeLinuxFlavor=Coverage \
     --no-restore \
     --filter "$FILTER" \
+    --blame-hang-timeout 15m \
     --results-directory "$MANAGED_REPORT_DIR/test-results" \
     --logger 'trx;LogFileName=managed.trx' \
     --logger "console;verbosity=minimal" \

@@ -41,7 +41,7 @@ public sealed class FileIndexRescanSweepTests
         var rescan = scanned.RescanAsync(Token);
         try
         {
-            await production.Entered.WaitAsync(HangGuard, Token);
+            await production.Entered.WaitAsync(Token);
 
             Assert.IsFalse(File.Exists(staleRetired), "the rescan that took the slot swept a stale renamed-aside file");
             Assert.IsFalse(File.Exists(staleGrowing), "the rescan that took the slot swept a stale growth replacement");
@@ -53,7 +53,7 @@ public sealed class FileIndexRescanSweepTests
             production.Release();
         }
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(HangGuard, Token)).Outcome);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(Token)).Outcome);
         Assert.AreEqual(CacheLocation.OwnedCanonical, scanned.Status.Block!.CacheLocation);
     }
 
@@ -97,9 +97,9 @@ public sealed class FileIndexRescanSweepTests
             using var rescanCancellation = new CancellationTokenSource();
             var rescan = scanned.RescanAsync(rescanCancellation.Token);
             // The sweep runs once the rescan holds the owner lock, before it waits for the held write gate.
-            await swept.Task.WaitAsync(HangGuard, Token);
+            await swept.Task.WaitAsync(Token);
             await rescanCancellation.CancelAsync();
-            await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, Token));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(Token));
         }
         finally
         {

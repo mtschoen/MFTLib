@@ -130,7 +130,7 @@ public sealed class FileIndexCheckpointLossDetectionTests : IDisposable
         try
         {
             source.WatchFor('T').FailVolume(failure);
-            await announced.Task.WaitAsync(HangGuard);
+            await announced.Task;
         }
         finally
         {

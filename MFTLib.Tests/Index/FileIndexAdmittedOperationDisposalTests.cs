@@ -29,7 +29,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var index = harness.Index;
         var production = harness.HoldNextProduction('T');
         var gateHolder = index.RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         var start = index.StartWatchingAsync(Token);
         var settledInTheWindow = false;
         index.Hooks.DisposedFlagSet = () =>
@@ -49,9 +49,9 @@ public class FileIndexAdmittedOperationDisposalTests
         var disposal = index.DisposeAsync().AsTask();
 
         Assert.IsTrue(settledInTheWindow, "the rescan and the start settled before disposal cancelled its token");
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => gateHolder).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => gateHolder).WaitAsync(TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start).WaitAsync(TestContext.CancellationToken);
+        await disposal.WaitAsync(TestContext.CancellationToken);
         Assert.IsEmpty(harness.Source.TargetsFor('T'), "the cancelled start never invoked the source");
     }
 
@@ -88,12 +88,12 @@ public class FileIndexAdmittedOperationDisposalTests
         };
         var producedBefore = harness.ProductionCount('T');
         var rescan = Task.Run(() => index.RescanAsync(Token), Token);
-        await lostRaised.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await lostRaised.Task.WaitAsync(TestContext.CancellationToken);
 
         var disposal = index.DisposeAsync().AsTask();
 
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan).WaitAsync(TestContext.CancellationToken);
+        await disposal.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore, "the retry never scanned");
     }
 
@@ -116,11 +116,11 @@ public class FileIndexAdmittedOperationDisposalTests
             TestGate.WaitSynchronously(flagSet.Task);
         };
         var rescan = Task.Run(() => index.RescanAsync(Token), Token);
-        await decisionReached.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await decisionReached.Task.WaitAsync(TestContext.CancellationToken);
 
-        await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan).WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the restart never invoked the source");
     }
 
@@ -144,12 +144,12 @@ public class FileIndexAdmittedOperationDisposalTests
         };
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await decisionReached.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await decisionReached.Task.WaitAsync(TestContext.CancellationToken);
         var recovery = harness.RecoveryCompletion('T');
 
-        await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        await recovery.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await recovery.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore, "the recovery scanned once");
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the recovery restarted nothing");
         Assert.AreSequenceEqual([WatchFaultKind.Volume], [.. harness.Faults.Where(fault => fault.Volume == 'T').Select(fault => fault.Kind)]);
@@ -164,10 +164,10 @@ public class FileIndexAdmittedOperationDisposalTests
         index.Hooks.RestartRequested = () => disposal ??= index.DisposeAsync().AsTask();
 
         await RootResultAssertions.FailureAsync<OperationCanceledException>(
-            () => index.RescanAsync(Token)).WaitAsync(HangGuard, TestContext.CancellationToken);
+            () => index.RescanAsync(Token)).WaitAsync(TestContext.CancellationToken);
 
         Assert.IsNotNull(disposal, "the restart decided to start the watch again");
-        await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await disposal.WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the restart never invoked the source");
     }
 
@@ -184,10 +184,10 @@ public class FileIndexAdmittedOperationDisposalTests
         };
 
         await RootResultAssertions.FailureAsync<OperationCanceledException>(
-            () => index.RescanAsync(Token)).WaitAsync(HangGuard, TestContext.CancellationToken);
+            () => index.RescanAsync(Token)).WaitAsync(TestContext.CancellationToken);
 
         Assert.IsNotNull(disposal, "the restart reached its registration");
-        await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await disposal.WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the restart never invoked the source");
     }
 }

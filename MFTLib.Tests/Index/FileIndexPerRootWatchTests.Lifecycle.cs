@@ -17,7 +17,7 @@ public partial class FileIndexPerRootWatchTests
         var oldHandle = harness.Source.WatchFor('T');
         var applying = harness.HoldFirstApply('T');
         _ = oldHandle.Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();
         await alreadyCancelled.CancelAsync();
         await Assert.ThrowsAsync<OperationCanceledException>(
@@ -28,7 +28,7 @@ public partial class FileIndexPerRootWatchTests
         Assert.HasCount(1, harness.Source.Starts, "the restart waits for the old instance to drain");
         Assert.IsFalse(restart.IsCompleted);
         applying.Release();
-        await restart.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await restart.WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(2, harness.Source.Starts);
         Assert.AreEqual(1, oldHandle.DisposeCount, "the old pump disposed its handle before the restart published");
     }
@@ -41,7 +41,7 @@ public partial class FileIndexPerRootWatchTests
         var generationBefore = harness.BlockFor('T').Header.Generation;
         var applying = harness.HoldFirstApply('T');
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();
         await alreadyCancelled.CancelAsync();
         await Assert.ThrowsAsync<OperationCanceledException>(
@@ -49,7 +49,7 @@ public partial class FileIndexPerRootWatchTests
         var restart = harness.IndexFor('T').StartWatchingAsync(Token);
 
         applying.Release();
-        await restart.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await restart.WaitAsync(TestContext.CancellationToken);
 
         var header = harness.BlockFor('T').Header;
         Assert.AreEqual(generationBefore, header.Generation, "the retiring pump's batch never reached the block");
@@ -100,7 +100,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var applying = harness.HoldFirstApply('T');
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var rescanCancellation = new CancellationTokenSource();
         var publication = IndexPublication.ObserveNextAsync(harness.IndexFor('T'));
         var rescan = harness.IndexFor('T').RescanAsync(rescanCancellation.Token);
@@ -109,7 +109,7 @@ public partial class FileIndexPerRootWatchTests
         await rescanCancellation.CancelAsync();
         applying.Release();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(TestContext.CancellationToken));
         var starts = harness.Source.TargetsFor('T');
         Assert.HasCount(2, starts, "cancellation after commit does not abandon the replacement watch");
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), WatchHarness.JournalIdentifier, WatchHarness.NextUsn), starts[1]);
@@ -125,7 +125,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('V').StartWatchingAsync(Token);
         var draining = harness.HoldFirstApply('U');
         _ = harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt"));
-        await draining.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await draining.Entered.WaitAsync(TestContext.CancellationToken);
         using var waitCancellation = new CancellationTokenSource();
         using var stopCancellation = new CancellationTokenSource();
         var waiter = ObserveAsync(harness.IndexFor('V').WaitForCatchUpAsync(waitCancellation.Token));
@@ -134,7 +134,7 @@ public partial class FileIndexPerRootWatchTests
 
         await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "t.txt"));
 
-        var observed = await Task.WhenAll(waiter, stopper).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var observed = await Task.WhenAll(waiter, stopper).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(observed[0], "the catch-up wait's continuation ran on the cancelling handler's stack");
         Assert.IsFalse(observed[1], "the stop's continuation ran on the cancelling handler's stack");
         draining.Release();
@@ -184,7 +184,7 @@ public partial class FileIndexPerRootWatchTests
         harness.Source.HoldStart(held);
         using var rescanCancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         var productionsBefore = harness.ProductionCount('T');
 
         var rescan = harness.IndexFor('T').RescanAsync(rescanCancellation.Token);
@@ -192,12 +192,12 @@ public partial class FileIndexPerRootWatchTests
 
         // The rescan was waiting for the starting watch's lifecycle gate and had touched nothing, so
         // it scans nothing and records no failure against a root the start is about to watch.
-        await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(TestContext.CancellationToken));
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
         Assert.AreEqual(productionsBefore, harness.ProductionCount('T'));
 
         held.Release();
-        await start.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await start.WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Source.TargetsFor('T'));
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -210,14 +210,14 @@ public partial class FileIndexPerRootWatchTests
         var producing = harness.HoldNextProduction('T');
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await producing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await producing.Entered.WaitAsync(TestContext.CancellationToken);
 
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
         Assert.IsFalse(start.IsCompleted, "the start waits for the rescan's lifecycle gate");
         Assert.IsEmpty(harness.Source.Starts);
         producing.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await start.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await start.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([new IndexWatchTarget(new VolumeKey('T'), 13, 9000)], [.. harness.Source.Targets]);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
@@ -232,12 +232,12 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var producing = harness.HoldNextProduction('T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await producing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await producing.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         producing.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         Assert.HasCount(1, harness.Source.TargetsFor('T'));
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
     }
@@ -271,7 +271,7 @@ public partial class FileIndexPerRootWatchTests
 
         await Task.WhenAll(
             harness.IndexFor('T').DisposeAsync().AsTask(),
-            harness.IndexFor('U').DisposeAsync().AsTask()).WaitAsync(HangGuard, TestContext.CancellationToken);
+            harness.IndexFor('U').DisposeAsync().AsTask()).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.Watches);
         foreach (var handle in harness.Source.Watches)
@@ -302,7 +302,7 @@ public partial class FileIndexPerRootWatchTests
         var handle = harness.Source.WatchFor('T');
         handle.FailVolume(new IOException("the volume went away"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await handle.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await handle.Disposed.WaitAsync(TestContext.CancellationToken);
 
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         await harness.Index.DisposeAsync();
@@ -363,7 +363,7 @@ public partial class FileIndexPerRootWatchTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
 
-        Assert.IsFalse(await waiter.WaitAsync(HangGuard, TestContext.CancellationToken), "the waiter's continuation ran on the settling stack");
+        Assert.IsFalse(await waiter.WaitAsync(TestContext.CancellationToken), "the waiter's continuation ran on the settling stack");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('U').Watch.State);
         return;
 

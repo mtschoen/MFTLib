@@ -135,7 +135,7 @@ public sealed class BlockLineageTests
         Assert.IsFalse(retired.ReleaseState.IsReleaseComplete);
         Assert.IsTrue(File.Exists(retiredPath));
 
-        await fixture.Mapped.DrainAndReleaseAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await fixture.Mapped.DrainAndReleaseAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(retired.ReleaseState.IsReleaseComplete);
         Assert.IsTrue(fixture.Mapped.Current.ReleaseState.IsReleaseComplete);
@@ -167,7 +167,7 @@ public sealed class BlockLineageTests
             borrow.Dispose();
         }
 
-        await release.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await release.WaitAsync(TestContext.CancellationToken);
         Assert.IsTrue(retired.ReleaseState.IsReleaseComplete);
         Assert.IsFalse(File.Exists(retiredPath));
         Assert.ThrowsExactly<ObjectDisposedException>(() => new SnapshotBorrow(fixture.First));
@@ -178,7 +178,7 @@ public sealed class BlockLineageTests
     {
         using var fixture = new Lineage();
         var original = fixture.Mapped.Current;
-        await fixture.Mapped.DrainAndReleaseAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await fixture.Mapped.DrainAndReleaseAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.ThrowsExactly<ObjectDisposedException>(() => fixture.Mapped.Replace(fixture.Replacement));
 
@@ -197,8 +197,6 @@ public sealed class BlockLineageTests
         CollectionAssert.AreEqual(new[] { original.ReleaseState, fixture.Mapped.Current.ReleaseState }, releases);
         Assert.ThrowsExactly<ObjectDisposedException>(() => fixture.Mapped.Replace(fixture.Replacement));
     }
-
-    static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
 
     /// <summary>
     ///     One lineage over an MFT block at a real path, two views of it, and a replacement block in which the readme

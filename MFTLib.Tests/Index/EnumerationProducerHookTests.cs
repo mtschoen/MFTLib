@@ -56,13 +56,13 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             var task = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, null, CancellationToken.None);
             try
             {
-                await Task.WhenAll(documentsGate.Entered, picturesGate.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+                await Task.WhenAll(documentsGate.Entered, picturesGate.Entered).WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
                 documentsGate.Release();
                 picturesGate.Release();
-                await task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await task.WaitAsync(TestContext.CancellationToken);
             }
         }
         finally
@@ -163,17 +163,17 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
 
             try
             {
-                await firstExtraGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await secondExtraGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await firstExtraGate.Entered.WaitAsync(TestContext.CancellationToken);
+                await secondExtraGate.Entered.WaitAsync(TestContext.CancellationToken);
                 secondExtraGate.Release();
-                await secondExtraFinished.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await observedSecondWhileFirstHeld.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await secondExtraFinished.Task.WaitAsync(TestContext.CancellationToken);
+                await observedSecondWhileFirstHeld.Task.WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
                 firstExtraGate.Release();
                 secondExtraGate.Release();
-                await task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await task.WaitAsync(TestContext.CancellationToken);
             }
         }
         finally
@@ -241,8 +241,8 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             try
             {
                 produceTask = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, null, token);
-                await childEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await exitGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await childEntered.Task.WaitAsync(TestContext.CancellationToken);
+                await exitGate.Entered.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Produce must wait for workers to drain before completing");
                 exitGate.Release();
                 var thrown = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => produceTask);
@@ -256,7 +256,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 {
                     try
                     {
-                        await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                        await produceTask.WaitAsync(TestContext.CancellationToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -267,7 +267,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             }
         }
 
-        using var verifyReservationCts = new CancellationTokenSource(HangGuard);
+        using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
@@ -357,10 +357,10 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             try
             {
                 produceTask = EnumerationDrainObservation.Start(producer, created.Writer, null);
-                await observation.Stopped.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Caller cannot finish before sibling cleanup");
                 observation.WorkerExit.Release();
-                var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => produceTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+                var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => produceTask.WaitAsync(TestContext.CancellationToken));
                 Assert.AreSame(sentinel, thrown);
                 Assert.Contains(observation.FaultedPath, observation.Visited);
                 Assert.AreEqual(0, observation.Active);
@@ -372,7 +372,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 {
                     try
                     {
-                        await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                        await produceTask.WaitAsync(TestContext.CancellationToken);
                     }
                     catch (InvalidOperationException)
                     {
@@ -382,7 +382,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             }
         }
 
-        using var verifyReservationCts = new CancellationTokenSource(HangGuard);
+        using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
@@ -431,10 +431,10 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             try
             {
                 produceTask = EnumerationDrainObservation.Start(producer, created.Writer, progress);
-                await observation.Stopped.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Caller cannot finish before sibling cleanup");
                 observation.WorkerExit.Release();
-                var thrown = await Assert.ThrowsExactlyAsync<IOException>(() => produceTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+                var thrown = await Assert.ThrowsExactlyAsync<IOException>(() => produceTask.WaitAsync(TestContext.CancellationToken));
                 Assert.AreSame(sentinel, thrown);
                 Assert.HasCount(failInWriter ? 0 : 1, failedDirectories);
                 Assert.AreEqual(0, observation.Active);
@@ -447,7 +447,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 {
                     try
                     {
-                        await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                        await produceTask.WaitAsync(TestContext.CancellationToken);
                     }
                     catch (IOException)
                     {
@@ -457,7 +457,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             }
         }
 
-        using var verifyReservationCts = new CancellationTokenSource(HangGuard);
+        using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
@@ -492,10 +492,10 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             try
             {
                 produceTask = EnumerationDrainObservation.Start(producer, created.Writer, progress);
-                await observation.Stopped.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Exhaustion must drain the held reader");
                 observation.WorkerExit.Release();
-                await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await produceTask.WaitAsync(TestContext.CancellationToken);
                 Assert.IsTrue(created.Writer.CapacityExhausted);
                 Assert.AreEqual(0u, block.Header.AccessDeniedSubtreeCount);
                 Assert.AreEqual(0, observation.Active);
@@ -511,7 +511,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 {
                     try
                     {
-                        await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                        await produceTask.WaitAsync(TestContext.CancellationToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -521,7 +521,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             }
         }
 
-        using var verifyReservationCts = new CancellationTokenSource(HangGuard);
+        using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 

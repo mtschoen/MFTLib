@@ -222,7 +222,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
 
             Assert.IsNotNull(wait);
             var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
-                () => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+                () => wait.WaitAsync(TestContext.CancellationToken));
             Assert.Contains("no MFT-backed block", failure.Message);
             var status = index.Status;
             Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
@@ -267,7 +267,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         };
         await index.StartWatchingAsync(Token);
         source.WatchFor('T').LoseChannel(new IOException("the channel went away"));
-        await channelFaulted.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await channelFaulted.Task.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.Faulted, index.Status.Watch.State);
 
         await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));

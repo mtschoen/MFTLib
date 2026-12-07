@@ -24,7 +24,7 @@ function Invoke-ManagedAdminCoverage {
         Arguments = @(
             'test', (Join-Path $coverageDirectory 'MFTLib.Tests.csproj'),
             '--no-build', '-c', $Configuration, '-p:Platform=x64',
-            '--filter', 'TestCategory=RequiresAdmin', '-p:CollectCoverage=true',
+            '--filter', 'TestCategory=RequiresAdmin', '--blame-hang-timeout', '15m', '-p:CollectCoverage=true',
             '-p:CoverletOutputFormat=cobertura', "-p:CoverletOutput=$coberturaPath",
             "-p:MergeWith=$(Join-Path $coverageDirectory 'coverage.json')",
             '--verbosity', 'normal'
@@ -95,6 +95,7 @@ if ($NonInteractive) {
     Write-Host "`nRunning tests (non-interactive, skipping admin tests)..." -ForegroundColor Cyan
     dotnet test "$testProject" --no-build -c $Configuration -p:Platform=x64 `
         --filter "TestCategory!=RequiresAdmin" `
+        --blame-hang-timeout 15m `
         -p:CollectCoverage=true `
         -p:CoverletOutputFormat=cobertura `
         "-p:CoverletOutput=$coberturaFile" `
@@ -111,6 +112,7 @@ if ($NonInteractive) {
     Write-Host "`nRunning non-admin tests with coverage..." -ForegroundColor Cyan
     dotnet test "$testProject" --no-build -c $Configuration -p:Platform=x64 `
         --filter "TestCategory!=RequiresAdmin" `
+        --blame-hang-timeout 15m `
         -p:CollectCoverage=true `
         -p:CoverletOutputFormat=json `
         "-p:CoverletOutput=$jsonFile" `
