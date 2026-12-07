@@ -401,7 +401,7 @@ clearing, string.Join(Environment.NewLine, clearing));
     {
         using var attended = new UnattendedEnvironmentScope(null);
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null)
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
         {
             _isElevated = () => false,
             _canSelfElevate = () => true

@@ -1,11 +1,12 @@
+using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32.SafeHandles;
 using SampleProgram.Watch;
-using System.Runtime.CompilerServices;
 
 namespace MFTLib.Tests;
 
@@ -40,7 +41,7 @@ public sealed class WatchHostModeTests : IDisposable
         }));
         var lines = new List<string>();
         using var input = new StringReader(inputTemplate.Replace("{source}", source, StringComparison.Ordinal));
-        var host = new SampleHost(new LineCollectingWriter(lines), input, interactive: true,
+        var host = new SampleHost(new LineCollectingWriter(lines), input, new FakeTimeProvider(), interactive: true,
             prepareOptions: options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('T'), volumeRootDirectory: _directory));
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -90,7 +91,7 @@ public sealed class WatchHostModeTests : IDisposable
     public void Run_UnknownOption_PrintsUsageAndReturnsTwoWithoutTouchingElevation()
     {
         var lines = new List<string>();
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null)
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
         {
             _isElevated = () => throw new AssertFailedException("A bad command line must not reach elevation.")
         };
@@ -107,7 +108,7 @@ public sealed class WatchHostModeTests : IDisposable
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());
         var lines = new List<string>();
-        var scanner = ScannerOverBroker(lines, new Microsoft.Extensions.Time.Testing.FakeTimeProvider(
+        var scanner = ScannerOverBroker(lines, new FakeTimeProvider(
             new DateTimeOffset(2026, 10, 16, 12, 34, 56, TimeSpan.Zero)));
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -235,7 +236,7 @@ public sealed class WatchHostModeTests : IDisposable
     public async Task ScanThroughBroker_LaunchDeclined_PrintsTheError()
     {
         var lines = new List<string>();
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, prepareOptions: ResolveOptions);
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider(), prepareOptions: ResolveOptions);
         var session = BrokerTestHarness.CreateSession(_ => throw new InvalidOperationException("UAC prompt declined"));
 
         await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
@@ -251,7 +252,7 @@ public sealed class WatchHostModeTests : IDisposable
     public void Run_BrokerSessionCannotBeCreated_ReturnsOneAndNeverReportsCompletion()
     {
         var lines = new List<string>();
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null)
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
         {
             _isElevated = () => true
         };
@@ -265,7 +266,7 @@ public sealed class WatchHostModeTests : IDisposable
 
     SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null, Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
-        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider(),
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new FakeTimeProvider(),
             prepareOptions: prepareOptions ?? ResolveOptions)
         {
             _isElevated = () => false,

@@ -10,14 +10,14 @@ partial class SampleHost
     TextWriter _output;
     readonly Func<FileIndexOptions, FileIndexOptions> _prepareOptions;
 
-    internal SampleHost(TextWriter output, TextReader input, string outputDirectory, TimeProvider? timeProvider = null,
+    internal SampleHost(TextWriter output, TextReader input, string outputDirectory, TimeProvider timeProvider,
         Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(input);
         _output = TextWriter.Synchronized(output);
         _input = input;
-        _timeProvider = timeProvider ?? TimeProvider.System;
+        _timeProvider = timeProvider;
         _prepareOptions = prepareOptions ?? (options => options);
         OutputLogPath = Path.Combine(Path.GetFullPath(outputDirectory), "output.log");
     }

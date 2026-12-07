@@ -47,7 +47,7 @@ public sealed class WatchFirstRunTests : IDisposable
     public void TryChooseDrives_NoArguments_CoversEveryChosenDriveAndSaysWhich()
     {
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null);
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider());
         var parsed = new WatchArguments(WatchVerb.Watch, []);
         var available = new[]
         {
@@ -66,7 +66,7 @@ public sealed class WatchFirstRunTests : IDisposable
     public void TryChooseDrives_NamedDrives_AreNotReplacedByTheMachineList()
     {
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null);
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider());
         var parsed = new WatchArguments(WatchVerb.Watch, [new VolumeKey('Z')]);
 
         var result = host.TryChooseDrives(ref parsed, []);
@@ -80,7 +80,7 @@ public sealed class WatchFirstRunTests : IDisposable
     public void TryChooseDrives_NoReadyNtfsDrive_SaysSoAndReturnsFalse()
     {
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null);
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider());
         var parsed = new WatchArguments(WatchVerb.Watch, []);
 
         var result = host.TryChooseDrives(ref parsed, [Facts(@"D:\", "optical")]);
@@ -92,7 +92,7 @@ public sealed class WatchFirstRunTests : IDisposable
     [TestMethod]
     public void TryChooseDrives_CacheAndElevationStatusWithNoDrive_DoNotRequireDrives()
     {
-        var host = new SampleHost(TextWriter.Null, TextReader.Null);
+        var host = new SampleHost(TextWriter.Null, TextReader.Null, new FakeTimeProvider());
         var cacheParsed = new WatchArguments(WatchVerb.Cache, []);
         var elevationParsed = new WatchArguments(WatchVerb.ElevationStatus, []);
 

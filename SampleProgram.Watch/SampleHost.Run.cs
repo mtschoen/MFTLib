@@ -9,14 +9,14 @@ partial class SampleHost
     readonly bool? _interactive;
     readonly Func<FileIndexOptions, FileIndexOptions> _prepareOptions;
 
-    internal SampleHost(TextWriter output, TextReader input, TimeProvider? timeProvider = null, bool? interactive = null,
+    internal SampleHost(TextWriter output, TextReader input, TimeProvider timeProvider, bool? interactive = null,
         Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(input);
         _output = TextWriter.Synchronized(output);
         _input = input;
-        _timeProvider = timeProvider ?? TimeProvider.System;
+        _timeProvider = timeProvider;
         _interactive = interactive;
         _prepareOptions = prepareOptions ?? (options => options);
     }

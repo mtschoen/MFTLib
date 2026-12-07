@@ -1,5 +1,6 @@
 using System.Text;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SampleProgram.Direct;
 
@@ -33,7 +34,7 @@ public sealed class DirectContentVerbTests : IDisposable
     List<string> Run(string path, out int exitCode)
     {
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, _tempDirectory.Path)
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, _tempDirectory.Path, new FakeTimeProvider())
         {
             _isElevated = () => throw new AssertFailedException("A dump run must not ask about elevation.")
         };
@@ -97,7 +98,7 @@ public sealed class DirectContentVerbTests : IDisposable
     public void Run_ContentInAnElevatedRun_LogsTheOutcomeAndSizeButNoBytes()
     {
         var console = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(console), TextReader.Null, _tempDirectory.Path)
+        var host = new SampleHost(new LineCollectingWriter(console), TextReader.Null, _tempDirectory.Path, new FakeTimeProvider())
         {
             _isElevated = () => true
         };
@@ -117,7 +118,7 @@ public sealed class DirectContentVerbTests : IDisposable
     public void Run_ContentWithoutAPath_IsAUsageError()
     {
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, _tempDirectory.Path);
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, _tempDirectory.Path, new FakeTimeProvider());
 
         var exitCode = host.Run(["content", "D", "--source", "dump", "--dump-file", _dumpFile]);
 

@@ -223,7 +223,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     {
         bool? scanIncludesFreed = null;
         using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, _reports.Path, prepareOptions: options =>
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider(), prepareOptions: options =>
         {
             scanIncludesFreed = options.MftSource?.IncludeFreed;
             throw new InvalidOperationException("Stop before opening a real volume.");
@@ -242,7 +242,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     public void Run_ACommandLineError_PrintsTheErrorAndUsageAndReturnsTwo()
     {
         using var output = new StringWriter();
-        var host = new SampleHost(output, TextReader.Null, _reports.Path);
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider());
 
         var exitCode = host.Run(["E", "--examples", "many"]);
 
@@ -260,7 +260,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         try
         {
             using var output = new StringWriter();
-            var host = new SampleHost(output, TextReader.Null, _reports.Path) { _isElevated = () => false };
+            var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider()) { _isElevated = () => false };
 
             var exitCode = host.RunAndPause(["E"], ownsWindow: true);
 

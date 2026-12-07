@@ -1,4 +1,5 @@
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SampleProgram.Direct;
 using DirectHost = SampleProgram.Direct.SampleHost;
@@ -33,7 +34,7 @@ public class SampleHostFirstRunTests
         using var input = new StringReader("xy");
         using var directoryOwner = new TempDirectory("sample-first-run");
         var directory = directoryOwner.Path;
-        var host = new DirectHost(output, input, directory);
+        var host = new DirectHost(output, input, directory, new FakeTimeProvider());
 
         var result = host.RunAndPause([], ownsWindow: true);
 
@@ -52,7 +53,7 @@ public class SampleHostFirstRunTests
         using var output = new StringWriter();
         using var directoryOwner = new TempDirectory("sample-first-run");
         var directory = directoryOwner.Path;
-        var host = new DirectHost(output, new FailingReader("A shell run must not wait for a key."), directory);
+        var host = new DirectHost(output, new FailingReader("A shell run must not wait for a key."), directory, new FakeTimeProvider());
 
         Assert.AreEqual(2, host.RunAndPause([], ownsWindow: false));
         Assert.IsFalse(output.ToString().Contains(DirectHost.PausePrompt, StringComparison.Ordinal));
@@ -66,7 +67,7 @@ public class SampleHostFirstRunTests
         var directory = directoryOwner.Path;
         using var output = new StringWriter();
         using var input = new StringReader("x");
-        var host = new DirectHost(output, input, directory);
+        var host = new DirectHost(output, input, directory, new FakeTimeProvider());
         Assert.AreEqual(2, host.RunAndPause([], ownsWindow: true));
         Assert.AreEqual('x', (char)input.Read());
         Assert.IsFalse(output.ToString().Contains(DirectHost.PausePrompt, StringComparison.Ordinal));
@@ -86,7 +87,7 @@ public class SampleHostFirstRunTests
         {
             using var output = new StringWriter();
             using var input = new StringReader("xy");
-            var host = new DirectHost(output, input, directory);
+            var host = new DirectHost(output, input, directory, new FakeTimeProvider());
 
             Assert.AreEqual(expectedExit, host.RunAndPause(arguments, ownsWindow: true), output.ToString());
 
@@ -106,7 +107,7 @@ public class SampleHostFirstRunTests
         var directory = directoryOwner.Path;
         IReadOnlyList<string>? relaunchedWith = null;
         var elevationTimeout = TimeSpan.Zero;
-        var host = new DirectHost(output, TextReader.Null, directory, new Microsoft.Extensions.Time.Testing.FakeTimeProvider())
+        var host = new DirectHost(output, TextReader.Null, directory, new FakeTimeProvider())
         {
             _isElevated = () => false,
             _canSelfElevate = () => true,
@@ -141,7 +142,7 @@ public class SampleHostFirstRunTests
         using var output = new StringWriter();
         using var directoryOwner = new TempDirectory("sample-first-run");
         var directory = directoryOwner.Path;
-        var host = new DirectHost(output, TextReader.Null, directory)
+        var host = new DirectHost(output, TextReader.Null, directory, new FakeTimeProvider())
         {
             _isElevated = () => false,
             _canSelfElevate = () => false,
@@ -161,7 +162,7 @@ public class SampleHostFirstRunTests
         using var output = new StringWriter();
         using var directoryOwner = new TempDirectory("sample-log");
         var directory = directoryOwner.Path;
-        var host = new DirectHost(output, new FailingReader("The elevated child's window closes at once; the parent holds its own."), directory)
+        var host = new DirectHost(output, new FailingReader("The elevated child's window closes at once; the parent holds its own."), directory, new FakeTimeProvider())
         {
             _isElevated = () => true
         };
@@ -189,7 +190,7 @@ public class SampleHostFirstRunTests
         var tempDir = directoryOwner.Path;
         var filePath = Path.Combine(tempDir, "not-a-directory");
         File.WriteAllText(filePath, "blocker");
-        var host = new DirectHost(output, TextReader.Null, filePath) { _isElevated = () => true };
+        var host = new DirectHost(output, TextReader.Null, filePath, new FakeTimeProvider()) { _isElevated = () => true };
 
         var exitCode = host.RunAndPause(["scan", "C"], ownsWindow: true);
 
