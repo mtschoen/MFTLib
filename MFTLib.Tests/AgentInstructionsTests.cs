@@ -110,10 +110,9 @@ public partial class AgentInstructionsTests
                 StringComparison.Ordinal), $"{path} must generate a NuGet lock file.");
         }
 
-        var projects = RepositoryFiles.Git("ls-files", "--", "*.csproj")
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var lockFiles = RepositoryFiles.Git("ls-files", "--", "packages.lock.json", "*/packages.lock.json")
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var projects = RepositoryFiles.TrackedPaths.Where(path => path.EndsWith(".csproj", StringComparison.Ordinal));
+        var lockFiles = RepositoryFiles.TrackedPaths.Where(path => path == "packages.lock.json" ||
+            path.EndsWith("/packages.lock.json", StringComparison.Ordinal)).ToArray();
         foreach (var project in projects)
         {
             var lockPath = project[..(project.LastIndexOf('/') + 1)] + "packages.lock.json";
@@ -194,8 +193,7 @@ public partial class AgentInstructionsTests
     [TestMethod]
     public void TrackedFiles_ContainNoPrivateDeploymentReferences()
     {
-        var paths = RepositoryFiles.Git("ls-files", "-z")
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var paths = RepositoryFiles.TrackedPaths;
         Assert.IsNotEmpty(paths, "Git returned no tracked files.");
         Assert.Contains(".plan", paths, "The backlog must remain tracked.");
         var failures = new List<string>();

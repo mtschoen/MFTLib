@@ -10,8 +10,7 @@ public class NativeProjectReferenceTests
     [TestMethod]
     public void EveryNativeProjectReference_ExcludesItselfFromNuGetRestore()
     {
-        var projects = RepositoryFiles.Git("ls-files", "*.csproj")
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var projects = RepositoryFiles.TrackedPaths.Where(path => path.EndsWith(".csproj", StringComparison.Ordinal)).ToArray();
         Assert.IsNotEmpty(projects, "No tracked csproj files were found.");
 
         var references = 0;
