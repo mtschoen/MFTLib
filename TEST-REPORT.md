@@ -1,8 +1,8 @@
 # Test report: generated on main by CI; must not be edited in a pull request
 
-Source commit: fedee31c88bdc197d7daf2ece2d9dc04210e9d46
-Workflow run: 67409
-Generated at: 2026-12-07T08:46:24Z (workflow run creation time).
+Source commit: b6e6e025fd0ab78d5462a99bb83c9e7bd7c19d79
+Workflow run: 67470
+Generated at: 2026-12-07T09:37:52Z (workflow run creation time).
 
 ## Windows unelevated
 
@@ -12,7 +12,7 @@ Generated at: 2026-12-07T08:46:24Z (workflow run creation time).
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.xml | 96.95% | 93.24% |
+| coverage.xml | 96.94% | 93.23% |
 
 ## Linux
 
@@ -22,8 +22,8 @@ Generated at: 2026-12-07T08:46:24Z (workflow run creation time).
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.cobertura.xml | 92.01% | 89.96% |
+| coverage.cobertura.xml | 92.02% | 90.00% |
 
-Native coverage: lines: 95.1% (2188 out of 2301)
+Native coverage: lines: 95.0% (2185 out of 2301)
 
 Full TRX and coverage reports are retained as CI artifacts.
