@@ -322,22 +322,21 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             }
 
             trace.Reach("creating the block file");
-            using (SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial, journalIdentifier: 7,
-                       nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe))
-            {
-                trace.Reach("closing the completed block, which flushes its view again");
-            }
-
+            // The live handle is handed over the way a real producer transfers ownership: closing and reopening it
+            // here would add a runtime view flush to the guarded window that no hook can script.
+            var block = SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial, journalIdentifier: 7,
+                nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe);
             trace.Reach("block written");
-            return new MftBlockProduceResult(BlockFile.Open(request.BlockPath, request.VolumeSerial, out _)!,
-                SkippedRecordCount: 0);
+            return new MftBlockProduceResult(block, SkippedRecordCount: 0);
         }
     }
 
     /// <summary>
     ///     One drive's producer progress for a timeout report: the step it last reached and when,
-    ///     and the native flush calls, failed calls and retry pauses of the block it builds. The
-    ///     view flush that closing the block performs runs inside the runtime and is not counted.
+    ///     and the scripted flush calls, failed calls and retry pauses of the block it builds. These
+    ///     tests prove that two roots adopt their blocks independently, not that a flush reaches the
+    ///     disk (BlockFileRangedFlushTests covers that), so every native flush is scripted to succeed
+    ///     and no disk flush or retry backoff runs inside the hang-guarded wait (issue 1046).
     /// </summary>
     sealed class ProducerTrace
     {
@@ -352,9 +351,9 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         int _flushPauses;
 
         /// <summary>
-        ///     Replaces the block's native flushes with a scripted run: on Windows the first view
-        ///     flush reports a lock violation and every later one succeeds, on Unix every range sync
-        ///     succeeds, and retry pauses return at once. Set before the producer is released.
+        ///     Makes the first scripted Windows view flush report a lock violation, so the block's
+        ///     retry runs once; every later flush and every Unix range sync still succeeds. Set
+        ///     before the producer is released.
         /// </summary>
         public bool ScriptsOneLockViolation { get; set; }
 
@@ -372,39 +371,29 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             }
         }
 
-        /// <summary>Counts the new block's flushes from before its first row is written.</summary>
+        /// <summary>Scripts and counts the new block's flushes from before its first row is written.</summary>
         public void Observe(BlockFile block)
         {
             Reach("block file created, writing rows and postings");
-            var flushViewRange = block.Hooks._flushViewRange;
-            var synchronizeViewRange = block.Hooks._synchronizeViewRange;
-            var pauseMilliseconds = block.Hooks._pauseMilliseconds;
-            if (ScriptsOneLockViolation)
-            {
-                var viewFlushes = 0;
-                flushViewRange = (_, _) => Interlocked.Increment(ref viewFlushes) == 1 ? ErrorLockViolation : 0;
-                synchronizeViewRange = (_, _, _) => 0;
-                pauseMilliseconds = _ => { };
-            }
-
-            block.Hooks._flushViewRange = (start, end) =>
+            var viewFlushes = 0;
+            var failsFirstViewFlush = ScriptsOneLockViolation;
+            block.Hooks._flushViewRange = (_, _) =>
             {
                 Reach("flushing the completed block");
-                return RecordFlush(flushViewRange(start, end));
+                var failed = failsFirstViewFlush && Interlocked.Increment(ref viewFlushes) == 1;
+                return RecordFlush(failed ? ErrorLockViolation : 0);
             };
-            block.Hooks._synchronizeViewRange = (start, end, flag) =>
+            block.Hooks._synchronizeViewRange = (_, _, _) =>
             {
                 Reach("flushing the completed block");
-                return RecordFlush(synchronizeViewRange(start, end, flag));
+                return RecordFlush(0);
             };
-            block.Hooks._pauseMilliseconds = milliseconds =>
+            block.Hooks._pauseMilliseconds = _ =>
             {
                 lock (_gate)
                 {
                     _flushPauses++;
                 }
-
-                pauseMilliseconds(milliseconds);
             };
         }
 
