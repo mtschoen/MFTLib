@@ -26,7 +26,7 @@ MFTLibTestExtensions.InProcessBrokerScan :: type public sealed class : System.IE
 MFTLibTestExtensions.JournalIsolation :: method public static ForbidLiveJournalReads() : void
 MFTLibTestExtensions.JournalIsolation :: method public static OverrideJournalWindow(System.Func<MFTLib.Index.VolumeKey, MFTLibTestExtensions.SyntheticJournalWindow?> journal) : System.IDisposable
 MFTLibTestExtensions.JournalIsolation :: type public static class
-MFTLibTestExtensions.MemoryCacheDirectory :: constructor public (System.TimeProvider? timeProvider = default)
+MFTLibTestExtensions.MemoryCacheDirectory :: constructor public (System.TimeProvider timeProvider)
 MFTLibTestExtensions.MemoryCacheDirectory :: method public Apply(MFTLib.Index.FileIndexOptions options) : MFTLib.Index.FileIndexOptions
 MFTLibTestExtensions.MemoryCacheDirectory :: method public DeleteCached(System.Collections.Generic.IEnumerable<MFTLib.Index.RootKey>? roots = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.CachedBlockDeletionResult>
 MFTLibTestExtensions.MemoryCacheDirectory :: method public Dispose() : void

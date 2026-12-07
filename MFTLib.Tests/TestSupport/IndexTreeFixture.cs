@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -35,7 +36,7 @@ sealed class IndexTreeFixture : IDisposable
         }
         else
         {
-            _memoryCache = new MemoryCacheDirectory();
+            _memoryCache = new MemoryCacheDirectory(new FakeTimeProvider());
         }
 
         try

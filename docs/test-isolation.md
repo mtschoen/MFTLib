@@ -230,7 +230,7 @@ The sanctioned replacement depends on what the test needs time for:
 
 | Purpose | Replacement |
 | --- | --- |
-| Reading the clock or measuring elapsed time (`Stopwatch` is banned too) | The production class takes a `TimeProvider`; the test passes a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`) and reads it. |
+| Reading the clock or measuring elapsed time (`Stopwatch` and `TimeProvider.System` are banned too) | The production class takes a `TimeProvider`; the test passes a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`) and reads it. |
 | Timers, heartbeats, intervals, throttles | The test advances the `FakeTimeProvider` with `Advance`. |
 | Sleeping until something happens, or polling a condition | Await the event itself, or a `TaskCompletionSource` that the code under test or a test double completes. A double that parks until its operation is cancelled awaits `CancellationWaits.UntilCancelledAsync(token)`. |
 | A timestamp the code under test only records | A fixed `DateTime` value. |

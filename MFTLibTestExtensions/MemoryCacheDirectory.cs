@@ -21,10 +21,11 @@ public sealed class MemoryCacheDirectory : IDisposable
     ///     Creates a memory cache directory under a unique name that never exists on disk. Like a cache directory on
     ///     disk, it comes into being when an index opens over it or a block or slot is first seeded in it.
     /// </summary>
-    /// <param name="timeProvider">The clock that stamps each stored block's last write time; null uses the system clock.</param>
-    public MemoryCacheDirectory(TimeProvider? timeProvider = null)
+    /// <param name="timeProvider">The clock that stamps each stored block's last write time.</param>
+    public MemoryCacheDirectory(TimeProvider timeProvider)
     {
-        _store = new MemoryBlockStore(timeProvider ?? TimeProvider.System);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        _store = new MemoryBlockStore(timeProvider);
         Path = System.IO.Path.GetFullPath(
             System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mftlib-memory-cache-{Guid.NewGuid():N}"));
     }

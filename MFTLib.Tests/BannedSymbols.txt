@@ -75,3 +75,6 @@ M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Wa
 
 // Measuring elapsed time: Stopwatch has no fake. Order by step or inject a TimeProvider. Benchmark projects are excepted by not referencing this list.
 T:System.Diagnostics.Stopwatch;Order events by step, or read an injected TimeProvider (FakeTimeProvider in tests)
+
+// Reading the system clock: take an injected TimeProvider and pass a FakeTimeProvider in tests.
+P:System.TimeProvider.System;Take an injected TimeProvider; tests pass a FakeTimeProvider (Microsoft.Extensions.Time.Testing)

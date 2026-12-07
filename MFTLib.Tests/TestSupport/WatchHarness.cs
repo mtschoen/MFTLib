@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using MFTLib.Index;
 using MFTLib.Tests.Index;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -34,7 +35,7 @@ sealed partial class WatchHarness : IDisposable
     readonly Dictionary<char, List<Task>> _recoveriesByDrive = [];
     readonly List<(Func<WatchFault, bool> Match, TaskCompletionSource<WatchFault> Completion)> _faultWaiters = [];
     readonly HashSet<char> _blocklessDrives;
-    readonly MemoryCacheDirectory _cache = new();
+    readonly MemoryCacheDirectory _cache = new(new FakeTimeProvider());
 
     public WatchHarness(params char[] driveLetters)
         : this(null, driveLetters)

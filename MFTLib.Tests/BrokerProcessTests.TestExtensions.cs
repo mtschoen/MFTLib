@@ -312,6 +312,8 @@ public partial class BrokerProcessTests
 
         var scanTask = singleHandle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options,
             null, CancellationToken.None);
+        await clock.TimerCreated(BrokerLiveness.HeartbeatInterval)
+            .WaitAsync(HangGuard, TestContext.CancellationToken);
         await clock.TimerCreated(BrokerLiveness.ControlReplyTimeout, occurrence: 2)
             .WaitAsync(HangGuard, TestContext.CancellationToken);
         var result = await scanTask.WaitAsync(HangGuard, TestContext.CancellationToken);

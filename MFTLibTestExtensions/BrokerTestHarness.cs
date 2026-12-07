@@ -28,7 +28,7 @@ public static class BrokerTestHarness
     {
         ArgumentNullException.ThrowIfNull(volumes);
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return Start(CreateHost(volumes), ScriptedBrokerResources.Create(timeProvider),
+        return Start(CreateHost(volumes, timeProvider), ScriptedBrokerResources.Create(timeProvider),
             new BrokerTestHarnessOptions { TimeProvider = timeProvider }, null, null);
     }
 
@@ -59,7 +59,7 @@ public static class BrokerTestHarness
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         JournalBrokerHost.RunProgressPumpAsync(pipe, reader, timeProvider, cancellationToken);
 
-    static JournalBrokerHost CreateHost(ScriptedBrokerVolumes volumes)
+    static JournalBrokerHost CreateHost(ScriptedBrokerVolumes volumes, TimeProvider timeProvider)
     {
         var queryCursor = volumes.QueryJournalCursor;
         var scan = volumes.ScanVolume;
@@ -84,7 +84,7 @@ public static class BrokerTestHarness
                     volume,
                     new UsnJournalSettings { MaximumSize = maximumSize, AllocationDelta = allocationDelta },
                     allowAboveMaximumRecommendedSize)
-        }, TimeProvider.System);
+        }, timeProvider);
     }
 
     static (IReadOnlyList<SyntheticJournalRecord> Entries, SyntheticJournalCursor Updated) NothingNew(VolumeKey volume,

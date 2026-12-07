@@ -51,7 +51,7 @@ public class DefaultElevatedEntryRunnerTests
         // root it from a background thread while this thread plays the non-elevated caller's
         // side of the real control pipe. Closing that end is the control EOF that ends the session.
         var server = BrokerPipeAccess.CreateServer(pipeName);
-        var runTask = Task.Run(() => new DefaultElevatedEntryRunner(TimeProvider.System, code => exitCode = code, BrokerLiveness.ElevatedConnectTimeout).RunBroker(pipeName), TestContext.CancellationToken);
+        var runTask = Task.Run(() => new DefaultElevatedEntryRunner(new FakeTimeProvider(), code => exitCode = code, BrokerLiveness.ElevatedConnectTimeout).RunBroker(pipeName), TestContext.CancellationToken);
         try
         {
             await server.WaitForConnectionAsync(cts.Token);
@@ -301,7 +301,7 @@ public class DefaultElevatedEntryRunnerTests
         _drivePipeName = PipeNames.Unique("mftlib-broker");
         var control = BrokerPipeAccess.CreateServer(controlName);
         var volume = BrokerPipeAccess.CreateServer(_drivePipeName);
-        var runTask = Task.Run(() => new DefaultElevatedEntryRunner(TimeProvider.System, exitProcess, BrokerLiveness.ElevatedConnectTimeout).RunBroker(controlName), TestContext.CancellationToken);
+        var runTask = Task.Run(() => new DefaultElevatedEntryRunner(new FakeTimeProvider(), exitProcess, BrokerLiveness.ElevatedConnectTimeout).RunBroker(controlName), TestContext.CancellationToken);
         return (control, volume, runTask);
     }
 

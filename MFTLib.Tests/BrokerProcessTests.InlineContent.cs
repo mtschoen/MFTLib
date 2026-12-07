@@ -177,7 +177,7 @@ public partial class BrokerProcessTests
             answered[requestIndex] = true;
             lastSinkIndex = requestIndex;
         }, CancellationToken.None);
-        await AwaitInlineContentReadAsync(readTask, recorder, TimeProvider.System, TestContext.CancellationToken);
+        await readTask.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([(10L, chunkLimit), (10L + chunkLimit, 1)], chunks,
             "the first frame holds the most requests the chunk limit allows, and the last request needs a second channel");

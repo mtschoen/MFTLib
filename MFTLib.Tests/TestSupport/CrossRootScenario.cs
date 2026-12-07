@@ -23,7 +23,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     const string ControlPipeName = "control";
     static readonly int HeartbeatLength = MeasureHeartbeat();
 
-    readonly MemoryCacheDirectory _cache = new();
+    readonly MemoryCacheDirectory _cache = new(new FakeTimeProvider());
     readonly TempDirectory _roots = new("broker-cross-drive-roots", create: false);
     readonly ConcurrentDictionary<char, int> _scans = new();
     readonly ConcurrentDictionary<char, bool> _frozen = new();

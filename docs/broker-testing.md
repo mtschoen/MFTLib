@@ -41,8 +41,8 @@ background task and returns an `InProcessBrokerHandle` exposing `Ended`, `Crash(
 `Scans` and `DisposeAsync`, connected through in-memory control and volume pipes. It needs no
 elevation and launches no child process. Consumer tests therefore exercise the same
 request routing, per-volume channels, frame decoding, timeouts, producer, and watch source
-used in production. The caller supplies the volumes and the client's clock, which measures the client's write and
-reply timeouts and stamps the written blocks: a test passes a `FakeTimeProvider`, a production-like caller passes
+used in production. The caller supplies the volumes and one clock, which the client uses for its write and reply timeouts, the
+host uses for its own timers, and which stamps the written blocks: a test passes a `FakeTimeProvider`, a production-like caller passes
 `TimeProvider.System`, and there is no default. The harness supplies everything else: the client creates
 real block sections, and each scan's records are written through the production row writer.
 
