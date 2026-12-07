@@ -2,6 +2,8 @@
 # Tests for scripts/sync_consumers.sh. Runs entirely against local fixture
 # repositories built with git init, with every Gitea transport call stubbed, so
 # it needs no network and no token. Run: bash scripts/sync_consumers.tests.sh
+# One harness shares the isolated Git fixtures and transport doubles across the
+# unit and end-to-end cases.
 #
 # The fixtures mirror the fleet layout that matters: the consumer sits beside
 # MFTLib under one owner directory and pins it with the relative submodule url
@@ -88,6 +90,33 @@ assert_not_contains() {
 	*"$2"*) fail_assertion "$3: '$2' unexpectedly found in output" ;;
 	*) printf 'ok   %s\n' "$3" ;;
 	esac
+}
+
+# Match command substitution's trailing-newline trimming without a process.
+read_capture() {
+	local -n captured="$1"
+	captured=''
+	if [[ ! -r "$2" ]]; then fail_assertion "cannot read capture: $2"; return 1; fi
+	IFS= read -r -d '' captured <"$2" || :
+	while [[ $captured == *$'\n' ]]; do captured=${captured%$'\n'}; done
+}
+
+assert_file_contains() {
+	local file_text
+	read_capture file_text "$1" || return
+	assert_contains "$file_text" "$2" "$3"
+}
+
+assert_file_not_contains() {
+	local file_text
+	read_capture file_text "$1" || return
+	assert_not_contains "$file_text" "$2" "$3"
+}
+
+assert_file_equals() {
+	local file_text
+	read_capture file_text "$2" || return
+	assert_equals "$1" "$file_text" "$3"
 }
 
 # --- fixtures ---------------------------------------------------------------
@@ -353,8 +382,8 @@ start_test "missing server fails before transport"
 ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 RUN_STATUS=$?
 assert_equals 1 "$RUN_STATUS" "missing server exits nonzero"
-assert_contains "$(cat "$RUN_STDERR")" 'GITEA_URL env var is required' "actionable input error"
-assert_not_contains "$(cat "$RUN_STDERR")" 'UNEXPECTED_TRANSPORT' "no transport before validation"
+assert_file_contains "$RUN_STDERR" 'GITEA_URL env var is required' "actionable input error"
+assert_file_not_contains "$RUN_STDERR" 'UNEXPECTED_TRANSPORT' "no transport before validation"
 
 start_test "normalize_repo_url drops scheme, userinfo, .git and case"
 assert_equals "gitea.example.invalid/schoen/mftlib" \
@@ -429,23 +458,24 @@ UPDATE_PR_URL="$FIXTURE_GITEA/schoen/consumer-refresh/pulls/42"
 refresh_existing_pull_request "consumer-refresh" "main" "external/MFTLib"
 REFRESH_STATUS=$?
 assert_equals "0" "$REFRESH_STATUS" "reports success"
-assert_contains "$(cat "$FIND_PR_INDEX_LOG")" "consumer-refresh|main|$BRANCH" \
+assert_file_contains "$FIND_PR_INDEX_LOG" "consumer-refresh|main|$BRANCH" \
 	"looks up the existing pull request by repo, base branch and head branch"
-assert_contains "$(cat "$UPDATE_PR_LOG")" \
+read_capture UPDATE_PR_CALLS "$UPDATE_PR_LOG"
+assert_contains "$UPDATE_PR_CALLS" \
 	"consumer-refresh|42|chore: bump MFTLib pin to $SHORT_SHA|## Problem" \
 	"PATCHes the existing pull request with a title naming the new sha and a body that opens with a Problem section"
-assert_contains "$(cat "$UPDATE_PR_LOG")" \
+assert_contains "$UPDATE_PR_CALLS" \
 	"Automated update of the external/MFTLib submodule gitlink to $NEW_SHA by sync-consumers." \
 	"the refreshed body names the new sha"
-assert_contains "$(cat "$UPDATE_PR_LOG")" 'The pin follows MFTLib `main`.' \
+assert_contains "$UPDATE_PR_CALLS" 'The pin follows MFTLib `main`.' \
 	"the refreshed body states only that the pin follows MFTLib main"
-assert_not_contains "$(cat "$UPDATE_PR_LOG")" "consumer CI exercises" \
+assert_not_contains "$UPDATE_PR_CALLS" "consumer CI exercises" \
 	"the refreshed body makes no claim about consumer CI coverage"
-assert_not_contains "$(cat "$UPDATE_PR_LOG")" "its build and tests ran against a stale library" \
+assert_not_contains "$UPDATE_PR_CALLS" "its build and tests ran against a stale library" \
 	"the refreshed body makes no claim about consumer build and test coverage"
 assert_contains "${SUMMARY[*]}" "updated" "records the refresh as updated"
 assert_contains "${SUMMARY[*]}" "#42" "names the pull request index in the summary"
-assert_contains "$(cat "$FINALIZE_LOG")" "consumer-refresh|main|42|" \
+assert_file_contains "$FINALIZE_LOG" "consumer-refresh|main|42|" \
 	"labels and requests auto-merge on the refreshed pull request"
 
 start_test "a failed PATCH on an existing pull request is reported as failed, not swallowed"
@@ -461,7 +491,7 @@ REFRESH_STATUS=$?
 assert_equals "1" "$REFRESH_STATUS" "reports failure"
 assert_contains "${SUMMARY[*]}" "failed" "records the failed PATCH"
 assert_contains "${SUMMARY[*]}" "consumer-refresh" "names the repo in the summary"
-assert_equals "" "$(cat "$FINALIZE_LOG")" "never labels or auto-merges after a failed PATCH"
+assert_file_equals "" "$FINALIZE_LOG" "never labels or auto-merges after a failed PATCH"
 
 start_test "zero open pull requests on a 409 is a contradiction: recorded as failed, never patched"
 SUMMARY=()
@@ -475,8 +505,8 @@ REFRESH_STATUS=$?
 assert_equals "1" "$REFRESH_STATUS" "reports failure"
 assert_contains "${SUMMARY[*]}" "failed" "records the failure"
 assert_contains "${SUMMARY[*]}" "no pull request is open" "the summary explains why: none is open"
-assert_equals "" "$(cat "$UPDATE_PR_LOG")" "never calls update_pull_request"
-assert_equals "" "$(cat "$FINALIZE_LOG")" "never labels or auto-merges"
+assert_file_equals "" "$UPDATE_PR_LOG" "never calls update_pull_request"
+assert_file_equals "" "$FINALIZE_LOG" "never labels or auto-merges"
 
 start_test "more than one open pull request matching the branch is a contradiction: recorded as failed, never guessed"
 SUMMARY=()
@@ -490,8 +520,8 @@ REFRESH_STATUS=$?
 assert_equals "1" "$REFRESH_STATUS" "reports failure"
 assert_contains "${SUMMARY[*]}" "failed" "records the failure"
 assert_contains "${SUMMARY[*]}" "more than one pull request is open" "the summary explains why: more than one is open"
-assert_equals "" "$(cat "$UPDATE_PR_LOG")" "never calls update_pull_request"
-assert_equals "" "$(cat "$FINALIZE_LOG")" "never labels or auto-merges"
+assert_file_equals "" "$UPDATE_PR_LOG" "never calls update_pull_request"
+assert_file_equals "" "$FINALIZE_LOG" "never labels or auto-merges"
 
 start_test "the append path leaves the pull request title and body alone but still finalizes it"
 SUMMARY=()
@@ -503,8 +533,8 @@ PUSHED_HEAD_SHA="appendhead"
 refresh_existing_pull_request "consumer-refresh" "main" "external/MFTLib" append
 REFRESH_STATUS=$?
 assert_equals "0" "$REFRESH_STATUS" "reports success"
-assert_equals "" "$(cat "$UPDATE_PR_LOG")" "never PATCHes the title or body"
-assert_contains "$(cat "$FINALIZE_LOG")" "consumer-refresh|main|42|appendhead" 	"labels and requests auto-merge for the moved head"
+assert_file_equals "" "$UPDATE_PR_LOG" "never PATCHes the title or body"
+assert_file_contains "$FINALIZE_LOG" "consumer-refresh|main|42|appendhead" 	"labels and requests auto-merge for the moved head"
 assert_contains "${SUMMARY[*]}" "path=append" "the summary names the append path"
 
 # --- transport-level regression: real HTTP status handling and endpoint choice
@@ -718,7 +748,7 @@ FAKE_LABELS_JSON='[{"id": 5, "name": "bug"}, {"id": 9, "name": "auto-bump"}]'
 FAKE_BRANCH_JSON="$PROTECTED_MAIN_JSON"
 FAKE_MERGE_STATUS=201
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_OUTPUT" "STATUS=0" "never fails the fan-out"
 assert_contains "$AUTO_BUMP_OUTPUT" "auto-merge requested" "records the auto-merge request"
 assert_not_contains "$AUTO_BUMP_OUTPUT" "warning" "records no warning"
@@ -734,7 +764,7 @@ start_test "a missing auto-bump label is created, then applied"
 FAKE_LABELS_JSON='[{"id": 5, "name": "bug"}]'
 FAKE_BRANCH_JSON="$PROTECTED_MAIN_JSON"
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_CALLS" "POST https://fixture.invalid/api/v1/repos/schoen/consumer-a/labels" "creates the label"
 assert_contains "$AUTO_BUMP_CALLS" "Opened by an automatic dependency bump; merges itself on green CI" "uses the label description"
 assert_contains "$AUTO_BUMP_CALLS" 'issues/12/labels {"labels":[77]}' "applies the id of the created label"
@@ -746,7 +776,7 @@ start_test "auto-merge is skipped when the status check list names checks but la
 FAKE_LABELS_JSON='[{"id": 9, "name": "auto-bump"}]'
 FAKE_BRANCH_JSON='{"name": "main", "enable_status_check": true, "status_check_contexts": ["ci/build", "ci/test"]}'
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_OUTPUT" "$SKIP_TEXT" "records the skip"
 assert_contains "$AUTO_BUMP_CALLS" 'issues/12/labels' "still labels the pull request"
 assert_contains "$AUTO_BUMP_CALLS" '/branches/main' "reads the branch, not branch_protections"
@@ -757,20 +787,20 @@ start_test "auto-merge is skipped when enable_status_check is false, even with t
 FAKE_BRANCH_JSON='{"name": "main", "enable_status_check": false, "status_check_contexts": ["*"]}'
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
 assert_contains "$AUTO_BUMP_OUTPUT" "$SKIP_TEXT" "skips when status checks are disabled"
-assert_not_contains "$(cat "$AUTO_BUMP_CURL_LOG")" "/merge" "no merge call with checks disabled"
+assert_file_not_contains "$AUTO_BUMP_CURL_LOG" "/merge" "no merge call with checks disabled"
 
 start_test "auto-merge is skipped when no contexts are configured"
 FAKE_BRANCH_JSON='{"name": "main", "enable_status_check": true, "status_check_contexts": []}'
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
 assert_contains "$AUTO_BUMP_OUTPUT" "$SKIP_TEXT" "skips with empty contexts"
-assert_not_contains "$(cat "$AUTO_BUMP_CURL_LOG")" "/merge" "no merge call with empty contexts"
+assert_file_not_contains "$AUTO_BUMP_CURL_LOG" "/merge" "no merge call with empty contexts"
 
 start_test "auto-merge is skipped when the branch cannot be read (non-200)"
 FAKE_BRANCH_JSON='{"message": "forbidden"}'
 FAKE_BRANCH_STATUS=403
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main 12 "$HEAD_ONE")"
 assert_contains "$AUTO_BUMP_OUTPUT" "could not read branch main" "records why it skipped"
-assert_not_contains "$(cat "$AUTO_BUMP_CURL_LOG")" "/merge" "never guesses; no merge call"
+assert_file_not_contains "$AUTO_BUMP_CURL_LOG" "/merge" "never guesses; no merge call"
 FAKE_BRANCH_STATUS=200
 
 finalize_two_consumers() {
@@ -792,7 +822,9 @@ for OPERATION in label-lookup label-create label-apply merge; do
 		fi
 		FAKE_BRANCH_JSON="$PROTECTED_MAIN_JSON"
 		AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_two_consumers)"
-		AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+		read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
+		printf -v warning_row '%-28s %-18s' consumer-a warning
+		printf -v success_row '%-28s %-18s' consumer-b auto-bump
 		if [ "$OPERATION" = "merge" ]; then
 			if [ "$MODE" = "http" ]; then
 				EXPECTED_DETAIL="warning: auto-merge request returned 500"
@@ -803,9 +835,9 @@ for OPERATION in label-lookup label-create label-apply merge; do
 			EXPECTED_DETAIL="warning: could not apply label auto-bump to PR #12"
 		fi
 		assert_contains "$AUTO_BUMP_OUTPUT" "STATUS=0" "still returns success"
-		assert_contains "$AUTO_BUMP_OUTPUT" "$(printf '%-28s %-18s' consumer-a warning)" "records a warning row for the first consumer"
+		assert_contains "$AUTO_BUMP_OUTPUT" "$warning_row" "records a warning row for the first consumer"
 		assert_contains "$AUTO_BUMP_OUTPUT" "$EXPECTED_DETAIL" "records the failure detail"
-		assert_contains "$AUTO_BUMP_OUTPUT" "$(printf '%-28s %-18s' consumer-b auto-bump)" "records success for the second consumer"
+		assert_contains "$AUTO_BUMP_OUTPUT" "$success_row" "records success for the second consumer"
 		assert_contains "$AUTO_BUMP_CALLS" "consumer-a/pulls/12/merge" "still requests the first consumer merge"
 		assert_contains "$AUTO_BUMP_CALLS" "consumer-b/pulls/12/merge" "processes the second consumer"
 	done
@@ -816,7 +848,7 @@ FAKE_FAILURE_MODE=""
 start_test "a pull request number that cannot be read is a recorded warning with no API calls"
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test finalize_pull_request consumer-a main "" "$HEAD_ONE")"
 assert_contains "$AUTO_BUMP_OUTPUT" "could not read the pull request number" "records the warning"
-assert_equals "" "$(cat "$AUTO_BUMP_CURL_LOG")" "makes no calls"
+assert_file_equals "" "$AUTO_BUMP_CURL_LOG" "makes no calls"
 
 start_test "a refreshed pull request re-requests auto-merge with the new head sha"
 refresh_with_new_head() {
@@ -829,7 +861,7 @@ refresh_with_new_head() {
 FAKE_LABELS_JSON='[{"id": 9, "name": "auto-bump"}]'
 FAKE_BRANCH_JSON="$PROTECTED_MAIN_JSON"
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test refresh_with_new_head)"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_OUTPUT" "STATUS=0" "refresh succeeds"
 assert_contains "$AUTO_BUMP_CALLS" 'issues/42/labels {"labels":[9]}' "labels the refreshed pull request"
 assert_contains "$AUTO_BUMP_CALLS" "pulls/42/merge" "re-requests auto-merge"
@@ -861,7 +893,7 @@ open_with_new_head() {
 	open_pull_request consumer-a main external/MFTLib
 }
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test open_with_new_head)"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_OUTPUT" "STATUS=0" "open succeeds"
 assert_contains "$AUTO_BUMP_CALLS" 'issues/31/labels' "labels the new pull request"
 assert_contains "$AUTO_BUMP_CALLS" 'by sync-consumers.","labels":[9]}' "includes the existing label in the creation payload"
@@ -871,7 +903,7 @@ assert_contains "$AUTO_BUMP_CALLS" '"head_commit_id":"'"$HEAD_ONE"'"' "checks th
 start_test "a newly opened pull request creates and includes a missing auto-bump label"
 FAKE_LABELS_JSON='[{"id": 5, "name": "bug"}]'
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test open_with_new_head)"
-AUTO_BUMP_CALLS="$(cat "$AUTO_BUMP_CURL_LOG")"
+read_capture AUTO_BUMP_CALLS "$AUTO_BUMP_CURL_LOG"
 assert_contains "$AUTO_BUMP_OUTPUT" "STATUS=0" "open succeeds"
 assert_contains "$AUTO_BUMP_CALLS" "POST https://fixture.invalid/api/v1/repos/schoen/consumer-a/labels" "creates the missing label"
 assert_contains "$AUTO_BUMP_CALLS" 'by sync-consumers.","labels":[77]}' "includes the created label in the creation payload"
@@ -934,8 +966,8 @@ make_consumer consumer-noid "$OLD_SHA" "../MFTLib.git"
 ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 RUN_STATUS=$?
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" "refusing to author bump commits" "says why"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_contains "$RUN_STDERR" "refusing to author bump commits" "says why"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 
 # --- integration tests: full main run against fixture repos ----------------
 
@@ -959,17 +991,17 @@ assert_equals 'claude-code' \
 assert_equals 'claude-code@example.invalid' \
     "$(git --git-dir="$FIXTURE_GITEA/schoen/consumer-a.git" log -1 --format=%ce "$BRANCH")" \
     "committer email matches the author"
-assert_contains "$(cat "$PR_LOG")" "consumer-a|main|$BRANCH|external/MFTLib" "a pull request was opened against main"
-assert_contains "$(cat "$RUN_STDOUT")" "expected 1 consumers, matched 1 consumers" "the summary counts the expected and matched consumers"
-assert_contains "$(cat "$RUN_STDOUT")" "consumer-a" "the summary names the repo"
+assert_file_contains "$PR_LOG" "consumer-a|main|$BRANCH|external/MFTLib" "a pull request was opened against main"
+assert_file_contains "$RUN_STDOUT" "expected 1 consumers, matched 1 consumers" "the summary counts the expected and matched consumers"
+assert_file_contains "$RUN_STDOUT" "consumer-a" "the summary names the repo"
 
 start_test "an already current consumer is skipped without failing"
 FIXTURE_REPOS="consumer-current"
 make_consumer consumer-current "$NEW_SHA" "../MFTLib.git"
 run_sync "$NEW_SHA"
 assert_equals "0" "$RUN_STATUS" "exits successfully"
-assert_contains "$(cat "$RUN_STDOUT")" "skipped" "reports the repo as skipped"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_contains "$RUN_STDOUT" "skipped" "reports the repo as skipped"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 
 start_test "a consumer with several stale gitlinks bumps each of them"
 FIXTURE_REPOS="consumer-multi"
@@ -1000,7 +1032,7 @@ run_sync "$NEW_SHA"
 assert_equals "0" "$RUN_STATUS" "exits successfully"
 assert_equals "$NEW_SHA" "$(gitlink_of consumer-pair-a "$BRANCH")" "bumps the first listed consumer"
 assert_equals "$NEW_SHA" "$(gitlink_of consumer-pair-b "$BRANCH")" "bumps the second listed consumer"
-assert_contains "$(cat "$RUN_STDOUT")" "examined 3 repos, expected 2 consumers, matched 2 consumers, attempted 2 bumps, 0 failed" \
+assert_file_contains "$RUN_STDOUT" "examined 3 repos, expected 2 consumers, matched 2 consumers, attempted 2 bumps, 0 failed" \
 	"the summary line carries the expected count"
 
 start_test "a listed repository without a submodule fails the run and writes nothing"
@@ -1008,10 +1040,10 @@ FIXTURE_REPOS="listed-plain"
 make_plain_repo listed-plain
 run_sync_listing "listed-plain" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" \
+assert_file_contains "$RUN_STDERR" \
 	"expected consumer listed-plain is listed in scripts/expected_consumers.txt but schoen/listed-plain has no MFTLib submodule gitlink on its default branch; if it no longer pins MFTLib by submodule, remove it from that list" \
 	"names the listed repository and the way out"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 assert_equals "" "$(bump_branch_refs_of listed-plain)" "pushes no branch"
 
 start_test "a listed legacy .mftlib/pin-only repo fails the run (issue #194)"
@@ -1021,7 +1053,7 @@ assert_equals "$OLD_SHA" \
 	"$(git --git-dir="$FIXTURE_GITEA/schoen/pin-only.git" show "main:.mftlib/pin")" "the fixture carries a pin file"
 run_sync_listing "pin-only" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero on the shape the old script accepted"
-assert_contains "$(cat "$RUN_STDERR")" "expected consumer pin-only is listed in scripts/expected_consumers.txt but schoen/pin-only has no MFTLib submodule gitlink" \
+assert_file_contains "$RUN_STDERR" "expected consumer pin-only is listed in scripts/expected_consumers.txt but schoen/pin-only has no MFTLib submodule gitlink" \
 	"reports the missing submodule"
 assert_equals "" "$(bump_branch_refs_of pin-only)" "pushes no branch"
 
@@ -1029,21 +1061,21 @@ start_test "a listed name that was never examined fails the run"
 FIXTURE_REPOS="bystander"
 run_sync_listing "ghost-repo" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" \
+assert_file_contains "$RUN_STDERR" \
 	"expected consumer ghost-repo is listed in scripts/expected_consumers.txt but no repository named ghost-repo owned by schoen was examined; check the spelling and that the bot can read it" \
 	"names the spelling check"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 
 start_test "a consumer found but not listed fails the run and writes nothing"
 FIXTURE_REPOS="consumer-unlisted"
 make_consumer consumer-unlisted "$OLD_SHA" "../MFTLib.git"
 run_sync_listing "" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" \
+assert_file_contains "$RUN_STDERR" \
 	"schoen/consumer-unlisted pins MFTLib with a submodule gitlink but is not listed in scripts/expected_consumers.txt; add consumer-unlisted to that file" \
 	"tells the reader to add the name"
 assert_equals "" "$(bump_branch_refs_of consumer-unlisted)" "pushes no branch"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 
 start_test "an unlisted consumer beside a listed one stops the listed one from being bumped"
 FIXTURE_REPOS="consumer-listed consumer-stray"
@@ -1054,33 +1086,33 @@ make_consumer consumer-stray "$OLD_SHA" "../MFTLib.git"
 	run_sync_listing "consumer-listed" "$NEW_SHA"
 	printf '%s' "$RUN_STATUS" >"$FIXTURE_ROOT/mismatch-status"
 )
-RUN_STATUS="$(cat "$FIXTURE_ROOT/mismatch-status")"
+read_capture RUN_STATUS "$FIXTURE_ROOT/mismatch-status"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" "schoen/consumer-stray pins MFTLib with a submodule gitlink but is not listed" \
+assert_file_contains "$RUN_STDERR" "schoen/consumer-stray pins MFTLib with a submodule gitlink but is not listed" \
 	"reports the unlisted consumer"
 assert_equals "" "$(bump_branch_refs_of consumer-listed)" "the listed consumer is not bumped"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 assert_equals "no" "$([ -e "$FIXTURE_ROOT/writer-entry" ] && echo yes || echo no)" "does not enter the writer"
 
 start_test "every mismatch is reported before the run exits"
 FIXTURE_REPOS="listed-plain consumer-stray"
 run_sync_listing "listed-plain ghost-repo" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" "expected consumer listed-plain is listed" "reports the repository without a submodule"
-assert_contains "$(cat "$RUN_STDERR")" "expected consumer ghost-repo is listed" "reports the unexamined name"
-assert_contains "$(cat "$RUN_STDERR")" "schoen/consumer-stray pins MFTLib" "reports the unlisted consumer"
+assert_file_contains "$RUN_STDERR" "expected consumer listed-plain is listed" "reports the repository without a submodule"
+assert_file_contains "$RUN_STDERR" "expected consumer ghost-repo is listed" "reports the unexamined name"
+assert_file_contains "$RUN_STDERR" "schoen/consumer-stray pins MFTLib" "reports the unlisted consumer"
 
 start_test "an empty list and no consumer is dormant: nothing to bump, exit zero"
 FIXTURE_REPOS="no-submodules bystander"
 make_plain_repo no-submodules
 run_sync_listing "" "$NEW_SHA"
 assert_equals "0" "$RUN_STATUS" "exits successfully"
-assert_contains "$(cat "$RUN_STDOUT")" \
+assert_file_contains "$RUN_STDOUT" \
 	"sync_consumers.sh: dormant: scripts/expected_consumers.txt lists no consumers and no repository owned by schoen pins MFTLib with a submodule gitlink; nothing to bump" \
 	"prints the dormant line"
-assert_contains "$(cat "$RUN_STDOUT")" "examined 2 repos, expected 0 consumers, matched 0 consumers, attempted 0 bumps, 0 failed" \
+assert_file_contains "$RUN_STDOUT" "examined 2 repos, expected 0 consumers, matched 0 consumers, attempted 0 bumps, 0 failed" \
 	"still prints the summary line"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 assert_equals "" "$(bump_branch_refs_of no-submodules)" "pushes no branch"
 
 start_test "an empty list is dormant beside a repository whose submodule is not MFTLib"
@@ -1088,9 +1120,9 @@ FIXTURE_REPOS="other-submodule"
 make_consumer other-submodule "$OLD_SHA" "../other-library.git"
 run_sync_listing "" "$NEW_SHA"
 assert_equals "0" "$RUN_STATUS" "exits successfully"
-assert_contains "$(cat "$RUN_STDOUT")" "dormant: scripts/expected_consumers.txt lists no consumers" "prints the dormant line"
+assert_file_contains "$RUN_STDOUT" "dormant: scripts/expected_consumers.txt lists no consumers" "prints the dormant line"
 assert_equals "" "$(bump_branch_refs_of other-submodule)" "pushes no branch"
-assert_equals "" "$(cat "$PR_LOG")" "opens no pull request"
+assert_file_equals "" "$PR_LOG" "opens no pull request"
 
 start_test "a dormant run still fails when a repository could not be read"
 FIXTURE_REPOS="unreadable-repo"
@@ -1103,17 +1135,18 @@ make_plain_repo unreadable-repo
 ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 RUN_STATUS=$?
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_not_contains "$(cat "$RUN_STDOUT")" "dormant:" "does not claim to be dormant"
-assert_not_contains "$(cat "$RUN_STDERR")" "no MFTLib submodule gitlink" "an unreadable repository is not reported as missing a submodule"
+assert_file_not_contains "$RUN_STDOUT" "dormant:" "does not claim to be dormant"
+assert_file_not_contains "$RUN_STDERR" "no MFTLib submodule gitlink" "an unreadable repository is not reported as missing a submodule"
 
 # --- list reading ------------------------------------------------------------
 
 LIST_FILE="$FIXTURE_ROOT/list-under-test.txt"
 run_read_list() {
 	# run_read_list <file>: capture read_expected_consumers output and status.
-	LIST_STDOUT="$(read_expected_consumers "$1" "$SELF_REPO" 2>"$FIXTURE_ROOT/list-stderr.txt")"
+	read_expected_consumers "$1" "$SELF_REPO" >"$FIXTURE_ROOT/list-stdout.txt" 2>"$FIXTURE_ROOT/list-stderr.txt"
 	LIST_STATUS=$?
-	LIST_STDERR="$(cat "$FIXTURE_ROOT/list-stderr.txt")"
+	read_capture LIST_STDOUT "$FIXTURE_ROOT/list-stdout.txt"
+	read_capture LIST_STDERR "$FIXTURE_ROOT/list-stderr.txt"
 }
 
 start_test "the list reader accepts comments, blank lines, CRLF endings and surrounding blanks"
@@ -1169,8 +1202,8 @@ printf '# header\nschoen/file-wizard\n' >"$LIST_FILE"
 ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 RUN_STATUS=$?
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDERR")" "$LIST_FILE:2:" "names the file and line"
-assert_not_contains "$(cat "$RUN_STDERR")" "UNEXPECTED_TRANSPORT" "no transport before validation"
+assert_file_contains "$RUN_STDERR" "$LIST_FILE:2:" "names the file and line"
+assert_file_not_contains "$RUN_STDERR" "UNEXPECTED_TRANSPORT" "no transport before validation"
 
 start_test "the tracked expected-consumers list parses"
 run_read_list "$SCRIPT_DIRECTORY/expected_consumers.txt"
@@ -1194,10 +1227,10 @@ git clone -q "$FIXTURE_GITEA/schoen/consumer-broken.git" "$BROKEN_WORK" 2>/dev/n
 )
 run_sync_listing "consumer-a2" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDOUT")" "consumer-broken" "reports the broken repo"
-assert_contains "$(cat "$RUN_STDOUT")" "is not a readable gitlink" "explains the failure"
-assert_not_contains "$(cat "$RUN_STDERR")" "consumer-broken pins MFTLib" "does not report an unlisted consumer"
-assert_not_contains "$(cat "$RUN_STDERR")" "expected consumer consumer-broken" "does not report a missing consumer"
+assert_file_contains "$RUN_STDOUT" "consumer-broken" "reports the broken repo"
+assert_file_contains "$RUN_STDOUT" "is not a readable gitlink" "explains the failure"
+assert_file_not_contains "$RUN_STDERR" "consumer-broken pins MFTLib" "does not report an unlisted consumer"
+assert_file_not_contains "$RUN_STDERR" "expected consumer consumer-broken" "does not report a missing consumer"
 assert_equals "$NEW_SHA" "$(gitlink_of consumer-a2 "$BRANCH")" "still bumps the healthy consumer"
 
 # --- integration: rebuild versus append of an existing bump branch ----------
@@ -1225,9 +1258,9 @@ run_sync "$NEW_SHA"
 : >"$FINALIZE_LOG"
 FIXTURE_CREATE_CONFLICT=true UPDATE_PR_EXIT=1 run_sync "$NEWER_SHA"
 assert_equals "1" "$RUN_STATUS" "the first run reports the failed PATCH"
-assert_contains "$(cat "$RUN_STDOUT")" "PR update (PATCH) failed" "reports the publication failure"
+assert_file_contains "$RUN_STDOUT" "PR update (PATCH) failed" "reports the publication failure"
 assert_equals "$NEWER_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the push landed before PATCH failed"
-assert_equals "" "$(cat "$FINALIZE_LOG")" "failed PATCH does not request auto-merge"
+assert_file_equals "" "$FINALIZE_LOG" "failed PATCH does not request auto-merge"
 RETRY_TIP="$(bump_tip_of consumer-refresh-retry)"
 # Reject all pushes so a retry must reuse the observed head.
 printf '#!/bin/sh\nexit 1\n' >"$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/hooks/pre-receive"
@@ -1236,10 +1269,10 @@ chmod +x "$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/hooks/pre-receive"
 UPDATE_PR_EXIT=0 run_sync "$NEWER_SHA"
 assert_equals "0" "$RUN_STATUS" "the same-pin retry succeeds"
 assert_equals "$RETRY_TIP" "$(bump_tip_of consumer-refresh-retry)" "the retry preserves the bump head"
-assert_contains "$(cat "$UPDATE_PR_LOG")" \
+assert_file_contains "$UPDATE_PR_LOG" \
 	"consumer-refresh-retry|1|chore: bump MFTLib pin to ${NEWER_SHA:0:12}|## Problem" \
 	"refreshes the PR metadata for the observed pin"
-assert_equals "consumer-refresh-retry|main|1|$RETRY_TIP" "$(cat "$FINALIZE_LOG")" \
+assert_file_equals "consumer-refresh-retry|main|1|$RETRY_TIP" "$FINALIZE_LOG" \
 	"re-requests auto-merge with the observed bump head"
 
 start_test "a bump branch carrying a foreign commit gets the pin appended without force"
@@ -1273,8 +1306,8 @@ BEFORE_TIP="$(bump_tip_of consumer-append)"
 run_sync "$NEWER_SHA"
 assert_equals "0" "$RUN_STATUS" "exits successfully"
 assert_equals "$BEFORE_TIP" "$(bump_tip_of consumer-append)" "the branch tip is unchanged"
-assert_equals "" "$(cat "$UPDATE_PR_LOG")" "preserves append PR metadata"
-assert_equals "consumer-append|main|1|$BEFORE_TIP" "$(cat "$FINALIZE_LOG")" "re-requests auto-merge for the unchanged head"
+assert_file_equals "" "$UPDATE_PR_LOG" "preserves append PR metadata"
+assert_file_equals "consumer-append|main|1|$BEFORE_TIP" "$FINALIZE_LOG" "re-requests auto-merge for the unchanged head"
 
 start_test "a rejected append push is a failure and is never retried with force"
 FIXTURE_REPOS="consumer-reject"
@@ -1300,7 +1333,7 @@ exit 1
 chmod +x "$FIXTURE_GITEA/schoen/consumer-reject.git/hooks/pre-receive"
 run_sync "$NEWER_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
-assert_contains "$(cat "$RUN_STDOUT")" "not retried with force" "the summary says force was not used"
+assert_file_contains "$RUN_STDOUT" "not retried with force" "the summary says force was not used"
 assert_equals "$REJECT_TIP" "$(bump_tip_of consumer-reject)" "the branch tip is untouched"
 
 start_test "fixture setup ignores inherited Git overrides and never pushes to a foreign remote"
@@ -1316,7 +1349,7 @@ printf '[user]
 	name = original-owner
 	email = owner@example.invalid
 ' >"$OWNED_CONFIG"
-OWNED_CONFIG_BEFORE="$(cat "$OWNED_CONFIG")"
+read_capture OWNED_CONFIG_BEFORE "$OWNED_CONFIG"
 PROBE_IDENTITY="$(
 	GIT_CONFIG="$OWNED_CONFIG" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.pushurl GIT_CONFIG_VALUE_0="$FOREIGN_REMOTE" \
 		GIT_AUTHOR_NAME=intruder GIT_AUTHOR_EMAIL=intruder@example.invalid \
@@ -1327,7 +1360,7 @@ assert_equals "fixture <fixture@example.invalid> / fixture <fixture@example.inva
 	"$PROBE_IDENTITY" "seeded history is authored by the fixture identity"
 assert_equals "" "$(git --git-dir="$FOREIGN_REMOTE" for-each-ref)" \
 	"the foreign push destination was never contacted"
-assert_equals "$OWNED_CONFIG_BEFORE" "$(cat "$OWNED_CONFIG")" 	"the inherited GIT_CONFIG file was left unchanged"
+assert_file_equals "$OWNED_CONFIG_BEFORE" "$OWNED_CONFIG" 	"the inherited GIT_CONFIG file was left unchanged"
 
 # --- settle gate and batching -----------------------------------------------
 
@@ -1342,31 +1375,28 @@ SETTLE_STDOUT="$FIXTURE_ROOT/settle_stdout.txt"
 SETTLE_STDERR="$FIXTURE_ROOT/settle_stderr.txt"
 SETTLE_STATUS=0
 
+# The CLI case launches a separate Bash, and the end-to-end replay supplies its
+# own origin reader. These doubles serve only the in-process settle cases.
+settle_sleep() {
+	printf '%s\n' "$1" >>"$SETTLE_SLEEP_LOG"
+	return "$sleep_status"
+}
+
+settle_read_main_tip() {
+	printf 'read\n' >>"$SETTLE_TIP_CALLS"
+	printf '%s' "$tip_output"
+	return "$tip_status"
+}
+
 run_settle_unit() {
-	# run_settle_unit <env_seconds_mode> <sleep_rc> <tip_rc> <tip_output> [extra_args...]
-	# env_seconds_mode: "unset" leaves MFTLIB_SYNC_SETTLE_SECONDS unset; any other
-	# value is exported verbatim (including empty string).
-	local env_mode="$1" sleep_rc="$2" tip_rc="$3" tip_output="$4"
+	local env_mode="$1" sleep_status="$2" tip_status="$3" tip_output="$4"
+	local MFTLIB_SYNC_SETTLE_SECONDS
 	shift 4
 	: >"$SETTLE_SLEEP_LOG"
 	: >"$SETTLE_TIP_CALLS"
-	(
-		if [ "$env_mode" = "unset" ]; then
-			unset MFTLIB_SYNC_SETTLE_SECONDS
-		else
-			export MFTLIB_SYNC_SETTLE_SECONDS="$env_mode"
-		fi
-		settle_sleep() {
-			printf '%s\n' "$1" >>"$SETTLE_SLEEP_LOG"
-			return "$sleep_rc"
-		}
-		settle_read_main_tip() {
-			printf 'read\n' >>"$SETTLE_TIP_CALLS"
-			printf '%s' "$tip_output"
-			return "$tip_rc"
-		}
-		settle_before_sync "$@"
-	) >"$SETTLE_STDOUT" 2>"$SETTLE_STDERR"
+	unset MFTLIB_SYNC_SETTLE_SECONDS
+	if [[ "$env_mode" != unset ]]; then export MFTLIB_SYNC_SETTLE_SECONDS="$env_mode"; fi
+	settle_before_sync "$@" >"$SETTLE_STDOUT" 2>"$SETTLE_STDERR"
 	SETTLE_STATUS=$?
 }
 
@@ -1378,45 +1408,45 @@ SHA_R="1f9f9527b22f0f561237491ca0d94185bee10d08"
 start_test "settle_before_sync defaults to 900s, emits only the validated SHA on stdout, and logs to stderr"
 run_settle_unit "unset" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
 assert_equals "0" "$SETTLE_STATUS" "exits successfully"
-assert_equals "900" "$(cat "$SETTLE_SLEEP_LOG")" "waits the default 900 seconds"
-assert_equals "$SHA_A" "$(cat "$SETTLE_STDOUT")" "stdout carries only the validated 40-hex SHA"
-assert_contains "$(cat "$SETTLE_STDERR")" "waiting 900s" "stderr logs the wait window"
-assert_contains "$(cat "$SETTLE_STDERR")" "selected refs/heads/main at $SHA_A" "stderr logs the selected SHA"
-assert_not_contains "$(cat "$SETTLE_STDERR")" "fixture-token" "stderr logs no credentials"
+assert_file_equals "900" "$SETTLE_SLEEP_LOG" "waits the default 900 seconds"
+assert_file_equals "$SHA_A" "$SETTLE_STDOUT" "stdout carries only the validated 40-hex SHA"
+assert_file_contains "$SETTLE_STDERR" "waiting 900s" "stderr logs the wait window"
+assert_file_contains "$SETTLE_STDERR" "selected refs/heads/main at $SHA_A" "stderr logs the selected SHA"
+assert_file_not_contains "$SETTLE_STDERR" "fixture-token" "stderr logs no credentials"
 
 start_test "settle_before_sync honors MFTLIB_SYNC_SETTLE_SECONDS override including zero and empty-as-default"
 run_settle_unit "120" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_B")"
 assert_equals "0" "$SETTLE_STATUS" "accepts explicit override"
-assert_equals "120" "$(cat "$SETTLE_SLEEP_LOG")" "waits the overridden duration"
-assert_equals "$SHA_B" "$(cat "$SETTLE_STDOUT")" "emits the selected SHA"
+assert_file_equals "120" "$SETTLE_SLEEP_LOG" "waits the overridden duration"
+assert_file_equals "$SHA_B" "$SETTLE_STDOUT" "emits the selected SHA"
 run_settle_unit "0" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_C")"
 assert_equals "0" "$SETTLE_STATUS" "accepts zero seconds"
-assert_equals "0" "$(cat "$SETTLE_SLEEP_LOG")" "passes zero to settle_sleep"
+assert_file_equals "0" "$SETTLE_SLEEP_LOG" "passes zero to settle_sleep"
 run_settle_unit "" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
 assert_equals "0" "$SETTLE_STATUS" "empty repository variable falls back to default"
-assert_equals "900" "$(cat "$SETTLE_SLEEP_LOG")" "empty variable waits default 900 seconds"
+assert_file_equals "900" "$SETTLE_SLEEP_LOG" "empty variable waits default 900 seconds"
 
 start_test "settle_before_sync rejects invalid settle durations and unexpected arguments before waiting"
 for BAD_SECONDS in "-1" "abc" "15m" "1.5" " 10" "9223372036854775808"; do
 	run_settle_unit "$BAD_SECONDS" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
 	assert_equals "1" "$SETTLE_STATUS" "rejects MFTLIB_SYNC_SETTLE_SECONDS='$BAD_SECONDS'"
-	assert_equals "" "$(cat "$SETTLE_STDOUT")" "emits no SHA for '$BAD_SECONDS'"
-	assert_equals "" "$(cat "$SETTLE_SLEEP_LOG")" "never sleeps for '$BAD_SECONDS'"
-	assert_equals "" "$(cat "$SETTLE_TIP_CALLS")" "never reads tip for '$BAD_SECONDS'"
+	assert_file_equals "" "$SETTLE_STDOUT" "emits no SHA for '$BAD_SECONDS'"
+	assert_file_equals "" "$SETTLE_SLEEP_LOG" "never sleeps for '$BAD_SECONDS'"
+	assert_file_equals "" "$SETTLE_TIP_CALLS" "never reads tip for '$BAD_SECONDS'"
 done
 run_settle_unit "0" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")" "unexpected-arg"
 assert_equals "1" "$SETTLE_STATUS" "rejects unexpected positional arguments"
-assert_equals "" "$(cat "$SETTLE_STDOUT")" "emits no SHA on unexpected arguments"
+assert_file_equals "" "$SETTLE_STDOUT" "emits no SHA on unexpected arguments"
 
 start_test "settle_before_sync fails without emitting a SHA when the wait is interrupted or tip lookup fails or is malformed"
 run_settle_unit "900" 143 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
 assert_equals "1" "$SETTLE_STATUS" "interrupted wait fails"
-assert_equals "" "$(cat "$SETTLE_STDOUT")" "interrupted wait emits no SHA"
-assert_equals "" "$(cat "$SETTLE_TIP_CALLS")" "interrupted wait does not read tip"
+assert_file_equals "" "$SETTLE_STDOUT" "interrupted wait emits no SHA"
+assert_file_equals "" "$SETTLE_TIP_CALLS" "interrupted wait does not read tip"
 
 run_settle_unit "0" 0 2 ""
 assert_equals "1" "$SETTLE_STATUS" "missing ref (ls-remote exit 2) fails"
-assert_equals "" "$(cat "$SETTLE_STDOUT")" "missing ref emits no SHA"
+assert_file_equals "" "$SETTLE_STDOUT" "missing ref emits no SHA"
 
 for MALFORMED in \
 	"" \
@@ -1427,7 +1457,7 @@ for MALFORMED in \
 	"$(printf '%s\trefs/heads/main\n%s\trefs/heads/main\n' "$SHA_A" "$SHA_B")"; do
 	run_settle_unit "0" 0 0 "$MALFORMED"
 	assert_equals "1" "$SETTLE_STATUS" "malformed ls-remote output fails"
-	assert_equals "" "$(cat "$SETTLE_STDOUT")" "malformed output emits no SHA"
+	assert_file_equals "" "$SETTLE_STDOUT" "malformed output emits no SHA"
 done
 
 start_test "settle_before_sync CLI reads refs/heads/main from a real local origin fixture"
@@ -1438,7 +1468,7 @@ CLI_SHA="$(cd "$SETTLE_CLONE" && MFTLIB_SYNC_SETTLE_SECONDS=0 bash "$SETTLE_SCRI
 CLI_STATUS=$?
 assert_equals "0" "$CLI_STATUS" "CLI exits successfully against local bare origin"
 assert_equals "$EXPECTED_MAIN_TIP" "$CLI_SHA" "CLI emits exact refs/heads/main tip"
-assert_contains "$(cat "$SETTLE_STDERR")" "selected refs/heads/main at $EXPECTED_MAIN_TIP" "CLI logs selection to stderr"
+assert_file_contains "$SETTLE_STDERR" "selected refs/heads/main at $EXPECTED_MAIN_TIP" "CLI logs selection to stderr"
 
 # --- batching decision replay at the script seam ----------------------------
 # Mirror the workflow's path-ignore filter and push/dispatch gating at the
@@ -1486,9 +1516,9 @@ replay_push_batch() {
 				printf 'FANOUT %s\n' "$pending_sha"
 			fi
 		elif [ "$mode" = "settled_main" ]; then
-			run_settle_unit "0" 0 0 "$(printf '%s\trefs/heads/main\n' "$current_tip")"
-			if [ "$SETTLE_STATUS" -eq 0 ] && [ -n "$(cat "$SETTLE_STDOUT")" ]; then
-				selected="$(cat "$SETTLE_STDOUT")"
+			run_settle_unit "0" 0 0 "$current_tip"$'\trefs/heads/main'
+			read_capture selected "$SETTLE_STDOUT" || return
+			if [ "$SETTLE_STATUS" -eq 0 ] && [ -n "$selected" ]; then
 				printf 'FANOUT %s\n' "$selected"
 			fi
 		fi
@@ -1565,9 +1595,9 @@ assert_equals "$DISPATCH_PIN" "$(gitlink_of consumer-batch-a "$BRANCH")" "the op
 assert_equals "$OPEN_BUMP_TIP" "$(bump_tip_of consumer-batch-a)" "the open bump ref was not touched"
 assert_equals "$DISPATCH_PIN" "$(gitlink_of consumer-batch-b main)" "the default branch still pins R"
 assert_equals "" "$(bump_branch_refs_of consumer-batch-b)" "no rollback PR branch is created after a merge"
-assert_contains "$(cat "$RUN_STDOUT")" "include a newer main commit" "the writer reports why it skipped newer pins"
+assert_file_contains "$RUN_STDOUT" "include a newer main commit" "the writer reports why it skipped newer pins"
 assert_equals "$SETTLED_PIN" "$(gitlink_of consumer-batch-lagging "$BRANCH")" "a lagging consumer still gets the window-close SHA A"
-assert_equals "consumer-batch-lagging|main|$BRANCH|external/MFTLib|rebuild" "$(cat "$PR_LOG")" "only the lagging consumer gets a PR write"
+assert_file_equals "consumer-batch-lagging|main|$BRANCH|external/MFTLib|rebuild" "$PR_LOG" "only the lagging consumer gets a PR write"
 
 # --- workflow trigger and job wiring ----------------------------------------
 

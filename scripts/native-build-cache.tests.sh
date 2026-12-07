@@ -15,6 +15,27 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 assert_equal() { [[ "$1" == "$2" ]] || fail "$3: expected [$1], got [$2]"; }
 assert_differs() { [[ "$1" != "$2" ]] || fail "$3: values should differ ($1)"; }
 
+read_capture() {
+    local -n captured="$1"
+    [[ -r "$2" ]] || fail "cannot read capture: $2"
+    IFS= read -r -d '' captured < "$2" || :
+    while [[ $captured == *$'\n' ]]; do captured=${captured%$'\n'}; done
+}
+
+capture_key() {
+    local destination="$1"
+    shift
+    native_cache_key "$@" > "$scratch/capture" || fail 'native_cache_key failed'
+    read_capture "$destination" "$scratch/capture"
+}
+
+capture_main_key() {
+    local destination="$1"
+    shift
+    native_cache_key_main "$@" > "$scratch/capture" || fail 'native_cache_key_main failed'
+    read_capture "$destination" "$scratch/capture"
+}
+
 # 1. The key input list is pinned. A new native input outside this list must be added here and in the key script.
 expected_files='Directory.Build.props
 Directory.Build.targets
@@ -24,18 +45,22 @@ scripts/build-windows.ps1
 scripts/coverage-linux.sh
 scripts/native-build-cache-key.sh
 scripts/windows-tools.ps1'
-assert_equal "$expected_files" "$(native_cache_key_files)" 'key input files'
+actual_files='' actual_flavors=''
+native_cache_key_files > "$scratch/capture"
+read_capture actual_files "$scratch/capture"
+native_cache_key_flavors > "$scratch/capture"
+read_capture actual_flavors "$scratch/capture"
+assert_equal "$expected_files" "$actual_files" 'key input files'
 assert_equal 'windows-release
 windows-debug
 linux-coverage
-linux-release' "$(native_cache_key_flavors)" 'key flavors'
-while IFS= read -r path; do
-    git -C "$root" ls-files --error-unmatch -- "$path" > /dev/null || fail "key input $path is not tracked"
-done < <(native_cache_key_files)
+linux-release' "$actual_flavors" 'key flavors'
+mapfile -t key_files <<< "$actual_files"
+git -C "$root" ls-files --error-unmatch -- "${key_files[@]}" > /dev/null || fail 'a key input is not tracked'
 
 # 2. Every workflow use of the key script names a known flavor.
 while IFS= read -r flavor; do
-    native_cache_key_flavors | grep -qxF -- "$flavor" || fail "workflow names unknown flavor $flavor"
+    [[ $'\n'"$actual_flavors"$'\n' == *$'\n'"$flavor"$'\n'* ]] || fail "workflow names unknown flavor $flavor"
 done < <(tr -d '\r' < "$root/.gitea/workflows/test.yml" | sed -n 's/.*native-build-cache-key\.sh \([a-z-]*\)$/\1/p')
 
 # 3. On Linux, the preprocessor's dependency list shows no source reads a file outside MFTLibNative/. Headers that do
@@ -99,7 +124,7 @@ fi
 # 4. One real HEAD supplies the native tree and all external blobs.
 fixture="$scratch/fixture"
 mkdir -p "$fixture/MFTLibNative" "$fixture/scripts"
-while IFS= read -r path; do printf '%s\n' "$path" > "$fixture/$path"; done < <(native_cache_key_files)
+for path in "${key_files[@]}"; do printf '%s\n' "$path" > "$fixture/$path"; done
 printf 'int main() {}\n' > "$fixture/MFTLibNative/source.cpp"
 git -C "$fixture" init -q
 git -C "$fixture" add -A
@@ -120,52 +145,70 @@ if command -v g++ > /dev/null; then
         grep -Fx "outside the key: $fixture/release-only.h" "$scratch/probe-error" || fail 'Release probe failed for the wrong reason'
     fi
 fi
-baseline="$(native_cache_key linux-coverage toolchain 1 "$fixture")"
+baseline=''
+capture_key baseline linux-coverage toolchain 1 "$fixture"
 [[ $baseline =~ ^native-linux-coverage-[0-9a-f]{32}$ ]] || fail 'real HEAD did not produce a key'
+# Keep the git double out of the real Git fixtures.
 (
     git() {
         [[ $# == 4 && $1 == -C && $3 == rev-parse && $4 == HEAD:* ]] || return 1
         if [[ ${4#HEAD:} == "${changed_input:-}" ]]; then printf 'changed\n'; else printf 'original\n'; fi
     }
-    baseline="$(native_cache_key linux-coverage toolchain 1 "$fixture")"
-    assert_equal "$baseline" "$(native_cache_key linux-coverage toolchain 1 "$fixture")" 'key is deterministic'
-    comma_key="$(native_cache_key linux-coverage toolchain review,epoch "$fixture")"
+    repeated='' comma_key='' changed='' first_key='' second_key=''
+    capture_key baseline linux-coverage toolchain 1 "$fixture"
+    capture_key repeated linux-coverage toolchain 1 "$fixture"
+    assert_equal "$baseline" "$repeated" 'key is deterministic'
+    capture_key comma_key linux-coverage toolchain review,epoch "$fixture"
     [[ $comma_key =~ ^native-linux-coverage-[0-9a-f]{32}$ ]] || fail "unsafe epoch in key: $comma_key"
-    assert_differs "$baseline" "$(native_cache_key linux-release toolchain 1 "$fixture")" 'flavor'
-    assert_differs "$baseline" "$(native_cache_key linux-coverage other-toolchain 1 "$fixture")" 'toolchain'
-    assert_differs "$baseline" "$(native_cache_key linux-coverage toolchain 2 "$fixture")" 'epoch'
-    for path in MFTLibNative $expected_files; do
-        changed="$(changed_input="$path" native_cache_key linux-coverage toolchain 1 "$fixture")"
+    capture_key changed linux-release toolchain 1 "$fixture"
+    assert_differs "$baseline" "$changed" 'flavor'
+    capture_key changed linux-coverage other-toolchain 1 "$fixture"
+    assert_differs "$baseline" "$changed" 'toolchain'
+    capture_key changed linux-coverage toolchain 2 "$fixture"
+    assert_differs "$baseline" "$changed" 'epoch'
+    for path in MFTLibNative "${key_files[@]}"; do
+        changed_input="$path" capture_key changed linux-coverage toolchain 1 "$fixture"
         assert_differs "$baseline" "$changed" "input $path"
     done
-    assert_differs "$(native_cache_key linux-release toolchain 1 "$scratch/elsewhere")" \
-        "$(native_cache_key linux-release toolchain 1 "$scratch/other")" 'Linux workspace path'
-    assert_equal "$(native_cache_key windows-release toolchain 1 "$scratch/elsewhere")" \
-        "$(native_cache_key windows-release toolchain 1 "$scratch/other")" 'Windows key ignores the workspace path'
+    capture_key first_key linux-release toolchain 1 "$scratch/elsewhere"
+    capture_key second_key linux-release toolchain 1 "$scratch/other"
+    assert_differs "$first_key" "$second_key" 'Linux workspace path'
+    capture_key first_key windows-release toolchain 1 "$scratch/elsewhere"
+    capture_key second_key windows-release toolchain 1 "$scratch/other"
+    assert_equal "$first_key" "$second_key" 'Windows key ignores the workspace path'
 )
 # An unavailable key fails open: an empty key and exit status zero, so the workflow skips the cache and builds.
 mkdir -p "$scratch/not-a-repository/scripts"
 cp "$root/scripts/native-build-cache-key.sh" "$scratch/not-a-repository/scripts/"
 CXX=g++ GIT_CEILING_DIRECTORIES="$scratch" GITHUB_OUTPUT="$scratch/output" bash "$scratch/not-a-repository/scripts/native-build-cache-key.sh" linux-release > /dev/null 2>&1
-assert_equal 'key=' "$(cat "$scratch/output")" 'unavailable key is empty'
+unavailable_key=''
+read_capture unavailable_key "$scratch/output"
+assert_equal 'key=' "$unavailable_key" 'unavailable key is empty'
 sha256sum() { return 17; }
 if native_cache_key linux-release toolchain 1 "$fixture" > /dev/null; then
     fail 'failed hash producer must not publish a cache key'
 fi
 unset -f sha256sum
+check_linux_override() {
+    local -x CXX=g++ "$1"
+    local overridden_key
+    capture_main_key overridden_key linux-coverage
+    assert_equal 'key=' "$overridden_key" "override $1 bypasses cache"
+}
 for override in 'CXX=clang++' 'CXXFLAGS=-DNDEBUG' 'LDFLAGS=-s' 'CMAKE_TOOLCHAIN_FILE=custom.cmake'; do
-    (
-        export CXX=g++ "${override?}"
-        assert_equal 'key=' "$(native_cache_key_main linux-coverage)" "override $override bypasses cache"
-    )
+    check_linux_override "$override"
 done
 (
     unset CL _CL_
     pwsh() { printf '%s\n' 'fixture toolchain'; }
-    windows_key() { GITHUB_ACTIONS=true GITHUB_OUTPUT='' native_cache_key_main windows-release; }
-    [[ $(windows_key) =~ ^key=native-windows-release-[0-9a-f]{32}$ ]] || fail 'expected a Windows key without overrides'
-    assert_equal 'key=' "$(CL=/Od windows_key)" 'CL bypasses cache'
-    assert_equal 'key=' "$(_CL_=/Od windows_key)" '_CL_ bypasses cache'
+    export GITHUB_ACTIONS=true GITHUB_OUTPUT=''
+    windows_output='' overridden_key=''
+    capture_main_key windows_output windows-release
+    [[ $windows_output =~ ^key=native-windows-release-[0-9a-f]{32}$ ]] || fail 'expected a Windows key without overrides'
+    CL=/Od capture_main_key overridden_key windows-release
+    assert_equal 'key=' "$overridden_key" 'CL bypasses cache'
+    _CL_=/Od capture_main_key overridden_key windows-release
+    assert_equal 'key=' "$overridden_key" '_CL_ bypasses cache'
 )
 unknown_status=0
 bash "$root/scripts/native-build-cache-key.sh" unknown-flavor > /dev/null 2>&1 || unknown_status=$?
@@ -199,7 +242,17 @@ run_script() {
         || { cat "$scratch/script-output" >&2; fail "$script $* failed"; }
 }
 export STUB_LOG="$scratch/stub.log"
-cmake_calls() { grep -c '^cmake ' "$STUB_LOG" || true; }
+read_stub_log() {
+    local line
+    cmake_calls=0 dotnet_test_calls=0 test_filters=''
+    while IFS= read -r line; do
+        case "$line" in
+            'cmake '*) cmake_calls=$((cmake_calls + 1)) ;;
+            'dotnet test '*) dotnet_test_calls=$((dotnet_test_calls + 1)) ;;
+            'test filter:'*) test_filters+="${test_filters:+$'\n'}$line" ;;
+        esac
+    done < "$STUB_LOG"
+}
 
 # shellcheck source=build-linux.sh
 source "$root/scripts/build-linux.sh"
@@ -226,9 +279,10 @@ for case_name in no-flag supplied-valid supplied-missing supplied-empty; do
 done
 printf 'library\n' > "$BUILD_DIR/libMFTLibNative.so"
 run_script "$ROOT" build-linux.sh --native-output-supplied
-assert_equal 2 "$(cmake_calls)" 'release wrapper: valid supplied output skips the native cmake, the demo still configures and builds'
-assert_equal 1 "$(grep -c '^dotnet test ' "$STUB_LOG")" 'release wrapper runs managed tests once'
-assert_equal 'test filter: TestCategory=Smoke' "$(grep '^test filter:' "$STUB_LOG")" 'release wrapper selects Smoke'
+read_stub_log
+assert_equal 2 "$cmake_calls" 'release wrapper: valid supplied output skips the native cmake, the demo still configures and builds'
+assert_equal 1 "$dotnet_test_calls" 'release wrapper runs managed tests once'
+assert_equal 'test filter: TestCategory=Smoke' "$test_filters" 'release wrapper selects Smoke'
 
 ROOT="$scratch/coverage"
 BUILD_DIR="$ROOT/build/linux-coverage"
@@ -285,9 +339,12 @@ chmod +x "$stubs/ninja"
 git -C "$ROOT" init -q
 git -C "$ROOT" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m fixture
 run_script "$ROOT" coverage-linux.sh --native-output-supplied
-assert_equal 2 "$(cmake_calls)" 'coverage wrapper: valid supplied build directory skips the native cmake, the demo still configures and builds'
-assert_equal 1 "$(grep -c '^dotnet test ' "$STUB_LOG")" 'coverage wrapper still runs the managed tests'
-assert_equal "$(git -C "$ROOT" rev-parse HEAD)" "$(cat "$ROOT/coverage-report/commit.txt")" 'coverage wrapper stamps the fixture HEAD'
+read_stub_log
+assert_equal 2 "$cmake_calls" 'coverage wrapper: valid supplied build directory skips the native cmake, the demo still configures and builds'
+assert_equal 1 "$dotnet_test_calls" 'coverage wrapper still runs the managed tests'
+stamped_commit=''
+read_capture stamped_commit "$ROOT/coverage-report/commit.txt"
+assert_equal "$(git -C "$ROOT" rev-parse HEAD)" "$stamped_commit" 'coverage wrapper stamps the fixture HEAD'
 status=0
 PATH="$stubs:$PATH" GCOVR="$stubs/gcovr" bash "$ROOT/scripts/coverage-linux.sh" --bogus > /dev/null 2>&1 || status=$?
 assert_equal 2 "$status" 'coverage rejects unknown flags'
