@@ -1,6 +1,6 @@
+using MFTLib.Index;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MFTLib.Index;
 
 namespace MFTLib.Tests.SampleHostContract;
 
