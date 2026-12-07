@@ -30,13 +30,13 @@ public partial class JournalBrokerHostLivenessTests
             sink(2, InlineContentOutcome.Returned, content);
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
-        await afterFirst.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await afterFirst.Entered.WaitAsync(TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 5);
         afterFirst.Release();
         var first = await HostChannelHarness.ReadFrameAsync(pipe);
         Assert.AreEqual(BrokerFrameKind.InlineContentBatch, first!.Value.Kind);
-        await afterSecond.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await afterSecond.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 5);
         afterSecond.Release();
         var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
@@ -68,14 +68,14 @@ public partial class JournalBrokerHostLivenessTests
             afterThird.WaitForRelease();
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
-        await afterFirst.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await afterFirst.Entered.WaitAsync(TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 2);
         afterFirst.Release();
-        await afterSecond.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await afterSecond.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 2);
         afterSecond.Release();
-        await afterThird.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await afterThird.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 3);
         afterThird.Release();
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
@@ -102,7 +102,7 @@ public partial class JournalBrokerHostLivenessTests
             sink(0, InlineContentOutcome.Returned, InlineSmallContent);
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(1, 1)]);
-        await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await entered.Entered.WaitAsync(TestContext.CancellationToken);
 
         await AdvanceAsync(liveness, 9);
         release.Release();
@@ -145,7 +145,7 @@ public partial class JournalBrokerHostLivenessTests
                 groupReads.Add(result.ReadCalls);
                 for (var interval = 0; interval < 4 * (int)result.ReadCalls; interval++)
                 {
-                    liveness.AdvanceOneIntervalAsync().Wait(HangGuard);
+                    liveness.AdvanceOneIntervalAsync().Wait(TestContext.CancellationToken);
                 }
             };
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
@@ -193,7 +193,7 @@ public partial class JournalBrokerHostLivenessTests
                 native(reader, ref call, out result);
                 for (var interval = 0; interval < 8 * (int)result.ReadCalls; interval++)
                 {
-                    liveness.AdvanceOneIntervalAsync().Wait(HangGuard);
+                    liveness.AdvanceOneIntervalAsync().Wait(TestContext.CancellationToken);
                 }
             };
             await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>

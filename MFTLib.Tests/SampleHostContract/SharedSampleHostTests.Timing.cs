@@ -181,7 +181,7 @@ partial class SharedSampleHostTests
             {
                 foreach (var thread in _threads)
                 {
-                    thread.Join(TimeSpan.FromSeconds(5));
+                    thread.Join();
                 }
             }
 

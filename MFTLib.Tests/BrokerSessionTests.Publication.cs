@@ -25,13 +25,13 @@ public partial class BrokerSessionTests
             if (endedBeforeDisposal)
             {
                 handle.Crash();
-                await handle.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await handle.Ended.WaitAsync(TestContext.CancellationToken);
             }
 
-            var disposal = StartDisposalBeforePublication(session, launch, handle, endedBeforeDisposal);
+            var disposal = StartDisposalBeforePublication(session, launch, handle, endedBeforeDisposal, TestContext.CancellationToken);
             await Assert.ThrowsAsync<OperationCanceledException>(() => connecting)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
-            await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
+            await disposal.WaitAsync(TestContext.CancellationToken);
             await session.DisposeAsync();
 
             Assert.AreEqual(endedBeforeDisposal, session.Ended.IsCompleted,
@@ -49,9 +49,8 @@ public partial class BrokerSessionTests
     }
 
     static Task StartDisposalBeforePublication(BrokerSession session, TaskCompletionSource<BrokerProcess> launch,
-        InProcessBrokerHandle handle, bool endedBeforeDisposal)
+        InProcessBrokerHandle handle, bool endedBeforeDisposal, CancellationToken cancellationToken)
     {
-        var hangGuard = HangGuard;
         // Hold the production gate so the completed launcher cannot publish ownership before disposal.
         var gate = (Lock)typeof(BrokerSession).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(session)!;
@@ -63,7 +62,8 @@ public partial class BrokerSessionTests
             if (!endedBeforeDisposal)
             {
                 handle.Crash();
-                Assert.IsTrue(handle.Ended.Wait(hangGuard), "the in-process broker did not end");
+                // the in-process broker did not end
+                handle.Ended.Wait(cancellationToken);
             }
 
             return disposal;

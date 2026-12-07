@@ -31,7 +31,7 @@ public sealed class BrokerFileIndexRescanTests
         var scanning = scenario.HoldSecondScanOfT();
 
         var rescan = indexT.RescanAsync(token);
-        await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scanning.Entered.WaitAsync(TestContext.CancellationToken);
 
         try
         {
@@ -50,8 +50,8 @@ public sealed class BrokerFileIndexRescanTests
         {
             scanning.Release();
         }
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await firstT.Cancelled.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await firstT.Cancelled.WaitAsync(TestContext.CancellationToken);
 
         var secondT = await harness.Watch('T').RunAsync(2);
         Assert.AreEqual(2, harness.Watch('T').StartedCount);
@@ -88,11 +88,11 @@ public sealed class BrokerFileIndexRescanTests
             await using var index = await scenario.OpenIndexAsync('T', producer.CreateIndexSource().Producer, source, token);
 
             var start = index.StartWatchingAsync(token);
-            await connectGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await connectGate.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.IsFalse(start.IsCompleted, "StartWatchingAsync completed before the broker connected.");
 
             connectGate.Release();
-            await start.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await start.WaitAsync(TestContext.CancellationToken);
             await index.RescanAsync(token);
 
             Assert.IsNull(index.Status.Watch.FailureMessage);
@@ -156,10 +156,10 @@ public sealed class BrokerFileIndexRescanTests
             using var startCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
 
             var start = index.StartWatchingAsync(startCancellation.Token);
-            await connectGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await connectGate.Entered.WaitAsync(TestContext.CancellationToken);
             await startCancellation.CancelAsync();
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(HangGuard, TestContext.CancellationToken));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(TestContext.CancellationToken));
             await index.StartWatchingAsync(token);
             await index.RescanAsync(token);
             Assert.IsNull(index.Status.Watch.FailureMessage);

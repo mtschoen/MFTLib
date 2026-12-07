@@ -20,15 +20,15 @@ public partial class FileIndexWatchStateChangedTests
         var expected = new VolumeKey('T');
         Assert.AreEqual(expected, harness.RootFor('T').Volume, "the volume is known before any watch change");
 
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         Assert.AreEqual(expected, harness.RootFor('T').Volume);
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(expected, harness.RootFor('T').Volume, "replacement publication keeps the volume");
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
 
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var states = recorder.Events.OfType<WatchStateChange>().ToArray();
         Assert.IsNotEmpty(states);
         foreach (var state in states)
@@ -43,11 +43,11 @@ public partial class FileIndexWatchStateChangedTests
     {
         var watches = new ScriptedWatchSource();
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume, Token).WaitAsync(HangGuard, Token);
+        await using var volume = await fixture.OpenAsync(fixture.Volume, Token).WaitAsync(Token);
         var unindexedPath = Path.Combine(fixture.TreeRoot, "unindexed");
         Directory.CreateDirectory(unindexedPath);
         await using var offlineView = await fixture.OpenAsync(RootKey.FromDirectory(unindexedPath), Token)
-            .WaitAsync(HangGuard, Token);
+            .WaitAsync(Token);
         var recorder = new WatchStateRecorder(offlineView);
 
         var initialStatus = offlineView.Status;
@@ -55,9 +55,9 @@ public partial class FileIndexWatchStateChangedTests
         Assert.AreEqual(fixture.Volume, initialStatus.Volume);
         Assert.AreEqual(fixture.VolumeSerial, initialStatus.VolumeSerial);
 
-        await volume.StartWatchingAsync(Token).WaitAsync(HangGuard, Token);
-        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync().WaitAsync(HangGuard, Token);
-        await volume.StopWatchingAsync(Token).WaitAsync(HangGuard, Token);
+        await volume.StartWatchingAsync(Token).WaitAsync(Token);
+        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync().WaitAsync(Token);
+        await volume.StopWatchingAsync(Token).WaitAsync(Token);
 
         var states = recorder.Events.OfType<WatchStateChange>().ToArray();
         Assert.AreSequenceEqual(

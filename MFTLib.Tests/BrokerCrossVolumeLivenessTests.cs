@@ -49,7 +49,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         var backlogApplied = ChangeSignal.WhenApplied(indexU, "backlog.txt");
         runOfU.Push(40, "backlog.txt", tipOfU.NextUsn);
         await backlogApplied;
-        await indexU.WaitForCatchUpAsync(token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await indexU.WaitForCatchUpAsync(token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, scenario.RootOf('U').Watch.State);
 
         // One tick less than the limit on the client's clock: T has heard nothing for 25 seconds.
@@ -87,7 +87,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.IsFalse(runOfU.Cancelled.IsCompleted, "U's host watch was never cancelled");
         Assert.AreEqual(1, scenario.Broker.Watch('U').StartedCount);
         Assert.IsFalse(scenario.Broker.Process.Ended.IsCompleted, "only T's channel was lost");
-        await runOfT.Cancelled.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await runOfT.Cancelled.WaitAsync(TestContext.CancellationToken);
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
             await indexU.StartWatchingAsync(token);
             await indexT.WaitForCatchUpAsync(token);
             await indexU.WaitForCatchUpAsync(token);
-            await wedged.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await wedged.Entered.WaitAsync(TestContext.CancellationToken);
             var runOfU = await scenario.Broker.Watch('U').RunAsync(1);
             scenario.BeginCadence('T', 'U');
             var intervalsWithinLimit = (int)(BrokerLiveness.ProcessingLimit / BrokerLiveness.HeartbeatInterval);
@@ -210,7 +210,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.IsFalse(scenario.Broker.Process.Ended.IsCompleted);
         Assert.IsFalse(ended.IsCompleted, "Ended is never raised");
         var volume = await scenario.Broker.Process.QueryVolumeAsync('C', CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1024L * 100, volume.MftValidDataLength);
     }
 

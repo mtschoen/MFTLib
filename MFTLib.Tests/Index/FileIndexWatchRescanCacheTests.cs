@@ -46,7 +46,7 @@ public class FileIndexWatchRescanCacheTests
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             rescanRequested.SetResult();
             var rescan = index.RescanAsync(cancellation.Token);
-            await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await production.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(0, handle.DisposeCount);
             Assert.HasCount(1, Directory.GetFiles(directory.Path, "*.retired-*"));
             await handle.Publish(WatchHarness.Batch(9, "during.txt", 700));
@@ -71,7 +71,7 @@ public class FileIndexWatchRescanCacheTests
             Assert.IsNotNull(restored, validation.ToString());
             Assert.AreEqual(700L, restored.Header.UsnNextUsn);
             await handle.Publish(new VolumeCaughtUp());
-            await catchUp.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await catchUp.WaitAsync(TestContext.CancellationToken);
             await index.StopWatchingAsync(token);
         }
         finally

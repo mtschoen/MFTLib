@@ -5,7 +5,7 @@ The Smoke tier is the agent fast check: a small, non-admin, fast subset of the m
 native library. It is the floor before pushing a change. It is not the bar.
 
 ```bash
-dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --filter TestCategory=Smoke
+dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --blame-hang-timeout 15m --filter TestCategory=Smoke
 ```
 
 On Linux, `scripts/build-linux.sh` builds the Release library and then runs this filter with `-p:MFTLibNativeLinuxFlavor=Release`, so a leftover `build/linux-coverage` library is never the one tested. Its managed restore and build state goes to a temporary directory, so a Windows checkout's `obj` and `bin` stay untouched. Omit
@@ -26,4 +26,4 @@ in the POSIX native library.
 
 ## The bar
 
-A change is done when both the shipping suite and the query-instrumentation companion suite pass, not the Smoke tier alone. Run the shipping suite (`dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64`, or the coverage scripts in [coverage procedures](docs/development-coverage.md)) and the companion runner (`pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows` on Windows, `bash scripts/coverage-linux.sh --query-instrumentation-only` on Linux; see [test isolation](docs/test-isolation.md#query-test-instrumentation)). Linux native line coverage comes only from the shipping managed suite: `scripts/coverage-linux.sh` measures it.
+A change is done when both the shipping suite and the query-instrumentation companion suite pass, not the Smoke tier alone. Run the shipping suite (`dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --blame-hang-timeout 15m`, or the coverage scripts in [coverage procedures](docs/development-coverage.md)) and the companion runner (`pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows` on Windows, `bash scripts/coverage-linux.sh --query-instrumentation-only` on Linux; see [test isolation](docs/test-isolation.md#query-test-instrumentation)). Linux native line coverage comes only from the shipping managed suite: `scripts/coverage-linux.sh` measures it.

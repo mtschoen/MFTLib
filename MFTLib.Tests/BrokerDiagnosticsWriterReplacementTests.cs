@@ -31,7 +31,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             BrokerDiagnostics.Dependencies.InstallWriter(writer);
             BrokerDiagnostics.Enable("broker", diagnosticsDirectory.Path);
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "hello");
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
             Assert.HasCount(1, lines);
             Assert.Contains(":control]  hello", lines[0]);
@@ -41,7 +41,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             writer.Complete();
             try
             {
-                await writer.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, CancellationToken.None);
+                await writer.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
@@ -66,7 +66,7 @@ public class BrokerDiagnosticsWriterReplacementTests
 
             BrokerDiagnostics.Dependencies.InstallWriter(secondWriter);
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "after");
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
             Assert.HasCount(1, second);
             Assert.Contains(":control]  after", second[0]);
@@ -79,7 +79,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             try
             {
                 await Task.WhenAll(firstWriter.FlushAsync(CancellationToken.None), secondWriter.FlushAsync(CancellationToken.None))
-                    .WaitAsync(HangGuard, CancellationToken.None);
+                    .WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
@@ -120,26 +120,26 @@ public class BrokerDiagnosticsWriterReplacementTests
                 writers.Add(writer);
                 outputs.Add(output);
                 installation = Task.Run(() => BrokerDiagnostics.Dependencies.InstallWriter(writer), TestContext.CancellationToken);
-                await installation.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await installation.WaitAsync(TestContext.CancellationToken);
                 BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, $"writer-{index}");
                 if (index == 0)
                 {
-                    await gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                    await gate.Entered.WaitAsync(TestContext.CancellationToken);
                 }
             }
-            await writers[^1].FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await writers[^1].FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             Assert.IsEmpty(outputs[0]);
             Assert.IsFalse(completedSinks.Contains(0));
             gate.Release();
             await Task.WhenAll(writers.Select(writer => writer.FlushAsync(CancellationToken.None)))
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
             for (var index = 0; index < writers.Count; index++)
             {
                 Assert.HasCount(1, outputs[index]);
                 Assert.EndsWith($":control]  writer-{index}", outputs[index].Single());
             }
             await Task.WhenAll(writers.Take(replacementCount).Select(writer => writer.Completion))
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
             Assert.AreSequenceEqual(Enumerable.Range(0, replacementCount).ToArray(),
                 completedSinks.Order().ToArray());
             foreach (var retired in writers.Take(replacementCount))
@@ -156,7 +156,7 @@ public class BrokerDiagnosticsWriterReplacementTests
             }
             try
             {
-                await installation.WaitAsync(HangGuard, CancellationToken.None);
+                await installation.WaitAsync(TestContext.CancellationToken);
             }
             catch
             {
@@ -167,7 +167,7 @@ public class BrokerDiagnosticsWriterReplacementTests
                 try
                 {
                     await Task.WhenAll(writers.Select(writer => writer.Completion))
-                        .WaitAsync(HangGuard, CancellationToken.None);
+                        .WaitAsync(TestContext.CancellationToken);
                 }
                 finally
                 {

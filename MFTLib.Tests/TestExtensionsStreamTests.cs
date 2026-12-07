@@ -198,7 +198,7 @@ public class TestExtensionsStreamTests
             exited.TrySetResult();
         }
 
-        await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await disposal.WaitAsync(TestContext.CancellationToken);
         await stream.DisposeAsync();
     }
 

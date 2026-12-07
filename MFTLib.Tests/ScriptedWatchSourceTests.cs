@@ -65,12 +65,12 @@ public class ScriptedWatchSourceTests
 
         var published = watch.PublishCaughtUpAsync();
 
-        Assert.IsTrue(await pending.WaitAsync(HangGuard, Token));
+        Assert.IsTrue(await pending.WaitAsync(Token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(enumerator.Current);
         var next = enumerator.MoveNextAsync().AsTask();
-        await published.WaitAsync(HangGuard, Token);
+        await published.WaitAsync(Token);
         watch.End();
-        Assert.IsFalse(await next.WaitAsync(HangGuard, Token));
+        Assert.IsFalse(await next.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -126,7 +126,7 @@ public class ScriptedWatchSourceTests
 
         var started = await StartAsync(source, Target('T'));
 
-        Assert.AreSame(started, await waiting.WaitAsync(HangGuard, Token));
+        Assert.AreSame(started, await waiting.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -155,12 +155,12 @@ public class ScriptedWatchSourceTests
         await first.DisposeWatchAsync();
         var second = await StartAsync(source, Target('T'));
 
-        Assert.AreSame(second, await secondWait.WaitAsync(HangGuard, Token));
+        Assert.AreSame(second, await secondWait.WaitAsync(Token));
         Assert.IsFalse(thirdWait.IsCompleted);
         Assert.AreSame(second, await source.WaitForStartAsync('T', 2, Token));
         await second.DisposeWatchAsync();
         var third = await StartAsync(source, Target('T'));
-        Assert.AreSame(third, await thirdWait.WaitAsync(HangGuard, Token));
+        Assert.AreSame(third, await thirdWait.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -174,7 +174,7 @@ public class ScriptedWatchSourceTests
 
         var started = await StartAsync(source, Target('T'));
 
-        Assert.AreSame(started, await waiting.WaitAsync(HangGuard, Token));
+        Assert.AreSame(started, await waiting.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -221,7 +221,7 @@ public class ScriptedWatchSourceTests
         var watch = await StartAsync(source, Target('T'));
 
         await watch.DisposeWatchAsync();
-        await watch.Disposed.WaitAsync(HangGuard, Token);
+        await watch.Disposed.WaitAsync(Token);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await watch.DisposeWatchAsync());
         Assert.AreEqual(2, watch.DisposeCount);
@@ -245,10 +245,10 @@ public class ScriptedWatchSourceTests
         Assert.IsFalse(published.IsCompleted, "the pump has not finished with the batch yet");
 
         var next = enumerator.MoveNextAsync().AsTask();
-        await published.WaitAsync(HangGuard, Token);
+        await published.WaitAsync(Token);
 
         var queuedCaughtUp = watch.QueueCaughtUp();
-        Assert.IsTrue(await next.WaitAsync(HangGuard, Token));
+        Assert.IsTrue(await next.WaitAsync(Token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(enumerator.Current);
         Assert.IsFalse(queuedCaughtUp.IsCompleted);
     }
@@ -369,7 +369,7 @@ public class ScriptedWatchSourceTests
         }
 
         await enumerator.DisposeAsync();
-        await watch.ReadEnded.WaitAsync(HangGuard, Token);
+        await watch.ReadEnded.WaitAsync(Token);
 
         Assert.AreEqual(0, watch.DisposeCount, "the read ended without the watch being disposed");
         Assert.IsTrue(yieldedTask.IsCompletedSuccessfully, "the yielded item completes successfully");
@@ -406,11 +406,11 @@ public class ScriptedWatchSourceTests
         var disposer = DisposeOnReleaseAsync(release.Task, watch);
         release.SetResult();
 
-        await reader.WaitAsync(HangGuard, Token);
-        await watch.ReadEnded.WaitAsync(HangGuard, Token);
+        await reader.WaitAsync(Token);
+        await watch.ReadEnded.WaitAsync(Token);
         Assert.AreEqual(markerCount, receipts.Count(receipt => receipt.IsCompleted),
             "every accepted receipt settles before the read ends");
-        await disposer.WaitAsync(HangGuard, Token);
+        await disposer.WaitAsync(Token);
         Assert.IsTrue(receipts[0].IsCompletedSuccessfully, "the item the pump took completes successfully");
         Assert.IsTrue(receipts.All(receipt => receipt.IsCompletedSuccessfully || receipt.IsCanceled),
             "an unread receipt settles as cancelled, never as a fault");
@@ -436,7 +436,7 @@ public class ScriptedWatchSourceTests
         var disposer = Task.Run(() => watch.DisposeWatchAsync().AsTask(), Token);
         try
         {
-            await gate.Entered.WaitAsync(HangGuard, Token);
+            await gate.Entered.WaitAsync(Token);
             await enumerator.DisposeAsync();
 
             Assert.IsTrue(yielded.IsCompletedSuccessfully, "the yielded item completes when the reader moves on");
@@ -448,8 +448,8 @@ public class ScriptedWatchSourceTests
             gate.Release();
         }
 
-        await disposer.WaitAsync(HangGuard, Token);
-        Assert.IsFalse(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+        await disposer.WaitAsync(Token);
+        Assert.IsFalse(await watch.ReadEnded.WaitAsync(Token));
         Assert.IsTrue(unread.IsCanceled, "the unread item settles as cancelled");
     }
 
@@ -520,7 +520,7 @@ public class ScriptedWatchSourceTests
         }
 
         await enumerator.DisposeAsync();
-        await watch.ReadEnded.WaitAsync(HangGuard, Token);
+        await watch.ReadEnded.WaitAsync(Token);
     }
 
     [TestMethod]
@@ -533,7 +533,7 @@ public class ScriptedWatchSourceTests
         watch.End();
 
         Assert.IsFalse(await enumerator.MoveNextAsync());
-        Assert.IsFalse(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+        Assert.IsFalse(await watch.ReadEnded.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -561,7 +561,7 @@ public class ScriptedWatchSourceTests
             await enumerator.DisposeAsync();
         }
 
-        Assert.IsTrue(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+        Assert.IsTrue(await watch.ReadEnded.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -578,7 +578,7 @@ public class ScriptedWatchSourceTests
         await cancellation.CancelAsync();
 
         Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<IOException>(() => pending));
-        Assert.IsTrue(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+        Assert.IsTrue(await watch.ReadEnded.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -594,7 +594,7 @@ public class ScriptedWatchSourceTests
         var fault = await Assert.ThrowsExactlyAsync<VolumeWatchFaultException>(async () => await enumerator.MoveNextAsync());
         Assert.AreEqual(inner.Message, fault.Message);
         Assert.AreSame(inner, fault.InnerException);
-        Assert.IsFalse(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+        Assert.IsFalse(await watch.ReadEnded.WaitAsync(Token));
     }
 
     [TestMethod]
@@ -622,7 +622,7 @@ public class ScriptedWatchSourceTests
         Assert.AreSame(failure, thrown);
         if (isCanceledException)
         {
-            Assert.IsFalse(await watch.ReadEnded.WaitAsync(HangGuard, Token));
+            Assert.IsFalse(await watch.ReadEnded.WaitAsync(Token));
         }
     }
 

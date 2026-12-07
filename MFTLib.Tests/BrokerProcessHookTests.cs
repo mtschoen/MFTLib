@@ -27,7 +27,7 @@ public sealed class BrokerProcessHookTests
             wrapConnector: RecordHostEnd(hostEnd));
 
         var (producedBlock, _, armedCursor, loss) = await broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
-            null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            null, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         using var block = producedBlock;
 
         Assert.AreEqual(Armed, armedCursor);
@@ -39,7 +39,7 @@ public sealed class BrokerProcessHookTests
         Assert.AreEqual(5000L, loss.FirstUsn);
         Assert.AreEqual(12288L, loss.SizeThatWouldHaveRetained);
         Assert.IsGreaterThan(0u, block.Header.RowCount, "The section stays alive for the caller.");
-        await (await hostEnd.Task.WaitAsync(HangGuard, TestContext.CancellationToken)).Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await (await hostEnd.Task.WaitAsync(TestContext.CancellationToken)).Disposed.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -51,7 +51,7 @@ public sealed class BrokerProcessHookTests
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
-                null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+                null, CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual("catch-up read failed", exception.Message);
         AssertSectionReleased(broker.Sections.Single());
@@ -73,7 +73,7 @@ public sealed class BrokerProcessHookTests
             VolumeSerial = target.VolumeSerial,
             BlockPath = target.BlockPath,
             DeleteOnClose = true
-        }, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        }, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         using var block = produced.Block;
 
         Assert.IsNotNull(produced.CatchUpLoss);
@@ -103,10 +103,10 @@ public sealed class BrokerProcessHookTests
             await using (var broker = new InProcessBroker(BrokerHostFactory.Create(), wrapClientStream: ControlOnly(corrupt)))
             {
                 await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-                    broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+                    broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
             }
 
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             lock (lines)
             {
                 Assert.Contains(line =>

@@ -45,9 +45,9 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
             _released.Wait();
         }
 
-        public bool WaitUntilParked()
+        public void WaitUntilParked(CancellationToken cancellationToken)
         {
-            return _parked.Wait(HangGuard * 3);
+            _parked.Wait(cancellationToken);
         }
 
         public void Release()
@@ -76,8 +76,8 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
             // Parks inside the scan while holding the root's lifecycle gate, so the call below
             // queues behind it.
             var gateHolder = index.RescanAsync(CancellationToken.None);
-            Assert.IsTrue(progress.WaitUntilParked(),
-                "the first rescan never reached its progress callback, so it never took the gate");
+            // the first rescan never reached its progress callback, so it never took the gate
+            progress.WaitUntilParked(TestContext.CancellationToken);
 
             // Runs its own disposal check and queues on the gate while the flag is still clear.
             var queuedRescan = index.RescanAsync(CancellationToken.None);
@@ -116,8 +116,8 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
             progress.Armed = true;
             var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             var gateHolder = index.RescanAsync(CancellationToken.None);
-            Assert.IsTrue(progress.WaitUntilParked(),
-                "the first rescan never reached its progress callback, so it never took the gate");
+            // the first rescan never reached its progress callback, so it never took the gate
+            progress.WaitUntilParked(TestContext.CancellationToken);
             var queuedRescan = index.RescanAsync(CancellationToken.None);
             var settledInTheWindow = false;
             var releaseTheScan = progress.Release;
@@ -126,7 +126,8 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
                 releaseTheScan();
                 try
                 {
-                    settledInTheWindow = Task.WaitAll([gateHolder, queuedRescan], HangGuard * 3);
+                    Task.WaitAll([gateHolder, queuedRescan], TestContext.CancellationToken);
+                    settledInTheWindow = true;
                 }
                 catch (AggregateException)
                 {

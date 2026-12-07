@@ -18,7 +18,7 @@ public partial class BrokerProcessTests
         var target = TestBlockSections.Target() with { VolumeSerial = 0x1111111122222222UL };
 
         var result = await broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(0x1111111122222222UL, asked);
@@ -36,7 +36,7 @@ public partial class BrokerProcessTests
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
+                .WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual("Volume C does not have the expected serial.", exception.Message);
         Assert.IsTrue(broker.Sections.Single().Lifetime.IsDisposed);

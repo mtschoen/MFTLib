@@ -103,15 +103,15 @@ sealed partial class WatchHarness : IDisposable
         new(null, [.. blocklessDrives.Select(char.ToUpperInvariant)], driveLetters);
 
     /// <summary>
-    ///     Stands up a single-drive harness and starts that drive's watch, bounded by the shared ten-second hang guard, so a
-    ///     test begins from a started watch.
+    ///     Stands up a single-drive harness and starts that drive's watch, abandoning the wait when the token is cancelled,
+    ///     so a test begins from a started watch.
     /// </summary>
     public static async Task<WatchHarness> StartedAsync(char driveLetter, CancellationToken token)
     {
         var harness = new WatchHarness(driveLetter);
         try
         {
-            await harness.IndexFor(driveLetter).StartWatchingAsync(token).WaitAsync(HangGuard, token);
+            await harness.IndexFor(driveLetter).StartWatchingAsync(token).WaitAsync(token);
             return harness;
         }
         catch
@@ -167,7 +167,7 @@ sealed partial class WatchHarness : IDisposable
 
             var completion = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
             _faultWaiters.Add((Match, completion));
-            return completion.Task.WaitAsync(HangGuard);
+            return completion.Task;
         }
     }
 
@@ -271,7 +271,7 @@ sealed partial class WatchHarness : IDisposable
 
         foreach (var index in _indicesByDrive.Values)
         {
-            index.DisposeAsync().AsTask().WaitAsync(HangGuard).GetAwaiter().GetResult();
+            index.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
         foreach (var blockBuilder in _blockBuilders.Values)
@@ -290,7 +290,7 @@ sealed partial class WatchHarness : IDisposable
         lock (_faults)
         {
             return _recoveriesByDrive.TryGetValue(char.ToUpperInvariant(driveLetter), out var recoveries)
-                ? recoveries[^1].WaitAsync(HangGuard)
+                ? recoveries[^1]
                 : throw new InvalidOperationException($"No recovery of root {driveLetter} was queued.");
         }
     }

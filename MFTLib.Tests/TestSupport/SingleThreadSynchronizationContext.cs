@@ -23,7 +23,7 @@ sealed class SingleThreadSynchronizationContext : SynchronizationContext, IDispo
     public void Dispose()
     {
         _queue.CompleteAdding();
-        _thread.Join(HangGuard);
+        _thread.Join();
         _queue.Dispose();
     }
 

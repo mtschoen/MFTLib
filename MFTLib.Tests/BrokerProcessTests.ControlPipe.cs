@@ -13,7 +13,7 @@ public partial class BrokerProcessTests
         var control = new SplitFrameWrite(splitWriteNumber: 1);
         await using var broker = new ScriptedBroker(wrapClientControl: control.Wrap);
         var holding = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
-        await control.Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await control.Gate.Entered.WaitAsync(TestContext.CancellationToken);
         using var cancellation = new CancellationTokenSource();
         var waiting = broker.Process.QueryVolumeAsync('D', cancellation.Token);
         Assert.AreEqual(2, broker.Process.Hooks.PendingRequestCount);
@@ -26,7 +26,7 @@ public partial class BrokerProcessTests
         control.Gate.Release();
         Assert.AreEqual(BrokerFrameKind.QueryVolume, (await broker.ReadRequestAsync()).Kind);
         await broker.CloseControlAsync();
-        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => holding.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => holding.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -45,8 +45,8 @@ public partial class BrokerProcessTests
         var next = broker.Process.QueryVolumeAsync('D', CancellationToken.None);
         var request = await broker.ReadRequestAsync();
         Assert.AreEqual(BrokerFrameKind.QueryVolume, request.Kind, "The first frame on the pipe is the next request's.");
-        await broker.CloseControlAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
-        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => next.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await broker.CloseControlAsync().AsTask().WaitAsync(TestContext.CancellationToken);
+        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => next.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -59,10 +59,10 @@ public partial class BrokerProcessTests
 
         await broker.WriteControlAsync(BrokerFrame.Stalled("the broker stopped answering"));
 
-        Assert.AreEqual("the broker stopped answering", await ended.WaitAsync(HangGuard, TestContext.CancellationToken));
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(HangGuard, TestContext.CancellationToken));
+        Assert.AreEqual("the broker stopped answering", await ended.WaitAsync(TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual("the broker stopped answering", lost.Message);
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -85,17 +85,17 @@ public partial class BrokerProcessTests
                 }));
 
         var wrongReply = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            answered.WaitAsync(HangGuard, TestContext.CancellationToken));
+            answered.WaitAsync(TestContext.CancellationToken));
         Assert.IsNull(wrongReply.Volume);
         Assert.Contains("UsnJournalGrowthResult instead of VolumeInfo", wrongReply.Message);
-        Assert.AreEqual(wrongReply.Message, await ended.WaitAsync(HangGuard, TestContext.CancellationToken),
+        Assert.AreEqual(wrongReply.Message, await ended.WaitAsync(TestContext.CancellationToken),
             "The process ends with the mismatch as its reason.");
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(wrongReply.Message, lost.Message);
         await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            broker.Process.QueryVolumeAsync('E', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+            broker.Process.QueryVolumeAsync('E', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -111,7 +111,7 @@ public partial class BrokerProcessTests
         await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
         await broker.CloseControlAsync();
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("the broker process ended", lost.Message);
     }

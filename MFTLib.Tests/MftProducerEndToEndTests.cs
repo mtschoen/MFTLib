@@ -42,7 +42,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
             ReadJournal = CatchUpSources.ToTip(AdvancedCursor, CatchUpEntries())
         }));
         var source = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource();
-        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         AssertReady(index);
         Assert.AreEqual(24u, index.HeaderOf('C').RowCount);
@@ -91,7 +91,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
             ScanVolume = (_, _, reporting, _, _, cancellationToken) =>
             {
                 reporting.Progress?.Report(BlockWriteProgress.Scanning(6, 6));
-                parsingReceived.Task.Wait(HangGuard, cancellationToken);
+                parsingReceived.Task.Wait(cancellationToken);
                 return Records();
             }
         }));
@@ -107,7 +107,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
                 }
             })
         };
-        await using var index = await FileIndex.OpenAsync(options, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var index = await FileIndex.OpenAsync(options, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         AssertReady(index);
         var scanning = progress.FindLast(value => value.Phase == IndexScanPhase.Scanning);
@@ -135,7 +135,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
             QueryVolumeInformation = _ => new NtfsVolumeInformation(1024, 1024)
         }));
         var source = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource();
-        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         var created = broker.Sections.Single().Block;
         Assert.IsLessThan(1_000_000u, created.Header.SlotCapacity);
@@ -168,12 +168,12 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         }));
         var producer = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource().Producer;
         await using var index = await FileIndex.OpenAsync(Options(new MftIndexSource(producer, watchSource.IndexSource)),
-            CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         var previous = index.Find(At("documents", "notes.txt"), TestContext.CancellationToken)!.Value;
         var previousBlock = previous.RootBlock.Block;
         var firstBlockCursor = new UsnJournalCursor(previousBlock.Header.UsnJournalIdentifier, previousBlock.Header.UsnNextUsn);
 
-        await index.StartWatchingAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(ArmedCursor, firstBlockCursor);
         Assert.AreNotEqual(AdvancedCursor, firstBlockCursor, "catch-up advanced past the armed cursor");
@@ -181,7 +181,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         Assert.AreEqual(new ScriptedWatchStart('C', firstBlockCursor.ToSynthetic()), firstStart);
 
         Volatile.Write(ref rearmed.Value, 1);
-        await index.RescanAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.RescanAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(2, scanCount.Value);
         var replacementBlock = index.RootEntry(TestContext.CancellationToken).RootBlock.Block;
@@ -211,7 +211,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
             ReadJournal = (_, _, _) => throw new IOException("journal wrapped during scan")
         }));
         var source = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource();
-        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var index = await FileIndex.OpenAsync(Options(source), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         var loss = index.Status.Watch.CheckpointLoss;
         Assert.IsNotNull(loss);

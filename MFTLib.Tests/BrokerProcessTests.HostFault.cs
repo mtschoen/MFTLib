@@ -15,10 +15,10 @@ public partial class BrokerProcessTests
         var broker = new InProcessBroker(BrokerHostFactory.Create(), wrapClientStream: ControlOnly(corrupt));
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+            broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.IsNull(lost.Volume);
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
         await broker.DisposeAsync();
     }
 
@@ -38,13 +38,13 @@ public partial class BrokerProcessTests
 
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
-        await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scanning.Entered.WaitAsync(TestContext.CancellationToken);
         var query = broker.Process.QueryVolumeAsync('D', CancellationToken.None);
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
-        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => query.WaitAsync(HangGuard, TestContext.CancellationToken));
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => query.WaitAsync(TestContext.CancellationToken));
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
         AssertSectionReleased(broker.Sections.Single());
         await broker.DisposeAsync();
     }
@@ -57,7 +57,7 @@ public partial class BrokerProcessTests
         var request = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
 
         await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(
-            () => request.WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => request.WaitAsync(TestContext.CancellationToken));
 
         // The await using disposes the broker here, with Ended never awaited; a teardown
         // exception from that disposal fails this test.

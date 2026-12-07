@@ -202,7 +202,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
 
         var rescan = await fixture.Index.RescanAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, rescan.Outcome);
-        var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(HangGuard);
+        var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         await restarted.PublishBatchAsync(longNames, Cursor(5000));
 
         Assert.HasCount(1, fixture.GrowthLines, "the new lineage remembers no clamp");
@@ -220,7 +220,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var rescan = await fixture.Index.RescanAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, rescan.Outcome);
         Assert.IsFalse(fixture.Index.Status.Block!.IsCapacityExhausted, "the rescanned block stored every change");
-        var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(HangGuard);
+        var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         await restarted.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000));
 
         Assert.HasCount(2, fixture.Faults);
@@ -259,21 +259,21 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
             {
                 delivering.TrySetResult();
                 // The handler runs on the pump, which must stay inside Changed delivery until the rescan published.
-                release.Task.Wait(HangGuard);
+                release.Task.Wait(TestContext.CancellationToken);
             }
         };
 
         var batch = watch.QueueBatchAsync([CreateRecord(10, "applied.txt", 4100), CreateRecord(OutOfRangeRecord, "huge.txt", 4200)],
             Cursor(5000));
-        await delivering.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await delivering.Task.WaitAsync(TestContext.CancellationToken);
         var index = fixture.Index;
         var rescan = index.RescanAsync(TestContext.CancellationToken);
         Assert.IsTrue(SpinWait.SpinUntil(() => !ReferenceEquals(index.CurrentBlock?.Mapped, skippedOn), HangGuard),
             "the rescan published its replacement while the old pump was still delivering");
         release.TrySetResult();
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(HangGuard, TestContext.CancellationToken)).Outcome);
-        await batch.WaitAsync(HangGuard, TestContext.CancellationToken);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(TestContext.CancellationToken)).Outcome);
+        await batch.WaitAsync(TestContext.CancellationToken);
 
         Assert.IsFalse(fixture.Index.Status.Block!.IsCapacityExhausted);
         Assert.IsFalse(fixture.Faults.Any(fault => fault.Kind == WatchFaultKind.CapacityExhausted),

@@ -42,11 +42,11 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipeC = await harness.OpenScanChannelAsync('C');
-        await scans['C'].Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scans['C'].Gate.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(4, scans['C'].Allowance!.Count);
 
         var pipeD = await harness.OpenScanChannelAsync('D');
-        await scans['D'].Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scans['D'].Gate.Entered.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(2, scans['C'].Allowance!.Count, "The running scan's share shrinks while it does nothing.");
         Assert.AreEqual(2, scans['D'].Allowance!.Count);
@@ -71,7 +71,7 @@ public partial class JournalBrokerHostChannelTests
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipeC = await harness.OpenScanChannelAsync('C');
         var pipeD = await harness.OpenScanChannelAsync('D');
-        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, scans['D'].Allowance!.Count);
 
         switch (ending)
@@ -82,7 +82,7 @@ public partial class JournalBrokerHostChannelTests
                 break;
             case ScanEnding.Cancelled:
                 await pipeC.DisposeAsync();
-                await scans['C'].Returned.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await scans['C'].Returned.WaitAsync(TestContext.CancellationToken);
                 break;
             case ScanEnding.SourceThrows:
                 scans['C'].Fail = true;
@@ -141,12 +141,12 @@ public partial class JournalBrokerHostChannelTests
         Assert.AreEqual(1, second.Allowance.Count);
 
         first.Dispose();
-        using var admittedThird = await third.WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var admittedThird = await third.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, admittedThird.Allowance.Count);
         Assert.IsFalse(fourth.IsCompleted, "The fourth scan arrived after the third and still waits.");
 
         second.Dispose();
-        using var admittedFourth = await fourth.WaitAsync(HangGuard, TestContext.CancellationToken);
+        using var admittedFourth = await fourth.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, admittedFourth.Allowance.Count);
     }
 
@@ -162,7 +162,7 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipeC = await harness.OpenScanChannelAsync('C');
-        await scans['C'].Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scans['C'].Gate.Entered.WaitAsync(TestContext.CancellationToken);
 
         var pipeD = await harness.OpenScanChannelAsync('D');
         await UntilAsync(host.ParseThreads, () => host.ParseThreads.QueuedScanCount == 1);
@@ -194,19 +194,19 @@ public partial class JournalBrokerHostChannelTests
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipeC = await harness.OpenScanChannelAsync('C');
         var pipeD = await harness.OpenScanChannelAsync('D');
-        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(TestContext.CancellationToken);
         var pipeE = await harness.OpenScanChannelAsync('E');
         await UntilAsync(host.ParseThreads, () => host.ParseThreads.QueuedScanCount == 1);
 
         await pipeC.DisposeAsync();
-        await CancelledAsync(scans['C'].Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await CancelledAsync(scans['C'].Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(1, scans['D'].Allowance!.Count, "The closed scan's share is still in use by its source.");
         Assert.AreEqual(1, host.ParseThreads.QueuedScanCount);
         Assert.IsFalse(scans['E'].Gate.Entered.IsCompleted);
 
         scans['C'].Gate.Release();
-        await scans['E'].Gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scans['E'].Gate.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, scans['E'].Allowance!.Count);
         Assert.AreEqual(1, scans['D'].Allowance!.Count);
         scans.ReleaseAll();
@@ -227,10 +227,10 @@ public partial class JournalBrokerHostChannelTests
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipeC = await harness.OpenScanChannelAsync('C');
         var pipeD = await harness.OpenScanChannelAsync('D');
-        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Task.WhenAll(scans['C'].Gate.Entered, scans['D'].Gate.Entered).WaitAsync(TestContext.CancellationToken);
 
         await pipeC.DisposeAsync();
-        await scans['C'].Returned.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scans['C'].Returned.WaitAsync(TestContext.CancellationToken);
         scans['D'].Gate.Release();
         var frames = await HostChannelHarness.ReadToEndAsync(pipeD);
 
@@ -260,7 +260,7 @@ public partial class JournalBrokerHostChannelTests
         var running = new List<ParseThreadRegistration>();
         foreach (var admission in outstanding.Take(expected))
         {
-            running.Add(await admission.WaitAsync(HangGuard));
+            running.Add(await admission);
         }
 
         Assert.IsTrue(outstanding.Skip(expected).All(admission => !admission.IsCompleted));
@@ -285,7 +285,7 @@ public partial class JournalBrokerHostChannelTests
                 reached.TrySetResult();
             }
 
-            await reached.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await reached.Task.WaitAsync(TestContext.CancellationToken);
         }
         finally
         {
@@ -370,8 +370,7 @@ public partial class JournalBrokerHostChannelTests
             Gate.MarkEntered();
             try
             {
-                Gate.WaitForReleaseAsync(HonorCancellation ? token : CancellationToken.None)
-                    .WaitAsync(HangGuard, CancellationToken.None).GetAwaiter().GetResult();
+                Gate.WaitForReleaseAsync(HonorCancellation ? token : CancellationToken.None).GetAwaiter().GetResult();
                 if (Fail)
                 {
                     throw new IOException("scan source failed");

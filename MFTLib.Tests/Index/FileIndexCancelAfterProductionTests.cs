@@ -53,7 +53,7 @@ public sealed class FileIndexCancelAfterProductionTests
             try
             {
                 await Assert.ThrowsExactlyAsync<OperationCanceledException>(
-                    () => index.RescanAsync(cancellation.Token).WaitAsync(TimeSpan.FromSeconds(30)));
+                    () => index.RescanAsync(cancellation.Token).WaitAsync(TestContext.CancellationToken));
             }
             finally
             {

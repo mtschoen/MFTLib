@@ -40,7 +40,7 @@ public class FileIndexWatchRescanHandoffTests
         try
         {
             var delivered = source.WatchFor('T').Queue(WatchHarness.Batch(9, "replayed.txt", 700));
-            await delivering.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await delivering.Entered.WaitAsync(TestContext.CancellationToken);
             var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             var publication = IndexPublication.ObserveNextAsync(index);
             var rescan = index.RescanAsync(Token);
@@ -50,8 +50,8 @@ public class FileIndexWatchRescanHandoffTests
             Assert.IsEmpty(changes);
             Assert.IsEmpty(index.Search(new SearchQuery("replayed.txt", NameMatchMode.Exact), Token), "queries await the new catch-up");
             delivering.Release();
-            await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-            await delivered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await rescan.WaitAsync(TestContext.CancellationToken);
+            await delivered.WaitAsync(TestContext.CancellationToken);
             Assert.HasCount(1, changes);
             await source.WatchFor('T').Publish(WatchHarness.Batch(9, "replayed.txt", 700));
             Assert.HasCount(2, changes);
@@ -83,7 +83,7 @@ public class FileIndexWatchRescanHandoffTests
             applying.WaitForRelease();
         };
         var queued = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "stale.txt", 700));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
         var publishing = harness.TrackGate();
         index.Hooks.PublishInsideWriteGate = () =>
         {
@@ -108,9 +108,9 @@ public class FileIndexWatchRescanHandoffTests
 
         if (cancelWhileQueued)
         {
-            await production!.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await production!.Entered.WaitAsync(TestContext.CancellationToken);
             production.Release();
-            await publishing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await publishing.Entered.WaitAsync(TestContext.CancellationToken);
             try
             {
                 using var queuedCancellation = new CancellationTokenSource();
@@ -131,8 +131,8 @@ public class FileIndexWatchRescanHandoffTests
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp);
         await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
         applying.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await queued.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await queued.WaitAsync(TestContext.CancellationToken);
         Assert.IsEmpty(harness.Changes);
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), harness.Source.TargetsFor('T')[1]);
         await index.StopWatchingAsync(Token);
@@ -147,19 +147,19 @@ public class FileIndexWatchRescanHandoffTests
         var handle = harness.Source.WatchFor('T');
         var production = harness.HoldNextProduction('T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, handle.DisposeCount, "production keeps the original watch until stop or disposal");
         if (dispose)
         {
             var disposal = harness.Index.DisposeAsync().AsTask();
             await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan);
-            await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await disposal.WaitAsync(TestContext.CancellationToken);
         }
         else
         {
             await harness.IndexFor('T').StopWatchingAsync(Token);
             production.Release();
-            await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await rescan.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
         }
 
@@ -209,10 +209,10 @@ public class FileIndexWatchRescanHandoffTests
         var production = harness.HoldNextProduction('T');
         var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await production.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, harness.Source.WatchFor('T').DisposeCount);
         harness.Source.WatchFor('T').FailVolume(new IOException("fault before commit"));
-        await faultSettled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await faultSettled.Entered.WaitAsync(TestContext.CancellationToken);
         var restart = harness.TrackGate();
         harness.Index.Hooks.BeforeRestartDecision = () =>
         {
@@ -225,15 +225,15 @@ public class FileIndexWatchRescanHandoffTests
         harness.Index.Hooks.PublishInsideWriteGate = () => publishing.MarkEntered();
         production.Release();
         // Publication can be observed while the faulted pump is held before queuing recovery.
-        await publishing.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await publishing.Entered.WaitAsync(TestContext.CancellationToken);
         await DrainRootWriteGateForTest(harness.Index, HangGuard, TestContext.CancellationToken);
         faultSettled.Release();
-        await restart.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await restart.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
         Assert.AreEqual(0, harness.RecoveryCount('T'));
         Assert.AreEqual(WatchState.Faulted, stateAtFault);
         restart.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, harness.ProductionCount('T'));
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }

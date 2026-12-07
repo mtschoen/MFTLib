@@ -135,7 +135,7 @@ sealed class CrossRootScenario : IAsyncDisposable
 
             var signal = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
             _waiters.Add((kind, driveLetter, occurrence, signal));
-            return signal.Task.WaitAsync(HangGuard, Token);
+            return signal.Task.WaitAsync(Token);
         }
     }
 
@@ -183,7 +183,7 @@ sealed class CrossRootScenario : IAsyncDisposable
         }
 
         HostClock.Advance(BrokerLiveness.HeartbeatInterval);
-        await _visits.Reader.ReadAsync(Token).AsTask().WaitAsync(HangGuard, Token);
+        await _visits.Reader.ReadAsync(Token).AsTask().WaitAsync(Token);
         foreach (var (key, pipe) in awaited)
         {
             var timedOut = false;
@@ -210,14 +210,14 @@ sealed class CrossRootScenario : IAsyncDisposable
         {
             foreach (var index in _indices.Values)
             {
-                await index.DisposeAsync().AsTask().WaitAsync(HangGuard, CancellationToken.None);
+                await index.DisposeAsync().AsTask();
             }
         }
         finally
         {
             try
             {
-                await Broker.DisposeAsync().AsTask().WaitAsync(HangGuard, CancellationToken.None);
+                await Broker.DisposeAsync().AsTask();
             }
             finally
             {

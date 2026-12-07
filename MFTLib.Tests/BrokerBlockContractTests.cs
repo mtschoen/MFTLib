@@ -14,8 +14,8 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
         await using var broker = new ScriptedBroker();
 
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
-            broker.Process.ScanVolumeAsync(null!, new MftScanOptions(), null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+            broker.Process.ScanVolumeAsync(null!, new MftScanOptions(), null, CancellationToken.None).WaitAsync(TestContext.CancellationToken));
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsEmpty(broker.Sections.All());
         await Assert.ThrowsExactlyAsync<AssertFailedException>(broker.ReadRequestAsync,
@@ -37,7 +37,7 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
         }));
 
         var result = await broker.Process.ScanVolumeAsync(Target() with { Volume = 'c' }, new MftScanOptions(), null, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
         Assert.AreSequenceEqual([new VolumeKey('C')], volumes);
@@ -76,7 +76,7 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
             ]
         }));
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(1u, result.SkippedRecordCount);

@@ -1,4 +1,3 @@
-#pragma warning disable MSTEST0045 // Noncooperative timeout required for noncancellable native scenarios to guard against infinite retry hangs
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -56,7 +55,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Open_HeaderReadInterruptedRepeatedly_RetriesUntilTheRealResult()
     {
@@ -69,7 +67,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Parse_ChunkReadInterruptedRepeatedly_RetriesAndReadsEveryRecord()
     {
@@ -85,7 +82,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Generate_WriteInterruptedRepeatedly_RetriesAndWritesTheSameBytes()
     {
@@ -101,7 +97,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Open_ZeroResultWithAStaleInterrupt_IsTheEndOfTheFileNotARetry()
     {
@@ -114,7 +109,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Open_GenuineReadError_IsReturnedOnTheFirstCall()
     {
@@ -127,7 +121,6 @@ public sealed class NativeInterruptedIoTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(30_000)]
     [TestCategory("Smoke")]
     public void Generate_GenuineWriteError_FailsOnTheFirstCall()
     {

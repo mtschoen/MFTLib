@@ -11,10 +11,6 @@ namespace MFTLib.Tests.TestSupport;
 /// </summary>
 static class LiveJournalWindow
 {
-    // Cancellation bound only, never an asserted duration: it bounds the watch delivering records that
-    // were already written before it started.
-    const int DeliverySeconds = 60;
-
     public static Task<List<UsnJournalEntry[]>> ReadAsync(MftVolume volume, UsnJournalCursor start,
         UsnJournalCursor end, CancellationToken cancellationToken)
     {
@@ -27,12 +23,12 @@ static class LiveJournalWindow
     {
         var batches = new List<UsnJournalEntry[]>();
         var reachedEnd = false;
-        using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        bound.CancelAfter(TimeSpan.FromSeconds(DeliverySeconds));
-        // WatchUsnJournal ends quietly on cancellation, so the bound shows as the window never reaching its end.
+        // Every record in the window was written before the watch started, so only the caller's token (the host's
+        // test timeout) bounds the read. WatchUsnJournal ends quietly on cancellation, so a cancelled read shows as
+        // the window never reaching its end.
         try
         {
-            await foreach (var (batch, cursor) in watch.WithCancellation(bound.Token))
+            await foreach (var (batch, cursor) in watch.WithCancellation(cancellationToken))
             {
                 // The end is exclusive: a batch that runs past it keeps only the records written before it, so a
                 // FileDelete written after the test's last operation never counts as inside the window.
@@ -44,13 +40,13 @@ static class LiveJournalWindow
                 }
             }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
 
         Assert.IsTrue(reachedEnd,
-            $"The watch did not deliver the journal window from USN {start.NextUsn} to {end.NextUsn} within "
-            + $"{DeliverySeconds} s, although every record in it was written before the watch started. "
+            $"The watch did not deliver the journal window from USN {start.NextUsn} to {end.NextUsn} before the "
+            + "test timed out, although every record in it was written before the watch started. "
             + $"Batches delivered: {batches.Count}.");
         return batches;
     }

@@ -41,7 +41,7 @@ public class BrokerLiveWatchErrorTests
 
         // The host's watch has failed and returned before anything reads the handle.
         run.Fail(new IOException("journal wrapped"));
-        await run.Finished.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await run.Finished.WaitAsync(TestContext.CancellationToken);
 
         var reader = handle.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = reader.ConfigureAwait(false);
@@ -131,8 +131,8 @@ public class BrokerLiveWatchErrorTests
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader));
 
         // A length prefix claiming ten bytes, three body bytes, then the pipe closes: the host died mid-frame.
-        await host.WriteAsync(new byte[] { 10, 0, 0, 0, 1, 2, 3 }, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
-        await host.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await host.WriteAsync(new byte[] { 10, 0, 0, 0, 1, 2, 3 }, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
+        await host.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         await host.DisposeAsync();
 
         var lost = await WatchReads.ThrowsNextAsync<BrokerChannelLostException>(reader);
@@ -151,7 +151,7 @@ public class BrokerLiveWatchErrorTests
         var request = await HostChannelHarness.ReadFrameAsync(host);
         Assert.AreEqual(BrokerFrameKind.StartWatch, request?.Kind);
         Assert.AreEqual(new UsnJournalCursor(7, 100), request?.Cursor);
-        return (await starting.WaitAsync(HangGuard), host);
+        return (await starting, host);
     }
 
     public TestContext TestContext { get; set; } = null!;

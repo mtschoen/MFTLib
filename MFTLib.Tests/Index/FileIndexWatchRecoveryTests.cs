@@ -109,7 +109,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.Source.WatchFor('T').LoseChannel(new IOException("the broker died"));
         await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
 
-        Assert.IsFalse(await recoveryQueuedWhenRaised.Task.WaitAsync(HangGuard, TestContext.CancellationToken), "a channel fault queues no recovery");
+        Assert.IsFalse(await recoveryQueuedWhenRaised.Task.WaitAsync(TestContext.CancellationToken), "a channel fault queues no recovery");
         Assert.AreEqual(0, harness.RecoveryCount('T'));
         Assert.AreEqual(0, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
@@ -125,7 +125,7 @@ public partial class FileIndexWatchRecoveryTests
         var held = harness.HoldNextProduction('T');
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         held.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -143,11 +143,11 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.HoldNextProduction('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         var recovery = harness.RecoveryCompletion('T');
         Assert.IsFalse(recovery.IsCompleted);
 
-        await harness.Index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(recovery.IsCompleted, "disposal cancels the recovery and waits for it");
         await recovery;
@@ -164,7 +164,7 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForFaultAsync(WatchFaultKind.Recovery, 'T');
         await harness.WaitForRecoveryAsync('T');
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         var root = harness.RootFor('T');
@@ -180,11 +180,11 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var held = harness.HoldNextProduction('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State);
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(
-            () => harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         held.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -218,10 +218,10 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await beforeGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeGate.Entered.WaitAsync(TestContext.CancellationToken);
         var producedBefore = harness.ProductionCount('T');
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
         beforeGate.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -239,7 +239,7 @@ public partial class FileIndexWatchRecoveryTests
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await beforeGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeGate.Entered.WaitAsync(TestContext.CancellationToken);
 
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
@@ -258,9 +258,9 @@ public partial class FileIndexWatchRecoveryTests
         var beforeGate = HoldRecoveryBeforeItsGate(harness, 'T');
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await beforeGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeGate.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(harness.IndexFor('T').TryGetRecoveryCompletionForTest(out _), "the start clears the ticket");
         beforeGate.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -278,13 +278,13 @@ public partial class FileIndexWatchRecoveryTests
         var held = harness.HoldNextProduction('T');
         harness.FailNextProduction('T', new IOException("the volume went away"));
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await held.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await held.Entered.WaitAsync(TestContext.CancellationToken);
         await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         var newerStart = harness.IndexFor('T').StartWatchingAsync(Token);
         Assert.IsFalse(newerStart.IsCompleted, "the start waits for the recovery's lifecycle gate");
 
         held.Release();
-        await newerStart.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await newerStart.WaitAsync(TestContext.CancellationToken);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
@@ -306,7 +306,7 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         harness.Source.WatchFor('U').FailVolume(new IOException("U's journal wrapped"));
-        await Task.WhenAll(heldT.Entered, heldU.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Task.WhenAll(heldT.Entered, heldU.Entered).WaitAsync(TestContext.CancellationToken);
         heldT.Release();
         heldU.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -348,7 +348,7 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
 
-        Assert.IsFalse(await observed.Task.WaitAsync(HangGuard, TestContext.CancellationToken),
+        Assert.IsFalse(await observed.Task.WaitAsync(TestContext.CancellationToken),
             "the ticket's continuation ran on the stack that completed it");
     }
 

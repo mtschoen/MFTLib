@@ -42,8 +42,8 @@ public sealed partial class BrokerCrossVolumeLivenessTests
 
         var rescanOfT = indexT.RescanAsync(token);
         var rescanOfU = indexU.RescanAsync(token);
-        await rescanOfU.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => rescanOfT.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await rescanOfU.WaitAsync(TestContext.CancellationToken);
+        var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => rescanOfT.WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(3, scenario.ChannelsOpenedFor('T') - channelsBefore, "T opens exactly three scan channels");
         Assert.AreEqual(4, scenario.ScansOf('T'), "the open's scan and three lost ones");
@@ -78,7 +78,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
 
         // The source is fixed: a manual rescan succeeds, the count resets and a start is accepted.
         journal.Fix();
-        await indexT.RescanAsync(token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await indexT.RescanAsync(token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, scenario.RootOf('T').Watch.ConsecutiveLostCatchUps);
         await indexT.StartWatchingAsync(token);
         Assert.AreEqual(ArmedCursor, (await scenario.Broker.Watch('T').RunAsync(2)).Since);
@@ -104,7 +104,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         var channelsBefore = scenario.ChannelsOpenedFor('T');
         journal.FailNextReads(1);
 
-        await indexT.RescanAsync(token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await indexT.RescanAsync(token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(3, scenario.ChannelsOpenedFor('T') - channelsBefore, "the lost scan, the one that held and the replacement watch");
         var fault = scenario.FaultsOf('T').Single();
@@ -140,7 +140,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         journal.FailEveryRead();
 
         var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
-            () => indexT.RescanAsync(token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => indexT.RescanAsync(token).WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains(ScriptedCatchUp.FailureMessage, failure.Message);
         Assert.AreEqual(1, scenario.ChannelsOpenedFor('T') - channelsBefore, "one scan channel, no retry");

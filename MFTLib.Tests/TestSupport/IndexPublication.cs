@@ -19,8 +19,8 @@ static class IndexPublication
 
     static async Task AfterWriteGateAsync(FileIndex index, Task entered)
     {
-        await entered.WaitAsync(HangGuard);
-        await index.WaitForRootWriteGateForTest().WaitAsync(HangGuard);
+        await entered;
+        await index.WaitForRootWriteGateForTest();
         index.ReleaseRootWriteGateForTest();
     }
 }

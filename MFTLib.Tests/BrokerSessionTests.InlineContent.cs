@@ -34,13 +34,13 @@ public partial class BrokerSessionTests
             CacheMode = CacheMode.Disabled,
             MftSource = session.CreateIndexSource()
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('X'), roots.Path, 123)), CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         var entry = index.Search(new SearchQuery("small.txt"), TestContext.CancellationToken).Single();
         var answers = new List<(InlineContentOutcome Outcome, byte[] Content)>();
 
         var result = await index.ReadInlineContentAsync([entry],
                 answer => answers.Add((answer.Outcome, answer.Content.ToArray())), TestContext.CancellationToken)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.IsNull(result.Failure);

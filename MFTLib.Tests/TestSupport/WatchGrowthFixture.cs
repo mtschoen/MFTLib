@@ -68,7 +68,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
 
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _changeWaiters.Add((count, reached));
-            return reached.Task.WaitAsync(TestTimeouts.HangGuard);
+            return reached.Task;
         }
     }
 
@@ -81,8 +81,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             throw new InvalidOperationException($"The watch did not start: {result.Outcome} {result.Failure?.Message}");
         }
 
-        return await Watches.WaitForStartAsync(Volume, startNumber, CancellationToken.None)
-            .WaitAsync(TestTimeouts.HangGuard);
+        return await Watches.WaitForStartAsync(Volume, startNumber, CancellationToken.None);
     }
 
     /// <summary>

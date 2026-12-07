@@ -14,8 +14,6 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDeletePendingLiveTests
 {
-    const int EventWaitSeconds = 60;
-
     [TestMethod]
     [TestCategory("RequiresAdmin")]
     public async Task LiveFileIndex_HeldHandleDelete_EmitsDeletePendingHidesFromQueriesThenEmitsDeleted()
@@ -87,9 +85,7 @@ public sealed class FileIndexDeletePendingLiveTests
         {
             File.Delete(filePath);
 
-            using var pendingTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-            pendingTimeout.CancelAfter(TimeSpan.FromSeconds(EventWaitSeconds));
-            pendingChange = await AwaitChangeAsync(deletePendingObserved.Task, pendingTimeout, "DeletePending");
+            pendingChange = await AwaitChangeAsync(deletePendingObserved.Task, "DeletePending");
 
             Assert.AreEqual(filePath, pendingChange.Path);
             Assert.AreEqual(fileName, Path.GetFileName(pendingChange.Path));
@@ -122,9 +118,7 @@ public sealed class FileIndexDeletePendingLiveTests
             && e.SequenceNumber == created.Value.SequenceNumber);
         if (lastHandleClosed)
         {
-            using var deletedTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-            deletedTimeout.CancelAfter(TimeSpan.FromSeconds(EventWaitSeconds));
-            var deletedChange = await AwaitChangeAsync(deletedObserved.Task, deletedTimeout, "Deleted");
+            var deletedChange = await AwaitChangeAsync(deletedObserved.Task, "Deleted");
 
             Assert.AreEqual(pendingChange.Path, deletedChange.Path);
             Assert.AreEqual(filePath, deletedChange.Path);
@@ -140,18 +134,19 @@ public sealed class FileIndexDeletePendingLiveTests
         Assert.DoesNotContain(change => change.Kind == FileChangeKind.Renamed, observedChanges,
             "A POSIX delete-pending move into $Extend\\$Deleted must never raise Renamed.");
 
-        async Task<FileChange> AwaitChangeAsync(Task<FileChange> observed, CancellationTokenSource timeout,
-            string description)
+        // The change is owed by an operation this test already made, so only the host's test timeout bounds it;
+        // a wait it cancels still reports what the watch did deliver.
+        async Task<FileChange> AwaitChangeAsync(Task<FileChange> observed, string description)
         {
             try
             {
-                return await observed.WaitAsync(timeout.Token);
+                return await observed.WaitAsync(TestContext.CancellationToken);
             }
-            catch (OperationCanceledException) when (!TestContext.CancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (TestContext.CancellationToken.IsCancellationRequested)
             {
                 var recorded = string.Join("; ", observedChanges.Select(change =>
                     $"{change.Kind} Path={change.Path} PreviousPath={change.PreviousPath} Timestamp={change.Timestamp:O}"));
-                Assert.Fail($"No {description} change for {filePath} within {EventWaitSeconds} seconds. "
+                Assert.Fail($"No {description} change for {filePath} before the test timed out. "
                     + $"Observed changes ({observedChanges.Count}): {recorded}");
                 throw;
             }

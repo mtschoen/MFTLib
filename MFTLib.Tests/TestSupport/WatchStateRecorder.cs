@@ -72,7 +72,7 @@ sealed class WatchStateRecorder
 
             var completion = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
             _waiters.Add((match, completion));
-            return completion.Task.WaitAsync(HangGuard);
+            return completion.Task;
         }
     }
 

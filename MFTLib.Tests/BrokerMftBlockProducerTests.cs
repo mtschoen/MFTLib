@@ -18,7 +18,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         }));
         var request = Target();
 
-        var (block, skippedRecordCount) = await ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var (block, skippedRecordCount) = await ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken);
 
         var section = broker.Sections.Single();
         Assert.AreSame(section.Block, block);
@@ -40,7 +40,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         Assert.AreEqual(21u, block.RowCount, "the client adopts the cursors the broker published");
         Assert.AreEqual(9u, block.NamePoolUsed, "the client adopts the cursors the broker published");
 
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, section.Lifetime.DisposeCount);
         Assert.IsTrue(block.Header.IsComplete);
         var path = block.Path;
@@ -130,7 +130,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var request = Target();
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains(nameof(BlockValidationResult.InconsistentRegions), exception.Message);
         var section = broker.Sections.Single();
@@ -169,7 +169,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var request = Target();
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken));
 
         // The per-volume error reaches the caller as this exception.
         Assert.Contains("batch failed", exception.Message);
@@ -189,7 +189,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var samples = new List<IndexScanProgress>();
         var request = Target() with { Progress = new SynchronousProgress<IndexScanProgress>(samples.Add) };
 
-        var result = await ProduceAsync(broker.Process, request).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
         Assert.IsNotEmpty(samples, "the broker reported no progress to the index channel");
@@ -208,7 +208,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => VolumeInformation
         }));
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.IsTrue(block.Header.IsComplete);
@@ -226,7 +226,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
                 [[BrokerHostFactory.Record(5, ".", 3), BrokerHostFactory.Record(20, "file.txt"), BrokerHostFactory.Record(21, ""), BrokerHostFactory.Record((ulong)uint.MaxValue + 1, "overflow")]]
         }));
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(2u, result.SkippedRecordCount);
@@ -239,7 +239,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     {
         await using var broker = CreateBrokerChangingBlock(block => block.Header.Flags |= BlockFlags.CapacityExhausted);
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.IsTrue(result.Block.Header.IsCapacityExhausted);
@@ -258,7 +258,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         }));
         var request = Target();
 
-        var result = await ProduceAsync(broker.Process, request).WaitAsync(GrowthHangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.IsFalse(block.Header.IsCapacityExhausted);
@@ -269,10 +269,6 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         Assert.IsGreaterThan(MftBlockCapacity.Plan(SmallVolume, default).NamePoolCapacity,
             block.Header.NamePoolCapacity);
     }
-
-    // Two scans hash about 13000 names of 255 units: 0.8 s alone under coverlet, but up to 10 s on a loaded Linux coverage
-    // runner, all of it CPU in the scans, so the shared guard would fail a scan that is still progressing.
-    static readonly TimeSpan GrowthHangGuard = TimeSpan.FromSeconds(60);
 
     const ulong DistinctNameRows = 7000;
     static readonly NtfsVolumeInformation SmallVolume = new(1024L * 1000, 1024);
@@ -309,7 +305,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         }));
         var tag = new CacheTag("GITW", 7);
 
-        var result = await ProduceAsync(broker.Process, Target() with { CacheTag = tag }).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target() with { CacheTag = tag }).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
 
         Assert.AreEqual(tag, block.Header.CacheTag);
@@ -335,7 +331,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
 
         var source = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource();
         Assert.IsNotNull(source.WatchSource);
-        var result = await source.Producer(Target(), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await source.Producer(Target(), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
         Assert.IsTrue(block.Header.IsComplete);
     }
@@ -349,7 +345,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             CacheTag = cacheTag
         };
         await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken)
-            .WaitAsync(GrowthHangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         var section = broker.Sections.Single();
         Assert.AreEqual(RootState.Failed, index.Status.State);

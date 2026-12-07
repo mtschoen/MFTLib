@@ -47,7 +47,7 @@ public partial class UsnJournalSyntheticTests
                 }
                 pipe.ContinueIssue.Set();
                 await harness.CloseControlAsync();
-                await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await harness.Serve.WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
@@ -84,7 +84,7 @@ public partial class UsnJournalSyntheticTests
                 }
                 await cancellation.CancelAsync();
                 pipe.ContinueIssue.Set();
-                await watch.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await watch.WaitAsync(TestContext.CancellationToken);
             }
             finally
             {
@@ -92,7 +92,7 @@ public partial class UsnJournalSyntheticTests
                 await cancellation.CancelAsync();
                 try
                 {
-                    await watch.WaitAsync(HangGuard, CancellationToken.None);
+                    await watch.WaitAsync(TestContext.CancellationToken);
                 }
                 catch (InvalidOperationException) when (cancellation.IsCancellationRequested)
                 {

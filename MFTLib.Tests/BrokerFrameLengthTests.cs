@@ -34,7 +34,7 @@ public class BrokerFrameLengthTests
         {
             await harness.SendRawControlAsync(writer => WriteLengthPrefix(writer, length));
 
-            var exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken));
+            var exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => harness.Serve.WaitAsync(TestContext.CancellationToken));
             Assert.Contains(length.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message);
         }
         finally
@@ -70,9 +70,9 @@ public class BrokerFrameLengthTests
 
         await broker.WriteRawControlAsync(writer => WriteLengthPrefix(writer, int.MaxValue));
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
         Assert.IsNull(lost.Volume);
-        Assert.Contains("2147483647", await ended.WaitAsync(HangGuard, TestContext.CancellationToken));
+        Assert.Contains("2147483647", await ended.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -87,7 +87,7 @@ public class BrokerFrameLengthTests
 
         await HostChannelHarness.WriteRawAsync(pipe, writer => WriteLengthPrefix(writer, int.MaxValue));
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         Assert.IsInstanceOfType<InvalidDataException>(lost.InnerException);
     }

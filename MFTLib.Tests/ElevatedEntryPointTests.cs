@@ -270,7 +270,7 @@ public class ElevatedEntryPointTests
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "must-not-reach-target");
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "second-refused-record");
             await BrokerDiagnostics.FlushAsync(CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
 
             Assert.AreEqual(targetExists, File.Exists(target));
             if (targetExists)

@@ -25,7 +25,7 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = new WatchHarness('T');
         await FaultVolumeWhileAbsentAsync(harness, Token);
 
-        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State, "the root stays Recovering through the pause");
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
 
@@ -51,7 +51,7 @@ public partial class FileIndexWatchRecoveryTests
         var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
         for (var retry = 0; retry < delays.Length; retry++)
         {
-            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
             Assert.AreEqual(retry + 1, harness.ProductionCount('T') - producedBefore, "one scan per pause");
             Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State);
             harness.Clock.Advance(delays[retry]);
@@ -117,7 +117,7 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T was detached"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForFaultAsync(WatchFaultKind.Recovery, 'T');
         await harness.WaitForRecoveryAsync('T');
@@ -134,9 +134,9 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = new WatchHarness('T');
         var producedBefore = harness.ProductionCount('T');
         await FaultVolumeWhileAbsentAsync(harness, Token);
-        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
 
-        var stopped = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, Token);
+        var stopped = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(Token);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(RootOperationOutcome.Failed, stopped.Outcome, "stop returns the watch's fault once");
@@ -153,7 +153,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.SetVolumeAbsent('T', absent: true);
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
 
-        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         harness.SetVolumeAbsent('T', absent: false);
         harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
@@ -173,7 +173,7 @@ public partial class FileIndexWatchRecoveryTests
 
         foreach (var delay in FileIndex.VolumeScan.RecoveryRetryDelays)
         {
-            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(HangGuard, Token);
+            await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
             harness.Clock.Advance(delay);
         }
 

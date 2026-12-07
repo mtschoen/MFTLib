@@ -188,7 +188,7 @@ sealed class HostChannelHarness : IAsyncDisposable
         await CloseControlAsync();
         try
         {
-            await Serve.WaitAsync(HangGuard);
+            await Serve;
         }
         finally
         {

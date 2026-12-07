@@ -9,6 +9,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public class WatchFailureObservationTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
@@ -19,7 +21,7 @@ public class WatchFailureObservationTests
     {
         var marker = $"watch-failure-{Guid.NewGuid():N}";
         var count = await CountUnobservedAsync(marker,
-            () => RunIndexScenario(marker, caughtUpFirst, requestLateWaits));
+            () => RunIndexScenario(marker, caughtUpFirst, requestLateWaits, TestContext.CancellationToken));
         Assert.AreEqual(0, count, "A library-owned watch notification task was unobserved.");
     }
 
@@ -41,24 +43,23 @@ public class WatchFailureObservationTests
 
     // No completed async test-helper task may keep the source or index rooted in this frame.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static WeakReference[] RunIndexScenario(string marker, bool caughtUpFirst, bool requestLateWaits)
+    static WeakReference[] RunIndexScenario(string marker, bool caughtUpFirst, bool requestLateWaits,
+        CancellationToken token)
     {
-        return Task.Run(() => RunIndexScenarioAsync(marker, caughtUpFirst, requestLateWaits))
+        return Task.Run(() => RunIndexScenarioAsync(marker, caughtUpFirst, requestLateWaits, token))
             .GetAwaiter().GetResult();
     }
 
     // The failure is a Stalled frame, the one channel-loss frame that carries its own text, so the
     // marker reaches the fault the index announces.
     static async Task<WeakReference[]> RunIndexScenarioAsync(
-        string marker, bool caughtUpFirst, bool requestLateWaits)
+        string marker, bool caughtUpFirst, bool requestLateWaits, CancellationToken token)
     {
         await using var broker = new ScriptedBroker();
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
         using var harness = new WatchHarness(source, 'T');
         var index = harness.Index;
-        using var timeout = new CancellationTokenSource(HangGuard);
-        var token = timeout.Token;
         var announced = new TaskCompletionSource<WatchFault>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         void OnFault(WatchFault fault) => announced.TrySetResult(fault);
@@ -121,14 +122,14 @@ public class WatchFailureObservationTests
         var starting = source.StartAsync(new IndexWatchTarget('T', 7, 100), CancellationToken.None);
         await using var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
-        await using var handle = await starting.WaitAsync(HangGuard);
+        await using var handle = await starting;
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator();
         await using var _ = reader.ConfigureAwait(false);
         var first = reader.MoveNextAsync().AsTask();
         await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Error(0, marker));
 
         var failure = await Assert.ThrowsAsync<VolumeWatchFaultException>(
-            () => first.WaitAsync(HangGuard));
+            () => first);
         Assert.IsNull(failure.InnerException);
         Assert.AreEqual(marker, failure.Message);
         return [new WeakReference(source)];

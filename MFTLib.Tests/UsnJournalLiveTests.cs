@@ -101,11 +101,9 @@ public class UsnJournalLiveTests
         var batches = new List<UsnJournalEntry[]>();
         var watchTask = Task.Run(async () =>
         {
-            using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-            cancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(10));
             // ReSharper disable once AccessToDisposedClosure
             // volume is captured from outer scope; watchTask is awaited before volume's using exits.
-            await foreach (var (batch, _) in volume.Journal.WatchUsnJournal(cursor, cancellationTokenSource.Token))
+            await foreach (var (batch, _) in volume.Journal.WatchUsnJournal(cursor, TestContext.CancellationToken))
             {
                 batches.Add(batch);
                 if (batch.Any(e => e.FileName.Equals(tempFileName, StringComparison.OrdinalIgnoreCase)))
@@ -117,14 +115,9 @@ public class UsnJournalLiveTests
 
         await File.WriteAllTextAsync(tempPath, "watch test", CancellationToken.None);
 
-        try
-        {
-            await watchTask;
-        }
-        catch (OperationCanceledException) when (!TestContext.CancellationToken.IsCancellationRequested)
-        {
-            // Timeout is acceptable
-        }
+        // The watch starts from a cursor queried before the write, so it ends on the file's record; only the host's
+        // test timeout bounds it.
+        await watchTask;
 
         var allEntries = batches.SelectMany(b => b).ToArray();
         Assert.Contains(e => e.FileName.Equals(tempFileName, StringComparison.OrdinalIgnoreCase), allEntries,

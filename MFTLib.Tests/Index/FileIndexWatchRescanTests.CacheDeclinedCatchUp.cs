@@ -12,26 +12,26 @@ public sealed partial class FileIndexWatchRescanTests
     {
         var source = new ScriptedWatchSource();
         var index = await FileIndex.OpenAsync(CacheOnlyWatchOptions(source, 'T', failRootT: false), Token)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         try
         {
-            await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-            await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
+            await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
             // The catch-up wait covers the adopted root.
             var aggregateWait = index.WaitForCatchUpAsync(Token);
             Assert.IsFalse(aggregateWait.IsCompleted);
 
             await source.WatchFor('T').Publish(new VolumeCaughtUp());
-            var result = await aggregateWait.WaitAsync(HangGuard, TestContext.CancellationToken);
+            var result = await aggregateWait.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
 
-            var stopped = await index.StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+            var stopped = await index.StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(RootOperationOutcome.Succeeded, stopped.Outcome);
         }
         finally
         {
-            await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+            await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
         }
     }
 }

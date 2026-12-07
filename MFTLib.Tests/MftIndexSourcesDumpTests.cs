@@ -114,7 +114,7 @@ public class MftIndexSourcesDumpTests
                 DeleteOnClose = true,
                 MinimumCapacities = minimum
             };
-            return producer(request, cancellationToken).WaitAsync(HangGuard, cancellationToken);
+            return producer(request, cancellationToken).WaitAsync(cancellationToken);
         }
     }
 

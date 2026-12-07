@@ -29,7 +29,7 @@ public class BrokerIncludeFreedTests : BrokerBlockTestBase
         }));
 
         var result = await ProduceAsync(broker.Process, Target(),
-            new MftScanOptions { IncludeFreed = includeFreed }).WaitAsync(HangGuard, TestContext.CancellationToken);
+            new MftScanOptions { IncludeFreed = includeFreed }).WaitAsync(TestContext.CancellationToken);
         var block = result.Block;
 
         Assert.AreSequenceEqual([includeFreed], seen);
@@ -54,7 +54,7 @@ public class BrokerIncludeFreedTests : BrokerBlockTestBase
             }
         }));
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([false], seen);
         Assert.AreEqual(RowFlags.None, result.Block.Rows[21].Flags);
@@ -72,7 +72,7 @@ public class BrokerIncludeFreedTests : BrokerBlockTestBase
                 Batches(new MftScanOptions { IncludeFreed = true })
         }));
 
-        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await ProduceAsync(broker.Process, Target()).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RowFlags.None, result.Block.Rows[21].Flags,
             "The row filter, not only the source, keeps freed records out of a scan that did not ask.");

@@ -20,7 +20,7 @@ public partial class BrokerProcessTests
             await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(1, requestIndex)));
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            read.WaitAsync(HangGuard, TestContext.CancellationToken));
+            read.WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains($"answered request index {requestIndex} outside its 2 requests", exception.Message);
         Assert.AreSequenceEqual([1], log.Answers.Select(answer => answer.RequestIndex),
@@ -38,7 +38,7 @@ public partial class BrokerProcessTests
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            read.WaitAsync(HangGuard, TestContext.CancellationToken));
+            read.WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("answered request index 0 twice", exception.Message);
         Assert.AreSequenceEqual([0, 2], log.Answers.Select(answer => answer.RequestIndex),
@@ -56,7 +56,7 @@ public partial class BrokerProcessTests
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            read.WaitAsync(HangGuard, TestContext.CancellationToken));
+            read.WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("completed with 1 requests unanswered", exception.Message);
         Assert.AreSequenceEqual([1], log.Answers.Select(answer => answer.RequestIndex));
@@ -70,7 +70,7 @@ public partial class BrokerProcessTests
             await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(0, 1)));
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            read.WaitAsync(HangGuard, TestContext.CancellationToken));
+            read.WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("closed where InlineContentBatch or InlineContentCompleted was expected", exception.Message);
         Assert.AreSequenceEqual([0, 1], log.Answers.Select(answer => answer.RequestIndex),
@@ -90,7 +90,7 @@ public partial class BrokerProcessTests
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            read.WaitAsync(HangGuard, TestContext.CancellationToken));
+            read.WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("sent InlineContentCompleted where the channel to close after InlineContentCompleted", exception.Message);
     }
@@ -112,7 +112,7 @@ public partial class BrokerProcessTests
             await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.Heartbeat());
         });
 
-        await read.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await read.WaitAsync(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([2, 0, 1], log.Answers.Select(answer => answer.RequestIndex), "arrival order is kept");
         var byIndex = log.Answers.OrderBy(answer => answer.RequestIndex).ToArray();
@@ -136,8 +136,8 @@ public partial class BrokerProcessTests
         var log = new AnswerLog();
         var read = broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(requestCount), log.Sink,
             CancellationToken.None);
-        await using var pipe = await broker.AcceptChannelAsync().WaitAsync(HangGuard, TestContext.CancellationToken);
-        var request = await HostChannelHarness.ReadFrameAsync(pipe).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var pipe = await broker.AcceptChannelAsync().WaitAsync(TestContext.CancellationToken);
+        var request = await HostChannelHarness.ReadFrameAsync(pipe).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(BrokerFrameKind.ReadInlineContent, request?.Kind);
         Assert.AreSequenceEqual(RequestsFor(requestCount), request!.Value.InlineContentRequests.ToArray());
         await script(pipe);

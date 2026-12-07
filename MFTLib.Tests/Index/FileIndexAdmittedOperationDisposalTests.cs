@@ -37,7 +37,8 @@ public class FileIndexAdmittedOperationDisposalTests
             production.Release();
             try
             {
-                settledInTheWindow = Task.WaitAll([gateHolder, start], HangGuard);
+                Task.WaitAll([gateHolder, start], TestContext.CancellationToken);
+                settledInTheWindow = true;
             }
             catch (AggregateException)
             {

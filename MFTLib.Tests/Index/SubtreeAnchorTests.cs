@@ -176,7 +176,7 @@ public class SubtreeAnchorTests
         using var harness = new WatchHarness('T');
         var anchor = Documents(harness.Index);
 
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Rejected<ArgumentException>(harness.Index, form, Under(anchor));
         Assert.AreEqual(0, harness.Index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
@@ -194,7 +194,7 @@ public class SubtreeAnchorTests
         var anchor = harness.IndexFor('T').Search(new SearchQuery("documents", NameMatchMode.Exact), TestContext.CancellationToken)
             .Single();
 
-        await harness.IndexFor('U').RescanAsync(Token).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await harness.IndexFor('U').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreSequenceEqual(DocumentsSubtree, Run(harness.IndexFor('T'), form, Under(anchor)));
     }
@@ -238,13 +238,13 @@ public class SubtreeAnchorTests
         try
         {
             var query = RunOnThreadPool(harness.Index, form, Under(anchor), Token);
-            await admitted.Task.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await admitted.Task.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(1, block.ReleaseState.Hooks.OutstandingBorrowCount);
 
-            await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
             Assert.AreNotSame(block, harness.Index.CurrentBlock, "The rescan published a new block.");
             proceed.TrySetResult();
-            names = await query.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            names = await query.WaitAsync(TestContext.CancellationToken);
         }
         finally
         {

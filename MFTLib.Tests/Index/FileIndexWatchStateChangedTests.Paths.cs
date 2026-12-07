@@ -32,26 +32,26 @@ public partial class FileIndexWatchStateChangedTests
             }
         };
         var recorder = new WatchStateRecorder(index);
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         Task<RootOperationResult>? stop = null;
         index.Hooks.PumpFaultSettlementWrapper = settle =>
         {
             settle();
             stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None), Token);
-            stopDelivering.Entered.Wait(HangGuard, TestContext.CancellationToken);
+            stopDelivering.Entered.Wait(TestContext.CancellationToken);
         };
         var pumpContended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.WatchStateDeliveryContended = () => pumpContended.TrySetResult();
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await stopDelivering.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await pumpContended.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await stopDelivering.Entered.WaitAsync(TestContext.CancellationToken);
+        await pumpContended.Task.WaitAsync(TestContext.CancellationToken);
         stopDelivering.Release();
         await recorder.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
 
         AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "Faulted:3:Volume", "NotStarted:4", "!Volume");
-        await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => stop!.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => stop!.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -66,19 +66,19 @@ public partial class FileIndexWatchStateChangedTests
             recoveryHeld.MarkEntered();
             await recoveryHeld.WaitForReleaseAsync(token);
         };
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await recorder.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await recoveryHeld.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await recoveryHeld.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         recoveryHeld.Release();
         await harness.WaitForRecoveryAsync('T');
 
         AssertHistory(recorder, 'T', "CatchingUp:1", "Faulted:2:Volume", "Recovering:3:Volume", "!Volume", "Faulted:4",
             "CatchingUp:5");
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
-        await index.StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -87,13 +87,13 @@ public partial class FileIndexWatchStateChangedTests
         using var harness = new WatchHarness('T');
         var index = harness.Index;
         var recorder = new WatchStateRecorder(index);
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
         Task? stop = null;
         index.Hooks.BeforeRestartDecision = () => stop ??= index.StopWatchingAsync(CancellationToken.None);
 
-        await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await stop!.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
+        await stop!.WaitAsync(TestContext.CancellationToken);
 
         AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "CatchingUp:3", "NotStarted:4");
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
@@ -104,7 +104,7 @@ public partial class FileIndexWatchStateChangedTests
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         harness.Source.WatchFor('T').LoseChannel(new IOException("the pipe broke"));
         await recorder.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
@@ -119,7 +119,7 @@ public partial class FileIndexWatchStateChangedTests
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         await harness.Source.WatchFor('T').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
         await recorder.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
@@ -127,6 +127,6 @@ public partial class FileIndexWatchStateChangedTests
 
         AssertHistory(recorder, 'T', "CatchingUp:1", "Faulted:2:Apply", "Recovering:3:Apply", "!Apply",
             "CatchingUp:4");
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
 }

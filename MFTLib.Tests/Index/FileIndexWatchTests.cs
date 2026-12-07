@@ -252,7 +252,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 
         try
         {
-            var completed = await Task.WhenAny(state.Started.Task, reader).WaitAsync(HangGuard, startupCancellation.Token);
+            var completed = await Task.WhenAny(state.Started.Task, reader).WaitAsync(startupCancellation.Token);
             if (completed == state.Started.Task)
             {
                 await state.Started.Task;

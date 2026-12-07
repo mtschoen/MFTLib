@@ -49,7 +49,7 @@ build_linux_main() {
 
     echo
     echo "Running the managed Smoke tier against build/linux (MFTLibNativeLinuxFlavor=Release)..."
-    dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" -c Release -p:MFTLibNativeLinuxFlavor=Release "-p:MFTLibSmokeArtifactsDirectory=$smoke_work" --no-restore --filter TestCategory=Smoke
+    dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" -c Release -p:MFTLibNativeLinuxFlavor=Release "-p:MFTLibSmokeArtifactsDirectory=$smoke_work" --no-restore --blame-hang-timeout 15m --filter TestCategory=Smoke
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

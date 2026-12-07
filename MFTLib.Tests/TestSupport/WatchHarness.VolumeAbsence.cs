@@ -140,7 +140,7 @@ sealed partial class WatchHarness
 
     /// <summary>Completes once any root's volume facts have been read again, as a recovery's probe of its volume reads them.</summary>
     public async Task WaitForVolumeFactsReadAsync(CancellationToken cancellationToken) =>
-        _ = await _volumeFactsReads.Reader.ReadAsync(cancellationToken).AsTask().WaitAsync(HangGuard, cancellationToken);
+        _ = await _volumeFactsReads.Reader.ReadAsync(cancellationToken).AsTask().WaitAsync(cancellationToken);
 
     bool IsAbsent(char driveLetter) => _absentDrives.GetValueOrDefault(char.ToUpperInvariant(driveLetter));
 

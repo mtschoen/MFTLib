@@ -96,7 +96,7 @@ public sealed class FileIndexSharedRoutingTests
         };
         var watch = watches.Watches.Single();
         var batch = watch.Publish(new JournalBatch([SharedScanFixture.Record(40, 32, "first.txt", UsnReason.FileCreate)], 7, 5001, []));
-        await gate.Entered.WaitAsync(HangGuard);
+        await gate.Entered;
         FileIndex work;
         var delivered = 0;
         try
@@ -153,7 +153,7 @@ public sealed class FileIndexSharedRoutingTests
             Task<RootOperationResult> stop;
             try
             {
-                await gate.Entered.WaitAsync(HangGuard);
+                await gate.Entered;
                 stop = volume.StopWatchingAsync(CancellationToken.None);
                 Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
             }
@@ -162,7 +162,7 @@ public sealed class FileIndexSharedRoutingTests
                 gate.Release();
             }
 
-            await Task.WhenAll(batch, stop).WaitAsync(HangGuard);
+            await Task.WhenAll(batch, stop);
             Assert.IsNotNull(source.Find(Path.Combine(fixture.SourcePath, "created.txt")));
         }
 

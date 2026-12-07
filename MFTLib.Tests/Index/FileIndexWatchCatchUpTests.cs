@@ -64,7 +64,7 @@ public class FileIndexWatchCatchUpTests
         Assert.IsFalse(wait.IsCompleted);
 
         await handle.Publish(new VolumeCaughtUp());
-        await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await wait.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -122,7 +122,7 @@ public class FileIndexWatchCatchUpTests
         Assert.IsFalse(wait.IsCompleted);
 
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await wait.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -166,7 +166,7 @@ public class FileIndexWatchCatchUpTests
         var replacementWait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         Assert.IsFalse(replacementWait.IsCompleted, "the replacement wait remains pending until the root catches up");
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
-        await replacementWait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await replacementWait.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -224,7 +224,7 @@ public class FileIndexWatchCatchUpTests
 
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.IsEmpty(harness.Faults);
-        await harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]

@@ -18,9 +18,9 @@ public class VolumeQueryClientTests : BrokerBlockTestBase
                 : throw new UnauthorizedAccessException("access denied")
         }));
 
-        var volume = await broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var volume = await broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            broker.Process.QueryVolumeAsync('G', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+            broker.Process.QueryVolumeAsync('G', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(8_000_000L, volume.MftRecordCount);
         Assert.AreEqual(1024U, volume.BytesPerFileRecordSegment);
@@ -48,8 +48,8 @@ public class VolumeQueryClientTests : BrokerBlockTestBase
             1024, 8_192_000_000));
         await broker.CloseControlAsync();
 
-        var volume = await first.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => second.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var volume = await first.WaitAsync(TestContext.CancellationToken);
+        var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => second.WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(8_000_000L, volume.MftRecordCount);
         Assert.AreEqual(1024U, volume.BytesPerFileRecordSegment);

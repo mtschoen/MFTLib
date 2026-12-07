@@ -184,16 +184,17 @@ The test host owns the real-time bound on every test.
 `MFTLib.Tests/MFTLib.Tests.runsettings`, named by the test project's
 `RunSettingsFilePath`, sets MSTest's `TestTimeout` to 600000 ms (10 minutes) with
 `CooperativeCancellationTimeout`: at the limit MSTest cancels
-`TestContext.CancellationToken`, so an async wait given that token fails its test
-by name and the run continues. Native coverage passes `native-coverage.runsettings`
+`TestContext.CancellationToken`, so a wait given that token (asynchronous, or a
+blocking `Task.Wait(token)`) fails its test by name and the run continues; hand a
+test's waits that token. Native coverage passes `native-coverage.runsettings`
 to `dotnet-coverage collect`, which reads it as coverage configuration only, so
-the `dotnet test` it launches still applies the project file. A test blocked
-synchronously never observes the token; the suite commands in
-`scripts/run-coverage.ps1`, `scripts/native-coverage.ps1` and
-`scripts/coverage-linux.sh` pass `--blame-hang-timeout 15m`, which writes a dump
-of the test host, names the running test and ends the run. The default
-(non-cooperative) mode was measured to starve broker tests under load, so it is
-not used.
+the `dotnet test` it launches still applies the project file. A wait that never
+observes the token (a plain `await`, a blocking wait without it) is not ended by
+the cooperative timeout. The project runsettings also enables the 15-minute
+Blame hang collector on ordinary CLI and IDE runs. It writes a test-host dump,
+names the running test and ends the run unless an outer job guard ends it first.
+The default (non-cooperative) mode was measured to starve broker tests under
+load, so it is not used.
 
 The single ten-second `TestTimeouts.HangGuard` lives in the test package's
 `TestSupport` directory and is imported by the test assembly's TestSupport global

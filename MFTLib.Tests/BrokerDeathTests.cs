@@ -26,9 +26,9 @@ public class BrokerDeathTests
 
         await EndHostAsync(broker, host);
 
-        var lost = await Assert.ThrowsAsync<BrokerChannelLostException>(() => pending.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -43,7 +43,7 @@ public class BrokerDeathTests
         await using var _ = handle.ConfigureAwait(false);
 
         await EndHostAsync(broker, host);
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
 
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var __ = reader.ConfigureAwait(false);
@@ -70,7 +70,7 @@ public class BrokerDeathTests
 
         var faultT = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
         var faultU = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'U');
-        await broker.Process.Ended.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual('T', ((BrokerChannelLostException)faultT.Exception).Volume);
         Assert.AreEqual('U', ((BrokerChannelLostException)faultU.Exception).Volume);
         Assert.AreSequenceEqual(['T', 'U'], [.. harness.Faults.Select(fault => fault.Volume)], SequenceOrder.InAnyOrder);
@@ -94,7 +94,7 @@ public class BrokerDeathTests
         var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), CancellationToken.None);
         var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
-        return (await starting.WaitAsync(HangGuard), host);
+        return (await starting, host);
     }
 
     public TestContext TestContext { get; set; } = null!;

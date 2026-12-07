@@ -116,7 +116,7 @@ public sealed class VolumeArrivalSignalTests
             Assert.AreEqual(0u, InvokeCallback(GCHandle.ToIntPtr(notAnAction), interfaceArrival));
             Assert.AreEqual(0u, InvokeCallback(GCHandle.ToIntPtr(arrivalContext), interfaceArrival));
 
-            await arrived.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await arrived.Task.WaitAsync(TestContext.CancellationToken);
             Assert.IsFalse(removed, "a removal is not an arrival");
         }
         finally

@@ -24,10 +24,10 @@ public partial class FileIndexWatchRecoveryTests
         var producedBefore = harness.ProductionCount('T');
         var watchFailure = new IOException("T's journal wrapped");
         harness.Source.WatchFor('T').FailVolume(watchFailure);
-        await beforeRegistration.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeRegistration.Entered.WaitAsync(TestContext.CancellationToken);
 
         var failure = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(
-            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(watchFailure, failure.InnerException, "the stop reports the fault it stopped");
         beforeRegistration.Release();
         await harness.WaitForRecoveryAsync('T');
@@ -54,13 +54,13 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
         var beforeRegistration = HoldRestartBeforeRegistration(harness, 'T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await beforeRegistration.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeRegistration.Entered.WaitAsync(TestContext.CancellationToken);
 
         var failure = await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(
-            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken));
         Assert.AreSame(watchFailure, failure.InnerException, "the stop reports the fault it stopped");
         beforeRegistration.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "no watch starts after the stop returned");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
@@ -75,11 +75,11 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var beforeRegistration = HoldRestartBeforeRegistration(harness, 'T');
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await beforeRegistration.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await beforeRegistration.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         beforeRegistration.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "no watch starts after the stop returned");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
@@ -100,7 +100,7 @@ public partial class FileIndexWatchRecoveryTests
             if (Interlocked.Exchange(ref held, 1) == 0)
             {
                 gate.MarkEntered();
-                await gate.WaitForReleaseAsync(CancellationToken.None).WaitAsync(HangGuard);
+                await gate.WaitForReleaseAsync(CancellationToken.None);
             }
         };
         return gate;

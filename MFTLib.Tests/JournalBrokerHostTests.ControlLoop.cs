@@ -19,7 +19,7 @@ public partial class JournalBrokerHostTests
         var serve = host.ServeAsync(control.Host, (_, _) => throw new InvalidOperationException("unexpected connect"),
             null, cancellation.Token);
 
-        await serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await serve.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -32,7 +32,7 @@ public partial class JournalBrokerHostTests
         Assert.AreEqual(BrokerFrameKind.VolumeInfo, (await harness.ReadControlAsync()).Kind);
         await harness.CloseControlAsync(); // the host's next read hits clean EOF
 
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
     }
 
     // A length prefix claims a 10-byte frame; the pipe closes after three body bytes (EOF partway

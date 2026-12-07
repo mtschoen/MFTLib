@@ -192,7 +192,7 @@ public sealed class JournalBrokerHostInlineContentTests
             ReadInlineContent = (_, _, _, _, token) =>
             {
                 entered.MarkEntered();
-                token.WaitHandle.WaitOne(HangGuard);
+                token.WaitHandle.WaitOne();
                 if (token.IsCancellationRequested)
                 {
                     cancelled.MarkEntered();
@@ -203,10 +203,10 @@ public sealed class JournalBrokerHostInlineContentTests
         });
         await using var harness = new HostChannelHarness(host);
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
-        await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await entered.Entered.WaitAsync(TestContext.CancellationToken);
 
         await pipe.DisposeAsync();
 
-        await cancelled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await cancelled.Entered.WaitAsync(TestContext.CancellationToken);
     }
 }

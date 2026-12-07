@@ -49,7 +49,7 @@ sealed class IdleUsnPipe : IDisposable
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             }
-            await connected.WaitAsync(HangGuard);
+            await connected;
             NativeTestHooks.NativeSetUsnWatchPipe(pipe.Handle, pipe.BeforeIssue.SafeWaitHandle,
                 pipe.ContinueIssue.SafeWaitHandle, pipe.Issued.SafeWaitHandle, pipe.CancelAttempted.SafeWaitHandle,
                 gateReadNumber);

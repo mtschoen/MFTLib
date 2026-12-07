@@ -41,9 +41,9 @@ public class JournalMutatorMetadataDisposalRaceTests
         Task? disposeTask = null;
         try
         {
-            await beforePath.Entered.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await beforePath.Entered.WaitAsync(TestContext.CancellationToken);
             disposeTask = Task.Run(block.Dispose, TestContext.CancellationToken);
-            await disposeStarted.Entered.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await disposeStarted.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.IsTrue(disposeWillWait,
                 "dispose found no access scope before the modification path read and would unmap its name pool");
             Assert.IsFalse(disposeTask.IsCompleted, "dispose must wait while path materialization is held");
@@ -55,13 +55,13 @@ public class JournalMutatorMetadataDisposalRaceTests
             // checked access throws instead of risking a raw name read during the unmap.
             if (disposeTask is not null && !disposeWillWait)
             {
-                await disposeTask.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                await disposeTask.WaitAsync(TestContext.CancellationToken);
             }
 
             releasePath.Release();
             try
             {
-                await applyTask.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                await applyTask.WaitAsync(TestContext.CancellationToken);
             }
             catch (ObjectDisposedException)
             {
@@ -70,7 +70,7 @@ public class JournalMutatorMetadataDisposalRaceTests
 
             if (disposeTask is not null)
             {
-                await disposeTask.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                await disposeTask.WaitAsync(TestContext.CancellationToken);
             }
 
             await snapshot.ReleaseNowAsync();
@@ -107,10 +107,11 @@ public class JournalMutatorMetadataDisposalRaceTests
             [CreateEntry(7, 6, "notes.txt", UsnReason.DataExtend, timestamp)], 7, 2000));
         try
         {
-            Assert.IsTrue(rowCaptured.Entered.Wait(HangGuard * 3, TestContext.CancellationToken),
-                "the metadata write never ran inside the writer's access scope, so the race was never set up");
+            // the metadata write never ran inside the writer's access scope, so the race was never set up
+            rowCaptured.Entered.Wait(TestContext.CancellationToken);
             disposeTask = Task.Run(block.Dispose, TestContext.CancellationToken);
-            Assert.IsTrue(disposeStarted.Entered.Wait(HangGuard * 3, TestContext.CancellationToken), "dispose never began");
+            // dispose never began
+            disposeStarted.Entered.Wait(TestContext.CancellationToken);
             Assert.IsTrue(disposeWillWait, "dispose did not see the metadata write's access scope, so it would unmap under it");
             releaseWriter.Release();
 
@@ -118,29 +119,31 @@ public class JournalMutatorMetadataDisposalRaceTests
             // the write that was already inside the block is what must have completed first.
             try
             {
-                Assert.IsTrue(applyTask.Wait(HangGuard * 3, TestContext.CancellationToken), "the in-flight apply never finished");
+                // the in-flight apply never finished
+                applyTask.Wait(TestContext.CancellationToken);
             }
             catch (AggregateException exception) when (exception.InnerException is ObjectDisposedException)
             {
                 // Expected for a step admitted after disposal began.
             }
 
-            Assert.IsTrue(disposeTask.Wait(HangGuard * 3, TestContext.CancellationToken), "dispose never finished");
+            // dispose never finished
+            disposeTask.Wait(TestContext.CancellationToken);
         }
         finally
         {
             releaseWriter.Release();
             try
             {
-                applyTask.Wait(HangGuard * 3, TestContext.CancellationToken);
+                applyTask.Wait(TestContext.CancellationToken);
             }
             catch (AggregateException exception) when (exception.InnerException is ObjectDisposedException)
             {
                 // Expected for a step admitted after disposal began.
             }
 
-            disposeTask?.Wait(HangGuard * 3, TestContext.CancellationToken);
-            snapshot.ReleaseNowAsync().Wait(HangGuard * 3, TestContext.CancellationToken);
+            disposeTask?.Wait(TestContext.CancellationToken);
+            snapshot.ReleaseNowAsync().Wait(TestContext.CancellationToken);
         }
     }
 
