@@ -235,7 +235,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
         {
             if (grow && names.Count == 0)
             {
-                fixture.ApplyAsync(5000, Trigger).WaitAsync(HangGuard, cancellationToken).GetAwaiter().GetResult();
+                fixture.ApplyAsync(5000, Trigger).WaitAsync(cancellationToken).GetAwaiter().GetResult();
             }
 
             names.Add(row.Name.ToString());
@@ -263,13 +263,14 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
             if (step == at)
             {
                 stop.SetResult(Task.Run(() => index.StopWatchingAsync(CancellationToken.None)));
-                Assert.IsTrue(cancellationToken.WaitHandle.WaitOne(HangGuard), "the stop reached the growth");
+                // the stop reached the growth
+                cancellationToken.WaitHandle.WaitOne();
             }
         };
 
         _ = watch.QueueBatchAsync([CreateRecord(30, "fresh.dat", 4200)], new SyntheticJournalCursor(JournalIdentifier, 5000));
-        var stopped = await stop.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stopped.WaitAsync(HangGuard, TestContext.CancellationToken)).Outcome);
+        var stopped = await stop.Task.WaitAsync(TestContext.CancellationToken);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stopped.WaitAsync(TestContext.CancellationToken)).Outcome);
 
         Assert.AreSame(before, fixture.Block);
         Assert.AreEqual(storedBefore, fixture.Block.NameEntryCount);

@@ -4,8 +4,9 @@ namespace MFTLib.Tests.TestSupport;
 ///     Builds files the volume parser (ParseMftRecordsWithProgress) accepts in place of a volume
 ///     handle: an NTFS boot sector at offset 0 and an MFT starting at cluster 1 (offset 4096), with
 ///     512-byte sectors and 4096-byte clusters. The boot sector declares 1024-byte records, which the
-///     parser reads off Windows; on Windows the record size comes from the volume holding the file, so
-///     a test that depends on it forces 1024 through SetVolumeRecordSizeOverride.
+///     parser reads off Windows and from an in-memory volume (NativeTestHooks.OpenMemoryVolume); on Windows
+///     the record size of a file comes from the volume holding it, so a test that depends on it forces 1024
+///     through SetVolumeRecordSizeOverride.
 /// </summary>
 static class SyntheticNtfsImage
 {
@@ -13,23 +14,37 @@ static class SyntheticNtfsImage
     const int RecordSize = 1024;
 
     /// <summary>
-    ///     Writes an image whose MFT is <paramref name="recordCount" /> synthetic records (named
-    ///     files under a root, so paths resolve), with record 0 replaced by an $MFT record whose
-    ///     $DATA run covers them all. <paramref name="recordCount" /> must be a multiple of 4.
+    ///     Writes <see cref="Build(int)" /> of <paramref name="recordCount" /> records to <paramref name="path" />.
     /// </summary>
     public static void Write(string path, int recordCount)
     {
-        using var temporaryFile = new TempFile(create: false);
-        MftVolume.GenerateSyntheticMFT(temporaryFile.Path, (ulong)recordCount, 256);
-        Write(path, File.ReadAllBytes(temporaryFile.Path));
+        File.WriteAllBytes(path, Build(recordCount));
+    }
+
+    /// <summary>Writes <see cref="Build(byte[])" /> of <paramref name="mft" /> to <paramref name="path" />.</summary>
+    public static void Write(string path, byte[] mft)
+    {
+        File.WriteAllBytes(path, Build(mft));
     }
 
     /// <summary>
-    ///     Writes an image whose MFT is the 1024-byte records of <paramref name="mft" />, with record 0
+    ///     An image whose MFT is <paramref name="recordCount" /> synthetic records (named
+    ///     files under a root, so paths resolve), with record 0 replaced by an $MFT record whose
+    ///     $DATA run covers them all. <paramref name="recordCount" /> must be a multiple of 4.
+    /// </summary>
+    public static byte[] Build(int recordCount)
+    {
+        using var temporaryFile = new TempFile(create: false);
+        MftVolume.GenerateSyntheticMFT(temporaryFile.Path, (ulong)recordCount, 256);
+        return Build(File.ReadAllBytes(temporaryFile.Path));
+    }
+
+    /// <summary>
+    ///     An image whose MFT is the 1024-byte records of <paramref name="mft" />, with record 0
     ///     replaced by an $MFT record whose $DATA run covers them all. The MFT must be a whole number
     ///     of 4096-byte clusters.
     /// </summary>
-    public static void Write(string path, byte[] mft)
+    public static byte[] Build(byte[] mft)
     {
         var data = BuildBootSector(ClusterSize + mft.Length);
         mft.CopyTo(data, ClusterSize);
@@ -38,7 +53,7 @@ static class SyntheticNtfsImage
         var dataAttributeLength = WriteNonResidentDataAttribute(
             data, ClusterSize + 0x38, mft.Length, 1, mft.Length / ClusterSize);
         WriteEndMarker(data, ClusterSize + 0x38 + dataAttributeLength);
-        File.WriteAllBytes(path, data);
+        return data;
     }
 
     public static byte[] BuildBootSector(int fileSize = 2 * 1024 * 1024)

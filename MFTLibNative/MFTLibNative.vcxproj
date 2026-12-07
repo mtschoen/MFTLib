@@ -111,6 +111,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="core\test_hooks.cpp" />
+    <ClCompile Include="core\test_hooks_volume_reads.cpp" />
     <ClCompile Include="core\platform_win32.cpp" />
     <ClCompile Include="mft\mft.parse.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>

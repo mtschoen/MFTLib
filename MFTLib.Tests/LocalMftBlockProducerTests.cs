@@ -85,7 +85,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
             return Batches();
         });
 
-        _ = new LocalMftBlockProducer(TimeProvider.System, null, access).CreateIndexSource();
+        _ = new LocalMftBlockProducer(new FakeTimeProvider(), null, access).CreateIndexSource();
 
         Assert.AreEqual(0, calls);
     }
@@ -140,7 +140,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     [TestMethod]
     public async Task Produce_SaturatesSkippedRecordCount()
     {
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, _, _, recordsOmitted, _) =>
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(scan: (_, _, _, _, recordsOmitted, _) =>
         {
             recordsOmitted((long)uint.MaxValue + 1);
             return [new[] { Record(5, ".", 3) }];
@@ -162,7 +162,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         using var journal = JournalIsolation.OverrideJournalWindow(
             _ => new SyntheticJournalWindow(99, 1000, 2000, 4096, 32768));
         var scanCalls = 0;
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, _, _, _, _) =>
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(scan: (_, _, _, _, _, _) =>
         {
             Interlocked.Increment(ref scanCalls);
             return Batches();
@@ -220,7 +220,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         ParseThreadAllowance? allowanceT = null;
         ParseThreadAllowance? allowanceU = null;
 
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (volume, allowance, _, _, _, token) =>
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(scan: (volume, allowance, _, _, _, token) =>
         {
             if (volume.Letter == 'T')
             {
@@ -288,7 +288,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     public async Task Produce_ProgressFlowsToIndexRequestWithSaturatedCounts(long count, uint expected)
     {
         var samples = new List<IndexScanProgress>();
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, reporting, _, _, _) =>
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(scan: (_, _, reporting, _, _, _) =>
         {
             reporting.Progress!.Report(BlockWriteProgress.Scanning(count, count));
             return Batches();
@@ -309,7 +309,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     {
         using var cancellation = new CancellationTokenSource();
         var request = Request();
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null,
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null,
             Scripted(scan: CancellingScan(cancellation)));
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
@@ -333,7 +333,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     public async Task Produce_AlreadyCancelledNeverQueriesTheVolume()
     {
         var queried = false;
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(_ =>
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(_ =>
         {
             queried = true;
             return Volume;
@@ -350,7 +350,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     {
         const string message = @"Unable to open volume \\.\T:";
         var request = Request();
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null,
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null,
             Scripted(scan: (_, _, _, _, _, _) => throw new IOException(message)));
 
         var failure = await Assert.ThrowsExactlyAsync<IOException>(
@@ -363,7 +363,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     [TestMethod]
     public async Task Open_RejectsAnEmptyLocalScanAndDeletesTheBlock()
     {
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, Scripted(scan: (_, _, _, _, _, _) => []));
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted(scan: (_, _, _, _, _, _) => []));
         var options = Fixture.Options(volumeSerial: 123, producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Persistent) with
         {
             MftSource = producer.CreateIndexSource()
@@ -380,7 +380,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     public async Task Index_FullSyntheticScanYieldsSearchableEntriesAndNoWatch()
     {
         var reports = new List<IndexScanProgress>();
-        var source = new LocalMftBlockProducer(TimeProvider.System, null, Scripted()).CreateIndexSource();
+        var source = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted()).CreateIndexSource();
 
         await using var index = await FileIndex.OpenAsync(
             Options(source, new DirectProgress<IndexScanProgress>(reports.Add)),
@@ -399,7 +399,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     [TestMethod]
     public async Task Index_WatchStartAndCatchUpAreNotApplicableThroughTheNoWatchGate()
     {
-        var source = new LocalMftBlockProducer(TimeProvider.System, null, Scripted()).CreateIndexSource();
+        var source = new LocalMftBlockProducer(new FakeTimeProvider(), null, Scripted()).CreateIndexSource();
         await using var index = await FileIndex.OpenAsync(Options(source), TestContext.CancellationToken);
         await RootResultAssertions.NotApplicableAsync(() => index.StartWatchingAsync(CancellationToken.None));
         await RootResultAssertions.NotApplicableAsync(() => index.WaitForCatchUpAsync(CancellationToken.None));
@@ -412,7 +412,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
     public async Task Index_NonWindowsSeamSettlesProducerFailedWithTheSeamMessage()
     {
         const string message = "NTFS volume information queries require Windows (FSCTL_GET_NTFS_VOLUME_DATA).";
-        var source = new LocalMftBlockProducer(TimeProvider.System, null,
+        var source = new LocalMftBlockProducer(new FakeTimeProvider(), null,
             Scripted(_ => throw new PlatformNotSupportedException(message))).CreateIndexSource();
 
         await using var index = await FileIndex.OpenAsync(Options(source), TestContext.CancellationToken);

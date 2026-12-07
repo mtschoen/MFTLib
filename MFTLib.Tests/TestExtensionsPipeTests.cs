@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -10,7 +11,7 @@ public class TestExtensionsPipeTests
     [TestMethod]
     public async Task Listener_RejectsDuplicatesAndUnknownConnectionsAndCanBeReused()
     {
-        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions(), null);
+        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null);
         var first = pipes.Listen("drive");
         Assert.ThrowsExactly<IOException>(() => pipes.Listen("drive"));
         await Assert.ThrowsExactlyAsync<IOException>(() => pipes.ConnectAsync("missing", CancellationToken.None));
@@ -43,6 +44,7 @@ public class TestExtensionsPipeTests
         var fail = new StrongBox<bool>(true);
         var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions
         {
+            TimeProvider = new FakeTimeProvider(),
             FailConnection = name => name == "drive" && fail.Value ? failure : null
         }, null);
         await using var listener = pipes.Listen("drive");
@@ -62,7 +64,7 @@ public class TestExtensionsPipeTests
         var listenerBox = new StrongBox<BrokerPipeListener>();
         Stream? createdClient = null;
         Task? released = null;
-        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions(), (_, client) =>
+        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, (_, client) =>
         {
             createdClient = client;
             released = listenerBox.Value!.DisposeAsync().AsTask();

@@ -46,7 +46,7 @@ public sealed partial class WatchVerbTests : IDisposable
         await using var handle = BrokerTestHarness.StartInProcess(Volumes() with
         {
             WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.OneBatchThenQuiet([created], new SyntheticJournalCursor(7, 1500), cancellationToken)
-        });
+        }, new FakeTimeProvider());
         var lines = new List<string>();
         var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = new AutoAdvanceClock(TimeSpan.FromSeconds(30), seen.Task);
@@ -86,7 +86,7 @@ public sealed partial class WatchVerbTests : IDisposable
     [TestMethod]
     public async Task Run_Rescan_ScansAgainAndReportsTheCacheState()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var host = HostOver(lines.Add);
         var sessionLaunch = Task.FromResult(handle);
@@ -126,7 +126,7 @@ public sealed partial class WatchVerbTests : IDisposable
                     JournalSettings = target with { MaximumSize = expectedMaximumSize }
                 };
             }
-        });
+        }, new FakeTimeProvider());
         var lines = new List<string>();
         var host = HostOver(lines.Add);
         var sessionLaunch = Task.FromResult(handle);
@@ -184,7 +184,7 @@ public sealed partial class WatchVerbTests : IDisposable
     [TestMethod]
     public async Task Run_JournalGrowthOnADirectoryRoot_GrowsTheJournalOfItsVolume()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -211,7 +211,7 @@ public sealed partial class WatchVerbTests : IDisposable
     {
         UsnJournalSettingsQuery.Dependencies._queryOverride =
             volume => volume == 'X' ? new UsnJournalSettings { MaximumSize = 8000, AllocationDelta = 2000 } : throw new IOException($"Unexpected volume {volume}");
-        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -233,7 +233,7 @@ public sealed partial class WatchVerbTests : IDisposable
     {
         UsnJournalSettingsQuery.Dependencies._queryOverride =
             volume => volume == 'C' ? new UsnJournalSettings { MaximumSize = 8000, AllocationDelta = 2000 } : throw new IOException($"Unexpected volume {volume}");
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -257,7 +257,7 @@ public sealed partial class WatchVerbTests : IDisposable
     [TestMethod]
     public async Task Run_Journal_OnAWalkedDirectory_ReportsThatItHasNoJournal()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes());
+        await using var handle = BrokerTestHarness.StartInProcess(DirectoryViewVolumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -278,7 +278,7 @@ public sealed partial class WatchVerbTests : IDisposable
     [TestMethod]
     public async Task Run_CacheAfterACachedOpen_ListsTheBlockAndClearRemovesIt()
     {
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var cacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache");
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -378,7 +378,7 @@ clearing, string.Join(Environment.NewLine, clearing));
     [TestMethod]
     public async Task Run_RescanAfterJournalRecreation_PrintsGrowthTargetRefusal()
     {
-        await using (var handle = BrokerTestHarness.StartInProcess(Volumes()))
+        await using (var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider()))
         {
             var sLaunch = Task.FromResult(handle);
             var s = BrokerTestHarness.CreateSession(_ => sLaunch);
@@ -386,7 +386,7 @@ clearing, string.Join(Environment.NewLine, clearing));
         }
 
         using var journal = JournalIsolation.OverrideJournalWindow(_ => new SyntheticJournalWindow(8, 0, 2000, 4096, 8192));
-        await using var replacement = BrokerTestHarness.StartInProcess(Volumes());
+        await using var replacement = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var replacementSessionLaunch = Task.FromResult(replacement);
         var replacementSession = BrokerTestHarness.CreateSession(_ => replacementSessionLaunch);
@@ -401,7 +401,7 @@ clearing, string.Join(Environment.NewLine, clearing));
     {
         using var attended = new UnattendedEnvironmentScope(null);
         var lines = new List<string>();
-        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null)
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
         {
             _isElevated = () => false,
             _canSelfElevate = () => true
@@ -420,7 +420,7 @@ clearing, string.Join(Environment.NewLine, clearing));
         var root = SampleHost.CacheDirectoryFromProfile(TemporaryDirectoryPath);
         Assert.AreEqual(Path.Combine(TemporaryDirectoryPath, ".MFTLib.Sample.Watch", "cache"), root);
 
-        await using var handle = BrokerTestHarness.StartInProcess(Volumes());
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
         var host = HostOver(lines.Add);
         var sessionLaunch = Task.FromResult(handle);

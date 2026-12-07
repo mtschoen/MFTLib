@@ -36,6 +36,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AdditionalFiles Include="BannedSymbols.txt" />
+    <AssemblyMetadata Include="MFTLib.TestPlatform" Value="$(Platform)" />
   </ItemGroup>
 
   <ItemGroup>

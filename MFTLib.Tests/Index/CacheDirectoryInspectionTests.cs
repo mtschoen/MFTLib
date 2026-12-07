@@ -181,4 +181,12 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
         Assert.ThrowsExactly<ArgumentNullException>(() => CacheDirectory.InspectCached(null!));
         Assert.ThrowsExactly<ArgumentException>(() => CacheDirectory.InspectCached(string.Empty));
     }
+
+    [TestMethod]
+    public void CacheCommands_RejectMalformedPaths()
+    {
+        var malformed = $"{TestDirectory}\0bad";
+        Assert.ThrowsExactly<ArgumentException>(() => CacheDirectory.InspectCached(malformed));
+        Assert.ThrowsExactly<ArgumentException>(() => CacheDirectory.DeleteCached(malformed));
+    }
 }

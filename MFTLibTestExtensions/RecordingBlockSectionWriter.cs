@@ -7,8 +7,8 @@ namespace MFTLibTestExtensions;
 ///     Writes each scan through the production row writer into the section the client created, and
 ///     remembers the last section.
 /// </summary>
-sealed class RecordingBlockSectionWriter(Func<string, BlockFile?>? resolveSection = null,
-    TimeProvider? timeProvider = null) : IBlockSectionWriter, IDisposable
+sealed class RecordingBlockSectionWriter(TimeProvider timeProvider,
+    Func<string, BlockFile?>? resolveSection = null) : IBlockSectionWriter, IDisposable
 {
     public BlockFile Block { get; } = BlockFile.Create(new BlockFileCreateOptions
     {
@@ -31,7 +31,7 @@ sealed class RecordingBlockSectionWriter(Func<string, BlockFile?>? resolveSectio
     {
         LastSectionName = target.SectionName;
         return MftBlockScan.WriteToBlock(resolveSection?.Invoke(target.SectionName) ?? Block,
-            new BlockStamp(cursor, timeProvider ?? TimeProvider.System), source, scanOptions, reporting with { Operation = null }, cancellationToken);
+            new BlockStamp(cursor, timeProvider), source, scanOptions, reporting with { Operation = null }, cancellationToken);
     }
 
     public void Dispose() => Block.Dispose();

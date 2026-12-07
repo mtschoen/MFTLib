@@ -10,6 +10,11 @@
     <TestTimeout>600000</TestTimeout>
     <CooperativeCancellationTimeout>true</CooperativeCancellationTimeout>
   </MSTest>
+  <LoggerRunSettings>
+    <Loggers>
+      <Logger friendlyName="blame" enabled="True" />
+    </Loggers>
+  </LoggerRunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="blame" enabled="True">

@@ -1,5 +1,6 @@
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -166,7 +167,7 @@ public class SyntheticConversionTests
                 MaximumRecommendedSize = target.MaximumSize,
                 JournalSettings = target
             }
-        });
+        }, new FakeTimeProvider());
         var launches = 0;
         var session = BrokerTestHarness.CreateSession(_ =>
         {

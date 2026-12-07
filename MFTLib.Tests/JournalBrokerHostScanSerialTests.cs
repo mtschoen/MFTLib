@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -26,7 +27,7 @@ public sealed class JournalBrokerHostScanSerialTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             ScanOpened = (volume, expected) => observed.Add((volume, expected))
         });
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('D', expectedVolumeSerial: serial);
@@ -45,7 +46,7 @@ public sealed class JournalBrokerHostScanSerialTests
             ScanVolume = (_, _, _, _, _, _) => throw new AssertFailedException("A refused scan parsed rows."),
             ScanOpened = (volume, _) => throw new IOException($"Volume {volume} does not have the expected serial.")
         });
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('C', expectedVolumeSerial: 5);

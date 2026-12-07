@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -51,7 +52,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
         using var live = liveScanRunning
             ? await Allocator.AdmitAsync(TestContext.CancellationToken)
             : null;
-        var result = await new MftDumpBlockProducer(_path, TimeProvider.System).ProduceAsync(Request(),
+        var result = await new MftDumpBlockProducer(_path, new FakeTimeProvider()).ProduceAsync(Request(),
             TestContext.CancellationToken);
         using var block = result.Block;
         var counts = ParseControlBlock.ChunkThreadCounts();
@@ -99,7 +100,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
 
                 cancelScan();
             });
-            var producer = new MftDumpBlockProducer(_path, TimeProvider.System);
+            var producer = new MftDumpBlockProducer(_path, new FakeTimeProvider());
             var request = Request() with { Progress = progress };
             if (cancelled)
             {

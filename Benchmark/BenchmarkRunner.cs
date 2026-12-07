@@ -8,18 +8,19 @@ public partial class BenchmarkRunner
     readonly TimeProvider _timeProvider;
     readonly Func<ScenarioMemoryRequest, Task<ScenarioMemoryResult>> _measureMemory;
 
-    public BenchmarkRunner(TextWriter output, TimeProvider? timeProvider = null)
+    public BenchmarkRunner(TextWriter output, TimeProvider timeProvider)
         : this(output, timeProvider, request => ScenarioMemoryProcess.MeasureAsync(request))
     {
     }
 
-    internal BenchmarkRunner(TextWriter output, TimeProvider? timeProvider,
+    internal BenchmarkRunner(TextWriter output, TimeProvider timeProvider,
         Func<ScenarioMemoryRequest, Task<ScenarioMemoryResult>> measureMemory)
     {
         ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(measureMemory);
         _output = TextWriter.Synchronized(output);
-        _timeProvider = timeProvider ?? TimeProvider.System;
+        _timeProvider = timeProvider;
         _measureMemory = measureMemory;
     }
 

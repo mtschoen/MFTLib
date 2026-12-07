@@ -102,7 +102,7 @@ directory are not inputs.
 | `coverage-status` (`run_coverage_status`) | Windows Test coverage status guard | `scripts/coverage-status.ps1`, `test-coverage-status.ps1`, `run-coverage.ps1`, `coverage-linux.sh`; `MFTLib.Tests/MFTLib.Tests.csproj` |
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
-| `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
+| `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
 | `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `settle_before_sync.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
 | `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
@@ -110,8 +110,12 @@ directory are not inputs.
 | `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
 The script syntax steps run before the detector and stay unconditional. The
-Linux initialization check, which runs a real `./init.sh --build`, keeps the
-`skip_build` guard because it builds the product. No step exercises native code
+Linux initialization check, which runs a real `./init.sh --build`, is guarded
+by `run_init` (the `init` scope, owner ruling, 2026-12-07): on pull requests it
+runs whenever `run_init` is selected (the `init` scope inputs, plus the
+existing all-scope workflow/dispatcher/unclassified-path and diff-fallback
+cases), and on every push to `main` because path filtering applies to pull
+requests only. No step exercises native code
 alone: managed tests load the native library, Linux native line coverage comes
 from the managed suite, and the package job runs the managed Smoke tier, so
 native-relevant paths gate no product step separately; only the cache-key test, which preprocesses and
@@ -119,7 +123,7 @@ configures the native sources, selects on them (`native-build-cache`). The Windo
 `Smoke the native coverage collector`, both query-instrumentation steps and
 `Smoke Windows NuGet native resolution` build and run the product, so they keep the `skip_build` guard.
 
-The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 10-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
+The Windows job's `Smoke the native coverage collector` step (`skip_build` guard, 20-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
 
 The `docs` job runs on every event and skips its test step only on `pin_only=true` pull requests. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
 
@@ -131,11 +135,14 @@ new nested scripts are discovered and parse-only checks do not execute tools.
 These steps use the Windows runner's existing PowerShell and Git Bash.
 
 The `linux` job verifies the initialization output before coverage whenever
-`skip_build` is false. It confirms `MFTLib.Tests.dll` is absent before running
+`run_init` is not false: on every push to `main`, and on a pull request when
+`run_init` is selected (`init` scope inputs, all-scope changes, or diff
+fallback). It confirms `MFTLib.Tests.dll` is absent before running
 `./init.sh --build`, checks for `MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll`,
 and runs `AgentInstructionsTests` once with Release/x64 and `--no-build` to verify
-initialization produced the expected output; the `docs` job runs
-`bash scripts/test-agent-instructions.sh`.
+initialization produced the expected output. A pull request that skips this step
+still runs `AgentInstructionsTests` through the `docs` job, which runs
+`bash scripts/test-agent-instructions.sh` on every pull request except a pin-only one.
 
 The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). It runs only on the push to `main`: the step is guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'` (plus the skip-build check), never by workflow-level `paths`, which leaves a required check pending on Gitea (issue 36895). The step stays in the same job and checkout, after the build and tests, because the first `git clean -ffxd` plus `git status --porcelain` assertion detects a build or test that modified a tracked file. A pull request therefore never proves the clean-tree invariant; the merge to `main` does.
 
@@ -451,7 +458,14 @@ score-affecting findings were reported. Full diagnostics remain in the JSON.
 Run the gate regression checks with
 `pwsh -NoProfile -File scripts/ci-aislop.tests.ps1` and the preflight caller
 checks with `bash scripts/ci-preflight.tests.sh`. The gate tests include real
-Git/Node fixtures and deterministic heartbeat observations.
+Git/Node fixtures and deterministic heartbeat observations. The preflight
+caller checks run their cases in one shell and capture output through files
+in a scratch directory under the ignored `artifacts/`, deleted at exit, because
+a fork costs tens of milliseconds on Windows. Only harness setup and cleanup,
+the dispatcher's own subshells, cases that would leak shell state, and the
+deliberate real launches (the classifier and detector command lines, the real
+Git merge-base fixture and the Windows post-clean PowerShell fixture) start
+processes.
 
 The runtime also lists checks that cannot be reproduced offline on either host:
 coverage status publication (Gitea token and historical main-line statuses),

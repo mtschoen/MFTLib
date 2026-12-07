@@ -26,7 +26,7 @@ public class FileIndexBatchedWaitTests
         Assert.IsFalse(wait.IsCompleted);
         await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
 
-        var result = await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
     }
@@ -48,7 +48,7 @@ public class FileIndexBatchedWaitTests
     {
         using var harness = new WatchHarness('T');
 
-        var result = await harness.Index.WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await harness.Index.WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(new VolumeKey('T'), result.Root);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, result.Outcome);
@@ -65,7 +65,7 @@ public class FileIndexBatchedWaitTests
         harness.Source.WatchFor('T').FailVolume(failure);
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
 
-        var result = await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.IsInstanceOfType<VolumeWatchFaultException>(result.Failure);
         Assert.AreSame(failure, result.Failure!.InnerException);
@@ -78,9 +78,9 @@ public class FileIndexBatchedWaitTests
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
-        await harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
-        var result = await wait.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
     }
@@ -95,7 +95,7 @@ public class FileIndexBatchedWaitTests
         harness.Source.WatchFor('T').FailVolume(failure);
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
 
-        var result = await harness.Index.WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await harness.Index.WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.AreSame(failure, result.Failure!.InnerException);
@@ -107,9 +107,9 @@ public class FileIndexBatchedWaitTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var wait = harness.Index.WaitForCatchUpAsync(Token);
 
-        await harness.Index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => wait.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -119,9 +119,9 @@ public class FileIndexBatchedWaitTests
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var wait = harness.Index.WaitForCatchUpAsync(cancellation.Token);
 
-        await cancellation.CancelAsync().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await cancellation.CancelAsync().WaitAsync(TestContext.CancellationToken);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => wait.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => wait.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State,
             "cancelling the wait leaves the root's watch alone");
     }

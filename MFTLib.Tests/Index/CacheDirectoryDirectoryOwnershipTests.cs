@@ -70,7 +70,7 @@ public sealed class CacheDirectoryDirectoryOwnershipTests : IDisposable
         using var held = SyntheticCacheSlot.Acquire(CacheDirectoryPath, wanted, Serial);
         var rejected = new List<CachedBlockRejection>();
 
-        var result = CacheDirectory.DeleteCached(CacheDirectoryPath, [wanted], rejected.Add).Single();
+        var result = CacheDirectory.DeleteCached(BlockStore.Files, CacheDirectoryPath, [wanted], rejected.Add).Single();
 
         Assert.AreEqual(CachedBlockDeletionOutcome.InUse, result.Outcome);
         Assert.AreEqual(wanted, result.File.Root);
@@ -103,7 +103,7 @@ public sealed class CacheDirectoryDirectoryOwnershipTests : IDisposable
         var rejected = new List<CachedBlockRejection>();
 
         Assert.IsEmpty(CacheDirectory.InspectCached(CacheDirectoryPath, null, rejected.Add));
-        Assert.IsEmpty(CacheDirectory.DeleteCached(CacheDirectoryPath, null, rejected.Add));
+        Assert.IsEmpty(CacheDirectory.DeleteCached(BlockStore.Files, CacheDirectoryPath, null, rejected.Add));
 
         Assert.HasCount(2, rejected);
         Assert.IsTrue(File.Exists(path));

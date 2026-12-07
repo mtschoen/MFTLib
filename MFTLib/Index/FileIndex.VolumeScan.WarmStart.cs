@@ -18,11 +18,11 @@ public sealed partial class FileIndex
         WarmStartResult TryOpenExistingBlock(bool writes)
         {
             var path = CanonicalBlockPath();
-            var existedBeforeOpen = File.Exists(path);
+            var existedBeforeOpen = Store.Exists(path);
 
             // Ownership of a successfully opened block passes to the RootBlock its adoption builds,
             // which releases it through its RootBlockRelease state, not through IDisposable.
-            if (BlockFile.OpenCanonical(path, Resolved.VolumeSerial, out var validation) is { } block)
+            if (BlockFile.OpenCanonical(Store, path, Resolved.VolumeSerial, out var validation) is { } block)
             {
                 block.Diagnostics = Diagnostics;
                 if (block.Header.ProducerKind != Resolved.Kind.ProducerKind)

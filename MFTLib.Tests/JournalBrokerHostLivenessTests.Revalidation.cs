@@ -197,7 +197,7 @@ public partial class JournalBrokerHostLivenessTests
             return ([JournalEntries.Create(1, since.NextUsn, "entry.txt")],
                 since with { NextUsn = since.NextUsn + 100 });
         });
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, sectionWriter);
         try
         {

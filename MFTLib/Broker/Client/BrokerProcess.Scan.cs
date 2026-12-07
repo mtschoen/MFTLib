@@ -35,7 +35,10 @@ sealed partial class BrokerProcess
                 $"Volume {volume} scan could not start: {exception.Message}", exception);
         }
 
-        var location = new MftBlockCapacity.FileLocation(volume, request.BlockPath, request.VolumeSerial, request.DeleteOnClose);
+        var location = new MftBlockCapacity.FileLocation(volume, request.BlockPath, request.VolumeSerial, request.DeleteOnClose)
+        {
+            Store = request.Store
+        };
         var (sectionName, block, lifetime) = _createBlockSection(volume,
             MftBlockCapacity.CreateOptions(information, location,
                 new BlockContentIdentity(request.CacheTag, request.ScanShape), request.MinimumCapacities));

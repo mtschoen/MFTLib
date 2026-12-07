@@ -1,4 +1,5 @@
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -16,9 +17,9 @@ sealed class InProcessBroker : IAsyncDisposable
         Func<string, Stream, Stream>? wrapClientStream = null,
         Func<BrokerChannelConnector, BrokerChannelConnector>? wrapConnector = null)
     {
-        _resources = ScriptedBrokerResources.Create();
-        Handle = BrokerTestHarness.Start(host, _resources,
-            options ?? new BrokerTestHarnessOptions(), wrapClientStream, wrapConnector);
+        options ??= new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() };
+        _resources = ScriptedBrokerResources.Create(options.TimeProvider);
+        Handle = BrokerTestHarness.Start(host, _resources, options, wrapClientStream, wrapConnector);
     }
 
     public InProcessBrokerHandle Handle { get; }

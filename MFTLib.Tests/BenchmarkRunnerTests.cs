@@ -6,6 +6,7 @@ using Benchmark;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -16,6 +17,14 @@ namespace MFTLib.Tests;
                      "throughout rather than IDisposable on the test class itself.")]
 public partial class BenchmarkRunnerTests
 {
+    [TestMethod]
+    public void Constructor_NullTimeProvider_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsExactly<ArgumentNullException>(
+            () => new BenchmarkRunner(_output, null!));
+        Assert.AreEqual("timeProvider", exception.ParamName);
+    }
+
     [TestMethod]
     [DataRow("--synthetic", "0")]
     [DataRow("--synthetic", "invalid")]
@@ -40,7 +49,7 @@ public partial class BenchmarkRunnerTests
     {
         const int iterations = 3;
         const string expected = "5.000";
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var clock = new FakeTimeProvider();
         using var output = new StringWriter();
         var runner = new BenchmarkRunner(output, clock);
         var durations = new Queue<double>([9, 1, 5]);
@@ -97,7 +106,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task Run_NativeTimings_Synthetic_PrintsTheIoFixupParseTotalBreakdown()
     {
-        var runner = new BenchmarkRunner(_output);
+        var runner = new BenchmarkRunner(_output, new FakeTimeProvider());
         Assert.AreEqual(0, await runner.RunAsync(["native-timings", "--synthetic", "4096", "--iterations", "2"]));
         var output = _output.ToString();
         Assert.Contains("Commit:", output);
@@ -176,7 +185,7 @@ public partial class BenchmarkRunnerTests
         }
 
         var requests = new List<ScenarioMemoryRequest>();
-        var runner = new BenchmarkRunner(_output, TimeProvider.System, request =>
+        var runner = new BenchmarkRunner(_output, new FakeTimeProvider(), request =>
         {
             requests.Add(request);
             Assert.IsNotNull(request.Index);
@@ -312,7 +321,7 @@ public partial class BenchmarkRunnerTests
     public async Task MemoryCapture_RetainsThePeakAndSamplesBeforeFinish(
         bool operatingSystemPeak, long expectedPrivate, string expectedMethod)
     {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var clock = new FakeTimeProvider();
         var readings = new Queue<MemoryReading>(
         [
             new MemoryReading(100, 300, 400),
@@ -335,7 +344,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task MemoryCapture_SamplerFailureCannotProduceAResult()
     {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var clock = new FakeTimeProvider();
         var readings = new Queue<MemoryReading>([new MemoryReading(100, 0, 200)]);
         await using (var capture = new ScenarioMemoryCapture(
             () => readings.TryDequeue(out var reading) ? reading : throw new IOException("counter unavailable"),
@@ -448,7 +457,7 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(1, await _runner.RunAsync(["index", "--cache-directory", emptyCache, "--out", report]));
         Assert.AreEqual("keep me", await File.ReadAllTextAsync(report, TestContext.CancellationToken));
 
-        var failingRunner = new BenchmarkRunner(_output, TimeProvider.System,
+        var failingRunner = new BenchmarkRunner(_output, new FakeTimeProvider(),
             _ => throw new InvalidOperationException("worker failed"));
         Assert.AreEqual(1, await failingRunner.RunAsync(["index", "--synthetic", "2", "--out", report]));
         Assert.Contains("worker failed", _output.ToString());
@@ -466,7 +475,7 @@ public partial class BenchmarkRunnerTests
     public async Task Run_OutputIsBorrowedAndReportsAreRealFiles()
     {
         await using var output = new StringWriter();
-        var runner = new BenchmarkRunner(output);
+        var runner = new BenchmarkRunner(output, new FakeTimeProvider());
         var path = Path.Combine(_directory, "report with spaces.txt");
         Assert.AreEqual(0, await runner.RunAsync(["index", "--synthetic", "2", "--out", path]));
         var saved = await File.ReadAllTextAsync(path, TestContext.CancellationToken);
@@ -686,7 +695,7 @@ public partial class BenchmarkRunnerTests
         _directoryOwner = new TempDirectory("benchmark-host");
         _directory = _directoryOwner.Path;
         _output = new StringWriter();
-        _runner = new BenchmarkRunner(_output, TimeProvider.System, FixedMemoryAsync);
+        _runner = new BenchmarkRunner(_output, new FakeTimeProvider(), FixedMemoryAsync);
     }
 
     [TestCleanup]

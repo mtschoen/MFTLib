@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -14,7 +15,7 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness();
         var entered = new TestGate();
         var release = new TestGate();
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
         {
             reporting.Operation!.Processing("wedged step");
@@ -65,7 +66,7 @@ public partial class JournalBrokerHostLivenessTests
         }));
         try
         {
-            using var sectionWriter = new RecordingBlockSectionWriter();
+            using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
             await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
             {
                 reporting.Operation!.Processing("wedged step");

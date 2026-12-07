@@ -4,7 +4,7 @@ namespace MFTLib.Index;
 ///     Directory-derived metadata for one block file found in a cache directory, recognised by its
 ///     name and directory entry, plus the root key text stored in page 0 of a directory-shaped file.
 ///     Nothing else was read from inside the block;
-///     <see cref="CacheDirectory.InspectCached" />
+///     <see cref="CacheDirectory.InspectCached(string, IEnumerable{RootKey}?, Action{CachedBlockRejection}?)" />
 ///     separately opens and validates available blocks under their slot locks.
 /// </summary>
 public sealed record CachedBlockFile

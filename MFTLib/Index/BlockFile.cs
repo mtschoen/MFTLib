@@ -17,7 +17,8 @@ namespace MFTLib.Index;
 /// </summary>
 sealed unsafe partial class BlockFile : IDisposable
 {
-    readonly MemoryMappedFile _mappedFile;
+    /// <summary>What keeps the mapping alive: the memory-mapped file, or a memory store's lease on its section.</summary>
+    readonly IDisposable _mappingOwner;
     readonly MemoryMappedViewAccessor _view;
 
     /// <summary>
@@ -59,7 +60,7 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     validated against <paramref name="length" />. Only that copy's capacities and cursors are
     ///     kept; the offsets are derived from the capacities, and the mapped header is never read.
     /// </summary>
-    BlockFile(string path, long length, MemoryMappedFile mappedFile,
+    BlockFile(string path, long length, IDisposable mappingOwner,
         MemoryMappedViewAccessor view, BlockHeader layout, RootKey root)
     {
         if (BlockLayout.TotalBlockBytes(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity,
@@ -78,7 +79,7 @@ sealed unsafe partial class BlockFile : IDisposable
         Path = path;
         Root = root;
         Length = length;
-        _mappedFile = mappedFile;
+        _mappingOwner = mappingOwner;
         _view = view;
         SlotCapacity = layout.SlotCapacity;
         NamePoolCapacity = layout.NamePoolCapacity;
@@ -194,6 +195,15 @@ sealed unsafe partial class BlockFile : IDisposable
     /// </summary>
     internal bool DeletesOnClose { get; set; }
 
+    /// <summary>The store that holds this block's name, which renames and deletes it. A broker section's is the file store.</summary>
+    internal BlockStore Store { get; private set; } = BlockStore.Files;
+
+    /// <summary>
+    ///     True when completing or unmapping this block writes it out: false for a delete-on-close block, which is never
+    ///     read back from disk, and for a block in a store that persists nothing.
+    /// </summary>
+    internal bool FlushesOnCompletion => !DeletesOnClose && Store.PersistsBlocks;
+
     /// <summary>
     ///     Exposes the sequence number for every row slot, indexed by the same ordinal as
     ///     <see cref="Rows" />.
@@ -212,7 +222,7 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     construction throws, everything this attempt created is torn down before the exception
     ///     propagates: the view and the mapping are disposed, and the file is deleted, because
     ///     <see cref="FileMode.Create" /> has already truncated whatever was at that path and what
-    ///     remains is a block with no valid header that the next <see cref="Open" /> could only
+    ///     remains is a block with no valid header that the next <see cref="Open(BlockStore, string, ulong, out BlockValidationResult?)" /> could only
     ///     reject. Deleting matters most in cache mode, where nothing else would ever remove it:
     ///     it would sit at the canonical path and cost every later open a needless rejection.
     ///     Initializing the header only stores option values through the pointer the constructor
@@ -221,25 +231,26 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     verify that neither a handle nor a file survives it.
     /// </summary>
     internal static BlockFile BuildAndInitialize(BlockFileCreateOptions options, long length,
-        MemoryMappedFile mappedFile, MemoryMappedViewAccessor view)
+        IDisposable mappingOwner, MemoryMappedViewAccessor view)
     {
         BlockFile block;
         var header = InitialHeader(options);
         try
         {
-            block = new BlockFile(options.Path, length, mappedFile, view, header, options.Root.Validated());
+            block = new BlockFile(options.Path, length, mappingOwner, view, header, options.Root.Validated());
         }
         catch
         {
             // The constructor never returned, so nothing else owns these two yet.
             view.Dispose();
-            mappedFile.Dispose();
-            TryDeleteFailedCreate(options.Path, options.Diagnostics);
+            mappingOwner.Dispose();
+            options.Store.TryDeleteFailedCreate(options.Path, options.Diagnostics);
             throw;
         }
 
         block.Header = header;
         block.DeletesOnClose = options.DeleteOnClose;
+        block.Store = options.Store;
         block.WriteRootKey(options.Root);
         return block;
     }
@@ -262,22 +273,26 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     missing or unreadable file reports <see cref="BlockValidationResult.WrongMagic" />
     ///     rather than throwing: "no usable block here" is one outcome with one response. Only the
     ///     slot owner, or a caller that confirmed the file is quiescent, may call this: opening a block
-    ///     another index is writing is undefined and racy (see <see cref="CacheDirectory.InspectCached" />).
+    ///     another index is writing is undefined and racy (see <see cref="CacheDirectory.InspectCached(string, IEnumerable{RootKey}?, Action{CachedBlockRejection}?)" />).
     /// </summary>
-    public static BlockFile? Open(string path, ulong expectedVolumeSerial, out BlockValidationResult? validation)
+    public static BlockFile? Open(string path, ulong expectedVolumeSerial, out BlockValidationResult? validation) =>
+        Open(BlockStore.Files, path, expectedVolumeSerial, out validation);
+
+    /// <summary>Maps and validates the block <paramref name="store" /> holds at <paramref name="path" />, as <see cref="Open(string, ulong, out BlockValidationResult?)" /> does for a file.</summary>
+    internal static BlockFile? Open(BlockStore store, string path, ulong expectedVolumeSerial,
+        out BlockValidationResult? validation)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         long length;
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length < BlockLayout.HeaderRegionBytes)
+            if (store.TryGetLength(path) is not { } storedLength || storedLength < BlockLayout.HeaderRegionBytes)
             {
                 validation = BlockValidationResult.WrongMagic;
                 return null;
             }
 
-            length = info.Length;
+            length = storedLength;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -288,7 +303,7 @@ sealed unsafe partial class BlockFile : IDisposable
             return null;
         }
 
-        return OpenMapped(path, expectedVolumeSerial, length, out validation);
+        return OpenMapped(store, path, expectedVolumeSerial, length, out validation);
     }
 
     /// <summary>
@@ -333,7 +348,7 @@ sealed unsafe partial class BlockFile : IDisposable
         }
 
         ReleaseView();
-        _mappedFile.Dispose();
+        _mappingOwner.Dispose();
         drained?.Dispose();
         DumpContentReader?.Dispose();
 
@@ -341,16 +356,15 @@ sealed unsafe partial class BlockFile : IDisposable
         // FileOptions.DeleteOnClose, the last handle closure removes the backing file.
     }
 
-    static BlockFile? OpenMapped(string path, ulong expectedVolumeSerial, long length,
+    static BlockFile? OpenMapped(BlockStore store, string path, ulong expectedVolumeSerial, long length,
         out BlockValidationResult? validation)
     {
         BlockFile? block = null;
-        MemoryMappedFile? mappedFile = null;
+        IDisposable? mappingOwner = null;
         MemoryMappedViewAccessor? view = null;
         try
         {
-            (mappedFile, view) = OpenMapping(path, FileMode.Open, mappingCapacity: 0, viewLength: length,
-                fileOptions: FileOptions.None);
+            (mappingOwner, view) = store.OpenMapping(path, length);
             view.Read(0, out BlockHeader header);
             validation = BlockHeader.Validate(in header, expectedVolumeSerial, length);
             RootKey storedRoot = default;
@@ -361,9 +375,9 @@ sealed unsafe partial class BlockFile : IDisposable
 
             if (validation is null)
             {
-                block = new BlockFile(path, length, mappedFile, view, header, storedRoot);
+                block = new BlockFile(path, length, mappingOwner, view, header, storedRoot) { Store = store };
                 view = null;
-                mappedFile = null;
+                mappingOwner = null;
             }
 
             if (validation is null)
@@ -393,7 +407,7 @@ sealed unsafe partial class BlockFile : IDisposable
         {
             // Set only while no block owns the mapping: a rejected header, or a failed read of it.
             view?.Dispose();
-            mappedFile?.Dispose();
+            mappingOwner?.Dispose();
         }
     }
 

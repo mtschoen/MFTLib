@@ -24,7 +24,7 @@ public sealed partial class FileIndex
                 return;
             }
 
-            if (!Resolved.Kind.IsDump && !Directory.Exists(Resolved.RootDirectory))
+            if (!Resolved.Kind.IsDump && !Resolved.IsPresent)
             {
                 RecordOutcome(ScanOutcome.Offline);
                 return;

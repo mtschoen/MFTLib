@@ -208,7 +208,7 @@ sealed class RootBlockRelease
         {
             try
             {
-                File.Delete(path);
+                _block.Store.Delete(path);
                 DiagnosticsReport.Send(diagnostics,
                     $"Deleted block file '{path}': renamed-aside block file removed after its block was released.");
             }

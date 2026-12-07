@@ -27,17 +27,11 @@ namespace {
 
 #ifndef _WIN32
 const HANDLE INVALID_HANDLE_VALUE = reinterpret_cast<HANDLE>(static_cast<intptr_t>(-1));
+#endif
 
-// The record size the boot sector declares: a positive clustersPerFileRecord counts clusters, a
+// The record size a boot sector declares: a positive clustersPerFileRecord counts clusters, a
 // negative one is the base-2 logarithm of the size in bytes.
-std::optional<uint32_t> ReadBootSectorRecordSize(HANDLE volumeHandle) {
-    NTFS_BPB bpb{};
-    const auto fileDescriptor = static_cast<int>(reinterpret_cast<intptr_t>(volumeHandle));
-    const ssize_t bytesRead =
-        RetryInterruptedSystemCall([&]() { return ::pread(fileDescriptor, &bpb, sizeof(bpb), 0); });
-    if (bytesRead != static_cast<ssize_t>(sizeof(bpb))) {
-        return std::nullopt;
-    }
+std::optional<uint32_t> BootSectorRecordSize(const NTFS_BPB& bpb) {
     const auto encoded = static_cast<int8_t>(bpb.clustersPerFileRecord & 0xFFU);
     constexpr int kLargestShift = 31;
     uint64_t recordSize = 0;
@@ -51,14 +45,32 @@ std::optional<uint32_t> ReadBootSectorRecordSize(HANDLE volumeHandle) {
     }
     return static_cast<uint32_t>(recordSize);
 }
+
+#ifndef _WIN32
+std::optional<uint32_t> ReadBootSectorRecordSize(HANDLE volumeHandle) {
+    NTFS_BPB bpb{};
+    const auto fileDescriptor = static_cast<int>(reinterpret_cast<intptr_t>(volumeHandle));
+    const ssize_t bytesRead =
+        RetryInterruptedSystemCall([&]() { return ::pread(fileDescriptor, &bpb, sizeof(bpb), 0); });
+    if (bytesRead != static_cast<ssize_t>(sizeof(bpb))) {
+        return std::nullopt;
+    }
+    return BootSectorRecordSize(bpb);
+}
 #endif
 
-// The record size override wins. Otherwise Windows asks the file system and, off Windows, where
-// the handle is a file descriptor on an NTFS image or device, the boot sector says.
+// The record size override wins. A test's in-memory volume (SetVolumeMemorySource) has no file
+// system to ask, so its boot sector says. Otherwise Windows asks the file system and, off Windows,
+// where the handle is a file descriptor on an NTFS image or device, the boot sector says.
 std::optional<uint32_t> QueryVolumeRecordSize(HANDLE volumeHandle) {
     uint32_t overrideSize = VolumeRecordSizeOverride();
     if (overrideSize != 0) {
         return IsSupportedRecordSize(overrideSize) ? std::optional<uint32_t>(overrideSize) : std::nullopt;
+    }
+    NTFS_BPB memoryBootSector{};
+    uint32_t served = 0;
+    if (TryReadVolumeMemory(volumeHandle, &memoryBootSector, 0, sizeof(memoryBootSector), &served)) {
+        return served == sizeof(memoryBootSector) ? BootSectorRecordSize(memoryBootSector) : std::nullopt;
     }
 #ifdef _WIN32
     NTFS_VOLUME_DATA_BUFFER data{};

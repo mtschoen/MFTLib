@@ -90,7 +90,7 @@ public partial class FileIndexResilienceTests
         Directory.CreateDirectory(CacheDirectoryPath);
         var staleRetiredPath = Path.Combine(CacheDirectoryPath,
             CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
-        await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var listings = new List<string>();
         var hooks = new FileIndex.IndexHooks
         {
@@ -103,7 +103,7 @@ public partial class FileIndexResilienceTests
             }
         };
         var index = await FileIndex.OpenWithHooksAsync(Options(), hooks, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         try
         {
             Assert.AreSequenceEqual([CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"], listings);
@@ -112,7 +112,7 @@ public partial class FileIndexResilienceTests
         }
         finally
         {
-            await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+            await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
         }
     }
 }

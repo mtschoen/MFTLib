@@ -42,16 +42,16 @@ public partial class FileIndexCatchUpLossTests
         var producedBefore = harness.ProductionCount('T');
 
         var operation = index.RescanAsync(Token);
-        await heldRetry.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        var queued = await queuedRescan.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await heldRetry.Entered.WaitAsync(TestContext.CancellationToken);
+        var queued = await queuedRescan.Task.WaitAsync(TestContext.CancellationToken);
 
         Assert.IsFalse(queued.IsCompleted, "the queued rescan waits for the operation's lifecycle gate");
         Assert.IsFalse(harness.Index.AreRootGatesFreeForTest());
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore, "the queued rescan has not scanned");
 
         heldRetry.Release();
-        await operation.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await queued.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await operation.WaitAsync(TestContext.CancellationToken);
+        await queued.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(3, harness.ProductionCount('T') - producedBefore);
     }
 
@@ -63,7 +63,7 @@ public partial class FileIndexCatchUpLossTests
         cache.Losses.Enqueue(StandardCatchUpLoss('T'));
         cache.Losses.Enqueue(StandardCatchUpLoss('T'));
 
-        await index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(4, cache.Productions, "the open's scan, then two lost catch-ups and the scan that held");
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
@@ -83,13 +83,13 @@ public partial class FileIndexCatchUpLossTests
         harness.SetNextProducedCursor('T', journalIdentifier: 21, nextUsn: 7700);
 
         var rescan = harness.IndexFor('T').RescanAsync(Token);
-        await heldScan.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await heldScan.Entered.WaitAsync(TestContext.CancellationToken);
         var start = harness.IndexFor('T').StartWatchingAsync(Token);
         Assert.IsFalse(start.IsCompleted, "the start waits for the rescan's lifecycle gate");
         heldScan.Release();
 
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await start.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
+        await start.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(new IndexWatchTarget('T', 21, 7700), harness.Source.TargetsFor('T').Single());
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
     }

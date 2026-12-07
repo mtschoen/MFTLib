@@ -74,6 +74,9 @@ public sealed partial class FileIndex
         internal Task Closed => _closed.Task;
         internal Lock StateLock { get; } = new();
         FileIndexOptions Options => creation.Options;
+
+        /// <summary>Where this volume's blocks and owner lock live.</summary>
+        BlockStore Store => creation.Options.BlockStore;
         IndexHooks Hooks => creation.Hooks;
         // Like the gates, this source stays readable by operations racing completed teardown.
         readonly CancellationTokenSource _closing = new();
@@ -99,7 +102,7 @@ public sealed partial class FileIndex
         string? _watchFailureMessage;
         JournalCheckpointLoss? _checkpointLoss;
         UnresumableCheckpointReason? _unresumableCheckpoint;
-        BlockOwnerLock? _canonicalLock;
+        IDisposable? _canonicalLock;
 
         /// <summary>Serializes start and rescan for this volume. Never taken under the state lock.</summary>
         public SemaphoreSlim LifecycleGate { get; } = new(1, 1);

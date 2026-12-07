@@ -251,7 +251,7 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
         File.WriteAllBytes(excludedPath, new byte[BlockLayout.HeaderRegionBytes]);
         var rejected = new List<CachedBlockRejection>();
 
-        var results = CacheDirectory.DeleteCached(TestDirectory, [Folder("Wanted")], rejected.Add);
+        var results = CacheDirectory.DeleteCached(BlockStore.Files, TestDirectory, [Folder("Wanted")], rejected.Add);
 
         Assert.IsEmpty(results);
         Assert.IsEmpty(rejected);

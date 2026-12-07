@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -23,7 +24,7 @@ public sealed class BrokerRepeatedScanTests
             ScanVolume = (_, _, _, _, _, _) =>
                 [[BrokerHostFactory.Record(5, ".", 3), BrokerHostFactory.Record(20, "file.txt")]]
         });
-        await using var harness = new HostChannelHarness(host, new RealBlockSectionWriter());
+        await using var harness = new HostChannelHarness(host, new RealBlockSectionWriter(new FakeTimeProvider()));
 
         for (var iteration = 0; iteration < 3; iteration++)
         {

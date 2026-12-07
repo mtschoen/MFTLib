@@ -391,7 +391,7 @@ sealed partial class BlockWriter
 
         header.Flags |= BlockFlags.Complete;
         // A delete-on-close block is never read back from disk: every mapping of its file shares the page cache.
-        if (!Block.DeletesOnClose)
+        if (Block.FlushesOnCompletion)
         {
             Block.FlushUnderHeldAccess(rangeFlushed);
         }

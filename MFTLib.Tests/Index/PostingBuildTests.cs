@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -319,7 +320,7 @@ public sealed class PostingBuildTests : IDisposable
         var reporter = new RecordingReporter();
         using var source = RowWriting.Source([]);
 
-        MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
+        MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, reporter),
             TestContext.CancellationToken);
 
@@ -343,7 +344,7 @@ public sealed class PostingBuildTests : IDisposable
 
         using var source = RowWriting.Source([records]);
 
-        MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
+        MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, reporter),
             TestContext.CancellationToken);
 
@@ -362,7 +363,7 @@ public sealed class PostingBuildTests : IDisposable
         using var source = RowWriting.Source([]);
 
         Assert.ThrowsExactly<OperationCanceledException>(() => MftBlockScan.WriteToBlock(block,
-            new BlockStamp(default, TimeProvider.System), source, new MftScanOptions(), new BlockWriteReporting(null, null), cancelled.Token));
+            new BlockStamp(default, new FakeTimeProvider()), source, new MftScanOptions(), new BlockWriteReporting(null, null), cancelled.Token));
 
         Assert.IsFalse(block.Header.IsComplete);
     }

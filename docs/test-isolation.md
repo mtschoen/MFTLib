@@ -142,10 +142,15 @@ a `TempDirectory(..., create: false)` owner.
 
 `TempFile` owns one uniquely created temporary file; dispose its streams before
 disposing the owner. `NativeTestHooks.ParseImage(byte[] image, uint bufferSizeRecords = 256)`
-writes an image, parses it and releases its stream, native result and file before
-returning a marshalled `MftParseResult` metadata snapshot. `ParseHandle(IntPtr
-volumeHandle, uint bufferSizeRecords = 256)` borrows a caller-owned handle and returns
-a nullable metadata snapshot, preserving native result-allocation failure as null.
+opens a null-device handle via `OpenMemoryVolume`, pins the image so native volume reads
+are served from memory, parses it, and disarms the memory source, unpins the image, and
+releases its handle and native result before returning a marshalled `MftParseResult`
+metadata snapshot. For scenarios whose subject is real file I/O (such as EOF, short reads,
+or aligned file reads), use `NativeTestHooks.ParseImageFile(byte[] image, uint bufferSizeRecords = 256)`,
+which writes the image to a `TempFile`, parses its read stream, and releases the stream,
+native result, and file. `ParseHandle(IntPtr volumeHandle, uint bufferSizeRecords = 256)`
+borrows a caller-owned handle and returns a nullable metadata snapshot, preserving native
+result-allocation failure as null.
 Copied error strings and scalar fields survive release; `Entries` and `EntryStrings`
 are freed pointer values that may be checked for nullness but never dereferenced.
 Scenarios own geometry overrides, failure injection and cleanup resets, and their
@@ -180,12 +185,13 @@ The test host owns the real-time bound on every test.
 `RunSettingsFilePath`, sets MSTest's `TestTimeout` to 600000 ms (10 minutes) with
 `CooperativeCancellationTimeout`: at the limit MSTest cancels
 `TestContext.CancellationToken`, so a wait given that token (asynchronous, or a
-blocking `Task.Wait(token)`) fails its test by name and the run continues; hand a
-test's waits that token. Native coverage passes `native-coverage.runsettings`
+blocking `Task.Wait(token)`) fails its test by name and the run continues. Hand
+the test's waits that token. Native coverage passes `native-coverage.runsettings`
 to `dotnet-coverage collect`, which reads it as coverage configuration only, so
 the `dotnet test` it launches still applies the project file. A wait that never
 observes the token (a plain `await`, a blocking wait without it) is not ended by
-the timeout; the suite commands in
+the cooperative timeout. The project runsettings enable VSTest's 15-minute
+blame-hang backstop even for bare `dotnet test`. The suite commands in
 `scripts/run-coverage.ps1`, `scripts/native-coverage.ps1` and
 `scripts/coverage-linux.sh` pass `--blame-hang-timeout 15m`, which writes a dump
 of the test host, names the running test and ends the run. The default
@@ -199,8 +205,9 @@ fake-clock inputs remain independent scenario data.
 
 ## Wall-clock ban
 
-Tests never use real time. A real-time wait or measurement fails a correct run
-on a slow runner and lets a broken run pass on a fast one. MFTLib.Tests and
+New tests must not introduce real time; existing uses are being retired in
+stages. A real-time wait or measurement fails a correct run on a slow runner
+and lets a broken run pass on a fast one. MFTLib.Tests and
 MFTLibTestExtensions reference `Microsoft.CodeAnalysis.BannedApiAnalyzers`, and
 `MFTLib.Tests/BannedSymbols.txt` lists the banned symbols as documentation
 comment IDs. Each project raises RS0030 to an error through
@@ -342,7 +349,7 @@ in finally blocks, and dispose the index before discarding callback state.
 
 `RecoveryCompletionWrapper` is retained for `FileIndexWatchRecoveryTests.RecoveryTicketCompletion_ContinuationNotInline`. Its callback brackets the actual `RecoveryTicket.Complete` call with a thread-static marker while a continuation requests `ExecuteSynchronously`. `TryGetRecoveryCompletionForTest` identifies the task but does not identify its completing stack. `RecoveryBeforeLifecycleGate`, producer gates and state/fault events all precede completion and cannot bracket it. Retain the wrapper so the test detects inline continuation execution rather than inferring it from timing. The wrapper runs after lifecycle release and outside the state lock; it must invoke completion exactly once, must not throw, and must not wait for disposal, which drains the ticket.
 
-`EnumerateCacheFiles` is retained for `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling`. It injects `IOException` and `UnauthorizedAccessException` only at stale-sibling listing, after owner-lock acquisition, while leaving preparation and block production usable. Locked or read-only sibling files exercise deletion failures instead. Directory-wide permission changes also affect cache preparation, ownership and production, and preparation reapplies directory protection. Those filesystem scenarios do not isolate the listing-failure contract on both platforms. Supply this per-index delegate before opening, retain its state through disposal, and do not wait for an operation requiring the held owner/lifecycle gate.
+`EnumerateCacheFiles` defaults to null, which lists the index's block store. It is retained for `FileIndexResilienceTests.RetiredSiblings.cs:OpenAsync_CacheMode_RetiredSiblingListingFails_OpensAndLeavesTheSibling`. It injects `IOException` and `UnauthorizedAccessException` only at stale-sibling listing, after owner-lock acquisition, while leaving preparation and block production usable. Locked or read-only sibling files exercise deletion failures instead. Directory-wide permission changes also affect cache preparation, ownership and production, and preparation reapplies directory protection. Those filesystem scenarios do not isolate the listing-failure contract on both platforms. Supply this per-index delegate before opening, retain its state through disposal, and do not wait for an operation requiring the held owner/lifecycle gate.
 
 ### Retained observations and controls
 

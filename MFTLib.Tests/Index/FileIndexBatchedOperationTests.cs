@@ -29,9 +29,9 @@ public class FileIndexBatchedOperationTests
         var failure = new IOException("the broker refused U");
         harness.Source.FailNextStartFor('U', failure);
 
-        var resultT = await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var resultU = await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var resultV = await harness.IndexFor('V').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var resultT = await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        var resultU = await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        var resultV = await harness.IndexFor('V').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, resultT.Outcome);
         Assert.IsNull(resultT.Failure);
@@ -54,11 +54,11 @@ public class FileIndexBatchedOperationTests
         var start = harness.IndexFor('U').StartWatchingAsync(cancellation.Token);
         try
         {
-            await heldStart.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await heldStart.Entered.WaitAsync(TestContext.CancellationToken);
 
-            await cancellation.CancelAsync().WaitAsync(HangGuard, TestContext.CancellationToken);
+            await cancellation.CancelAsync().WaitAsync(TestContext.CancellationToken);
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(HangGuard, TestContext.CancellationToken));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(TestContext.CancellationToken));
         }
         finally
         {
@@ -76,13 +76,13 @@ public class FileIndexBatchedOperationTests
     {
         using var harness = new WatchHarness();
         using var cancelled = new CancellationTokenSource();
-        await cancelled.CancelAsync().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await cancelled.CancelAsync().WaitAsync(TestContext.CancellationToken);
         var index = harness.Index;
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => index.StartWatchingAsync(cancelled.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => index.StopWatchingAsync(cancelled.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => index.RescanAsync(cancelled.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => index.WaitForCatchUpAsync(cancelled.Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => index.StartWatchingAsync(cancelled.Token).WaitAsync(TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => index.StopWatchingAsync(cancelled.Token).WaitAsync(TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => index.RescanAsync(cancelled.Token).WaitAsync(TestContext.CancellationToken));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => index.WaitForCatchUpAsync(cancelled.Token).WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -90,7 +90,7 @@ public class FileIndexBatchedOperationTests
     {
         using var harness = new WatchHarness();
         var index = harness.Index;
-        await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => index.StartWatchingAsync(Token));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => index.StopWatchingAsync(Token));
@@ -103,15 +103,15 @@ public class FileIndexBatchedOperationTests
     {
         using var harness = new WatchHarness();
         harness.HoldEveryRecovery();
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var faulted = harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
-        var fault = await faulted.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var fault = await faulted.WaitAsync(TestContext.CancellationToken);
 
-        var resultT = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var resultU = await harness.IndexFor('U').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var resultV = await harness.IndexFor('V').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var resultT = await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        var resultU = await harness.IndexFor('U').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        var resultV = await harness.IndexFor('V').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
         Assert.AreSame(fault.Exception, resultT.Failure, "stop carries the fault that had ended T's watch");
@@ -125,8 +125,8 @@ public class FileIndexBatchedOperationTests
     {
         using var harness = new WatchHarness();
         harness.HoldEveryRecovery();
-        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
+        await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         harness.IndexFor('T').Hooks.PumpFaultSettlementWrapper = settle =>
         {
             _settlingPumpFault = true;
@@ -143,16 +143,16 @@ public class FileIndexBatchedOperationTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
 
-        Assert.IsFalse(await waiter.WaitAsync(HangGuard, TestContext.CancellationToken), "the waiter's continuation ran on the settling stack");
+        Assert.IsFalse(await waiter.WaitAsync(TestContext.CancellationToken), "the waiter's continuation ran on the settling stack");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('U').Watch.State);
         return;
 
         async Task<bool> WaitThenStopOtherRootAsync(WatchHarness watchHarness)
         {
-            var result = await watchHarness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+            var result = await watchHarness.IndexFor('T').WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
             var observedWhileSettling = _settlingPumpFault;
-            await watchHarness.IndexFor('U').StopWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await watchHarness.IndexFor('U').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
             return observedWhileSettling;
         }
     }
@@ -163,8 +163,8 @@ public class FileIndexBatchedOperationTests
         using var harness = new WatchHarness('T', 'U');
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'));
 
-        var resultT = await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
-        var resultU = await harness.IndexFor('U').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        var resultT = await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
+        var resultU = await harness.IndexFor('U').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
         var lost = (JournalCatchUpLostException)resultT.Failure!;
@@ -184,7 +184,7 @@ public class FileIndexBatchedOperationTests
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'));
 
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
-            () => harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.IsTrue(failure.IsRecoveryStopped);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
@@ -199,7 +199,7 @@ public class FileIndexBatchedOperationTests
         harness.FailNextProduction('T', producerFailure);
 
         var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
-            () => harness.Index.RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken));
+            () => harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("the scan could not read the volume", failure.Message);
         Assert.AreSame(producerFailure, failure.InnerException);

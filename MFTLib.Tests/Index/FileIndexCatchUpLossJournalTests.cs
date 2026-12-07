@@ -30,7 +30,7 @@ public sealed class FileIndexCatchUpLossJournalTests
         Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, harness.RootFor('T').Watch.CheckpointLoss?.DetectedDuring);
 
         harness.ScriptScans('T', Lost('T'), Held);
-        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(StandardCatchUpLoss('T'), harness.RootFor('T').Watch.CheckpointLoss);
     }

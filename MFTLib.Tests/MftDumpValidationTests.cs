@@ -3,6 +3,7 @@ using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -160,7 +161,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
         var request = Request() with { CacheTag = new CacheTag("DUMP", 3) };
 
-        var result = await new MftDumpBlockProducer(path, TimeProvider.System).ProduceAsync(request, CancellationToken.None);
+        var result = await new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None);
 
         using var block = result.Block;
         var header = block.Header;
@@ -183,7 +184,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var samples = new List<IndexScanProgress>();
         var request = Request() with { Progress = new SynchronousProgress<IndexScanProgress>(samples.Add) };
 
-        using var block = (await new MftDumpBlockProducer(path, TimeProvider.System).ProduceAsync(request, CancellationToken.None)).Block;
+        using var block = (await new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None)).Block;
 
         var scanning = samples.Where(sample => sample.Phase == IndexScanPhase.Scanning).ToArray();
         var indexing = samples.Where(sample => sample.Phase == IndexScanPhase.Indexing).ToArray();
@@ -204,9 +205,9 @@ public sealed class MftDumpValidationTests : IDisposable
         var invalid = MftDumpFixture.WriteFile(TemporaryDirectoryPath, Changed(dump => dump[(7 * 1024) + 510] ^= 0xFF),
             "invalid.mft");
 
-        (await new MftDumpBlockProducer(valid, TimeProvider.System).ProduceAsync(Request(), CancellationToken.None)).Block.Dispose();
+        (await new MftDumpBlockProducer(valid, new FakeTimeProvider()).ProduceAsync(Request(), CancellationToken.None)).Block.Dispose();
         await Assert.ThrowsExactlyAsync<InvalidDataException>(
-            () => new MftDumpBlockProducer(invalid, TimeProvider.System).ProduceAsync(Request(), CancellationToken.None));
+            () => new MftDumpBlockProducer(invalid, new FakeTimeProvider()).ProduceAsync(Request(), CancellationToken.None));
 
         foreach (var path in new[] { valid, invalid })
         {
@@ -222,7 +223,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var request = Request();
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(
-            () => new MftDumpBlockProducer(path, TimeProvider.System).ProduceAsync(request, CancellationToken.None));
+            () => new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None));
 
         Assert.AreEqual(NoRootMessage, failure.Message);
         Assert.IsFalse(File.Exists(request.BlockPath));
@@ -238,7 +239,7 @@ public sealed class MftDumpValidationTests : IDisposable
         var request = Request() with { BlockPath = blockPath };
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(
-            () => new MftDumpBlockProducer(path, TimeProvider.System).ProduceAsync(request, CancellationToken.None));
+            () => new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None));
 
         Assert.AreEqual("The dump contains an invalid MFT record fixup.", failure.Message);
         Assert.IsFalse(File.Exists(blockPath));
@@ -340,7 +341,7 @@ public sealed class MftDumpValidationTests : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        var producer = new MftDumpBlockProducer(Path.Combine(TemporaryDirectoryPath, "absent.mft"), TimeProvider.System);
+        var producer = new MftDumpBlockProducer(Path.Combine(TemporaryDirectoryPath, "absent.mft"), new FakeTimeProvider());
 
         await Assert.ThrowsExactlyAsync<TaskCanceledException>(
             () => producer.ProduceAsync(Request(), cancellation.Token));
@@ -364,7 +365,7 @@ public sealed class MftDumpValidationTests : IDisposable
     [TestMethod]
     public async Task Produce_NullRequest_Throws()
     {
-        var producer = new MftDumpBlockProducer(Path.Combine(TemporaryDirectoryPath, "absent.mft"), TimeProvider.System);
+        var producer = new MftDumpBlockProducer(Path.Combine(TemporaryDirectoryPath, "absent.mft"), new FakeTimeProvider());
 
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(
             () => producer.ProduceAsync(null!, CancellationToken.None));
@@ -375,7 +376,7 @@ public sealed class MftDumpValidationTests : IDisposable
     [DataRow("  ")]
     public void Constructor_BlankPath_Throws(string path)
     {
-        Assert.ThrowsExactly<ArgumentException>(() => new MftDumpBlockProducer(path, TimeProvider.System), path);
+        Assert.ThrowsExactly<ArgumentException>(() => new MftDumpBlockProducer(path, new FakeTimeProvider()), path);
     }
 
     [TestMethod]
@@ -427,7 +428,7 @@ public sealed class MftDumpValidationTests : IDisposable
     }
 
     static MftBlockProducerPipeline.WritePlan StandardWritePlan() =>
-        new(StandardGeometry, new BlockStamp(default, TimeProvider.System), new MftScanOptions());
+        new(StandardGeometry, new BlockStamp(default, new FakeTimeProvider()), new MftScanOptions());
 
     MftBlockProduceRequest Request() => new()
     {

@@ -1,6 +1,7 @@
 using System.Buffers;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -94,7 +95,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task HarnessPipe_AfterClose_ReadAndWriteThrowObjectDisposed()
     {
-        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions(), null);
+        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null);
         var (client, host) = pipes.CreatePair("pipe");
         await using var hostEnd = host;
         await client.DisposeAsync();

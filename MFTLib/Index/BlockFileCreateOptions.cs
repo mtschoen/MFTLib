@@ -43,6 +43,9 @@ sealed record BlockFileCreateOptions
     /// </summary>
     public bool DeleteOnClose { get; init; }
 
+    /// <summary>The store the block is created in; production always uses the file store.</summary>
+    public BlockStore Store { get; init; } = BlockStore.Files;
+
     /// <summary>
     ///     Receives the log line when a block whose creation failed is deleted. Null (the default) logs nothing. Forwarded from
     ///     <see cref="FileIndexOptions.Diagnostics" /> by the index; producers may leave it null.

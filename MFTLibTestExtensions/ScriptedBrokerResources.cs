@@ -21,10 +21,10 @@ sealed class ScriptedBrokerResources : IDisposable
         CreateBlockSection = createBlockSection;
     }
 
-    public static ScriptedBrokerResources Create()
+    public static ScriptedBrokerResources Create(TimeProvider timeProvider)
     {
         var sections = new TestBlockSections();
-        var writer = new RecordingBlockSectionWriter(sections.Resolve);
+        var writer = new RecordingBlockSectionWriter(timeProvider, sections.Resolve);
         return new ScriptedBrokerResources(sections, writer, sections.Create);
     }
 

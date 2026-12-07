@@ -1,5 +1,6 @@
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -73,6 +74,7 @@ public partial class BrokerProcessTests
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(), new BrokerTestHarnessOptions
         {
+            TimeProvider = new FakeTimeProvider(),
             FailConnection = pipeName => pipeName.StartsWith(BrokerFrame.PipeNamePrefix, StringComparison.Ordinal)
                 ? new IOException("no pipe for volume C")
                 : null

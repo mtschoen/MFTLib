@@ -188,7 +188,7 @@ public sealed class FileIndexDisposeCancelsQueryTests : IndexTreeTestBase
             index.Hooks.LifecycleGatesTakenForDisposal = () => cancellationDelivered.TrySetResult();
 
             reader = Task.Run(() => read(index, root, token), TestContext.CancellationToken);
-            await admitted.Task.WaitAsync(HangGuard * 3, token);
+            await admitted.Task.WaitAsync(token);
 
             if (cancelWhileAdmitted)
             {
@@ -198,7 +198,7 @@ public sealed class FileIndexDisposeCancelsQueryTests : IndexTreeTestBase
             disposal = index.DisposeAsync().AsTask();
             if (!cancelWhileAdmitted)
             {
-                await cancellationDelivered.Task.WaitAsync(HangGuard * 3, token);
+                await cancellationDelivered.Task.WaitAsync(token);
                 Assert.IsFalse(disposal.IsCompleted,
                     "DisposeAsync returned while the reader still held its borrow on the snapshot");
             }

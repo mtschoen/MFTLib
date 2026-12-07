@@ -51,8 +51,8 @@ public sealed partial class FileIndex
                     Dispose();
                     if (!deleteOnClose)
                     {
-                        File.Delete(blockPath);
-                        File.Move(replacementPath, blockPath);
+                        runtime.Store.Delete(blockPath);
+                        runtime.Store.Move(replacementPath, blockPath);
                         replacement.AdoptRenamedPath(blockPath);
                     }
                 }
@@ -61,7 +61,7 @@ public sealed partial class FileIndex
                     replacement.Dispose();
                     if (!deleteOnClose)
                     {
-                        File.Delete(replacementPath);
+                        runtime.Store.Delete(replacementPath);
                     }
 
                     throw;

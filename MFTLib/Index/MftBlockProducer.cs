@@ -36,6 +36,9 @@ sealed record MftBlockProduceRequest
     /// </summary>
     public bool DeleteOnClose { get; init; }
 
+    /// <summary>The store the producer creates the block in; the index passes its own.</summary>
+    public BlockStore Store { get; init; } = BlockStore.Files;
+
     /// <summary>
     ///     Regions the index needs larger than the volume plan, from the block a rescan replaces;
     ///     <see langword="default" /> asks for the plan. A custom producer that plans its own block must honor it.

@@ -307,7 +307,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             var rescan = second.RescanAsync(cancellation.Token);
             try
             {
-                await progress.Reported.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                await progress.Reported.WaitAsync(TestContext.CancellationToken);
                 Assert.AreEqual(CacheLocation.PrivateFallback, second.Status.Block!.CacheLocation);
                 Assert.AreEqual(rowCountBefore, second.HeaderOf().RowCount);
             }

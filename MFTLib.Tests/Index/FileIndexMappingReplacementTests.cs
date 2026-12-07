@@ -71,7 +71,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
         var growth = Grow(index, renameReadmeTo: null);
         Assert.IsTrue(File.Exists(growth.RetiredPath), "the retired file was deleted while its lineage lives");
 
-        await index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(growth.Retired.ReleaseState.IsReleaseComplete);
         Assert.IsTrue(held.IsDisposed);
@@ -100,7 +100,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
             Assert.IsTrue(File.Exists(growth.RetiredPath));
 
             reader.Dispose();
-            await disposal.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await disposal.WaitAsync(TestContext.CancellationToken);
 
             Assert.IsTrue(growth.Retired.ReleaseState.IsReleaseComplete);
             Assert.IsFalse(File.Exists(growth.RetiredPath));

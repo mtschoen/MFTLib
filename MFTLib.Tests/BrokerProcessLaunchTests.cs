@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -177,10 +178,10 @@ public class BrokerProcessLaunchTests
                     RecordBatches = (_, _, _, _, _, _) => [[new MftRecord(5, 5, new MftRecordFields(3), ".")]],
                     JournalRead = (_, cursor, _) => ([], cursor),
                     VolumeInformation = _ => new NtfsVolumeInformation(1024 * 1000, 1024)
-                });
+                }, new FakeTimeProvider());
                 await host.ServeAsync(pipe, (driveName, volumeToken) => DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
-                driveName, BrokerLiveness.ElevatedConnectTimeout, TimeProvider.System, volumeToken),
-                    new RealBlockSectionWriter(TimeProvider.System), CancellationToken.None);
+                driveName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken),
+                    new RealBlockSectionWriter(new FakeTimeProvider()), CancellationToken.None);
             }, TestContext.CancellationToken);
             return true;
         });
@@ -294,7 +295,7 @@ public class BrokerProcessLaunchTests
     static BrokerProcess CreateProcess(Stream control)
     {
         return new BrokerProcess(control, new NamedPipeBrokerPipeFactory(), NoScanBlockSections.Factory,
-            TimeProvider.System);
+            new FakeTimeProvider());
     }
 
     // Declines the launch at once; the tests only read the command line it was given.

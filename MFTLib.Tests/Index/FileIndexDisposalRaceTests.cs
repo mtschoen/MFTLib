@@ -110,7 +110,7 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
     public async Task RescanAsync_AdmittedBeforeDisposal_ReachingACheckpointBeforeTheTokenIsCancelled_IsCancelled()
     {
         using var progress = new BlockOnFirstReport();
-        var index = await FileIndex.OpenAsync(Options(progress), CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        var index = await FileIndex.OpenAsync(Options(progress), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         try
         {
             progress.Armed = true;
@@ -139,16 +139,16 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
 
             Assert.IsTrue(settledInTheWindow, "both rescans settled before disposal cancelled its token");
             await RootResultAssertions.FailureAsync<OperationCanceledException>(() => gateHolder)
-                .WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
             await RootResultAssertions.FailureAsync<OperationCanceledException>(() => queuedRescan)
-                .WaitAsync(HangGuard * 3, TestContext.CancellationToken);
-            await disposal.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
+            await disposal.WaitAsync(TestContext.CancellationToken);
             Assert.IsTrue(original.IsReleased, "the block neither rescan replaced was released by the disposal");
         }
         finally
         {
             progress.Release();
-            await index.DisposeAsync().AsTask().WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
         }
     }
 

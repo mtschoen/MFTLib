@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -84,10 +83,11 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         producers.Release('U');
         await rescanU.WaitAsync(HangGuard, TestContext.CancellationToken);
 
-        StringAssert.Contains(timeout.Message, "T: rescan RanToCompletion, root Ready, last producer step 'block written'");
-        StringAssert.Contains(timeout.Message, $"{flushesOfT}, root failure none; U:");
-        StringAssert.Contains(timeout.Message, "U: rescan WaitingForActivation, root Failed, last producer step 'entered, waiting for release'");
-        StringAssert.Contains(timeout.Message, "completed native flush calls 0 (0 failed, last error 0), flush retry pauses 0, root failure CacheDeclined 'Root U:");
+        StringAssert.Contains(timeout.Message,
+            $"T: rescan RanToCompletion, root Ready, last producer step 'block written' reached, {flushesOfT}, root failure none; U:");
+        StringAssert.Contains(timeout.Message,
+            "U: rescan WaitingForActivation, root Failed, last producer step 'entered, waiting for release' reached, " +
+            "completed native flush calls 0 (0 failed, last error 0), flush retry pauses 0, root failure CacheDeclined 'Root U:");
         StringAssert.Contains(timeout.Message, "queued work items.");
         Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
     }
@@ -270,8 +270,8 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         /// <summary>
         ///     Completes once both rescans finish. On a timeout the error names each rescan's task
         ///     status, each index's root state and recorded failure, the last producer step each drive
-        ///     reached and how long ago, that drive's native flush calls and retry pauses, and the
-        ///     thread pool's thread count and queued work items.
+        ///     reached, that drive's native flush calls and retry pauses, and the thread pool's thread
+        ///     count and queued work items.
         /// </summary>
         public async Task BothCompletedAsync(Task rescanT, FileIndex indexT, Task rescanU, FileIndex indexU,
             CancellationToken cancellationToken, TimeSpan? timeout = null)
@@ -332,7 +332,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
     }
 
     /// <summary>
-    ///     One drive's producer progress for a timeout report: the step it last reached and when,
+    ///     One drive's producer progress for a timeout report: the step it last reached,
     ///     and the scripted flush calls, failed calls and retry pauses of the block it builds. These
     ///     tests prove that two roots adopt their blocks independently, not that a flush reaches the
     ///     disk (BlockFileRangedFlushTests covers that), so every native flush is scripted to succeed
@@ -344,7 +344,6 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 
         readonly Lock _gate = new();
         string _step = "producer not entered";
-        long _stepReachedAt = Stopwatch.GetTimestamp();
         int _flushCalls;
         int _failedFlushCalls;
         int _lastFlushError;
@@ -367,7 +366,6 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
                 }
 
                 _step = step;
-                _stepReachedAt = Stopwatch.GetTimestamp();
             }
         }
 
@@ -417,7 +415,6 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         public string Describe()
         {
             string step;
-            long reachedAt;
             int flushCalls;
             int failedFlushCalls;
             int lastFlushError;
@@ -425,14 +422,13 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             lock (_gate)
             {
                 step = _step;
-                reachedAt = _stepReachedAt;
                 flushCalls = _flushCalls;
                 failedFlushCalls = _failedFlushCalls;
                 lastFlushError = _lastFlushError;
                 flushPauses = _flushPauses;
             }
 
-            return $"last producer step '{step}' reached {Stopwatch.GetElapsedTime(reachedAt)} ago, " +
+            return $"last producer step '{step}' reached, " +
                    $"completed native flush calls {flushCalls} ({failedFlushCalls} failed, last error {lastFlushError}), " +
                    $"flush retry pauses {flushPauses}";
         }

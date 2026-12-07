@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -58,7 +59,7 @@ public partial class JournalBrokerHostLivenessTests
                     since with { NextUsn = since.NextUsn + 100 })
                 : ([], since);
         });
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, sectionWriter);
         try
         {
@@ -111,7 +112,7 @@ public partial class JournalBrokerHostLivenessTests
             return ([JournalEntries.Create(1, since.NextUsn, "first.txt")], since with { NextUsn = since.NextUsn + 100 });
         });
         var startTime = liveness.Clock.GetUtcNow();
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, sectionWriter);
 
         var frames = await HostChannelHarness.ReadToEndAsync(await harness.OpenScanChannelAsync('C'),

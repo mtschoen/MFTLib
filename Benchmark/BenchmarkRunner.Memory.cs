@@ -143,7 +143,7 @@ public partial class BenchmarkRunner
         var temporary = Directory.CreateTempSubdirectory("mftlib-walk-memory-");
         try
         {
-            var runner = new BenchmarkRunner(TextWriter.Null);
+            var runner = new BenchmarkRunner(TextWriter.Null, TimeProvider.System);
             var sequential = request.Scenario == "enumeration-walk-sequential";
             for (long iteration = 0; iteration <= request.Iterations; iteration++)
             {

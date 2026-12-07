@@ -129,7 +129,7 @@ public partial class JournalBrokerHostTests
     {
         var clock = new FakeTimeProvider();
         var parsingReported = new TestGate();
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = ScanHost(scanVolume: (_, _, reporting, _, _, _) => Batches(reporting),
             timeProvider: clock);
         await using var harness = new HostChannelHarness(host, blockWriter);
@@ -173,7 +173,7 @@ public partial class JournalBrokerHostTests
     {
         // Time is frozen. The bounded channel may coalesce intermediate reports; validate every
         // emitted frame and the mandatory Indexing frame.
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = ScanHost(scanVolume: (_, _, reporting, _, _, _) =>
         {
             for (var i = 1; i <= 5; i++)
@@ -240,7 +240,7 @@ public partial class JournalBrokerHostTests
     [TestMethod]
     public async Task ScanProgress_IndexingFrameImmediatelyPrecedesScanReadyAndCatchUp()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = ScanHost(
             queryCursor: _ => new UsnJournalCursor(7UL, 0L),
             scanVolume: (_, _, _, _, _, _) =>
@@ -266,7 +266,7 @@ public partial class JournalBrokerHostTests
     [TestMethod]
     public async Task ScanProgress_ThrottlesScanningFramesAndEmitsIndexingImmediately()
     {
-        using var blockWriter = new RecordingBlockSectionWriter();
+        using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var host = ScanHost(
             queryCursor: _ => new UsnJournalCursor(7UL, 0L),
             scanVolume: (_, _, reporting, _, _, _) =>

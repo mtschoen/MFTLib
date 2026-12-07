@@ -33,9 +33,9 @@ public partial class NativeVolumeParsingTests
     [TestMethod]
     public void ParseMftRecordsWithProgress_AllowanceNull_EveryChunkUsesEveryCore()
     {
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
-            var result = ParseImageWithoutControl(path);
+            var result = ParseImageWithoutControl(image);
 
             Assert.AreEqual(0u, result.Cancelled);
             AssertEveryChunkUsed(NativeHardwareThreadCount);
@@ -82,7 +82,7 @@ public partial class NativeVolumeParsingTests
     [TestMethod]
     public void ParseMftRecordsWithProgress_CancelledBeforeFirstChunk_ReturnsCancelledWithoutReading()
     {
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
             using var control = new ParseControlBlock();
             control.RequestCancel();
@@ -90,26 +90,26 @@ public partial class NativeVolumeParsingTests
             // Reads 1 and 2 are the boot sector and record 0; read 3 would be the first chunk.
             NativeTestHooks.NativeSetReadFailCountdown(3);
 
-            var result = ParseImage(path, control, (_, _, _) => progressCalls++);
+            var result = ParseImage(image, control, (_, _, _) => progressCalls++);
 
             AssertCancelled(result);
             Assert.AreEqual(0, progressCalls);
             Assert.IsEmpty(ParseControlBlock.ChunkThreadCounts(), "No chunk may be parsed");
             // The countdown is still armed only if no chunk was read, so the next parse's first
             // read (its boot sector) is the one that fails.
-            Assert.Contains("boot sector", ParseImageWithoutControl(path).ErrorMessage);
+            Assert.Contains("boot sector", ParseImageWithoutControl(image).ErrorMessage);
         });
     }
 
     [TestMethod]
     public void ParseMftRecordsWithProgress_CancelledFromProgressCallback_StopsAfterThatChunk()
     {
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
             using var control = new ParseControlBlock();
             var parsingCalls = 0;
 
-            var result = ParseImage(path, control, (block, _, _) =>
+            var result = ParseImage(image, control, (block, _, _) =>
             {
                 if (++parsingCalls == 1)
                 {
@@ -129,13 +129,13 @@ public partial class NativeVolumeParsingTests
         // One thread and 64-record chunks, so the cancellation checks run in a fixed order: 1 before
         // the first read, 2 at the top of the first chunk, 3 before its only sub-slice, 4 after its
         // parse, while the next chunk's read runs. The countdown trips check 4.
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
             using var control = new ParseControlBlock(1);
             var progressCalls = 0;
             NativeTestHooks.NativeSetCancelCheckCountdown(4);
 
-            var result = ParseImage(path, control, (_, _, _) => progressCalls++);
+            var result = ParseImage(image, control, (_, _, _) => progressCalls++);
 
             AssertCancelled(result);
             Assert.AreEqual(0, progressCalls, "The parse must stop before reporting the chunk");
@@ -155,13 +155,13 @@ public partial class NativeVolumeParsingTests
         // sub-slices: checks 1 and 2 precede the chunk, 3 to 6 are the workers', 7 follows the
         // parse. Each worker's second check follows its first, so the sixth check is always a
         // check between two sub-slices of one worker; it is the only one that trips.
-        WithImage(16384, path =>
+        WithImage(16384, image =>
         {
             using var control = new ParseControlBlock(2);
             var progressCalls = 0;
             NativeTestHooks.NativeSetCancelCheckCountdown(6);
 
-            var result = ParseImage(path, control, (_, _, _) => progressCalls++, 16384);
+            var result = ParseImage(image, control, (_, _, _) => progressCalls++, 16384);
 
             AssertCancelled(result);
             Assert.AreEqual(0, progressCalls);
@@ -171,21 +171,21 @@ public partial class NativeVolumeParsingTests
 
     static void AssertAllowanceGivesEveryChunk(int allowance, uint expected)
     {
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
             using var control = new ParseControlBlock(allowance);
-            ParseImage(path, control);
+            ParseImage(image, control);
             AssertEveryChunkUsed(expected);
         });
     }
 
     static void AssertAllowanceChangedAfterFirstChunk(int initialAllowance, int laterAllowance)
     {
-        WithImage(ImageRecordCount, path =>
+        WithImage(ImageRecordCount, image =>
         {
             using var control = new ParseControlBlock(initialAllowance);
             var parsingCalls = 0;
-            ParseImage(path, control, (block, _, _) =>
+            ParseImage(image, control, (block, _, _) =>
             {
                 if (++parsingCalls == 1)
                 {
@@ -215,38 +215,39 @@ public partial class NativeVolumeParsingTests
         Assert.AreEqual(IntPtr.Zero, result.Entries);
     }
 
-    static void WithImage(int recordCount, Action<string> test)
+    // The synthetic images, built once per record count: the parses only read them.
+    static readonly Lazy<byte[]> SmallImage = new(() => SyntheticNtfsImage.Build(ImageRecordCount));
+    static readonly Lazy<byte[]> LargeImage = new(() => SyntheticNtfsImage.Build(16384));
+
+    static void WithImage(int recordCount, Action<byte[]> test)
     {
-        using var temporaryFile = new TempFile();
-        var path = temporaryFile.Path;
-        SyntheticNtfsImage.Write(path, recordCount);
-        test(path);
+        test(recordCount == ImageRecordCount ? SmallImage.Value : LargeImage.Value);
     }
 
     delegate void ControlProgressObserver(ParseControlBlock control, ulong scanned, ulong total);
 
     // Parses the image through the volume export with the given control block, handing that block
     // to onProgress with each progress callback, and returns a copy of the freed result's header.
-    static MftParseResult ParseImage(string path, ParseControlBlock control,
+    static MftParseResult ParseImage(byte[] image, ParseControlBlock control,
         ControlProgressObserver? onProgress = null, uint bufferSizeRecords = 64)
     {
         using var registration = new NativeProgressRegistration(new SynchronousProgress<MftScanProgress>(
             sample => onProgress?.Invoke(control, (ulong)sample.RecordsScanned, (ulong)sample.TotalRecords)));
-        return ParseVolumeExport(path, control.Pointer, registration.Callback, bufferSizeRecords);
+        return ParseVolumeExport(image, control.Pointer, registration.Callback, bufferSizeRecords);
     }
 
-    static MftParseResult ParseImageWithoutControl(string path)
+    static MftParseResult ParseImageWithoutControl(byte[] image)
     {
-        return ParseVolumeExport(path, IntPtr.Zero, default, 64);
+        return ParseVolumeExport(image, IntPtr.Zero, default, 64);
     }
 
-    static MftParseResult ParseVolumeExport(string path, IntPtr control,
+    static MftParseResult ParseVolumeExport(byte[] image, IntPtr control,
         NativeProgressCallback callback, uint bufferSizeRecords)
     {
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
-        using var fileStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var volume = NativeTestHooks.OpenMemoryVolume(image);
         var resultPointer = MFTLibNative.Hooks._parseMftRecordsWithProgress(
-            fileStream.SafeFileHandle, false, bufferSizeRecords, control, callback);
+            volume.Handle, false, bufferSizeRecords, control, callback);
         Assert.AreNotEqual(IntPtr.Zero, resultPointer);
         try
         {

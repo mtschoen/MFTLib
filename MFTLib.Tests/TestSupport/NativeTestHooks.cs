@@ -77,6 +77,12 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetVolumeAlignmentOverride", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetVolumeAlignmentOverride(uint sectorBytes, uint memoryBytes);
 
+    // Serves every volume read of handle from the size bytes at image, which must stay pinned until a call with a
+    // null handle (or NativeResetTestState) disarms it; the volume parser then takes the record size from the image's
+    // boot sector unless NativeSetVolumeRecordSizeOverride is armed. OpenMemoryVolume owns the arming.
+    [DllImport(LibraryName, EntryPoint = "SetVolumeMemorySource", CallingConvention = CallingConvention.Cdecl)]
+    static extern void NativeSetVolumeMemorySource(IntPtr handle, IntPtr image, ulong size);
+
     // How many volume reads went through the native bounce buffer since the last NativeResetTestState.
     [DllImport(LibraryName, EntryPoint = "GetBouncedVolumeReads", CallingConvention = CallingConvention.Cdecl)]
     internal static extern ulong NativeGetBouncedVolumeReads();

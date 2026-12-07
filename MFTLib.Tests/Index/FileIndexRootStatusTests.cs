@@ -212,13 +212,13 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     public async Task Status_DisposalCompletesBeforeTheReadTakesTheStateLock_ThrowsObjectDisposed()
     {
         var index = await FileIndex.OpenAsync(Options(), TestContext.CancellationToken)
-            .WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         var disposals = 0;
         index.Hooks.RootsReadBeforeLock = () =>
         {
             if (Interlocked.Increment(ref disposals) == 1)
             {
-                index.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken).GetAwaiter().GetResult();
+                index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken).GetAwaiter().GetResult();
             }
         };
 

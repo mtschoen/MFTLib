@@ -57,7 +57,7 @@ public sealed partial class FileIndex
                 }
             }
 
-            var ownerLock = BlockOwnerLock.TryAcquire(CanonicalBlockPath());
+            var ownerLock = Store.TryAcquireOwner(CanonicalBlockPath());
             if (ownerLock is null)
             {
                 return false;
@@ -92,6 +92,10 @@ public sealed partial class FileIndex
             owned?.Dispose();
         }
 
+        IEnumerable<string> ListCacheFiles(string pattern) =>
+            Hooks.EnumerateCacheFiles?.Invoke(creation.CacheDirectoryPath, pattern) ??
+            Store.EnumerateEntries(creation.CacheDirectoryPath, pattern).Select(entry => entry.Path);
+
         /// <summary>
         ///     Deletes the siblings a killed process can leave beside the canonical file: a <c>.retired-*</c> file a
         ///     rescan or a watch growth renamed aside, and a <c>.growing-*</c> replacement an enumeration or a watch
@@ -104,7 +108,7 @@ public sealed partial class FileIndex
             {
                 foreach (var suffix in (ReadOnlySpan<string>)[".retired-*", ".growing-*"])
                 {
-                    foreach (var path in Hooks.EnumerateCacheFiles(creation.CacheDirectoryPath, blockFileName + suffix))
+                    foreach (var path in ListCacheFiles(blockFileName + suffix))
                     {
                         TryDeleteBestEffort(path,
                             $"sweeping a stale \"{suffix}\" sibling left by a killed process");

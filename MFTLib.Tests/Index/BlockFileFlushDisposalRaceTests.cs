@@ -78,24 +78,28 @@ public class BlockFileFlushDisposalRaceTests
         }));
         try
         {
-            Assert.IsTrue(held.Entered.Wait(HangGuard * 3), "the flush never reached the hold point, so the race was never set up");
+            // the flush never reached the hold point, so the race was never set up
+            held.Entered.Wait();
 
             disposeTask = Task.Run(block.Dispose);
-            Assert.IsTrue(disposeStarted.Entered.Wait(HangGuard * 3), "dispose never began, so the race was never set up");
+            // dispose never began, so the race was never set up
+            disposeStarted.Entered.Wait();
             Assert.IsTrue(disposeWillWait,
                 "dispose found no in-flight access to wait for, so a flush was not holding the block");
 
             releaseFlush.Release();
 
-            Assert.IsTrue(flushTask.Wait(HangGuard * 3), "the in-flight flush never finished");
-            Assert.IsTrue(disposeTask.Wait(HangGuard * 3), "dispose never finished after the flush left the block");
+            // the in-flight flush never finished
+            flushTask.Wait();
+            // dispose never finished after the flush left the block
+            disposeTask.Wait();
             Assert.ThrowsExactly<ObjectDisposedException>(() => block.Flush(null));
         }
         finally
         {
             releaseFlush.Release();
-            flushTask.Wait(HangGuard * 3);
-            disposeTask?.Wait(HangGuard * 3);
+            flushTask.Wait();
+            disposeTask?.Wait();
         }
     }
 }

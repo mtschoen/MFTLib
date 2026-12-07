@@ -31,6 +31,9 @@ M:System.Threading.CancellationTokenSource.CancelAfter(System.Int32);Use Cancell
 // Bounded waits: await the event or a TaskCompletionSource that signals it instead.
 M:System.Threading.Tasks.Task.Wait(System.Int32);Await the task without a timeout
 M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Await the task without a timeout
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.TimeProvider);Await the task without a timeout
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider);Await the task without a timeout
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Await the task without a timeout
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Await Task.WhenAll without a timeout
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Await Task.WhenAll without a timeout
 M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Wait for the signal without a timeout

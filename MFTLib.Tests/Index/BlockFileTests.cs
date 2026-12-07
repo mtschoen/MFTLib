@@ -326,7 +326,7 @@ public class BlockFileTests
             // UnauthorizedAccessException and this call swallows it. Unix unlink ignores a file's
             // own permission bits (only the containing directory's write permission matters), so
             // the delete there simply succeeds. Either way this call must not throw.
-            BlockFile.TryDeleteFailedCreate(path);
+            BlockStore.Files.TryDeleteFailedCreate(path);
         }
         finally
         {
@@ -350,7 +350,7 @@ public class BlockFileTests
         // succeeds there even with the handle still open. Either way this call must not
         // throw.
         using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        BlockFile.TryDeleteFailedCreate(path);
+        BlockStore.Files.TryDeleteFailedCreate(path);
     }
 
     [TestMethod]
@@ -386,7 +386,7 @@ public class BlockFileTests
         var directory = directoryOwner.Path;
         var path = Path.Combine(directory, "rejected.mlix");
         File.WriteAllBytes(path, [1, 2, 3]);
-        BlockFile.TryDeleteFailedCreate(path,
+        BlockStore.Files.TryDeleteFailedCreate(path,
             _ => throw new InvalidOperationException("diagnostic sink failed"));
         Assert.IsFalse(File.Exists(path));
     }

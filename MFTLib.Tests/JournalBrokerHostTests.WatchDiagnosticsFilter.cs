@@ -1,5 +1,6 @@
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -138,7 +139,7 @@ public partial class JournalBrokerHostTests
         EnableDiagFilterSeams();
         try
         {
-            using var sectionWriter = new RecordingBlockSectionWriter();
+            using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
             var host = CreateWatchHost(
                 queryCursor: _ => new UsnJournalCursor(7UL, 0L),
                 readJournal: CatchUpSources.ToTip(new UsnJournalCursor(7UL, 2L),

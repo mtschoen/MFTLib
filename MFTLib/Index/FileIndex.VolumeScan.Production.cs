@@ -98,6 +98,7 @@ public sealed partial class FileIndex
                 VolumeSerial = Resolved.VolumeSerial,
                 BlockPath = blockPath,
                 DeleteOnClose = deleteOnClose,
+                Store = Store,
                 MinimumCapacities = GrowthMinimumLocked(),
                 Progress = this,
                 CacheTag = Options.CacheTag,
@@ -162,6 +163,7 @@ public sealed partial class FileIndex
                 Root = BlockRoot,
                 VolumeSerial = Resolved.VolumeSerial,
                 ProducerKind = ProducerKind.Enumeration,
+                Store = Store,
                 SlotCapacity = capacities.SlotCapacity,
                 NameEntryCapacity = capacities.NameEntryCapacity,
                 NamePoolCapacity = capacities.NamePoolCapacity,
@@ -212,7 +214,7 @@ public sealed partial class FileIndex
             catch (Exception exception)
             {
                 result.Block.Dispose();
-                BlockFile.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
+                request.Store.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
                     $"the MFT producer's returned block failed validation: {exception.Message}");
                 throw;
             }

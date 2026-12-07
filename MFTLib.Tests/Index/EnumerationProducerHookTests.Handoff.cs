@@ -89,19 +89,19 @@ public sealed partial class EnumerationProducerHookTests
         try
         {
             using (await EnumerationWalkTestSupport.ReserveSlotsAsync(HandoffReaders, CancellationToken.None)
-                       .WaitAsync(HangGuard, TestContext.CancellationToken))
+                       .WaitAsync(TestContext.CancellationToken))
             {
                 produceTask = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, progress,
                     cancellation.Token, maximumWorkers: HandoffReaders);
 
                 // The writer holds the first child; the other two first-round readers finish meanwhile.
-                await firstCommit.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await firstRoundExited.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await firstRoundPublished.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await firstCommit.Entered.WaitAsync(TestContext.CancellationToken);
+                await firstRoundExited.Task.WaitAsync(TestContext.CancellationToken);
+                await firstRoundPublished.Task.WaitAsync(TestContext.CancellationToken);
 
                 // Both extra permits come back while the writer is still held, so no reader idles on one.
                 // Reserving all but (readers - 1) takes exactly the walk's two extra permits.
-                using var returnedPermits = new CancellationTokenSource(HangGuard);
+                using var returnedPermits = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
                 using (await EnumerationWalkTestSupport.ReserveSlotsAsync(
                            Environment.ProcessorCount - (HandoffReaders - 1), returnedPermits.Token))
                 {
@@ -110,8 +110,8 @@ public sealed partial class EnumerationProducerHookTests
                 }
 
                 firstCommit.Release();
-                await secondCommit.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-                await handoffWaiting.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await secondCommit.Entered.WaitAsync(TestContext.CancellationToken);
+                await handoffWaiting.Task.WaitAsync(TestContext.CancellationToken);
                 if (cancel)
                 {
                     await cancellation.CancelAsync();
@@ -121,12 +121,12 @@ public sealed partial class EnumerationProducerHookTests
                 if (cancel)
                 {
                     var thrown = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
-                        () => produceTask.WaitAsync(HangGuard, TestContext.CancellationToken));
+                        () => produceTask.WaitAsync(TestContext.CancellationToken));
                     Assert.AreEqual(cancellation.Token, thrown.CancellationToken);
                 }
                 else
                 {
-                    await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                    await produceTask.WaitAsync(TestContext.CancellationToken);
                     const uint expectedRowCount = 1u + (2u * HandoffChildren) +
                                            (2u * HandoffChildren * HandoffGrandchildrenPerChild);
                     Assert.AreEqual(expectedRowCount, created.Writer.RowCount);
@@ -145,7 +145,7 @@ public sealed partial class EnumerationProducerHookTests
             {
                 try
                 {
-                    await produceTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+                    await produceTask.WaitAsync(TestContext.CancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -156,7 +156,7 @@ public sealed partial class EnumerationProducerHookTests
             EnumerationWalkLimit.Hooks.ResetToDefaults();
         }
 
-        using var verifyReservationCts = new CancellationTokenSource(HangGuard);
+        using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 

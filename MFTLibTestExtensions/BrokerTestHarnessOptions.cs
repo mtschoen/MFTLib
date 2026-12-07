@@ -7,7 +7,7 @@ namespace MFTLibTestExtensions;
 sealed record BrokerTestHarnessOptions
 {
     /// <summary>The client's clock, which measures its write and reply timeouts.</summary>
-    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+    public required TimeProvider TimeProvider { get; init; }
 
     /// <summary>
     ///     By volume pipe name: an exception the host's connect to that pipe throws, or null to

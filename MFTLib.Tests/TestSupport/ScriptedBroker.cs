@@ -1,5 +1,6 @@
 using System.Buffers;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
@@ -19,10 +20,10 @@ sealed class ScriptedBroker : IAsyncDisposable
     {
         var (client, host) = new InMemoryPipePair();
         _hostControl = host;
-        Pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions(), wrapClientVolumePipe);
+        Pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, wrapClientVolumePipe);
         var processPipes = wrapPipeFactory?.Invoke(Pipes) ?? Pipes;
         Process = new BrokerProcess(wrapClientControl?.Invoke(client) ?? client, processPipes, Sections.Create,
-            clock ?? TimeProvider.System);
+            clock ?? new FakeTimeProvider());
     }
 
     public BrokerProcess Process { get; }

@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -25,7 +26,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     public async Task DumpProduction_WithMoreDistinctNamesThanPlanned_CompletesWithEveryRow()
     {
         var path = MftDumpFixture.WriteFile(_tempDirectory.Path, DistinctNameDump(DistinctNameRows), "input.mft");
-        var producer = new MftDumpBlockProducer(path, TimeProvider.System);
+        var producer = new MftDumpBlockProducer(path, new FakeTimeProvider());
         var request = Request(Path.Combine(_tempDirectory.Path, "block.mlix"), deleteOnClose: false);
 
         var result = await producer.ProduceAsync(request, TestContext.CancellationToken);
@@ -46,7 +47,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     {
         var batchesPerAttempt = new List<int>();
         var plan = new MftBlockProducerPipeline.WritePlan(new NtfsVolumeInformation(16 * 1024, 1024),
-            new BlockStamp(default, TimeProvider.System), new MftScanOptions());
+            new BlockStamp(default, new FakeTimeProvider()), new MftScanOptions());
         var request = Request(Path.Combine(_tempDirectory.Path, "early.mlix"), deleteOnClose: false);
 
         var result = MftBlockGrowth.ProduceUntilFit(request, grown => MftBlockProducerPipeline.Write(
@@ -74,7 +75,7 @@ public sealed class MftBlockGrowthTests : IDisposable
             RecordBatches = (_, _, _, _, _, _) => CountBatches(DistinctNames(PoolDoublingNameRows), batchesPerAttempt),
             CursorQuery = _ => default
         };
-        var producer = new LocalMftBlockProducer(TimeProvider.System, null, access);
+        var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, access);
         var request = Request(Path.Combine(_tempDirectory.Path, "local.mlix"), deleteOnClose: false);
 
         var result = await producer.CreateIndexSource().Producer(request, TestContext.CancellationToken);

@@ -2,6 +2,7 @@ using System.Text;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -134,7 +135,7 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(host,
             connectChannel: (driveName, volumeToken) => DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
-                driveName, BrokerLiveness.ElevatedConnectTimeout, TimeProvider.System, volumeToken));
+                driveName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken));
 
         await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', pipeName));
         await server.WaitForConnectionAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);

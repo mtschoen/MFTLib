@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -164,7 +165,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
         using var input = MftDumpInput.Open(path);
         using (var stream = input.OpenSliceStream(null, null, TestContext.CancellationToken))
         {
-            MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), stream, new MftScanOptions(),
+            MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), stream, new MftScanOptions(),
                 new BlockWriteReporting(new DirectProgress<BlockWriteProgress>(
                     sample => phases.Add(sample.Phase)), null), TestContext.CancellationToken);
         }

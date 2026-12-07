@@ -3,6 +3,7 @@ using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -61,7 +62,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         var options = new MftScanOptions { IncludeFreed = includeFreed };
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None);
-        MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source, options,
+        MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source, options,
             new BlockWriteReporting(null, null), CancellationToken.None);
 
         Assert.AreSequenceEqual([includeFreed], requests);
@@ -154,7 +155,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions { IncludeFreed = true }, expectedVolumeSerial: 0, CancellationToken.None);
-        MftBlockScan.WriteToBlock(block, new BlockStamp(default, TimeProvider.System), source,
+        MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions { IncludeFreed = true }, new BlockWriteReporting(null, null),
             CancellationToken.None);
 
@@ -181,7 +182,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         using (var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
                    new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None))
         {
-            MftBlockScan.WriteToBlock(streamed, new BlockStamp(default, TimeProvider.System), source, options,
+            MftBlockScan.WriteToBlock(streamed, new BlockStamp(default, new FakeTimeProvider()), source, options,
                 new BlockWriteReporting(null, null), CancellationToken.None);
         }
 
@@ -190,7 +191,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         using (var source = new MftRecordSliceSource(omitted =>
                    volume.ReadRecordBatches(16, null, null, CancellationToken.None, options, omitted)))
         {
-            MftBlockScan.WriteToBlock(whole, new BlockStamp(default, TimeProvider.System), source, options,
+            MftBlockScan.WriteToBlock(whole, new BlockStamp(default, new FakeTimeProvider()), source, options,
                 new BlockWriteReporting(null, null), CancellationToken.None);
         }
 

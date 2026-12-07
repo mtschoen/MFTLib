@@ -15,16 +15,16 @@ public partial class FileIndexPerRootWatchTests
     {
         using var harness = new WatchHarness();
         var index = harness.Index;
-        await index.StartWatchingAsync(Token).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var oldHandle = harness.Source.WatchFor('T');
         var applying = harness.HoldFirstApply('T');
         _ = oldHandle.Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
-        await applying.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();
-        await alreadyCancelled.CancelAsync().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await alreadyCancelled.CancelAsync().WaitAsync(TestContext.CancellationToken);
         var stopToken = alreadyCancelled.Token;
         await Assert.ThrowsAsync<OperationCanceledException>(
-            () => index.StopWatchingAsync(stopToken)).WaitAsync(HangGuard, TestContext.CancellationToken);
+            () => index.StopWatchingAsync(stopToken)).WaitAsync(TestContext.CancellationToken);
         var producedBefore = harness.ProductionCount('T');
 
         var publication = IndexPublication.ObserveNextAsync(index);
@@ -34,7 +34,7 @@ public partial class FileIndexPerRootWatchTests
         Assert.IsFalse(rescan.IsCompleted, "the rescan waits for the retiring instance");
         Assert.AreEqual(producedBefore + 1, harness.ProductionCount('T'), "production precedes the drain");
         applying.Release();
-        await rescan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await rescan.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(producedBefore + 1, harness.ProductionCount('T'));
         Assert.AreEqual(1, oldHandle.DisposeCount, "the retiring pump disposed its handle");
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the stopped watch is not restarted");

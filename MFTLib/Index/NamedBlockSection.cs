@@ -32,41 +32,19 @@ static class NamedBlockSection
 
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
             options.NamePoolCapacity);
-        var fileStream = new FileStream(options.Path, FileMode.Create, FileAccess.ReadWrite,
-            FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096,
-            options: options.DeleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        MemoryMappedFile? mappedFile = null;
-        MemoryMappedViewAccessor? view = null;
-        BlockFile? block = null;
-        var ownershipTransferred = false;
+        var (owner, view) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
+            sectionName, options.Diagnostics);
         try
         {
-            mappedFile = MemoryMappedFile.CreateFromFile(fileStream, sectionName, length,
-                MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
-            view = mappedFile.CreateViewAccessor(0, length, MemoryMappedFileAccess.ReadWrite);
-            block = BlockFile.BuildAndInitialize(options, length, mappedFile, view);
-            var result = (block, mappedFile);
-            block = null;
-            view = null;
-            mappedFile = null;
-            ownershipTransferred = true;
-            return result;
+            return (BlockFile.BuildAndInitialize(options, length, owner, view), owner);
         }
-        finally
+        catch
         {
-            block?.Dispose();
-            view?.Dispose();
-            mappedFile?.Dispose();
-            if (!ownershipTransferred)
-            {
-                if (mappedFile is null)
-                {
-                    fileStream.Dispose();
-                }
-
-                BlockFile.TryDeleteFailedCreate(options.Path, options.Diagnostics,
-                    "block creation or section initialization failed");
-            }
+            view.Dispose();
+            owner.Dispose();
+            options.Store.TryDeleteFailedCreate(options.Path, options.Diagnostics,
+                "block creation or section initialization failed");
+            throw;
         }
     }
 

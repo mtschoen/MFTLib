@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -236,7 +237,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         BrokerDiagnostics.Enable("broker", _temporaryRoot);
         var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
         BrokerDiagnostics.Dependencies.InstallWriter(new BrokerDiagnosticsWriter(lines.Enqueue, () => "broker"));
-        var host = new JournalBrokerHost(new ScriptedVolumeAccess { CursorQuery = _ => default });
+        var host = new JournalBrokerHost(new ScriptedVolumeAccess { CursorQuery = _ => default }, new FakeTimeProvider());
         await using var broker = new InProcessBroker(host);
         var seenTags = new HashSet<string>(StringComparer.Ordinal);
         foreach (var drive in new[] { 'C', 'D', 'C' })

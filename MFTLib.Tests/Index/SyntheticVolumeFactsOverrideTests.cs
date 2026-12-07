@@ -52,6 +52,30 @@ public sealed class SyntheticVolumeFactsOverrideTests
     }
 
     [TestMethod]
+    public async Task Override_ReadsAnAliasOnceUsingTheResolvedDirectory()
+    {
+        using var fixture = new IndexTreeFixture();
+        var treeRoot = fixture.TreeRoot;
+        using var alias = new TempDirectory("mftlib-volume-override-alias");
+        var options = Options(RootKey.FromDirectory(alias.Path)) with
+        {
+            FinalPath = _ => new FinalPathResolution(treeRoot, null)
+        };
+        var observedDirectories = new List<string>();
+        using var scope = Override((_, directory) =>
+        {
+            observedDirectories.Add(directory);
+            return new SyntheticVolumeFactsResult(0x0BADF00D, isNtfs: false,
+                volume: VolumeT, volumeRootDirectory: treeRoot);
+        });
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        CollectionAssert.AreEqual(new[] { treeRoot }, observedDirectories);
+        Assert.HasCount(1, index.Search(new SearchQuery("readme.md"), Token));
+    }
+
+    [TestMethod]
     public void NullResult_ReadsThePlatform()
     {
         using var temp = new TempDirectory("mftlib-volume-override-null");

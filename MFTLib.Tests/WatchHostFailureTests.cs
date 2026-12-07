@@ -1,4 +1,5 @@
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SampleProgram.Watch;
 
@@ -11,7 +12,7 @@ public class WatchHostFailureTests
 {
     static SampleHost FailingHost(List<string> lines, TextReader input)
     {
-        return new SampleHost(new LineCollectingWriter(lines), input)
+        return new SampleHost(new LineCollectingWriter(lines), input, new FakeTimeProvider())
         {
             _isElevated = () => throw new InvalidOperationException("root listing failed", new IOException("device gone"))
         };
@@ -56,7 +57,7 @@ public class WatchHostFailureTests
         using var attended = new UnattendedEnvironmentScope(null);
         var lines = new List<string>();
         using var input = new StringReader("xy");
-        var host = new SampleHost(new LineCollectingWriter(lines), input);
+        var host = new SampleHost(new LineCollectingWriter(lines), input, new FakeTimeProvider());
 
         var result = host.RunAndPause(["--no-such-option"], ownsWindow: true);
 

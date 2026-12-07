@@ -39,7 +39,8 @@ static class MftBlockProducerPipeline
     {
         cancellationToken.ThrowIfCancellationRequested();
         var location = new MftBlockCapacity.FileLocation(request.Volume, request.BlockPath, request.VolumeSerial,
-            request.DeleteOnClose);
+            request.DeleteOnClose)
+        { Store = request.Store };
         var block = BlockFile.Create(MftBlockCapacity.CreateOptions(plan.Volume, location,
             new BlockContentIdentity(request.CacheTag, request.ScanShape), request.MinimumCapacities));
         try

@@ -49,7 +49,7 @@ public partial class JournalBrokerHostLivenessTests
     {
         var liveness = new Liveness();
         var entered = new TestGate();
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, token) =>
         {
             reporting.Operation!.Processing("wedged step");
@@ -81,7 +81,7 @@ public partial class JournalBrokerHostLivenessTests
     {
         var liveness = new Liveness();
         var steps = Enumerable.Range(0, 12).Select(_ => new TestGate()).ToArray();
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
         {
             foreach (var step in steps)
@@ -133,7 +133,7 @@ public partial class JournalBrokerHostLivenessTests
 
             return [];
         }, processorCount: 1);
-        using var sectionWriter = new RecordingBlockSectionWriter();
+        using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, sectionWriter);
         await harness.OpenScanChannelAsync('C');
         await admitted.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);

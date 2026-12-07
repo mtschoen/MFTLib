@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -48,7 +49,7 @@ public sealed class BlockCompletionFlushTests : IDisposable
             var steps = new StepRecorder();
             using var source = RowWriting.Source([[new MftRecord(5, 5, new MftRecordFields(3), ".")]]);
 
-            new RealBlockSectionWriter(TimeProvider.System).Write(new BlockSectionTarget(sectionName, deleteOnClose),
+            new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, deleteOnClose),
                 new UsnJournalCursor(7, 100), source, new MftScanOptions(),
                 new BlockWriteReporting(null, steps), CancellationToken.None);
 

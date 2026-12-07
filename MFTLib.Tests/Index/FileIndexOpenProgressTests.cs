@@ -51,11 +51,11 @@ public sealed class FileIndexOpenProgressTests : IndexTreeTestBase
         var openingT = FileIndex.OpenAsync(scenario.Options('T'), TestContext.CancellationToken);
         try
         {
-            await heldT.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await heldT.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.IsFalse(openingT.IsCompleted, "T is still held in its producer");
 
             await using var indexU = await FileIndex.OpenAsync(scenario.Options('U'), TestContext.CancellationToken)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
             AssertSettled(indexU, 'U', BlockOrigin.ProducedByScan, RootState.Ready);
             Assert.IsFalse(openingT.IsCompleted, "U completing its open does not depend on T");
         }
@@ -64,7 +64,7 @@ public sealed class FileIndexOpenProgressTests : IndexTreeTestBase
             heldT.Release();
         }
 
-        await using var indexT = await openingT.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var indexT = await openingT.WaitAsync(TestContext.CancellationToken);
         AssertSettled(indexT, 'T', BlockOrigin.ProducedByScan, RootState.Ready);
     }
 

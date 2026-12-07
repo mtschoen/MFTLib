@@ -2,6 +2,7 @@ using Benchmark;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -44,7 +45,7 @@ public partial class BenchmarkRunnerTests
 
         Assert.AreEqual(
             1,
-            await new BenchmarkRunner(output, TimeProvider.System, FixedMemoryAsync)
+            await new BenchmarkRunner(output, new FakeTimeProvider(), FixedMemoryAsync)
                 .RunAsync(["index", "--cache-directory", directory]));
 
         Assert.IsTrue(output.Triggered, output.ToString());

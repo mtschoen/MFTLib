@@ -5,6 +5,7 @@ using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32.SafeHandles;
 
@@ -21,7 +22,7 @@ public partial class JournalBrokerHostRealSeamsTests
         StreamedParse.Install((_, _, _, _, _) => parsePtr);
         MockFreeMftResult();
 
-        using var writer = new RecordingBlockSectionWriter();
+        using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var frames = await ServeDefaultScanAsync(writer, 5000);
 
         var cursor = frames.Single(frame => frame.Kind == BrokerFrameKind.Cursor).Cursor;
@@ -57,7 +58,7 @@ public partial class JournalBrokerHostRealSeamsTests
         });
         MockFreeMftResult();
 
-        using var writer = new RecordingBlockSectionWriter();
+        using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         BrokerFrame? scanningFrame = null;
         var frames = await ServeDefaultScanAsync(writer, 100, async pipe =>
         {
@@ -181,7 +182,7 @@ public partial class JournalBrokerHostRealSeamsTests
             MockFreeMftResult();
         }
 
-        using var writer = new RecordingBlockSectionWriter();
+        using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await ServeDefaultScanAsync(writer, 1000);
         Assert.AreEqual(RowFlags.InUse | RowFlags.Directory, writer.Block.Rows[5].Flags);
         Assert.AreEqual(5u, writer.Block.Rows[5].ParentRow);

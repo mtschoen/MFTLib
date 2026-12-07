@@ -1,4 +1,5 @@
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -20,7 +21,7 @@ static class ScriptedScanSteps
         /// <summary>Writes a two-record block into a section the client created, as the host's section writer would.</summary>
         public void WriteSection(string sectionName, UsnJournalCursor cursor)
         {
-            using var writer = new RecordingBlockSectionWriter(broker.Sections.Resolve);
+            using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider(), broker.Sections.Resolve);
             using var source = RowWriting.Source(
             [
                 [new MftRecord(5, 5, new MftRecordFields(3), ".")],

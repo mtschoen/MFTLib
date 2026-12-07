@@ -60,7 +60,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
         var answers = 0;
 
         var result = await index.ReadInlineContentAsync([Entry(index, 7), Entry(index, 6), Entry(index, 10)],
-            _ => answers++, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            _ => answers++, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(0x1111111122222222UL, hostSerial);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);

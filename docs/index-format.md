@@ -263,7 +263,8 @@ directory path longer than 1981 UTF-16 code units, so no walked root can produce
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
 delete-on-close (`BlockFile.DeletesOnClose`): no open outlives it and every mapping shares the page cache, so nothing
-ever reads it back from disk. A cached block flushes as before, and so does a section the broker opened by name unless the request asked for delete-on-close.
+ever reads it back from disk. A block in the test-only memory store ([block store](block-ownership.md#block-store)) never
+flushes either. A cached block flushes as before, and so does a section the broker opened by name unless the request asked for delete-on-close.
 
 The root row is a row index, not a producer-independent constant. Enumeration
 blocks assign the configured starting directory, which can be any directory and not

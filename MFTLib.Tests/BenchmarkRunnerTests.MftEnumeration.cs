@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Benchmark;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -43,7 +44,7 @@ public partial class BenchmarkRunnerTests
         var reportPath = Path.Combine(_directory, "report.txt");
         await File.WriteAllTextAsync(reportPath, "keep me", TestContext.CancellationToken);
         string? input = null;
-        var runner = new BenchmarkRunner(_output, TimeProvider.System, request =>
+        var runner = new BenchmarkRunner(_output, new FakeTimeProvider(), request =>
         {
             input = request.InputPath;
             throw new InvalidOperationException("injected memory failure");

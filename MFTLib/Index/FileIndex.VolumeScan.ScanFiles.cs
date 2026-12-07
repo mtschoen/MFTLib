@@ -29,7 +29,7 @@ public sealed partial class FileIndex
             {
                 var canonicalPath = CanonicalBlockPath();
                 return new ScanBlockTarget(canonicalPath, DeleteOnClose: false, OwnsCanonicalSlot: true,
-                    ExistedBeforeScan: File.Exists(canonicalPath));
+                    ExistedBeforeScan: Store.Exists(canonicalPath));
             }
 
             return new ScanBlockTarget(Path.Combine(Path.GetTempPath(),
@@ -45,13 +45,13 @@ public sealed partial class FileIndex
         /// </summary>
         RetiredCanonicalFile? RenameAsideForRescan(ScanBlockTarget target, RootBlock? superseded)
         {
-            if (superseded is null || !target.OwnsCanonicalSlot || !File.Exists(target.Path))
+            if (superseded is null || !target.OwnsCanonicalSlot || !Store.Exists(target.Path))
             {
                 return null;
             }
 
             var retiredPath = $"{target.Path}.retired-{Guid.NewGuid():N}";
-            File.Move(target.Path, retiredPath);
+            Store.Move(target.Path, retiredPath);
             superseded.ReleaseState.ScheduleDeleteAt(retiredPath, Diagnostics);
             return new RetiredCanonicalFile(retiredPath, target.Path, superseded);
         }
@@ -72,7 +72,7 @@ public sealed partial class FileIndex
                 RestoreRetiredFile(retired);
             }
             else if (target.OwnsCanonicalSlot &&
-                     !(target.ExistedBeforeScan && HoldsCompleteBlock(target.Path, Resolved.VolumeSerial)))
+                     !(target.ExistedBeforeScan && HoldsCompleteBlock(target.Path)))
             {
                 DeletePartialCanonicalBlock(target.Path);
             }
@@ -82,10 +82,10 @@ public sealed partial class FileIndex
         ///     True when the file at <paramref name="path" /> still opens as a complete block for the
         ///     volume, the same validation the open path applies before it adopts a cached block.
         /// </summary>
-        static bool HoldsCompleteBlock(string path, ulong volumeSerial)
+        bool HoldsCompleteBlock(string path)
         {
             // Open reports an unreadable or invalid file as null rather than throwing.
-            using var block = BlockFile.OpenCanonical(path, volumeSerial, out _);
+            using var block = BlockFile.OpenCanonical(Store, path, Resolved.VolumeSerial, out _);
             return block is not null;
         }
 
@@ -100,8 +100,8 @@ public sealed partial class FileIndex
             string report;
             try
             {
-                var existed = File.Exists(path);
-                File.Delete(path);
+                var existed = Store.Exists(path);
+                Store.Delete(path);
                 if (!existed)
                 {
                     return;
@@ -134,20 +134,20 @@ public sealed partial class FileIndex
             var step = $"checking the renamed-aside file '{retiredPath}'";
             try
             {
-                // A throwing probe rather than File.Exists: if the cache directory or retired file became
+                // A throwing probe rather than Exists: if the cache directory or retired file became
                 // inaccessible or disappeared, we must enter the catch instead of deleting the canonical slot
                 // or silently clearing the scheduled delete.
-                _ = File.GetAttributes(retiredPath);
-                if (File.Exists(canonicalPath))
+                Store.RequireExists(retiredPath);
+                if (Store.Exists(canonicalPath))
                 {
                     step = $"deleting the partial replacement at '{canonicalPath}'";
-                    File.Delete(canonicalPath);
+                    Store.Delete(canonicalPath);
                     DiagnosticsReport.Send(Diagnostics,
                         $"Deleted block file '{canonicalPath}': removing the partial replacement a failed or cancelled scan left before restoring the renamed-aside cache file.");
                 }
 
                 step = $"moving '{retiredPath}' back to '{canonicalPath}'";
-                File.Move(retiredPath, canonicalPath);
+                Store.Move(retiredPath, canonicalPath);
 
                 // The file is back under its own name, which the superseded block's release must not delete.
                 superseded.ReleaseState.ClearScheduledDelete(retiredPath);
@@ -166,7 +166,7 @@ public sealed partial class FileIndex
         {
             try
             {
-                File.Delete(path);
+                Store.Delete(path);
                 DiagnosticsReport.Send(Diagnostics, $"Deleted block file '{path}': {reason}.");
             }
             catch (IOException)

@@ -55,22 +55,23 @@ public class BlockWriterDisposalRaceTests
         });
         try
         {
-            Assert.IsTrue(rowCaptured.Entered.Wait(HangGuard * 3, TestContext.CancellationToken),
-                "the writer never reached the row capture, so the race was never set up");
+            // the writer never reached the row capture, so the race was never set up
+            rowCaptured.Entered.Wait(TestContext.CancellationToken);
 
             disposeTask = Task.Run(block.Dispose, TestContext.CancellationToken);
-            Assert.IsTrue(disposeStarted.Entered.Wait(HangGuard * 3, TestContext.CancellationToken),
-                "dispose never began, so the race was never set up");
+            // dispose never began, so the race was never set up
+            disposeStarted.Entered.Wait(TestContext.CancellationToken);
             Assert.IsFalse(disposeTask.IsCompleted,
                 "dispose returned while a writer was still inside the block");
 
             releaseWriter.Release();
 
-            Assert.IsTrue(writeTask.Wait(HangGuard * 3, TestContext.CancellationToken), "the in-flight write never finished");
+            // the in-flight write never finished
+            writeTask.Wait(TestContext.CancellationToken);
             Assert.IsTrue(writeTask.Result,
                 "a write admitted before disposal began must complete against the still-mapped block");
-            Assert.IsTrue(disposeTask.Wait(HangGuard * 3, TestContext.CancellationToken),
-                "dispose never finished after the writer left the block");
+            // dispose never finished after the writer left the block
+            disposeTask.Wait(TestContext.CancellationToken);
 
             Assert.ThrowsExactly<ObjectDisposedException>(
                 () => writer.TryWriteRow(2, "late.pdf", FileColumns()),
@@ -80,8 +81,8 @@ public class BlockWriterDisposalRaceTests
         {
             // A failed assertion must not leave the writer parked on a thread-pool thread.
             releaseWriter.Release();
-            writeTask.Wait(HangGuard * 3, TestContext.CancellationToken);
-            disposeTask?.Wait(HangGuard * 3, TestContext.CancellationToken);
+            writeTask.Wait(TestContext.CancellationToken);
+            disposeTask?.Wait(TestContext.CancellationToken);
         }
     }
 

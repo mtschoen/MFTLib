@@ -36,7 +36,7 @@ static class MftBlockValidation
         catch (Exception exception)
         {
             block.Dispose();
-            BlockFile.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
+            request.Store.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
                 $"the MFT producer's completed block failed validation: {exception.Message}");
             throw;
         }
