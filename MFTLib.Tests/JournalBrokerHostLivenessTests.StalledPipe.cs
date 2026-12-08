@@ -12,7 +12,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task StalledPipe_OperationIgnoresCancellation_WritesNothingMoreAfterStalled()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         var release = new TestGate();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
@@ -23,18 +23,24 @@ public partial class JournalBrokerHostLivenessTests
             release.WaitForRelease();
             return [];
         }), sectionWriter);
-        var pipe = await harness.OpenScanChannelAsync('C');
-        await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-
-        // Six 5 second intervals reach the 30 second limit and Stalled is written; the operation ignores the
-        // cancellation that follows, so the pipe stays visited for the intervals after it.
-        for (var interval = 0; interval < 9; interval++)
+        Stream pipe;
+        try
         {
-            await liveness.AdvanceOneIntervalAsync();
+            pipe = await harness.OpenScanChannelAsync('C');
+            await entered.Entered.WaitAsync(TestContext.CancellationToken);
+
+            // The first six intervals reach the stall limit; the operation stays held for the next three.
+            for (var interval = 0; interval < 9; interval++)
+            {
+                await liveness.AdvanceOneIntervalAsync();
+            }
+        }
+        finally
+        {
+            release.Release();
         }
 
         // The operation now finishes and tries to write its next frame to the stalled pipe.
-        release.Release();
         var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
 
         var kinds = frames.Where(frame => frame.Kind != BrokerFrameKind.Heartbeat).Select(frame => frame.Kind).ToArray();
@@ -45,7 +51,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task StalledPipe_FrameQueuedBehindTheStalledWrite_IsNotWritten()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         var release = new TestGate();
         var stalledWrite = new HeldStalledWrite();
@@ -77,7 +83,7 @@ public partial class JournalBrokerHostLivenessTests
             try
             {
                 var pipe = await harness.OpenScanChannelAsync('C');
-                await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await entered.Entered.WaitAsync(TestContext.CancellationToken);
                 // The Stalled write starts on the sixth interval (30 second limit, six 5 second visits);
                 // the bound only makes a missing write fail the test instead of looping.
                 for (var interval = 0; !stalledWrite.Started.IsCompleted; interval++)
@@ -91,7 +97,7 @@ public partial class JournalBrokerHostLivenessTests
                 // and queues its next frame behind that write; once the write lets go, the frame finds
                 // the pipe stalled and is not written.
                 release.Release();
-                await laterFrame.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await laterFrame.Task.WaitAsync(TestContext.CancellationToken);
                 stalledWrite.Finish();
                 var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
 
@@ -142,7 +148,7 @@ public partial class JournalBrokerHostLivenessTests
                 if (buffer.Span[4] == (byte)BrokerFrameKind.Stalled)
                 {
                     owner._started.TrySetResult();
-                    await owner._finish.Task.WaitAsync(HangGuard, CancellationToken.None);
+                    await owner._finish.Task;
                 }
 
                 await base.WriteAsync(buffer, cancellationToken);

@@ -64,7 +64,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             await held.Entered.WaitAsync(TestContext.CancellationToken);
             var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
             harness.SetNextProducedCursor('T', 13, 9000);
-            var publication = IndexPublication.ObserveNextAsync(index);
+            var publication = IndexPublication.ObserveNextAsync(index, TestContext.CancellationToken);
             rescan = index.RescanAsync(Token);
             await publication;
             Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);

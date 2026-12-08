@@ -124,7 +124,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         // Ending the session cancels the channel while the read is pending.
         await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames,
@@ -418,7 +418,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         // Ending the session cancels every channel still armed.
         await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
         Assert.IsTrue(idlePipe.CancelAttempted.WaitOne(0));
         Assert.AreEqual(volumeCount, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
 

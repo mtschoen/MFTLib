@@ -22,7 +22,7 @@ public partial class BrokerProcessTests
         broker.WriteSection(sectionC.SectionName, armedC);
         await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ArmedCursor(armedC));
         await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ScanReady(0));
-        await sectionC.Lifetime.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await sectionC.Lifetime.Disposed.WaitAsync(TestContext.CancellationToken);
 
         // C's section is released after its ScanReady while its scan still waits for catch-up.
         var scanD = broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = 'D' }, new MftScanOptions(), null, CancellationToken.None);
@@ -36,7 +36,7 @@ public partial class BrokerProcessTests
 
         await HostChannelHarness.WriteFrameAsync(channelC, BrokerFrame.ScanCompleted());
         await channelC.DisposeAsync();
-        var resultC = await scanC.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var resultC = await scanC.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, sectionD.Lifetime.DisposeCount, "Volume C completing must not release volume D's section");
 
         broker.WriteSection(sectionD.SectionName, armedD);
@@ -44,7 +44,7 @@ public partial class BrokerProcessTests
         await HostChannelHarness.WriteFrameAsync(channelD, BrokerFrame.ScanReady(0));
         await HostChannelHarness.WriteFrameAsync(channelD, BrokerFrame.ScanCompleted());
         await channelD.DisposeAsync();
-        var resultD = await scanD.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var resultD = await scanD.WaitAsync(TestContext.CancellationToken);
         using var blockC = resultC.Block;
         using var blockD = resultD.Block;
 
@@ -67,7 +67,7 @@ public partial class BrokerProcessTests
                 throw new IOException("volume failed")
         }));
 
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), null, CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         var section = broker.Sections.Single();
         Assert.AreEqual("volume failed", exception.Message);
@@ -94,7 +94,7 @@ public partial class BrokerProcessTests
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanReady(0));
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanCompleted());
         await channel.DisposeAsync();
-        var result = await scan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
         Assert.HasCount(2, reports);
@@ -123,7 +123,7 @@ public partial class BrokerProcessTests
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ArmedCursor(Armed));
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanProgress(
             BlockWriteProgress.Scanning(10, 100)));
-        await progressReceived.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await progressReceived.Task.WaitAsync(TestContext.CancellationToken);
 
         Assert.IsFalse(scan.IsCompleted, "a ScanProgress frame must not complete the volume");
         Assert.AreEqual(0, section.Lifetime.DisposeCount, "the section is released by ScanReady, not by progress");
@@ -132,7 +132,7 @@ public partial class BrokerProcessTests
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanReady(0));
         await HostChannelHarness.WriteFrameAsync(channel, BrokerFrame.ScanCompleted());
         await channel.DisposeAsync();
-        var result = await scan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
         Assert.HasCount(1, reports);
@@ -152,7 +152,7 @@ public partial class BrokerProcessTests
         await using var handle = BrokerTestHarness.Start(BrokerHostFactory.Create(), resources,
             new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null, null);
 
-        var exception = await Assert.ThrowsExactlyAsync<IOException>(() => handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), null, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+        var exception = await Assert.ThrowsExactlyAsync<IOException>(() => handle.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(), null, CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual("release failed", exception.Message);
         Assert.AreEqual(1, sections.Lifetime.DisposeCount, "the catch must not dispose a lifetime whose release already ran");

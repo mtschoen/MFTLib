@@ -15,17 +15,17 @@ public partial class BrokerProcessTests
         var sourceCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
-            ScanVolume = (_, _, _, _, _, cancellationToken) => WaitForCancellation(scanning, sourceCancelled, cancellationToken)
+            ScanVolume = (_, _, _, _, _, cancellationToken) => WaitForCancellation(scanning, sourceCancelled, cancellationToken, TestContext.CancellationToken)
         }));
 
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
-        await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scanning.Entered.WaitAsync(TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
-        await sourceCancelled.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await sourceCancelled.Task.WaitAsync(TestContext.CancellationToken);
         var section = broker.Sections.Single();
         AssertSectionReleased(section);
         Assert.AreEqual(1, section.Lifetime.DisposeCount, "a lifetime left over from an in-flight scan is disposed exactly once");
@@ -53,15 +53,15 @@ public partial class BrokerProcessTests
         {
             var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
                 null, CancellationToken.None);
-            await scanning.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await scanning.Entered.WaitAsync(TestContext.CancellationToken);
             var dispose = broker.Process.DisposeAsync().AsTask();
             // The first host timer with this due time is the heartbeat sender's, created when the
             // session started; the second is the grace period the session's end starts.
-            await hostClock.TimerCreated(BrokerLiveness.ControlClosedGracePeriod, occurrence: 2).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await hostClock.TimerCreated(BrokerLiveness.ControlClosedGracePeriod, occurrence: 2).WaitAsync(TestContext.CancellationToken);
             hostClock.Advance(BrokerLiveness.ControlClosedGracePeriod);
-            await dispose.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await dispose.WaitAsync(TestContext.CancellationToken);
 
-            var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+            var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
             Assert.AreEqual('C', lost.Volume);
             AssertSectionReleased(broker.Sections.Single());
         }
@@ -82,9 +82,9 @@ public partial class BrokerProcessTests
             CancellationToken.None);
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
-        await open.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await open.WaitAsync(TestContext.CancellationToken);
 
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(ended.IsCompleted, "The control reader was joined.");
         Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostEnd), "The volume channel was closed first.");
@@ -120,13 +120,13 @@ public partial class BrokerProcessTests
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
         var cursor = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(cursor, BrokerFrame.ArmedCursor(Armed));
-        await hostEnd.WriteAsync(cursor.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
-        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await clientReads.WhenReadPendingAfter(cursor.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await hostEnd.WriteAsync(cursor.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
+        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
+        await clientReads.WhenReadPendingAfter(cursor.WrittenCount).WaitAsync(TestContext.CancellationToken);
 
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         AssertSectionReleased(broker.Sections.Single());
     }
@@ -147,13 +147,13 @@ public partial class BrokerProcessTests
         BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
         BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
         BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
-        await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
-        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await clientReads.WhenRead(frames.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
+        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
+        await clientReads.WhenRead(frames.WrittenCount).WaitAsync(TestContext.CancellationToken);
 
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        var result = await scan.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var result = await scan.WaitAsync(TestContext.CancellationToken);
         using var block = result.Block;
         Assert.IsNull(result.CatchUpLoss);
         Assert.AreEqual(Armed, result.ArmedCursor);
@@ -178,13 +178,13 @@ public partial class BrokerProcessTests
         BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
         var partialLengthPrefix = BitConverter.GetBytes(10)[..2];
         frames.Write(partialLengthPrefix);
-        await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
-        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
-        await clientReads.WhenReadPendingAfter(frames.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
+        await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
+        await clientReads.WhenReadPendingAfter(frames.WrittenCount).WaitAsync(TestContext.CancellationToken);
 
-        await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(HangGuard, TestContext.CancellationToken));
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         AssertSectionReleased(broker.Sections.Single());
     }
@@ -205,28 +205,28 @@ public partial class BrokerProcessTests
             var request = await broker.ReadRequestAsync();
             Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
             await using var hostPipe = await broker.Pipes.ConnectAsync(
-                request.RequirePipeName(), CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
-            await connectionGate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                request.RequirePipeName(), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
+            await connectionGate.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.IsNotNull(clientPipe);
 
             var reply = new ArrayBufferWriter<byte>();
             BrokerProtocol.Write(reply, BrokerFrame.ChannelOpened(request.RequestId));
             await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
-            await controlReads.WhenReadPendingAfter(reply.WrittenCount).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await controlReads.WhenReadPendingAfter(reply.WrittenCount).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(0, broker.Process.Hooks.PendingRequestCount,
                 "ChannelOpened has been routed before disposal.");
             Assert.IsFalse(open.IsCompleted);
 
-            await broker.Process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+            await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
             Assert.IsFalse(clientPipe.Disposed.IsCompleted,
                 "The untracked listener is still owned by the pending open, not the disposal sweep.");
             connectionGate.Release();
 
-            var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(HangGuard, TestContext.CancellationToken));
+            var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(TestContext.CancellationToken));
             Assert.AreEqual('C', lost.Volume);
             Assert.Contains("the broker process was disposed", lost.Message);
-            await clientPipe.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
-            Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostPipe).WaitAsync(HangGuard, TestContext.CancellationToken),
+            await clientPipe.Disposed.WaitAsync(TestContext.CancellationToken);
+            Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostPipe).WaitAsync(TestContext.CancellationToken),
                 "The client disposed its connected pipe while the scripted host kept its end open, and tracking rejected the channel before its first request was written.");
         }
         finally
@@ -234,7 +234,7 @@ public partial class BrokerProcessTests
             connectionGate.Release();
             try
             {
-                var opened = await open.WaitAsync(HangGuard, TestContext.CancellationToken);
+                var opened = await open.WaitAsync(TestContext.CancellationToken);
                 await opened.DisposeAsync();
             }
             catch (BrokerChannelLostException)

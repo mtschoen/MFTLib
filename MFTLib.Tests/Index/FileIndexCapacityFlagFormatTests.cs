@@ -27,7 +27,8 @@ public sealed class FileIndexCapacityFlagFormatTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync() =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, directorySource: MemoryTree);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, directorySource: MemoryTree,
+            cancellationToken: TestContext.CancellationToken);
 
     /// <summary>Seeds the canonical block with a cold scan, then rewrites its format version and flags on disk.</summary>
     async Task SeedBlockAsync(uint formatVersion, BlockFlags flags)

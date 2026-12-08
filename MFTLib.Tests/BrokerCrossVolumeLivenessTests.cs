@@ -30,7 +30,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     [TestMethod]
     public async Task OneVolumeStallsWhileOthersFlow()
     {
-        await using var scenario = await CrossRootScenario.OpenAsync();
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
         var indexT = scenario.IndexFor('T');
         var indexU = scenario.IndexFor('U');
         var token = scenario.Token;
@@ -46,7 +46,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         scenario.FreezeHostWrites('T');
 
         // U delivers its backlog and catches up while T's pipe is stuck.
-        var backlogApplied = ChangeSignal.WhenApplied(indexU, "backlog.txt");
+        var backlogApplied = ChangeSignal.WhenApplied(indexU, "backlog.txt", TestContext.CancellationToken);
         runOfU.Push(40, "backlog.txt", tipOfU.NextUsn);
         await backlogApplied;
         await indexU.WaitForCatchUpAsync(token).WaitAsync(TestContext.CancellationToken);
@@ -79,7 +79,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
             await scenario.AdvanceIntervalAsync();
         }
 
-        var afterApplied = ChangeSignal.WhenApplied(indexU, "after.txt");
+        var afterApplied = ChangeSignal.WhenApplied(indexU, "after.txt", TestContext.CancellationToken);
         runOfU.Push(41, "after.txt", tipOfU.NextUsn + 100);
         await afterApplied;
         Assert.IsEmpty(scenario.FaultsOf('U'));
@@ -100,7 +100,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     [TestMethod]
     public async Task HostWatchdogNamesWedgedLoop_FaultsChannelWithHostMessage_NoRecovery()
     {
-        await using var scenario = await CrossRootScenario.OpenAsync();
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
         var indexT = scenario.IndexFor('T');
         var indexU = scenario.IndexFor('U');
         var token = scenario.Token;
@@ -143,7 +143,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
                 await scenario.AdvanceIntervalAsync();
             }
 
-            var applied = ChangeSignal.WhenApplied(indexU, "u-after.txt");
+            var applied = ChangeSignal.WhenApplied(indexU, "u-after.txt", TestContext.CancellationToken);
             runOfU.Push(40, "u-after.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn + 100);
             await applied;
             Assert.IsEmpty(scenario.FaultsOf('U'));
@@ -164,7 +164,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     [TestMethod]
     public async Task IdleWatchOverBroker_StaysAliveUnderFakeClock()
     {
-        await using var scenario = await CrossRootScenario.OpenAsync();
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
         var indexT = scenario.IndexFor('T');
         var indexU = scenario.IndexFor('U');
         var token = scenario.Token;
@@ -184,7 +184,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.IsFalse(scenario.Broker.Process.Ended.IsCompleted);
         Assert.AreEqual(WatchState.CaughtUp, indexT.Status.Watch.State);
         Assert.AreEqual(WatchState.CaughtUp, indexU.Status.Watch.State);
-        var applied = ChangeSignal.WhenApplied(indexT, "late.txt");
+        var applied = ChangeSignal.WhenApplied(indexT, "late.txt", TestContext.CancellationToken);
         runOfT.Push(40, "late.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn + 100);
         await applied;
         Assert.IsFalse(runOfT.Cancelled.IsCompleted);
@@ -198,7 +198,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     [TestMethod]
     public async Task IdleSessionOverBroker_NoRequestsNoChannels_KeepsProcessAlivePastStallLimit()
     {
-        await using var scenario = await CrossRootScenario.OpenAsync();
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
         var ended = scenario.Broker.Process.Ended;
         scenario.BeginCadence();
 
@@ -223,7 +223,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     [TestMethod]
     public async Task HostErrorOverBroker_RecoversByRescan()
     {
-        await using var scenario = await CrossRootScenario.OpenAsync();
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
         var indexT = scenario.IndexFor('T');
         var indexU = scenario.IndexFor('U');
         var token = scenario.Token;
@@ -242,7 +242,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip, secondRunOfT.Since,
             "the recovered watch starts from the new block's cursor");
         Assert.AreEqual(2, scenario.ScansOf('T'), "the open's scan and the recovery's one scan");
-        var applied = ChangeSignal.WhenApplied(indexT, "recovered.txt");
+        var applied = ChangeSignal.WhenApplied(indexT, "recovered.txt", TestContext.CancellationToken);
         secondRunOfT.Push(41, "recovered.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn + 100);
         await applied;
 

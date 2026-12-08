@@ -27,7 +27,7 @@ public partial class FileIndexPerRootWatchTests
             () => index.StopWatchingAsync(stopToken)).WaitAsync(TestContext.CancellationToken);
         var producedBefore = harness.ProductionCount('T');
 
-        var publication = IndexPublication.ObserveNextAsync(index);
+        var publication = IndexPublication.ObserveNextAsync(index, TestContext.CancellationToken);
         var rescan = index.RescanAsync(Token);
 
         await publication;

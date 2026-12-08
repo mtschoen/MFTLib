@@ -17,6 +17,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class BrokerHardLinkWatchTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     const uint RootRecord = 5;
     const uint OldParentRecord = 20;
     const uint NewParentRecord = 21;
@@ -31,7 +33,7 @@ public sealed class BrokerHardLinkWatchTests
     public async Task Host_LooksUpEachHardLinkedFileOncePerBatch_AndShipsTheAnswersWithIt()
     {
         var lookups = new ConcurrentQueue<MftRecordReadRequest[]>();
-        await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
         {
             ReadFileNames = (_, requests, sink, _) =>
             {
@@ -53,7 +55,7 @@ public sealed class BrokerHardLinkWatchTests
             Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange | UsnReason.Close),
             Entry(40, RootRecord, "plain.txt", UsnReason.DataExtend)
         ], nextUsn: 110);
-        var batch = await WatchReads.NextBatchAsync(reader);
+        var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
 
         var requested = lookups.Single();
         CollectionAssert.AreEqual(new long[] { ChildRecord, OtherRecord }, requested.Select(request => request.RecordNumber).ToArray(),
@@ -70,7 +72,7 @@ public sealed class BrokerHardLinkWatchTests
     public async Task Host_BatchWithoutHardLinkChanges_LooksNothingUp()
     {
         var lookups = new int[1];
-        await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
         {
             ReadFileNames = (_, _, _, _) => Interlocked.Increment(ref lookups[0])
         });
@@ -78,7 +80,7 @@ public sealed class BrokerHardLinkWatchTests
         await using var _ = reader.ConfigureAwait(false);
 
         run.Push(40, "plain.txt", nextUsn: 110);
-        var batch = await WatchReads.NextBatchAsync(reader);
+        var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
 
         Assert.IsEmpty(batch.FileNames);
         Assert.AreEqual(0, Volatile.Read(ref lookups[0]));
@@ -91,7 +93,7 @@ public sealed class BrokerHardLinkWatchTests
     [DataRow(false, true, DisplayName = "lookup has no source")]
     public async Task Host_LookupThatFails_ShipsTheUnansweredFilesUnreadable(bool throws, bool useDefault = false)
     {
-        await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
         {
             ReadFileNames = useDefault ? null : (_, _, sink, _) =>
             {
@@ -110,13 +112,13 @@ public sealed class BrokerHardLinkWatchTests
             Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange),
             Entry(OtherRecord, OldParentRecord, "other.png", UsnReason.HardLinkChange)
         ], nextUsn: 110);
-        var batch = await WatchReads.NextBatchAsync(reader);
+        var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
         run.Push(40, "after.txt", nextUsn: 120);
 
         Assert.AreEqual(throws || useDefault ? FileNameLookupOutcome.Unreadable : FileNameLookupOutcome.Superseded,
             batch.FileNames[0].Outcome);
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, batch.FileNames[1].Outcome);
-        Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader)).Entries.Single().FileName,
+        Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken)).Entries.Single().FileName,
             "the watch keeps running after a failed lookup");
     }
 
@@ -127,7 +129,7 @@ public sealed class BrokerHardLinkWatchTests
     [TestMethod]
     public async Task Host_LookupAnswersIndexOneThenThrows_KeepsThatAnswerAndShipsTheOtherUnreadable()
     {
-        await using var harness = new ScriptedWatchBrokerHarness(seams: new ScriptedBrokerSeams
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
         {
             ReadFileNames = (_, _, sink, _) =>
             {
@@ -142,7 +144,7 @@ public sealed class BrokerHardLinkWatchTests
             Entry(OtherRecord, OldParentRecord, "other.png", UsnReason.HardLinkChange, sequence: 2),
             Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange)
         ], nextUsn: 110);
-        var batch = await WatchReads.NextBatchAsync(reader);
+        var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
         run.Push(40, "after.txt", nextUsn: 120);
 
         CollectionAssert.AreEqual(new[]
@@ -150,7 +152,7 @@ public sealed class BrokerHardLinkWatchTests
             FileNameResolution.Unreadable(ChildRecord, ChildSequence),
             new FileNameResolution(OtherRecord, 2, FileNameLookupOutcome.Resolved, NewParentRecord, "other.png")
         }, batch.FileNames.ToArray(), "request index one is the second file in record order");
-        Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader)).Entries.Single().FileName,
+        Assert.AreEqual("after.txt", (await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken)).Entries.Single().FileName,
             "the watch keeps running after the lookup threw");
     }
 
@@ -164,7 +166,7 @@ public sealed class BrokerHardLinkWatchTests
     {
         using var roots = new TempDirectory("broker-hard-link-roots");
         using var cache = new TempDirectory("broker-hard-link-cache", create: false);
-        await using var harness = new ScriptedWatchBrokerHarness(scanVolume: ScanWithChildUnderOldParent,
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, scanVolume: ScanWithChildUnderOldParent,
             seams: new ScriptedBrokerSeams
             {
                 ReadFileNames = (_, requests, sink, _) =>
@@ -187,7 +189,7 @@ public sealed class BrokerHardLinkWatchTests
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), rootDirectory, 123u)), token);
         await index.StartWatchingAsync(token);
         var run = await harness.Watch('T').RunAsync(1);
-        var reused = ChangeSignal.WhenApplied(index, "servicehub.config.json");
+        var reused = ChangeSignal.WhenApplied(index, "servicehub.config.json", TestContext.CancellationToken);
 
         run.Push([
             Entry(ChildRecord, NewParentRecord, ChildName, UsnReason.HardLinkChange),
@@ -231,7 +233,7 @@ public sealed class BrokerHardLinkWatchTests
         var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
         var reader = new DisposingReader(handle, handle.ReadAsync(token).GetAsyncEnumerator(token));
         var run = await harness.Watch('C').RunAsync(1);
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader));
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
         return (reader, run);
     }
 

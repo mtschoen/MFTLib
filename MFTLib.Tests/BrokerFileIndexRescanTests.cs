@@ -18,7 +18,7 @@ public sealed class BrokerFileIndexRescanTests
     public async Task RescanOfT_OverBroker_ReopensOnlyTsChannel()
     {
         using var scenario = new BrokerScenario();
-        await using var harness = scenario.CreateHarness();
+        await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource();
         await using var indexT = await scenario.OpenIndexAsync('T', source.Producer, source.WatchSource!, token);
@@ -36,11 +36,11 @@ public sealed class BrokerFileIndexRescanTests
         try
         {
             Assert.IsFalse(firstT.Cancelled.IsCompleted, "T's scan and watch channels coexist during production");
-            var appliedDuringScan = ChangeSignal.WhenApplied(indexT, "t-during.txt");
+            var appliedDuringScan = ChangeSignal.WhenApplied(indexT, "t-during.txt", TestContext.CancellationToken);
             firstT.Push(42, "t-during.txt", 200);
             await appliedDuringScan;
             Assert.HasCount(1, set.Search(new SearchQuery("t-during.txt", NameMatchMode.Exact), token));
-            var appliedOnU = ChangeSignal.WhenApplied(indexU, "during.txt");
+            var appliedOnU = ChangeSignal.WhenApplied(indexU, "during.txt", TestContext.CancellationToken);
             firstU.Push(40, "during.txt", 200);
             await appliedOnU;
             Assert.IsFalse(firstU.Cancelled.IsCompleted, "U's channel stays open through T's rescan");
@@ -61,7 +61,7 @@ public sealed class BrokerFileIndexRescanTests
         Assert.HasCount(1, set.Search(new SearchQuery("scan-1.txt", NameMatchMode.Exact), token), "only U's first scan is left");
         Assert.IsNull(indexT.Status.Watch.FailureMessage);
         Assert.IsNull(indexU.Status.Watch.FailureMessage);
-        var appliedOnT = ChangeSignal.WhenApplied(indexT, "after.txt");
+        var appliedOnT = ChangeSignal.WhenApplied(indexT, "after.txt", TestContext.CancellationToken);
         secondT.Push(41, "after.txt", 300);
         await appliedOnT;
         await indexT.StopWatchingAsync(token);
@@ -72,7 +72,7 @@ public sealed class BrokerFileIndexRescanTests
     public async Task StartWatchingAsync_WaitsForTheBrokerConnection_AndARescanNeedsNoDeliveredItem()
     {
         using var scenario = new BrokerScenario();
-        await using var harness = scenario.CreateHarness();
+        await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
         var connect = harness.ConnectAsync;
@@ -108,7 +108,7 @@ public sealed class BrokerFileIndexRescanTests
     public async Task StartWatchingAsync_WhenTheBrokerConnectionFails_ReportsFailureAndLeavesTheIndexStartable()
     {
         using var scenario = new BrokerScenario();
-        await using var harness = scenario.CreateHarness();
+        await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
         var connect = harness.ConnectAsync;
@@ -134,7 +134,7 @@ public sealed class BrokerFileIndexRescanTests
     public async Task StartWatchingAsync_CancelledWhileTheBrokerConnects_ThrowsAndLeavesTheIndexStartable()
     {
         using var scenario = new BrokerScenario();
-        await using var harness = scenario.CreateHarness();
+        await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
         var connect = harness.ConnectAsync;
@@ -159,7 +159,7 @@ public sealed class BrokerFileIndexRescanTests
             await connectGate.Entered.WaitAsync(TestContext.CancellationToken);
             await startCancellation.CancelAsync();
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() => start.WaitAsync(TestContext.CancellationToken));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => start).WaitAsync(TestContext.CancellationToken);
             await index.StartWatchingAsync(token);
             await index.RescanAsync(token);
             Assert.IsNull(index.Status.Watch.FailureMessage);
@@ -195,7 +195,7 @@ public sealed class BrokerFileIndexRescanTests
             }
         }
 
-        public ScriptedWatchBrokerHarness CreateHarness() => new(scanVolume: Scan);
+        public ScriptedWatchBrokerHarness CreateHarness(CancellationToken cancellationToken) => new(cancellationToken, scanVolume: Scan);
 
         /// <summary>Parks T's second scan inside the host until the returned gate is released.</summary>
         public TestGate HoldSecondScanOfT() => _heldScanOfT = new TestGate();

@@ -193,7 +193,6 @@ public sealed class WatchFirstRunTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(60000, CooperativeCancellation = true)]
     public async Task Run_BareLaunch_WatchesUntilEnterIsPressedAndPrintsChangesMeanwhile()
     {
         var created = new SyntheticJournalRecord
@@ -217,7 +216,7 @@ public sealed class WatchFirstRunTests : IDisposable
                 seen.TrySetResult();
             }
         });
-        using var keyReader = new GateLineReader(seen.Task);
+        using var keyReader = new GateLineReader(seen.Task, TestContext.CancellationToken);
         var host = HostOver(notifyingWriter, keyReader, interactive: true);
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -231,14 +230,13 @@ public sealed class WatchFirstRunTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(60000, CooperativeCancellation = true)]
     public async Task Run_CancelledWhileWaitingForALine_StopsWithoutInput()
     {
         await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var neverPressed = new TaskCompletionSource();
         // The cancellation lands while the read is blocked, the way a stopped run meets a console nobody touches.
-        using var keyReader = new GateLineReader(neverPressed.Task, cancellation.Cancel);
+        using var keyReader = new GateLineReader(neverPressed.Task, TestContext.CancellationToken, cancellation.Cancel);
         var host = HostOver(TextWriter.Null, keyReader, interactive: true);
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -246,7 +244,7 @@ public sealed class WatchFirstRunTests : IDisposable
         {
             var run = host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, cancellation.Token);
 
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => run);
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => run).WaitAsync(TestContext.CancellationToken);
         }
         finally
         {
@@ -284,7 +282,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
 
-        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { Seconds = 3, CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, CancellationToken.None);
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { Seconds = 3, CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result);
         Assert.AreEqual(TimeSpan.FromSeconds(3), clock.TotalAdvanced);
@@ -303,7 +301,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Watch, [new VolumeKey('X'), new VolumeKey('Q')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") },
             session,
-            CancellationToken.None);
+            TestContext.CancellationToken);
 
         Assert.AreEqual(1, result, string.Join(Environment.NewLine, lines));
         Assert.Contains("Error on root Q: The root is offline; nothing was scanned.", lines, string.Join(Environment.NewLine, lines));
@@ -323,7 +321,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Watch, [new VolumeKey('Q')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") },
             session,
-            CancellationToken.None);
+            TestContext.CancellationToken);
 
         Assert.AreEqual(1, result);
         Assert.DoesNotContain(line => line.StartsWith("Watching", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
@@ -340,7 +338,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var result = await host.RunThroughBrokerAsync(
             new WatchArguments(WatchVerb.Scan, [new VolumeKey('Q')]),
             session,
-            CancellationToken.None);
+            TestContext.CancellationToken);
 
         Assert.AreEqual(1, result);
     }
@@ -376,12 +374,12 @@ public sealed class WatchFirstRunTests : IDisposable
         return host;
     }
 
-    sealed class GateLineReader(Task gate, Action? onRead = null) : TextReader
+    sealed class GateLineReader(Task gate, CancellationToken testCancellationToken, Action? onRead = null) : TextReader
     {
         public override int Read()
         {
             onRead?.Invoke();
-            gate.GetAwaiter().GetResult();
+            gate.Wait(testCancellationToken);
             return '\n';
         }
     }

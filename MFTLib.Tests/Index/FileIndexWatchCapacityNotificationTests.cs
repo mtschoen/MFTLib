@@ -30,7 +30,8 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync() =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, store: CacheStore, directorySource: MemoryTree);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, store: CacheStore,
+            directorySource: MemoryTree, cancellationToken: TestContext.CancellationToken);
 
     /// <summary>The order changes and faults reach subscribers in, by name and by kind.</summary>
     static ConcurrentQueue<string> RecordEvents(FileIndex index)
@@ -72,7 +73,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task AnOutOfRangeRecord_NotifiesOnceAfterTheBatchsChanges_WithTheCause()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var stateChanges = CountStateChanges(fixture.Index);
         var events = RecordEvents(fixture.Index);
 
@@ -96,7 +97,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task AGrowthPlanAtItsClamp_NotifiesWithTheClampAsTheCause()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var stateChanges = CountStateChanges(fixture.Index);
 
         await watch.PublishBatchAsync([CreateRecord(UnplannableRecord, "far.txt", 4100), CreateRecord(11, "next.txt", 4200)],
@@ -115,7 +116,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ARecordRefusedAgainRightAfterItsGrowth_NotifiesOnce()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var stateChanges = CountStateChanges(fixture.Index);
 
         await watch.PublishBatchAsync([CreateRecord(20, new string('x', 40000), 4100), CreateRecord(21, "next.txt", 4200)],
@@ -136,7 +137,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task AGrowthIOFailure_NotifiesWithTheErrorAndIsRetriedInTheNextBatchOnly()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var stateChanges = CountStateChanges(fixture.Index);
         var attempts = new GrowthAttempts();
         var failure = new IOException("the replacement could not be written");
@@ -170,7 +171,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ASecondUnstorableRecordOnTheSameLineage_DoesNotNotifyAgain()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
 
         await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100), CreateRecord(OutOfRangeRecord + 1, "two.txt", 4200)],
             Cursor(5000));
@@ -190,7 +191,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ARememberedNameRegionClamp_IsNotRetriedWithinTheLineage_AndARescanStartsClean()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var clamp = new InvalidOperationException("The name pool region is at its clamp of 2147479552.");
         fixture.RootBlock.Mapped.Capacity.RememberClamp(WriteRefusal.NamePool, clamp);
         var longNames = Enumerable.Range(0, 5)
@@ -215,7 +216,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ARescan_StartsANewLineageThatCanNotifyAgain()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000));
         Assert.HasCount(1, fixture.Faults);
 
@@ -234,10 +235,10 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ADirectApply_FlagsWithoutNotifying_AndLeavesTheLineagesNotificationForItsWatch()
     {
         await using var fixture = await OpenAsync();
-        await fixture.ApplyAsync(5000, Create(OutOfRangeRecord, "direct.txt", 4100));
+        await fixture.ApplyAsync(5000, Create(OutOfRangeRecord, "direct.txt", 4100)).WaitAsync(TestContext.CancellationToken);
         Assert.IsEmpty(fixture.Faults);
 
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "pumped.txt", 5100)], Cursor(6000));
 
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fixture.Faults.Single().Kind);
@@ -251,7 +252,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ARescanPublishedDuringTheBatchsChangedDelivery_SuppressesTheStaleNotification()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var skippedOn = fixture.RootBlock.Mapped;
         var delivering = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -270,8 +271,13 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         await delivering.Task.WaitAsync(TestContext.CancellationToken);
         var index = fixture.Index;
         var rescan = index.RescanAsync(TestContext.CancellationToken);
-        Assert.IsTrue(SpinWait.SpinUntil(() => !ReferenceEquals(index.CurrentBlock?.Mapped, skippedOn), HangGuard),
-            "the rescan published its replacement while the old pump was still delivering");
+        // The rescan publishes its replacement while the old pump is still delivering.
+        while (ReferenceEquals(index.CurrentBlock?.Mapped, skippedOn))
+        {
+            TestContext.CancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
+
         release.TrySetResult();
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(TestContext.CancellationToken)).Outcome);
@@ -287,7 +293,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     public async Task ASkipAfterASameLineageGrowth_StillNotifies()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var lineage = fixture.RootBlock.Mapped;
 
         await watch.PublishBatchAsync([CreateRecord(100, "far.txt", 4100), CreateRecord(OutOfRangeRecord, "huge.txt", 4200)],

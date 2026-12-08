@@ -17,7 +17,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task Sweep_ProgressPublishedAfterSweepBegan_WritesNoStalledAndKeepsChannel()
     {
-        await using var scenario = await SweepScenario.StartAsync();
+        await using var scenario = await SweepScenario.StartAsync(TestContext.CancellationToken);
 
         await scenario.RunSweepsToTheLimitAsync(() => scenario.WedgedReporter.Processing("wedged step"));
 
@@ -28,7 +28,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task Sweep_FrameCompletedAfterSweepBegan_WritesNoStalledAndKeepsChannel()
     {
-        await using var scenario = await SweepScenario.StartAsync();
+        await using var scenario = await SweepScenario.StartAsync(TestContext.CancellationToken);
 
         await scenario.RunSweepsToTheLimitAsync(() =>
         {
@@ -37,15 +37,15 @@ public partial class JournalBrokerHostLivenessTests
         });
 
         // The host writes CaughtUp after the batch; closing the control pipe earlier cancels that write.
-        await scenario.CaughtUpWritten.Entered.WaitAsync(HangGuard);
+        await scenario.CaughtUpWritten.Entered.WaitAsync(TestContext.CancellationToken);
         var frames = await scenario.FinishAsync();
         Assert.AreSequenceEqual(
             [.. Enumerable.Repeat(BrokerFrameKind.Heartbeat, 5), BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)], $"A frame completed after the sweep began is this interval's write: no Stalled and no sixth heartbeat. Saw {string.Join(", ", frames.Select(frame => frame.Kind))}.");
     }
 
-    sealed class SweepScenario : IAsyncDisposable
+    sealed class SweepScenario(CancellationToken cancellationToken) : IAsyncDisposable
     {
-        readonly Liveness _liveness = new();
+        readonly Liveness _liveness = new(cancellationToken);
         readonly TestGate _quietEntered = new();
         readonly TestGate _wedgedEntered = new();
         HostChannelHarness _harness = null!;
@@ -60,16 +60,24 @@ public partial class JournalBrokerHostLivenessTests
 
         public ISourceOperationReporter WedgedReporter { get; private set; } = null!;
 
-        public static async Task<SweepScenario> StartAsync()
+        public static async Task<SweepScenario> StartAsync(CancellationToken cancellationToken)
         {
-            var scenario = new SweepScenario();
+            var scenario = new SweepScenario(cancellationToken);
             scenario._harness = new HostChannelHarness(scenario._liveness.Host(watchVolume: scenario.WatchAsync),
                 wrapVolumePipe: scenario.Wrap);
-            await scenario._harness.OpenWatchChannelAsync('Z', BehindTip);
-            await scenario._quietEntered.Entered.WaitAsync(HangGuard);
-            scenario._wedgedPipe = await scenario._harness.OpenWatchChannelAsync('C', BehindTip);
-            await scenario._wedgedEntered.Entered.WaitAsync(HangGuard);
-            return scenario;
+            try
+            {
+                await scenario._harness.OpenWatchChannelAsync('Z', BehindTip);
+                await scenario._quietEntered.Entered.WaitAsync(cancellationToken);
+                scenario._wedgedPipe = await scenario._harness.OpenWatchChannelAsync('C', BehindTip);
+                await scenario._wedgedEntered.Entered.WaitAsync(cancellationToken);
+                return scenario;
+            }
+            catch
+            {
+                await scenario.DisposeAsync();
+                throw;
+            }
         }
 
         // Five sweeps within the limit, then the sweep at the limit with the event run inside it.
@@ -179,7 +187,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task ProgressingCatchUp_NoFrameForSixtySeconds_HeartbeatsAndNeverStalls()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var calls = Enumerable.Range(0, 6).Select(_ => new TestGate()).ToArray();
         var call = 0;
         var host = liveness.Host(readJournal: (_, since, _) =>
@@ -213,7 +221,7 @@ public partial class JournalBrokerHostLivenessTests
         }
     }
 
-    static async Task AssertCatchUpHeartbeatsAsync(HostChannelHarness harness, Liveness liveness, TestGate[] calls)
+    async Task AssertCatchUpHeartbeatsAsync(HostChannelHarness harness, Liveness liveness, TestGate[] calls)
     {
         var pipe = await harness.OpenScanChannelAsync('C');
         foreach (var expected in new[] { BrokerFrameKind.Cursor, BrokerFrameKind.ScanProgress, BrokerFrameKind.ScanReady })
@@ -221,7 +229,7 @@ public partial class JournalBrokerHostLivenessTests
             Assert.AreEqual(expected, await ReadIncludingHeartbeatsAsync(pipe));
         }
 
-        await calls[0].Entered.WaitAsync(HangGuard);
+        await calls[0].Entered.WaitAsync(TestContext.CancellationToken);
         // The first visit sees the scan's frames and skips the pipe.
         await liveness.AdvanceOneIntervalAsync();
 
@@ -237,7 +245,7 @@ public partial class JournalBrokerHostLivenessTests
             calls[index].Release();
             if (index + 1 < calls.Length)
             {
-                await calls[index + 1].Entered.WaitAsync(HangGuard);
+                await calls[index + 1].Entered.WaitAsync(TestContext.CancellationToken);
             }
         }
 
@@ -301,14 +309,14 @@ public partial class JournalBrokerHostLivenessTests
         {
             pipe.Processing("scan");
             var write = pipe.WriteFrameAsync(BrokerFrame.Heartbeat(), CancellationToken.None);
-            await gate.Entered.WaitAsync(HangGuard);
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
 
             clock.Advance(BrokerLiveness.ProcessingLimit + BrokerLiveness.HeartbeatInterval);
             pipe.Visit(clock.GetUtcNow());
             Assert.AreEqual(0L, inner.Length, "A visit during an in-flight write is skipped.");
 
             gate.Release();
-            await write.WaitAsync(HangGuard);
+            await write.WaitAsync(TestContext.CancellationToken);
             pipe.Visit(clock.GetUtcNow());
 
             Assert.AreSequenceEqual(
@@ -317,6 +325,7 @@ public partial class JournalBrokerHostLivenessTests
         }
         finally
         {
+            gate.Release();
             pipe.Close();
         }
     }

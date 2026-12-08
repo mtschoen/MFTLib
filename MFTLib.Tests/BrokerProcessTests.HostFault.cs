@@ -32,7 +32,7 @@ public partial class BrokerProcessTests
         var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
             ScanVolume = (_, _, _, _, _, cancellationToken) =>
-                WaitForCancellation(scanning, sourceCancelled, cancellationToken)
+                WaitForCancellation(scanning, sourceCancelled, cancellationToken, TestContext.CancellationToken)
         }),
             wrapClientStream: ControlOnly(corrupt));
 

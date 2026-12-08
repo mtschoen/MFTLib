@@ -522,7 +522,7 @@ public class JournalBrokerHostScanTests
         progress.Writer.TryWrite(BlockWriteProgress.Scanning(1000, 1000));
         progress.Writer.TryWrite(BlockWriteProgress.Indexing);
         progress.Writer.Complete();
-        await pump;
+        await pump.WaitAsync(TestContext.CancellationToken);
         await pipes.Host.DisposeAsync();
         var frames = await HostChannelHarness.ReadToEndAsync(pipes.Client);
 
@@ -543,7 +543,7 @@ public class JournalBrokerHostScanTests
         {
             yield return [BrokerHostFactory.Record(5, ".", 3)];
             scanParked.MarkEntered();
-            if (!cancellationToken.WaitHandle.WaitOne(HangGuard * 3))
+            if (WaitHandle.WaitAny([cancellationToken.WaitHandle, TestContext.CancellationToken.WaitHandle]) != 0)
             {
                 throw new TimeoutException("The scan was never cancelled.");
             }
@@ -560,10 +560,10 @@ public class JournalBrokerHostScanTests
         });
         await using var harness = new HostChannelHarness(host, blockWriter);
         var pipe = await harness.OpenScanChannelAsync('C');
-        await scanParked.Entered.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await scanParked.Entered.WaitAsync(TestContext.CancellationToken);
 
         await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.AreEqual(6u, blockWriter.Block.Header.RowCount);

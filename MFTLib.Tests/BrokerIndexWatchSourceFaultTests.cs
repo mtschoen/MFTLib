@@ -14,7 +14,7 @@ public class BrokerIndexWatchSourceFaultTests
     [TestMethod]
     public async Task WatchSource_OneVolumesFaultIsThatHandlesAndTheOtherVolumeKeepsFlowing()
     {
-        await using var harness = new ScriptedWatchBrokerHarness();
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
         await using var handleC = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
@@ -25,16 +25,16 @@ public class BrokerIndexWatchSourceFaultTests
         await using var __ = readerD.ConfigureAwait(false);
         var runC = await harness.Watch('C').RunAsync(1);
         var runD = await harness.Watch('D').RunAsync(1);
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerC));
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerD));
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerC, token));
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerD, token));
 
         runD.Fail(new IOException("journal wrapped"));
 
-        var fault = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerD);
+        var fault = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerD, token);
         Assert.IsNull(fault.InnerException);
         Assert.AreEqual("journal wrapped", fault.Message);
         runC.Push(1, "c.txt", 110);
-        var batch = await WatchReads.NextBatchAsync(readerC);
+        var batch = await WatchReads.NextBatchAsync(readerC, token);
         Assert.AreEqual(7ul, batch.JournalIdentifier);
         Assert.AreEqual(110L, batch.NextUsn);
         Assert.AreEqual("c.txt", batch.Entries.Single().FileName);
@@ -43,7 +43,7 @@ public class BrokerIndexWatchSourceFaultTests
     [TestMethod]
     public async Task WatchSource_EveryVolumeFaultsOnItsOwnHandle()
     {
-        await using var harness = new ScriptedWatchBrokerHarness();
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
         await using var handleC = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
@@ -54,11 +54,11 @@ public class BrokerIndexWatchSourceFaultTests
         await using var __ = readerD.ConfigureAwait(false);
         (await harness.Watch('C').RunAsync(1)).Fail(new IOException("C wrapped"));
         (await harness.Watch('D').RunAsync(1)).Fail(new IOException("D wrapped"));
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerC));
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerD));
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerC, token));
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(readerD, token));
 
-        var faultC = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerC);
-        var faultD = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerD);
+        var faultC = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerC, token);
+        var faultD = await WatchReads.ThrowsNextAsync<VolumeWatchFaultException>(readerD, token);
 
         Assert.AreEqual("C wrapped", faultC.Message);
         Assert.AreEqual("D wrapped", faultD.Message);
@@ -79,7 +79,7 @@ public class BrokerIndexWatchSourceFaultTests
     [TestMethod]
     public async Task OneChannelLost_OnlyThatVolumeFaults()
     {
-        await using var broker = new ScriptedWatchBrokerHarness();
+        await using var broker = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var token = broker.CancellationToken;
         var source = new BrokerMftBlockProducer(broker.ConnectAsync).CreateIndexSource().WatchSource!;
         using var harness = new WatchHarness(source, 'T', 'U');
@@ -94,8 +94,8 @@ public class BrokerIndexWatchSourceFaultTests
 
         // The host closes T's pipe: its watch ends without a word.
         runT.End();
-        var fault = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
-        var appliedOnU = ChangeSignal.WhenApplied(indexU, "u.txt");
+        var fault = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T').WaitAsync(token);
+        var appliedOnU = ChangeSignal.WhenApplied(indexU, "u.txt", TestContext.CancellationToken);
         runU.Push(10, "u.txt", 300);
         await appliedOnU;
 
@@ -112,7 +112,7 @@ public class BrokerIndexWatchSourceFaultTests
     [TestMethod]
     public async Task HostError_IsVolumeWatchFault()
     {
-        await using var broker = new ScriptedWatchBrokerHarness();
+        await using var broker = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var token = broker.CancellationToken;
         var source = new BrokerMftBlockProducer(broker.ConnectAsync).CreateIndexSource().WatchSource!;
         using var harness = new WatchHarness(source, 'T', 'U');
@@ -124,11 +124,11 @@ public class BrokerIndexWatchSourceFaultTests
 
         (await broker.Watch('T').RunAsync(1)).Fail(new IOException("journal wrapped"));
 
-        var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
+        var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T').WaitAsync(token);
         Assert.IsInstanceOfType<VolumeWatchFaultException>(fault.Exception);
         Assert.AreEqual('T', fault.Volume);
         Assert.AreEqual("journal wrapped", fault.Exception.Message);
-        var appliedOnU = ChangeSignal.WhenApplied(indexU, "u.txt");
+        var appliedOnU = ChangeSignal.WhenApplied(indexU, "u.txt", TestContext.CancellationToken);
         runU.Push(10, "u.txt", 300);
         await appliedOnU;
         Assert.IsTrue(harness.Faults.All(raised => raised.Volume == 'T'), "only T raised a fault");

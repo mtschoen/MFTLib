@@ -38,9 +38,10 @@ sealed class CrossRootScenario : IAsyncDisposable
     readonly Dictionary<string, Cadence> _tracked = new(StringComparer.Ordinal);
     readonly Dictionary<char, FileIndex> _indices = [];
 
-    CrossRootScenario(Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal)
+    CrossRootScenario(Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal,
+        CancellationToken cancellationToken)
     {
-        Broker = new ScriptedWatchBrokerHarness(scanVolume: Scan, seams: new ScriptedBrokerSeams
+        Broker = new ScriptedWatchBrokerHarness(cancellationToken, scanVolume: Scan, seams: new ScriptedBrokerSeams
         {
             ReadJournal = readJournal,
             HostClock = HostClock,
@@ -83,11 +84,12 @@ sealed class CrossRootScenario : IAsyncDisposable
     ///     Opens the indices: each root's first scan lists <c>scan-{root}-1.txt</c>, and every later
     ///     scan of a root names its own number, so a test can tell which scan produced a block.
     /// </summary>
+    /// <param name="cancellationToken">The running test's token, which bounds the scenario's and broker's observation and operation waits (not teardown joins).</param>
     /// <param name="readJournal">The host's catch-up source; null reads nothing and holds at the armed cursor.</param>
-    public static async Task<CrossRootScenario> OpenAsync(
+    public static async Task<CrossRootScenario> OpenAsync(CancellationToken cancellationToken,
         Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal = null)
     {
-        var scenario = new CrossRootScenario(readJournal);
+        var scenario = new CrossRootScenario(readJournal, cancellationToken);
         try
         {
             await scenario.OpenIndicesAsync();
@@ -186,18 +188,15 @@ sealed class CrossRootScenario : IAsyncDisposable
         await _visits.Reader.ReadAsync(Token).AsTask().WaitAsync(Token);
         foreach (var (key, pipe) in awaited)
         {
-            var timedOut = false;
             try
             {
-                await pipe.Reads.WhenReadPendingAfter(pipe.Settled).WaitAsync(HangGuard, Token);
+                await pipe.Reads.WhenReadPendingAfter(pipe.Settled).WaitAsync(Token);
             }
-            catch (TimeoutException)
+            catch (OperationCanceledException)
             {
-                timedOut = true;
+                Assert.Fail($"The client never read the {key} pipe's expected heartbeat: " +
+                            $"{pipe.Reads.BytesRead} of {pipe.Settled} bytes.");
             }
-
-            Assert.IsFalse(timedOut, $"The client never read the {key} pipe's expected heartbeat: " +
-                                     $"{pipe.Reads.BytesRead} of {pipe.Settled} bytes.");
         }
 
         ClientClock.Advance(BrokerLiveness.HeartbeatInterval);

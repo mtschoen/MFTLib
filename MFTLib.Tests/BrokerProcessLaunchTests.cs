@@ -158,8 +158,7 @@ public class BrokerProcessLaunchTests
     public async Task LaunchAsync_EndToEnd_UsesRealPipeAndRealBlockSeams()
     {
         Task? brokerTask = null;
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var token = cancellation.Token;
+        var token = TestContext.CancellationToken;
         var launchBroker = new Func<string, bool>(arguments =>
         {
             var parts = arguments.Split(' ');
@@ -187,11 +186,11 @@ public class BrokerProcessLaunchTests
         });
 
         var process = await BrokerProcess.LaunchAsync(launchBroker, null, BrokerProcess.CreateRealVolumeBlockSection,
-            cancellation.Token);
+            token);
         try
         {
             var result = await process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
-                null, cancellation.Token);
+                null, token);
             // The real section factory built this block; a block returned from a scan is the caller's.
             using var block = result.Block;
 
@@ -203,7 +202,7 @@ public class BrokerProcessLaunchTests
             await process.DisposeAsync();
         }
 
-        await brokerTask!.WaitAsync(cancellation.Token);
+        await brokerTask!.WaitAsync(token);
     }
 
     [TestMethod]
@@ -288,7 +287,7 @@ public class BrokerProcessLaunchTests
         var process = CreateProcess(clientSide);
         await clientSide.DisposeAsync();
 
-        await process.DisposeAsync().AsTask().WaitAsync(HangGuard, TestContext.CancellationToken);
+        await process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
     }
 
     // No scan runs on these processes, so their section factory is never called.

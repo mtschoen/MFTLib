@@ -25,7 +25,8 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities, store: CacheStore, directorySource: MemoryTree);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities, store: CacheStore, directorySource: MemoryTree,
+            cancellationToken: TestContext.CancellationToken);
 
     /// <summary>
     ///     Sixteen name changes that fill the 16-entry delta and leave fourteen of twenty stored names unused: a create

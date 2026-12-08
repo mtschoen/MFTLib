@@ -21,7 +21,8 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null, CacheMode cacheMode = CacheMode.Persistent) =>
         WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities,
-            cacheMode: cacheMode, store: CacheStore, directorySource: MemoryTree);
+            cacheMode: cacheMode, store: CacheStore, directorySource: MemoryTree,
+            cancellationToken: TestContext.CancellationToken);
 
     [TestMethod]
     public async Task SlotRefusal_GrowsAndAppliesEveryRecordOnceInOrder()

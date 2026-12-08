@@ -24,7 +24,7 @@ public partial class JournalBrokerHostChannelTests
         // length 13, OpenChannel, request 31, invalid UTF-16 character '1', pipe name 'p'.
         byte[] frame = [13, 0, 0, 0, 1, 31, 0, 0, 0, (byte)'1', 0, 2, 0, 0, 0, (byte)'p', 0];
         await pair.Client.WriteAsync(frame, TestContext.CancellationToken);
-        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => serve.WaitAsync(HangGuard, TestContext.CancellationToken));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => serve.WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -83,8 +83,8 @@ breakableControl: true);
 
         await harness.SendControlAsync(BrokerFrame.OpenChannel(8, 'C', harness.NextPipeName('C')));
 
-        await connected.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await connected.Disposed.WaitAsync(TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -105,13 +105,19 @@ breakableControl: true);
         await using var late = new InMemoryPipePair();
         await using var lateStream = new DisposalRecordingStream(late.Host);
 
-        await harness.SendControlAsync(BrokerFrame.OpenChannel(9, 'C', harness.NextPipeName('C')));
-        await connecting.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
-        connection.SetResult(lateStream);
+        try
+        {
+            await harness.SendControlAsync(BrokerFrame.OpenChannel(9, 'C', harness.NextPipeName('C')));
+            await connecting.Entered.WaitAsync(TestContext.CancellationToken);
+            await harness.CloseControlAsync();
+            await harness.Serve.WaitAsync(TestContext.CancellationToken);
+        }
+        finally
+        {
+            connection.TrySetResult(lateStream);
+        }
 
-        await lateStream.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await lateStream.Disposed.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -130,12 +136,19 @@ breakableControl: true);
         await using var harness = new HostChannelHarness(host, wrapVolumePipe: (_, hostEnd) =>
             new UncancellableReadStream(hostEnd, readCancelled, releaseRead.Task),
             connectionsReleased: connectionsReleased.Task);
-        var pipe = await OpenChannelAfterConnectBoundAsync(harness, clock, connectionsReleased, 'C');
+        Stream pipe;
+        try
+        {
+            pipe = await OpenChannelAfterConnectBoundAsync(harness, clock, connectionsReleased, 'C');
 
-        // The host times out, cancels its read, and the read finishes by returning end of stream
-        // rather than by throwing: the Error is still written and the channel ends.
-        await AdvanceWhenTimerExistsAsync(clock, BrokerLiveness.FirstRequestTimeout, 2, readCancelled.Task);
-        releaseRead.SetResult();
+            // The host times out, cancels its read, and the read finishes by returning end of stream
+            // rather than by throwing: the Error is still written and the channel ends.
+            await AdvanceWhenTimerExistsAsync(clock, BrokerLiveness.FirstRequestTimeout, 2, readCancelled.Task);
+        }
+        finally
+        {
+            releaseRead.TrySetResult();
+        }
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.HasCount(1, frames);
@@ -162,12 +175,12 @@ breakableControl: true);
         // The leading CaughtUp is written before the watch's first MoveNextAsync, so the frame does not
         // prove the iterator started. An async iterator disposed before its first MoveNextAsync never
         // runs its finally block, so the break waits until the body has been entered.
-        await watchEntered.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await watchEntered.Task.WaitAsync(TestContext.CancellationToken);
 
         // The client's end is gone the way a broken named pipe reports it: the read throws.
         readBreaker.BreakReads();
 
-        await watchStopped.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await watchStopped.Task.WaitAsync(TestContext.CancellationToken);
         Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host closes the channel.");
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
     }
@@ -222,25 +235,33 @@ breakableControl: true);
         await using var pipes = new InMemoryPipePair();
         var heldReply = new HeldReply();
         var connected = new GatedDisposalStream(pipes.Host);
-        var serve = host.ServeAsync(heldReply.Wrap(serverEnd), (_, _) => Task.FromResult<Stream>(connected), null,
-            CancellationToken.None);
+        try
+        {
+            var serve = host.ServeAsync(heldReply.Wrap(serverEnd), (_, _) => Task.FromResult<Stream>(connected), null,
+                CancellationToken.None);
 
-        // The ChannelOpened reply passed the session's end check and is held mid-write.
-        await HostChannelHarness.WriteFrameAsync(client, BrokerFrame.OpenChannel(3, 'C', PipeNames.Unique("mftlib-broker")));
-        await heldReply.Started.WaitAsync(HangGuard, TestContext.CancellationToken);
+            // The ChannelOpened reply passed the session's end check and is held mid-write.
+            await HostChannelHarness.WriteFrameAsync(client, BrokerFrame.OpenChannel(3, 'C', PipeNames.Unique("mftlib-broker")));
+            await heldReply.Started.WaitAsync(TestContext.CancellationToken);
 
-        // The client goes away: the session ends and its drain starts (the drain's grace timer is
-        // the second 5 second timer after the heartbeat sender's), holding only the request's task.
-        await client.DisposeAsync();
-        await clock.TimerCreated(BrokerLiveness.ControlClosedGracePeriod, 2).WaitAsync(HangGuard, TestContext.CancellationToken);
+            // The client goes away: the session ends and its drain starts (the drain's grace timer is
+            // the second 5 second timer after the heartbeat sender's), holding only the request's task.
+            await client.DisposeAsync();
+            await clock.TimerCreated(BrokerLiveness.ControlClosedGracePeriod, 2).WaitAsync(TestContext.CancellationToken);
 
-        // The reply completes, so the request tracks its channel task, which cannot finish while its
-        // pipe is held open: the drain must take a second snapshot and wait for that task as well.
-        heldReply.Finish();
-        await connected.DisposalStarted.WaitAsync(HangGuard, TestContext.CancellationToken);
-        Assert.IsFalse(serve.IsCompleted, "The session cannot return while a channel it tracked is still running.");
-        connected.FinishDisposal();
-        await serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+            // The reply completes, so the request tracks its channel task, which cannot finish while its
+            // pipe is held open: the drain must take a second snapshot and wait for that task as well.
+            heldReply.Finish();
+            await connected.DisposalStarted.WaitAsync(TestContext.CancellationToken);
+            Assert.IsFalse(serve.IsCompleted, "The session cannot return while a channel it tracked is still running.");
+            connected.FinishDisposal();
+            await serve.WaitAsync(TestContext.CancellationToken);
+        }
+        finally
+        {
+            heldReply.Finish();
+            connected.FinishDisposal();
+        }
     }
 
     static async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> ParkedUntilCancelled(
@@ -293,7 +314,7 @@ breakableControl: true);
                 CancellationToken cancellationToken = default)
             {
                 owner._started.TrySetResult();
-                await owner._finish.Task.WaitAsync(HangGuard, CancellationToken.None);
+                await owner._finish.Task;
                 // The write is already under way, so it completes even though the session has ended.
                 await base.WriteAsync(buffer, CancellationToken.None);
             }
@@ -315,7 +336,7 @@ breakableControl: true);
         public override async ValueTask DisposeAsync()
         {
             _started.TrySetResult();
-            await _finish.Task.WaitAsync(HangGuard);
+            await _finish.Task;
             await base.DisposeAsync();
         }
     }

@@ -73,15 +73,16 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     }
 
     /// <summary>Starts the root's watch and returns the scripted handle of start <paramref name="startNumber" />.</summary>
-    public async Task<ScriptedVolumeWatch> StartWatchingAsync(int startNumber = 1)
+    public async Task<ScriptedVolumeWatch> StartWatchingAsync(int startNumber = 1,
+        CancellationToken cancellationToken = default)
     {
-        var result = await Index.StartWatchingAsync(CancellationToken.None);
+        var result = await Index.StartWatchingAsync(cancellationToken);
         if (result.Outcome != RootOperationOutcome.Succeeded)
         {
             throw new InvalidOperationException($"The watch did not start: {result.Outcome} {result.Failure?.Message}");
         }
 
-        return await Watches.WaitForStartAsync(Volume, startNumber, CancellationToken.None);
+        return await Watches.WaitForStartAsync(Volume, startNumber, cancellationToken);
     }
 
     /// <summary>
@@ -148,7 +149,8 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     /// </summary>
     public static async Task<WatchGrowthFixture> OpenAsync(string cacheDirectory, string treeRoot, ulong volumeSerial,
         BlockCapacities? capacities = null, Func<CancellationToken, Task>? beforeProduce = null,
-        CacheMode cacheMode = CacheMode.Persistent, BlockStore? store = null, IDirectorySource? directorySource = null)
+        CacheMode cacheMode = CacheMode.Persistent, BlockStore? store = null, IDirectorySource? directorySource = null,
+        CancellationToken cancellationToken = default)
     {
         var diagnostics = new ConcurrentQueue<string>();
         var watches = new ScriptedWatchSource();
@@ -158,11 +160,11 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             JournalCursor = new SyntheticJournalCursor(JournalIdentifier, StartUsn),
             ScanTimestamp = Moment,
             Capacities = capacities ?? SmallCapacities,
-            BeforeProduceAsync = async (_, cancellationToken) =>
+            BeforeProduceAsync = async (_, productionToken) =>
             {
                 if (Interlocked.Increment(ref productions) > 1 && beforeProduce is not null)
                 {
-                    await beforeProduce(cancellationToken);
+                    await beforeProduce(productionToken);
                 }
             }
         };
@@ -177,7 +179,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             Diagnostics = diagnostics.Enqueue,
             DirectorySource = directorySource
         }, volumeSerial, volume: Volume, volumeRootDirectory: treeRoot);
-        var index = await FileIndex.OpenAsync(options, CancellationToken.None);
+        var index = await FileIndex.OpenAsync(options, cancellationToken);
         return new WatchGrowthFixture(cacheDirectory, volumeSerial, options, index, watches, diagnostics);
     }
 

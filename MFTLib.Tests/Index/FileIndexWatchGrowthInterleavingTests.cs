@@ -27,7 +27,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync(Func<CancellationToken, Task>? beforeProduce = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce, store: CacheStore, directorySource: MemoryTree);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce, store: CacheStore, directorySource: MemoryTree,
+            cancellationToken: TestContext.CancellationToken);
 
     [TestMethod]
     public async Task APumpedBatchThatGrows_RaisesEveryChangeOnceInOrder()

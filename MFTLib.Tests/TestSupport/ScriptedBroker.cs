@@ -34,7 +34,7 @@ sealed class ScriptedBroker : IAsyncDisposable
 
     public async Task<BrokerFrame> ReadRequestAsync()
     {
-        return await HostChannelHarness.ReadFrameAsync(_hostControl).WaitAsync(HangGuard)
+        return await HostChannelHarness.ReadFrameAsync(_hostControl)
                ?? throw new AssertFailedException("The client closed its control pipe.");
     }
 
@@ -70,11 +70,11 @@ sealed class ScriptedBroker : IAsyncDisposable
     {
         try
         {
-            await Process.DisposeAsync().AsTask().WaitAsync(HangGuard);
+            await Process.DisposeAsync().AsTask();
         }
         finally
         {
-            await _hostControl.DisposeAsync().AsTask().WaitAsync(HangGuard);
+            await _hostControl.DisposeAsync().AsTask();
             Sections.Dispose();
         }
     }
@@ -91,7 +91,7 @@ sealed class ConnectedPipeGate(IBrokerPipeFactory inner, TestGate gate) : IBroke
             gate.MarkEntered();
             // The actual connection already completed. Delay delivery, not the physical connection;
             // disposal cancelling the original connect token must not discard this acquired stream.
-            await gate.WaitForReleaseAsync(CancellationToken.None).WaitAsync(HangGuard, CancellationToken.None).ConfigureAwait(false);
+            await gate.WaitForReleaseAsync(CancellationToken.None).ConfigureAwait(false);
             return stream;
         }, listener.DisposeAsync);
     }

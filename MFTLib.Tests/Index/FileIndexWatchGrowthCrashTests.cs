@@ -36,7 +36,7 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
         using var killed = new TempDirectory("mftlib-growth-killed");
         var snapshot = Path.Combine(killed.Path, "cache");
         await using (var fixture = await WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial,
-                   directorySource: MemoryTree))
+                   directorySource: MemoryTree, cancellationToken: TestContext.CancellationToken))
         {
             var cacheDirectory = fixture.CacheDirectory;
             fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
@@ -52,7 +52,7 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
 
         var siblingsAtTheKill = Directory.GetFiles(snapshot).Select(Path.GetFileName).ToArray();
         await using var reopened = await WatchGrowthFixture.OpenAsync(snapshot, TreeRoot, UniqueVolumeSerial,
-            directorySource: MemoryTree);
+            directorySource: MemoryTree, cancellationToken: TestContext.CancellationToken);
         var block = reopened.Index.Status.Block!;
 
         switch (slot)

@@ -102,7 +102,7 @@ public partial class JournalBrokerHostChannelTests
                 if (volume.Letter == 'C')
                 {
                     gate.MarkEntered();
-                    gate.WaitForReleaseAsync(CancellationToken.None).Wait(HangGuard, TestContext.CancellationToken);
+                    gate.WaitForReleaseAsync(CancellationToken.None).Wait(TestContext.CancellationToken);
                 }
 
                 return Volume;
@@ -111,7 +111,7 @@ public partial class JournalBrokerHostChannelTests
         await using var harness = new HostChannelHarness(host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
-        await gate.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await gate.Entered.WaitAsync(TestContext.CancellationToken);
         await harness.SendControlAsync(BrokerFrame.QueryVolume(2, 'D'));
 
         var first = await harness.ReadControlAsync();
@@ -138,7 +138,7 @@ public partial class JournalBrokerHostChannelTests
                 driveName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken));
 
         await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', pipeName));
-        await server.WaitForConnectionAsync(TestContext.CancellationToken).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await server.WaitForConnectionAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var reply = await harness.ReadControlAsync();
 
         Assert.AreEqual(BrokerFrameKind.ChannelOpened, reply.Kind);
@@ -155,7 +155,7 @@ public partial class JournalBrokerHostChannelTests
     {
         var clock = new TimerSignalingClock();
         var connection = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var connectToken = new TaskCompletionSource<CancellationToken>();
+        var connectToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var host = BrokerHostFactory.Create(new()
         {
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
@@ -168,19 +168,24 @@ public partial class JournalBrokerHostChannelTests
             return connection.Task;
         });
 
-        await harness.SendControlAsync(BrokerFrame.OpenChannel(12, 'C', harness.NextPipeName('C')));
-        var reply = harness.ReadControlAsync();
-        await AdvanceWhenTimerExistsAsync(clock, BrokerLiveness.ChannelConnectTimeout, 1, reply);
-
-        Assert.AreEqual(BrokerFrameKind.Error, (await reply).Kind);
-        Assert.AreEqual(12u, (await reply).RequestId);
-        Assert.IsTrue((await connectToken.Task).IsCancellationRequested,
-            "The connector's token must be cancelled once the host stops waiting.");
-
         // A connection that arrives after the host gave up is disposed rather than served.
-        var late = new InMemoryPipePair();
-        await using var lateLifetime = late;
-        connection.SetResult(late.Host);
+        await using var late = new InMemoryPipePair();
+        try
+        {
+            await harness.SendControlAsync(BrokerFrame.OpenChannel(12, 'C', harness.NextPipeName('C')));
+            var reply = harness.ReadControlAsync();
+            await AdvanceWhenTimerExistsAsync(clock, BrokerLiveness.ChannelConnectTimeout, 1, reply);
+
+            Assert.AreEqual(BrokerFrameKind.Error, (await reply).Kind);
+            Assert.AreEqual(12u, (await reply).RequestId);
+            Assert.IsTrue((await connectToken.Task.WaitAsync(TestContext.CancellationToken)).IsCancellationRequested,
+                "The connector's token must be cancelled once the host stops waiting.");
+        }
+        finally
+        {
+            connection.TrySetResult(late.Host);
+        }
+
         Assert.IsNull(await HostChannelHarness.ReadFrameAsync(late.Client), "The late pipe must be closed.");
     }
 
@@ -385,23 +390,23 @@ public partial class JournalBrokerHostChannelTests
     // Waits until the host has created the timer under test, then advances the clock to its due
     // time, so the timer fires exactly once and no step depends on when the host reached its wait.
     // Timers with the same due time are numbered in creation order, from 1.
-    static async Task AdvanceWhenTimerExistsAsync(TimerSignalingClock clock, TimeSpan dueTime, int occurrence, Task task)
+    async Task AdvanceWhenTimerExistsAsync(TimerSignalingClock clock, TimeSpan dueTime, int occurrence, Task task)
     {
-        await clock.TimerCreated(dueTime, occurrence).WaitAsync(HangGuard);
+        await clock.TimerCreated(dueTime, occurrence).WaitAsync(TestContext.CancellationToken);
         clock.Advance(dueTime);
-        await task.WaitAsync(HangGuard);
+        await task.WaitAsync(TestContext.CancellationToken);
     }
 
     // Opens a channel whose connect bound is the first 30 second timer on the host's clock, so the
     // channel's first-request bound is the second. The host creates the connect bound only if the
     // connection is still pending when it starts waiting, so the harness holds the connection
     // until that timer exists.
-    static async Task<Stream> OpenChannelAfterConnectBoundAsync(HostChannelHarness harness, TimerSignalingClock clock,
+    async Task<Stream> OpenChannelAfterConnectBoundAsync(HostChannelHarness harness, TimerSignalingClock clock,
         TaskCompletionSource connectionsReleased, VolumeKey volume)
     {
         var open = harness.OpenChannelAsync(volume);
-        await clock.TimerCreated(BrokerLiveness.ChannelConnectTimeout).WaitAsync(HangGuard);
+        await clock.TimerCreated(BrokerLiveness.ChannelConnectTimeout).WaitAsync(TestContext.CancellationToken);
         connectionsReleased.SetResult();
-        return await open.WaitAsync(HangGuard);
+        return await open.WaitAsync(TestContext.CancellationToken);
     }
 }

@@ -167,7 +167,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
             _ => Healthy
         };
         handle.FailVolume(new IOException("synthetic fault"));
-        await announced.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await announced.Task.WaitAsync(TestContext.CancellationToken);
         var status = index.Status;
         Assert.AreEqual(1, _productions);
         Assert.AreEqual(WatchState.Recovering, status.Watch.State);

@@ -31,14 +31,14 @@ public partial class JournalBrokerHostTests
         // The scan is live over the healthy pipe: the armed cursor arrives, and the record source
         // then parks with the rest of the scan still ahead of it.
         Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-        await scanParked.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scanParked.Entered.WaitAsync(TestContext.CancellationToken);
 
         // The client goes away mid-scan. Breaking the pipe before releasing the scan keeps the
         // disconnect deterministic: the next frame the host writes lands on the dead client end.
-        var hostEnd = await connector.Connected.WaitAsync(HangGuard, TestContext.CancellationToken);
+        var hostEnd = await connector.Connected.WaitAsync(TestContext.CancellationToken);
         hostEnd.BreakPipe();
         scanParked.Release();
-        await hostEnd.WriteFailureObserved.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await hostEnd.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
 
         await AssertControlStillAnswersAsync(harness);
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's dead pipe must not end the session.");
@@ -54,11 +54,11 @@ public partial class JournalBrokerHostTests
         harness.BreakableControl!.BreakPipe();
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
-        await harness.BreakableControl.WriteFailureObserved.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.BreakableControl.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
 
         // ServeAsync completes rather than faulting with the broken pipe's IOException, which is
         // what killed the elevated broker child.
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -79,9 +79,9 @@ public partial class JournalBrokerHostTests
         harness.BreakableControl!.BreakPipe();
 
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
-        await harness.BreakableControl.WriteFailureObserved.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.BreakableControl.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -102,13 +102,13 @@ public partial class JournalBrokerHostTests
         // the client gone.
         harness.BreakableControl!.BreakPipe();
         await harness.SendControlAsync(BrokerFrame.QueryVolume(9, 'C'));
-        await harness.BreakableControl.WriteFailureObserved.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.BreakableControl.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
 
         // Ending the session on a disconnect must not leave the armed watch behind: it was
         // cancelled on the way out, not merely awaited.
-        await watchStopped.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await watchStopped.Task.WaitAsync(TestContext.CancellationToken);
     }
 
     // A watch that yields nothing: it parks until the session stops it and reports that stop, so

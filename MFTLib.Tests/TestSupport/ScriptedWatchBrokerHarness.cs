@@ -22,18 +22,19 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
 
     readonly ConcurrentDictionary<char, ScriptedHostWatch> _watches = new();
     readonly ConcurrentDictionary<char, UsnJournalCursor> _tips = new();
-    readonly CancellationTokenSource _hangGuard = new(HangGuard);
     readonly InProcessBroker _broker;
     readonly ArmableControlCorruption _corruption = new();
     int _connectionCount;
 
     /// <summary>Serves a broker process whose host has no scans unless <paramref name="scanVolume" /> supplies them.</summary>
+    /// <param name="cancellationToken">The running test's token, which the harness hands back through <see cref="CancellationToken" />.</param>
     /// <param name="tip">The journal tip the host answers to a watch's arm query and to a scan's arming.</param>
     /// <param name="scanVolume">The host's scan source; a test that scans supplies it, and any other scan fails.</param>
     /// <param name="seams">The host's catch-up source and clock, the client's options and the observation hooks.</param>
-    public ScriptedWatchBrokerHarness(UsnJournalCursor? tip = null, MftRecordBatchSource? scanVolume = null,
-        ScriptedBrokerSeams? seams = null)
+    public ScriptedWatchBrokerHarness(CancellationToken cancellationToken, UsnJournalCursor? tip = null,
+        MftRecordBatchSource? scanVolume = null, ScriptedBrokerSeams? seams = null)
     {
+        CancellationToken = cancellationToken;
         seams ??= new ScriptedBrokerSeams();
         var journalTip = tip ?? DefaultTip;
         var host = new JournalBrokerHost(
@@ -61,8 +62,8 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
 
     public BrokerProcess Process => _broker.Process;
 
-    /// <summary>Cancelled if a test outlives <see cref="HangGuard" />.</summary>
-    public CancellationToken CancellationToken => _hangGuard.Token;
+    /// <summary>The running test's token: cancelled when the test is cancelled or times out.</summary>
+    public CancellationToken CancellationToken { get; }
 
     public int ConnectionCount => Volatile.Read(ref _connectionCount);
 
@@ -81,7 +82,7 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
 
     /// <summary>The host-side script of one volume's watches.</summary>
     public ScriptedHostWatch Watch(char driveLetter) =>
-        _watches.GetOrAdd(char.ToUpperInvariant(driveLetter), _ => new ScriptedHostWatch());
+        _watches.GetOrAdd(char.ToUpperInvariant(driveLetter), _ => new ScriptedHostWatch(CancellationToken));
 
     /// <summary>
     ///     Ends the host the way a broker process that hits a fatal error ends: the next control
@@ -92,7 +93,7 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
     {
         _corruption.CorruptNextWrite();
         return Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
-            Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, CancellationToken));
+            Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(CancellationToken));
     }
 
     public async ValueTask DisposeAsync()
@@ -103,7 +104,6 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
         }
 
         await _broker.DisposeAsync();
-        _hangGuard.Dispose();
     }
 
     sealed class ArmableControlCorruption
@@ -166,7 +166,7 @@ sealed record ScriptedBrokerSeams
 ///     The host-side watches of one volume, one <see cref="ScriptedWatchRun" /> per watch the host
 ///     starts, numbered from one in the order the host starts them.
 /// </summary>
-sealed class ScriptedHostWatch
+sealed class ScriptedHostWatch(CancellationToken testCancellationToken)
 {
     readonly ConcurrentDictionary<int, TaskCompletionSource<ScriptedWatchRun>> _runs = new();
     readonly ConcurrentQueue<ScriptedWatchRun> _started = new();
@@ -186,7 +186,7 @@ sealed class ScriptedHostWatch
 
     /// <summary>Completes with the <paramref name="number" />th watch the host starts on this volume.</summary>
     public Task<ScriptedWatchRun> RunAsync(int number) =>
-        Slot(number).Task.WaitAsync(HangGuard);
+        Slot(number).Task.WaitAsync(testCancellationToken);
 
     public int StartedCount => Volatile.Read(ref _count);
 
@@ -315,7 +315,7 @@ sealed class ScriptedWatchRun
 /// <summary>Completes when a <see cref="FileIndex" /> raises <see cref="FileIndex.Changed" /> for a named file.</summary>
 static class ChangeSignal
 {
-    public static Task WhenApplied(FileIndex index, string fileName)
+    public static Task WhenApplied(FileIndex index, string fileName, CancellationToken cancellationToken)
     {
         var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Changed += change =>
@@ -325,30 +325,33 @@ static class ChangeSignal
                 applied.TrySetResult();
             }
         };
-        return applied.Task.WaitAsync(HangGuard);
+        return applied.Task.WaitAsync(cancellationToken);
     }
 }
 
 /// <summary>Bounded reads of a volume's watch handle, so a hang fails a test instead of wedging it.</summary>
 static class WatchReads
 {
-    public static async Task<WatchStreamItem> NextAsync(IAsyncEnumerator<WatchStreamItem> reader)
+    public static async Task<WatchStreamItem> NextAsync(IAsyncEnumerator<WatchStreamItem> reader,
+        CancellationToken testCancellationToken)
     {
-        Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(HangGuard),
+        Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(testCancellationToken),
             "The watch ended where an item was expected.");
         return reader.Current;
     }
 
-    public static async Task<JournalBatch> NextBatchAsync(IAsyncEnumerator<WatchStreamItem> reader)
+    public static async Task<JournalBatch> NextBatchAsync(IAsyncEnumerator<WatchStreamItem> reader,
+        CancellationToken testCancellationToken)
     {
-        var item = await NextAsync(reader);
+        var item = await NextAsync(reader, testCancellationToken);
         Assert.IsInstanceOfType<JournalBatch>(item);
         return (JournalBatch)item;
     }
 
     /// <summary>The read that throws <typeparamref name="TException" />, or a type derived from it.</summary>
-    public static Task<TException> ThrowsNextAsync<TException>(IAsyncEnumerator<WatchStreamItem> reader)
+    public static Task<TException> ThrowsNextAsync<TException>(IAsyncEnumerator<WatchStreamItem> reader,
+        CancellationToken testCancellationToken)
         where TException : Exception =>
         Assert.ThrowsAsync<TException>(
-            async () => await reader.MoveNextAsync().AsTask().WaitAsync(HangGuard));
+            () => reader.MoveNextAsync().AsTask()).WaitAsync(testCancellationToken);
 }

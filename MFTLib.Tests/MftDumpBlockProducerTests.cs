@@ -115,7 +115,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
                 Assert.AreEqual("dump source failed", failure.Message);
             }
 
-            using var admitted = await waiting!.WaitAsync(HangGuard, testToken);
+            using var admitted = await waiting!.WaitAsync(testToken);
             Assert.AreEqual(1, queuedDuringScan, "The dump occupies the last running slot until cancellation.");
             Assert.AreEqual(Environment.ProcessorCount, Allocator.RunningScanCount);
             Assert.AreEqual(0, Allocator.QueuedScanCount);

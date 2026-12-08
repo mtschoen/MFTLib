@@ -13,7 +13,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task BlockedWriteOnX_DoesNotDelayHeartbeatsOnY_AndSkipsXsHeartbeatsWhileItsWriteIsInFlight()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var held = new HeldWrites();
         var enteredX = new TestGate();
         var enteredY = new TestGate();
@@ -22,7 +22,7 @@ public partial class JournalBrokerHostLivenessTests
         await using var harness = HarnessHoldingWritesTo('X', host, held);
         var blocked = await harness.OpenWatchChannelAsync('X', BehindTip);
         var healthy = await harness.OpenWatchChannelAsync('Y', BehindTip);
-        await Task.WhenAll(enteredX.Entered, enteredY.Entered).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Task.WhenAll(enteredX.Entered, enteredY.Entered).WaitAsync(TestContext.CancellationToken);
 
         // Well past the client's 30-second stall limit.
         for (var interval = 0; interval < 10; interval++)
@@ -44,7 +44,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task CatchUp_BoundedReads_RepublishesPerCall()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var calls = Enumerable.Range(0, 4).Select(_ => new TestGate()).ToArray();
         var observed = new System.Collections.Concurrent.ConcurrentQueue<(UsnJournalCursor Cursor, int Limit)>();
         var host = liveness.Host(readJournal: (_, since, maximumBufferReads) =>
@@ -68,11 +68,11 @@ public partial class JournalBrokerHostLivenessTests
             {
                 Assert.AreEqual(expected, await ReadIncludingHeartbeatsAsync(pipe));
             }
-            await calls[0].Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await calls[0].Entered.WaitAsync(TestContext.CancellationToken);
             await liveness.AdvanceOneIntervalAsync(); // Consume the operation-frame skip.
             foreach (var call in calls)
             {
-                await call.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await call.Entered.WaitAsync(TestContext.CancellationToken);
                 for (var interval = 0; interval < 4; interval++)
                 {
                     await liveness.AdvanceOneIntervalAsync();
@@ -100,7 +100,7 @@ public partial class JournalBrokerHostLivenessTests
     public async Task CatchUp_SecondBoundedReadFails_WritesCatchUpLostAndNoBatch()
     {
         using var journal = JournalIsolation.OverrideJournalWindow(_ => new SyntheticJournalWindow(7, 5000, 9000, 4096, 32768));
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var calls = 0;
         var host = liveness.Host(readJournal: (_, since, _) =>
         {
@@ -133,7 +133,7 @@ public partial class JournalBrokerHostLivenessTests
     [SupportedOSPlatform("windows")]
     public async Task BlockFlush_EachRange_RestartsScanPipeProgressClock()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         using var blockDirectory = new TempDirectory("mftlib-broker-block");
         var sectionName = NamedBlockSection.BuildSectionName('C');
         // Two whole flush ranges of name pool, so the view spans three ranges.
@@ -154,11 +154,11 @@ public partial class JournalBrokerHostLivenessTests
             {
                 var pipe = await harness.OpenScanChannelAsync('C', sectionName);
                 Assert.AreEqual(BrokerFrameKind.Cursor, await ReadIncludingHeartbeatsAsync(pipe));
-                await flushes[0].Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                await flushes[0].Entered.WaitAsync(TestContext.CancellationToken);
                 await liveness.AdvanceOneIntervalAsync(); // Cursor accounts for the first visit.
                 foreach (var flush in flushes)
                 {
-                    await flush.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+                    await flush.Entered.WaitAsync(TestContext.CancellationToken);
                     for (var interval = 0; interval < 4; interval++)
                     {
                         await liveness.AdvanceOneIntervalAsync();

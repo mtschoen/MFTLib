@@ -29,5 +29,5 @@ sealed class InProcessBroker : IAsyncDisposable
     public TestBlockSections Sections => _resources.Sections;
 
     public async ValueTask DisposeAsync() =>
-        await Handle.DisposeAsync().AsTask().WaitAsync(TestTimeouts.HangGuard);
+        await Handle.DisposeAsync().AsTask();
 }

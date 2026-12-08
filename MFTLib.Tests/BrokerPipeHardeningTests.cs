@@ -12,8 +12,6 @@ namespace MFTLib.Tests;
 [TestClass]
 public class BrokerPipeHardeningTests
 {
-    static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
-
     public TestContext TestContext { get; set; } = null!;
 
     [SupportedOSPlatform("windows")]
@@ -80,7 +78,7 @@ public class BrokerPipeHardeningTests
     [SupportedOSPlatform("windows")]
     public async Task LaunchAsync_ControlPipe_IsOpenToTheCurrentUserOnly()
     {
-        using var cancellation = new CancellationTokenSource(HangGuard);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var token = cancellation.Token;
         Task? checkTask = null;
         var launchBroker = new Func<string, bool>(arguments =>
@@ -106,7 +104,7 @@ public class BrokerPipeHardeningTests
     [SupportedOSPlatform("windows")]
     public async Task Listen_VolumePipe_IsOpenToTheCurrentUserOnly()
     {
-        using var cancellation = new CancellationTokenSource(HangGuard);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var listener = new NamedPipeBrokerPipeFactory().Listen(pipeName);
         var accepted = listener.WaitForConnectionAsync(cancellation.Token);
@@ -124,7 +122,7 @@ public class BrokerPipeHardeningTests
     [SupportedOSPlatform("windows")]
     public async Task ConnectVolumePipeAsync_ServerGrantingEveryoneAccess_IsRefused()
     {
-        using var cancellation = new CancellationTokenSource(HangGuard);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
@@ -141,7 +139,7 @@ public class BrokerPipeHardeningTests
     [SupportedOSPlatform("windows")]
     public async Task ConnectVolumePipeAsync_OffersOnlyIdentificationToTheServer()
     {
-        using var cancellation = new CancellationTokenSource(HangGuard);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var pipeName = PipeNames.Unique("mftlib-hardening-test");
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var accepted = server.WaitForConnectionAsync(cancellation.Token);
@@ -175,11 +173,11 @@ public class BrokerPipeHardeningTests
         var connect = DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName, timeout, clock,
             TestContext.CancellationToken);
 
-        await clock.TimerCreated.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await clock.TimerCreated.WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(connect.IsCompleted, "The connect must keep waiting until the injected timeout elapses.");
         clock.Advance(timeout);
 
-        await Assert.ThrowsExactlyAsync<TimeoutException>(() => connect.WaitAsync(HangGuard,
+        await Assert.ThrowsExactlyAsync<TimeoutException>(() => connect.WaitAsync(
             TestContext.CancellationToken));
     }
 
@@ -194,10 +192,10 @@ public class BrokerPipeHardeningTests
             () => new DefaultElevatedEntryRunner(clock, exitCodes.Add, timeout).RunBroker(pipeName),
             TestContext.CancellationToken);
 
-        await clock.TimerCreated.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await clock.TimerCreated.WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(runTask.IsCompleted, "The runner must keep waiting until the injected timeout elapses.");
         clock.Advance(timeout);
-        await runTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await runTask.WaitAsync(TestContext.CancellationToken);
 
         CollectionAssert.AreEqual(new[] { 1 }, exitCodes);
     }

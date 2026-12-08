@@ -18,7 +18,7 @@ public class DefaultElevatedEntryRunnerConnectTests
         {
             await DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
                 pipeName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), cancellation.Token)
-                .WaitAsync(HangGuard, TestContext.CancellationToken);
+                .WaitAsync(TestContext.CancellationToken);
         }
         catch (OperationCanceledException)
         {

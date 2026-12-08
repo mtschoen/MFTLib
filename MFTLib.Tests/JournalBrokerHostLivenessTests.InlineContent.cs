@@ -14,7 +14,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task BatchFlushes_RestartTheProcessingClock_SoAReadFlushingEveryTwentyFiveSecondsIsNeverStalled()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var afterFirst = new TestGate();
         var afterSecond = new TestGate();
         var content = new byte[600 * 1024];
@@ -51,7 +51,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task SmallAnswers_CountAsProgressBeforeTheirBatchFills()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var afterFirst = new TestGate();
         var afterSecond = new TestGate();
         var afterThird = new TestGate();
@@ -92,7 +92,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task ReadThatMakesNoProgressForTheProcessingLimit_IsStalledAndWritesNothingMore()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         var release = new TestGate();
         await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, _, sink, _) =>
@@ -131,7 +131,7 @@ public partial class JournalBrokerHostLivenessTests
     public async Task GroupReadsThatTakeTwentySecondsEach_AreNotStalledBecauseEveryCompletedGroupPublishesItsAnswers(
         bool fragmented)
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         using var directory = new TempDirectory("mftlib-inline-liveness");
         var numbers = fragmented ? new[] { 30, 31, 32, 33 } : [100, 228, 356];
         var contents = numbers.Select((_, index) => new[] { (byte)(0x41 + index), (byte)index }).ToArray();
@@ -184,7 +184,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestCategory("DumpFile")]
     public async Task OneGroupReadThatTakesFortySeconds_IsStalledAndWritesNothingMore()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         using var directory = new TempDirectory("mftlib-inline-liveness");
         var path = WriteSlowGroupInput(directory.Path, fragmented: false, [100], [InlineSmallContent]);
         var native = MFTLibNative.Hooks._readMftInlineContent;

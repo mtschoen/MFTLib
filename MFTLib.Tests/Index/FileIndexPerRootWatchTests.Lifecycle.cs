@@ -102,7 +102,7 @@ public partial class FileIndexPerRootWatchTests
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var rescanCancellation = new CancellationTokenSource();
-        var publication = IndexPublication.ObserveNextAsync(harness.IndexFor('T'));
+        var publication = IndexPublication.ObserveNextAsync(harness.IndexFor('T'), TestContext.CancellationToken);
         var rescan = harness.IndexFor('T').RescanAsync(rescanCancellation.Token);
 
         await publication;

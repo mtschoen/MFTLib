@@ -38,7 +38,7 @@ public partial class JournalBrokerHostTests
             Assert.AreEqual(10L,
                 (await HostChannelHarness.ReadFrameAsync(immediatePipe))?.Progress?.RecordsProcessed);
             throttledFirst.Release();
-            await throttledSecond.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await throttledSecond.Entered.WaitAsync(TestContext.CancellationToken);
             immediateSecond.Release();
             throttledSecond.Release();
 
@@ -222,15 +222,19 @@ public partial class JournalBrokerHostTests
             scanStarted.MarkEntered();
             // Blocks without ever reporting progress, so the progress pump stays parked in its
             // first wait when the session ends.
-            cancellationToken.WaitHandle.WaitOne(HangGuard);
+            if (WaitHandle.WaitAny([cancellationToken.WaitHandle, TestContext.CancellationToken.WaitHandle]) != 0)
+            {
+                throw new TimeoutException("The host did not cancel the scan.");
+            }
+
             throw new OperationCanceledException(cancellationToken);
         });
         await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
         var pipe = await harness.OpenScanChannelAsync('C');
-        await scanStarted.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await scanStarted.Entered.WaitAsync(TestContext.CancellationToken);
 
         await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
         var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
         Assert.DoesNotContain(f => f.Kind == BrokerFrameKind.Error, frames,

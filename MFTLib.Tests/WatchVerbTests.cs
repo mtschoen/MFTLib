@@ -32,7 +32,6 @@ public sealed partial class WatchVerbTests : IDisposable
     }
 
     [TestMethod]
-    [Timeout(60000, CooperativeCancellation = true)]
     public async Task Run_Watch_PrintsStateChangesAndEachChangeWithItsKind()
     {
         var created = new SyntheticJournalRecord
@@ -93,7 +92,7 @@ public sealed partial class WatchVerbTests : IDisposable
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
         var cacheDir = Path.Combine(TemporaryDirectoryPath, "cache");
 
-        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = cacheDir }, session, CancellationToken.None);
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = cacheDir }, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result);
         Assert.AreEqual(2, lines.Count(line => line.StartsWith("Index holds ", StringComparison.Ordinal)), string.Join(Environment.NewLine, lines));
@@ -196,7 +195,7 @@ public sealed partial class WatchVerbTests : IDisposable
             AllocationDelta = 4096
         };
 
-        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, CancellationToken.None);
+        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         Assert.Contains(
@@ -221,7 +220,7 @@ public sealed partial class WatchVerbTests : IDisposable
             CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache")
         };
 
-        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, CancellationToken.None);
+        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         Assert.Contains("Journal X: maximum size 8000, allocation delta 2000", lines, string.Join(Environment.NewLine, lines));
@@ -243,7 +242,7 @@ public sealed partial class WatchVerbTests : IDisposable
             MaximumRecommended = true
         };
 
-        var result = await HostOver(lines.Add).RunThroughBrokerAsync(arguments, session, CancellationToken.None);
+        var result = await HostOver(lines.Add).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         var expectedCap = UsnJournalSettings.QueryMaximumRecommendedSize('C');
@@ -270,7 +269,7 @@ public sealed partial class WatchVerbTests : IDisposable
             Producer = ProducerSelection.WalkOnly
         };
 
-        await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, CancellationToken.None);
+        await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.Contains(line => line.Contains("with no USN journal", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
     }
@@ -282,7 +281,7 @@ public sealed partial class WatchVerbTests : IDisposable
         var cacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache");
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
-        await HostOver(_ => { }).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = cacheDirectory }, session, CancellationToken.None);
+        await HostOver(_ => { }).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = cacheDirectory }, session, TestContext.CancellationToken);
 
         var listing = new List<string>();
         var clearing = new List<string>();
@@ -382,7 +381,7 @@ clearing, string.Join(Environment.NewLine, clearing));
         {
             var sLaunch = Task.FromResult(handle);
             var s = BrokerTestHarness.CreateSession(_ => sLaunch);
-            Assert.AreEqual(0, await HostOver(_ => { }).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, s, CancellationToken.None));
+            Assert.AreEqual(0, await HostOver(_ => { }).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, s, TestContext.CancellationToken));
         }
 
         using var journal = JournalIsolation.OverrideJournalWindow(_ => new SyntheticJournalWindow(8, 0, 2000, 4096, 8192));
@@ -391,7 +390,7 @@ clearing, string.Join(Environment.NewLine, clearing));
         var replacementSessionLaunch = Task.FromResult(replacement);
         var replacementSession = BrokerTestHarness.CreateSession(_ => replacementSessionLaunch);
 
-        Assert.AreEqual(0, await HostOver(lines.Add).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, replacementSession, CancellationToken.None));
+        Assert.AreEqual(0, await HostOver(lines.Add).RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") }, replacementSession, TestContext.CancellationToken));
 
         Assert.Contains("Journal growth target unavailable: CheckpointNotTrimmed", lines, string.Join(Environment.NewLine, lines));
     }
@@ -425,7 +424,7 @@ clearing, string.Join(Environment.NewLine, clearing));
         var host = HostOver(lines.Add);
         var sessionLaunch = Task.FromResult(handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
-        Assert.AreEqual(0, await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = root }, session, CancellationToken.None));
+        Assert.AreEqual(0, await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = root }, session, TestContext.CancellationToken));
         lines.Clear();
 
         Assert.AreEqual(0, host.Run(["cache", "--clear", "--cache-directory", root]));

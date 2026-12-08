@@ -19,7 +19,8 @@ public partial class BrokerProcessTests
                 WatchVolume = (_, _, _, cancellationToken) =>
                 {
                     Interlocked.Increment(ref watchStarts);
-                    return WatchUntilCancelledAsync(new TestGate(), new TaskCompletionSource(), cancellationToken);
+                    return WatchUntilCancelledAsync(new TestGate(), new TaskCompletionSource(), cancellationToken,
+                        TestContext.CancellationToken);
                 }
             }),
             wrapConnector: connect => async (pipeName, cancellationToken) =>
@@ -34,15 +35,15 @@ public partial class BrokerProcessTests
 
         var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
             cancellation.Token);
-        await connecting.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await connecting.Entered.WaitAsync(TestContext.CancellationToken);
         await cancellation.CancelAsync();
         await AssertCancelledAsync(open);
         connecting.Release();
 
-        var connected = await connection.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await Assert.ThrowsExactlyAsync<IOException>(() => connected.WaitAsync(HangGuard, TestContext.CancellationToken),
+        var connected = await connection.Task.WaitAsync(TestContext.CancellationToken);
+        await Assert.ThrowsExactlyAsync<IOException>(() => connected.WaitAsync(TestContext.CancellationToken),
             "The pipe the client released has nothing listening.");
-        await broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+        await broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, watchStarts, "No channel ran on the host.");
         Assert.IsFalse(broker.Process.Ended.IsCompleted);
     }
@@ -60,12 +61,12 @@ public partial class BrokerProcessTests
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
-                CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+                CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("refused after connecting", exception.Message);
-        await using var stream = await hostEnd.Task.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await using var stream = await hostEnd.Task.WaitAsync(TestContext.CancellationToken);
         var buffer = new byte[16];
-        Assert.AreEqual(0, await stream.ReadAsync(buffer, TestContext.CancellationToken).AsTask().WaitAsync(HangGuard, TestContext.CancellationToken),
+        Assert.AreEqual(0, await stream.ReadAsync(buffer, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken),
             "The client closed its end, so the host's end reads EOF.");
     }
 
@@ -82,7 +83,7 @@ public partial class BrokerProcessTests
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
-                CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+                CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.Contains("no pipe for volume C", exception.Message);
         Assert.IsFalse(broker.Process.Ended.IsCompleted);
@@ -100,11 +101,11 @@ public partial class BrokerProcessTests
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
             broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
-                CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken));
+                CancellationToken.None).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual('C', lost.Volume);
-        await clientEnd.Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
-        await (await hostEnd.Task.WaitAsync(HangGuard, TestContext.CancellationToken)).Disposed.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await clientEnd.Disposed.WaitAsync(TestContext.CancellationToken);
+        await (await hostEnd.Task.WaitAsync(TestContext.CancellationToken)).Disposed.WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(broker.Process.Ended.IsCompleted, "A lost volume channel leaves the process running.");
     }
 }

@@ -42,7 +42,7 @@ public class FileIndexWatchRescanHandoffTests
             var delivered = source.WatchFor('T').Queue(WatchHarness.Batch(9, "replayed.txt", 700));
             await delivering.Entered.WaitAsync(TestContext.CancellationToken);
             var original = index.RootEntry(TestContext.CancellationToken).RootBlock;
-            var publication = IndexPublication.ObserveNextAsync(index);
+            var publication = IndexPublication.ObserveNextAsync(index, Token);
             var rescan = index.RescanAsync(Token);
             await publication;
             Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock,
@@ -103,7 +103,7 @@ public class FileIndexWatchRescanHandoffTests
             production = harness.HoldNextProduction('T');
         }
 
-        var publication = IndexPublication.ObserveNextAsync(index);
+        var publication = IndexPublication.ObserveNextAsync(index, Token);
         var rescan = index.RescanAsync(Token);
 
         if (cancelWhileQueued)
@@ -116,7 +116,7 @@ public class FileIndexWatchRescanHandoffTests
                 using var queuedCancellation = new CancellationTokenSource();
                 var cancelledWait = index.WaitForRootWriteGateForTest(queuedCancellation.Token);
                 await queuedCancellation.CancelAsync();
-                await Assert.ThrowsAsync<OperationCanceledException>(() => cancelledWait);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => cancelledWait).WaitAsync(Token);
             }
             finally
             {
@@ -128,8 +128,8 @@ public class FileIndexWatchRescanHandoffTests
         await publication;
         Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock, "publication precedes the pump drain");
         Assert.IsFalse(rescan.IsCompleted);
-        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp);
-        await DrainRootWriteGateForTest(index, HangGuard, TestContext.CancellationToken);
+        await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp).WaitAsync(Token);
+        await DrainRootWriteGateForTest(index, TestContext.CancellationToken);
         applying.Release();
         await rescan.WaitAsync(TestContext.CancellationToken);
         await queued.WaitAsync(TestContext.CancellationToken);
@@ -152,7 +152,7 @@ public class FileIndexWatchRescanHandoffTests
         if (dispose)
         {
             var disposal = harness.Index.DisposeAsync().AsTask();
-            await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan);
+            await RootResultAssertions.FailureAsync<OperationCanceledException>(() => rescan).WaitAsync(Token);
             await disposal.WaitAsync(TestContext.CancellationToken);
         }
         else
@@ -226,7 +226,7 @@ public class FileIndexWatchRescanHandoffTests
         production.Release();
         // Publication can be observed while the faulted pump is held before queuing recovery.
         await publishing.Entered.WaitAsync(TestContext.CancellationToken);
-        await DrainRootWriteGateForTest(harness.Index, HangGuard, TestContext.CancellationToken);
+        await DrainRootWriteGateForTest(harness.Index, TestContext.CancellationToken);
         faultSettled.Release();
         await restart.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
@@ -238,12 +238,12 @@ public class FileIndexWatchRescanHandoffTests
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }
 
-    static async Task DrainRootWriteGateForTest(FileIndex index, TimeSpan timeout, CancellationToken cancellationToken)
+    static async Task DrainRootWriteGateForTest(FileIndex index, CancellationToken cancellationToken)
     {
         var waitTask = index.WaitForRootWriteGateForTest(cancellationToken);
         try
         {
-            await waitTask.WaitAsync(timeout, cancellationToken);
+            await waitTask.WaitAsync(cancellationToken);
             index.ReleaseRootWriteGateForTest();
         }
         catch

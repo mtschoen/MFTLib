@@ -41,7 +41,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
             BrokerDiagnostics.Dependencies.InstallWriter(writer);
             BrokerDiagnostics.Enable("test", _temporaryRoot);
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "before-reset");
-            await writer.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await writer.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             BrokerDiagnosticsIsolation.Reset();
             Assert.IsFalse(BrokerDiagnostics.Enabled);
             Assert.AreEqual(Path.Combine(Path.GetTempPath(), "broker-diagnostics.client.log"), BrokerDiagnostics.LogPath);
@@ -52,7 +52,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         finally
         {
             writer.Complete();
-            await writer.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await writer.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         }
     }
 
@@ -209,13 +209,13 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
                 }
 
                 await Task.WhenAll(clientWriter.FlushAsync(CancellationToken.None),
-                    brokerWriter.FlushAsync(CancellationToken.None)).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                    brokerWriter.FlushAsync(CancellationToken.None)).WaitAsync(TestContext.CancellationToken);
             }
 
             Assert.IsNotNull(appendFailure);
             var failure = appendFailure;
             Assert.IsTrue(clientWriter.TryEnqueue("client-recovered"));
-            await clientWriter.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await clientWriter.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             var clientLines = await File.ReadAllLinesAsync(clientPath, TestContext.CancellationToken);
             Assert.Contains($"1 records dropped: append failed: {failure.GetType().Name}: {failure.Message}", clientLines[0]);
             Assert.IsFalse(clientLines[0].Contains("buffer full", StringComparison.Ordinal));
@@ -227,7 +227,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
             clientWriter.Complete();
             brokerWriter.Complete();
             await Task.WhenAll(clientWriter.FlushAsync(CancellationToken.None),
-                brokerWriter.FlushAsync(CancellationToken.None)).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                brokerWriter.FlushAsync(CancellationToken.None)).WaitAsync(TestContext.CancellationToken);
         }
     }
 
@@ -243,10 +243,10 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         foreach (var drive in new[] { 'C', 'D', 'C' })
         {
             await using var channel = await broker.Process.OpenChannelAsync(drive,
-                BrokerFrame.StartWatch(default), CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                BrokerFrame.StartWatch(default), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(BrokerFrameKind.Error,
-                (await channel.ReadAsync(CancellationToken.None).AsTask().WaitAsync(HangGuard * 3, TestContext.CancellationToken))?.Kind);
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+                (await channel.ReadAsync(CancellationToken.None).AsTask().WaitAsync(TestContext.CancellationToken))?.Kind);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             var traces = lines.Where(line => line.Contains($" kind={(byte)BrokerFrameKind.StartWatch} ", StringComparison.Ordinal))
                 .Select(line => BrokerFrameTraceRegex().Match(line))
                 .ToArray();
@@ -276,8 +276,8 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
             }
         }, TestContext.CancellationToken)).ToArray();
         start.Release();
-        await Task.WhenAll(writers).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
-        await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await Task.WhenAll(writers).WaitAsync(TestContext.CancellationToken);
+        await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(1600, lines);
         for (var channelIndex = 0; channelIndex < 8; channelIndex++)
@@ -304,7 +304,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         try
         {
             BrokerDiagnostics.Log("test-C-1", "parks the sink");
-            await gate.Entered.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
             const string otherChannel = "test-D-1";
             callerTask = Task.Run(() =>
             {
@@ -313,17 +313,17 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
                     BrokerDiagnostics.Log(otherChannel, "queued " + index);
                 }
             }, TestContext.CancellationToken);
-            await callerTask.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await callerTask.WaitAsync(TestContext.CancellationToken);
 
             gate.Release();
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             Assert.HasCount(101, lines);
         }
         finally
         {
             gate.Release();
-            await callerTask.WaitAsync(HangGuard, TestContext.CancellationToken);
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await callerTask.WaitAsync(TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         }
     }
 
@@ -343,14 +343,14 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         try
         {
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "parks the sink");
-            await gate.Entered.WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
             for (var index = 0; index < BrokerDiagnosticsWriter.Capacity + 5; index++)
             {
                 BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "fill " + index);
             }
 
             gate.Release();
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
             Assert.ContainsSingle(line => line.Contains("5 records dropped: queue full", StringComparison.Ordinal), lines);
             Assert.HasCount(1 + BrokerDiagnosticsWriter.Capacity + 1, lines);
@@ -358,7 +358,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         finally
         {
             gate.Release();
-            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         }
     }
 
@@ -381,7 +381,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "first");
         BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "second");
         BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "third");
-        await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(HangGuard * 3, TestContext.CancellationToken);
+        await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, lines);
         Assert.Contains("2 records dropped: append failed: IOException: sink offline", lines[0]);

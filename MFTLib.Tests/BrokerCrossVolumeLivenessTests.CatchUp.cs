@@ -30,7 +30,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     {
         var journal = new ScriptedCatchUp();
         using var window = JournalIsolation.OverrideJournalWindow(volume => volume == 'T' ? TrimmedWindow : null);
-        await using var scenario = await CrossRootScenario.OpenAsync(journal.ReadJournal);
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken, journal.ReadJournal);
         var indexT = scenario.IndexFor('T');
         var indexU = scenario.IndexFor('U');
         var token = scenario.Token;
@@ -97,7 +97,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     {
         var journal = new ScriptedCatchUp();
         using var window = JournalIsolation.OverrideJournalWindow(volume => volume == 'T' ? TrimmedWindow : null);
-        await using var scenario = await CrossRootScenario.OpenAsync(journal.ReadJournal);
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken, journal.ReadJournal);
         var indexT = scenario.IndexFor('T');
         var token = scenario.Token;
         await indexT.StartWatchingAsync(token);
@@ -133,7 +133,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     {
         var journal = new ScriptedCatchUp();
         using var window = JournalIsolation.OverrideJournalWindow(volume => volume == 'T' ? RetainingWindow : null);
-        await using var scenario = await CrossRootScenario.OpenAsync(journal.ReadJournal);
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken, journal.ReadJournal);
         var indexT = scenario.IndexFor('T');
         var token = scenario.Token;
         var channelsBefore = scenario.ChannelsOpenedFor('T');

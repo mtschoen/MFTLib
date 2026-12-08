@@ -158,7 +158,7 @@ public partial class BrokerProcessTests
         var sourceCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {
-            ScanVolume = (_, _, _, _, _, cancellationToken) => WaitForCancellation(scanning, sourceCancelled, cancellationToken)
+            ScanVolume = (_, _, _, _, _, cancellationToken) => WaitForCancellation(scanning, sourceCancelled, cancellationToken, TestContext.CancellationToken)
         }));
         using var cancellation = new CancellationTokenSource();
 
@@ -181,7 +181,7 @@ public partial class BrokerProcessTests
         {
             ScanVolume = (volume, _, _, _, _, cancellationToken) =>
                 volume == 'C'
-                    ? WaitForCancellation(scanning, sourceCancelled, cancellationToken)
+                    ? WaitForCancellation(scanning, sourceCancelled, cancellationToken, TestContext.CancellationToken)
                     : [[BrokerHostFactory.Record(5, ".", 3)], [BrokerHostFactory.Record(20, "file.txt")]]
         }));
         using var cancellation = new CancellationTokenSource();
@@ -274,11 +274,16 @@ public partial class BrokerProcessTests
     }
 
     // Blocks the host's scan until its channel is cancelled, then reports that it saw the cancellation.
+    // The test token is an independent escape: when it wins, the scan fails as a timeout without reporting cancellation.
     static IEnumerable<IReadOnlyList<MftRecord>> WaitForCancellation(TestGate scanning, TaskCompletionSource cancelled,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, CancellationToken testToken)
     {
         scanning.MarkEntered();
-        cancellationToken.WaitHandle.WaitOne();
+        if (WaitHandle.WaitAny([cancellationToken.WaitHandle, testToken.WaitHandle]) != 0)
+        {
+            throw new TimeoutException("The scan was never cancelled.");
+        }
+
         if (cancellationToken.IsCancellationRequested)
         {
             cancelled.TrySetResult();

@@ -17,8 +17,6 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
     // Deleting the block file is the proof that every mapping of it was released.
     protected override bool UsesDiskCache => true;
 
-    static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
-
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);
 
     string CanonicalPath =>
@@ -99,7 +97,12 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
             var disposal = index.DisposeAsync().AsTask();
 
             // The view closes before disposal drains its borrows, so from here disposal waits on this reader.
-            Assert.IsTrue(SpinWait.SpinUntil(() => view.IsReleased, HangGuard), "disposal never closed the view");
+            while (!view.IsReleased)
+            {
+                TestContext.CancellationToken.ThrowIfCancellationRequested();
+                await Task.Yield();
+            }
+
             Assert.IsFalse(disposal.IsCompleted, "disposal finished while a reader held the retired mapping");
             Assert.IsFalse(growth.Retired.ReleaseState.IsReleaseComplete, "the retired mapping was unmapped under its reader");
             Assert.IsTrue(File.Exists(growth.RetiredPath));

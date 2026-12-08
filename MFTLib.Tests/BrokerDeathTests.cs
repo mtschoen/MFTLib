@@ -47,7 +47,7 @@ public class BrokerDeathTests
 
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var __ = reader.ConfigureAwait(false);
-        var late = await WatchReads.ThrowsNextAsync<BrokerChannelLostException>(reader);
+        var late = await WatchReads.ThrowsNextAsync<BrokerChannelLostException>(reader, TestContext.CancellationToken);
         Assert.AreEqual('C', late.Volume);
         var restart = await Assert.ThrowsAsync<BrokerChannelLostException>(() =>
             source.StartAsync(new IndexWatchTarget('D', 7, 100), CancellationToken.None));
@@ -57,7 +57,7 @@ public class BrokerDeathTests
     [TestMethod]
     public async Task ProcessDeath_FaultsEveryVolumeByName_EndedCompletes()
     {
-        await using var broker = new ScriptedWatchBrokerHarness();
+        await using var broker = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var token = broker.CancellationToken;
         var source = new BrokerMftBlockProducer(broker.ConnectAsync).CreateIndexSource().WatchSource!;
         using var harness = new WatchHarness(source, 'T', 'U');
@@ -68,8 +68,8 @@ public class BrokerDeathTests
 
         await broker.EndHostAsync();
 
-        var faultT = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
-        var faultU = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'U');
+        var faultT = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T').WaitAsync(TestContext.CancellationToken);
+        var faultU = await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'U').WaitAsync(TestContext.CancellationToken);
         await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual('T', ((BrokerChannelLostException)faultT.Exception).Volume);
         Assert.AreEqual('U', ((BrokerChannelLostException)faultU.Exception).Volume);
@@ -88,13 +88,14 @@ public class BrokerDeathTests
         await hostVolumePipe.DisposeAsync();
     }
 
-    static async Task<(IIndexVolumeWatch Handle, Stream Host)> StartAsync(BrokerIndexWatchSource source,
+    async Task<(IIndexVolumeWatch Handle, Stream Host)> StartAsync(BrokerIndexWatchSource source,
         ScriptedBroker broker, char drive)
     {
-        var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), CancellationToken.None);
+        var token = TestContext.CancellationToken;
+        var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), token);
         var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
-        return (await starting, host);
+        return (await starting.WaitAsync(token), host);
     }
 
     public TestContext TestContext { get; set; } = null!;

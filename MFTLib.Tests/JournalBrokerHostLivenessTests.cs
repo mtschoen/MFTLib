@@ -25,12 +25,12 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task IdleWatch_WaitingOnVolume_HeartbeatsAndNeverStalls()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         await using var harness = new HostChannelHarness(liveness.Host(
             watchVolume: (_, _, _, token) => QuietWatchAsync(entered, token)));
         var pipe = await harness.OpenWatchChannelAsync('C', BehindTip);
-        await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await entered.Entered.WaitAsync(TestContext.CancellationToken);
 
         for (var interval = 0; interval < 24; interval++)
         {
@@ -47,19 +47,23 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task WedgedProcessing_WritesStalledNamingStepAndCloses()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, token) =>
         {
             reporting.Operation!.Processing("wedged step");
             entered.MarkEntered();
-            token.WaitHandle.WaitOne(HangGuard);
+            if (WaitHandle.WaitAny([token.WaitHandle, TestContext.CancellationToken.WaitHandle]) != 0)
+            {
+                throw new TimeoutException("The watchdog did not cancel the stalled scan.");
+            }
+
             token.ThrowIfCancellationRequested();
             return [];
         }), sectionWriter);
         var pipe = await harness.OpenScanChannelAsync('C');
-        await entered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await entered.Entered.WaitAsync(TestContext.CancellationToken);
 
         for (var interval = 0; interval < 6; interval++)
         {
@@ -79,7 +83,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task ProcessingWithProgress_NeverStalls()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var steps = Enumerable.Range(0, 12).Select(_ => new TestGate()).ToArray();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
@@ -98,7 +102,7 @@ public partial class JournalBrokerHostLivenessTests
         // Progress every 10 seconds for 120 seconds: each step is published, then two intervals pass.
         foreach (var step in steps)
         {
-            await step.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await step.Entered.WaitAsync(TestContext.CancellationToken);
             await liveness.AdvanceOneIntervalAsync();
             await liveness.AdvanceOneIntervalAsync();
             step.Release();
@@ -113,7 +117,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task QueuedScan_WaitingForAdmission_Heartbeats()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         var admitted = new TestGate();
         var queuedSourceEntered = new TestGate();
         var host = liveness.Host(scanVolume: (volume, _, reporting, _, _, token) =>
@@ -123,7 +127,11 @@ public partial class JournalBrokerHostLivenessTests
                 // Holds the only parse thread, waiting on its volume, which never stalls.
                 reporting.Operation!.WaitingOnVolume();
                 admitted.MarkEntered();
-                token.WaitHandle.WaitOne(HangGuard);
+                if (WaitHandle.WaitAny([token.WaitHandle, TestContext.CancellationToken.WaitHandle]) != 0)
+                {
+                    throw new TimeoutException("The host did not cancel the admitted scan.");
+                }
+
                 token.ThrowIfCancellationRequested();
             }
             else
@@ -136,9 +144,9 @@ public partial class JournalBrokerHostLivenessTests
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(host, sectionWriter);
         await harness.OpenScanChannelAsync('C');
-        await admitted.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await admitted.Entered.WaitAsync(TestContext.CancellationToken);
         var queued = await harness.OpenScanChannelAsync('D');
-        await WaitForQueuedScanAsync(host);
+        await WaitForQueuedScanAsync(host, TestContext.CancellationToken);
 
         for (var interval = 0; interval < 12; interval++)
         {
@@ -154,7 +162,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task IdleSession_NoRequestsNoWatches_StaysAlivePastStallLimit()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         await using var harness = new HostChannelHarness(liveness.Host());
 
         for (var interval = 0; interval < 60; interval++)
@@ -170,7 +178,7 @@ public partial class JournalBrokerHostLivenessTests
     [TestMethod]
     public async Task HeartbeatSender_RunsOnDedicatedThread()
     {
-        var liveness = new Liveness();
+        var liveness = new Liveness(TestContext.CancellationToken);
         await using var harness = new HostChannelHarness(liveness.Host());
 
         await liveness.AdvanceOneIntervalAsync();
@@ -184,12 +192,11 @@ public partial class JournalBrokerHostLivenessTests
         return (await HostChannelHarness.ReadFrameAsync(pipe, includeHeartbeats: true))?.Kind;
     }
 
-    static async Task WaitForQueuedScanAsync(JournalBrokerHost host)
+    static async Task WaitForQueuedScanAsync(JournalBrokerHost host, CancellationToken cancellationToken)
     {
-        using var guard = new CancellationTokenSource(HangGuard);
         while (host.ParseThreads.QueuedScanCount != 1)
         {
-            guard.Token.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             await Task.Yield();
         }
     }
@@ -203,7 +210,7 @@ public partial class JournalBrokerHostLivenessTests
     }
 
     // One host on a fake clock, with a completed-visit observation.
-    sealed class Liveness
+    sealed class Liveness(CancellationToken cancellationToken)
     {
         // A channel rather than a semaphore: the sender may still report a visit while the test is
         // tearing down, and a channel has nothing to dispose.
@@ -251,7 +258,7 @@ public partial class JournalBrokerHostLivenessTests
         public Task<bool> AdvanceOneIntervalAsync()
         {
             Clock.Advance(BrokerLiveness.HeartbeatInterval);
-            return _visits.Reader.ReadAsync().AsTask().WaitAsync(HangGuard);
+            return _visits.Reader.ReadAsync(cancellationToken).AsTask();
         }
     }
 
