@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Offline assertions on the benchmark report workflow and the CI that must ignore its commits, with negative controls.
+# Files are read once into shell variables and matched with bash patterns, so a check launches no grep or subshell.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 workflow="$root/.gitea/workflows/benchmark-report.yml"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+nl=$'\n'
 
 failures=0
 checks=0
@@ -16,57 +18,103 @@ expect() {
     fi
 }
 
-# Prints one line per violated rule of the workflow at $1 (empty when it conforms).
+# Reads file $2 into variable $1 without a subshell.
+slurp() { IFS= read -r -d '' "$1" < "$2" || :; }
+
+# Counts the lines of $1 that contain any later argument (fixed text) into match_count, and collects them in matched.
+match_count=0
+matched=''
+count_containing() {
+    local line pattern
+    match_count=0
+    matched=''
+    while IFS= read -r line; do
+        for pattern in "${@:2}"; do
+            if [[ "$line" == *"$pattern"* ]]; then
+                match_count=$((match_count + 1))
+                matched+="$line$nl"
+                break
+            fi
+        done
+    done <<< "$1"
+}
+
+workflow_text=''
+violation_text=''
+violate_unless_line() { [[ "$workflow_text" == *"$nl$1$nl"* ]] || violation_text+="$2$nl"; }
+violate_unless_text() { [[ "$workflow_text" == *"$1"* ]] || violation_text+="$2$nl"; }
+
+# Sets violation_text to one line per violated rule of the workflow at $1 (empty when it conforms).
 workflow_violations() {
-    local file="$1" top
+    local line first top="$nl" inside=false
+    violation_text=''
+    slurp workflow_text "$1"
+    workflow_text="$nl$workflow_text$nl"
     # Top-level trigger keys sit two spaces below "on:".
-    top="$(awk '/^on:/ { inside = 1; next } /^[a-z]/ { inside = 0 } inside && /^  [a-z_]+:/ { print $1 }' "$file")"
-    grep -qx 'schedule:' <<< "$top" || echo 'no schedule trigger'
-    grep -qx 'workflow_dispatch:' <<< "$top" || echo 'no manual trigger'
-    if grep -Eqx 'push:|pull_request:' <<< "$top"; then echo 'a push or pull request trigger could loop on the bot commit'; fi
-    grep -Eq '^    - cron: ' "$file" || echo 'no cron entry'
-    grep -qx '    runs-on: benchmark-quiet-host' "$file" || echo 'runs-on does not name the benchmark host label'
-    grep -q "github.ref == 'refs/heads/main'" "$file" || echo 'the job is not limited to main'
-    grep -qx "    if: github.ref == 'refs/heads/main' && vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" "$file" || echo 'the refresh job does not honour WINDOWS_CI and NIGHTLY_CI while preserving workflow_dispatch'
-    grep -Fq "token: \${{ secrets.CI_REPORT_TOKEN }}" "$file" || echo 'checkout does not use the report bot token'
-    grep -Fq "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}" "$file" || echo 'issue and push token missing'
-    grep -Fq "SERVER_URL: \${{ github.server_url }}" "$file" || echo 'server url is not taken from the workflow'
-    grep -Fq "REPOSITORY: \${{ github.repository }}" "$file" || echo 'repository is not taken from the workflow'
-    grep -q "steps.decide.outputs.run == 'true'" "$file" || echo 'later steps are not gated on the decision'
-    grep -q "Action = 'Decide'" "$file" || echo 'no decide step'
-    grep -q 'cancel-in-progress: false' "$file" || echo 'a running capture may be cancelled'
+    while IFS= read -r line; do
+        if [[ "$line" == on:* ]]; then
+            inside=true
+            continue
+        fi
+        if [[ "$line" =~ ^[a-z] ]]; then inside=false; fi
+        if [[ "$inside" == true && "$line" =~ ^\ \ [a-z_]+: ]]; then
+            read -r first _ <<< "$line"
+            top+="$first$nl"
+        fi
+    done <<< "$workflow_text"
+    [[ "$top" == *"${nl}schedule:$nl"* ]] || violation_text+="no schedule trigger$nl"
+    [[ "$top" == *"${nl}workflow_dispatch:$nl"* ]] || violation_text+="no manual trigger$nl"
+    if [[ "$top" == *"${nl}push:$nl"* || "$top" == *"${nl}pull_request:$nl"* ]]; then
+        violation_text+="a push or pull request trigger could loop on the bot commit$nl"
+    fi
+    violate_unless_text "$nl    - cron: " 'no cron entry'
+    violate_unless_line '    runs-on: benchmark-quiet-host' 'runs-on does not name the benchmark host label'
+    violate_unless_text "github.ref == 'refs/heads/main'" 'the job is not limited to main'
+    violate_unless_line "    if: github.ref == 'refs/heads/main' && vars.WINDOWS_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')" 'the refresh job does not honour WINDOWS_CI and NIGHTLY_CI while preserving workflow_dispatch'
+    violate_unless_text "token: \${{ secrets.CI_REPORT_TOKEN }}" 'checkout does not use the report bot token'
+    violate_unless_text "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}" 'issue and push token missing'
+    violate_unless_text "SERVER_URL: \${{ github.server_url }}" 'server url is not taken from the workflow'
+    violate_unless_text "REPOSITORY: \${{ github.repository }}" 'repository is not taken from the workflow'
+    violate_unless_text "steps.decide.outputs.run == 'true'" 'later steps are not gated on the decision'
+    violate_unless_text "Action = 'Decide'" 'no decide step'
+    violate_unless_text 'cancel-in-progress: false' 'a running capture may be cancelled'
 }
 
-violations="$(workflow_violations "$workflow")"
-expect 'the workflow conforms' test -z "$violations"
-[[ -z "$violations" ]] || printf '%s\n' "$violations" >&2
+workflow_violations "$workflow"
+expect 'the workflow conforms' test -z "$violation_text"
+[[ -z "$violation_text" ]] || printf '%s' "$violation_text" >&2
 
-mutated_violations() {
-    sed "$1" "$workflow" > "$scratch/mutated.yml"
+# Applies the sed expression $2 to the workflow and expects at least one violation.
+expect_rejected() {
+    sed "$2" "$workflow" > "$scratch/mutated.yml"
     workflow_violations "$scratch/mutated.yml"
+    expect "$1" test -n "$violation_text"
 }
-expect 'negative control: a push trigger is rejected' test -n "$(mutated_violations 's/^  workflow_dispatch:/  push:\n  workflow_dispatch:/')"
-expect 'negative control: a generic runner label is rejected' test -n "$(mutated_violations 's/benchmark-quiet-host/windows-latest/')"
-expect 'negative control: a missing schedule is rejected' test -n "$(mutated_violations 's/^  schedule:/  scheduled:/')"
-expect 'negative control: a hard-coded server is rejected' test -n "$(mutated_violations 's/SERVER_URL: .*/SERVER_URL: x/')"
-expect 'negative control: removing NIGHTLY_CI opt-out is rejected' test -n "$(mutated_violations "s/ && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')//")"
-expect 'negative control: disabling workflow_dispatch when NIGHTLY_CI is off is rejected' test -n "$(mutated_violations "s/(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')/vars.NIGHTLY_CI != 'off'/")"
+expect_rejected 'negative control: a push trigger is rejected' 's/^  workflow_dispatch:/  push:\n  workflow_dispatch:/'
+expect_rejected 'negative control: a generic runner label is rejected' 's/benchmark-quiet-host/windows-latest/'
+expect_rejected 'negative control: a missing schedule is rejected' 's/^  schedule:/  scheduled:/'
+expect_rejected 'negative control: a hard-coded server is rejected' 's/SERVER_URL: .*/SERVER_URL: x/'
+expect_rejected 'negative control: removing NIGHTLY_CI opt-out is rejected' "s/ && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')//"
+expect_rejected 'negative control: disabling workflow_dispatch when NIGHTLY_CI is off is rejected' "s/(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')/vars.NIGHTLY_CI != 'off'/"
 
 # The script the workflow calls guards against the bot's own commits and has a default bot identity.
-expect 'the refresh script skips bot-only commits' grep -q 'only report bot commits follow the measured revision' "$root/scripts/benchmark-report-refresh.ps1"
-expect 'the refresh script names the same bot as publish-report' grep -q "BotName = 'test-report-bot'" "$root/scripts/benchmark-report-refresh.ps1"
+refresh_script=''
+slurp refresh_script "$root/scripts/benchmark-report-refresh.ps1"
+expect 'the refresh script skips bot-only commits' test "${refresh_script#*only report bot commits follow the measured revision}" != "$refresh_script"
+expect 'the refresh script names the same bot as publish-report' test "${refresh_script#*"BotName = 'test-report-bot'"}" != "$refresh_script"
 publish_report_job() { awk '/^  publish-report:$/ { selected = 1; next } /^  [a-z][a-z-]*:$/ { selected = 0 } selected' "$root/.gitea/workflows/test.yml"; }
-expect 'publish-report runs on the nightly or a dispatch' \
-    test "$(publish_report_job | grep -c -e "github.event_name == 'schedule'" -e "github.event_name == 'workflow_dispatch'")" -ge 1
-expect 'publish-report never runs for a push, so the bot commit publishes nothing' \
-    test "$(publish_report_job | grep -c "github.event_name == 'push'")" -eq 0
+publish_job="$(publish_report_job)"
+count_containing "$publish_job" "github.event_name == 'schedule'" "github.event_name == 'workflow_dispatch'"
+expect 'publish-report runs on the nightly or a dispatch' test "$match_count" -ge 1
+count_containing "$publish_job" "github.event_name == 'push'"
+expect 'publish-report never runs for a push, so the bot commit publishes nothing' test "$match_count" -eq 0
+count_containing "$publish_job" 'bash scripts/nightly-alert-issue.sh decrease' 'git push origin HEAD:main'
 expect 'notify before pushing a new nightly baseline' \
-    test "$(publish_report_job | grep -F -e 'bash scripts/nightly-alert-issue.sh decrease' -e 'git push origin HEAD:main')" = \
-    $'          bash scripts/nightly-alert-issue.sh decrease\n          git push origin HEAD:main'
+    test "${matched%"$nl"}" = $'          bash scripts/nightly-alert-issue.sh decrease\n          git push origin HEAD:main'
 
 test_nightly_report_order() (
     set -eu
-    local fixture="$scratch/nightly" measured
+    local fixture="$scratch/nightly" measured line summary=false body=false output_text
     mkdir -p "$fixture/tools" "$fixture/artifacts/test-report-linux/managed" "$fixture/bin"
     cd "$fixture"
     cp "$root"/tools/{generate_test_report,coverage_decrease}.py tools/
@@ -90,12 +138,21 @@ test_nightly_report_order() (
     git commit -qm 'Publish newer nightly'
     git commit -qm 'Advance main in code only' --allow-empty
 
-    publish_report_job | awk '
-        /^        id: summary$/ { summary = 1 }
-        summary && /^        run: \|$/ { body = 1; next }
-        body && /^          / { print substr($0, 11); next }
-        body { body = summary = 0 }
-    ' > "$fixture/summary.sh"
+    while IFS= read -r line; do
+        if [[ "$line" == '        id: summary' ]]; then summary=true; fi
+        if [[ "$summary" == true && "$line" == '        run: |' ]]; then
+            body=true
+            continue
+        fi
+        if [[ "$body" == true ]]; then
+            if [[ "$line" == '          '* ]]; then
+                printf '%s\n' "${line:10}"
+                continue
+            fi
+            body=false
+            summary=false
+        fi
+    done <<< "$publish_job" > "$fixture/summary.sh"
     test -s "$fixture/summary.sh"
 
     export RUNNER_TEMP="$fixture/artifacts" GITHUB_OUTPUT="$fixture/outputs"
@@ -125,9 +182,12 @@ CURL
     git checkout -q --detach "$measured"
     bash "$fixture/summary.sh"
     test "$(git rev-parse HEAD)" = "$(git rev-parse main)"
-    grep -qx 'publish=true' "$GITHUB_OUTPUT"
-    grep -qx 'Workflow run: 30' TEST-REPORT.md
-    grep -Fxq 'Linux managed line: 95.00% -> 94.00% (-1.00)' "$RUNNER_TEMP/coverage-decreases.txt"
+    slurp output_text "$GITHUB_OUTPUT"
+    [[ "$nl$output_text" == *"${nl}publish=true$nl"* ]]
+    slurp output_text TEST-REPORT.md
+    [[ "$nl$output_text" == *"${nl}Workflow run: 30$nl"* ]]
+    slurp output_text "$RUNNER_TEMP/coverage-decreases.txt"
+    [[ "$nl$output_text$nl" == *"${nl}Linux managed line: 95.00% -> 94.00% (-1.00)$nl"* ]]
 )
 checks=$((checks + 1))
 test_nightly_report_order
@@ -141,9 +201,17 @@ for script in benchmark-report-refresh.ps1 benchmark-quiet-gate.ps1 benchmark-re
 done
 
 # Other CI ignores the report commits as it ignores TEST-REPORT.md.
-expect 'aislop ignores baseline-only pushes' grep -q "paths-ignore: \['TEST-REPORT.md', 'Benchmark/baselines/\*\*'\]" "$root/.gitea/workflows/aislop.yml"
-expect 'sync-consumers ignores baseline-only pushes' grep -q "'Benchmark/baselines/\*\*'" "$root/.gitea/workflows/sync-consumers.yml"
-expect 'test.yml has no path filters that could leave required checks pending' test "$(grep -E -c '^[[:space:]]+paths(-ignore)?:' "$root/.gitea/workflows/test.yml")" -eq 0
+aislop_workflow=''
+sync_workflow=''
+slurp aislop_workflow "$root/.gitea/workflows/aislop.yml"
+slurp sync_workflow "$root/.gitea/workflows/sync-consumers.yml"
+expect 'aislop ignores baseline-only pushes' test "${aislop_workflow#*"paths-ignore: ['TEST-REPORT.md', 'Benchmark/baselines/**']"}" != "$aislop_workflow"
+expect 'sync-consumers ignores baseline-only pushes' test "${sync_workflow#*"'Benchmark/baselines/**'"}" != "$sync_workflow"
+path_filters=0
+while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]+paths(-ignore)?: ]]; then path_filters=$((path_filters + 1)); fi
+done < "$root/.gitea/workflows/test.yml"
+expect 'test.yml has no path filters that could leave required checks pending' test "$path_filters" -eq 0
 
 if ((failures > 0)); then
     printf '%d of %d checks failed\n' "$failures" "$checks" >&2
