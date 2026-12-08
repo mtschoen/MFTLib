@@ -14,6 +14,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file resilience: stale siblings left by a killed process, read-only files and rewritten block bytes.
     protected override bool UsesDiskCache => true;
 
@@ -89,7 +91,8 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
         await AssertThrowsCancellation(() => FileIndex.OpenAsync(options, cancellationTokenSource.Token));
 
-        Assert.IsEmpty(Directory.EnumerateFiles(Directory.GetParent(TreeRoot)!.FullName,
+        // The scratch block's name is in the system temp directory, in the store the test opens over (the file system here).
+        Assert.IsEmpty(CacheStore.EnumerateEntries(Path.GetTempPath(),
             $"mftlib-cache-disabled-*-{CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)}"));
     }
 
@@ -102,7 +105,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         var rowsBefore = index.HeaderOf().RowCount;
         var timestampBefore = index.Status.Block!.ScanTimestamp;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         progress.Armed = true;
 
         await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
@@ -125,7 +128,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             rowsBefore = index.HeaderOf().RowCount;
             timestampBefore = index.Status.Block!.ScanTimestamp;
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             progress.Armed = true;
 
             await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
@@ -166,7 +169,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             firstPath = firstBlock.Block.Path;
             Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstPath), "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
             secondPath = GetCurrentBlockPath(index);
 
@@ -193,7 +196,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             var firstPath = GetCurrentBlockPath(index);
             Assert.AreEqual(OperatingSystem.IsWindows(), File.Exists(firstPath), "Windows keeps a delete-on-close block's directory entry while it is open; other platforms unlink it at creation");
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
             Assert.AreNotEqual(firstPath, GetCurrentBlockPath(index));
 
@@ -216,7 +219,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         var oldBlock = index.CurrentBlock!;
         var canonicalPath = oldBlock.Block.Path;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
 
         var newPath = index.CurrentBlock!.Block.Path;
@@ -239,11 +242,11 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         await using var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var firstBlock = index.CurrentBlock!;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
         var secondBlock = index.CurrentBlock!;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "third.md"), "third", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "third.md"), length: 5);
         await index.RescanAsync(CancellationToken.None);
 
         var retiredPaths = Directory
@@ -297,7 +300,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         // mapped: BlockFile opens with FileShare.Delete.
         File.Delete(canonicalPath);
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
 
         Assert.IsTrue(CacheStore.Exists(canonicalPath));

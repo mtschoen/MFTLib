@@ -142,12 +142,13 @@ sealed class WatchGrowthFixture : IAsyncDisposable
 
     /// <summary>
     ///     Opens the index over <paramref name="cacheDirectory" /> in <paramref name="store" />, the file system when null.
+    ///     <paramref name="directorySource" /> is the tree the root reads, the real file system when null.
     ///     <paramref name="beforeProduce" /> runs before every production after the open's, so a test
     ///     can hold a rescan in production.
     /// </summary>
     public static async Task<WatchGrowthFixture> OpenAsync(string cacheDirectory, string treeRoot, ulong volumeSerial,
         BlockCapacities? capacities = null, Func<CancellationToken, Task>? beforeProduce = null,
-        CacheMode cacheMode = CacheMode.Persistent, BlockStore? store = null)
+        CacheMode cacheMode = CacheMode.Persistent, BlockStore? store = null, IDirectorySource? directorySource = null)
     {
         var diagnostics = new ConcurrentQueue<string>();
         var watches = new ScriptedWatchSource();
@@ -173,7 +174,8 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             CacheMode = cacheMode,
             BlockStore = store ?? BlockStore.Files,
             MftSource = SyntheticIndexSource.Create(producer, watches),
-            Diagnostics = diagnostics.Enqueue
+            Diagnostics = diagnostics.Enqueue,
+            DirectorySource = directorySource
         }, volumeSerial, volume: Volume, volumeRootDirectory: treeRoot);
         var index = await FileIndex.OpenAsync(options, CancellationToken.None);
         return new WatchGrowthFixture(cacheDirectory, volumeSerial, options, index, watches, diagnostics);

@@ -7,7 +7,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     An enumeration scan grows its block while the walk continues, until the whole tree fits. Both cases read one
-///     crowded tree, built once for the class because the walk never writes to it; each case owns its cache directory.
+///     crowded tree, held in memory and built once for the class because the walk never writes to it; each case owns its cache directory.
 ///     The class is serial because one case observes every directory read through EnumerationWalkLimit's process-wide
 ///     hooks.
 /// </summary>
@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Delete-on-close grown blocks keep a directory entry on Windows only.
     protected override bool UsesDiskCache => true;
 
@@ -25,9 +27,13 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
     /// </summary>
     const int FileCount = 3500;
 
-    static TempDirectory? _crowdedTree;
+    // One non-ASCII character stores each name as UTF-16 (about 500 pool bytes) while staying within 255 UTF-16 units
+    // and 255 UTF-8 bytes, the Windows and Linux name limits.
+    static readonly string NamePadding = ((char)0xE9).ToString() + new string('n', 246);
 
-    static string CrowdedTreeRoot => _crowdedTree!.Path;
+    static MemoryDirectoryTree? _crowdedTree;
+
+    static string CrowdedTreeRoot => _crowdedTree!.RootPath;
 
     protected override bool SeedDocuments => false;
 
@@ -36,23 +42,17 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
     [ClassInitialize]
     public static void BuildCrowdedTree(TestContext context)
     {
-        _crowdedTree = new TempDirectory("mftlib-growth-tree");
+        _crowdedTree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
         var crowded1 = Path.Combine(CrowdedTreeRoot, "crowded1");
         var crowded2 = Path.Combine(CrowdedTreeRoot, "crowded2");
-        Directory.CreateDirectory(crowded1);
-        Directory.CreateDirectory(crowded2);
-        // One non-ASCII character stores each name as UTF-16 (about 500 pool bytes) while staying within 255 UTF-16 units
-        // and 255 UTF-8 bytes, the Windows and Linux name limits.
-        var padding = ((char)0xE9).ToString() + new string('n', 246);
-        Parallel.For(0, FileCount, number =>
+        _crowdedTree.AddDirectory(crowded1);
+        _crowdedTree.AddDirectory(crowded2);
+        for (var number = 0; number < FileCount; number++)
         {
             var targetDir = number % 2 == 0 ? crowded1 : crowded2;
-            File.WriteAllBytes(Path.Combine(targetDir, $"{padding}{number}"), []);
-        });
+            _crowdedTree.AddFile(Path.Combine(targetDir, $"{NamePadding}{number}"));
+        }
     }
-
-    [ClassCleanup]
-    public static void DeleteCrowdedTree() => _crowdedTree?.Dispose();
 
     FileIndexOptions CrowdedTreeOptions(List<string> diagnostics) => SyntheticVolumeFacts.Apply(new FileIndexOptions
     {
@@ -60,7 +60,8 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         Producer = ProducerSelection.WalkOnly,
         CacheDirectory = CacheDirectoryPath,
         BlockStore = CacheStore,
-        Diagnostics = diagnostics.Add
+        Diagnostics = diagnostics.Add,
+        DirectorySource = _crowdedTree
     }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: CrowdedTreeRoot);
 
     [TestMethod]
@@ -91,7 +92,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         {
             var diagnostics = new List<string>();
             var options = CrowdedTreeOptions(diagnostics);
-            var firstPlan = BlockLayout.PlanCapacities(EnumerationProducer.EstimateRowCount(CrowdedTreeRoot, FileSystemDirectorySource.Instance), default);
+            var firstPlan = BlockLayout.PlanCapacities(EnumerationProducer.EstimateRowCount(CrowdedTreeRoot, _crowdedTree!), default);
 
             await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
             Assert.Contains(line => line.Contains("capacity exhausted", StringComparison.OrdinalIgnoreCase), diagnostics);
@@ -105,8 +106,8 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             Assert.AreEqual(firstPlan.NameEntryCapacity, block.NameEntryCapacity);
             Assert.IsGreaterThanOrEqualTo(2 * firstPlan.NamePoolCapacity, block.NamePoolCapacity);
             Assert.IsNull(NamePoolIntegrity.Check(block));
-            var expectedFiles = Directory.GetFiles(Path.Combine(CrowdedTreeRoot, "crowded1"))
-                .Concat(Directory.GetFiles(Path.Combine(CrowdedTreeRoot, "crowded2")))
+            var expectedFiles = Enumerable.Range(0, FileCount)
+                .Select(number => Path.Combine(CrowdedTreeRoot, number % 2 == 0 ? "crowded1" : "crowded2", $"{NamePadding}{number}"))
                 .ToArray();
             foreach (var entry in index.Search(new SearchQuery(null, IsDirectory: false), TestContext.CancellationToken))
             {

@@ -20,7 +20,7 @@ public class LocalMftCacheFreshnessTests
     public async Task Reopen_ChangedJournalRescansOrFlagsCacheOnlySnapshot(
         ulong journalIdentifier, long firstUsn, long nextUsn, bool cacheOnly, JournalCheckpointLossCause cause)
     {
-        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var scans = 0;
         var access = new ScriptedVolumeAccess
         {

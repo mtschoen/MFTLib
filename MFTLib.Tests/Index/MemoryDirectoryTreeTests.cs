@@ -216,6 +216,16 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
     }
 
     [TestMethod]
+    public void ReadingAPathOutsideTheRoot_FindsNoDirectoryAsTheFileSystemDoes()
+    {
+        var sibling = Path.Combine(Path.GetDirectoryName(TreeRoot)!, "sibling");
+
+        Assert.IsFalse(MemoryTree.TryReadDirectory(sibling, out _, out _));
+        Assert.IsFalse(MemoryTree.TryReadDirectory(Path.GetDirectoryName(TreeRoot)!, out _, out _));
+        Assert.IsTrue(Reader().Read(new EnumerationDirectoryWork(sibling, 0), CancellationToken.None).SubtreeSkipped);
+    }
+
+    [TestMethod]
     public void Read_ServesTheSameEntriesAsTheFileSystem()
     {
         // A real tree on purpose: the point is that the memory source and the file system agree on one tree.

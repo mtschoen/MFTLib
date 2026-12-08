@@ -13,6 +13,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file publication: a locked replacement file and the rename-aside restore on disk.
     protected override bool UsesDiskCache => true;
 
@@ -32,7 +34,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         var producerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gateHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var producerReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -51,7 +53,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
 
                 return new MftBlockProduceResult(block, SkippedRecordCount: 0);
             })
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)));
         await using var index = await FileIndex.OpenAsync(options, Token);
         var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         Assert.IsTrue(CacheStore.Exists(canonicalPath), "the cold scan wrote the canonical cache file");
@@ -94,7 +96,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         var producerFailure = new IOException("the producer lost the volume");
         var failTheScan = new System.Runtime.CompilerServices.StrongBox<bool>(false);
         var lockedReplacement = new ExclusiveFileLock();
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -113,7 +115,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)));
         await using var index = await FileIndex.OpenAsync(options, Token);
         var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         Assert.IsTrue(CacheStore.Exists(canonicalPath));
@@ -146,7 +148,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         // renamed-aside previous block back into the canonical slot.
         var producerFailure = new IOException("the producer lost the volume");
         var failTheScan = new System.Runtime.CompilerServices.StrongBox<bool>(false);
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -171,7 +173,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)));
         var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1);
         byte[] previousBlockBytes;
         await using (var index = await FileIndex.OpenAsync(options, Token))
@@ -209,7 +211,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
     {
         // The superseded block's file is deleted when its last borrow is released and the deletion
         // is reported through Diagnostics; a throwing callback must not escape the release.
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -228,7 +230,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0));
             })
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)));
         var index = await FileIndex.OpenAsync(options, Token);
         try
         {
@@ -274,7 +276,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
     {
         var producerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var producerMayReturn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -289,7 +291,7 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
                     BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!,
                     SkippedRecordCount: 0);
             })
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)));
         await using var index = await FileIndex.OpenAsync(options, Token);
         var declined = index.Status;
         Assert.AreEqual(RootState.Failed, declined.State);

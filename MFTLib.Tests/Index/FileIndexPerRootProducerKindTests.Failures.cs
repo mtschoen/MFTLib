@@ -12,7 +12,7 @@ public partial class FileIndexPerRootProducerKindTests
     [DataRow(CacheMode.Disabled)]
     public async Task MixedOpen_EnumerationFailureSettlesWithoutLosingHealthyMftSibling(CacheMode cacheMode)
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(Fixture.TreeRoot, 2, 2, 2);
+        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
         var samples = new ConcurrentQueue<IndexScanProgress>();
         var failure = new IOException("enumeration progress failed");
         var progress = new SynchronousProgress<IndexScanProgress>(sample =>
@@ -54,7 +54,7 @@ public partial class FileIndexPerRootProducerKindTests
     [DataRow(CacheMode.Disabled)]
     public async Task EnumerationRescan_ProducerFailurePreservesOldBlockAndRecordsFailure(CacheMode cacheMode)
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(Fixture.TreeRoot, 2, 2, 2);
+        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
         var failure = new IOException("enumeration rescan failed");
         var progress = new FailingScanProgress();
         var options = Options(Root('T', ProducerKind.Enumeration)) with

@@ -185,7 +185,12 @@ name on the real disk, as `MemoryCacheGuard` does for the cache. Options a test 
 `Fixture.Options`) wrap them in `Fixture.WithTree`. Classes whose subject is the real file system keep real trees:
 pruning by real attributes and reparse points, long and non-ASCII names, junction resolution, and any case that opens
 a file behind an entry. `MemoryDirectoryTreeTests` pins that the memory source and the file system serve the same
-entries for one tree.
+entries for one tree. A read of a path outside the tree finds no directory, as on a file system.
+A second root beside the first takes its own tree from `AddMemoryTree` and `DirectorySource` on that root's options.
+The shared fixtures (`CheckpointLossFixture`, `SharedScanFixture`, `OpenScenario`, `TwoRootQueryFixture`) and every
+class that builds an `IndexTreeFixture` for a walk or an MFT source use memory trees. The real trees left are
+`FileEntryOpenTests` (the file behind an entry) and `EnumerationProducerRealFileSystemTests`, which turns
+`UsesMemoryTree` off on `EnumerationProducerTestBase`.
 
 MSTest classes sharing an index tree inherit `IndexTreeTestBase`. Its inherited
 `InitializeIndexTree` creates the fixture and a unique serial before derived

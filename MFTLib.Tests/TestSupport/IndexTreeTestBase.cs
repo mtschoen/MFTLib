@@ -15,6 +15,9 @@ public abstract class IndexTreeTestBase : IDisposable
 
     protected string TreeRoot => Fixture.TreeRoot;
     private protected MemoryDirectoryTree MemoryTree => Fixture.Tree;
+
+    /// <summary>Another in-memory tree beside <see cref="MemoryTree" />, for a second root; see <see cref="IndexTreeFixture.AddMemoryTree" />.</summary>
+    private protected MemoryDirectoryTree AddMemoryTree() => Fixture.AddMemoryTree();
     protected string CacheDirectoryPath => Fixture.CacheDirectory;
     protected MemoryCacheDirectory MemoryCache => Fixture.MemoryCache;
     private protected BlockStore CacheStore => Fixture.CacheStore;

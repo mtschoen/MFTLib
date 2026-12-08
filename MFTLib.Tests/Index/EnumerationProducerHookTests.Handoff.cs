@@ -66,6 +66,7 @@ public sealed partial class EnumerationProducerHookTests
 
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         })
@@ -165,12 +166,12 @@ public sealed partial class EnumerationProducerHookTests
         _treeRoot = Path.Combine(_treeRoot, "drain");
         for (var child = 0; child < children; child++)
         {
-            var directory = Directory.CreateDirectory(Path.Combine(_treeRoot, $"child-{child}"));
-            File.WriteAllText(Path.Combine(directory.FullName, "file.txt"), "content");
+            var directory = Path.Combine(_treeRoot, $"child-{child}");
+            AddFile(Path.Combine(directory, "file.txt"), 7);
             for (var grandchild = 0; grandchild < grandchildrenPerChild; grandchild++)
             {
-                var subDirectory = Directory.CreateDirectory(Path.Combine(directory.FullName, $"grandchild-{grandchild}"));
-                File.WriteAllText(Path.Combine(subDirectory.FullName, "file.txt"), "content");
+                var subDirectory = Path.Combine(directory, $"grandchild-{grandchild}");
+                AddFile(Path.Combine(subDirectory, "file.txt"), 7);
             }
         }
     }

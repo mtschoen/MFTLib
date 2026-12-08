@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // One test holds the canonical file with FileShare.None so the restore fails, a Windows file-system case.
     protected override bool UsesDiskCache => true;
 
@@ -25,7 +27,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync(Func<CancellationToken, Task>? beforeProduce = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce, store: CacheStore);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, beforeProduce: beforeProduce, store: CacheStore, directorySource: MemoryTree);
 
     [TestMethod]
     public async Task APumpedBatchThatGrows_RaisesEveryChangeOnceInOrder()

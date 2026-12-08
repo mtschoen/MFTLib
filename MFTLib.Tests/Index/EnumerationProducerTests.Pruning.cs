@@ -15,32 +15,6 @@ public sealed partial class EnumerationProducerTests
 {
     static readonly bool RootComparisonIgnoresCase = OperatingSystem.IsWindows();
 
-    string TreePath(params string[] parts) => Path.Combine([_treeRoot, .. parts]);
-
-    async Task AssertProduced(DirectoryWalkOptions walk, string[] present, string[] absent, string? rootDirectory = null)
-    {
-        foreach (var maximumWorkers in new[] { 1, 2 })
-        {
-            var snapshot = Produce(out _, directoryWalk: walk, rootDirectory: rootDirectory, maximumWorkers: maximumWorkers);
-            try
-            {
-                foreach (var path in present)
-                {
-                    Assert.IsTrue(EnumerationLookupTestAccess.FindByPath(snapshot, path).HasValue, $"{path} must be a row");
-                }
-
-                foreach (var path in absent)
-                {
-                    Assert.IsFalse(EnumerationLookupTestAccess.FindByPath(snapshot, path).HasValue, $"{path} must not be a row");
-                }
-            }
-            finally
-            {
-                await snapshot.ReleaseNowAsync();
-            }
-        }
-    }
-
     [TestMethod]
     public Task Produce_PrunedDirectoryName_RecordsTheDirectoryButNotItsChildren() =>
         AssertProduced(new DirectoryWalkOptions { PrunedDirectoryNames = ["Documents"] },
@@ -51,9 +25,9 @@ public sealed partial class EnumerationProducerTests
     public async Task Produce_PrunedDirectoryNamePattern_AppliesPatternOptionsAndKeepsFilesAndSiblings()
     {
         var gitDirectory = TreePath(".GIT");
-        Directory.CreateDirectory(gitDirectory);
-        await File.WriteAllTextAsync(Path.Combine(gitDirectory, "HEAD"), "ref: refs/heads/main", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(TreePath("Documents", ".GIT"), "gitdir: ../.GIT", TestContext.CancellationToken);
+        AddDirectory(gitDirectory);
+        AddFile(Path.Combine(gitDirectory, "HEAD"), 20);
+        AddFile(TreePath("Documents", ".GIT"), 15);
 
         await AssertProduced(
             new DirectoryWalkOptions
@@ -149,47 +123,16 @@ public sealed partial class EnumerationProducerTests
     }
 
     [TestMethod]
-    public async Task Produce_HiddenAttribute_PrunesHiddenDirectories()
-    {
-        // Hidden is an attribute bit on Windows and the dot-name convention elsewhere, which .NET reports as Hidden.
-        var hidden = TreePath(".cache");
-        Directory.CreateDirectory(hidden);
-        await File.WriteAllTextAsync(Path.Combine(hidden, "blob.bin"), "x", TestContext.CancellationToken);
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
-        }
-
-        await AssertProduced(new DirectoryWalkOptions { PrunedDirectoryAttributes = FileAttributes.Hidden },
-            present: [hidden, TreePath("Documents", "readme.md")],
-            absent: [Path.Combine(hidden, "blob.bin")]);
-    }
-
-    [TestMethod]
     public async Task Produce_PruneDotDirectories_PrunesDotNamedDirectoriesButKeepsDotFiles()
     {
         var gitDirectory = TreePath(".git");
-        Directory.CreateDirectory(gitDirectory);
-        await File.WriteAllTextAsync(Path.Combine(gitDirectory, "HEAD"), "ref: refs/heads/main", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(TreePath(".gitignore"), "bin/", TestContext.CancellationToken);
+        AddDirectory(gitDirectory);
+        AddFile(Path.Combine(gitDirectory, "HEAD"), 20);
+        AddFile(TreePath(".gitignore"), 4);
 
         await AssertProduced(new DirectoryWalkOptions { PruneDotDirectories = true },
             present: [gitDirectory, TreePath(".gitignore"), TreePath("Documents", "readme.md")],
             absent: [Path.Combine(gitDirectory, "HEAD")]);
-    }
-
-    [TestMethod]
-    public async Task Produce_WithoutRules_EntersHiddenAndDotDirectories()
-    {
-        var gitDirectory = TreePath(".git");
-        Directory.CreateDirectory(gitDirectory);
-        await File.WriteAllTextAsync(Path.Combine(gitDirectory, "HEAD"), "ref: refs/heads/main", TestContext.CancellationToken);
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(gitDirectory, File.GetAttributes(gitDirectory) | FileAttributes.Hidden);
-        }
-
-        await AssertProduced(new DirectoryWalkOptions(), present: [Path.Combine(gitDirectory, "HEAD")], absent: []);
     }
 
     [TestMethod]
@@ -201,6 +144,7 @@ public sealed partial class EnumerationProducerTests
         var created = (Block: block, Writer: new BlockWriter(block));
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = TreePath("absent"),
             Root = new VolumeKey('T')
         });

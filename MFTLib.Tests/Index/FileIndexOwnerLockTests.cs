@@ -13,6 +13,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file ownership: the canonical file and its lock file are observed on disk.
     protected override bool UsesDiskCache => true;
 
@@ -99,7 +101,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             rowsBefore = first.HeaderOf().RowCount;
             timestampBefore = first.Status.Block!.ScanTimestamp;
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             progress.Armed = true;
             var rescan = first.RescanAsync(cancellationTokenSource.Token);
             await progress.Reported;
@@ -138,7 +140,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         {
             var oldSnapshot = first.CurrentBlock;
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await first.RescanAsync(CancellationToken.None);
 
             var retiredPaths = Directory
@@ -188,7 +190,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 
             // While the first index owns the slot, the second index's rescan must not rename the
             // canonical file aside: it scans privately again.
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await second.RescanAsync(CancellationToken.None);
 
             var secondPrivatePath = second.CurrentBlock!.Block.Path;

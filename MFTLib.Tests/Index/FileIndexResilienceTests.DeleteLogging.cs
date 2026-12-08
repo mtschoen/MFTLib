@@ -107,7 +107,7 @@ public partial class FileIndexResilienceTests
             CancellationToken.None);
         var oldBlock = index.CurrentBlock!;
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
 
         await oldBlock.ReleaseNowAsync();
@@ -126,7 +126,7 @@ public partial class FileIndexResilienceTests
         await using var index = await FileIndex.OpenAsync(
             Options(progress: progress, diagnostics: deletions.Add), CancellationToken.None);
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         progress.Armed = true;
 
         await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));

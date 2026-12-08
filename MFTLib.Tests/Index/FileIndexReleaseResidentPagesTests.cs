@@ -10,9 +10,11 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBase, IAsyncDisposable
 {
+    protected override bool UsesMemoryTree => true;
+
     // The tree is read-only for every test, so it is built once per class; only the index (which the tests
     // dispose, release and trim) and its cache directory are per-test.
-    static readonly TempDirectory SharedTree = BuildSharedTree();
+    static readonly MemoryDirectoryTree SharedTree = BuildSharedTree();
 
     FileIndex? _index;
 
@@ -20,35 +22,20 @@ public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBa
 
     public TestContext TestContext { get; set; } = null!;
 
-    static TempDirectory BuildSharedTree()
+    static MemoryDirectoryTree BuildSharedTree()
     {
-        var tree = new TempDirectory("mftlib-release-pages-tree");
-        try
+        var tree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        tree.AddFile(Path.Combine(tree.RootPath, "Documents", "readme.md"), length: 5);
+        for (var directory = 0; directory < 20; directory++)
         {
-            var documents = Path.Combine(tree.Path, "Documents");
-            Directory.CreateDirectory(documents);
-            File.WriteAllText(Path.Combine(documents, "readme.md"), "hello");
-            for (var directory = 0; directory < 20; directory++)
+            for (var file = 0; file < 20; file++)
             {
-                var directoryPath = Path.Combine(tree.Path, $"d{directory}");
-                Directory.CreateDirectory(directoryPath);
-                for (var file = 0; file < 20; file++)
-                {
-                    File.WriteAllText(Path.Combine(directoryPath, $"f{file}.txt"), "x");
-                }
+                tree.AddFile(Path.Combine(tree.RootPath, $"d{directory}", $"f{file}.txt"), length: 1);
             }
+        }
 
-            return tree;
-        }
-        catch
-        {
-            tree.Dispose();
-            throw;
-        }
+        return tree;
     }
-
-    [ClassCleanup]
-    public static void CleanupSharedTree() => SharedTree.Dispose();
 
     [TestInitialize]
     public async Task Initialize()
@@ -58,8 +45,9 @@ public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBa
             Root = new VolumeKey('T'),
             Producer = ProducerSelection.WalkOnly,
             CacheDirectory = CacheDirectoryPath,
-            BlockStore = CacheStore
-        }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: SharedTree.Path);
+            BlockStore = CacheStore,
+            DirectorySource = SharedTree
+        }, 0x0BADF00D, volume: new VolumeKey('T'), volumeRootDirectory: SharedTree.RootPath);
         _index = await FileIndex.OpenAsync(options, CancellationToken.None);
     }
 

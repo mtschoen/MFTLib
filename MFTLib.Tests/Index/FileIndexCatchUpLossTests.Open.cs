@@ -87,7 +87,7 @@ public partial class FileIndexCatchUpLossTests
     {
         const ulong VolumeSerial = 0x5EED;
 
-        readonly IndexTreeFixture _fixture = new(seedDocuments: false);
+        readonly IndexTreeFixture _fixture = new(seedDocuments: false, memoryTree: true);
         string CacheDirectoryPath => _fixture.CacheDirectory;
 
         public Queue<JournalCheckpointLoss> Losses { get; } = new();

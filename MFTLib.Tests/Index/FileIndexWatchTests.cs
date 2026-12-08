@@ -9,10 +9,12 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime ChangeMoment = new(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
 
-    TempDirectory? _enumerationDir;
-    string EnumerationRoot => _enumerationDir!.Path;
+    MemoryDirectoryTree? _enumerationTree;
+    string EnumerationRoot => _enumerationTree!.RootPath;
     FileIndex? _index;
     FileIndex? _enumIndex;
     FileIndex? _offlineIndex;
@@ -20,7 +22,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     [TestInitialize]
     public async Task Initialize()
     {
-        _enumerationDir = new TempDirectory("mftlib-enumeration");
+        _enumerationTree = AddMemoryTree();
 
         // Seed a warm-start MFT block for volume 'T' so journal mutations are supported on it.
         CacheStore.PrepareDirectory(CacheDirectoryPath);
@@ -42,27 +44,28 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         ])
         { ScanTimestamp = ChangeMoment });
 
-        _index = await FileIndex.OpenAsync(new FileIndexOptions
+        _index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), CancellationToken.None);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D))), CancellationToken.None);
         _enumIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
-            MftSource = source
+            MftSource = source,
+            DirectorySource = _enumerationTree
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), EnumerationRoot, 0x0E0E0E0E, ProducerKind.Enumeration)), CancellationToken.None);
-        _offlineIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        _offlineIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "does-not-exist"), 0xDEAD0000, ProducerKind.Enumeration)), CancellationToken.None);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "does-not-exist"), 0xDEAD0000, ProducerKind.Enumeration))), CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()
@@ -86,14 +89,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         }
         finally
         {
-            try
-            {
-                _enumerationDir?.Dispose();
-            }
-            finally
-            {
-                Dispose();
-            }
+            Dispose();
         }
     }
 
@@ -120,13 +116,13 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     {
         var source = new FailIfCalledWatchSource();
 
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = Path.Combine(CacheDirectoryPath, "enumeration-only"),
             BlockStore = CacheStore,
             MftSource = TestMftSources.WatchOnly(source)
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), TreeRoot, 0x0E0E0E0E, ProducerKind.Enumeration)), CancellationToken.None);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), TreeRoot, 0x0E0E0E0E, ProducerKind.Enumeration))), CancellationToken.None);
 
         await RootResultAssertions.NotApplicableAsync(
             () => index.StartWatchingAsync(CancellationToken.None));

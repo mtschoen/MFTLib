@@ -14,6 +14,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexCapacityFlagFormatTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // The test rewrites the canonical block file's bytes in place.
     protected override bool UsesDiskCache => true;
 
@@ -25,7 +27,7 @@ public sealed class FileIndexCapacityFlagFormatTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync() =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, directorySource: MemoryTree);
 
     /// <summary>Seeds the canonical block with a cold scan, then rewrites its format version and flags on disk.</summary>
     async Task SeedBlockAsync(uint formatVersion, BlockFlags flags)

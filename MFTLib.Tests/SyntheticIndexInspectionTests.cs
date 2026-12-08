@@ -13,6 +13,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class SyntheticIndexInspectionTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const ulong Serial = 0x2345;
 
     public TestContext TestContext { get; set; } = null!;
@@ -22,7 +24,7 @@ public sealed class SyntheticIndexInspectionTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     [TestInitialize]
-    public void Initialize() => File.WriteAllText(Path.Combine(TreeRoot, "readme.md"), "hello");
+    public void Initialize() => MemoryTree.AddFile(Path.Combine(TreeRoot, "readme.md"), length: 5);
 
     FileIndexOptions Options(string root, CacheTag cacheTag = default) =>
         (Fixture.Options(volumeSerial: Serial) with

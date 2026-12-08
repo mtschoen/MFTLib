@@ -27,7 +27,7 @@ public sealed partial class FileIndexProducerSelectionTests
         new(true, Volume, TreeRoot, UniqueVolumeSerial, true, driveType, "NTFS");
 
     FileIndexOptions OpenWith(ProducerSelection selection, VolumeFacts facts, MftIndexSource? source,
-        CacheMode? cacheMode = null) => new()
+        CacheMode? cacheMode = null) => Fixture.WithTree(new()
         {
             Root = Volume,
             Producer = selection,
@@ -36,7 +36,7 @@ public sealed partial class FileIndexProducerSelectionTests
             CacheMode = cacheMode,
             MftSource = source,
             VolumeFacts = (_, _) => facts
-        };
+        });
 
     // The four reasons that are facts about the volume; NoMftSource is judged separately because it is not one.
     VolumeFacts Ineligible(MftUnavailableReason reason) => reason switch

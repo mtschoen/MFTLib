@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 /// <summary>The directory view fixture: volume T mapped to the tree root, with the block rows its cases index.</summary>
 public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     private protected const ulong JournalIdentifier = 7;
 
     private protected const uint SourceRow = 30;
@@ -27,8 +29,8 @@ public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
     [TestInitialize]
     public void CreateDirectories()
     {
-        Directory.CreateDirectory(SourcePath);
-        Directory.CreateDirectory(OtherPath);
+        MemoryTree.AddDirectory(SourcePath);
+        MemoryTree.AddDirectory(OtherPath);
     }
 
     private protected static IEnumerable<SyntheticRow> Rows(bool includeSource = true)
@@ -45,7 +47,7 @@ public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
     }
 
     private protected FileIndexOptions Options(RootKey root, bool includeSource = true) =>
-        SyntheticVolumeFacts.Apply(new FileIndexOptions
+        Fixture.WithTree(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = root,
             Producer = ProducerSelection.Automatic,
@@ -56,7 +58,7 @@ public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),
                 ScanTimestamp = Moment
             })
-        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot);
+        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot));
 
     private protected Task<FileIndex> OpenViewAsync(bool includeSource = true) =>
         FileIndex.OpenAsync(Options(RootKey.FromDirectory(SourcePath), includeSource), TestContext.CancellationToken);

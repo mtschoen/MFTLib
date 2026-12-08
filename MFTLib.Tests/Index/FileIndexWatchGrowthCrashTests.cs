@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Crash residue: the test snapshots the cache directory's files as a killed process leaves them.
     protected override bool UsesDiskCache => true;
 
@@ -33,7 +35,8 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
         var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
         using var killed = new TempDirectory("mftlib-growth-killed");
         var snapshot = Path.Combine(killed.Path, "cache");
-        await using (var fixture = await WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial))
+        await using (var fixture = await WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial,
+                   directorySource: MemoryTree))
         {
             var cacheDirectory = fixture.CacheDirectory;
             fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
@@ -48,7 +51,8 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
         }
 
         var siblingsAtTheKill = Directory.GetFiles(snapshot).Select(Path.GetFileName).ToArray();
-        await using var reopened = await WatchGrowthFixture.OpenAsync(snapshot, TreeRoot, UniqueVolumeSerial);
+        await using var reopened = await WatchGrowthFixture.OpenAsync(snapshot, TreeRoot, UniqueVolumeSerial,
+            directorySource: MemoryTree);
         var block = reopened.Index.Status.Block!;
 
         switch (slot)

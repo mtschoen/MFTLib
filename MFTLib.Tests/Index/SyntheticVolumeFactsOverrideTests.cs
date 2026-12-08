@@ -27,9 +27,9 @@ public sealed class SyntheticVolumeFactsOverrideTests
     [TestMethod]
     public async Task Override_SuppliesFactsToAnOpenThatNeverSawTheOptions()
     {
-        using var fixture = new IndexTreeFixture();
+        using var fixture = new IndexTreeFixture(memoryTree: true);
         var treeRoot = fixture.TreeRoot;
-        var options = Options(VolumeT);
+        var options = fixture.WithTree(Options(VolumeT));
         RootKey observedRoot = default;
         string? observedDirectory = null;
         using var scope = Override((root, rootDirectory) =>
@@ -70,10 +70,11 @@ public sealed class SyntheticVolumeFactsOverrideTests
     [TestMethod]
     public async Task Override_ReadsAnAliasOnceUsingTheResolvedDirectory()
     {
-        using var fixture = new IndexTreeFixture();
+        using var fixture = new IndexTreeFixture(memoryTree: true);
         var treeRoot = fixture.TreeRoot;
-        using var alias = new TempDirectory("mftlib-volume-override-alias");
-        var options = Options(RootKey.FromDirectory(alias.Path)) with
+        var alias = Path.Combine(treeRoot, "alias");
+        fixture.Tree.AddDirectory(alias);
+        var options = fixture.WithTree(Options(RootKey.FromDirectory(alias))) with
         {
             FinalPath = _ => new FinalPathResolution(treeRoot, null)
         };
@@ -138,10 +139,10 @@ public sealed class SyntheticVolumeFactsOverrideTests
     [TestMethod]
     public async Task Apply_TakesPrecedenceOverTheGlobalOverride()
     {
-        using var fixture = new IndexTreeFixture();
+        using var fixture = new IndexTreeFixture(memoryTree: true);
         var treeRoot = fixture.TreeRoot;
-        var options = SyntheticVolumeFacts.Apply(Options(VolumeT), 0x01234567, isNtfs: false,
-            volume: VolumeT, volumeRootDirectory: treeRoot);
+        var options = fixture.WithTree(SyntheticVolumeFacts.Apply(Options(VolumeT), 0x01234567, isNtfs: false,
+            volume: VolumeT, volumeRootDirectory: treeRoot));
         var overrideCalled = false;
         using var scope = Override((_, _) =>
         {

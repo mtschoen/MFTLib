@@ -17,6 +17,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file ownership: the canonical file and its lock file are observed on disk.
     protected override bool UsesDiskCache => true;
 
@@ -91,7 +93,7 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
         await using var owner = await FileIndex.OpenAsync(Options(progress: progress), CancellationToken.None);
         var canonicalBytesBeforeRescan = await SharedFileReader.ReadAllBytesAsync(CanonicalPath);
 
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         progress.Armed = true;
 
         // Parks mid-rescan: the canonical file has already been renamed aside and the

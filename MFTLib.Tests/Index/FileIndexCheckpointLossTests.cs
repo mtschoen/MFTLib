@@ -110,12 +110,12 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
     [TestMethod]
     public async Task EnumerationBlock_IsNeverCheckedAgainstTheJournal()
     {
-        var enumerationOptions = new FileIndexOptions
+        var enumerationOptions = _fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = _fixture.CacheDirectory,
             BlockStore = _fixture.CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _fixture.Root().RootDirectory, 0x0BADF00D, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _fixture.Root().RootDirectory, 0x0BADF00D, ProducerKind.Enumeration)));
         await using (await FileIndex.OpenAsync(enumerationOptions, CancellationToken.None))
         {
         }

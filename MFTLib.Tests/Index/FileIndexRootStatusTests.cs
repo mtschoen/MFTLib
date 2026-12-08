@@ -12,6 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     FileIndexOptions Options(IProgress<IndexScanProgress>? progress = null) =>
@@ -49,12 +51,12 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     [TestMethod]
     public async Task Status_ReportsOfflineWhenRootDirectoryIsAbsent()
     {
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration)));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
@@ -71,17 +73,15 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     [TestMethod]
     public async Task RootStatus_ReportsLiveRowCountFromTheHeader()
     {
-        Directory.Delete(Path.Combine(TreeRoot, "Documents"), recursive: true);
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "one.txt"), "1",
-            TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "two.txt"), "2",
-            TestContext.CancellationToken);
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        MemoryTree.Remove(Path.Combine(TreeRoot, "Documents"));
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "one.txt"), length: 1);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "two.txt"), length: 1);
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration))), TestContext.CancellationToken);
 
         var status = index.Status;
         Assert.AreEqual(3u, status.Block!.LiveRowCount);
@@ -92,18 +92,18 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     [TestMethod]
     public async Task RootStatus_ReportsLiveFileCountFromTheHeaderAfterAWalkAndAWarmStart()
     {
-        Directory.Delete(Path.Combine(TreeRoot, "Documents"), recursive: true);
+        MemoryTree.Remove(Path.Combine(TreeRoot, "Documents"));
         var nested = Path.Combine(TreeRoot, "nested");
-        Directory.CreateDirectory(nested);
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "empty"));
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "one.txt"), "1", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(nested, "two.txt"), "2", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(nested, "three.txt"), "3", TestContext.CancellationToken);
-        var options = new FileIndexOptions
+        MemoryTree.AddDirectory(nested);
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "empty"));
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "one.txt"), length: 1);
+        MemoryTree.AddFile(Path.Combine(nested, "two.txt"), length: 1);
+        MemoryTree.AddFile(Path.Combine(nested, "three.txt"), length: 1);
+        var options = Fixture.WithTree(new FileIndexOptions
         {
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration)));
 
         await using (var walked = await FileIndex.OpenAsync(options, TestContext.CancellationToken))
         {
@@ -122,12 +122,12 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     [TestMethod]
     public async Task RescanAsync_OfflineRoot_ReportsFailureBecauseItHasNoBlock()
     {
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration)));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
@@ -144,16 +144,16 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     ///     DirectoryNotFoundException from the production access-denied handling path without
     ///     touching an ACL.
     /// </summary>
-    sealed class DeleteSubtreeOnReport(string triggerDirectory, string directoryToDelete)
+    sealed class DeleteSubtreeOnReport(MemoryDirectoryTree tree, string triggerDirectory, string directoryToDelete)
         : IProgress<IndexScanProgress>
     {
         public void Report(IndexScanProgress value)
         {
             // A rescan reuses the same FileIndexOptions.ScanProgress instance as the original open,
             // so this must be a no-op on any pass where the directory is not there yet to delete.
-            if (value.CurrentDirectory == triggerDirectory && Directory.Exists(directoryToDelete))
+            if (value.CurrentDirectory == triggerDirectory)
             {
-                Directory.Delete(directoryToDelete, recursive: true);
+                tree.Remove(directoryToDelete);
             }
         }
     }
@@ -163,10 +163,10 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     {
         var documentsPath = Path.Combine(TreeRoot, "Documents");
         var vanishingPath = Path.Combine(documentsPath, "Vanishing");
-        Directory.CreateDirectory(vanishingPath);
-        await File.WriteAllTextAsync(Path.Combine(vanishingPath, "inner.txt"), "gone soon", TestContext.CancellationToken);
+        MemoryTree.AddDirectory(vanishingPath);
+        MemoryTree.AddFile(Path.Combine(vanishingPath, "inner.txt"), length: 9);
 
-        var options = Options(progress: new DeleteSubtreeOnReport(documentsPath, vanishingPath));
+        var options = Options(progress: new DeleteSubtreeOnReport(MemoryTree, documentsPath, vanishingPath));
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
         Assert.AreEqual(1u, index.Status.Block!.AccessDeniedSubtreeCount);
@@ -193,14 +193,14 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     {
         var documentsPath = Path.Combine(TreeRoot, "Documents");
         var vanishingPath = Path.Combine(documentsPath, "Vanishing");
-        var progress = new DeleteSubtreeOnReport(documentsPath, vanishingPath);
+        var progress = new DeleteSubtreeOnReport(MemoryTree, documentsPath, vanishingPath);
 
         await using var index = await FileIndex.OpenAsync(Options(progress: progress), CancellationToken.None);
         Assert.AreEqual(0u, index.Status.Block!.AccessDeniedSubtreeCount);
         Assert.AreEqual(0u, index.Status.Block!.SkippedRecordCount);
 
-        Directory.CreateDirectory(vanishingPath);
-        await File.WriteAllTextAsync(Path.Combine(vanishingPath, "inner.txt"), "gone soon", TestContext.CancellationToken);
+        MemoryTree.AddDirectory(vanishingPath);
+        MemoryTree.AddFile(Path.Combine(vanishingPath, "inner.txt"), length: 9);
         await index.RescanAsync(CancellationToken.None);
 
         Assert.AreEqual(1u, index.Status.Block!.AccessDeniedSubtreeCount);

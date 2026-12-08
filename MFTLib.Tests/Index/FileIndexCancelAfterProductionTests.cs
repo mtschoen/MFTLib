@@ -22,7 +22,7 @@ public sealed class FileIndexCancelAfterProductionTests
     [DataRow(20)]
     public async Task Rescan_CallerCancelsInsideProducer_PreservesSnapshot(int iterations)
     {
-        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var source = new ScriptedWatchSource { CatchUpOnStart = true };
         var cancelOnProduce = new Queue<Action>();
         var productions = 0;
@@ -77,7 +77,7 @@ public sealed class FileIndexCancelAfterProductionTests
     [DataRow(true)]
     public async Task Rescan_CallerCancelsBehindABlockedCallback_PreservesSnapshot(bool cancelAsynchronously)
     {
-        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var source = new ScriptedWatchSource { CatchUpOnStart = true };
         var blocked = new BlockedCancellation(cancelAsynchronously);
         try

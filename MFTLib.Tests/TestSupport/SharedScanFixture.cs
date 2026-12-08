@@ -16,9 +16,9 @@ sealed class SharedScanFixture : IDisposable
     /// <param name="diskCache">True when the test's point is the real cache files: sibling residue or a relative path.</param>
     internal SharedScanFixture(ScriptedWatchSource? watches = null, bool diskCache = false)
     {
-        _tree = new IndexTreeFixture(seedDocuments: false, diskCache);
-        Directory.CreateDirectory(Path.Combine(SourcePath, "deeper"));
-        Directory.CreateDirectory(WorkPath);
+        _tree = new IndexTreeFixture(seedDocuments: false, diskCache, memoryTree: true);
+        _tree.Tree.AddDirectory(Path.Combine(SourcePath, "deeper"));
+        _tree.Tree.AddDirectory(WorkPath);
         _producer = new SyntheticMftProducer(_ => Rows())
         {
             JournalCursor = new SyntheticJournalCursor(7, 4096),
@@ -42,6 +42,7 @@ sealed class SharedScanFixture : IDisposable
     internal MftIndexSource Source { get; }
     internal VolumeKey Volume { get; } = new('T');
     internal string TreeRoot => _tree.TreeRoot;
+    internal MemoryDirectoryTree Tree => _tree.Tree;
     internal string SourcePath => Path.Combine(TreeRoot, "src");
     internal string WorkPath => Path.Combine(TreeRoot, "work");
     internal string CacheDirectoryPath => _tree.CacheDirectory;
@@ -59,14 +60,16 @@ sealed class SharedScanFixture : IDisposable
     }
 
     internal FileIndexOptions Options(RootKey root, CacheMode? mode = null, CacheTag tag = default) =>
-        _tree.WithCache(SyntheticVolumeFacts.Apply(new FileIndexOptions
+        _tree.WithTree(_tree.WithCache(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = root,
             CacheMode = mode,
             CacheTag = tag,
             MftSource = Source,
-            ScanRegistry = Registry
-        }, VolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot));
+            ScanRegistry = Registry,
+            // The tree names no directory on the disk, so a root's final path is the path it was named by.
+            FinalPath = path => new FinalPathResolution(path, null)
+        }, VolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot)));
 
     internal Task<FileIndex> OpenAsync(RootKey root, CancellationToken cancellationToken = default) =>
         FileIndex.OpenAsync(Options(root), cancellationToken);

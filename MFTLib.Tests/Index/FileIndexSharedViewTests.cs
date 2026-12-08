@@ -46,7 +46,7 @@ public sealed class FileIndexSharedViewTests
         using var fixture = new SharedScanFixture();
         await using var volume = await fixture.OpenAsync(fixture.Volume);
         var namedPath = alias ? Path.Combine(fixture.TreeRoot, "alias") : fixture.SourcePath;
-        Directory.CreateDirectory(namedPath);
+        fixture.Tree.AddDirectory(namedPath);
         var resolved = fixture.SourcePath;
         var options = fixture.Options(RootKey.FromDirectory(namedPath));
         if (alias)
@@ -77,7 +77,7 @@ public sealed class FileIndexSharedViewTests
 
         Assert.AreEqual(RootState.Offline, missing.Status.State);
         Assert.AreEqual(1, fixture.Registry.LiveScanCount);
-        Directory.CreateDirectory(absent);
+        fixture.Tree.AddDirectory(absent);
         Assert.AreEqual(RootOperationOutcome.Failed, (await missing.RescanAsync(CancellationToken.None)).Outcome);
         Assert.AreEqual(RootState.Offline, missing.Status.State);
         Assert.AreEqual(1, fixture.ProductionCount);

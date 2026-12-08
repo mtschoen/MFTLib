@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file cleanup: partial canonical files, a directory in the block's place and a held file handle.
     protected override bool UsesDiskCache => true;
 
@@ -70,20 +72,20 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
     [TestMethod]
     public async Task OpenAsync_EnumerationScanCancelledMidScan_DeletesThePartialCanonicalBlock()
     {
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "Documents"));
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "readme.md"), "hello", Token);
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "Documents"));
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "readme.md"), length: 5);
         using var cancellation = new CancellationTokenSource();
         var diagnostics = new ConcurrentQueue<string>();
         var producerCancellation = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         EnumerationWalkLimit.Hooks._directoryEntered = (_, _, token) => producerCancellation.TrySetResult(token);
-        var options = new FileIndexOptions
+        var options = Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             ScanProgress = new CancelingProgress(cancellation, producerCancellation.Task),
             Diagnostics = diagnostics.Enqueue
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Enumeration)));
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
             () => FileIndex.OpenAsync(options, cancellation.Token));

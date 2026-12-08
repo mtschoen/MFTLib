@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime FixedMoment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
 
     public TestContext TestContext { get; set; } = null!;
@@ -53,26 +55,26 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     {
         var firstRoot = Path.Combine(TreeRoot, "first");
         var secondRoot = Path.Combine(TreeRoot, "second");
-        Directory.CreateDirectory(firstRoot);
-        Directory.CreateDirectory(secondRoot);
+        MemoryTree.AddDirectory(firstRoot);
+        MemoryTree.AddDirectory(secondRoot);
         WriteInvalidBlock(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), 1));
         var source = new MftIndexSource((request, _) => request.Volume == new VolumeKey('T')
             ? throw new UnauthorizedAccessException(failureMessage)
             : Task.FromResult(new MftBlockProduceResult(SeededBlocks.Build(request, 7, 4096, FixedMoment), 0)));
-        await using var failedIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var failedIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1)), TestContext.CancellationToken);
-        await using var readyIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1))), TestContext.CancellationToken);
+        await using var readyIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2))), TestContext.CancellationToken);
 
         var failed = failedIndex.Status;
         Assert.AreEqual(RootState.Failed, failed.State);
@@ -90,8 +92,8 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     {
         var firstRoot = Path.Combine(TreeRoot, "first");
         var secondRoot = Path.Combine(TreeRoot, "second");
-        Directory.CreateDirectory(firstRoot);
-        Directory.CreateDirectory(secondRoot);
+        MemoryTree.AddDirectory(firstRoot);
+        MemoryTree.AddDirectory(secondRoot);
         CacheStore.PrepareDirectory(CacheDirectoryPath);
         using (SeededBlocks.Build(new MftBlockProduceRequest
         {
@@ -104,20 +106,20 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         }
 
         var source = new MftIndexSource((_, _) => throw new UnauthorizedAccessException("elevation declined"));
-        await using var failedIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var failedIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1)), TestContext.CancellationToken);
-        await using var warmIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), firstRoot, 1))), TestContext.CancellationToken);
+        await using var warmIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondRoot, 2))), TestContext.CancellationToken);
 
         Assert.AreEqual("elevation declined", failedIndex.Status.Failure?.Message);
         var warmStarted = warmIndex.Status;
@@ -141,14 +143,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             return Task.FromResult(new MftBlockProduceResult(SeededBlocks.Build(request, journalIdentifier: 7, nextUsn: 4096, moment: FixedMoment), 0));
         }
 
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = new MftIndexSource(CountingProducer),
             CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1))), TestContext.CancellationToken);
 
         Assert.AreEqual(0, invocationCount, "a cache-only open must never attempt a scan");
         var failed = index.Status;
@@ -162,13 +164,13 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     [TestMethod]
     public async Task Mft_StillPropagatesCancellation()
     {
-        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => FileIndex.OpenAsync(new FileIndexOptions
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = new MftIndexSource(static (_, token) => throw new OperationCanceledException(token))
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1)), TestContext.CancellationToken));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1))), TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -414,14 +416,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             return Task.FromResult(new MftBlockProduceResult(SeededBlocks.Build(request, journalIdentifier: 7, nextUsn: 4096, moment: FixedMoment), 0));
         }
 
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = new MftIndexSource(Producer),
             CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D))), TestContext.CancellationToken);
         Assert.AreEqual(0, invocationCount, "a cache-only open must never attempt a scan");
         Assert.AreEqual(RootState.Failed, index.Status.State);
         Assert.AreEqual(RootFailureKind.CacheDeclined, index.Status.Failure?.Kind);
@@ -442,14 +444,14 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     [TestMethod]
     public async Task RescanAsync_CacheDeclinedRootWhoseScanFails_StaysFailedAsProducerFailed()
     {
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = new MftIndexSource((_, _) => throw new UnauthorizedAccessException("elevation declined")),
             CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D))), TestContext.CancellationToken);
         Assert.AreEqual(RootFailureKind.CacheDeclined, index.Status.Failure?.Kind);
 
         await RootResultAssertions.FailureAsync<InvalidOperationException>(
@@ -475,13 +477,13 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             return Task.FromResult(new MftBlockProduceResult(SeededBlocks.Build(request, journalIdentifier: 7, nextUsn: 4096, moment: FixedMoment), 0));
         }
 
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = new MftIndexSource(Producer)
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D)), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 0x0BADF00D))), TestContext.CancellationToken);
         Assert.AreEqual(RootState.Failed, index.Status.State);
         Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
 

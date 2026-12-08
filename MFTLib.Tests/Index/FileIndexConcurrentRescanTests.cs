@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // The timeout message counts block flushes, which only a persisted block performs.
     protected override bool UsesDiskCache => true;
 
@@ -300,14 +302,14 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             return $"{driveLetter}: rescan {rescan.Status}, root {status.State}, {_traces[driveLetter].Describe()}, root failure {failure}";
         }
 
-        public FileIndexOptions CacheOnlyOptions(char driveLetter) => new FileIndexOptions
+        public FileIndexOptions CacheOnlyOptions(char driveLetter) => owner.Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = owner.CacheDirectoryPath,
             BlockStore = owner.CacheStore,
             CacheMode = CacheMode.ExistingOnly,
             MftSource = new MftIndexSource(ProduceAsync)
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), owner.TreeRoot, driveLetter == 'T' ? 1u : 2u));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), owner.TreeRoot, driveLetter == 'T' ? 1u : 2u)));
 
         async Task<MftBlockProduceResult> ProduceAsync(MftBlockProduceRequest request,
             CancellationToken cancellationToken)

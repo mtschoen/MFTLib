@@ -8,19 +8,18 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
 {
+    protected override bool UsesMemoryTree => true;
+
     FileIndex? _index;
 
     [TestInitialize]
     public async Task Initialize()
     {
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "Documents", "Projects"));
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "Pictures"));
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "Projects", "report.pdf"), new string('x', 100),
-            TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Pictures", "readme.md"), "world",
-            TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Pictures", "holiday.jpg"), new string('y', 5000),
-            TestContext.CancellationToken);
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "Documents", "Projects"));
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "Pictures"));
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "Projects", "report.pdf"), length: 100);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Pictures", "readme.md"), length: 5);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Pictures", "holiday.jpg"), length: 5000);
 
         _index = await FileIndex.OpenAsync(Fixture.Options(), CancellationToken.None);
     }
@@ -103,18 +102,18 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
         var ready = SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1, ProducerKind.Enumeration);
         var blockless = SyntheticRoot.Create(new VolumeKey(duplicateLetter),
             blocklessState == RootState.Offline ? Path.Combine(TreeRoot, "absent") : TreeRoot, 2, policy);
-        await using var readyIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var readyIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheMode = CacheMode.Disabled
-        }.WithSyntheticRoot(ready), CancellationToken.None);
-        await using var blocklessIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        }.WithSyntheticRoot(ready)), CancellationToken.None);
+        await using var blocklessIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheMode = CacheMode.Disabled,
             MftSource = new MftIndexSource((_, _) =>
                 Task.FromException<MftBlockProduceResult>(new InvalidOperationException("producer failed")))
-        }.WithSyntheticRoot(blockless), CancellationToken.None);
+        }.WithSyntheticRoot(blockless)), CancellationToken.None);
 
         var exception = Assert.ThrowsExactly<ArgumentException>(() => new FileIndexSet(
             blocklessFirst ? [blocklessIndex, readyIndex] : [readyIndex, blocklessIndex]));
@@ -146,12 +145,12 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
                 ? Task.CompletedTask
                 : Task.FromException(new InvalidOperationException("production is disabled"))
         };
-        var index = await FileIndex.OpenAsync(new FileIndexOptions
+        var index = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions
         {
 
             CacheMode = CacheMode.Disabled,
             MftSource = SyntheticIndexSource.Create(producer)
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), state == RootState.Offline ? Path.Combine(TreeRoot, "absent") : TreeRoot, 1)), CancellationToken.None);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), state == RootState.Offline ? Path.Combine(TreeRoot, "absent") : TreeRoot, 1))), CancellationToken.None);
 
         try
         {
@@ -314,18 +313,9 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     }
 
     [TestMethod]
-    public void Open_ReadsTheRealFileBehindAnEnumerationEntry()
-    {
-        var entry = _index!.Find(Path.Combine(TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken)!.Value;
-        using var stream = entry.Open(FileAccess.Read);
-        using var reader = new StreamReader(stream);
-        Assert.AreEqual("hello", reader.ReadToEnd());
-    }
-
-    [TestMethod]
     public void Search_AfterARescanSeesNewFiles()
     {
-        File.WriteAllText(Path.Combine(TreeRoot, "Documents", "added.md"), "added");
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "added.md"), length: 5);
         _index!.RescanAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         Assert.HasCount(1, _index!.Search(new SearchQuery("added"), TestContext.CancellationToken));

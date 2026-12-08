@@ -12,6 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDirectoryWalkAdmissionTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     async Task AssertRefusedBeforeAnySideEffect(DirectoryWalkOptions? walk, string expectedText)
@@ -132,8 +134,7 @@ public sealed class FileIndexDirectoryWalkAdmissionTests : IndexTreeTestBase
     public async Task OpenAsync_CopiesTheCollectionsOnceSoLaterEditsDoNotChangeTheWalk()
     {
         var pictures = Path.Combine(Fixture.TreeRoot, "Pictures");
-        Directory.CreateDirectory(pictures);
-        await File.WriteAllTextAsync(Path.Combine(pictures, "holiday.jpg"), "pic", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(pictures, "holiday.jpg"), length: 3);
 
         var names = new List<string> { "Documents" };
         var patterns = new List<Regex> { new(@"^Pictures$") };

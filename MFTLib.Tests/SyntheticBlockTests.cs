@@ -13,6 +13,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed partial class SyntheticBlockTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const ulong Serial = 0x1234;
     static readonly DateTime Moment = new(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc);
     static readonly SyntheticJournalCursor Cursor = new(7, 4096);

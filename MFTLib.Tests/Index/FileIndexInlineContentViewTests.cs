@@ -16,6 +16,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const ulong JournalIdentifier = 7;
     const uint SourceRow = 30;
     static readonly VolumeKey VolumeT = new('T');
@@ -30,8 +32,8 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
     [TestInitialize]
     public void CreateDirectories()
     {
-        Directory.CreateDirectory(SourcePath);
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "other"));
+        MemoryTree.AddDirectory(SourcePath);
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "other"));
     }
 
     [TestCleanup]
@@ -54,14 +56,14 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
             ScanTimestamp = Moment
         };
         var source = new MftIndexSource(producer.Producer, inlineContentReader: reader);
-        return FileIndex.OpenAsync(SyntheticVolumeFacts.Apply(new FileIndexOptions
+        return FileIndex.OpenAsync(Fixture.WithTree(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(SourcePath),
             Producer = ProducerSelection.Automatic,
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot), TestContext.CancellationToken);
+        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot)), TestContext.CancellationToken);
     }
 
     [TestMethod]

@@ -81,7 +81,7 @@ sealed class MemoryDirectoryTree : IDirectorySource
                 throw fault;
             }
 
-            var directory = Find(Segments(path));
+            var directory = TrySegments(path) is { } segments ? Find(segments) : null;
             if (directory?.Children is not { } children)
             {
                 throw new DirectoryNotFoundException($"Could not find a part of the path '{path}'.");
@@ -114,7 +114,7 @@ sealed class MemoryDirectoryTree : IDirectorySource
                 throw fault;
             }
 
-            if (Find(Segments(path)) is { Children: not null } directory)
+            if (TrySegments(path) is { } segments && Find(segments) is { Children: not null } directory)
             {
                 attributes = directory.Attributes;
                 lastWriteTimeUtc = directory.LastWriteTimeUtc;
@@ -168,7 +168,11 @@ sealed class MemoryDirectoryTree : IDirectorySource
         return node;
     }
 
-    string[] Segments(string path)
+    string[] Segments(string path) =>
+        TrySegments(path) ?? throw new ArgumentException($"'{path}' is outside the tree rooted at '{_rootPath}'.", nameof(path));
+
+    /// <summary>The names from the root down to <paramref name="path" />, or null when it is outside the tree: a read of such a path finds no directory, as on a file system.</summary>
+    string[]? TrySegments(string path)
     {
         var relative = Path.GetRelativePath(_rootPath, Normalize(path));
         if (relative == ".")
@@ -178,16 +182,11 @@ sealed class MemoryDirectoryTree : IDirectorySource
 
         if (Path.IsPathRooted(relative))
         {
-            throw new ArgumentException($"'{path}' is outside the tree rooted at '{_rootPath}'.", nameof(path));
+            return null;
         }
 
         var segments = relative.Split(Path.DirectorySeparatorChar);
-        if (segments[0] == "..")
-        {
-            throw new ArgumentException($"'{path}' is outside the tree rooted at '{_rootPath}'.", nameof(path));
-        }
-
-        return segments;
+        return segments[0] == ".." ? null : segments;
     }
 
     static string Normalize(string path) => DirectoryWalkOptions.NormalizePath(path);

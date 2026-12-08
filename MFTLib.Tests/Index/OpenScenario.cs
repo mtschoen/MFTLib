@@ -21,7 +21,7 @@ sealed class OpenScenario : IDisposable
     readonly IndexTreeFixture _fixture;
 
     /// <summary>Builds the scenario over a cache in memory, or on disk for a test whose proof is the real file.</summary>
-    public OpenScenario(bool diskCache = false) => _fixture = new IndexTreeFixture(seedDocuments: false, diskCache);
+    public OpenScenario(bool diskCache = false) => _fixture = new IndexTreeFixture(seedDocuments: false, diskCache, memoryTree: true);
 
     string TreeRoot => _fixture.TreeRoot;
     int _activeProducers;
@@ -65,14 +65,14 @@ sealed class OpenScenario : IDisposable
 
     public string CanonicalBlockPath(char driveLetter) => Path.Combine(CacheDirectory, CanonicalBlockName(driveLetter));
 
-    public FileIndexOptions Options(char driveLetter, bool cacheOnly = false) => new FileIndexOptions
+    public FileIndexOptions Options(char driveLetter, bool cacheOnly = false) => _fixture.WithTree(new FileIndexOptions
     {
 
         CacheDirectory = CacheDirectory,
         BlockStore = _fixture.CacheStore,
         MftSource = new MftIndexSource(ProduceAsync, Source.IndexSource),
         CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), TreeRoot, SerialOf(driveLetter)));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), TreeRoot, SerialOf(driveLetter))));
 
     public void Dispose() => _fixture.Dispose();
 

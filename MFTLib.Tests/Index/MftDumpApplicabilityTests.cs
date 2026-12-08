@@ -166,7 +166,7 @@ public class MftDumpApplicabilityTests
     [TestMethod]
     public async Task StartWatching_ASourceWithNoWatchSourceIsNotApplicable()
     {
-        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var options = fixture.Options(volumeSerial: 0, producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Disabled) with
         {
             MftSource = new MftIndexSource(MftDumpIndexes.Produce)
@@ -232,7 +232,7 @@ public class MftDumpApplicabilityTests
                      (null, false), (new NullWatchSource(), true)
                  })
         {
-            using var fixture = new IndexTreeFixture(seedDocuments: false);
+            using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
             await using var index = await FileIndex.OpenAsync(
                 fixture.Options(volumeSerial: 0, producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Disabled) with
                 {

@@ -13,13 +13,15 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null, CacheMode cacheMode = CacheMode.Persistent) =>
         WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities,
-            cacheMode: cacheMode, store: CacheStore);
+            cacheMode: cacheMode, store: CacheStore, directorySource: MemoryTree);
 
     [TestMethod]
     public async Task SlotRefusal_GrowsAndAppliesEveryRecordOnceInOrder()
@@ -287,7 +289,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
     [TestMethod]
     public async Task ParentAcrossAGrowth_StopsAtTheDirectoryViewsRoot()
     {
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "docs"));
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "docs"));
         await using var volume = await OpenAsync();
         await using var view = await FileIndex.OpenAsync(
             volume.Options with { Root = RootKey.FromDirectory(Path.Combine(TreeRoot, "docs")) },

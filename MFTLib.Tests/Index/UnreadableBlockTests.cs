@@ -17,6 +17,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class UnreadableBlockTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // An unreadable block file needs the file system.
     protected override bool UsesDiskCache => true;
 

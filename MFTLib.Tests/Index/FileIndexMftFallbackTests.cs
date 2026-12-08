@@ -14,6 +14,8 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime FixedMoment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly VolumeKey VolumeT = new('T');
 
@@ -21,14 +23,14 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
 
     FileIndexOptions Options(ProducerSelection selection, MftIndexSource source, RootKey? root = null,
         string? volumeRoot = null, VolumeKey? volume = null, ulong? serial = null) =>
-        SyntheticVolumeFacts.Apply(new FileIndexOptions
+        Fixture.WithTree(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = root ?? VolumeT,
             Producer = selection,
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             MftSource = source
-        }, serial ?? UniqueVolumeSerial, volume: volume ?? VolumeT, volumeRootDirectory: volumeRoot ?? TreeRoot);
+        }, serial ?? UniqueVolumeSerial, volume: volume ?? VolumeT, volumeRootDirectory: volumeRoot ?? TreeRoot));
 
     static BrokerSession FailingSession(Exception failure, Action? onLaunch = null) =>
         new(_ =>
@@ -101,8 +103,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
         var secondRoot = Path.Combine(TreeRoot, "second");
         foreach (var directory in new[] { firstRoot, secondRoot })
         {
-            Directory.CreateDirectory(directory);
-            await File.WriteAllTextAsync(Path.Combine(directory, "readme.md"), "hello", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(directory, "readme.md"), length: 5);
         }
 
         var launches = 0;
@@ -143,8 +144,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
     public async Task Automatic_DirectoryRootFallback_TakesItsWalkSlotAndReleasesTheVolumeSlot()
     {
         var directory = Path.Combine(TreeRoot, "src");
-        Directory.CreateDirectory(directory);
-        await File.WriteAllTextAsync(Path.Combine(directory, "a.txt"), "a", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(directory, "a.txt"), length: 1);
         var directoryKey = RootKey.FromDirectory(directory);
         await using var session = FailingSession(new BrokerLaunchDeclinedException("declined"));
 

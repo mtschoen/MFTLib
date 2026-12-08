@@ -7,6 +7,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class BlockValidationMatrixTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Real-file validation: the tests rewrite and truncate the block file's bytes.
     protected override bool UsesDiskCache => true;
 
@@ -174,15 +176,15 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
     public async Task WrongRootDirectory_ColdScans()
     {
         await SeedCacheAsync();
-        using var differentTreeRootOwner = new TempDirectory("mftlib-other");
-        var differentTreeRoot = differentTreeRootOwner.Path;
-        Directory.CreateDirectory(Path.Combine(differentTreeRoot, "Documents"));
-        await File.WriteAllTextAsync(Path.Combine(differentTreeRoot, "Documents", "readme.md"), "hello", TestContext.CancellationToken);
+        var differentTree = AddMemoryTree();
+        var differentTreeRoot = differentTree.RootPath;
+        differentTree.AddFile(Path.Combine(differentTreeRoot, "Documents", "readme.md"), length: 5);
         var options = new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
-            BlockStore = CacheStore
+            BlockStore = CacheStore,
+            DirectorySource = differentTree
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), differentTreeRoot, 0x0BADF00D, ProducerKind.Enumeration));
 
         await AssertColdScansAsync(options, BlockValidationResult.WrongRootDirectory);

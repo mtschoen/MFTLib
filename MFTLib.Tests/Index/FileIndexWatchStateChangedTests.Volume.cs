@@ -45,7 +45,7 @@ public partial class FileIndexWatchStateChangedTests
         using var fixture = new SharedScanFixture(watches);
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token).WaitAsync(Token);
         var unindexedPath = Path.Combine(fixture.TreeRoot, "unindexed");
-        Directory.CreateDirectory(unindexedPath);
+        fixture.Tree.AddDirectory(unindexedPath);
         await using var offlineView = await fixture.OpenAsync(RootKey.FromDirectory(unindexedPath), Token)
             .WaitAsync(Token);
         var recorder = new WatchStateRecorder(offlineView);

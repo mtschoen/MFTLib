@@ -13,6 +13,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     public TestContext TestContext { get; set; } = null!;
 
     CancellationToken Token => TestContext.CancellationToken;
@@ -273,7 +275,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     {
         SeededBlocks.Write(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('U'), 2),
             volumeSerial: 2, journalIdentifier: 22, nextUsn: 8484, moment: SeededBlocks.SeededMoment, store: CacheStore);
-        return new FileIndexOptions
+        return Fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
@@ -291,7 +293,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
                     SkippedRecordCount: 0));
             }, source.IndexSource),
             CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), TreeRoot, driveLetter == 'T' ? 1u : 2u));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(driveLetter), TreeRoot, driveLetter == 'T' ? 1u : 2u)));
     }
 
     [TestMethod]

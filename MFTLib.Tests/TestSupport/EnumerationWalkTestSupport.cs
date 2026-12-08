@@ -14,6 +14,34 @@ static class EnumerationWalkTestSupport
         producer.Produce(writer, progress, lease, cancellationToken, maximumWorkers);
     }, cancellationToken);
 
+    /// <summary>The tree <see cref="GenerateBranchingTree(string, int, int, int)" /> writes to disk, held in <paramref name="tree" /> instead.</summary>
+    internal static void GenerateBranchingTree(MemoryDirectoryTree tree, string root, int branches, int depth, int filesPerDirectory)
+    {
+        var fixedTime = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        void Populate(string currentPath, int currentDepth)
+        {
+            for (var fileIndex = 0; fileIndex < filesPerDirectory; fileIndex++)
+            {
+                tree.AddFile(Path.Combine(currentPath, $"file-{fileIndex:D3}.txt"), fileIndex + 1, lastWriteTimeUtc: fixedTime);
+            }
+
+            if (currentDepth >= depth)
+            {
+                return;
+            }
+
+            for (var branchIndex = 0; branchIndex < branches; branchIndex++)
+            {
+                var dirPath = Path.Combine(currentPath, $"directory-{branchIndex:D3}");
+                tree.AddDirectory(dirPath, lastWriteTimeUtc: fixedTime);
+                Populate(dirPath, currentDepth + 1);
+            }
+        }
+
+        Populate(root, 1);
+    }
+
     internal static void GenerateBranchingTree(string root, int branches, int depth, int filesPerDirectory)
     {
         const int fixedYear = 2026;

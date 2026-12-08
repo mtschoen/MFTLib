@@ -14,6 +14,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Deleting the block file is the proof that every mapping of it was released.
     protected override bool UsesDiskCache => true;
 
@@ -36,8 +38,8 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
     [TestInitialize]
     public void CreateDirectories()
     {
-        Directory.CreateDirectory(SourcePath);
-        Directory.CreateDirectory(Path.Combine(TreeRoot, "other"));
+        MemoryTree.AddDirectory(SourcePath);
+        MemoryTree.AddDirectory(Path.Combine(TreeRoot, "other"));
     }
 
     static IEnumerable<SyntheticRow> Rows()
@@ -50,7 +52,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
     }
 
     Task<FileIndex> OpenViewAsync() =>
-        FileIndex.OpenAsync(SyntheticVolumeFacts.Apply(new FileIndexOptions
+        FileIndex.OpenAsync(Fixture.WithTree(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(SourcePath),
             Producer = ProducerSelection.Automatic,
@@ -61,7 +63,7 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),
                 ScanTimestamp = Moment
             })
-        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot), TestContext.CancellationToken);
+        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot)), TestContext.CancellationToken);
 
     /// <summary>
     ///     The reviewer's first interleaving: a lookup is admitted at row 30 on the original mapping, then a replacement

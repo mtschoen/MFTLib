@@ -29,7 +29,7 @@ sealed class CheckpointLossFixture : IDisposable
             foreach (var letter in letters)
             {
                 var key = new VolumeKey(char.ToUpperInvariant(letter));
-                _trees[key] = new IndexTreeFixture(seedDocuments, diskCache);
+                _trees[key] = new IndexTreeFixture(seedDocuments, diskCache, memoryTree: true);
             }
         }
         catch
@@ -59,12 +59,20 @@ sealed class CheckpointLossFixture : IDisposable
         IIndexWatchSource? watchSource = null, CacheMode cacheMode = CacheMode.Persistent,
         SyntheticRoot? root = null, char driveLetter = 'T')
     {
-        return _trees.First().Value.WithCache(new FileIndexOptions
+        var chosen = root ?? Root(driveLetter);
+        return TreeOf(chosen).WithTree(_trees.First().Value.WithCache(new FileIndexOptions
         {
             CacheMode = cacheMode,
             MftSource = new MftIndexSource(producer ?? ProduceMftShapedBlock, watchSource)
-        }.WithSyntheticRoot(root ?? Root(driveLetter)));
+        }.WithSyntheticRoot(chosen)));
     }
+
+    /// <summary>Points <paramref name="options" /> at the in-memory tree of the root on <paramref name="driveLetter" />.</summary>
+    internal FileIndexOptions WithTree(FileIndexOptions options, char driveLetter = 'T') =>
+        _trees[new VolumeKey(char.ToUpperInvariant(driveLetter))].WithTree(options);
+
+    /// <summary>The tree that holds <paramref name="root" />'s directory: each root has its own, and an index reads only the tree its options name.</summary>
+    IndexTreeFixture TreeOf(SyntheticRoot root) => _trees.Values.First(tree => tree.TreeRoot == root.RootDirectory);
 
     static VolumeKey VolumeOf(RootKey root) =>
         root.TryGetVolume(out var volume) ? volume : throw new InvalidOperationException($"Journal windows are volume-only, got {root}.");
@@ -74,7 +82,7 @@ sealed class CheckpointLossFixture : IDisposable
         var baseOptions = options ?? Options();
         var perRoot = options?.Root is not null
             ? [baseOptions]
-            : _trees.Keys.Select(key => baseOptions.WithSyntheticRoot(Root(key.Letter))).ToArray();
+            : _trees.Keys.Select(key => _trees[key].WithTree(baseOptions.WithSyntheticRoot(Root(key.Letter)))).ToArray();
         using var journals = JournalWindows.ForVolumes(
             perRoot.ToDictionary(each => VolumeOf(each.Root!.Value), _ => HealthyWindow));
         foreach (var each in perRoot)

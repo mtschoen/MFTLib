@@ -15,19 +15,22 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Deleting the block file is the proof that every mapping of it was released.
     protected override bool UsesDiskCache => true;
 
     FileIndexOptions Options() => Fixture.Options(volumeSerial: UniqueVolumeSerial);
 
-    FileIndexOptions SecondRootOptions(string secondTreeRoot, ulong secondVolumeSerial)
+    FileIndexOptions SecondRootOptions(MemoryDirectoryTree secondTree, ulong secondVolumeSerial)
     {
         return new FileIndexOptions
         {
 
             CacheDirectory = CacheDirectoryPath,
-            BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondTreeRoot, secondVolumeSerial, ProducerKind.Enumeration));
+            BlockStore = CacheStore,
+            DirectorySource = secondTree
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondTree.RootPath, secondVolumeSerial, ProducerKind.Enumeration));
     }
 
     /// <summary>Disposal closes the current block even when a query handle is retained.</summary>
@@ -54,7 +57,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     {
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var retiredHandle = index.Search(new SearchQuery("readme.md", NameMatchMode.Exact), TestContext.CancellationToken).Single();
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
         var currentHandle = index.Search(new SearchQuery("second.md", NameMatchMode.Exact), TestContext.CancellationToken).Single();
 
@@ -87,16 +90,15 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     [TestMethod]
     public async Task RescanAsync_OfAnotherRoot_ReleasesItsRetiredBlockWhileAHandleIsHeld()
     {
-        using var secondTree = new TempDirectory("mftlib-tree");
-        var secondTreeRoot = secondTree.Path;
+        var secondTree = AddMemoryTree();
         var secondVolumeSerial = TestVolumeSerial.GetNext();
-        await File.WriteAllTextAsync(Path.Combine(secondTreeRoot, "unchanged.md"), "unchanged", TestContext.CancellationToken);
+        secondTree.AddFile(Path.Combine(secondTree.RootPath, "unchanged.md"), length: 9);
         await using var indexT = await FileIndex.OpenAsync(Options(), CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(SecondRootOptions(secondTreeRoot, secondVolumeSerial),
+        await using var indexU = await FileIndex.OpenAsync(SecondRootOptions(secondTree, secondVolumeSerial),
             CancellationToken.None);
         var held = indexT.Search(new SearchQuery("readme.md", NameMatchMode.Exact), TestContext.CancellationToken).Single();
         var retiredRelease = ReleaseStateOf(indexU);
-        await File.WriteAllTextAsync(Path.Combine(secondTreeRoot, "second.md"), "second", TestContext.CancellationToken);
+        secondTree.AddFile(Path.Combine(secondTree.RootPath, "second.md"), length: 6);
         await indexU.RescanAsync(CancellationToken.None);
 
         GC.Collect();
@@ -158,7 +160,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
                 gate.WaitForRelease();
             };
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
 
             // Stands in for the snapshot finalizer: the same non-waiting release call, held at the
@@ -334,7 +336,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         var borrow = new SnapshotBorrow(index.CurrentBlock);
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
             Assert.AreNotSame(borrow.RootBlock, index.CurrentBlock,
                 "the rescan did not retire the borrowed snapshot, so this proves nothing");
@@ -379,13 +381,13 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
                 gate.WaitForRelease();
             };
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
 
             var competingRelease = Task.Run(retiredRelease.ReleaseUnborrowed);
             TestGate.WaitSynchronously(reachedTheGate.Entered);
 
-            await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "third.md"), "third", TestContext.CancellationToken);
+            MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "third.md"), length: 5);
             await index.RescanAsync(CancellationToken.None);
 
             var disposal = index.DisposeAsync().AsTask();
@@ -415,8 +417,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     {
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         GC.SuppressFinalize(index.CurrentBlock!.Mapped.Current);
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second",
-            TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
         return index;
     }
@@ -436,8 +437,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         string? retiredPath = null;
         index.Hooks.PublishInsideWriteGate = () =>
             retiredPath = Directory.EnumerateFiles(CacheDirectoryPath, retiredFilePattern).SingleOrDefault();
-        await File.WriteAllTextAsync(Path.Combine(TreeRoot, "Documents", "second.md"), "second",
-            TestContext.CancellationToken);
+        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         await index.RescanAsync(CancellationToken.None);
         index.Hooks.PublishInsideWriteGate = null;
         return (index, retiredRelease, retiredPath);

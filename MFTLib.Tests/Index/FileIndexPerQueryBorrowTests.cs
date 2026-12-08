@@ -13,9 +13,11 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const int CollectionPassLimit = 50;
 
-    TempDirectory? _secondTree;
+    MemoryDirectoryTree? _secondTree;
     ulong _secondSerial;
     int _rescanCount;
 
@@ -24,38 +26,26 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
     public void Initialize()
     {
         _secondSerial = TestVolumeSerial.GetNext();
-        _secondTree = new TempDirectory("mftlib-tree");
-        File.WriteAllText(Path.Combine(_secondTree.Path, "unchanged.md"), "unchanged");
-    }
-
-    /// <summary>Removes the trees and cached blocks.</summary>
-    public override void Dispose()
-    {
-        try
-        {
-            _secondTree?.Dispose();
-        }
-        finally
-        {
-            base.Dispose();
-        }
+        _secondTree = AddMemoryTree();
+        _secondTree.AddFile(Path.Combine(_secondTree.RootPath, "unchanged.md"), length: 9);
     }
 
     public TestContext TestContext { get; set; } = null!;
 
-    FileIndexOptions FirstRootOptions() => new FileIndexOptions
+    FileIndexOptions FirstRootOptions() => Fixture.WithTree(new FileIndexOptions
     {
 
         CacheDirectory = CacheDirectoryPath,
         BlockStore = CacheStore
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial, ProducerKind.Enumeration));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial, ProducerKind.Enumeration)));
 
     FileIndexOptions SecondRootOptions() => new FileIndexOptions
     {
 
         CacheDirectory = CacheDirectoryPath,
-        BlockStore = CacheStore
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), _secondTree!.Path, _secondSerial, ProducerKind.Enumeration));
+        BlockStore = CacheStore,
+        DirectorySource = _secondTree
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), _secondTree!.RootPath, _secondSerial, ProducerKind.Enumeration));
 
     string ReadmePath => Path.Combine(TreeRoot, "Documents", "readme.md");
 
@@ -65,8 +55,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
 
     async Task RescanSecondRootAsync(FileIndex secondIndex)
     {
-        await File.WriteAllTextAsync(Path.Combine(_secondTree!.Path, $"added-{++_rescanCount}.md"), "added",
-            TestContext.CancellationToken);
+        _secondTree!.AddFile(Path.Combine(_secondTree.RootPath, $"added-{++_rescanCount}.md"), length: 5);
         await secondIndex.RescanAsync(TestContext.CancellationToken);
     }
 

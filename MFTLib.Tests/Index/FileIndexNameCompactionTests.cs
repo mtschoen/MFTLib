@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     const ulong KeptRow = 20;
     const ulong TemporaryRow = 21;
 
@@ -23,7 +25,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     Task<WatchGrowthFixture> OpenAsync(BlockCapacities? capacities = null) =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities, store: CacheStore);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, capacities, store: CacheStore, directorySource: MemoryTree);
 
     /// <summary>
     ///     Sixteen name changes that fill the 16-entry delta and leave fourteen of twenty stored names unused: a create

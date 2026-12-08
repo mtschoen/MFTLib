@@ -9,6 +9,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class LocalMftBlockProducerCursorTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // Producer-level tests of real block files: delete-on-close unlink and the canonical file left on disk.
     protected override bool UsesDiskCache => true;
 

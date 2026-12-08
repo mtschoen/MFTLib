@@ -15,6 +15,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     /// <summary>A record past the largest slot region a block can plan, but within 32 bits: its growth plan clamps.</summary>
     const ulong UnplannableRecord = 2_000_000_000;
 
@@ -28,7 +30,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     static SyntheticJournalCursor Cursor(long nextUsn) => new(JournalIdentifier, nextUsn);
 
     Task<WatchGrowthFixture> OpenAsync() =>
-        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, store: CacheStore);
+        WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial, store: CacheStore, directorySource: MemoryTree);
 
     /// <summary>The order changes and faults reach subscribers in, by name and by kind.</summary>
     static ConcurrentQueue<string> RecordEvents(FileIndex index)

@@ -338,7 +338,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
 
     async Task AssertOpenRejectedAsync(InProcessBroker broker, string message, CacheTag cacheTag = default)
     {
-        using var fixture = new IndexTreeFixture(seedDocuments: false);
+        using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var options = fixture.Options(producer: ProducerSelection.MftOnly, cacheMode: CacheMode.Persistent) with
         {
             MftSource = new BrokerMftBlockProducer(Connect(broker.Process)).CreateIndexSource(),

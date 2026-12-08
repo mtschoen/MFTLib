@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     static readonly DateTime Moment = new(2026, 10, 13, 0, 0, 0, DateTimeKind.Utc);
 
     protected override bool SeedDocuments => false;
@@ -26,21 +28,20 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
     string LetterDirectory(char letter)
     {
         var directory = Path.Combine(TreeRoot, letter.ToString());
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "walked.txt"), "owned tree");
+        MemoryTree.AddFile(Path.Combine(directory, "walked.txt"), length: 10);
         return directory;
     }
 
     SyntheticRoot Root(char letter, ProducerKind policy) =>
         SyntheticRoot.Create(new VolumeKey(letter), LetterDirectory(letter), 123, policy);
 
-    FileIndexOptions Options(SyntheticRoot root) => new FileIndexOptions
+    FileIndexOptions Options(SyntheticRoot root) => Fixture.WithTree(new FileIndexOptions
     {
 
         CacheDirectory = Fixture.CacheDirectory,
         BlockStore = Fixture.CacheStore,
         MftSource = SyntheticIndexSource.Create(Producer())
-    }.WithSyntheticRoot(root);
+    }.WithSyntheticRoot(root));
 
     [TestMethod]
     public async Task MixedOpen_EachRootUsesItsProducerAndSetQueriesCombineTheirRows()

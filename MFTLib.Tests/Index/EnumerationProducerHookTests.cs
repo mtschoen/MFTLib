@@ -49,6 +49,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             var created = (Block: block, Writer: new BlockWriter(block));
             var producer = new EnumerationProducer(new EnumerationProducerOptions
             {
+                DirectorySource = Source,
                 RootDirectory = _treeRoot,
                 Root = new VolumeKey('T')
             });
@@ -84,12 +85,12 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             Assert.Inconclusive("Requires at least two processors.");
         }
 
-        Directory.CreateDirectory(Path.Combine(_treeRoot, "Sub1"));
-        Directory.CreateDirectory(Path.Combine(_treeRoot, "Sub2"));
-        Directory.CreateDirectory(Path.Combine(_treeRoot, "Sub3"));
-        await File.WriteAllTextAsync(Path.Combine(_treeRoot, "Sub1", "file1.txt"), "content1", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(_treeRoot, "Sub2", "file2.txt"), "content2", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(_treeRoot, "Sub3", "file3.txt"), "content3", TestContext.CancellationToken);
+        AddDirectory(Path.Combine(_treeRoot, "Sub1"));
+        AddDirectory(Path.Combine(_treeRoot, "Sub2"));
+        AddDirectory(Path.Combine(_treeRoot, "Sub3"));
+        AddFile(Path.Combine(_treeRoot, "Sub1", "file1.txt"), 8);
+        AddFile(Path.Combine(_treeRoot, "Sub2", "file2.txt"), 8);
+        AddFile(Path.Combine(_treeRoot, "Sub3", "file3.txt"), 8);
 
         var leases = new List<EnumerationWalkLimit.Lease>();
         try
@@ -142,6 +143,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             var created = (Block: block, Writer: new BlockWriter(block));
             var producer = new EnumerationProducer(new EnumerationProducerOptions
             {
+                DirectorySource = Source,
                 RootDirectory = _treeRoot,
                 Root = new VolumeKey('T')
             });
@@ -189,7 +191,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
     [TestMethod]
     public async Task Produce_HonoursCancellation_MidWalkDrainsAllWorkers()
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(_treeRoot, 3, 2, 2);
+        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, _treeRoot, 3, 2, 2);
         using var block = TestBlocks.Create(
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
@@ -200,6 +202,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
 
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
@@ -277,12 +280,12 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         var failingDir = Path.Combine(_treeRoot, "failing");
         var healthyDir = Path.Combine(_treeRoot, "healthy");
         var childOfFailing = Path.Combine(failingDir, "child");
-        Directory.CreateDirectory(failingDir);
-        Directory.CreateDirectory(healthyDir);
-        Directory.CreateDirectory(childOfFailing);
-        await File.WriteAllTextAsync(Path.Combine(childOfFailing, "subfile.txt"), "sub", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(failingDir, "file1.txt"), "1", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(healthyDir, "healthy.txt"), "h", TestContext.CancellationToken);
+        AddDirectory(failingDir);
+        AddDirectory(healthyDir);
+        AddDirectory(childOfFailing);
+        AddFile(Path.Combine(childOfFailing, "subfile.txt"), 3);
+        AddFile(Path.Combine(failingDir, "file1.txt"));
+        AddFile(Path.Combine(healthyDir, "healthy.txt"));
 
         var observation = new EnumerationReadObservation();
         EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
@@ -291,6 +294,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
 
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         })
@@ -341,6 +345,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         using var observation = new EnumerationDrainObservation(_treeRoot);
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         })
@@ -407,6 +412,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
 
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
@@ -468,14 +474,15 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
     {
         RequireParallelWorkers();
         CreateDrainTree(2);
-        foreach (var directory in Directory.GetDirectories(_treeRoot))
+        for (var child = 0; child < 2; child++)
         {
-            Directory.CreateDirectory(Path.Combine(directory, "deep"));
+            AddDirectory(Path.Combine(_treeRoot, $"child-{child}", "deep"));
         }
         using var observation = new EnumerationDrainObservation(_treeRoot);
         var progress = new RecordingProgress();
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
+            DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
@@ -530,8 +537,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         _treeRoot = Path.Combine(_treeRoot, "drain");
         for (var child = 0; child < children; child++)
         {
-            var directory = Directory.CreateDirectory(Path.Combine(_treeRoot, $"child-{child}"));
-            File.WriteAllText(Path.Combine(directory.FullName, "file.txt"), "content");
+            AddFile(Path.Combine(_treeRoot, $"child-{child}", "file.txt"), 7);
         }
     }
 

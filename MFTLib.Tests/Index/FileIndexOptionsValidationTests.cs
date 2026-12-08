@@ -12,6 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
 {
+    protected override bool UsesMemoryTree => true;
+
     // One test proves an invalid open leaves a real cache directory's files untouched.
     protected override bool UsesDiskCache => true;
 
@@ -40,8 +42,6 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
     [DataRow(uint.MaxValue)]
     public async Task UndefinedProducerSelection_IsRejected(uint value)
     {
-        Directory.CreateDirectory(TreeRoot);
-
         await AssertInvalidOpenCreatesNothingAsync<ArgumentOutOfRangeException>(
             options => options with { Root = new VolumeKey('T'), Producer = (ProducerSelection)value });
     }
@@ -68,7 +68,8 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
     [TestCategory("DumpFile")]
     public async Task Dump_WithAnMftSelection_Opens(ProducerSelection selection)
     {
-        var dumpFile = MftDumpFixture.WriteFile(TreeRoot, MftDumpFixture.Standard());
+        using var dumpDirectory = new TempDirectory("mftlib-dump");
+        var dumpFile = MftDumpFixture.WriteFile(dumpDirectory.Path, MftDumpFixture.Standard());
         var options = new FileIndexOptions
         {
             MftSource = MftIndexSources.FromMftDumpFile(dumpFile, 'D'),

@@ -7,7 +7,7 @@ namespace MFTLib.Tests.TestSupport;
 /// </summary>
 public sealed class TwoRootQueryFixture : IDisposable
 {
-    readonly IndexTreeFixture _fixture = new(seedDocuments: false);
+    readonly IndexTreeFixture _fixture = new(seedDocuments: false, memoryTree: true);
     FileIndex? _first;
     FileIndex? _second;
 
@@ -17,13 +17,13 @@ public sealed class TwoRootQueryFixture : IDisposable
 
     public async Task<FileIndex> OpenAsync()
     {
-        await SeedRootAsync();
+        SeedRoot();
         return await FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), FirstRoot, 1, ProducerKind.Enumeration)), CancellationToken.None);
     }
 
     public async Task<FileIndex> OpenSecondAsync()
     {
-        await SeedRootAsync();
+        SeedRoot();
         return await FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), SecondRoot, 2, ProducerKind.Enumeration)), CancellationToken.None);
     }
 
@@ -34,17 +34,17 @@ public sealed class TwoRootQueryFixture : IDisposable
         return new FileIndexSet([_first, _second]);
     }
 
-    async Task SeedRootAsync()
+    void SeedRoot()
     {
-        Directory.CreateDirectory(Path.Combine(FirstRoot, "Documents"));
-        Directory.CreateDirectory(Path.Combine(FirstRoot, "Pictures"));
-        Directory.CreateDirectory(Path.Combine(SecondRoot, "Pictures"));
-        await File.WriteAllTextAsync(Path.Combine(FirstRoot, "Documents", "readme.md"), "hello");
-        await File.WriteAllTextAsync(Path.Combine(FirstRoot, "Documents", "report.pdf"), new string('x', 100));
-        await File.WriteAllTextAsync(Path.Combine(FirstRoot, "Pictures", "holiday.jpg"), new string('y', 5000));
-        await File.WriteAllTextAsync(Path.Combine(FirstRoot, "Pictures", "readme.md"), "world");
-        await File.WriteAllTextAsync(Path.Combine(SecondRoot, "notes.md"), new string('z', 300));
-        await File.WriteAllTextAsync(Path.Combine(SecondRoot, "Pictures", "readme.md"), "world");
+        _fixture.Tree.AddDirectory(Path.Combine(FirstRoot, "Documents"));
+        _fixture.Tree.AddDirectory(Path.Combine(FirstRoot, "Pictures"));
+        _fixture.Tree.AddDirectory(Path.Combine(SecondRoot, "Pictures"));
+        _fixture.Tree.AddFile(Path.Combine(FirstRoot, "Documents", "readme.md"), length: 5);
+        _fixture.Tree.AddFile(Path.Combine(FirstRoot, "Documents", "report.pdf"), length: 100);
+        _fixture.Tree.AddFile(Path.Combine(FirstRoot, "Pictures", "holiday.jpg"), length: 5000);
+        _fixture.Tree.AddFile(Path.Combine(FirstRoot, "Pictures", "readme.md"), length: 5);
+        _fixture.Tree.AddFile(Path.Combine(SecondRoot, "notes.md"), length: 300);
+        _fixture.Tree.AddFile(Path.Combine(SecondRoot, "Pictures", "readme.md"), length: 5);
     }
 
     public void Dispose()

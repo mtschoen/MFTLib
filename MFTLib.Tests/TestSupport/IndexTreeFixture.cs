@@ -14,6 +14,7 @@ sealed class IndexTreeFixture : IDisposable
 {
     readonly TempDirectory? _tree;
     readonly MemoryDirectoryTree? _memoryTree;
+    readonly List<MemoryDirectoryTree> _extraTrees = [];
     readonly TempDirectory? _diskCache;
     readonly MemoryCacheDirectory? _memoryCache;
 
@@ -73,6 +74,17 @@ sealed class IndexTreeFixture : IDisposable
         }
     }
 
+    /// <summary>
+    ///     Another in-memory tree, for a test that opens a second root beside <see cref="TreeRoot" />; point that root's options
+    ///     at it with <c>DirectorySource</c>. Like the first tree it names no directory on the disk.
+    /// </summary>
+    internal MemoryDirectoryTree AddMemoryTree()
+    {
+        var tree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        _extraTrees.Add(tree);
+        return tree;
+    }
+
     /// <summary>Options that open the drive letter as a synthetic volume rooted at <see cref="TreeRoot" />.</summary>
     public FileIndexOptions Options(char drive = 'T', ulong volumeSerial = 0x0BADF00D,
         ProducerSelection producer = ProducerSelection.WalkOnly, CacheMode? cacheMode = null) =>
@@ -115,11 +127,14 @@ sealed class IndexTreeFixture : IDisposable
     /// <summary>Fails a test that wrote through the file system under the memory tree's name, which no walk reads.</summary>
     void RequireNothingOnDisk()
     {
-        if (_memoryTree is not null && Directory.Exists(TreeRoot))
+        foreach (var name in _extraTrees.Select(tree => tree.RootPath).Concat(_memoryTree is null ? [] : [TreeRoot]))
         {
-            Directory.Delete(TreeRoot, recursive: true);
-            throw new InvalidOperationException(
-                $"A test wrote to the real file system under the memory tree's name '{TreeRoot}'; give it a real tree.");
+            if (Directory.Exists(name))
+            {
+                Directory.Delete(name, recursive: true);
+                throw new InvalidOperationException(
+                    $"A test wrote to the real file system under the memory tree's name '{name}'; give it a real tree.");
+            }
         }
     }
 }

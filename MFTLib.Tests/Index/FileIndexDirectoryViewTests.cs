@@ -277,7 +277,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
     public async Task AbsentView_ComesBackWhenAnExactSpellingAncestorReplacesThePreferredOne(uint arrivalBits)
     {
         var arrival = (UsnReason)arrivalBits;
-        Directory.CreateDirectory(Path.Combine(SourcePath, "child"));
+        MemoryTree.AddDirectory(Path.Combine(SourcePath, "child"));
         IEnumerable<SyntheticRow> AncestorRows()
         {
             yield return new SyntheticRow(5, ".", 5) { IsDirectory = true };
@@ -290,7 +290,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
             yield return new SyntheticRow(41, "child", 40) { IsDirectory = true };
         }
 
-        var options = SyntheticVolumeFacts.Apply(new FileIndexOptions
+        var options = Fixture.WithTree(SyntheticVolumeFacts.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(Path.Combine(SourcePath, "child")),
             Producer = ProducerSelection.Automatic,
@@ -301,7 +301,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
                 JournalCursor = new SyntheticJournalCursor(JournalIdentifier, 4096),
                 ScanTimestamp = Moment
             })
-        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot);
+        }, UniqueVolumeSerial, volume: VolumeT, volumeRootDirectory: TreeRoot));
         await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
         Assert.AreEqual(RootState.Offline, index.Status.State);
         var view = index.CurrentBlock!.View;
