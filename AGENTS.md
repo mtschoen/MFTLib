@@ -84,7 +84,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 ## CI and quality gates
 
-[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs `windows`, `linux`, `docs` and `linux-package` on PRs, main and merge-train pushes; `windows` and `linux` run `scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`, without `DumpFile` tests (`windows` adds advisory managed coverage, never failing). Full coverage gates and `DumpFile` run nightly, which comments on one issue when coverage drops; a test that writes a dump file carries `[TestCategory("DumpFile")]`. Branch protection requires the wildcard status context `*`: every PR check, including `test / docs`, must resolve as success or Skipped before merge. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never with workflow bootstrap steps.
+[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs `windows`, `linux`, `docs` and `linux-package` on PRs, main and merge-train pushes; `windows` and `linux` run `scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`, excluding `DumpFile` (advisory coverage on PR/merge-train only; main passes `-NoCoverage`, no status). Nightly runs full coverage and `DumpFile` (tag dump-file tests `[TestCategory("DumpFile")]`) and comments on coverage drops. Branch protection requires `*`: every PR check, including `test / docs`, must succeed or skip. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never in workflow steps.
 
 `TEST-REPORT.md` is generated on main by CI and never edited in a pull request.
 

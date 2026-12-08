@@ -1,6 +1,6 @@
 # Coverage procedures
 
-CI gates coverage only in the nightly run (the `windows-coverage` and `linux-coverage` jobs); pull requests and pushes run `scripts/run-tests.ps1` (advisory managed coverlet over the pull request selection, never failing) and `scripts/run-tests-linux.sh` (no instrumentation) ([nightly coverage](quality-gates.md#nightly-coverage-and-dump-file-tests)). The scripts below are the nightly commands and the local coverage procedure.
+CI gates coverage only in the nightly run (the `windows-coverage` and `linux-coverage` jobs); pull requests and merge-train pushes run `scripts/run-tests.ps1` (advisory managed coverlet over the pull request selection, never failing), ordinary main pushes run `scripts/run-tests.ps1 -NoCoverage` (no instrumentation and no advisory status), and Linux runs `scripts/run-tests-linux.sh` (no instrumentation) ([nightly coverage](quality-gates.md#nightly-coverage-and-dump-file-tests)). The scripts below are the nightly commands and the local coverage procedure.
 
 ### Test coverage
 

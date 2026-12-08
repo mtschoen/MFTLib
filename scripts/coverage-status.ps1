@@ -6,8 +6,8 @@ function ConvertFrom-CoveragePercentage {
     return $number
 }
 
-# The nightly run compares with the newest nightly measurement on main ("N% line coverage"). Pull request and push
-# runs report their advisory managed measurement without comparing to main.
+# The nightly run compares with the newest nightly measurement on main ("N% line coverage"). Pull request and
+# merge-train push runs report their advisory managed measurement without comparing to main.
 $script:NightlyCoveragePattern = '^(\d+(?:\.\d+)?)% line coverage$'
 
 # Walks main's first-parent history (up to 100 commits) and returns the percentage of the newest successful
@@ -50,7 +50,7 @@ function ConvertFrom-CoberturaRate {
     return [decimal]::Round($rate * 100, 2, [MidpointRounding]::AwayFromZero)
 }
 
-# Pull request and push runs: report the selection's managed coverage. The status
+# Pull request and merge-train push runs: report the selection's managed coverage. The status
 # is always success, as schoen-lab's ci/post-coverage-status.py posts its
 # receipts: a coverage change never fails the run, and a measurement that cannot be read says
 # "coverage unavailable: <cause>". Only a failed POST returns 1.

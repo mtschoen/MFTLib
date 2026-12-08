@@ -47,35 +47,79 @@ try {
     Copy-Item "$PSScriptRoot/run-tests.ps1" $directory
     Set-Content (Join-Path $directory 'build-windows.ps1') 'param([switch] $NativeOutputSupplied); exit 0'
     $previousWorkspace = $env:GITHUB_WORKSPACE
+    $previousShutdownTimeout = $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT
+    $previousExpectQueryTests = $env:MFTLIB_EXPECT_QUERY_TESTS
     $env:GITHUB_WORKSPACE = $directory
     $results = Join-Path $directory 'TestResults/windows'
     New-Item -ItemType Directory $results | Out-Null
     $trx = Join-Path $results 'tests.trx'
     $cobertura = Join-Path $results 'coverage.cobertura.xml'
     $passingTrx = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary outcome="Completed"><Counters total="2" executed="1" passed="1" failed="0" /></ResultSummary></TestRun>'
+    $expectedProject = Join-Path $directory 'MFTLib.Tests/MFTLib.Tests.csproj'
+    $expectedSharedArgs = @(
+        'test', $expectedProject, '--no-build', '-c', 'Release', '-p:Platform=x64',
+        '--filter', 'TestCategory!=RequiresAdmin&TestCategory!=DumpFile',
+        '--results-directory', $results,
+        '--logger', 'trx;LogFileName=tests.trx',
+        '--verbosity', 'quiet',
+        '--logger', 'console;verbosity=normal'
+    )
+    $captured = @{}
     try {
         function dotnet {
             if ($args[0] -ne 'test') { throw "Unexpected dotnet command: $args" }
+            $captured.Args = @($args)
+            $captured.ShutdownTimeout = $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT
+            $captured.ExpectQueryTests = $env:MFTLIB_EXPECT_QUERY_TESTS
+            $captured.CoberturaExistedBeforeDotnet = Test-Path -LiteralPath $cobertura
+            $captured.TrxExistedBeforeDotnet = Test-Path -LiteralPath $trx
             if ($case.Report) { Set-Content $trx $case.Report }
-            Set-Content $cobertura '<coverage />'
-            $global:LASTEXITCODE = 1
+            if ($case.WriteCobertura) { Set-Content $cobertura '<coverage />' }
+            $global:LASTEXITCODE = $case.DotnetExit
         }
         foreach ($case in @(
-            @{ Name = 'collector failed after passing tests'; Report = $passingTrx; Expected = 0 },
-            @{ Name = 'test failed'; Report = $passingTrx.Replace('failed="0"', 'failed="1"').Replace('Completed', 'Failed'); Expected = 1 },
-            @{ Name = 'run aborted'; Report = $passingTrx.Replace('Completed', 'Aborted'); Expected = 1 },
-            @{ Name = 'stale passing TRX'; Report = ''; Expected = 1 }
+            @{ Name = 'default: collector failed after passing tests'; NoCoverage = $false; Report = $passingTrx; WriteCobertura = $true; DotnetExit = 1; Expected = 0 },
+            @{ Name = 'default: test failed'; NoCoverage = $false; Report = $passingTrx.Replace('failed="0"', 'failed="1"').Replace('Completed', 'Failed'); WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
+            @{ Name = 'default: run aborted'; NoCoverage = $false; Report = $passingTrx.Replace('Completed', 'Aborted'); WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
+            @{ Name = 'default: stale passing TRX'; NoCoverage = $false; Report = ''; WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
+            @{ Name = 'no-coverage: passing run'; NoCoverage = $true; Report = $passingTrx; WriteCobertura = $false; DotnetExit = 0; Expected = 0 },
+            @{ Name = 'no-coverage: nonzero exit with passing TRX'; NoCoverage = $true; Report = $passingTrx; WriteCobertura = $false; DotnetExit = 7; Expected = 7 },
+            @{ Name = 'no-coverage: nonzero exit with stale TRX/Cobertura'; NoCoverage = $true; Report = ''; WriteCobertura = $false; DotnetExit = 3; Expected = 3 }
         )) {
+            $captured.Clear()
+            Remove-Item Env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT -ErrorAction SilentlyContinue
             Set-Content $trx $passingTrx
-            & (Join-Path $directory 'run-tests.ps1')
+            Set-Content $cobertura '<coverage />'
+            $launcherArguments = if ($case.NoCoverage) { @{ NoCoverage = $true } } else { @{} }
+            & (Join-Path $directory 'run-tests.ps1') @launcherArguments
             Assert-Equal $LASTEXITCODE $case.Expected $case.Name
-            if ($case.Expected -eq 0) {
-                Assert-Equal (Test-Path -LiteralPath $cobertura) $false 'failed coverage is not published'
+            Assert-Equal $captured.CoberturaExistedBeforeDotnet $false "$($case.Name): stale Cobertura cleared before dotnet test"
+            Assert-Equal $captured.TrxExistedBeforeDotnet $false "$($case.Name): stale TRX cleared before dotnet test"
+            Assert-Equal $captured.ExpectQueryTests '0' "$($case.Name): MFTLIB_EXPECT_QUERY_TESTS"
+            foreach ($sharedArg in $expectedSharedArgs) {
+                Assert-Equal ($captured.Args -ccontains $sharedArg) $true "$($case.Name): shared arg $sharedArg"
+            }
+            if ($case.NoCoverage) {
+                Assert-Equal ($captured.Args -ccontains '-p:CollectCoverage=false') $true "$($case.Name): CollectCoverage=false"
+                Assert-Equal ($captured.Args -ccontains '-p:CollectCoverage=true') $false "$($case.Name): no CollectCoverage=true"
+                Assert-Equal (@($captured.Args | Where-Object { $_ -like '-p:CoverletOutput*' }).Count) 0 "$($case.Name): no CoverletOutput args"
+                Assert-Equal $captured.ShutdownTimeout $null "$($case.Name): shutdown timeout not set"
+                Assert-Equal (Test-Path -LiteralPath $cobertura) $false "$($case.Name): no Cobertura left"
+            } else {
+                Assert-Equal ($captured.Args -ccontains '-p:CollectCoverage=true') $true "$($case.Name): CollectCoverage=true"
+                Assert-Equal ($captured.Args -ccontains '-p:CoverletOutputFormat=cobertura') $true "$($case.Name): CoverletOutputFormat"
+                Assert-Equal ($captured.Args -ccontains "-p:CoverletOutput=$cobertura") $true "$($case.Name): CoverletOutput"
+                Assert-Equal $captured.ShutdownTimeout '120000' "$($case.Name): shutdown timeout extended"
+                if ($case.Expected -eq 0) {
+                    Assert-Equal (Test-Path -LiteralPath $cobertura) $false 'failed coverage is not published'
+                }
             }
         }
     } finally {
         Remove-Item Function:dotnet
         $env:GITHUB_WORKSPACE = $previousWorkspace
+        if ($null -eq $previousShutdownTimeout) { Remove-Item Env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT -ErrorAction SilentlyContinue } else { $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = $previousShutdownTimeout }
+        if ($null -eq $previousExpectQueryTests) { Remove-Item Env:MFTLIB_EXPECT_QUERY_TESTS -ErrorAction SilentlyContinue } else { $env:MFTLIB_EXPECT_QUERY_TESTS = $previousExpectQueryTests }
     }
 
     $culture = [Threading.Thread]::CurrentThread.CurrentCulture
@@ -272,7 +316,7 @@ try {
     Assert-Equal (Get-MainCoverageBaseline (New-StatusApi @($selectionStatus, $nightlyStatus))) (96.95d) 'nightly baseline skips selection statuses'
     Assert-Throws { Get-MainCoverageBaseline (New-StatusApi @($selectionStatus)) } 'baseline'
 
-    # Pull request and push runs: the selection's managed coverage alone (no comparison with main), always posted as
+    # Pull request and merge-train push runs: the selection's managed coverage alone (no comparison with main), always posted as
     # success, whatever the number.
     $cobertura = Join-Path $directory 'selection.cobertura.xml'
     $stepSummary = Join-Path $directory 'step-summary.md'

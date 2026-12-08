@@ -1210,8 +1210,24 @@ assert_equal "Test Windows build script: invalid         if: false && steps.chan
 root="$real_root"
 workflow_job windows
 block="$workflow_block"
+assert_contains "$block" "- name: Run tests
+        id: run-tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: pwsh
+        env:
+          NATIVE_CACHE_HIT: \${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+          NO_COVERAGE: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          \$testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')
+          if (\$env:NATIVE_CACHE_HIT -eq 'true') { \$testArguments += '-NativeOutputSupplied' }
+          if (\$env:NO_COVERAGE -eq 'true') { \$testArguments += '-NoCoverage' }
+          & pwsh @testArguments
+          exit \$LASTEXITCODE"
 assert_contains "$block" "- name: Post advisory coverage status
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always() && steps.changed-files.outputs.skip_build != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')))
+        continue-on-error: true"
+assert_contains "$block" "- name: Upload pull request coverage artifact
+        if: always() && github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build != 'true'
         continue-on-error: true"
 assert_contains "$block" 'run: bash scripts/ci-preflight.tests.sh'
 assert_contains "$block" 'run: pwsh -NoProfile -File scripts/test-init-pester.ps1'
@@ -1275,6 +1291,11 @@ for job in docs linux-package; do
 done
 job_condition report-guard
 assert_equal "github.event_name == 'pull_request'" "$job_condition_text"
+job_condition added-lines
+assert_equal "always() && github.event_name == 'pull_request' && needs.windows.result != 'skipped'" "$job_condition_text"
+workflow_job added-lines
+assert_contains "$workflow_block" 'needs: [windows]'
+assert_contains "$workflow_block" 'runs-on: ubuntu-latest'
 job_condition publish-report
 assert_equal "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
 job_condition nightly-alert

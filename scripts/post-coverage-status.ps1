@@ -1,5 +1,5 @@
-# -Advisory reports the pull request selection's managed coverage (pull request and push runs; never fails on the
-# number); without it the nightly run's own measurement is validated and posted.
+# -Advisory reports the pull request selection's managed coverage (pull request and merge-train push runs; never fails
+# on the number); without it the nightly run's own measurement is validated and posted.
 param([switch]$Advisory)
 
 $ErrorActionPreference = 'Stop'

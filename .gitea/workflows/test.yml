@@ -7,7 +7,8 @@ on:
   pull_request:
   schedule:
     # Scheduled runs skip every job while the repository variable NIGHTLY_CI is "off" (unset runs them).
-    # The nightly run collects full coverage and runs the DumpFile suite; Windows PR and push coverage is advisory.
+    # The nightly run collects full coverage and runs the DumpFile suite; Windows PR and merge-train coverage is advisory,
+    # and ordinary main pushes run the same selection without coverage instrumentation.
     - cron: '23 5 * * *'
   # Runs the nightly jobs by hand, on any branch; only a main run publishes TEST-REPORT.md.
   workflow_dispatch:
@@ -20,7 +21,8 @@ env:
   DOTNET_NOLOGO: 'true'
 
 jobs:
-  # Pull requests, main pushes and merge-train pushes: advisory managed coverage, excluding DumpFile tests.
+  # Pull requests and merge-train pushes: advisory managed coverage, excluding DumpFile tests.
+  # Main pushes run the same selection without coverage instrumentation and post no advisory status.
   windows:
     if: vars.WINDOWS_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: windows-latest
@@ -125,9 +127,11 @@ jobs:
         shell: pwsh
         env:
           NATIVE_CACHE_HIT: ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+          NO_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           $testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')
           if ($env:NATIVE_CACHE_HIT -eq 'true') { $testArguments += '-NativeOutputSupplied' }
+          if ($env:NO_COVERAGE -eq 'true') { $testArguments += '-NoCoverage' }
           & pwsh @testArguments
           exit $LASTEXITCODE
 
@@ -141,11 +145,11 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/smoke-package-windows.ps1
 
-      # Advisory: the managed coverage of this run's test selection. It posts
-      # success whatever the number (the nightly run is the coverage gate), and it gives the merge train the terminal
-      # pr-crew/coverage status it waits for on its batch commit.
+      # Advisory (pull requests and merge-train pushes only; main pushes run without coverage): the managed coverage of
+      # this run's test selection. It posts success whatever the number (the nightly run is the coverage gate), and it
+      # gives the merge train the terminal pr-crew/coverage status it waits for on its batch commit.
       - name: Post advisory coverage status
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always() && steps.changed-files.outputs.skip_build != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')))
         continue-on-error: true
         shell: pwsh
         env:
