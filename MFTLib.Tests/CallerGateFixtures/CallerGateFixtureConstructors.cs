@@ -9,7 +9,9 @@ namespace MFTLib.Tests.CallerGateFixtures;
 // A parameter with the property's exact name and type that is never stored.
 public record CallerGateIgnoredRecord
 {
+#pragma warning disable IDE1006 // parameter intentionally shares the property's spelling while the constructor does not directly store it in that property's backing field
     public CallerGateIgnoredRecord(int Value)
+#pragma warning restore IDE1006
     {
         Echo = Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
@@ -22,7 +24,9 @@ public record CallerGateIgnoredRecord
 // The only constructor with a Value parameter delegates and never stores it.
 public record CallerGateOverloadRecord(int Seed)
 {
+#pragma warning disable IDE1006 // parameter intentionally shares the property's spelling while the constructor does not directly store it in that property's backing field
     public CallerGateOverloadRecord(int Value, bool flag) : this(Value + (flag ? 1 : 0))
+#pragma warning restore IDE1006
     {
     }
 
@@ -46,7 +50,9 @@ public record CallerGateOtherFieldRecord
 {
     readonly int _other;
 
+#pragma warning disable IDE1006 // parameter intentionally shares the property's spelling while the constructor does not directly store it in that property's backing field
     public CallerGateOtherFieldRecord(int Value)
+#pragma warning restore IDE1006
     {
         _other = Value;
     }
@@ -88,9 +94,11 @@ public record CallerGateGenericRecord<T>(T Item);
 
 public record CallerGateGenericIgnoredRecord<T>
 {
+#pragma warning disable IDE1006 // parameter intentionally shares the property's spelling while the constructor does not directly store it in that property's backing field
     // ReSharper disable once ConvertToPrimaryConstructor
     // aislop-ignore-next-line jb/ConvertToPrimaryConstructor -- the never-stored Value parameter on a generic record is the uncredited case; a primary constructor would store it
     public CallerGateGenericIgnoredRecord(T Value)
+#pragma warning restore IDE1006
     {
         Echo = Value;
     }
@@ -104,9 +112,11 @@ public readonly record struct CallerGateStructRecord(int Amount);
 
 public record struct CallerGateStructIgnoredRecord
 {
+#pragma warning disable IDE1006 // parameter intentionally shares the property's spelling while the constructor does not directly store it in that property's backing field
     // ReSharper disable once ConvertToPrimaryConstructor
     // aislop-ignore-next-line jb/ConvertToPrimaryConstructor -- the never-stored Value parameter on a record struct is the uncredited case; a primary constructor would store it
     public CallerGateStructIgnoredRecord(int Value)
+#pragma warning restore IDE1006
         : this()
     {
         Echo = Value;

@@ -51,42 +51,42 @@ internal static partial class EntryProbe
             return null;
         }
 
-        var isDirectory = ((FileAttributes)information.Attributes & FileAttributes.Directory) != 0;
-        var size = isDirectory ? 0 : (long)(((ulong)information.SizeHigh << 32) | information.SizeLow);
-        var fileIndex = ((ulong)information.IndexHigh << 32) | information.IndexLow;
-        var latest = new[] { basic.CreationTime, basic.LastWriteTime, basic.ChangeTime }.Max();
-        return new EntryProbeResult(isDirectory, size, DateTime.FromFileTimeUtc(basic.LastWriteTime), DateTime.FromFileTimeUtc(latest),
-            information.LinkCount, fileIndex & RecordNumberMask);
+        var isDirectory = ((FileAttributes)information._attributes & FileAttributes.Directory) != 0;
+        var size = isDirectory ? 0 : (long)(((ulong)information._sizeHigh << 32) | information._sizeLow);
+        var fileIndex = ((ulong)information._indexHigh << 32) | information._indexLow;
+        var latest = new[] { basic._creationTime, basic._lastWriteTime, basic._changeTime }.Max();
+        return new EntryProbeResult(isDirectory, size, DateTime.FromFileTimeUtc(basic._lastWriteTime), DateTime.FromFileTimeUtc(latest),
+            information._linkCount, fileIndex & RecordNumberMask);
     }
 
     // BY_HANDLE_FILE_INFORMATION: each FILETIME is two 32-bit halves, so the layout stays 4-byte packed.
     [StructLayout(LayoutKind.Sequential)]
     struct HandleFileInformation
     {
-        internal uint Attributes;
-        internal uint CreationTimeLow;
-        internal uint CreationTimeHigh;
-        internal uint LastAccessTimeLow;
-        internal uint LastAccessTimeHigh;
-        internal uint LastWriteTimeLow;
-        internal uint LastWriteTimeHigh;
-        internal uint VolumeSerialNumber;
-        internal uint SizeHigh;
-        internal uint SizeLow;
-        internal uint LinkCount;
-        internal uint IndexHigh;
-        internal uint IndexLow;
+        internal uint _attributes;
+        internal uint _creationTimeLow;
+        internal uint _creationTimeHigh;
+        internal uint _lastAccessTimeLow;
+        internal uint _lastAccessTimeHigh;
+        internal uint _lastWriteTimeLow;
+        internal uint _lastWriteTimeHigh;
+        internal uint _volumeSerialNumber;
+        internal uint _sizeHigh;
+        internal uint _sizeLow;
+        internal uint _linkCount;
+        internal uint _indexHigh;
+        internal uint _indexLow;
     }
 
     // FILE_BASIC_INFO: the four times as FILETIME values, then the attributes.
     [StructLayout(LayoutKind.Sequential)]
     struct FileBasicInformation
     {
-        internal long CreationTime;
-        internal long LastAccessTime;
-        internal long LastWriteTime;
-        internal long ChangeTime;
-        internal uint Attributes;
+        internal long _creationTime;
+        internal long _lastAccessTime;
+        internal long _lastWriteTime;
+        internal long _changeTime;
+        internal uint _attributes;
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]

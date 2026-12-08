@@ -67,8 +67,10 @@ public sealed record CallerGateAuthoredDeconstructRecord(int Left, int Right)
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1708", Justification = "The fixture pins that a property differing from a positional one only by case is authored.")]
 public sealed record CallerGateCaseSiblingRecord(int First)
 {
+#pragma warning disable IDE1006 // the fixture pins a property that differs from the positional one only by case
     // ReSharper disable once InconsistentNaming
     public string first { get; init; } = "authored";
+#pragma warning restore IDE1006
 
     public int Echo => First;
 }
