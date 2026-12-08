@@ -543,6 +543,12 @@ things to keep in rough sync. Call the installed binary directly - do NOT use
   threshold (`failBelow: 100`) in `.aislop/config.yml`. Treat a failing gate
   like a failing test.
 
+### Local scans versus the pinned Windows gate
+
+A local `aislop scan .` or `aislop scan --staged` is advisory. It runs whichever fork revision is installed (check `git -C "${AISLOP_HOME:-$HOME/aislop}" rev-parse HEAD` against `.aislop/fork-commit`; `aislop --version` is only supplementary metadata because different commits can share a version string), which can differ from the CI pin, and it runs on the local platform. Only the Windows `aislop / quality-gate` job, or its local equivalent `scripts/ci-aislop.ps1` on Windows (see [local CI preflight](#local-ci-preflight)), is the gate: it checks the pinned fork commit and the full engine set.
+
+On Linux the scan is partial. JetBrains InspectCode cannot load `MFTLibNative.vcxproj` without the Visual Studio C++ targets and reports `MSB4278`, Roslynator solution analysis can fail on the installed SDK, and the scan then falls back to per-project analysis that can report warnings on lines the change never touched (AsyncFixer01 in `Benchmark/BenchmarkRunner.MftEnumeration.cs` and `MFTLib/Index/FileIndex.Watch.cs`, IDISP001 in test and in-memory store sources). When a Linux scan reports an engine failure, treat its findings as unverified, record the scanner revision and platform next to the result, and run the full check on Windows. To tell whether a Linux finding is new rather than pre-existing, compare it against the base branch under the same scanner revision and platform or reproduce it independently; a Linux scan is never evidence that the pinned Windows gate passes or fails. Do not suppress rules or edit `.aislop/config.yml` to quiet a partial scan.
+
 ### Independent InspectCode release verification
 
 Before MFTLib 0.3.0 and subsequent releases ship, the whole solution must be verified clean at WARNING severity and above across all projects using JetBrains InspectCode directly:
