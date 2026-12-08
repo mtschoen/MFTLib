@@ -216,7 +216,7 @@ for paths in \
 done
 
 # Path scopes: each tooling self-test is selected by its own inputs; unknown, unsafe or empty input selects all.
-all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert'
+all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert added-lines'
 check_scope_case() {
     local expected="$1" paths="$2" selection
     changed_files_path_scopes <<< "$paths" > "$capture"
@@ -263,6 +263,8 @@ build-script coverage-child|scripts/run-tests.ps1
 coverage-child|scripts/run-tests-linux.sh
 coverage-child nightly-alert|scripts/nightly-alert-issue.sh
 coverage-child nightly-alert|scripts/nightly-alert-issue.tests.sh
+coverage-child added-lines|scripts/added-lines-report.sh
+coverage-child added-lines|scripts/added-lines-report.tests.sh
 coverage-child coverage-status native-build-cache|scripts/coverage-linux.sh
 generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
@@ -1084,6 +1086,7 @@ Run tests: skip_build
 Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
 Post advisory coverage status: skip_build
+Upload pull request coverage artifact: skip_build
 Verify post-clean initialization (destructive): skip_build' "$step_guard_lines"
 step_guards linux
 assert_equal 'Test the consumer sync script: run_sync
@@ -1093,6 +1096,7 @@ Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test the coverage decrease tool: run_generate_test_report
 Test the nightly alert script: run_nightly_alert
+Test the added-lines report script: run_added_lines
 Test optional provisioning and Linux init: run_init
 Verify Linux init Release x64 output: run_init
 Compute the native build cache key: skip_build

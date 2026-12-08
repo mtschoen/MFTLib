@@ -6,7 +6,7 @@
 changed_files_all_path_scopes=(
     preflight-tests build-script aislop-tests coverage-child coverage-status
     generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache
-    nightly-alert
+    nightly-alert added-lines
 )
 
 # Pairs of a case-sensitive glob ("*" also matches "/") and the scope it selects. A path collects every
@@ -90,6 +90,8 @@ changed_files_path_scope_rules=(
     'scripts/benchmark-report-workflow.tests.sh' benchmark-report
     'scripts/nightly-alert-issue.sh' nightly-alert
     'scripts/nightly-alert-issue.tests.sh' nightly-alert
+    'scripts/added-lines-report.sh' added-lines
+    'scripts/added-lines-report.tests.sh' added-lines
     'scripts/native-build-cache.tests.sh' native-build-cache
     'scripts/native-build-cache-key.sh' native-build-cache
     'scripts/build-linux.sh' native-build-cache

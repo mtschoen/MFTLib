@@ -45,6 +45,7 @@ preflight_execute() {
                 bash scripts/coverage-linux.sh --query-instrumentation-only
             ;;
         nightly-alert) bash scripts/nightly-alert-issue.tests.sh ;;
+        added-lines) bash scripts/added-lines-report.tests.sh ;;
         sync) bash scripts/sync_consumers.tests.sh ;;
         linux-package-tests) bash scripts/check-linux-native.tests.sh ;;
         linux-package-build) bash scripts/build-linux.sh ;;
@@ -105,7 +106,7 @@ preflight_main() {
             --only)
                 [[ ( -z "$mode" || "$mode" == only ) && $# -ge 2 ]] || return 2
                 case "$2" in
-                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|windows|linux|sync|linux-package|aislop|init|nightly-alert|windows-coverage|linux-coverage) ;;
+                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|windows|linux|sync|linux-package|aislop|init|nightly-alert|added-lines|windows-coverage|linux-coverage) ;;
                     *) printf 'Unknown scope: %s\n' "$2" >&2; return 2 ;;
                 esac
                 mode=only; scopes+=("$2"); shift 2 ;;
@@ -152,6 +153,7 @@ preflight_main() {
     preflight_gate generate-test-report generate-test-report any generate-test-report
     preflight_gate release-offline release-offline any release-offline
     preflight_gate nightly-alert nightly-alert any nightly-alert
+    preflight_gate added-lines added-lines any added-lines
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate windows init-windows windows init
     else

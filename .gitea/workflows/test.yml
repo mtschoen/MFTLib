@@ -153,12 +153,50 @@ jobs:
           TESTS_OUTCOME: ${{ steps.run-tests.outcome }}
         run: pwsh -NoProfile -File scripts/post-coverage-status.ps1 -Advisory
 
+      # The added-lines job reads this run's coverlet Cobertura file.
+      - name: Upload pull request coverage artifact
+        if: always() && github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: pull-request-coverage
+          path: TestResults/windows/coverage.cobertura.xml
+
       # Run in this job's original checkout: tracked build/test dirt must survive
       # until the script's first post-clean status observation.
       - name: Verify post-clean initialization (destructive)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1
+
+  # Advisory, pull requests only: the executable lines this pull request adds or changes that the Windows run left
+  # uncovered, from diff-cover 12.0.0 in the Linux runner image. It writes the job summary, states a missing tool or
+  # artifact there, and never fails (every step tolerates failure and the script always exits 0).
+  added-lines:
+    needs: [windows]
+    if: always() && github.event_name == 'pull_request' && needs.windows.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+
+      - name: Download the pull request coverage artifact
+        continue-on-error: true
+        # Gitea-native fork, paired with the upload pin: the stock download action cannot read artifacts uploaded by it.
+        uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7
+        with:
+          name: pull-request-coverage
+          path: ${{ runner.temp }}/pull-request-coverage
+
+      - name: Report added-lines coverage
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_REFERENCE: ${{ github.base_ref }}
+        run: bash scripts/added-lines-report.sh "$RUNNER_TEMP/pull-request-coverage/coverage.cobertura.xml" "$BASE_REFERENCE" "$GITHUB_STEP_SUMMARY"
 
   # Nightly (and manual dispatch): managed and native coverage over every non-admin test, DumpFile tests included.
   windows-coverage:
@@ -363,6 +401,10 @@ jobs:
       - name: Test the nightly alert script
         if: steps.changed-files.outputs.run_nightly_alert != 'false'
         run: bash scripts/nightly-alert-issue.tests.sh
+
+      - name: Test the added-lines report script
+        if: steps.changed-files.outputs.run_added_lines != 'false'
+        run: bash scripts/added-lines-report.tests.sh
 
       - name: Test optional provisioning and Linux init
         if: steps.changed-files.outputs.run_init != 'false'

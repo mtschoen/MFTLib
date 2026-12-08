@@ -108,6 +108,7 @@ directory are not inputs.
 | `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
 | `nightly-alert` (`run_nightly_alert`) | Linux Test the nightly alert script | `scripts/nightly-alert-issue.sh`, `nightly-alert-issue.tests.sh` |
+| `added-lines` (`run_added_lines`) | Linux Test the added-lines report script | `scripts/added-lines-report.sh`, `added-lines-report.tests.sh` |
 | `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
 The script syntax steps run before the detector and stay unconditional. The
@@ -191,6 +192,8 @@ The Windows package consumer also writes a small dump to check that the native l
 **Coverage status.** The nightly `windows-coverage` job validates its measurement against the latest successful main-line `pr-crew/coverage` status ([coverage procedures](development-coverage.md)) and posts it on the commit it measured, so the comparison is effectively night against night. Nightly baselines read only nightly statuses (`N% line coverage`).
 
 **Advisory pull request coverage.** The `windows` job's `scripts/run-tests.ps1` collects coverlet Cobertura over the pull request selection (managed code only; no `DumpFile`, native or Linux coverage), and `scripts/post-coverage-status.ps1 -Advisory` attempts to post `pr-crew/coverage` from that measurement on every pull request and push as `N% line coverage (pull request selection)`, with line and branch figures in the job summary. The posted status is always success, and a measurement that cannot be read says `coverage unavailable: <cause>`. A delivery error is logged without failing the Windows job; the merge train can still wait for a missing batch receipt under its own policy. Keep coverage managed-only on this selection to limit instrumentation cost and file writes.
+
+**Added-lines report.** On pull requests the `windows` job uploads its coverlet Cobertura file (`pull-request-coverage`), and the Linux `added-lines` job (a separate job so `linux` does not wait for the Windows run) checks out with full history, downloads it and runs `scripts/added-lines-report.sh`: it normalizes Windows drive-qualified backslash filenames and drive-rooted `<source>` elements in the Cobertura XML to repository-relative slash paths before running `diff-cover <normalized.xml> --compare-branch <merge base> --show-uncovered --format markdown:<file>`, whose markdown lists the executable lines the pull request adds or changes that the run left uncovered. The job summary carries it. It is advisory and never fails: each step tolerates failure and the script exits 0, stating a missing tool, artifact or base in the summary. `diff-cover` 12.0.0 is a prerequisite pinned in the Linux runner image, never installed by a workflow step.
 
 **Nightly decrease.** The `publish-report` job compares the generated report with main's previous nightly report using `tools/coverage_decrease.py`. It flags any decrease in managed line or branch coverage per platform or in Linux native line coverage. Before publishing the report, `scripts/nightly-alert-issue.sh decrease` files or comments on "Nightly coverage decreased". The decrease is advisory; if notification fails, the previous report stays on main for the next comparison. The issue is closed by hand. The rejection of a drop of more than 10 points in the Windows measurement is unchanged.
 
@@ -422,7 +425,7 @@ above decides whether build, coverage, and package gates may be skipped, and
 the [path scopes](#path-scopes) skip each tooling self-test gate
 (`preflight-tests`, `build-script`, `aislop-tests`, `coverage-child`,
 `coverage-status`, `generate-test-report`, `release-offline`, `init-windows`,
-`init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`) whose inputs did not change,
+`init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`, `added-lines`) whose inputs did not change,
 reported as `SKIP <gate>: changed paths exercise none of its inputs`. Empty
 input, inspection failure (including a failed untracked-file enumeration with
 partial output), and failure to load or run the classifier run all selected gates. `--all` and
@@ -445,6 +448,7 @@ unfiltered, subject to their existing host availability.
 | `windows` | Run | Skip | `scripts/run-tests.ps1` (native and managed build, the pull request selection with advisory managed coverage) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
 | `linux` | Skip | Run | `scripts/run-tests-linux.sh` (Release native build, the pull request selection without coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only --release-native` |
 | `nightly-alert` | Run | Run | `scripts/nightly-alert-issue.tests.sh`, offline nightly alert issue decisions (needs `jq`) |
+| `added-lines` | Run | Run | `scripts/added-lines-report.tests.sh`, offline added-lines report decisions with a fake tool |
 | `windows-coverage` (only with `--only`) | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive`, the nightly Windows coverage run |
 | `linux-coverage` (only with `--only`) | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |
