@@ -266,7 +266,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         await scenario.AdvanceIntervalAsync();
 
         using var guard = new CancellationTokenSource();
-        guard.Cancel();
+        await guard.CancelAsync();
         var guardToken = guard.Token;
 
         var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(
