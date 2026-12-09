@@ -33,6 +33,7 @@ public sealed class FileIndexScanShapeMftTests : FileIndexScanShapeTestBase
         {
 
             CacheDirectory = Cache,
+            BlockStore = MemoryCache.Store,
             CacheMode = mode,
             MftSource = new MftIndexSource(ProduceMft, includeFreed: includeFreed),
             Diagnostics = diagnostics.Add

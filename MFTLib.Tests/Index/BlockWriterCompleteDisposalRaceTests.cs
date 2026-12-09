@@ -17,7 +17,7 @@ public class BlockWriterCompleteDisposalRaceTests
     [TestMethod]
     public void Complete_DisposeBeginsAfterItsAccess_FinishesTheFlushThenDisposeUnmaps()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         var block = builder.OpenForWriting();
         var writer = new BlockWriter(block);
 

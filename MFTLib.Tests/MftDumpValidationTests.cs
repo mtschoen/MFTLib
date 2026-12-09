@@ -228,7 +228,7 @@ public sealed class MftDumpValidationTests : IDisposable
     public async Task Produce_RejectedDump_LeavesNoBlockFileBehind()
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, WithRecords(records => records.Remove(5)));
-        var request = Request();
+        var request = Request(onDisk: true);
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(
             () => new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None));
@@ -245,13 +245,13 @@ public sealed class MftDumpValidationTests : IDisposable
         // that is disposed with its delete-on-close handle.
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, Changed(dump => dump[(7 * 1024) + 510] ^= 0xFF));
         var blockPath = Path.Combine(TemporaryDirectoryPath, "rejected-block.mlix");
-        var request = Request() with { BlockPath = blockPath };
+        var request = Request(onDisk: true) with { BlockPath = blockPath };
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(
             () => new MftDumpBlockProducer(path, new FakeTimeProvider()).ProduceAsync(request, CancellationToken.None));
 
         Assert.AreEqual("The dump contains an invalid MFT record fixup.", failure.Message);
-        Assert.IsFalse(File.Exists(blockPath));
+        Assert.IsFalse(request.Store.Exists(blockPath));
     }
 
     [TestMethod]
@@ -362,7 +362,7 @@ public sealed class MftDumpValidationTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         Action cancel = cancellation.Cancel;
         var token = cancellation.Token;
-        var request = Request();
+        var request = Request(onDisk: true);
 
         var cancelled = Assert.ThrowsExactly<OperationCanceledException>(
             () => WriteBatches(request, CancelAfterFirstBatch(cancel), token));
@@ -407,7 +407,7 @@ public sealed class MftDumpValidationTests : IDisposable
 
     InvalidDataException ProduceFails(params Func<ulong, MftRecordTestValues[]>[] batches)
     {
-        var request = Request();
+        var request = Request(onDisk: true);
         var failure = Assert.ThrowsExactly<InvalidDataException>(() => Produce(request, batches));
         Assert.IsFalse(request.Store.Exists(request.BlockPath), "a rejected import leaves no block file");
         return failure;
@@ -439,16 +439,18 @@ public sealed class MftDumpValidationTests : IDisposable
     static MftBlockProducerPipeline.WritePlan StandardWritePlan() =>
         new(StandardGeometry, new BlockStamp(default, new FakeTimeProvider()), new MftScanOptions());
 
-    MftBlockProduceRequest Request() => new()
+    MftBlockProduceRequest Request(bool onDisk = false) => new()
     {
         Volume = 'D',
         VolumeSerial = 0,
         BlockPath = Path.Combine(TemporaryDirectoryPath, $"{Guid.NewGuid():N}.mlix"),
+        Store = onDisk ? FileBlockStore.Instance : MemoryBlockDirectory.Anonymous,
         DeleteOnClose = true
     };
 
     static FileIndexOptions Options(string path, MftIndexSource? source = null, char driveLetter = 'D') => new()
     {
+        BlockStore = MemoryBlockDirectory.Anonymous,
         MftSource = source ?? MftIndexSources.FromMftDumpFile(path, driveLetter)
     };
 

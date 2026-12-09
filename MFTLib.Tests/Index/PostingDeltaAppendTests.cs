@@ -18,7 +18,7 @@ public sealed class PostingDeltaAppendTests : IDisposable
 
     static readonly RowColumns FileColumns = new(0, RowFlags.InUse, 0, 1, Moment.Ticks, 0);
 
-    readonly TempDirectory _directory = new("mftlib-posting-delta");
+    readonly MemoryBlockDirectory _directory = new("mftlib-posting-delta");
     BlockFile _block = null!;
     BlockWriter _writer = null!;
 

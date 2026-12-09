@@ -22,11 +22,14 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
 
     TempDirectory _tempDirectory = null!;
     string TemporaryDirectoryPath => _tempDirectory.Path;
+    MemoryBlockDirectory _blockDirectory = null!;
+    string BlockDirectoryPath => _blockDirectory.Path;
 
     [TestInitialize]
     public void Initialize()
     {
         _tempDirectory = new TempDirectory("mftlib-dump");
+        _blockDirectory = new MemoryBlockDirectory("mftlib-dump-blocks");
     }
 
     public void Dispose()
@@ -35,6 +38,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         MFTLibNative.Hooks.ResetToDefaults();
         FileUtilities.Hooks.ResetToDefaults();
         Kernel32.Hooks.ResetToDefaults();
+        _blockDirectory.Dispose();
         _tempDirectory.Dispose();
     }
 
@@ -70,7 +74,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         var (imagePath, corruptRecord) = WriteImageWithOneCorruptFixup();
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(
-            Path.Combine(TemporaryDirectoryPath, $"{Guid.NewGuid():N}.mlix"),
+            Path.Combine(BlockDirectoryPath, $"{Guid.NewGuid():N}.mlix"),
             ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 16 * 1024,
             volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
@@ -99,7 +103,8 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         {
             Volume = 'C',
             VolumeSerial = 0,
-            BlockPath = Path.Combine(TemporaryDirectoryPath, "local.mlix"),
+            BlockPath = Path.Combine(BlockDirectoryPath, "local.mlix"),
+            Store = _blockDirectory.Store,
             DeleteOnClose = true
         };
 
@@ -123,7 +128,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         SyntheticNtfsImage.Write(imagePath, 64);
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(
-            Path.Combine(TemporaryDirectoryPath, $"{Guid.NewGuid():N}.mlix"),
+            Path.Combine(BlockDirectoryPath, $"{Guid.NewGuid():N}.mlix"),
             ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 16 * 1024,
             volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 

@@ -13,13 +13,22 @@ public sealed class MftBlockGrowthTests : IDisposable
     // Enough 255-character names to outgrow the pool of the first attempt and of its first doubling.
     const uint PoolDoublingNameRows = 30000;
     TempDirectory _tempDirectory = null!;
+    MemoryBlockDirectory _blockDirectory = null!;
 
     public TestContext TestContext { get; set; } = null!;
 
     [TestInitialize]
-    public void Initialize() => _tempDirectory = new TempDirectory("mftlib-growth");
+    public void Initialize()
+    {
+        _tempDirectory = new TempDirectory("mftlib-growth");
+        _blockDirectory = new MemoryBlockDirectory("mftlib-growth-blocks");
+    }
 
-    public void Dispose() => _tempDirectory.Dispose();
+    public void Dispose()
+    {
+        _blockDirectory.Dispose();
+        _tempDirectory.Dispose();
+    }
 
     // The standard dump plans 65536 slots and about 1.5 MB of name pool; 12000 distinct 255-character names need more.
     [TestMethod]
@@ -28,7 +37,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     {
         var path = MftDumpFixture.WriteFile(_tempDirectory.Path, DistinctNameDump(DistinctNameRows), "input.mft");
         var producer = new MftDumpBlockProducer(path, new FakeTimeProvider());
-        var request = Request(Path.Combine(_tempDirectory.Path, "block.mlix"), deleteOnClose: false);
+        var request = Request(Path.Combine(_blockDirectory.Path, "block.mlix"), deleteOnClose: false);
 
         var result = await producer.ProduceAsync(request, TestContext.CancellationToken);
         using var block = result.Block;
@@ -49,7 +58,7 @@ public sealed class MftBlockGrowthTests : IDisposable
         var batchesPerAttempt = new List<int>();
         var plan = new MftBlockProducerPipeline.WritePlan(new NtfsVolumeInformation(16 * 1024, 1024),
             new BlockStamp(default, new FakeTimeProvider()), new MftScanOptions());
-        var request = Request(Path.Combine(_tempDirectory.Path, "early.mlix"), deleteOnClose: false);
+        var request = Request(Path.Combine(_blockDirectory.Path, "early.mlix"), deleteOnClose: false);
 
         var result = MftBlockGrowth.ProduceUntilFit(request, grown => MftBlockProducerPipeline.Write(
             grown, plan,
@@ -77,7 +86,7 @@ public sealed class MftBlockGrowthTests : IDisposable
             CursorQuery = _ => default
         };
         var producer = new LocalMftBlockProducer(new FakeTimeProvider(), null, access);
-        var request = Request(Path.Combine(_tempDirectory.Path, "local.mlix"), deleteOnClose: false);
+        var request = Request(Path.Combine(_blockDirectory.Path, "local.mlix"), deleteOnClose: false);
 
         var result = await producer.CreateIndexSource().Producer(request, TestContext.CancellationToken);
         using var block = result.Block;
@@ -105,7 +114,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     public void ProduceUntilFit_WhenEntriesRunOut_RerunsOnceWithEntriesAtTheSlotCapacity()
     {
         var requests = new List<MftBlockProduceRequest>();
-        var request = Request(Path.Combine(_tempDirectory.Path, "entries.mlix"), deleteOnClose: false);
+        var request = Request(Path.Combine(_blockDirectory.Path, "entries.mlix"), deleteOnClose: false);
 
         using var block = MftBlockGrowth.ProduceUntilFit(request, attempt =>
         {
@@ -124,7 +133,7 @@ public sealed class MftBlockGrowthTests : IDisposable
     public void ProduceUntilFit_WhenRowsRunOut_KeepsTheFlaggedBlock()
     {
         var calls = 0;
-        var request = Request(Path.Combine(_tempDirectory.Path, "rows.mlix"), deleteOnClose: false);
+        var request = Request(Path.Combine(_blockDirectory.Path, "rows.mlix"), deleteOnClose: false);
 
         using var block = MftBlockGrowth.ProduceUntilFit(request, attempt =>
         {
@@ -177,6 +186,7 @@ public sealed class MftBlockGrowthTests : IDisposable
         Volume = 'D',
         VolumeSerial = 0,
         BlockPath = blockPath,
+        Store = MemoryBlockDirectory.StoreFor(blockPath)!,
         DeleteOnClose = deleteOnClose
     };
 

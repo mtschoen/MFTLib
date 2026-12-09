@@ -10,7 +10,7 @@ namespace MFTLib.Tests.Index;
 ///     cannot take the posting refuses the operation before anything is written.
 /// </summary>
 [TestClass]
-public sealed class DeletePendingPostingTests : TempDirectoryTestBase
+public sealed class DeletePendingPostingTests : MemoryBlockDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns FileColumns = new(0, RowFlags.InUse, 32, 0, Moment.Ticks, 0);

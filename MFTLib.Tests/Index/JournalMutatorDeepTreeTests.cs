@@ -18,7 +18,7 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly DateTime ChangeMoment = new(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
 
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     BlockFile _block = null!;
     BlockWriter _writer = null!;
     RootBlock[] _snapshot = null!;
@@ -26,7 +26,7 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-deep-tree");
+        _directory = new MemoryBlockDirectory("mftlib-deep-tree");
         _block = TestBlocks.Create(Path.Combine(_directory.Path, "T-000000000BADF00D.mlix"), ProducerKind.Mft,
             slotCapacity: 256, namePoolCapacity: 4096);
         _writer = new BlockWriter(_block);
@@ -74,7 +74,7 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
     [TestMethod]
     public async Task Apply_UnderAChainPastTheDepthCap_DegradesThatChangeToItsNameAndCommitsTheBatch()
     {
-        using var directory = new TempDirectory("mftlib-past-cap");
+        using var directory = new MemoryBlockDirectory("mftlib-past-cap");
         // Releasing the snapshot releases its block.
         RootBlock[] snapshot =
         [

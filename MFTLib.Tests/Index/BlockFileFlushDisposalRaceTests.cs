@@ -26,7 +26,7 @@ public class BlockFileFlushDisposalRaceTests
 
     static void RunRace(bool holdInsideRangeFlush)
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         var block = builder.OpenForWriting();
         block.Hooks._flushRangeBytes = Environment.SystemPageSize;
 

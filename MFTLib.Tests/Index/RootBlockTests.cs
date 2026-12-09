@@ -80,7 +80,7 @@ public class RootBlockTests
     [TestMethod]
     public void ScheduleDeleteAt_DeletesTheOverridePathInsteadOfTheBlocksOwnPath()
     {
-        using var builder = CompletedBlocks.Create(ScanMoment);
+        using var builder = CompletedBlocks.Create(ScanMoment, onDisk: true);
         var block = builder.OpenForReading(out _)!;
         var rootBlock = new RootBlock(new VolumeKey('T'), block);
 
@@ -96,7 +96,7 @@ public class RootBlockTests
     [TestMethod]
     public void ClearScheduledDelete_RemovesOnlyTheNamedPath()
     {
-        using var builder = CompletedBlocks.Create(ScanMoment);
+        using var builder = CompletedBlocks.Create(ScanMoment, onDisk: true);
         var block = builder.OpenForReading(out _)!;
         var rootBlock = new RootBlock(new VolumeKey('T'), block);
         var restoredPath = builder.BlockPath + ".retired-restored";
@@ -116,7 +116,7 @@ public class RootBlockTests
     [TestMethod]
     public void Release_WithFirstPathHeld_DeletesTheNextScheduledPath()
     {
-        using var builder = CompletedBlocks.Create(ScanMoment);
+        using var builder = CompletedBlocks.Create(ScanMoment, onDisk: true);
         var block = builder.OpenForReading(out _)!;
         var rootBlock = new RootBlock(new VolumeKey('T'), block);
 
@@ -141,7 +141,7 @@ public class RootBlockTests
     [TestMethod]
     public void Release_WithOverridePathReadOnly_DoesNotThrow()
     {
-        using var builder = CompletedBlocks.Create(ScanMoment);
+        using var builder = CompletedBlocks.Create(ScanMoment, onDisk: true);
         var block = builder.OpenForReading(out _)!;
         var rootBlock = new RootBlock(new VolumeKey('T'), block);
 

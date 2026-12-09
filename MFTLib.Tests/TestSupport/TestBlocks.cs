@@ -3,7 +3,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
 
-/// <summary>Creates unseeded blocks; the caller owns the returned mapping.</summary>
+/// <summary>
+///     Creates unseeded blocks; the caller owns the returned mapping. A path under a <see cref="MemoryBlockDirectory" />
+///     is held in that directory's memory store, a block with no path in the shared anonymous one; any other path is a file.
+/// </summary>
 static class TestBlocks
 {
     public static BlockFile Create(string? path = null,
@@ -35,7 +38,7 @@ static class TestBlocks
             DeleteOnClose = deleteOnClose ?? (path is null),
             CacheTag = cacheTag,
             ScanShape = scanShape,
-            Store = store ?? BlockStore.Files
+            Store = store ?? (path is null ? MemoryBlockDirectory.Anonymous : MemoryBlockDirectory.StoreFor(path) ?? BlockStore.Files)
         };
 
     /// <summary>Where the cache stores the block for a root and volume serial.</summary>

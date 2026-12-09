@@ -261,7 +261,7 @@ public sealed class NameSpellingOracleTests
     public async Task Reopen_PreservesTheOracle()
     {
         using var fixture = new Fixture();
-        using var reopened = BlockFile.Open(fixture.Block.Path, fixture.Block.Header.VolumeSerial, out var validation);
+        using var reopened = BlockFile.Open(fixture.Block.Store, fixture.Block.Path, fixture.Block.Header.VolumeSerial, out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(reopened);
         var rootBlock = new RootBlock(new VolumeKey('T'), reopened, rootDirectoryPath: TestRootDirectory.For('T'));

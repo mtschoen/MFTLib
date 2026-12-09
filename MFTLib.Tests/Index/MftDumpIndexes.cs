@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -25,7 +26,8 @@ static class MftDumpIndexes
 
     internal static FileIndexOptions Options(MftIndexSource? source = null) => new()
     {
-        MftSource = source ?? Source()
+        MftSource = source ?? Source(),
+        BlockStore = MemoryBlockDirectory.Anonymous
     };
 
     internal static Task<FileIndex> OpenAsync(MftIndexSource? source = null) =>
@@ -51,7 +53,7 @@ static class MftDumpIndexes
                 JournalCursor = new SyntheticJournalCursor(7, 4096),
                 ScanTimestamp = Moment,
                 CacheTag = request.CacheTag
-            }, Rows());
+            }, Rows(), request.Store);
 
     internal static Task<MftBlockProduceResult> Fail(MftBlockProduceRequest request, CancellationToken _) =>
         Task.FromException<MftBlockProduceResult>(new IOException("The dump file cannot be opened."));

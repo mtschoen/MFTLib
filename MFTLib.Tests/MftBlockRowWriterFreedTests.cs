@@ -13,13 +13,13 @@ public sealed class MftBlockRowWriterFreedTests : IDisposable
 {
     const ushort RootSequence = 5;
     static readonly MftScanOptions IncludingFreed = new() { IncludeFreed = true };
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     string _blockPath = null!;
 
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-row-writer");
+        _directory = new MemoryBlockDirectory("mftlib-row-writer");
         _blockPath = Path.Combine(_directory.Path, "block.bin");
     }
 

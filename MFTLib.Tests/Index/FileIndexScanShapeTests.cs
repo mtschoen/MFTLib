@@ -18,6 +18,7 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
     {
 
         CacheDirectory = Cache,
+        BlockStore = MemoryCache.Store,
         CacheMode = mode,
         Diagnostics = line =>
         {
@@ -235,7 +236,7 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
         }
 
         Assert.IsTrue(RecordedWrongScanShape(diagnostics));
-        Assert.HasCount(2, Directory.GetFiles(Cache, "*.mlix"), "a cache-only open leaves both rejected blocks in place");
+        Assert.HasCount(2, MemoryCache.InspectCached(), "a cache-only open leaves both rejected blocks in place");
     }
 
     [TestMethod]

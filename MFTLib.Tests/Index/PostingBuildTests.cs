@@ -12,7 +12,7 @@ public sealed class PostingBuildTests : IDisposable
 
     static readonly RowColumns RootColumns = new(0, RowFlags.InUse | RowFlags.Directory, 16, 0, Moment.Ticks, 0);
 
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     string _blockPath = null!;
 
     public TestContext TestContext { get; set; } = null!;
@@ -20,7 +20,7 @@ public sealed class PostingBuildTests : IDisposable
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-postings");
+        _directory = new MemoryBlockDirectory("mftlib-postings");
         _blockPath = Path.Combine(_directory.Path, "T-000000000BADF00D.mlix");
     }
 
@@ -254,7 +254,7 @@ public sealed class PostingBuildTests : IDisposable
             new BlockWriter(block).Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         }
 
-        using var reopened = BlockFile.Open(_blockPath, 0x0BADF00D, out var validation);
+        using var reopened = BlockFile.Open(_directory.Store, _blockPath, 0x0BADF00D, out var validation);
 
         Assert.IsNull(validation);
         Assert.IsNotNull(reopened);
@@ -315,7 +315,9 @@ public sealed class PostingBuildTests : IDisposable
     [TestMethod]
     public void WriteToBlock_PublishesThePostingBuildStepBeforeTheFlush()
     {
-        using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 16 * 1024,
+        // The flush step exists only for a block on disk: a memory block is never flushed.
+        using var disk = new TempDirectory("mftlib-postings-flush");
+        using var block = TestBlocks.Create(Path.Combine(disk.Path, "T-000000000BADF00D.mlix"), ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 16 * 1024,
             rootRow: 5);
         var reporter = new RecordingReporter();
         using var source = RowWriting.Source([]);

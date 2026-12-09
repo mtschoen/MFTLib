@@ -9,7 +9,7 @@ namespace MFTLib.Tests.Index;
 ///     block exactly consistent at that record; the index grows the block or skips the record from there.
 /// </summary>
 [TestClass]
-public sealed class JournalMutatorStopTests : TempDirectoryTestBase
+public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
 

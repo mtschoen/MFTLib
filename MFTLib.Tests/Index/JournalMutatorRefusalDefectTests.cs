@@ -9,7 +9,7 @@ namespace MFTLib.Tests.Index;
 ///     leave the block exactly as it was, so the record can be applied whole later.
 /// </summary>
 [TestClass]
-public sealed class JournalMutatorRefusalDefectTests : TempDirectoryTestBase
+public sealed class JournalMutatorRefusalDefectTests : MemoryBlockDirectoryTestBase
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns DirectoryColumns = new(ParentRow: 0, RowFlags.InUse | RowFlags.Directory,

@@ -9,9 +9,6 @@ public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
 {
     protected override bool UsesMemoryTree => true;
 
-    // The capacity probe reads the produced block file.
-    protected override bool UsesDiskCache => true;
-
     static readonly DateTime FixedMoment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
@@ -158,7 +155,8 @@ public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
         static BlockFile CreateHealthyBlock(MftBlockProduceRequest request)
         {
             var location = new MftBlockCapacity.FileLocation(request.Volume, request.BlockPath,
-                request.VolumeSerial, request.DeleteOnClose);
+                request.VolumeSerial, request.DeleteOnClose)
+            { Store = request.Store };
             var identity = new BlockContentIdentity(request.CacheTag, request.ScanShape);
             var geometry = new NtfsVolumeInformation(16 * 1024, 1024);
             var block = BlockFile.Create(MftBlockCapacity.CreateOptions(geometry, location, identity,

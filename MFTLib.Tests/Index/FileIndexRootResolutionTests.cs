@@ -2,6 +2,7 @@ using System.Diagnostics;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -26,6 +27,7 @@ public sealed class FileIndexRootResolutionTests
             Root = RootKey.FromDirectory(directory),
             Producer = ProducerSelection.WalkOnly,
             CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous,
             FinalPath = resolver,
             Diagnostics = diagnostics
         };
@@ -160,7 +162,7 @@ public sealed class FileIndexRootResolutionTests
     public async Task ReopenAfterTheLinkIsRepointed_DiscardsTheWalkBlockOfTheOldTarget()
     {
         using var temp = new TempDirectory("mftlib-resolve-repoint");
-        var cache = Folder(temp.Path, "cache");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var named = Folder(temp.Path, "named");
         var first = Folder(temp.Path, "first");
         var second = Folder(temp.Path, "second");
@@ -168,11 +170,10 @@ public sealed class FileIndexRootResolutionTests
         await File.WriteAllTextAsync(Path.Combine(second, "new.txt"), "x", Token);
         var diagnostics = new List<string>();
 
-        FileIndexOptions Persistent(string target) => Options(named, MapsTo(target), diagnostics.Add) with
+        FileIndexOptions Persistent(string target) => cache.Apply(Options(named, MapsTo(target), diagnostics.Add) with
         {
-            CacheMode = CacheMode.Persistent,
-            CacheDirectory = cache
-        };
+            CacheMode = CacheMode.Persistent
+        });
 
         await using (var seeded = await FileIndex.OpenAsync(Persistent(first), Token))
         {
@@ -192,7 +193,7 @@ public sealed class FileIndexRootResolutionTests
     public async Task ReopenOnAnotherVolume_DoesNotAdoptTheBlockOfTheOldVolume()
     {
         using var temp = new TempDirectory("mftlib-resolve-volume");
-        var cache = Folder(temp.Path, "cache");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var view = Folder(temp.Path, "src");
         var scans = 0;
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
@@ -205,12 +206,11 @@ public sealed class FileIndexRootResolutionTests
             ScanTimestamp = new DateTime(2026, 10, 14, 12, 0, 0, DateTimeKind.Utc)
         });
 
-        FileIndexOptions OnVolume(ulong serial) => SyntheticVolumeFacts.Apply(new FileIndexOptions
+        FileIndexOptions OnVolume(ulong serial) => SyntheticVolumeFacts.Apply(cache.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(view),
-            CacheDirectory = cache,
             MftSource = source
-        }, serial, volume: new VolumeKey('T'), volumeRootDirectory: temp.Path);
+        }), serial, volume: new VolumeKey('T'), volumeRootDirectory: temp.Path);
 
         await using (var seeded = await FileIndex.OpenAsync(OnVolume(1), Token))
         {
@@ -225,7 +225,7 @@ public sealed class FileIndexRootResolutionTests
         await using var otherVolume = await FileIndex.OpenAsync(OnVolume(2), Token);
 
         Assert.AreEqual(2, scans);
-        Assert.HasCount(2, Directory.GetFiles(cache, "*.mlix"));
+        Assert.HasCount(2, cache.InspectCached());
     }
 
     [TestMethod]

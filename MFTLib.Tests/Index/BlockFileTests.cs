@@ -12,7 +12,7 @@ public class BlockFileTests
     [TestMethod]
     public void Open_BlockWithoutCompleteFlag_IsRejected()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
 
         using var block = BlockFile.Open(builder.BlockPath, builder.VolumeSerial, out var validation);
@@ -23,7 +23,7 @@ public class BlockFileTests
     [TestMethod]
     public void CompletedBlock_OpensAndRoundTripsRowsAndNames()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         var root = builder.AddRoot();
         var childRow = builder.AddRow("report.pdf", new RowColumns(root, RowFlags.InUse, 32,
             4096, ScanMoment.Ticks, 0));
@@ -54,7 +54,7 @@ public class BlockFileTests
     [DynamicData(nameof(BlockRejections.Rows), typeof(BlockRejections))]
     public void Open_CorruptBlock_IsRejected(BlockRejectionKind kind)
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
         builder.MutateHeader((ref header) => BlockRejections.Corrupt(ref header, kind));
@@ -68,7 +68,7 @@ public class BlockFileTests
     [TestMethod]
     public void Open_PreviousFormatVersion_IsRejected()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
         builder.MutateHeader((ref header) => header.FormatVersion = BlockLayout.FormatVersion - 1);
@@ -108,7 +108,7 @@ public class BlockFileTests
     [TestMethod]
     public void Open_TruncatedFile_IsRejectedWithoutThrowing()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
         var truncated = Path.Combine(builder.DirectoryPath, "truncated.mlix");
@@ -128,7 +128,7 @@ public class BlockFileTests
     [TestMethod]
     public void Open_NameDescriptorPastUsedPool_OpensAndTheNameReadThrows()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         var childRow = builder.AddRow("report.pdf", 0, RowFlags.InUse, 4096, ScanMoment, sequenceNumber: 0);
         builder.Complete(ScanMoment);
@@ -144,7 +144,7 @@ public class BlockFileTests
     [TestMethod]
     public void Open_NameDescriptorWithUnpublishedId_OpensAndTheNameReadThrows()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         var childRow = builder.AddRow("report.pdf", 0, RowFlags.InUse, 4096, ScanMoment, sequenceNumber: 0);
         builder.Complete(ScanMoment);
@@ -192,7 +192,7 @@ public class BlockFileTests
     [TestMethod]
     public void Rows_LengthIsSlotCapacityNotRowCount()
     {
-        using var builder = new SyntheticBlockBuilder(slotCapacity: 256);
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 256, onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
 
@@ -203,7 +203,7 @@ public class BlockFileTests
     [TestMethod]
     public void Dispose_CalledTwice_IsIdempotent()
     {
-        using var builder = new SyntheticBlockBuilder();
+        using var builder = new SyntheticBlockBuilder(onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
 
@@ -215,7 +215,7 @@ public class BlockFileTests
     [TestMethod]
     public void Length_IsTheTotalMappedByteLength()
     {
-        using var builder = new SyntheticBlockBuilder(slotCapacity: 64, namePoolCapacity: 512);
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 64, namePoolCapacity: 512, onDisk: true);
         builder.AddRoot();
         builder.Complete(ScanMoment);
 

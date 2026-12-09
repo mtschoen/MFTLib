@@ -175,6 +175,20 @@ comment saying why; a single such test builds its own disk fixture
 (`CheckpointLossFixture.OnDisk`, `SharedScanFixture(diskCache: true)`). `WatchHarness` and
 `CrossRootScenario` always use a memory cache.
 
+Blocks a test builds outside a fixture follow the same rule: a class whose subject is not the file store keeps them in
+memory. `SyntheticBlockBuilder` holds its block in a memory store unless built with `onDisk: true` (the byte-level
+`BlockFile` tests, flush races and scheduled deletes pass it), and `Apply` points a production open at that store.
+`MemoryBlockDirectory` (or `MemoryBlockDirectoryTestBase`) replaces a `TempDirectory` in a class that builds blocks with
+`TestBlocks`: `TestBlocks.Create` and `Options` find the store from the path's directory, a block with no path goes to
+the shared `MemoryBlockDirectory.Anonymous` store, and a reopen passes the directory's `Store` to `BlockFile.Open`. Tests
+over a dump or synthetic MFT source set `BlockStore = MemoryBlockDirectory.Anonymous` on their options so the private and
+`CacheMode.Disabled` scratch blocks stay in memory; producers build into `request.Store`. Disposal fails a test that
+created a memory directory's name on the real disk. Block files left on disk are either the subject of the class (the
+file store contract, owner locks, rename and replacement, delete-on-close, flush, raw byte rewrites, file errors, crash
+residue, and the broker and sample-host paths that open their own indexes) or suites explicitly deferred to later
+rollout work (such as `ConsumerJournalIsolationTests`, `FileIndexConcurrentRescanTests`, and
+`MftDumpBlockProducerTests`).
+
 The tree is real unless a class overrides `IndexTreeTestBase.UsesMemoryTree`: the fixture then builds a
 `MemoryDirectoryTree` (seeded with `Documents/readme.md` unless `SeedDocuments` is false), points
 `Options` and `WithTree` at it as the options' internal directory source, and `TreeRoot` names a directory that is
@@ -261,8 +275,10 @@ converting a test changes no public member.
 `TestBlocks` centralizes production-backed block setup in the test assembly.
 `Create` returns an incomplete, unseeded block owned by the caller; `Options`
 supplies the same defaults to named-section and low-level construction tests.
-An omitted path gets a unique temporary file with delete-on-close; a supplied
-path remains caller-owned and persistent unless explicitly overridden.
+An omitted path uses the shared `MemoryBlockDirectory.Anonymous` store with
+delete-on-close; a supplied path uses the `MemoryBlockDirectory` registered for
+its directory (or remains caller-owned and persistent on disk when outside a
+memory block directory) unless explicitly overridden.
 Capacities are exact (the name pool is measured in bytes), and root row zero
 is the default for every producer. `WriteCache` completes and closes an
 inspection seed after any requested post-completion mutation;

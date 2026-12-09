@@ -51,6 +51,7 @@ public sealed class FileIndexBrokerInlineContentTests
         var options = new FileIndexOptions
         {
             CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous,
             MftSource = new MftIndexSource(Produce, inlineContentReader: new BrokerInlineContentReader(_ => Task.FromResult(process)))
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(DriveLetter), directory.Path, volumeSerial));
         await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);

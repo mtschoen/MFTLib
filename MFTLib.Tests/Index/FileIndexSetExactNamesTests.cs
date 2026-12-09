@@ -48,7 +48,8 @@ public sealed class FileIndexSetExactNamesTests
         {
             Root = RootKey.FromDirectory(directory),
             Producer = ProducerSelection.WalkOnly,
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
         }, token);
 
     static void Populate(string root)

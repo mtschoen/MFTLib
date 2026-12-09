@@ -96,7 +96,8 @@ public sealed class FileIndexSetTests
         {
             Root = RootKey.FromDirectory(directory),
             Producer = ProducerSelection.WalkOnly,
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
         }, token);
 
     static void NestedWorkspace(string workspace, out string outerPath, out string innerPath)
@@ -175,7 +176,8 @@ public sealed class FileIndexSetTests
         NestedWorkspace(temp.Path, out _, out var innerPath);
         await using var outer = await FileIndex.OpenAsync(new FileIndexOptions
         {
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), temp.Path, 1)), Token);
         await using var inner = await OpenWalkAsync(innerPath, Token);
         Assert.IsNull(outer.Status.Block);
@@ -218,13 +220,16 @@ public sealed class FileIndexSetTests
         await using var volumeIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+
+            BlockStore = MemoryBlockDirectory.Anonymous
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Enumeration)), Token);
         await using var repoIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(repoRoot),
             Producer = ProducerSelection.WalkOnly,
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
         }, Token);
 
         var set = new FileIndexSet([volumeIndex, repoIndex]);
@@ -265,7 +270,9 @@ public sealed class FileIndexSetTests
         await using var volumeIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
 
-            CacheMode = CacheMode.Disabled
+            CacheMode = CacheMode.Disabled,
+
+            BlockStore = MemoryBlockDirectory.Anonymous
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Enumeration)), Token);
         await using var declinedRepoIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {

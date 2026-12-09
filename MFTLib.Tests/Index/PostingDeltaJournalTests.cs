@@ -17,7 +17,7 @@ public sealed class PostingDeltaJournalTests : IAsyncDisposable
     static readonly DateTime ChangeMoment = new(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns DirectoryColumns = new(0, RowFlags.InUse | RowFlags.Directory, 16, 0, Moment.Ticks, 0);
 
-    readonly TempDirectory _directory = new("mftlib-posting-journal");
+    readonly MemoryBlockDirectory _directory = new("mftlib-posting-journal");
     BlockFile _block = null!;
     BlockWriter _writer = null!;
     RootBlock[] _snapshot = null!;

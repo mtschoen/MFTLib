@@ -23,11 +23,14 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 
     TempDirectory _tempDirectory = null!;
     string TemporaryDirectoryPath => _tempDirectory.Path;
+    MemoryBlockDirectory _blockDirectory = null!;
+    string BlockDirectoryPath => _blockDirectory.Path;
 
     [TestInitialize]
     public void Initialize()
     {
         _tempDirectory = new TempDirectory("mftlib-dump");
+        _blockDirectory = new MemoryBlockDirectory("mftlib-dump-blocks");
     }
 
     public void Dispose()
@@ -36,6 +39,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         MFTLibNative.Hooks.ResetToDefaults();
         FileUtilities.Hooks.ResetToDefaults();
         Kernel32.Hooks.ResetToDefaults();
+        _blockDirectory.Dispose();
         _tempDirectory.Dispose();
     }
 
@@ -51,7 +55,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 
         var (imagePath, freedRecord) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
-        using var block = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "freed-option.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
+        using var block = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "freed-option.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
         var requests = new List<bool>();
         var parse = MFTLibNative.Hooks._parseMftRecordsStreaming;
         MFTLibNative.Hooks._parseMftRecordsStreaming = (handle, freed, bufferSize, control, callback, sink) =>
@@ -152,7 +156,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 
         var (imagePath, freedRecord) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
-        using var block = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "freed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
+        using var block = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "freed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
             new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions { IncludeFreed = true }, expectedVolumeSerial: 0, CancellationToken.None);
@@ -177,8 +181,8 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
         var options = new MftScanOptions { IncludeFreed = includeFreed };
-        using var streamed = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "streamed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
-        using var whole = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "whole.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
+        using var streamed = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "streamed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
+        using var whole = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "whole.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using (var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
                    new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None))

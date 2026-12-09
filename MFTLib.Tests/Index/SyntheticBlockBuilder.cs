@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using MFTLibTestExtensions;
 
 namespace MFTLib.Tests.Index;
@@ -7,21 +8,30 @@ namespace MFTLib.Tests.Index;
 delegate void HeaderMutation(ref BlockHeader header);
 
 /// <summary>
-///     Builds a small, complete block in a fresh temp directory by writing rows and names
-///     directly through the mapped spans. Deliberately independent of the production
-///     BlockWriter and enumeration producer so a failure points at one component.
+///     Builds a small, complete block by writing rows and names directly through the mapped spans.
+///     Deliberately independent of the production BlockWriter and enumeration producer so a failure
+///     points at one component. The block lives in memory under a fresh temp directory's name (the
+///     directory exists, the block file never does) unless <c>onDisk</c> is set, which a test whose
+///     point is the real file passes: byte rewrites, truncation, renames or a stream opened on the path.
 /// </summary>
 sealed class SyntheticBlockBuilder : IDisposable
 {
     readonly TempDirectory _directory = new("mftlib-index");
     readonly BlockFile _block;
+    readonly MemoryBlockStore? _memoryStore;
     uint _nextRow;
 
     public SyntheticBlockBuilder(char driveLetter = 'T', ulong volumeSerial = 0x0BADF00D,
-        uint slotCapacity = 256, uint namePoolCapacity = 4096, uint? nameEntryCapacity = null)
+        uint slotCapacity = 256, uint namePoolCapacity = 4096, uint? nameEntryCapacity = null, bool onDisk = false)
     {
         try
         {
+            if (!onDisk)
+            {
+                _memoryStore = new MemoryBlockStore(new FakeTimeProvider());
+                _memoryStore.PrepareDirectory(DirectoryPath);
+            }
+
             Drive = driveLetter;
             VolumeSerial = volumeSerial;
             BlockPath = Path.Combine(DirectoryPath, $"{driveLetter}-{volumeSerial:X16}.mlix");
@@ -36,11 +46,13 @@ sealed class SyntheticBlockBuilder : IDisposable
                 NameEntryCapacity = nameEntryCapacity ?? slotCapacity,
                 NamePoolCapacity = namePoolCapacity,
                 DeltaCapacity = BlockLayout.ComputeDeltaCapacity(slotCapacity),
-                ScanShape = SyntheticScanShape.Default(ProducerKind.Enumeration)
+                ScanShape = SyntheticScanShape.Default(ProducerKind.Enumeration),
+                Store = Store
             });
         }
         catch
         {
+            _memoryStore?.Dispose();
             _directory.Dispose();
             throw;
         }
@@ -53,6 +65,18 @@ sealed class SyntheticBlockBuilder : IDisposable
     public string DirectoryPath => _directory.Path;
 
     public string BlockPath { get; }
+
+    /// <summary>The store that holds <see cref="BlockPath" />: this builder's memory store, or the file system.</summary>
+    public BlockStore Store => _memoryStore ?? BlockStore.Files;
+
+    /// <summary>
+    ///     <paramref name="options" /> over this builder's cache directory, with the block store that holds the
+    ///     block, so a production open reads it from memory when the builder keeps it there.
+    /// </summary>
+    public FileIndexOptions Apply(FileIndexOptions options) =>
+        _memoryStore is null
+            ? options with { CacheDirectory = DirectoryPath }
+            : options with { CacheDirectory = DirectoryPath, BlockStore = _memoryStore };
 
     /// <summary>Adds the volume root at row 0. The root's parent is itself, per the format.</summary>
     public uint AddRoot(string name = "")
@@ -181,7 +205,7 @@ sealed class SyntheticBlockBuilder : IDisposable
 
     public BlockFile? OpenForReading(out BlockValidationResult? validation)
     {
-        return BlockFile.Open(BlockPath, VolumeSerial, out validation);
+        return BlockFile.Open(Store, BlockPath, VolumeSerial, out validation);
     }
 
     public BlockFile OpenForWriting()
@@ -197,6 +221,7 @@ sealed class SyntheticBlockBuilder : IDisposable
         }
         finally
         {
+            _memoryStore?.Dispose();
             _directory.Dispose();
         }
     }

@@ -11,7 +11,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
     static readonly DateTime ChangeMoment = new(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
 
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     BlockFile _block = null!;
     BlockWriter _writer = null!;
     RootBlock _rootBlock = null!;
@@ -20,7 +20,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-mutate");
+        _directory = new MemoryBlockDirectory("mftlib-mutate");
         _block = TestBlocks.Create(Path.Combine(_directory.Path, "T-000000000BADF00D.mlix"), ProducerKind.Mft, 32);
 
         _writer = new BlockWriter(_block);

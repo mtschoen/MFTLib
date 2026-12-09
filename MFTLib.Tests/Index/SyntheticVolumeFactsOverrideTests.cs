@@ -196,7 +196,8 @@ public sealed class SyntheticVolumeFactsOverrideTests
     static FileIndexOptions Options(RootKey root) => new()
     {
         Root = root,
-        CacheMode = CacheMode.Disabled
+        CacheMode = CacheMode.Disabled,
+        BlockStore = MemoryBlockDirectory.Anonymous
     };
 
     static ResolvedRoot Resolve(FileIndexOptions options) =>

@@ -38,7 +38,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
     {
         var records = Records(recordSize);
         var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Build(recordSize, 16, records));
-        var index = await FileIndex.OpenAsync(new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D') },
+        var index = await FileIndex.OpenAsync(new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D'), BlockStore = MemoryBlockDirectory.Anonymous },
             TestContext.CancellationToken);
         return (index, path, records);
     }
@@ -287,7 +287,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
 
         var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Build(1024, 16 + fileCount, records));
         await using var index = await FileIndex.OpenAsync(
-            new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D') },
+            new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D'), BlockStore = MemoryBlockDirectory.Anonymous },
             TestContext.CancellationToken);
         var entries = index.Search(new SearchQuery(".bin"), TestContext.CancellationToken)
             .Reverse().ToArray();
@@ -327,7 +327,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         var records = Records(1024);
         var path = MftDumpFixture.WriteFile(_directory.Path, MftDumpFixture.Build(1024, 16, records));
         var token = TestContext.CancellationToken;
-        var options = new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D') };
+        var options = new FileIndexOptions { MftSource = MftIndexSources.FromMftDumpFile(path, 'D'), BlockStore = MemoryBlockDirectory.Anonymous };
         await using var first = await FileIndex.OpenAsync(options, token);
         var entry = first.Find(NotesPath, token)!.Value;
         File.Move(path, path + ".original");

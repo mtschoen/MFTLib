@@ -135,6 +135,7 @@ public sealed class MftDumpRescanTests : IDisposable
         });
         var index = await FileIndex.OpenAsync(new FileIndexOptions
         {
+            BlockStore = MemoryBlockDirectory.Anonymous,
             MftSource = MftIndexSources.FromMftDumpFile(path, 'D'),
             ScanProgress = progress
         }, token);
@@ -201,6 +202,7 @@ public sealed class MftDumpRescanTests : IDisposable
         {
             firstTask = FileIndex.OpenAsync(new FileIndexOptions
             {
+                BlockStore = MemoryBlockDirectory.Anonymous,
                 MftSource = source,
                 ScanProgress = firstProgress
             }, token);
@@ -213,6 +215,7 @@ public sealed class MftDumpRescanTests : IDisposable
 
             secondTask = FileIndex.OpenAsync(new FileIndexOptions
             {
+                BlockStore = MemoryBlockDirectory.Anonymous,
                 MftSource = source,
                 ScanProgress = secondProgress
             }, token);
@@ -286,6 +289,7 @@ public sealed class MftDumpRescanTests : IDisposable
 
     static Task<FileIndex> OpenAsync(MftIndexSource source) => FileIndex.OpenAsync(new FileIndexOptions
     {
+        BlockStore = MemoryBlockDirectory.Anonymous,
         MftSource = source
     }, CancellationToken.None);
 

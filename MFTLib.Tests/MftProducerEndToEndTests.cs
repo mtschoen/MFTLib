@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -16,18 +17,23 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
     static readonly SyntheticJournalWindow TrimmedWindow = new(71, 20000, 30000, 4096, 32768);
     TempDirectory _rootOwner = null!;
     string _rootDirectory = null!;
-    string _cacheDirectory = null!;
+    MemoryCacheDirectory _cache = null!;
 
     [TestInitialize]
     public void Initialize()
     {
         _rootOwner = new TempDirectory("mft-end-to-end");
         _rootDirectory = _rootOwner.Path;
-        _cacheDirectory = Path.Combine(_rootDirectory, "cache");
+        _cache = new MemoryCacheDirectory(new FakeTimeProvider());
     }
 
     [TestCleanup]
-    public void Cleanup() => _rootOwner.Dispose();
+    public void Cleanup()
+    {
+        _cache.Dispose();
+        MemoryCacheGuard.RequireNothingOnDisk(_cache);
+        _rootOwner.Dispose();
+    }
 
     public void Dispose() => Cleanup();
 
@@ -236,12 +242,10 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
 
     string At(params string[] segments) => Path.Combine([_rootDirectory, .. segments]);
 
-    FileIndexOptions Options(MftIndexSource source) => new FileIndexOptions
+    FileIndexOptions Options(MftIndexSource source) => _cache.Apply(new FileIndexOptions
     {
-
-        CacheDirectory = _cacheDirectory,
         MftSource = source
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('C'), _rootDirectory, 123));
+    }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('C'), _rootDirectory, 123));
 
     static void AssertReady(FileIndex index)
     {

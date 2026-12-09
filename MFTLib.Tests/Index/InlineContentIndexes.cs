@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 
 namespace MFTLib.Tests.Index;
@@ -64,7 +65,7 @@ static class InlineContentIndexes
         new(Produce, dumpIdentity: new MftDumpSourceIdentity(DumpFilePath, DriveLetter), inlineContentReader: reader);
 
     internal static Task<FileIndex> OpenAsync(IInlineContentReader? reader) =>
-        FileIndex.OpenAsync(new FileIndexOptions { MftSource = Source(reader) }, CancellationToken.None);
+        FileIndex.OpenAsync(new FileIndexOptions { MftSource = Source(reader), BlockStore = MemoryBlockDirectory.Anonymous }, CancellationToken.None);
 
     /// <summary>
     ///     Opens the same rows as the uncached root of synthetic volume <see cref="DriveLetter" />, rooted at
@@ -76,6 +77,7 @@ static class InlineContentIndexes
         {
             Root = new VolumeKey(DriveLetter),
             CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous,
             MftSource = new MftIndexSource(Produce, inlineContentReader: reader)
         }, volumeSerial, volume: new VolumeKey(DriveLetter), volumeRootDirectory: volumeRootDirectory),
             CancellationToken.None);
@@ -94,7 +96,7 @@ static class InlineContentIndexes
                 JournalCursor = new SyntheticJournalCursor(7, 4096),
                 ScanTimestamp = Moment,
                 CacheTag = request.CacheTag
-            }, Rows());
+            }, Rows(), request.Store);
 
     static IEnumerable<SyntheticRow> Rows()
     {

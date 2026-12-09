@@ -28,7 +28,7 @@ public sealed class JournalMutatorParentLinkTests : IAsyncDisposable
     static readonly DateTime Moment = new(2026, 11, 18, 0, 0, 0, DateTimeKind.Utc);
     static readonly DateTime ChangeMoment = new(2026, 11, 18, 6, 0, 0, DateTimeKind.Utc);
 
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     BlockFile _block = null!;
     BlockWriter _writer = null!;
     RootBlock[] _snapshot = null!;
@@ -36,7 +36,7 @@ public sealed class JournalMutatorParentLinkTests : IAsyncDisposable
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-parent-link");
+        _directory = new MemoryBlockDirectory("mftlib-parent-link");
         _block = TestBlocks.Create(Path.Combine(_directory.Path, "T-000000000BADF00D.mlix"), ProducerKind.Mft, 32);
         _writer = new BlockWriter(_block);
         _writer.TryWriteRow(0, "", Directory(parentRow: 0, sequence: 5));

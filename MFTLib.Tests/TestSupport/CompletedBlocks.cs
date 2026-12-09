@@ -4,9 +4,9 @@ namespace MFTLib.Tests.TestSupport;
 
 static class CompletedBlocks
 {
-    public static SyntheticBlockBuilder Create(DateTime scanMoment, char driveLetter = 'T')
+    public static SyntheticBlockBuilder Create(DateTime scanMoment, char driveLetter = 'T', bool onDisk = false)
     {
-        var builder = new SyntheticBlockBuilder(driveLetter);
+        var builder = new SyntheticBlockBuilder(driveLetter, onDisk: onDisk);
         try
         {
             builder.AddRoot();

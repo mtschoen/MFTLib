@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -15,7 +16,8 @@ public sealed class FileIndexCacheTagTests : IDisposable
     string _directory = null!;
     IDisposable? _journalScope;
     string Root => Path.Combine(_directory, "root");
-    string Cache => Path.Combine(_directory, "cache");
+    MemoryCacheDirectory _cache = null!;
+    string Cache => _cache.Path;
     string BlockPath => TestBlocks.CanonicalPath(Cache, new VolumeKey('T'), 123);
 
     [TestInitialize]
@@ -24,7 +26,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
         _directoryOwner = new TempDirectory("mftlib-index-tag");
         _directory = _directoryOwner.Path;
         Directory.CreateDirectory(Root);
-        Directory.CreateDirectory(Cache);
+        _cache = new MemoryCacheDirectory(new FakeTimeProvider());
         _journalScope = JournalIsolation.OverrideJournalWindow(
             _ => new SyntheticJournalWindow(7, 100, 4096, 4096, 65536));
     }
@@ -34,19 +36,19 @@ public sealed class FileIndexCacheTagTests : IDisposable
     {
         _journalScope?.Dispose();
         _journalScope = null;
+        _cache.Dispose();
+        MemoryCacheGuard.RequireNothingOnDisk(_cache);
         _directoryOwner.Dispose();
     }
 
     public void Dispose() => Cleanup();
 
-    FileIndexOptions Options(CacheTag tag, bool cacheOnly = false) => new FileIndexOptions
+    FileIndexOptions Options(CacheTag tag, bool cacheOnly = false) => _cache.Apply(new FileIndexOptions
     {
-
-        CacheDirectory = Cache,
         CacheTag = tag,
         CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent,
         MftSource = new MftIndexSource(Produce)
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), Root, 123));
+    }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), Root, 123));
 
     static BlockFile Build(MftBlockProduceRequest request)
     {
@@ -78,8 +80,10 @@ public sealed class FileIndexCacheTagTests : IDisposable
 
     void Seed(CacheTag tag)
     {
+        _cache.Store.PrepareDirectory(Cache);
         using var block = Build(new MftBlockProduceRequest
         {
+            Store = _cache.Store,
             Volume = 'T',
             VolumeSerial = 123,
             BlockPath = BlockPath,
@@ -109,11 +113,11 @@ public sealed class FileIndexCacheTagTests : IDisposable
         }
         if (cacheDisabled)
         {
-            Assert.IsFalse(File.Exists(BlockPath));
+            Assert.IsFalse(_cache.Store.Exists(BlockPath));
         }
         else
         {
-            Assert.AreEqual(OriginalTag, CacheDirectory.InspectCached(Cache).Single().CacheTag);
+            Assert.AreEqual(OriginalTag, _cache.InspectCached().Single().CacheTag);
         }
     }
 
@@ -129,7 +133,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
         Assert.AreEqual(RootState.Failed, status.State);
         Assert.AreEqual(RootFailureKind.ProducerFailed, status.Failure?.Kind);
         Assert.Contains("cache tag", status.Failure?.Message!);
-        Assert.IsFalse(File.Exists(BlockPath));
+        Assert.IsFalse(_cache.Store.Exists(BlockPath));
     }
 
     [TestMethod]
@@ -190,7 +194,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
                 Assert.AreEqual(RootState.Failed, status.State);
                 Assert.AreEqual(RootFailureKind.CacheIdentityMismatch, status.Failure?.Kind);
                 Assert.IsNull(status.Block);
-                using (var left = BlockFile.Open(BlockPath, 123, out _))
+                using (var left = BlockFile.Open(_cache.Store, BlockPath, 123, out _))
                 {
                     Assert.AreEqual(stored, left?.Header.CacheTag, "a cache-only open leaves the rejected block in place");
                 }
@@ -204,7 +208,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
                 Assert.AreEqual(BlockOrigin.ProducedByScan, status.Block!.Origin);
             }
         }
-        Assert.AreEqual(requested, CacheDirectory.InspectCached(Cache).Single().CacheTag);
+        Assert.AreEqual(requested, _cache.InspectCached().Single().CacheTag);
         await using var reopened = await FileIndex.OpenAsync(Options(requested, true), CancellationToken.None);
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Status.Block!.Origin);
     }
@@ -213,7 +217,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
     public async Task VersionTwoColdScansOnceAndThenWarmStarts()
     {
         Seed(OriginalTag);
-        using (var block = BlockFile.Open(BlockPath, 123, out _))
+        using (var block = BlockFile.Open(_cache.Store, BlockPath, 123, out _))
         {
             Assert.IsNotNull(block);
             block.Header.FormatVersion = 2;
@@ -235,7 +239,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
     public async Task ForeignOwnerPreventsTagValidationAndPrivateScanKeepsItsOwnTag()
     {
         Seed(OriginalTag);
-        using var owner = BlockOwnerLock.TryAcquire(BlockPath);
+        using var owner = _cache.Store.TryAcquireOwner(BlockPath);
         Assert.IsNotNull(owner);
         var requested = new CacheTag("FILE", 1);
         var diagnostics = new List<string>();
@@ -251,7 +255,7 @@ public sealed class FileIndexCacheTagTests : IDisposable
             Assert.AreEqual(requested, privateIndex.CurrentBlock!.Block.Header.CacheTag);
         }
         Assert.DoesNotContain(line => line.Contains("Cache tag mismatch"), diagnostics);
-        using var original = BlockFile.Open(BlockPath, 123, out _);
+        using var original = BlockFile.Open(_cache.Store, BlockPath, 123, out _);
         Assert.IsNotNull(original);
         Assert.AreEqual(OriginalTag, original.Header.CacheTag);
     }

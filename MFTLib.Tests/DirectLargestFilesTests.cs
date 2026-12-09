@@ -40,12 +40,7 @@ public class DirectLargestFilesTests
 
     static async Task<FileIndex> OpenIndexAsync(SyntheticBlockBuilder builder)
     {
-        var index = await FileIndex.OpenAsync(new FileIndexOptions
-        {
-
-            CacheDirectory = builder.DirectoryPath,
-            CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(builder.Drive), builder.DirectoryPath, builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+        var index = await FileIndex.OpenAsync(builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(builder.Drive), builder.DirectoryPath, builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
         Assert.AreEqual(RootState.Ready, index.Status.State, index.Status.Failure?.Message);
         return index;
     }

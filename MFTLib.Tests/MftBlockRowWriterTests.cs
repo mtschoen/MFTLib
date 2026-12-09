@@ -8,13 +8,13 @@ namespace MFTLib.Tests;
 public sealed class MftBlockRowWriterTests : IDisposable
 {
     static readonly DateTime ModifiedUtc = new(2026, 9, 3, 12, 34, 56, DateTimeKind.Utc);
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     string _blockPath = null!;
 
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-row-writer");
+        _directory = new MemoryBlockDirectory("mftlib-row-writer");
         _blockPath = Path.Combine(_directory.Path, "block.bin");
     }
 
