@@ -178,8 +178,8 @@ public static class SyntheticBlock
     ///     the MFTLib tests transfer it to an index.
     /// </summary>
     internal static BlockFile Build(string path, RootKey root, ulong volumeSerial, bool deleteOnClose,
-        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows, BlockStore? store = null) =>
-        Build(new Placement(store ?? BlockStore.Files, path, deleteOnClose), root, volumeSerial, options, rows);
+        SyntheticBlockOptions options, IEnumerable<SyntheticRow> rows, BlockStore store) =>
+        Build(new Placement(store, path, deleteOnClose), root, volumeSerial, options, rows);
 
     /// <summary>Creates the block a producer request names, in the request's store, as <see cref="SyntheticMftProducer" /> does.</summary>
     internal static BlockFile Build(MftBlockProduceRequest request, SyntheticBlockOptions options,

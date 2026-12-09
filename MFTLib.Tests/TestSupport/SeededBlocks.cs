@@ -23,7 +23,7 @@ static class SeededBlocks
 
     /// <summary>Writes the block at <paramref name="path" /> and closes it, leaving only the file on disk.</summary>
     public static void Write(string path, ulong volumeSerial, ulong journalIdentifier, long nextUsn, DateTime moment,
-        bool deleteOnClose = false, BlockStore? store = null)
+        BlockStore store, bool deleteOnClose = false)
     {
         using var block = Create(path, volumeSerial, deleteOnClose, default, journalIdentifier, nextUsn, moment,
             RootRows(moment), store);
@@ -34,7 +34,7 @@ static class SeededBlocks
     ///     when it closes; <paramref name="created" /> sees the block before any row is written.
     /// </summary>
     public static BlockFile BuildObserved(string path, ulong volumeSerial, ulong journalIdentifier, long nextUsn,
-        DateTime moment, Action<BlockFile> created, BlockStore? store = null)
+        DateTime moment, Action<BlockFile> created, BlockStore store)
     {
         return SyntheticBlock.Build(path, RootFor(path), volumeSerial, deleteOnClose: false, new SyntheticBlockOptions
         {
@@ -79,7 +79,7 @@ static class SeededBlocks
     }
 
     static BlockFile Create(string path, ulong volumeSerial, bool deleteOnClose, CacheTag cacheTag,
-        ulong journalIdentifier, long nextUsn, DateTime moment, IEnumerable<SyntheticRow> rows, BlockStore? store)
+        ulong journalIdentifier, long nextUsn, DateTime moment, IEnumerable<SyntheticRow> rows, BlockStore store)
     {
         return SyntheticBlock.Build(path, RootFor(path), volumeSerial, deleteOnClose, new SyntheticBlockOptions
         {
