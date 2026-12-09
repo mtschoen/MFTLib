@@ -240,10 +240,10 @@ The default (non-cooperative) mode was measured to starve broker tests under
 load, so it is not used.
 
 No test carries its own real-time bound: there is no per-wait guard constant, and
-the banned timed waits are build errors. The single-argument `WaitHandle.WaitOne(int)`
-overload remains legal, including with a nonzero argument, for the two zero-time probes
-in `JournalBrokerHostRealSeamsTests.Operations.cs`; the analyzer cannot distinguish
-those probes from a timed wait. Protocol timeout assertions and fake-clock inputs
+the banned timed waits, including `WaitHandle.WaitOne(int)`, are build errors.
+Read a signalled state without waiting (`CancellationToken.IsCancellationRequested`,
+`ManualResetEventSlim.IsSet`) or await the signal; a native-signalled event is awaited
+with `IdleUsnPipe.AwaitSignalAsync`. Protocol timeout assertions and fake-clock inputs
 remain independent scenario data.
 
 ## Wall-clock ban

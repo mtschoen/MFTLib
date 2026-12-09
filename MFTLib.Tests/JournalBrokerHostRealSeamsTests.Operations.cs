@@ -420,14 +420,13 @@ public partial class JournalBrokerHostRealSeamsTests
                     await IdleUsnPipe.AwaitSignalAsync(own.CancelAttempted, TestContext.CancellationToken);
                     pipes.Remove(pipe);
                     Assert.AreEqual(volumeCount - pipes.Count, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
-                    Assert.IsFalse(idlePipe.CancelAttempted.WaitOne(0), "A sibling's cancel must not reach this volume's read.");
                 }
             }
 
             // Ending the session cancels every channel still armed.
             await harness.CloseControlAsync();
             await harness.Serve.WaitAsync(TestContext.CancellationToken);
-            Assert.IsTrue(idlePipe.CancelAttempted.WaitOne(0));
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.CancelAttempted, TestContext.CancellationToken);
             Assert.AreEqual(volumeCount, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
 
             foreach (var pipe in pipes)

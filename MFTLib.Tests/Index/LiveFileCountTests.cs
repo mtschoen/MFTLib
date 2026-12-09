@@ -14,8 +14,6 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class LiveFileCountTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     static readonly RowColumns LiveFile = new(0, RowFlags.InUse, 0, 10, 0, 0);
     static readonly RowColumns LiveDirectory = new(0, RowFlags.InUse | RowFlags.Directory, 16, 0, 0, 0);
     static readonly RowColumns DeletedFile = new(0, RowFlags.InUse | RowFlags.Tombstone, 0, 10, 0, 0);

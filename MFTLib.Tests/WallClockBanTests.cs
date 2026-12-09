@@ -83,6 +83,7 @@ public sealed partial class WallClockBanTests
                     internal static Task<int> WaitGenericTask(TimeProvider clock) => Task.FromResult(1).WaitAsync(TimeSpan.FromSeconds(1), clock);
                     internal static Task<int> WaitGenericTaskWithToken(TimeProvider clock, CancellationToken token) => Task.FromResult(1).WaitAsync(TimeSpan.FromSeconds(1), clock, token);
                     internal static TimeProvider ReadSystemClock() => TimeProvider.System;
+                    internal static bool WaitForHandle(WaitHandle handle) => handle.WaitOne(1);
                 }
                 """;
             await File.WriteAllTextAsync(probePath, probeSource, TestContext.CancellationToken);
@@ -133,7 +134,7 @@ public sealed partial class WallClockBanTests
             var rejectedLines = ProbeRs0030ErrorRegex().Matches(combinedOutput)
                 .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
                 .Distinct().ToArray();
-            CollectionAssert.AreEquivalent(new[] { 9, 10, 11, 12, 13 }, rejectedLines,
+            CollectionAssert.AreEquivalent(new[] { 9, 10, 11, 12, 13, 14 }, rejectedLines,
                 $"Expected RS0030 at each probe call in {projectRelativePath}.{Environment.NewLine}{combinedOutput}");
         }
         finally
