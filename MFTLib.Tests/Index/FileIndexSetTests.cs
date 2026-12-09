@@ -1,5 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
+using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -259,7 +261,7 @@ public sealed class FileIndexSetTests
     public async Task Find_WhenTheOwningMemberIsBlockless_ReturnsNull()
     {
         using var rootDir = new TempDirectory("mftlib-set-blockless");
-        using var cacheDir = new TempDirectory("mftlib-set-cache");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var volumeRoot = Path.Combine(rootDir.Path, "volume");
         var repoRoot = Path.Combine(rootDir.Path, "work", "repo");
         Directory.CreateDirectory(volumeRoot);
@@ -274,13 +276,12 @@ public sealed class FileIndexSetTests
 
             BlockStore = MemoryBlockDirectory.Anonymous
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Enumeration)), Token);
-        await using var declinedRepoIndex = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var declinedRepoIndex = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(repoRoot),
             Producer = ProducerSelection.WalkOnly,
-            CacheDirectory = cacheDir.Path,
             CacheMode = CacheMode.ExistingOnly
-        }, Token);
+        }), Token);
         Assert.AreEqual(RootState.Failed, declinedRepoIndex.Status.State);
 
         var set = new FileIndexSet([volumeIndex, declinedRepoIndex]);
@@ -291,16 +292,14 @@ public sealed class FileIndexSetTests
     public async Task Queries_FanOutInMemberOrderAndSkipBlocklessMembers()
     {
         using var fixture = new TwoRootQueryFixture();
-        using var cacheDir = new TempDirectory("mftlib-set-fanout-cache");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         using var blocklessRoot = new TempDirectory("mftlib-set-fanout-blockless");
         await using var first = await fixture.OpenAsync();
         await using var second = await fixture.OpenSecondAsync();
-        await using var blockless = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var blockless = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions
         {
-
-            CacheDirectory = cacheDir.Path,
             CacheMode = CacheMode.ExistingOnly
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('V'), blocklessRoot.Path, 3)), Token);
+        }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('V'), blocklessRoot.Path, 3)), Token);
 
         var forward = new FileIndexSet([first, blockless, second]);
         var reverse = new FileIndexSet([second, blockless, first]);
