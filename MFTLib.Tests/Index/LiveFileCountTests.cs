@@ -21,8 +21,6 @@ public sealed class LiveFileCountTests
     static readonly RowColumns DeletedFile = new(0, RowFlags.InUse | RowFlags.Tombstone, 0, 10, 0, 0);
     static readonly RowColumns UnusedFile = new(0, RowFlags.None, 0, 10, 0, 0);
 
-    public TestContext TestContext { get; set; } = null!;
-
     /// <summary>Counts live non-directory rows by visiting every row, the result the header must hold without a pass.</summary>
     internal static uint CountLiveFiles(BlockFile block)
     {
