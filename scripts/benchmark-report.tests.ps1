@@ -217,6 +217,33 @@ Assert-Equal $threw $true 'a failed benchmark command throws'
 Assert-Equal ((Get-ChildItem -LiteralPath $fixture.Baselines -File | ForEach-Object { $_.Name }) -join ',') '2026-11-18-98df2955.txt' 'a failed capture leaves the committed report untouched'
 Remove-Item -LiteralPath $fixture.Root -Recurse -Force
 
+# Default process launch from a nested script scope. The workflow dot-sources the capture library inside refresh.ps1, below the
+# global scope, and passes no -RunBenchmark, so the closure built inside Invoke-BenchmarkReportCapture must still resolve
+# Invoke-BenchmarkProcess. A fresh process runs it so no copy of the library at this file's top level masks a binding failure;
+# a trivial batch file stands in for Benchmark.exe.
+$fixture = New-CaptureFixture $fullReference
+$nestedScript = Join-Path $fixture.Root 'nested-capture.ps1'
+Set-Content -LiteralPath $nestedScript -Encoding utf8 -Value @'
+param([string] $LibraryPath, [string] $BenchmarkPath, [string] $BaselineDirectory, [string] $ScratchDirectory)
+$ErrorActionPreference = 'Stop'
+function Invoke-NestedCapture {
+    . $LibraryPath
+    Invoke-BenchmarkReportCapture -BenchmarkPath $BenchmarkPath -BaselineDirectory $BaselineDirectory `
+        -ScratchDirectory $ScratchDirectory -ShortSha 'abcd1234' -GetNow { [DateTime]::new(2026, 11, 27) }
+}
+$capture = Invoke-NestedCapture
+Write-Output "passed=$(@($capture.Comparison | Where-Object { $_.Status -eq 'pass' }).Count) report=$($capture.ReportName)"
+'@
+$fakeBenchmarkPath = Join-Path $fixture.Root 'fake-benchmark.cmd'
+[IO.File]::WriteAllText($fakeBenchmarkPath, (@(
+    '@echo off', 'if "%~1"=="compare" exit /b 0', 'set "last="', ':loop', 'if "%~1"=="" goto done',
+    'set "last=%~1"', 'shift', 'goto loop', ':done', '>"%last%" echo section', 'exit /b 0') -join "`r`n") + "`r`n")
+$nestedOutput = & (Get-Process -Id $PID).Path -NoProfile -File $nestedScript -LibraryPath (Join-Path $PSScriptRoot 'benchmark-report-capture.ps1') `
+    -BenchmarkPath $fakeBenchmarkPath -BaselineDirectory $fixture.Baselines -ScratchDirectory $fixture.Scratch 2>&1 | Out-String
+Assert-Equal $LASTEXITCODE 0 'the default process launch succeeds from a nested script scope'
+Assert-Contains $nestedOutput 'passed=8 report=2026-11-27-abcd1234.txt' 'the default process launch runs every recipe comparison'
+Remove-Item -LiteralPath $fixture.Root -Recurse -Force
+
 # Skip decision.
 $bot = 'test-report-bot'
 function Get-Decision($Head, $Authors) { (Get-BenchmarkRefreshDecision -ReportShortSha '98df2955' -HeadSha $Head -AuthorNames $Authors -BotName $bot).Run }

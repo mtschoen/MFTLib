@@ -43,7 +43,10 @@ function Invoke-BenchmarkReportCapture {
         [scriptblock] $GetNow = { [DateTime]::UtcNow }
     )
     if (-not $RunBenchmark) {
-        $RunBenchmark = { param($Arguments) Invoke-BenchmarkProcess -BenchmarkPath $BenchmarkPath -Arguments $Arguments }.GetNewClosure()
+        # GetNewClosure binds the block to a dynamic module whose scope is a child of the global scope, so it cannot see a
+        # function dot-sourced into a nested script scope. Capture the function itself and call that reference.
+        $launchProcess = Get-Command -Name Invoke-BenchmarkProcess -CommandType Function
+        $RunBenchmark = { param($Arguments) & $launchProcess -BenchmarkPath $BenchmarkPath -Arguments $Arguments }.GetNewClosure()
     }
     $references = @(Get-ChildItem -LiteralPath $BaselineDirectory -Filter '*.txt' -File)
     if ($references.Count -ne 1) { throw 'Expected exactly one committed release report to compare against.' }
