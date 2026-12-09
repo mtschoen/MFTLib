@@ -187,6 +187,7 @@ CURL
     slurp output_text TEST-REPORT.md
     [[ "$nl$output_text" == *"${nl}Workflow run: 30$nl"* ]]
     slurp output_text "$RUNNER_TEMP/coverage-decreases.txt"
+    output_text="${output_text//$'\r'$'\n'/$nl}"
     [[ "$nl$output_text$nl" == *"${nl}Linux managed line: 95.00% -> 94.00% (-1.00)$nl"* ]]
 )
 checks=$((checks + 1))
