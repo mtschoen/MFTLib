@@ -76,9 +76,9 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         // A version 11 block carries no proof that its scan checked the serial on its scan handle.
         var blockPath = TestBlocks.CanonicalPath(cacheDirectory, new VolumeKey('C'), ServedSerial);
-        var bytes = await File.ReadAllBytesAsync(blockPath);
+        var bytes = await File.ReadAllBytesAsync(blockPath, TestContext.CancellationToken);
         BitConverter.GetBytes(11u).CopyTo(bytes, 4);
-        await File.WriteAllBytesAsync(blockPath, bytes);
+        await File.WriteAllBytesAsync(blockPath, bytes, TestContext.CancellationToken);
         var diagnostics = new List<string>();
         await using var index = await FileIndex.OpenAsync(options with { Diagnostics = diagnostics.Add },
             CancellationToken.None);

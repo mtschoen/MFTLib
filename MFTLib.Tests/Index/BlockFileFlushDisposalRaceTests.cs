@@ -77,31 +77,33 @@ public class BlockFileFlushDisposalRaceTests
             {
                 HoldFirst();
             }
-        }));
+        }), TestContext.CancellationToken);
         try
         {
             // the flush never reached the hold point, so the race was never set up
-            held.Entered.Wait();
+            held.Entered.Wait(TestContext.CancellationToken);
 
-            disposeTask = Task.Run(block.Dispose);
+            disposeTask = Task.Run(block.Dispose, TestContext.CancellationToken);
             // dispose never began, so the race was never set up
-            disposeStarted.Entered.Wait();
+            disposeStarted.Entered.Wait(TestContext.CancellationToken);
             Assert.IsTrue(disposeWillWait,
                 "dispose found no in-flight access to wait for, so a flush was not holding the block");
 
             releaseFlush.Release();
 
             // the in-flight flush never finished
-            flushTask.Wait();
+            flushTask.Wait(TestContext.CancellationToken);
             // dispose never finished after the flush left the block
-            disposeTask.Wait();
+            disposeTask.Wait(TestContext.CancellationToken);
             Assert.ThrowsExactly<ObjectDisposedException>(() => block.Flush(null));
         }
         finally
         {
             releaseFlush.Release();
-            flushTask.Wait();
-            disposeTask?.Wait();
+            // cleanup drain: the test token may already be cancelled, and the tasks must still finish before the block goes
+            // one aggregate wait: a failed task throws only after both have finished, so the builder never deletes a mapped file
+            Task[] pending = disposeTask is null ? [flushTask] : [flushTask, disposeTask];
+            Task.WaitAll(pending, CancellationToken.None);
         }
     }
 }
