@@ -3,12 +3,13 @@ using System.Runtime.InteropServices;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
 /// <summary>
-///     Exercises the real production volume access <see cref="JournalBrokerHost.CreateDefault" />
+///     Exercises the real production volume access <see cref="JournalBrokerHost.CreateDefault(TimeProvider)" />
 ///     wires up (MftVolume and UsnJournalVolume-backed query/scan/catch-up/watch), using the same non-admin
 ///     native-mock technique as MockVolumeTests / UsnJournalSyntheticTests, instead of the fake
 ///     volume access JournalBrokerHostTests injects directly. Requests reach the host as raw frames
@@ -150,7 +151,7 @@ public partial class JournalBrokerHostRealSeamsTests
             QueuedUsnReads.Queue(UsnReadBuffers.Build(armedNextUsn + 100));
         }
 
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(), writer);
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()), writer);
 
         var pipe = await harness.OpenScanChannelAsync('C');
         if (whenParsing is not null)

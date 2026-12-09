@@ -90,7 +90,7 @@ public partial class JournalBrokerHostRealSeamsTests
         using var idlePipe = await IdleUsnPipe.CreateAsync();
         QueuedUsnReads.Queue(UsnReadBuffers.Build(100));
         QueuedUsnReads.Queue(UsnReadBuffers.Build(200, (42, 5, 150, 0x100 /* FileCreate */, "watched.txt")));
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         // The cached cursor precedes the queried tip, so the batch must precede CaughtUp.
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
@@ -116,21 +116,28 @@ public partial class JournalBrokerHostRealSeamsTests
         // already cancelled. UsnJournalVolume.WatchUsnJournal treats that as a clean end, distinct
         // from a cancelled Task.Run throwing OperationCanceledException.
         using var idlePipe = await IdleUsnPipe.CreateAsync(gateReadNumber: 1);
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
-        var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
-        await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
-        idlePipe.ContinueIssue.Set();
-        await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        try
+        {
+            var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
+            idlePipe.ContinueIssue.Set();
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
 
-        // Ending the session cancels the channel while the read is pending.
-        await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(TestContext.CancellationToken);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            // Ending the session cancels the channel while the read is pending.
+            await harness.CloseControlAsync();
+            await harness.Serve.WaitAsync(TestContext.CancellationToken);
+            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
 
-        Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames,
-            "A watch cancelled between empty batches ends without reporting a failure.");
-        var calls = IdleUsnPipe.CallOrder();
-        Assert.IsTrue(calls.Contains('C') && calls.Contains('F'), "The cancelled read is cancelled and freed.");
+            Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames,
+                "A watch cancelled between empty batches ends without reporting a failure.");
+            var calls = IdleUsnPipe.CallOrder();
+            Assert.IsTrue(calls.Contains('C') && calls.Contains('F'), "The cancelled read is cancelled and freed.");
+        }
+        finally
+        {
+            idlePipe.ContinueIssue.Set();
+        }
     }
 
     [TestMethod]
@@ -238,7 +245,7 @@ public partial class JournalBrokerHostRealSeamsTests
         }
 
         Kernel32.Hooks._deviceIoControl = FakeDeviceIoControl;
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(6, 'C', 0x400000, 0x200000, false));
         var frame = await harness.ReadControlAsync();
@@ -293,7 +300,7 @@ public partial class JournalBrokerHostRealSeamsTests
             bytesReturned = 0;
             return true;
         };
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         // 1. Over cap without override: clamps to 5 GiB and reports GrewClampedToMaximumRecommended.
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(15, 'C', clampedRequest, 0x100000, false));
@@ -349,7 +356,7 @@ public partial class JournalBrokerHostRealSeamsTests
             bytesReturned = (uint)Marshal.SizeOf<NtfsVolumeDataBufferNative>();
             return true;
         };
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(3, 'C'));
         var frame = await harness.ReadControlAsync();
@@ -381,54 +388,60 @@ public partial class JournalBrokerHostRealSeamsTests
             [@"\\.\E:"] = idlePipe
         };
         FileUtilities.Hooks._getWatchVolumeHandle = volumePath => idlePipes[volumePath].BorrowHandle();
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault());
-
-        // Watch several volumes with cursors at or beyond the journal tip (7:200).
-        var pipes = new List<Stream>
+        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        try
         {
-            await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 200)),
-            await harness.OpenWatchChannelAsync('D', new UsnJournalCursor(7, 200)),
-            await harness.OpenWatchChannelAsync('E', new UsnJournalCursor(7, 300))
-        };
-
-        // Verify each volume reaches CaughtUp.
-        foreach (var pipe in pipes)
-        {
-            var frame = await HostChannelHarness.ReadFrameAsync(pipe);
-            Assert.AreEqual(BrokerFrameKind.CaughtUp, frame?.Kind);
-        }
-
-        // Ensure all volumes are waiting inside the native watch before the session ends.
-        await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
-        idlePipe.ContinueIssue.Set();
-        await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
-
-        if (cancelVolumesIndividually)
-        {
-            // Each volume's read stays pending until its own cancel: closing one client pipe cancels only that watch.
-            foreach (var (pipe, own) in new[] { (pipes[0], pipeC), (pipes[1], pipeD) })
+            // Watch several volumes with cursors at or beyond the journal tip (7:200).
+            var pipes = new List<Stream>
             {
-                await pipe.DisposeAsync();
-                await IdleUsnPipe.AwaitSignalAsync(own.CancelAttempted);
-                pipes.Remove(pipe);
-                Assert.AreEqual(volumeCount - pipes.Count, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
-                Assert.IsFalse(idlePipe.CancelAttempted.WaitOne(0), "A sibling's cancel must not reach this volume's read.");
+                await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 200)),
+                await harness.OpenWatchChannelAsync('D', new UsnJournalCursor(7, 200)),
+                await harness.OpenWatchChannelAsync('E', new UsnJournalCursor(7, 300))
+            };
+
+            // Verify each volume reaches CaughtUp.
+            foreach (var pipe in pipes)
+            {
+                var frame = await HostChannelHarness.ReadFrameAsync(pipe);
+                Assert.AreEqual(BrokerFrameKind.CaughtUp, frame?.Kind);
+            }
+
+            // Ensure all volumes are waiting inside the native watch before the session ends.
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
+            idlePipe.ContinueIssue.Set();
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
+
+            if (cancelVolumesIndividually)
+            {
+                // Each volume's read stays pending until its own cancel: closing one client pipe cancels only that watch.
+                foreach (var (pipe, own) in new[] { (pipes[0], pipeC), (pipes[1], pipeD) })
+                {
+                    await pipe.DisposeAsync();
+                    await IdleUsnPipe.AwaitSignalAsync(own.CancelAttempted);
+                    pipes.Remove(pipe);
+                    Assert.AreEqual(volumeCount - pipes.Count, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
+                    Assert.IsFalse(idlePipe.CancelAttempted.WaitOne(0), "A sibling's cancel must not reach this volume's read.");
+                }
+            }
+
+            // Ending the session cancels every channel still armed.
+            await harness.CloseControlAsync();
+            await harness.Serve.WaitAsync(TestContext.CancellationToken);
+            Assert.IsTrue(idlePipe.CancelAttempted.WaitOne(0));
+            Assert.AreEqual(volumeCount, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
+
+            foreach (var pipe in pipes)
+            {
+                var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+                var errorPayloads = string.Join("; ",
+                    frames.Where(frame => frame.Kind == BrokerFrameKind.Error).Select(frame => frame.Message));
+                Assert.IsEmpty(frames,
+                    $"Expected the channel to end without a frame after its watch was stopped. Errors: {errorPayloads}");
             }
         }
-
-        // Ending the session cancels every channel still armed.
-        await harness.CloseControlAsync();
-        await harness.Serve.WaitAsync(TestContext.CancellationToken);
-        Assert.IsTrue(idlePipe.CancelAttempted.WaitOne(0));
-        Assert.AreEqual(volumeCount, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
-
-        foreach (var pipe in pipes)
+        finally
         {
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
-            var errorPayloads = string.Join("; ",
-                frames.Where(frame => frame.Kind == BrokerFrameKind.Error).Select(frame => frame.Message));
-            Assert.IsEmpty(frames,
-                $"Expected the channel to end without a frame after its watch was stopped. Errors: {errorPayloads}");
+            idlePipe.ContinueIssue.Set();
         }
     }
 

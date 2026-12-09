@@ -11,6 +11,9 @@ namespace MFTLib.Tests;
 // the test-local two-channel stream recorder (kept together in this partial file, above the soft 500-line target).
 public partial class BrokerProcessTests
 {
+    /// <summary>How long the fake clock advances to trip the inline content guard: scenario data, never real time.</summary>
+    static readonly TimeSpan GuardInterval = TimeSpan.FromSeconds(10);
+
     sealed class AnswerLog
     {
         readonly object _gate = new();
@@ -62,7 +65,7 @@ public partial class BrokerProcessTests
         var log = new AnswerLog();
 
         await broker.Process.ReadInlineContentAsync('e', 1, RequestsFor(8), log.Sink, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(new VolumeKey('E'), readVolume);
         var byIndex = log.Answers.OrderBy(answer => answer.RequestIndex).ToArray();
@@ -94,7 +97,7 @@ public partial class BrokerProcessTests
         var log = new AnswerLog();
 
         await broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(1), log.Sink, CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
 
         var answer = Assert.ContainsSingle(log.Answers);
         Assert.AreEqual(InlineContentOutcome.Returned, answer.Outcome);
@@ -115,7 +118,7 @@ public partial class BrokerProcessTests
         });
 
         await broker.Process.ReadInlineContentAsync('C', 1, ReadOnlyMemory<MftRecordReadRequest>.Empty,
-            new AnswerLog().Sink, CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken);
+            new AnswerLog().Sink, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(0, opens);
     }
@@ -240,17 +243,17 @@ public partial class BrokerProcessTests
 
         try
         {
-            await hostEntered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await hostEntered.Entered.WaitAsync(TestContext.CancellationToken);
             hostClock.Advance(BrokerLiveness.HeartbeatInterval);
-            await channelReads.WhenReadPendingAfter(5).WaitAsync(HangGuard, TestContext.CancellationToken);
+            await channelReads.WhenReadPendingAfter(5).WaitAsync(TestContext.CancellationToken);
             Assert.IsFalse(recorder.Channel(0).HasFirstBatchReceived, "a heartbeat frame is not a batch milestone");
 
             sendBatch.Release();
-            await firstBatchDelivered.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await firstBatchDelivered.Entered.WaitAsync(TestContext.CancellationToken);
 
             var guardWait = AwaitInlineContentReadAsync(readTask, recorder, waitClock, TestContext.CancellationToken);
-            await waitClock.TimerCreated(HangGuard).WaitAsync(HangGuard, TestContext.CancellationToken);
-            waitClock.Advance(HangGuard);
+            await waitClock.TimerCreated(GuardInterval).WaitAsync(TestContext.CancellationToken);
+            waitClock.Advance(GuardInterval);
             var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(() => guardWait);
 
             AssertGuardFailureMessage(failure.Message);
@@ -259,7 +262,7 @@ public partial class BrokerProcessTests
         {
             sendBatch.Release();
             finishRead.Release();
-            await readTask.WaitAsync(HangGuard, TestContext.CancellationToken);
+            await readTask.WaitAsync(TestContext.CancellationToken);
         }
 
         Assert.IsTrue(recorder.Channel(0).HasCompletedReceived);
@@ -282,13 +285,13 @@ public partial class BrokerProcessTests
         // Leave the await continuation queued until both the guard and the read have had their turn.
         if (guardFirst)
         {
-            clock.Advance(HangGuard);
+            clock.Advance(GuardInterval);
         }
 
         read.SetException(readTimeout);
         if (!guardFirst)
         {
-            clock.Advance(HangGuard);
+            clock.Advance(GuardInterval);
         }
 
         scheduler.RunPending();
@@ -320,7 +323,7 @@ public partial class BrokerProcessTests
 
                 sink(requests.Length - 1, InlineContentOutcome.Returned,
                     new byte[JournalBrokerHost.InlineContentBatchBytes]);
-                token.WaitHandle.WaitOne(HangGuard);
+                WaitHandle.WaitAny([token.WaitHandle, TestContext.CancellationToken.WaitHandle]);
                 if (token.IsCancellationRequested)
                 {
                     hostCancelled.MarkEntered();
@@ -340,8 +343,8 @@ public partial class BrokerProcessTests
             cancel();
         }, token);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => read.WaitAsync(HangGuard, TestContext.CancellationToken));
-        await hostCancelled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => read.WaitAsync(TestContext.CancellationToken));
+        await hostCancelled.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(4096, delivered, "cancellation inside one buffered frame stops at the next bounded token check");
     }
 
@@ -356,7 +359,7 @@ public partial class BrokerProcessTests
             {
                 if (volume == 'D')
                 {
-                    healthyEntered.Entered.Wait(HangGuard, CancellationToken.None);
+                    healthyEntered.Entered.Wait(TestContext.CancellationToken);
                     throw new IOException("volume D could not be read");
                 }
 
@@ -374,15 +377,15 @@ public partial class BrokerProcessTests
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             broker.Process.ReadInlineContentAsync('D', 1, RequestsFor(1), new AnswerLog().Sink, CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
+                .WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual("volume D could not be read", failure.Message);
         Assert.IsFalse(healthy.IsCompleted, "C's read is still running while D has failed");
         healthyMayFinish.Release();
-        await healthy.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await healthy.WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, healthyLog.Answers);
         var volume = await broker.Process.QueryVolumeAsync('C', CancellationToken.None)
-            .WaitAsync(HangGuard, TestContext.CancellationToken);
+            .WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(Volume.MftValidDataLength, volume.MftValidDataLength, "the session still serves control requests");
     }
 
@@ -397,7 +400,7 @@ public partial class BrokerProcessTests
                 // The second answer closes the first one's batch, so a frame reaches the client while the read continues.
                 sink(0, InlineContentOutcome.Returned, new byte[600 * 1024]);
                 sink(1, InlineContentOutcome.Returned, new byte[600 * 1024]);
-                token.WaitHandle.WaitOne(HangGuard);
+                WaitHandle.WaitAny([token.WaitHandle, TestContext.CancellationToken.WaitHandle]);
                 if (token.IsCancellationRequested)
                 {
                     hostCancelled.MarkEntered();
@@ -408,10 +411,10 @@ public partial class BrokerProcessTests
         var exception = await Assert.ThrowsExactlyAsync<InvalidCastException>(() =>
             broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(2),
                     (_, _, _) => throw new InvalidCastException("handler failed"), CancellationToken.None)
-                .WaitAsync(HangGuard, TestContext.CancellationToken));
+                .WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual("handler failed", exception.Message);
-        await hostCancelled.Entered.WaitAsync(HangGuard, TestContext.CancellationToken);
+        await hostCancelled.Entered.WaitAsync(TestContext.CancellationToken);
     }
 
     static async Task AwaitInlineContentReadAsync(Task readTask, InlineContentReadRecorder recorder,
@@ -419,11 +422,11 @@ public partial class BrokerProcessTests
     {
         try
         {
-            await readTask.WaitAsync(HangGuard, waitClock, cancellationToken);
+            await readTask.WaitAsync(GuardInterval, waitClock, cancellationToken);
         }
         catch (TimeoutException timeout) when (!ReferenceEquals(timeout, readTask.Exception?.InnerException))
         {
-            Assert.Fail(recorder.FormatGuardFailure(HangGuard, readTask.Status));
+            Assert.Fail(recorder.FormatGuardFailure(GuardInterval, readTask.Status));
         }
     }
 
