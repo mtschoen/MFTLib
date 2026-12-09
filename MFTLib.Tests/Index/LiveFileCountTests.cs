@@ -14,6 +14,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class LiveFileCountTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     static readonly RowColumns LiveFile = new(0, RowFlags.InUse, 0, 10, 0, 0);
     static readonly RowColumns LiveDirectory = new(0, RowFlags.InUse | RowFlags.Directory, 16, 0, 0, 0);
     static readonly RowColumns DeletedFile = new(0, RowFlags.InUse | RowFlags.Tombstone, 0, 10, 0, 0);
@@ -208,7 +210,7 @@ public sealed class LiveFileCountTests
                 var createEntries = new MidpointPausingEntries(creates, midpoint,
                     () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + midpoint,
                         initial.LiveFileCount + midpoint));
-                await watch.Publish(new JournalBatch(createEntries, WatchHarness.JournalIdentifier, nextUsn, []));
+                await watch.Queue(new JournalBatch(createEntries, WatchHarness.JournalIdentifier, nextUsn, []));
 
                 var deletes = Enumerable.Range(0, filesPerBatch)
                     .Select(offset => Entry((uint)(40 + offset), UsnReason.FileDelete | UsnReason.Close,
@@ -218,7 +220,7 @@ public sealed class LiveFileCountTests
                 var deleteEntries = new MidpointPausingEntries(deletes, midpoint,
                     () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + filesPerBatch - midpoint,
                         initial.LiveFileCount + filesPerBatch - midpoint));
-                await watch.Publish(new JournalBatch(deleteEntries, WatchHarness.JournalIdentifier, nextUsn, []));
+                await watch.Queue(new JournalBatch(deleteEntries, WatchHarness.JournalIdentifier, nextUsn, []));
                 sequence++;
             }
         }

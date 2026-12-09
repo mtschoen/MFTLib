@@ -233,7 +233,7 @@ sealed partial class WatchHarness : IDisposable
     ///     Parks the first pump apply on <paramref name="driveLetter" /> inside the apply, before
     ///     its gate, until the returned gate is released. Later applies pass straight through.
     /// </summary>
-    public TestGate HoldFirstApply(char driveLetter)
+    public TestGate HoldFirstApply(char driveLetter, CancellationToken testToken)
     {
         var gate = TrackGate();
         var held = 0;
@@ -242,7 +242,7 @@ sealed partial class WatchHarness : IDisposable
             if (Interlocked.Exchange(ref held, 1) == 0)
             {
                 gate.MarkEntered();
-                gate.WaitForRelease();
+                gate.WaitForRelease(testToken);
             }
         };
         return gate;

@@ -27,7 +27,7 @@ public class FileIndexWatchRecoveryFaultTests
         harness.SetNextProducedCursor('C', 13, 9000);
         if (applyFailure)
         {
-            await harness.Source.WatchFor('C').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
+            await harness.Source.WatchFor('C').Queue(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
             await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'C');
         }
         else
@@ -41,7 +41,7 @@ public class FileIndexWatchRecoveryFaultTests
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('C'), 13, 9000), harness.Source.TargetsFor('C')[^1]);
         Assert.HasCount(2, harness.Source.TargetsFor('C'));
         Assert.HasCount(1, harness.Source.TargetsFor('D'));
-        await harness.Source.WatchFor('D').Publish(WatchHarness.Batch(9, "still-watching.txt", nextUsn: 9500));
+        await harness.Source.WatchFor('D').Queue(WatchHarness.Batch(9, "still-watching.txt", nextUsn: 9500));
         Assert.AreEqual(9500L, harness.BlockFor('D').Header.UsnNextUsn);
         await harness.IndexFor('C').StopWatchingAsync(Token);
         await harness.IndexFor('D').StopWatchingAsync(Token);
@@ -101,7 +101,7 @@ public class FileIndexWatchRecoveryFaultTests
         await harness.IndexFor('D').StartWatchingAsync(Token);
         harness.Source.WatchFor('C').FailVolume(new IOException("old C fault"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'C');
-        await harness.Source.WatchFor('D').Publish(WatchHarness.Batch(9, "subscriber.txt", nextUsn: 9000));
+        await harness.Source.WatchFor('D').Queue(WatchHarness.Batch(9, "subscriber.txt", nextUsn: 9000));
         await harness.WaitForRecoveryAsync('C');
 
         var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => harness.IndexFor('D').StopWatchingAsync(Token));

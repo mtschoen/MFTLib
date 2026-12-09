@@ -85,7 +85,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
     [TestMethod]
     public async Task Open_ATreeBeyondTheFirstCapacityPlanProducesACompleteBlockReadingEachDirectoryOnce()
     {
-        var observation = new EnumerationReadObservation();
+        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
         EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
         EnumerationWalkLimit.Hooks._directoryExited = observation.Exit;
         try

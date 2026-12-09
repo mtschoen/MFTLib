@@ -42,7 +42,7 @@ public class FileIndexWatchRescanFaultDuringProductionTests
         Assert.AreEqual(0, handle.DisposeCount);
         var applyFailure = new IOException("T's in-flight batch could not be applied");
         var applyGate = harness.TrackGate();
-        var consumed = handle.Queue(new JournalBatch(new GatedFailingEntries(applyGate, applyFailure),
+        var consumed = handle.Queue(new JournalBatch(new GatedFailingEntries(applyGate, applyFailure, Token),
             WatchHarness.JournalIdentifier, WatchHarness.NextUsn + 300, []));
         await applyGate.Entered.WaitAsync(TestContext.CancellationToken);
         applyGate.Release();
@@ -66,9 +66,9 @@ public class FileIndexWatchRescanFaultDuringProductionTests
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "after.txt", nextUsn: 4500));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "after.txt", nextUsn: 4500));
         Assert.AreEqual(4500L, harness.BlockFor('T').Header.UsnNextUsn);
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt"));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(9, "sibling.txt"));
         await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
     }
@@ -77,7 +77,7 @@ public class FileIndexWatchRescanFaultDuringProductionTests
     ///     Journal entries whose first read parks on a gate and then throws, so the pump is held
     ///     inside the apply of an item it has already accepted, and the apply then fails.
     /// </summary>
-    sealed class GatedFailingEntries(TestGate gate, Exception failure) : IReadOnlyList<UsnJournalEntry>
+    sealed class GatedFailingEntries(TestGate gate, Exception failure, CancellationToken testToken) : IReadOnlyList<UsnJournalEntry>
     {
         public int Count => 1;
 
@@ -86,7 +86,7 @@ public class FileIndexWatchRescanFaultDuringProductionTests
             get
             {
                 gate.MarkEntered();
-                gate.WaitForRelease();
+                gate.WaitForRelease(testToken);
                 throw failure;
             }
         }

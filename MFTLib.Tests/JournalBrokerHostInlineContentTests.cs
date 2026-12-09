@@ -32,11 +32,11 @@ public sealed class JournalBrokerHostInlineContentTests
                 sink(1, InlineContentOutcome.NotInline, []);
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         MftRecordReadRequest[] sent = [new(5, 1), new(6, 2), new(7, 3)];
 
         var pipe = await harness.OpenInlineContentChannelAsync('D', sent);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(new VolumeKey('D'), readVolume);
         Assert.AreSequenceEqual(sent, readRequests!);
@@ -63,12 +63,12 @@ public sealed class JournalBrokerHostInlineContentTests
                 throw new IOException("volume serial mismatch");
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenChannelAsync('C');
-        await HostChannelHarness.WriteFrameAsync(pipe,
-            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(5, 1) }, 0xA1B2C3D4));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(5, 1) }, 0xA1B2C3D4));
 
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(0xA1B2C3D4u, readSerial);
         var error = Assert.ContainsSingle(frames);
@@ -92,11 +92,11 @@ public sealed class JournalBrokerHostInlineContentTests
                 }
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         var batches = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch).ToArray();
         Assert.AreSequenceEqual([2, 2, 1], [.. batches.Select(batch => batch.InlineContentAnswers.Length)]);
@@ -121,11 +121,11 @@ public sealed class JournalBrokerHostInlineContentTests
                 }
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var requests = Enumerable.Range(0, answerCount).Select(index => new MftRecordReadRequest(index, 1)).ToArray();
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         var batches = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch).ToArray();
         var encodedSizes = batches.Select(batch => batch.InlineContentAnswers
@@ -150,10 +150,10 @@ public sealed class JournalBrokerHostInlineContentTests
                 throw new IOException("volume vanished");
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         var error = Assert.ContainsSingle(frames);
         Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
@@ -167,14 +167,14 @@ public sealed class JournalBrokerHostInlineContentTests
     {
         var reads = 0;
         var host = BrokerHostFactory.Create(new() { ReadInlineContent = (_, _, _, _, _) => reads++ });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenChannelAsync('C');
         var buffer = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(9, 1), new MftRecordReadRequest(8, 1) }, 0xA1B2C3D4));
         var ascending = buffer.WrittenSpan.ToArray();
 
-        await HostChannelHarness.WriteRawAsync(pipe, writer => writer.Write(ascending));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        await HostChannelHarness.WriteRawAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, write: writer => writer.Write(ascending));
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         var error = Assert.ContainsSingle(frames);
         Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
@@ -201,7 +201,7 @@ public sealed class JournalBrokerHostInlineContentTests
                 token.ThrowIfCancellationRequested();
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
         await entered.Entered.WaitAsync(TestContext.CancellationToken);
 

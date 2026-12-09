@@ -45,7 +45,7 @@ public sealed class FileIndexWatchRecoveryJournalTests
         Assert.AreEqual(JournalCheckpointLossDetection.LiveWatch, root.Watch.CheckpointLoss?.DetectedDuring,
             "a recovery rescan keeps the live-watch loss that explains it");
 
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
         await harness.IndexFor('T').StopWatchingAsync(Token);

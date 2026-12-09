@@ -34,12 +34,12 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 if (path.EndsWith("Documents", StringComparison.OrdinalIgnoreCase))
                 {
                     documentsGate.MarkEntered();
-                    documentsGate.WaitForRelease();
+                    documentsGate.WaitForRelease(TestContext.CancellationToken);
                 }
                 else if (path.EndsWith("Pictures", StringComparison.OrdinalIgnoreCase))
                 {
                     picturesGate.MarkEntered();
-                    picturesGate.WaitForRelease();
+                    picturesGate.WaitForRelease(TestContext.CancellationToken);
                 }
             };
 
@@ -118,13 +118,13 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 if (count == 1)
                 {
                     firstExtraGate.MarkEntered();
-                    firstExtraGate.WaitForRelease();
+                    firstExtraGate.WaitForRelease(TestContext.CancellationToken);
                 }
                 else if (count == 2)
                 {
                     secondExtraPath = path;
                     secondExtraGate.MarkEntered();
-                    secondExtraGate.WaitForRelease();
+                    secondExtraGate.WaitForRelease(TestContext.CancellationToken);
                 }
             };
 
@@ -207,7 +207,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             Root = new VolumeKey('T')
         });
 
-        var observation = new EnumerationReadObservation();
+        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
         var exitGate = new TestGate();
         var childEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -230,7 +230,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 if (!string.Equals(path, _treeRoot, StringComparison.OrdinalIgnoreCase))
                 {
                     exitGate.MarkEntered();
-                    exitGate.WaitForRelease();
+                    exitGate.WaitForRelease(TestContext.CancellationToken);
                 }
             }
             finally
@@ -287,7 +287,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         AddFile(Path.Combine(failingDir, "file1.txt"));
         AddFile(Path.Combine(healthyDir, "healthy.txt"));
 
-        var observation = new EnumerationReadObservation();
+        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
         EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
         EnumerationWalkLimit.Hooks._directoryExited = observation.Exit;
         var failedDirectories = new List<string>();
@@ -342,7 +342,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         RequireParallelWorkers();
         CreateDrainTree(2);
         var sentinel = new InvalidOperationException("sentinel reader fault");
-        using var observation = new EnumerationDrainObservation(_treeRoot);
+        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
             DirectorySource = Source,
@@ -399,7 +399,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         RequireParallelWorkers();
         CreateDrainTree(2);
         var sentinel = new IOException("sentinel writer or progress fault");
-        using var observation = new EnumerationDrainObservation(_treeRoot);
+        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
         var failedDirectories = new List<string>();
         var progress = new SynchronousProgress<IndexScanProgress>(report =>
         {
@@ -478,7 +478,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         {
             AddDirectory(Path.Combine(_treeRoot, $"child-{child}", "deep"));
         }
-        using var observation = new EnumerationDrainObservation(_treeRoot);
+        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
         var progress = new RecordingProgress();
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {

@@ -29,7 +29,7 @@ public class FileIndexWatchCatchUpTests
     {
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         await harness.IndexFor('T').StopWatchingAsync(Token);
 
@@ -42,7 +42,7 @@ public class FileIndexWatchCatchUpTests
         using var harness = new WatchHarness('T', 'U');
         await harness.IndexFor('T').StartWatchingAsync(Token);
         await harness.IndexFor('U').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
 
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
@@ -60,10 +60,10 @@ public class FileIndexWatchCatchUpTests
         var handle = harness.Source.WatchFor('T');
 
         var wait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
-        await handle.Publish(WatchHarness.Batch(recordNumber: 9, "new.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 9, "new.txt"));
         Assert.IsFalse(wait.IsCompleted);
 
-        await handle.Publish(new VolumeCaughtUp());
+        await handle.Queue(new VolumeCaughtUp());
         await wait.WaitAsync(TestContext.CancellationToken);
     }
 
@@ -72,7 +72,7 @@ public class FileIndexWatchCatchUpTests
     {
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         var wait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
 
@@ -114,14 +114,14 @@ public class FileIndexWatchCatchUpTests
     {
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         await harness.IndexFor('T').RescanAsync(Token);
         var wait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         Assert.IsFalse(wait.IsCompleted);
 
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         await wait.WaitAsync(TestContext.CancellationToken);
     }
 
@@ -165,7 +165,7 @@ public class FileIndexWatchCatchUpTests
 
         var replacementWait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         Assert.IsFalse(replacementWait.IsCompleted, "the replacement wait remains pending until the root catches up");
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         await replacementWait.WaitAsync(TestContext.CancellationToken);
     }
 
@@ -198,7 +198,7 @@ public class FileIndexWatchCatchUpTests
         using var harness = new WatchHarness();
         harness.HoldEveryRecovery();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         var caughtUpWait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         Assert.IsTrue(caughtUpWait.IsCompletedSuccessfully);
@@ -218,9 +218,9 @@ public class FileIndexWatchCatchUpTests
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
-        await handle.Publish(new VolumeCaughtUp());
+        await handle.Queue(new VolumeCaughtUp());
 
-        await handle.Publish(new VolumeCaughtUp());
+        await handle.Queue(new VolumeCaughtUp());
 
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.IsEmpty(harness.Faults);
@@ -239,7 +239,7 @@ public class FileIndexWatchCatchUpTests
 
         Assert.IsTrue(wait.IsCanceled);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
     }
 }

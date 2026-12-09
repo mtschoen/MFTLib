@@ -87,7 +87,7 @@ public partial class BrokerProcessTests
                 }
 
                 gate.MarkEntered();
-                gate.WaitForRelease();
+                gate.WaitForRelease(TestContext.CancellationToken);
                 return Volume;
             }
         }));
@@ -135,7 +135,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task RequestIds_ReleasedOnProcessEnd()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var first = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
         using var cancellation = new CancellationTokenSource();
@@ -181,7 +181,7 @@ public partial class BrokerProcessTests
             QueryVolumeInformation = _ =>
             {
                 gate.MarkEntered();
-                gate.WaitForRelease();
+                gate.WaitForRelease(TestContext.CancellationToken);
                 return Volume;
             }
         }),

@@ -41,11 +41,11 @@ public partial class JournalBrokerHostTests
 
     // Opens a scan channel on the volume and returns everything the host writes on it, in order,
     // until it closes the pipe.
-    static async Task<List<BrokerFrame>> ScanFramesAsync(HostChannelHarness harness, char drive = 'C',
+    async Task<List<BrokerFrame>> ScanFramesAsync(HostChannelHarness harness, char drive = 'C',
         string? sectionName = null)
     {
         var pipe = await harness.OpenScanChannelAsync(drive, sectionName);
-        return await HostChannelHarness.ReadToEndAsync(pipe);
+        return await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
     }
 
     // A control request answered after a channel failed proves the session outlived it.

@@ -47,7 +47,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
 
-        await harness.Source.WatchFor('T').Publish(
+        await harness.Source.WatchFor('T').Queue(
             new JournalBatch([WatchHarness.Create(9, "after.txt")], 13, 9500, []));
         Assert.AreEqual(9500L, harness.BlockFor('T').Header.UsnNextUsn);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -61,13 +61,13 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         await harness.IndexFor('T').StartWatchingAsync(Token);
         await harness.IndexFor('U').StartWatchingAsync(Token);
         var otherHandle = harness.Source.WatchFor('U');
-        await otherHandle.Publish(WatchHarness.Batch(9, "before.txt", nextUsn: 150));
+        await otherHandle.Queue(WatchHarness.Batch(9, "before.txt", nextUsn: 150));
         Assert.AreEqual(150L, harness.BlockFor('U').Header.UsnNextUsn);
 
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         await harness.IndexFor('T').RescanAsync(Token);
 
-        await otherHandle.Publish(WatchHarness.Batch(10, "after.txt", nextUsn: 250));
+        await otherHandle.Queue(WatchHarness.Batch(10, "after.txt", nextUsn: 250));
 
         Assert.HasCount(1, harness.Source.TargetsFor('U'));
         Assert.AreEqual(0, otherHandle.DisposeCount);
@@ -88,7 +88,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var rescan = harness.IndexFor('T').RescanAsync(Token);
         await producing.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await otherHandle.Publish(WatchHarness.Batch(10, "u.txt", nextUsn: 555));
+        await otherHandle.Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 555));
 
         Assert.IsFalse(rescan.IsCompleted, "T's producer is still gated");
         Assert.Contains(change => change.Entry.Name == "u.txt", harness.Changes, "U applied while T's scan ran");
@@ -126,7 +126,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.AreEqual("U's channel was lost", harness.RootFor('U').Watch.FailureMessage);
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('U').Watch.State);
 
-        await harness.Source.WatchFor('T').Publish(
+        await harness.Source.WatchFor('T').Queue(
             new JournalBatch([WatchHarness.Create(9, "after.txt")], 13, 9500, []));
         Assert.AreEqual(9500L, harness.BlockFor('T').Header.UsnNextUsn);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -139,7 +139,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     {
         using var harness = new WatchHarness('T', 'U');
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         var queued = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "stale.txt", nextUsn: 5000));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
 
@@ -183,7 +183,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.AreEqual(uFault.Exception.Message, harness.RootFor('U').Watch.FailureMessage);
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('U').Watch.State, "U's recovery is still held");
 
-        await harness.Source.WatchFor('T').Publish(
+        await harness.Source.WatchFor('T').Queue(
             new JournalBatch([WatchHarness.Create(10, "t.txt")], 13, 9500, []));
         Assert.AreEqual(9500L, harness.BlockFor('T').Header.UsnNextUsn);
 
@@ -228,7 +228,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), WatchHarness.JournalIdentifier, WatchHarness.NextUsn), starts[0]);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
 
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "after.txt", nextUsn: 5000));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "after.txt", nextUsn: 5000));
         Assert.AreEqual(5000L, harness.BlockFor('T').Header.UsnNextUsn);
         await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
@@ -320,11 +320,11 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 7, 4096), source.TargetsFor('T').Single());
         Assert.AreEqual(WatchState.CatchingUp, indexT.Status.Watch.State);
 
-        await source.WatchFor('T').Publish(new JournalBatch([WatchHarness.Create(9, "after.txt")], 7, 5000, []));
+        await source.WatchFor('T').Queue(new JournalBatch([WatchHarness.Create(9, "after.txt")], 7, 5000, []));
         Assert.AreEqual(5000L, indexT.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
         var caughtUp = indexT.WaitForCatchUpAsync(Token);
-        await source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await source.WatchFor('T').Queue(new VolumeCaughtUp());
         await caughtUp.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, indexT.Status.Watch.State);
         await indexT.StopWatchingAsync(Token);
@@ -350,7 +350,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 
         // The other root never noticed.
         Assert.AreEqual(0, source.WatchFor('U').DisposeCount);
-        await source.WatchFor('U').Publish(new JournalBatch([WatchHarness.Create(9, "u.txt")], 22, 8500, []));
+        await source.WatchFor('U').Queue(new JournalBatch([WatchHarness.Create(9, "u.txt")], 22, 8500, []));
         Assert.AreEqual(8500L, indexU.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         await indexU.StopWatchingAsync(Token);
         await RootResultAssertions.NotApplicableAsync(() => indexT.StopWatchingAsync(Token));
@@ -373,7 +373,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
 
         Assert.HasCount(2, source.TargetsFor('T'));
         Assert.AreEqual(1, firstHandle.DisposeCount);
-        await source.WatchFor('T').Publish(new JournalBatch([WatchHarness.Create(10, "second.txt")], 7, 6000, []));
+        await source.WatchFor('T').Queue(new JournalBatch([WatchHarness.Create(10, "second.txt")], 7, 6000, []));
         Assert.AreEqual(6000L, indexT.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         await indexT.StopWatchingAsync(Token);
         await indexU.StopWatchingAsync(Token);
@@ -395,7 +395,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var fault = await faulted.WaitAsync(TestContext.CancellationToken);
         Assert.IsNotNull(indexU.Status.Watch.FailureMessage);
 
-        await source.WatchFor('T').Publish(new JournalBatch([WatchHarness.Create(9, "surviving.txt")], 7, 5500, []));
+        await source.WatchFor('T').Queue(new JournalBatch([WatchHarness.Create(9, "surviving.txt")], 7, 5500, []));
         Assert.AreEqual(5500L, indexT.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsNull(indexT.Status.Watch.FailureMessage);
 

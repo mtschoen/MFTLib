@@ -29,7 +29,7 @@ public class RootKeyLifecycleTests
         var started = await harness.Index.StartWatchingAsync(token);
         AssertResult(started, new VolumeKey('T'));
         var waiting = harness.Index.WaitForCatchUpAsync(token);
-        await harness.Source.WatchFor(new VolumeKey('T')).Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor(new VolumeKey('T')).Queue(new VolumeCaughtUp());
         AssertResult(await waiting, new VolumeKey('T'));
         AssertResult(await harness.Index.RescanAsync(token), new VolumeKey('T'));
         AssertResult(await harness.Index.StopWatchingAsync(token), new VolumeKey('T'));

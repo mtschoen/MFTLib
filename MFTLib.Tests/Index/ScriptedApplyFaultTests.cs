@@ -27,7 +27,7 @@ public class ScriptedApplyFaultTests
 
         harness.Source.WatchFor('T').FailApply(failure);
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt", nextUsn: 9000));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 9000));
 
         Assert.AreSame(failure, fault.Exception);
         Assert.HasCount(1, harness.Faults);
@@ -40,7 +40,7 @@ public class ScriptedApplyFaultTests
     {
         using var harness = new WatchHarness('T');
         harness.HoldEveryRecovery();
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var watch = harness.Source.WatchFor('T');
 
@@ -67,7 +67,7 @@ public class ScriptedApplyFaultTests
         await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
         await harness.WaitForRecoveryAsync('T');
         var restarted = harness.Source.WatchFor('T');
-        await restarted.Publish(WatchHarness.Batch(10, "later.txt", nextUsn: 7000));
+        await restarted.Queue(WatchHarness.Batch(10, "later.txt", nextUsn: 7000));
 
         Assert.AreNotSame(faulted, restarted);
         Assert.HasCount(2, harness.Source.TargetsFor('T'));

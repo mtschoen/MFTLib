@@ -75,7 +75,7 @@ public class FileIndexWatchRescanCommitTests
         await production.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, handle.DisposeCount, "production must keep the current watch running");
         Assert.IsFalse(caughtUp.IsCompleted, "production must keep the pending catch-up attached");
-        await handle.Publish(WatchHarness.Batch(9, "during.txt", nextUsn: 700));
+        await handle.Queue(WatchHarness.Batch(9, "during.txt", nextUsn: 700));
         Assert.AreEqual(700L, original.Block.Header.UsnNextUsn);
         if (cancel)
         {
@@ -92,7 +92,7 @@ public class FileIndexWatchRescanCommitTests
         Assert.AreSame(handle, harness.Source.WatchFor('T'));
         Assert.HasCount(1, harness.Source.TargetsFor('T'));
         Assert.IsFalse(caughtUp.IsCompleted);
-        await handle.Publish(new VolumeCaughtUp());
+        await handle.Queue(new VolumeCaughtUp());
         await caughtUp.WaitAsync(TestContext.CancellationToken);
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }
@@ -130,7 +130,7 @@ public class FileIndexWatchRescanCommitTests
             () => harness.IndexFor('T').StopWatchingAsync(Token));
         Assert.AreSame(fault.Exception, stopped);
         await RootResultAssertions.NotApplicableAsync(() => harness.IndexFor('T').StopWatchingAsync(Token));
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt"));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(9, "sibling.txt"));
         await harness.IndexFor('T').StartWatchingAsync(Token);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
         await harness.IndexFor('T').StopWatchingAsync(Token);

@@ -49,7 +49,7 @@ public class FileIndexWatchRescanCacheTests
             await production.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(0, handle.DisposeCount);
             Assert.HasCount(1, cache.Store.EnumerateEntries(cache.Path, "*.retired-*").ToArray());
-            await handle.Publish(WatchHarness.Batch(9, "during.txt", 700));
+            await handle.Queue(WatchHarness.Batch(9, "during.txt", 700));
             if (cancel)
             {
                 await cancellation.CancelAsync();
@@ -70,7 +70,7 @@ public class FileIndexWatchRescanCacheTests
             using var restored = BlockFile.Open(cache.Store, original.Block.Path, 1, out var validation);
             Assert.IsNotNull(restored, validation.ToString());
             Assert.AreEqual(700L, restored.Header.UsnNextUsn);
-            await handle.Publish(new VolumeCaughtUp());
+            await handle.Queue(new VolumeCaughtUp());
             await catchUp.WaitAsync(TestContext.CancellationToken);
             await index.StopWatchingAsync(token);
         }

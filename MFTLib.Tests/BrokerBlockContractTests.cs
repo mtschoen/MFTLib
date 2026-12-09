@@ -11,7 +11,7 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
     [TestMethod]
     public async Task Scan_WithoutTargetRejectsBeforeWritingAnyFrame()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
 
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
             broker.Process.ScanVolumeAsync(null!, new MftScanOptions(), null, CancellationToken.None).WaitAsync(TestContext.CancellationToken));

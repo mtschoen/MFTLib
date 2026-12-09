@@ -35,7 +35,7 @@ public partial class FileIndexWatchRecoveryTests
 
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "the watch restarts from the retried block");
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'), "no Recovery fault is raised");
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -99,7 +99,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(0, harness.Clock.PausesBegun, "no clock advance was needed");
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'), "no Recovery fault");
         await harness.IndexFor('T').StopWatchingAsync(Token);

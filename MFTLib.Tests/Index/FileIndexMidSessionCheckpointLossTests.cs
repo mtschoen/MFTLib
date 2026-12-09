@@ -120,7 +120,7 @@ public class FileIndexMidSessionCheckpointLossTests
         using var journal = Journal(WatchedJournalIdentifier,
             firstUsn: ArmedUsn + 2_500, nextUsn: ArmedUsn + 3_000);
         using var harness = await StartedHarnessAsync();
-        await harness.Source.WatchFor('T').Publish(new JournalBatch(
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(
             [WatchHarness.Create(recordNumber: 9, "applied.txt")],
             JournalIdentifier: WatchedJournalIdentifier, NextUsn: ArmedUsn + 2_000, []));
         Assert.AreEqual(ArmedUsn + 2_000, harness.BlockFor('T').Header.UsnNextUsn);

@@ -76,15 +76,15 @@ public partial class JournalBrokerHostTests
         Assert.AreEqual(0, queryCount);
     }
 
-    static async Task<string> ReadStartupErrorAsync(string message, UsnJournalCursor since)
+    async Task<string> ReadStartupErrorAsync(string message, UsnJournalCursor since)
     {
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(7UL, 1000L),
             watchVolume: (_, _, _, _) => throw new InvalidOperationException(message));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', since);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         // A sentinel start reports CaughtUp before its source fails; the Error is always last.
         Assert.AreEqual(BrokerFrameKind.Error, frames[^1].Kind);

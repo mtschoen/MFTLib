@@ -15,7 +15,7 @@ public class BrokerDeathTests
     [TestMethod]
     public async Task WatchChannel_ProcessDeath_CompletesEnded_AndReadThrowsChannelLost()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
         var (handle, host) = await StartAsync(source, broker, 'C');
@@ -36,7 +36,7 @@ public class BrokerDeathTests
     {
         // The host ends while nothing reads: a read that starts afterwards still fails, for the
         // volume it was watching, and so does a watch that starts after the death.
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
         var (handle, host) = await StartAsync(source, broker, 'C');
@@ -94,7 +94,7 @@ public class BrokerDeathTests
         var token = TestContext.CancellationToken;
         var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), token);
         var host = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host))?.Kind);
         return (await starting.WaitAsync(token), host);
     }
 

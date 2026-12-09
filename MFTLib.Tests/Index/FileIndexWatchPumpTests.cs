@@ -40,8 +40,8 @@ public class FileIndexWatchPumpTests
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
-        await handle.Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
-        await handle.Publish(WatchHarness.Batch(recordNumber: 10, "two.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 10, "two.txt"));
 
         var fault = await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StopWatchingAsync(Token));
@@ -57,7 +57,7 @@ public class FileIndexWatchPumpTests
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
-        await handle.Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
 
         var faults = harness.Faults;
         Assert.HasCount(1, faults);
@@ -65,7 +65,7 @@ public class FileIndexWatchPumpTests
         Assert.AreEqual('T', faults[0].Volume);
         Assert.AreEqual("subscriber failed", faults[0].Exception.Message);
 
-        await handle.Publish(WatchHarness.Batch(recordNumber: 10, "two.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 10, "two.txt"));
         Assert.HasCount(1, harness.Faults);
 
         await RootResultAssertions.FailureAsync<InvalidOperationException>(
@@ -100,7 +100,7 @@ public class FileIndexWatchPumpTests
         using var harness = new WatchHarness();
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
         await harness.IndexFor('T').StopWatchingAsync(Token);
 
         Assert.IsEmpty(harness.Faults);
@@ -114,7 +114,7 @@ public class FileIndexWatchPumpTests
         harness.Index.Changed += _ => throw new InvalidOperationException("subscriber failed");
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
 
         var fault = await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StopWatchingAsync(Token));
@@ -132,11 +132,11 @@ public class FileIndexWatchPumpTests
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
-        await handle.Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
         Assert.HasCount(1, harness.Faults);
         Assert.AreEqual(WatchFaultKind.Subscriber, harness.Faults[0].Kind);
 
-        await handle.Publish(WatchHarness.Batch(recordNumber: 10, "two.txt"));
+        await handle.Queue(WatchHarness.Batch(recordNumber: 10, "two.txt"));
         var fault = await RootResultAssertions.FailureAsync<OperationCanceledException>(
             () => harness.IndexFor('T').StopWatchingAsync(Token));
 
@@ -182,7 +182,7 @@ public class FileIndexWatchPumpTests
             harness.Index.Changed += _ =>
             {
                 applying.MarkEntered();
-                applying.WaitForRelease();
+                applying.WaitForRelease(TestContext.CancellationToken);
             };
             await harness.IndexFor('T').StartWatchingAsync(Token);
             var handle = harness.Source.WatchFor('T');
@@ -271,14 +271,14 @@ public class FileIndexWatchPumpTests
         harness.Index.Changed += FirstThrowingSubscriber;
 
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
         await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StopWatchingAsync(Token));
 
         harness.Index.Changed -= FirstThrowingSubscriber;
         harness.Index.Changed += _ => throw new InvalidOperationException("second failure");
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(recordNumber: 10, "two.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 10, "two.txt"));
         var secondFault = await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StopWatchingAsync(Token));
 
@@ -293,7 +293,7 @@ public class FileIndexWatchPumpTests
         using var harness = new WatchHarness();
         harness.Index.Changed += _ => throw new InvalidOperationException("subscriber failed");
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(recordNumber: 9, "one.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(recordNumber: 9, "one.txt"));
         var producedBlock = harness.BlockFor('T');
 
         await harness.Index.DisposeAsync();

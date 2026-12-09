@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexSharedRoutingTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public async Task DirectApply_TwoThrowingViews_DeliversBothAndAggregatesTheirFailures()
     {
@@ -92,10 +94,10 @@ public sealed class FileIndexSharedRoutingTests
         volume.Hooks.BeforeWatchChanged = () =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
         };
         var watch = watches.Watches.Single();
-        var batch = watch.Publish(new JournalBatch([SharedScanFixture.Record(40, 32, "first.txt", UsnReason.FileCreate)], 7, 5001, []));
+        var batch = watch.Queue(new JournalBatch([SharedScanFixture.Record(40, 32, "first.txt", UsnReason.FileCreate)], 7, 5001, []));
         await gate.Entered;
         FileIndex work;
         var delivered = 0;
@@ -112,7 +114,7 @@ public sealed class FileIndexSharedRoutingTests
         await batch;
         Assert.IsNotNull(work.Find(Path.Combine(fixture.WorkPath, "first.txt"), CancellationToken.None));
         Assert.AreEqual(0, delivered);
-        await watch.Publish(new JournalBatch([SharedScanFixture.Record(41, 32, "second.txt", UsnReason.FileCreate)], 7, 5002, []));
+        await watch.Queue(new JournalBatch([SharedScanFixture.Record(41, 32, "second.txt", UsnReason.FileCreate)], 7, 5002, []));
         Assert.AreEqual(1, delivered);
     }
 
@@ -146,9 +148,9 @@ public sealed class FileIndexSharedRoutingTests
             volume.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
             {
                 gate.MarkEntered();
-                gate.WaitForRelease();
+                gate.WaitForRelease(TestContext.CancellationToken);
             };
-            var batch = watches.Watches.Single().Publish(new JournalBatch(
+            var batch = watches.Watches.Single().Queue(new JournalBatch(
                 [SharedScanFixture.Record(40, 30, "created.txt", UsnReason.FileCreate)], 7, 5001, []));
             Task<RootOperationResult> stop;
             try

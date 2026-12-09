@@ -188,7 +188,7 @@ public sealed class ScriptedWatchSource
         {
             hold.Gate.MarkEntered();
             await hold.Gate.WaitForReleaseAsync(hold.ObserveToken ? cancellationToken : CancellationToken.None)
-                .WaitAsync(TestTimeouts.HangGuard, CancellationToken.None).ConfigureAwait(false);
+                .ConfigureAwait(false);
         }
 
         failure ??= StartFailure?.Invoke(target.Volume);

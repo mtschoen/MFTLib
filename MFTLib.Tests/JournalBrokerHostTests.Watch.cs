@@ -20,11 +20,11 @@ public partial class JournalBrokerHostTests
                 cancellationToken.Register(() => cancelled.TrySetResult());
                 return LiveWatch(batches, cancellationToken);
             });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var first = await HostChannelHarness.ReadFrameAsync(pipe);
-        var second = await HostChannelHarness.ReadFrameAsync(pipe);
+        var first = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
+        var second = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(BrokerFrameKind.JournalBatch, first?.Kind);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, second?.Kind);
@@ -47,10 +47,10 @@ public partial class JournalBrokerHostTests
                 watchedFrom = since;
                 return FiniteWatch([([WatchEntry()], new UsnJournalCursor(9UL, 510L))]);
             });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', default);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)]);
         Assert.AreEqual(new UsnJournalCursor(9UL, 500L), watchedFrom);
@@ -67,10 +67,10 @@ public partial class JournalBrokerHostTests
             watchVolume: explicitFailure
                 ? (_, _, _, _) => throw new NotSupportedException("Broker has no watch source")
                 : null);
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenWatchChannelAsync('C',
             new UsnJournalCursor(journalIdentifier, nextUsn));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
         Assert.AreEqual("Broker has no watch source", frames[0].Message);
@@ -82,10 +82,10 @@ public partial class JournalBrokerHostTests
     {
         var host = CreateWatchHost(
             watchVolume: (_, _, _, _) => FiniteWatch([([WatchEntry()], new UsnJournalCursor(7UL, 110L))]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)], "Natural completion is not a fault: no Error frame is sent before the channel closes.");
         await AssertControlStillServesAsync(harness);
@@ -105,17 +105,17 @@ public partial class JournalBrokerHostTests
                 ([WatchEntry()], new UsnJournalCursor(7UL, 120L)),
                 cancellationToken));
         var volumePipe = new BreakableVolumePipe('C');
-        await using var harness = new HostChannelHarness(host, connectChannel: volumePipe.ConnectAsync);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: volumePipe.ConnectAsync);
         volumePipe.Harness = harness;
 
         // The watch is live over the healthy pipe: the leading CaughtUp (the armed cursor equals
         // the journal tip) and one batch arrive on each channel.
         var pipe = await harness.OpenWatchChannelAsync('C', armed);
         var sibling = await harness.OpenWatchChannelAsync('D', armed);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
 
         // The client goes away while its watch is still armed. Breaking the pipe and only then
         // releasing the pending batch keeps the disconnect deterministic.
@@ -141,15 +141,15 @@ public partial class JournalBrokerHostTests
                 : GatedWatch(([WatchEntry()], new UsnJournalCursor(7UL, 110L)), siblingGate.Task,
                     ([WatchEntry()], new UsnJournalCursor(7UL, 120L)), cancellationToken));
         var volumePipe = new BreakableVolumePipe('C');
-        await using var harness = new HostChannelHarness(host, connectChannel: volumePipe.ConnectAsync);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: volumePipe.ConnectAsync);
         volumePipe.Harness = harness;
 
         var pipe = await harness.OpenWatchChannelAsync('C', armed);
         var sibling = await harness.OpenWatchChannelAsync('D', armed);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
 
         // The pipe dies, then the watch faults for real: the Error frame that reports the fault
         // has no one left to receive it, and its write fails too.
@@ -175,12 +175,12 @@ public partial class JournalBrokerHostTests
         // The pipe is already gone by the time the watch arms, so the leading CaughtUp for a
         // cursor that sits at the journal tip is the first frame to land on the dead client.
         var volumePipe = new BreakableVolumePipe('C', brokenOnConnect: true);
-        await using var harness = new HostChannelHarness(host, connectChannel: volumePipe.ConnectAsync);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: volumePipe.ConnectAsync);
         volumePipe.Harness = harness;
 
         var sibling = await harness.OpenWatchChannelAsync('D', armed);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.JournalBatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling))?.Kind);
         var pipe = await harness.OpenWatchChannelAsync('C', armed);
         var brokenHostEnd = await volumePipe.Connected.WaitAsync(TestContext.CancellationToken);
         await brokenHostEnd.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
@@ -201,12 +201,12 @@ public partial class JournalBrokerHostTests
 
     // The failed channel ended without ending the session: a sibling channel still delivers a batch
     // released after the failure, and the control pipe still answers.
-    static async Task AssertOnlyThatChannelEndedAsync(HostChannelHarness harness, Stream failed, Stream sibling,
+    async Task AssertOnlyThatChannelEndedAsync(HostChannelHarness harness, Stream failed, Stream sibling,
         TaskCompletionSource siblingGate)
     {
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(failed), "The host closes the failed channel.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: failed), "The host closes the failed channel.");
         siblingGate.SetResult();
-        var batch = await HostChannelHarness.ReadFrameAsync(sibling);
+        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: sibling);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
         Assert.AreEqual(120L, batch?.Cursor.NextUsn);
         await AssertControlStillServesAsync(harness);

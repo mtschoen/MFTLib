@@ -25,7 +25,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
         await harness.WaitForRecoveryAsync('T');
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
 
         await AssertStopSucceedsAsync(harness, 'T');
@@ -40,7 +40,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.SetVolumeAbsent('T', absent: false);
         harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
 
         await AssertStopSucceedsAsync(harness, 'T');
@@ -55,7 +55,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.RaiseVolumeArrival();
         await harness.WaitForRecoveryAsync('T');
         Assert.AreEqual(2, harness.RecoveryCount('T'), "the arrival revived the recovery");
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.Recovery], FaultKinds(harness, 'T'));
 

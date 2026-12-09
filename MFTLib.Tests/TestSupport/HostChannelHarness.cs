@@ -17,12 +17,14 @@ sealed class HostChannelHarness : IAsyncDisposable
 {
     readonly ConcurrentDictionary<string, InMemoryPipePair> _pipes = new(StringComparer.Ordinal);
     readonly InMemoryPipePair _control = new();
+    readonly CancellationToken _cancellationToken;
     readonly Func<string, Stream, Stream>? _wrapVolumePipe;
     readonly Task? _connectionsReleased;
     uint _nextRequestId;
     int _nextPipe;
 
     /// <summary>Starts <see cref="JournalBrokerHost.ServeAsync" /> on <paramref name="host" /> over a fresh control pipe.</summary>
+    /// <param name="cancellationToken">The test's cooperative timeout token, observed by every frame read and write.</param>
     /// <param name="host">The host under test.</param>
     /// <param name="blockSectionWriter">The session's section writer; null serves a watch-only session.</param>
     /// <param name="connectChannel">The volume-pipe connector; null connects the named in-memory pipe.</param>
@@ -37,8 +39,10 @@ sealed class HostChannelHarness : IAsyncDisposable
     /// </param>
     public HostChannelHarness(JournalBrokerHost host, IBlockSectionWriter? blockSectionWriter = null,
         BrokerChannelConnector? connectChannel = null, bool breakableControl = false,
-        Func<string, Stream, Stream>? wrapVolumePipe = null, Task? connectionsReleased = null)
+        Func<string, Stream, Stream>? wrapVolumePipe = null, Task? connectionsReleased = null,
+        CancellationToken cancellationToken = default)
     {
+        _cancellationToken = cancellationToken;
         _wrapVolumePipe = wrapVolumePipe;
         _connectionsReleased = connectionsReleased;
         BreakableControl = breakableControl ? new BrokenPipeStream(_control.Host) : null;
@@ -76,13 +80,13 @@ sealed class HostChannelHarness : IAsyncDisposable
 
     InMemoryPipePair Pipe(string pipeName) => _pipes.GetOrAdd(pipeName, _ => new InMemoryPipePair());
 
-    public Task SendControlAsync(BrokerFrame frame) => WriteFrameAsync(_control.Client, frame);
+    public Task SendControlAsync(BrokerFrame frame) => WriteFrameAsync(_control.Client, frame, _cancellationToken);
 
-    public Task SendRawControlAsync(Action<IBufferWriter<byte>> write) => WriteRawAsync(_control.Client, write);
+    public Task SendRawControlAsync(Action<IBufferWriter<byte>> write) => WriteRawAsync(_control.Client, write, _cancellationToken);
 
     public async Task<BrokerFrame> ReadControlAsync(bool includeHeartbeats = false)
     {
-        return await ReadFrameAsync(_control.Client, includeHeartbeats) ??
+        return await ReadFrameAsync(_control.Client, includeHeartbeats, _cancellationToken) ??
                throw new AssertFailedException("The control pipe ended.");
     }
 
@@ -105,14 +109,14 @@ sealed class HostChannelHarness : IAsyncDisposable
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
             BrokerFrame.ArmAndScan(targetSectionName, includeFreed: false, deleteOnClose: false,
-                expectedVolumeSerial));
+                expectedVolumeSerial), _cancellationToken);
         return pipe;
     }
 
     public async Task<Stream> OpenWatchChannelAsync(VolumeKey volume, UsnJournalCursor since)
     {
         var pipe = await OpenChannelAsync(volume);
-        await WriteFrameAsync(pipe, BrokerFrame.StartWatch(since));
+        await WriteFrameAsync(pipe, BrokerFrame.StartWatch(since), _cancellationToken);
         return pipe;
     }
 
@@ -120,32 +124,35 @@ sealed class HostChannelHarness : IAsyncDisposable
     {
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
-            BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
+            BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4), _cancellationToken);
         return pipe;
     }
 
     /// <summary>The client closing its end of the control pipe.</summary>
     public ValueTask CloseControlAsync() => _control.Client.DisposeAsync();
 
-    public static Task WriteFrameAsync(Stream stream, BrokerFrame frame) =>
-        WriteRawAsync(stream, writer => BrokerProtocol.Write(writer, frame));
+    public static Task WriteFrameAsync(Stream stream, BrokerFrame frame, CancellationToken cancellationToken) =>
+        WriteRawAsync(stream, writer => BrokerProtocol.Write(writer, frame), cancellationToken);
 
     /// <summary>Writes bytes no frame encodes: a bad length prefix, a truncated frame, a malformed payload.</summary>
-    public static async Task WriteRawAsync(Stream stream, Action<IBufferWriter<byte>> write)
+    public static async Task WriteRawAsync(Stream stream, Action<IBufferWriter<byte>> write, CancellationToken cancellationToken)
     {
         var buffer = new ArrayBufferWriter<byte>();
         write(buffer);
-        using var deadline = new CancellationTokenSource(HangGuard);
-        await stream.WriteAsync(buffer.WrittenMemory, deadline.Token);
-        await stream.FlushAsync(deadline.Token);
+        await stream.WriteAsync(buffer.WrittenMemory, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
     }
 
     /// <summary>The next frame, or null once the host has closed its end.</summary>
-    public static async Task<BrokerFrame?> ReadFrameAsync(Stream stream, bool includeHeartbeats = false)
+    public static Task<BrokerFrame?> ReadFrameAsync(Stream stream, CancellationToken cancellationToken) =>
+        ReadFrameAsync(stream, includeHeartbeats: false, cancellationToken);
+
+    /// <summary>The next frame, or null once the host has closed its end.</summary>
+    public static async Task<BrokerFrame?> ReadFrameAsync(Stream stream, bool includeHeartbeats, CancellationToken cancellationToken)
     {
         while (true)
         {
-            var frame = await ReadAnyFrameAsync(stream);
+            var frame = await ReadAnyFrameAsync(stream, cancellationToken);
             if (includeHeartbeats || frame is not { Kind: BrokerFrameKind.Heartbeat })
             {
                 return frame;
@@ -153,11 +160,10 @@ sealed class HostChannelHarness : IAsyncDisposable
         }
     }
 
-    static async Task<BrokerFrame?> ReadAnyFrameAsync(Stream stream)
+    static async Task<BrokerFrame?> ReadAnyFrameAsync(Stream stream, CancellationToken cancellationToken)
     {
-        using var deadline = new CancellationTokenSource(HangGuard);
         var header = new byte[4];
-        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, deadline.Token);
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken);
         if (read == 0)
         {
             return null;
@@ -167,15 +173,19 @@ sealed class HostChannelHarness : IAsyncDisposable
         var length = BinaryPrimitives.ReadInt32LittleEndian(header);
         var frame = new byte[4 + length];
         header.CopyTo(frame, 0);
-        await stream.ReadExactlyAsync(frame.AsMemory(4), deadline.Token);
+        await stream.ReadExactlyAsync(frame.AsMemory(4), cancellationToken);
         return BrokerProtocol.ReadFrame(frame, out _);
     }
 
     /// <summary>Every frame until the host closes its end.</summary>
-    public static async Task<List<BrokerFrame>> ReadToEndAsync(Stream stream, bool includeHeartbeats = false)
+    public static Task<List<BrokerFrame>> ReadToEndAsync(Stream stream, CancellationToken cancellationToken) =>
+        ReadToEndAsync(stream, includeHeartbeats: false, cancellationToken);
+
+    /// <summary>Every frame until the host closes its end.</summary>
+    public static async Task<List<BrokerFrame>> ReadToEndAsync(Stream stream, bool includeHeartbeats, CancellationToken cancellationToken)
     {
         var frames = new List<BrokerFrame>();
-        while (await ReadFrameAsync(stream, includeHeartbeats) is { } frame)
+        while (await ReadFrameAsync(stream, includeHeartbeats, cancellationToken) is { } frame)
         {
             frames.Add(frame);
         }

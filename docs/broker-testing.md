@@ -170,8 +170,9 @@ await watch.PublishBatchAsync(
     }],
     new SyntheticJournalCursor(
         source.Starts.Last(start => start.Volume == watch.Volume).Cursor.JournalIdentifier,
-        1300));
-await watch.PublishCaughtUpAsync();
+        1300),
+    TestContext.CancellationToken);
+await watch.PublishCaughtUpAsync(TestContext.CancellationToken);
 ```
 
 The source records every start in `Starts` as a `ScriptedWatchStart` (the root's
@@ -197,9 +198,9 @@ A watch scripts the read the index's pump performs:
 
 - `PublishBatchAsync` and `QueueBatchAsync` deliver a journal batch that applies its
   changes and advances the block cursor; the publishing form completes once the
-  pump has taken the item after it and throws `TimeoutException` after ten
-  seconds, and the queueing form returns the task that completes then;
-- `PublishCaughtUpAsync` settles that root's catch-up wait;
+  pump has taken the item after it and takes the caller's required
+  `CancellationToken`, and the queueing form returns the task that completes then;
+- `PublishCaughtUpAsync(CancellationToken)` settles that root's catch-up wait;
 - `FailVolume` produces `WatchFaultKind.Volume` and automatic recovery;
 - `FailApply` queues a batch whose application throws, producing `WatchFaultKind.Apply` and automatic recovery;
 - `LoseChannel`, or `End` for a normal end before the index cancels the read,

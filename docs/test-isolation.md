@@ -239,10 +239,12 @@ names the running test and ends the run unless an outer job guard ends it first.
 The default (non-cooperative) mode was measured to starve broker tests under
 load, so it is not used.
 
-The single ten-second `TestTimeouts.HangGuard` lives in the test package's
-`TestSupport` directory and is imported by the test assembly's TestSupport global
-using. Longer watchdogs are explicit multiples. Protocol timeout assertions and
-fake-clock inputs remain independent scenario data.
+No test carries its own real-time bound: there is no per-wait guard constant, and
+the banned timed waits are build errors. The single-argument `WaitHandle.WaitOne(int)`
+overload remains legal, including with a nonzero argument, for the two zero-time probes
+in `JournalBrokerHostRealSeamsTests.Operations.cs`; the analyzer cannot distinguish
+those probes from a timed wait. Protocol timeout assertions and fake-clock inputs
+remain independent scenario data.
 
 ## Wall-clock ban
 
@@ -265,7 +267,7 @@ The sanctioned replacement depends on what the test needs time for:
 | Sleeping until something happens, or polling a condition | Await the event itself, or a `TaskCompletionSource` that the code under test or a test double completes. A double that parks until its operation is cancelled awaits `CancellationWaits.UntilCancelledAsync(token)`. |
 | A timestamp the code under test only records | A fixed `DateTime` value. |
 | Asserting that something has not happened yet | Order the check against a gate the test controls; never against a delay. |
-| Bounding a wait so a broken test cannot hang | Retain the existing `HangGuard` wait for now; a configured test-host per-test timeout is planned in issue #1247. |
+| Bounding a wait so a broken test cannot hang | Add no bound: the test host's per-test timeout above is the bound. Await the signal, passing `TestContext.CancellationToken` where the API takes a token (`await signal.WaitAsync(token)`, `task.Wait(token)`, `gate.WaitForRelease(token)`), so the cooperative timeout fails that test by name. A blocking double without a token parks on `token.WaitHandle.WaitOne()` or `WaitHandle.WaitAny` over its signal and the token's handle. |
 
 Production code takes its clock through internal constructors or options
 (`TimeProvider` parameters on the broker, block writer and index classes), so
@@ -301,10 +303,10 @@ starting the operation and keep captured state alive until its work has drained.
 These hooks are instance-local and do not themselves require DoNotParallelize.
 
 FileIndexBrokerInlineContentTests lower the limit to three requests on every non-bulk
-broker fixture and use the shared HangGuard. One test, marked for Windows Release only,
-moves a real full chunk end to end at the default limit: Debug builds (including Linux
-coverage and Windows native-coverage) never execute it, and its own 30-second guard is
-a hang detector, never raised to turn a run green (issue 1186).
+broker fixture. One test, marked for Windows Release only, moves a real full chunk end
+to end at the default limit: Debug builds (including Linux coverage and Windows
+native-coverage) never execute it, and the test host's per-test timeout is its only bound
+(issue 1186).
 
 The channel-open disposal test uses ScriptedBroker's pipe-factory wrapper and
 TestGate to hold delivery of an already-connected stream. It routes ChannelOpened

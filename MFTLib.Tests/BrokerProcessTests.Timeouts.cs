@@ -32,7 +32,7 @@ public partial class BrokerProcessTests
         var clock = new TimerSignalingClock();
         var control = new SplitFrameWrite(splitWriteNumber: 1);
         var controlReads = new ReadCounter();
-        await using var broker = new ScriptedBroker(clock, stream => controlReads.Wrap(control.Wrap(stream)));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, clock: clock, wrapClientControl: stream => controlReads.Wrap(control.Wrap(stream)));
         var ended = broker.Process.Ended;
         // The control reader's stall limit is the first timer due after 30 seconds; the request's
         // write bound is the second.
@@ -60,7 +60,7 @@ public partial class BrokerProcessTests
     {
         var clock = new TimerSignalingClock();
         var controlReads = new ReadCounter();
-        await using var broker = new ScriptedBroker(clock, controlReads.Wrap);
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, clock: clock, wrapClientControl: controlReads.Wrap);
         await clock.TimerCreated(BrokerLiveness.StallLimit).WaitAsync(TestContext.CancellationToken);
 
         var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),

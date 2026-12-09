@@ -41,7 +41,7 @@ public sealed class FileIndexFaultedPumpStartTests
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "a start over the healthy replacement joins it");
 
         var caughtUp = index.WaitForCatchUpAsync(Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await caughtUp.WaitAsync(Token)).Outcome);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
     }

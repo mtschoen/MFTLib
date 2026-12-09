@@ -35,7 +35,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.CaughtUp());
         var reply = await harness.ReadControlAsync();
@@ -54,7 +54,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = _ => throw new OperationCanceledException("the source gave up")
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(6, 'C'));
         var reply = await harness.ReadControlAsync();
@@ -75,7 +75,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host, connectChannel: (_, _) => Task.FromResult<Stream>(connected),
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: (_, _) => Task.FromResult<Stream>(connected),
 breakableControl: true);
         // The client is gone when its request arrives, so the ChannelOpened reply is the first
         // frame to land on the dead control pipe, after the host connected the volume pipe.
@@ -97,7 +97,7 @@ breakableControl: true);
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host, connectChannel: (_, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: (_, _) =>
         {
             connecting.MarkEntered();
             return connection.Task;
@@ -133,7 +133,7 @@ breakableControl: true);
         var readCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var connectionsReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var harness = new HostChannelHarness(host, wrapVolumePipe: (_, hostEnd) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, wrapVolumePipe: (_, hostEnd) =>
             new UncancellableReadStream(hostEnd, readCancelled, releaseRead.Task),
             connectionsReleased: connectionsReleased.Task);
         Stream pipe;
@@ -149,7 +149,7 @@ breakableControl: true);
         {
             releaseRead.TrySetResult();
         }
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
@@ -168,9 +168,9 @@ breakableControl: true);
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchEntered, watchStopped, token)
         });
-        await using var harness = new HostChannelHarness(host, wrapVolumePipe: readBreaker.Wrap);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, wrapVolumePipe: readBreaker.Wrap);
         var pipe = await harness.OpenWatchChannelAsync('C', Armed);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
 
         // The leading CaughtUp is written before the watch's first MoveNextAsync, so the frame does not
         // prove the iterator started. An async iterator disposed before its first MoveNextAsync never
@@ -181,7 +181,7 @@ breakableControl: true);
         readBreaker.BreakReads();
 
         await watchStopped.Task.WaitAsync(TestContext.CancellationToken);
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host closes the channel.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe), "The host closes the channel.");
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
     }
 
@@ -197,13 +197,13 @@ breakableControl: true);
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchEntered, watchStopped, token)
         });
-        await using var harness = new HostChannelHarness(host, wrapVolumePipe: readBreaker.WrapBreakingOnFirstWrite);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, wrapVolumePipe: readBreaker.WrapBreakingOnFirstWrite);
 
         // The leading CaughtUp write is the first write: the read breaks during it, and the write is
         // interrupted by the resulting cancellation, before the watch iterator's first MoveNextAsync.
         var pipe = await harness.OpenWatchChannelAsync('C', Armed);
 
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host closes the channel.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe), "The host closes the channel.");
         Assert.IsFalse(watchEntered.Task.IsCompleted, "The watch iteration never started, so its finally block has nothing to run.");
         Assert.IsFalse(watchStopped.Task.IsCompleted);
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
@@ -242,7 +242,7 @@ breakableControl: true);
 
             // The ChannelOpened reply passed the session's end check and is held mid-write.
             var pipeName = $"{BrokerFrame.PipeNamePrefix}{Guid.NewGuid():N}";
-            await HostChannelHarness.WriteFrameAsync(client, BrokerFrame.OpenChannel(3, 'C', pipeName));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: client, frame: BrokerFrame.OpenChannel(3, 'C', pipeName));
             await heldReply.Started.WaitAsync(TestContext.CancellationToken);
 
             // The client goes away: the session ends and its drain starts (the drain's grace timer is

@@ -12,8 +12,6 @@ namespace MFTLib.Tests;
 [DoNotParallelize] // replaces the FileUtilities delegate seams and the native test hooks
 public class DefaultElevatedEntryRunnerTests
 {
-    Func<Task, Task> _waitForRunnerExit = left => left.WaitAsync(HangGuard);
-
     [TestCleanup]
     public async Task Cleanup()
     {
@@ -45,7 +43,7 @@ public class DefaultElevatedEntryRunnerTests
 
         int? exitCode = null;
 
-        using var cts = new CancellationTokenSource(HangGuard);
+        var testToken = TestContext.CancellationToken;
 
         // RunBroker blocks synchronously (.GetAwaiter().GetResult()) for the whole session, so
         // root it from a background thread while this thread plays the non-elevated caller's
@@ -54,9 +52,9 @@ public class DefaultElevatedEntryRunnerTests
         var runTask = Task.Run(() => new DefaultElevatedEntryRunner(new FakeTimeProvider(), code => exitCode = code, BrokerLiveness.ElevatedConnectTimeout).RunBroker(pipeName), TestContext.CancellationToken);
         try
         {
-            await server.WaitForConnectionAsync(cts.Token);
+            await server.WaitForConnectionAsync(testToken);
             await server.DisposeAsync();
-            await runTask.WaitAsync(cts.Token);
+            await runTask.WaitAsync(testToken);
         }
         finally
         {
@@ -84,7 +82,7 @@ public class DefaultElevatedEntryRunnerTests
         using var journal = JournalIsolation.OverrideJournalWindow(_ =>
         {
             failure.MarkEntered();
-            failure.WaitForReleaseAsync(CancellationToken.None).WaitAsync(HangGuard, TestContext.CancellationToken).GetAwaiter().GetResult();
+            failure.WaitForReleaseAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken).GetAwaiter().GetResult();
             return null;
         });
         if (cancelBeforeFailure)
@@ -101,42 +99,42 @@ public class DefaultElevatedEntryRunnerTests
 
             int? exitCode = null;
 
-            using var cts = new CancellationTokenSource(HangGuard);
-            await using var timeoutRelease = cts.Token.Register(idlePipe.UnblockForCleanup); // never leak the parked read
+            var testToken = TestContext.CancellationToken;
+            await using var timeoutRelease = testToken.Register(idlePipe.UnblockForCleanup); // never leak the parked read
 
             var (control, volume, runTask) = StartRunnerWithVolumePipe(code => exitCode = code);
             try
             {
-                await AcceptVolumeChannelAsync(control, volume, cts.Token);
+                await AcceptVolumeChannelAsync(control, volume, testToken);
 
                 // Arm the live watch with a cursor at the journal tip: the host reports CaughtUp
                 // over the still-healthy pipe, then parks in the mocked kernel wait above.
-                await HostChannelHarness.WriteFrameAsync(volume,
-                    BrokerFrame.StartWatch(new UsnJournalCursor(7, 200)));
-                var caughtUp = await HostChannelHarness.ReadFrameAsync(volume);
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume,
+                    frame: BrokerFrame.StartWatch(new UsnJournalCursor(7, 200)));
+                var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume);
                 Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
 
-                await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
+                await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue, TestContext.CancellationToken);
 
                 if (!cancelBeforeFailure)
                 {
                     idlePipe.Break();
                     idlePipe.ContinueIssue.Set();
-                    await failure.Entered.WaitAsync(cts.Token);
+                    await failure.Entered.WaitAsync(testToken);
                 }
 
                 await volume.DisposeAsync();
                 if (cancelBeforeFailure)
                 {
                     // Prove the disconnect reached the live registration before failing the read.
-                    await IdleUsnPipe.AwaitSignalAsync(idlePipe.CancelAttempted);
+                    await IdleUsnPipe.AwaitSignalAsync(idlePipe.CancelAttempted, TestContext.CancellationToken);
                 }
                 await control.DisposeAsync();
                 idlePipe.Break();
                 idlePipe.ContinueIssue.Set();
                 failure.Release();
 
-                await runTask.WaitAsync(cts.Token);
+                await runTask.WaitAsync(testToken);
             }
             finally
             {
@@ -184,21 +182,21 @@ public class DefaultElevatedEntryRunnerTests
 
         int? exitCode = null;
 
-        using var cts = new CancellationTokenSource(HangGuard);
-        await using var timeoutRelease = cts.Token.Register(() => releaseCursorQuery.TrySetResult());
+        var testToken = TestContext.CancellationToken;
+        await using var timeoutRelease = testToken.Register(() => releaseCursorQuery.TrySetResult());
 
         var (control, volume, runTask) = StartRunnerWithVolumePipe(code => exitCode = code);
         try
         {
-            await AcceptVolumeChannelAsync(control, volume, cts.Token);
-            await HostChannelHarness.WriteFrameAsync(volume,
-                BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+            await AcceptVolumeChannelAsync(control, volume, testToken);
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume,
+                frame: BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
 
             // Reach the cursor query before taking the client ends away, so the reply that
             // follows is written to a pipe that is already broken for certain. A scan that has
             // not got there yet would answer over the healthy pipe and the disconnect would
             // land somewhere else.
-            await cursorQueried.Task.WaitAsync(cts.Token);
+            await cursorQueried.Task.WaitAsync(testToken);
 
             // The consumer's process has now closed its ends mid-scan, so the armed-cursor reply
             // fails on the broken pipe for real - the write that used to kill the child. The
@@ -207,7 +205,7 @@ public class DefaultElevatedEntryRunnerTests
             await control.DisposeAsync();
             releaseCursorQuery.TrySetResult();
 
-            await runTask.WaitAsync(cts.Token);
+            await runTask.WaitAsync(testToken);
         }
         finally
         {
@@ -233,7 +231,7 @@ public class DefaultElevatedEntryRunnerTests
         var writer = new BrokerDiagnosticsWriter(line =>
         {
             sink.MarkEntered();
-            sink.WaitForReleaseAsync(CancellationToken.None).WaitAsync(HangGuard, CancellationToken.None)
+            sink.WaitForReleaseAsync(CancellationToken.None)
                 .GetAwaiter().GetResult();
             lock (appended)
             {
@@ -243,22 +241,22 @@ public class DefaultElevatedEntryRunnerTests
         BrokerDiagnostics.Dependencies.InstallWriter(writer);
         var clock = new FlushBoundSignalingClock();
 
-        using var cts = new CancellationTokenSource(HangGuard);
+        var testToken = TestContext.CancellationToken;
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var runTask = Task.Run(() => new DefaultElevatedEntryRunner(clock, code => exitCode = code, BrokerLiveness.ElevatedConnectTimeout).RunBroker(pipeName), TestContext.CancellationToken);
         try
         {
-            await server.WaitForConnectionAsync(cts.Token);
+            await server.WaitForConnectionAsync(testToken);
 
             // A frame of no known kind ends the session with InvalidDataException.
-            await server.WriteAsync(new byte[] { 1, 0, 0, 0, 200 }, cts.Token);
-            await server.FlushAsync(cts.Token);
-            await sink.Entered.WaitAsync(cts.Token);
-            await clock.FlushBoundStarted.WaitAsync(cts.Token);
+            await server.WriteAsync(new byte[] { 1, 0, 0, 0, 200 }, testToken);
+            await server.FlushAsync(testToken);
+            await sink.Entered.WaitAsync(testToken);
+            await clock.FlushBoundStarted.WaitAsync(testToken);
 
             Assert.IsFalse(runTask.IsCompleted, "The runner must wait for the queued lines while the sink is held.");
             sink.Release();
-            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => runTask.WaitAsync(cts.Token));
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => runTask.WaitAsync(testToken));
             Assert.IsNull(exitCode);
             lock (appended)
             {
@@ -313,24 +311,24 @@ public class DefaultElevatedEntryRunnerTests
         CancellationToken cancellationToken)
     {
         await control.WaitForConnectionAsync(cancellationToken);
-        await HostChannelHarness.WriteFrameAsync(control,
-            BrokerFrame.OpenChannel(1, 'C', _drivePipeName));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: control,
+            frame: BrokerFrame.OpenChannel(1, 'C', _drivePipeName));
         await volume.WaitForConnectionAsync(cancellationToken);
-        var opened = await HostChannelHarness.ReadFrameAsync(control);
+        var opened = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: control);
         Assert.AreEqual(BrokerFrameKind.ChannelOpened, opened?.Kind);
     }
 
-    // Close the caller's pipe ends and drain runner completion before seam reset.
-    async Task EnsureRunnerLeavesAsync(Task runTask, params IAsyncDisposable[] pipes)
+    static async Task EnsureRunnerLeavesAsync(Task runTask, params IAsyncDisposable[] pipes)
     {
         foreach (var pipe in pipes)
         {
             await pipe.DisposeAsync();
         }
 
-        // A runner that faulted has left; only its failure to leave is a problem here.
-        var left = runTask.ContinueWith(static _ => { }, TaskScheduler.Default);
-        await _waitForRunnerExit(left);
+        // The assertion token may already be cancelled. Do not reset the seams while the runner
+        // is still using them; only the test host's hang collector may interrupt this drain.
+        // The test body owns the runner's result, including any fault.
+        await runTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     // A clock that is never advanced and signals when the runner starts its exit flush's bound,
@@ -353,35 +351,24 @@ public class DefaultElevatedEntryRunnerTests
     }
 
     [TestMethod]
-    public async Task CleanupTimeout_DisposesPipesAndKeepsInjectedExit()
+    public async Task EnsureRunnerLeavesAsync_ClosesPipesBeforeWaitingForRunner()
     {
         var runner = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var root = new RecordingCleanupPipe();
         var control = new RecordingCleanupPipe();
-        var timeout = new TimeoutException("injected runner drain timeout");
-        _waitForRunnerExit = _ =>
+        var drain = EnsureRunnerLeavesAsync(runner.Task, root, control);
+        try
         {
             Assert.IsTrue(root.Disposed);
             Assert.IsTrue(control.Disposed);
-            return Task.FromException(timeout);
-        };
-
-        try
-        {
-            var observed = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
-                EnsureRunnerLeavesAsync(runner.Task, root, control));
-            Assert.AreSame(timeout, observed);
-
-            var exits = new List<int>();
-            var delayedRunner = new DefaultElevatedEntryRunner(new FakeTimeProvider(), exits.Add, BrokerLiveness.ElevatedConnectTimeout);
-            await Cleanup();
-            delayedRunner.RunBroker(null);
-            Assert.AreSequenceEqual([1], exits);
+            Assert.IsFalse(drain.IsCompleted, "Cleanup must wait for the runner to stop using the test seams.");
         }
         finally
         {
             runner.TrySetResult();
         }
+
+        await drain.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -393,8 +380,6 @@ public class DefaultElevatedEntryRunnerTests
         var runner = runnerFaulted
             ? Task.FromException(new TimeoutException("runner body fault, not drain timeout"))
             : Task.CompletedTask;
-        _waitForRunnerExit = left => left;
-
         await EnsureRunnerLeavesAsync(runner, pipe);
 
         Assert.IsTrue(pipe.Disposed);

@@ -53,7 +53,7 @@ public partial class JournalBrokerHostRealSeamsTests
             callback.Invoke(200, 300, 42.0);
             // Progress is latest-wins, so the parse parks until the client has read the Scanning frame.
             parsingReported.MarkEntered();
-            parsingReported.WaitForRelease();
+            parsingReported.WaitForRelease(TestContext.CancellationToken);
             return parsePtr;
         });
         MockFreeMftResult();
@@ -62,8 +62,8 @@ public partial class JournalBrokerHostRealSeamsTests
         BrokerFrame? scanningFrame = null;
         var frames = await ServeDefaultScanAsync(writer, 100, async pipe =>
         {
-            Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-            scanningFrame = await HostChannelHarness.ReadFrameAsync(pipe);
+            Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
+            scanningFrame = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
             parsingReported.Release();
         });
         var reports = frames.Where(frame => frame.Kind == BrokerFrameKind.ScanProgress)
@@ -90,19 +90,19 @@ public partial class JournalBrokerHostRealSeamsTests
         using var idlePipe = await IdleUsnPipe.CreateAsync();
         QueuedUsnReads.Queue(UsnReadBuffers.Build(100));
         QueuedUsnReads.Queue(UsnReadBuffers.Build(200, (42, 5, 150, 0x100 /* FileCreate */, "watched.txt")));
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         // The cached cursor precedes the queried tip, so the batch must precede CaughtUp.
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
 
-        var batch = await HostChannelHarness.ReadFrameAsync(pipe);
+        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
         Assert.AreEqual("watched.txt", batch!.Value.Entries[0].FileName);
-        var caughtUp = await HostChannelHarness.ReadFrameAsync(pipe);
+        var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
 
         await pipe.DisposeAsync(); // the client closing its pipe cancels the watch
-        await IdleUsnPipe.AwaitSignalAsync(idlePipe.CancelAttempted); // closing the pipe cancels the native watch
+        await IdleUsnPipe.AwaitSignalAsync(idlePipe.CancelAttempted, TestContext.CancellationToken); // closing the pipe cancels the native watch
     }
 
     [TestMethod]
@@ -116,18 +116,18 @@ public partial class JournalBrokerHostRealSeamsTests
         // already cancelled. UsnJournalVolume.WatchUsnJournal treats that as a clean end, distinct
         // from a cancelled Task.Run throwing OperationCanceledException.
         using var idlePipe = await IdleUsnPipe.CreateAsync(gateReadNumber: 1);
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
         try
         {
             var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
-            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue, TestContext.CancellationToken);
             idlePipe.ContinueIssue.Set();
-            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued, TestContext.CancellationToken);
 
             // Ending the session cancels the channel while the read is pending.
             await harness.CloseControlAsync();
             await harness.Serve.WaitAsync(TestContext.CancellationToken);
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames,
                 "A watch cancelled between empty batches ends without reporting a failure.");
@@ -245,7 +245,7 @@ public partial class JournalBrokerHostRealSeamsTests
         }
 
         Kernel32.Hooks._deviceIoControl = FakeDeviceIoControl;
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(6, 'C', 0x400000, 0x200000, false));
         var frame = await harness.ReadControlAsync();
@@ -300,7 +300,7 @@ public partial class JournalBrokerHostRealSeamsTests
             bytesReturned = 0;
             return true;
         };
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         // 1. Over cap without override: clamps to 5 GiB and reports GrewClampedToMaximumRecommended.
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(15, 'C', clampedRequest, 0x100000, false));
@@ -356,7 +356,7 @@ public partial class JournalBrokerHostRealSeamsTests
             bytesReturned = (uint)Marshal.SizeOf<NtfsVolumeDataBufferNative>();
             return true;
         };
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(3, 'C'));
         var frame = await harness.ReadControlAsync();
@@ -388,7 +388,7 @@ public partial class JournalBrokerHostRealSeamsTests
             [@"\\.\E:"] = idlePipe
         };
         FileUtilities.Hooks._getWatchVolumeHandle = volumePath => idlePipes[volumePath].BorrowHandle();
-        await using var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
         try
         {
             // Watch several volumes with cursors at or beyond the journal tip (7:200).
@@ -402,14 +402,14 @@ public partial class JournalBrokerHostRealSeamsTests
             // Verify each volume reaches CaughtUp.
             foreach (var pipe in pipes)
             {
-                var frame = await HostChannelHarness.ReadFrameAsync(pipe);
+                var frame = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
                 Assert.AreEqual(BrokerFrameKind.CaughtUp, frame?.Kind);
             }
 
             // Ensure all volumes are waiting inside the native watch before the session ends.
-            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue);
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.BeforeIssue, TestContext.CancellationToken);
             idlePipe.ContinueIssue.Set();
-            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued);
+            await IdleUsnPipe.AwaitSignalAsync(idlePipe.Issued, TestContext.CancellationToken);
 
             if (cancelVolumesIndividually)
             {
@@ -417,7 +417,7 @@ public partial class JournalBrokerHostRealSeamsTests
                 foreach (var (pipe, own) in new[] { (pipes[0], pipeC), (pipes[1], pipeD) })
                 {
                     await pipe.DisposeAsync();
-                    await IdleUsnPipe.AwaitSignalAsync(own.CancelAttempted);
+                    await IdleUsnPipe.AwaitSignalAsync(own.CancelAttempted, TestContext.CancellationToken);
                     pipes.Remove(pipe);
                     Assert.AreEqual(volumeCount - pipes.Count, IdleUsnPipe.CallOrder().Count(call => call == 'C'));
                     Assert.IsFalse(idlePipe.CancelAttempted.WaitOne(0), "A sibling's cancel must not reach this volume's read.");
@@ -432,7 +432,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
             foreach (var pipe in pipes)
             {
-                var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+                var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
                 var errorPayloads = string.Join("; ",
                     frames.Where(frame => frame.Kind == BrokerFrameKind.Error).Select(frame => frame.Message));
                 Assert.IsEmpty(frames,

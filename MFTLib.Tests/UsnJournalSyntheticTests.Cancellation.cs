@@ -22,25 +22,25 @@ public partial class UsnJournalSyntheticTests
 
             // The host's clock never advances, so the session can only end once the watch channel
             // has really stopped: the grace period that would otherwise end it never passes.
-            var harness = new HostChannelHarness(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
+            var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
             try
             {
                 var rootPipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 200));
-                Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(rootPipe))?.Kind);
+                Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: rootPipe))?.Kind);
                 if (readNumber == 2)
                 {
                     await pipe.SendEmptyBatchAsync(201);
                 }
-                await IdleUsnPipe.AwaitSignalAsync(pipe.BeforeIssue);
+                await IdleUsnPipe.AwaitSignalAsync(pipe.BeforeIssue, TestContext.CancellationToken);
                 if (!cancelBeforeIssue)
                 {
                     pipe.ContinueIssue.Set();
-                    await IdleUsnPipe.AwaitSignalAsync(pipe.Issued);
+                    await IdleUsnPipe.AwaitSignalAsync(pipe.Issued, TestContext.CancellationToken);
                 }
 
                 // Closing the volume pipe is how a client stops a watch.
                 await rootPipe.DisposeAsync();
-                await IdleUsnPipe.AwaitSignalAsync(pipe.CancelAttempted);
+                await IdleUsnPipe.AwaitSignalAsync(pipe.CancelAttempted, TestContext.CancellationToken);
                 if (cancelBeforeIssue)
                 {
                     Assert.IsFalse(IdleUsnPipe.CancelFoundRequest, "The regression must cancel before a request exists.");
@@ -76,11 +76,11 @@ public partial class UsnJournalSyntheticTests
             var watch = ConsumeIdleWatchAsync(volume, cancellation.Token);
             try
             {
-                await IdleUsnPipe.AwaitSignalAsync(pipe.BeforeIssue);
+                await IdleUsnPipe.AwaitSignalAsync(pipe.BeforeIssue, TestContext.CancellationToken);
                 if (!beforeIssue)
                 {
                     pipe.ContinueIssue.Set();
-                    await IdleUsnPipe.AwaitSignalAsync(pipe.Issued);
+                    await IdleUsnPipe.AwaitSignalAsync(pipe.Issued, TestContext.CancellationToken);
                 }
                 await cancellation.CancelAsync();
                 pipe.ContinueIssue.Set();

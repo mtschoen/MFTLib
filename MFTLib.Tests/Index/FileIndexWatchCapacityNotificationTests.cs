@@ -78,7 +78,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var events = RecordEvents(fixture.Index);
 
         await watch.PublishBatchAsync([CreateRecord(10, "before.txt", 4100), CreateRecord(OutOfRangeRecord, "huge.txt", 4200),
-            CreateRecord(11, "after.txt", 4300)], Cursor(5000));
+            CreateRecord(11, "after.txt", 4300)], Cursor(5000), TestContext.CancellationToken);
 
         CollectionAssert.AreEqual(new[] { "changed before.txt", "changed after.txt", "faulted CapacityExhausted" },
             events.ToArray());
@@ -101,7 +101,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var stateChanges = CountStateChanges(fixture.Index);
 
         await watch.PublishBatchAsync([CreateRecord(UnplannableRecord, "far.txt", 4100), CreateRecord(11, "next.txt", 4200)],
-            Cursor(5000));
+            Cursor(5000), TestContext.CancellationToken);
 
         var fault = fixture.Faults.Single();
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fault.Kind);
@@ -120,7 +120,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var stateChanges = CountStateChanges(fixture.Index);
 
         await watch.PublishBatchAsync([CreateRecord(20, new string('x', 40000), 4100), CreateRecord(21, "next.txt", 4200)],
-            Cursor(5000));
+            Cursor(5000), TestContext.CancellationToken);
 
         var fault = fixture.Faults.Single();
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fault.Kind);
@@ -150,7 +150,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         };
 
         await watch.PublishBatchAsync([CreateRecord(100, "first.txt", 4100), CreateRecord(101, "second.txt", 4200)],
-            Cursor(5000));
+            Cursor(5000), TestContext.CancellationToken);
 
         Assert.AreEqual(1, attempts.Total, "a batch makes at most one growth attempt");
         var fault = fixture.Faults.Single();
@@ -158,7 +158,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         Assert.AreSame(failure, fault.Exception);
         Assert.IsEmpty(fixture.Changes);
 
-        await watch.PublishBatchAsync([CreateRecord(102, "third.txt", 5100)], Cursor(6000));
+        await watch.PublishBatchAsync([CreateRecord(102, "third.txt", 5100)], Cursor(6000), TestContext.CancellationToken);
 
         Assert.AreEqual(2, attempts.Total, "the next refusal in a later batch grows again");
         Assert.HasCount(1, fixture.GrowthLines);
@@ -174,9 +174,9 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
 
         await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100), CreateRecord(OutOfRangeRecord + 1, "two.txt", 4200)],
-            Cursor(5000));
-        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord + 2, "three.txt", 5100)], Cursor(6000));
-        await watch.PublishBatchAsync([CreateRecord(12, "stored.txt", 6100)], Cursor(7000));
+            Cursor(5000), TestContext.CancellationToken);
+        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord + 2, "three.txt", 5100)], Cursor(6000), TestContext.CancellationToken);
+        await watch.PublishBatchAsync([CreateRecord(12, "stored.txt", 6100)], Cursor(7000), TestContext.CancellationToken);
 
         Assert.HasCount(1, fixture.Faults);
         Assert.AreEqual("stored.txt", fixture.Changes.Single().Entry.Name);
@@ -197,7 +197,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var longNames = Enumerable.Range(0, 5)
             .Select(offset => CreateRecord(20 + (ulong)offset, new string((char)('a' + offset), 1000), 4100 + offset)).ToArray();
 
-        await watch.PublishBatchAsync(longNames, Cursor(5000));
+        await watch.PublishBatchAsync(longNames, Cursor(5000), TestContext.CancellationToken);
 
         Assert.IsEmpty(fixture.GrowthLines);
         Assert.AreSame(clamp, fixture.Faults.Single().Exception);
@@ -206,7 +206,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var rescan = await fixture.Index.RescanAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, rescan.Outcome);
         var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
-        await restarted.PublishBatchAsync(longNames, Cursor(5000));
+        await restarted.PublishBatchAsync(longNames, Cursor(5000), TestContext.CancellationToken);
 
         Assert.HasCount(1, fixture.GrowthLines, "the new lineage remembers no clamp");
         Assert.HasCount(1, fixture.Faults);
@@ -217,14 +217,14 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     {
         await using var fixture = await OpenAsync();
         var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
-        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000));
+        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000), TestContext.CancellationToken);
         Assert.HasCount(1, fixture.Faults);
 
         var rescan = await fixture.Index.RescanAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, rescan.Outcome);
         Assert.IsFalse(fixture.Index.Status.Block!.IsCapacityExhausted, "the rescanned block stored every change");
         var restarted = await fixture.Watches.WaitForStartAsync(Volume, 2, TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
-        await restarted.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000));
+        await restarted.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "one.txt", 4100)], Cursor(5000), TestContext.CancellationToken);
 
         Assert.HasCount(2, fixture.Faults);
         Assert.IsTrue(fixture.Faults.All(fault => fault.Kind == WatchFaultKind.CapacityExhausted));
@@ -239,7 +239,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         Assert.IsEmpty(fixture.Faults);
 
         var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
-        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "pumped.txt", 5100)], Cursor(6000));
+        await watch.PublishBatchAsync([CreateRecord(OutOfRangeRecord, "pumped.txt", 5100)], Cursor(6000), TestContext.CancellationToken);
 
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fixture.Faults.Single().Kind);
     }
@@ -297,7 +297,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         var lineage = fixture.RootBlock.Mapped;
 
         await watch.PublishBatchAsync([CreateRecord(100, "far.txt", 4100), CreateRecord(OutOfRangeRecord, "huge.txt", 4200)],
-            Cursor(5000));
+            Cursor(5000), TestContext.CancellationToken);
 
         Assert.HasCount(1, fixture.GrowthLines);
         Assert.AreSame(lineage, fixture.RootBlock.Mapped);

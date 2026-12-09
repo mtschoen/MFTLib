@@ -53,14 +53,14 @@ public partial class JournalBrokerHostLivenessTests
             Assert.IsTrue(index >= 0 && index < calls.Length);
             observed.Enqueue((since, maximumBufferReads));
             calls[index].MarkEntered();
-            calls[index].WaitForRelease();
+            calls[index].WaitForRelease(TestContext.CancellationToken);
             return index < 3
                 ? ([JournalEntries.Create((ulong)since.NextUsn, since.NextUsn, "entry.txt")],
                     since with { NextUsn = since.NextUsn + 100 })
                 : ([], since);
         });
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, sectionWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
         try
         {
             var pipe = await harness.OpenScanChannelAsync('C');
@@ -80,7 +80,7 @@ public partial class JournalBrokerHostLivenessTests
                 }
                 call.Release();
             }
-            var rest = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+            var rest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
             Assert.AreSequenceEqual([BrokerFrameKind.ScanCompleted], [.. rest.Select(frame => frame.Kind)]);
             Assert.IsEmpty(rest[0].Entries);
             Assert.AreEqual(default(UsnJournalCursor), rest[0].Cursor);
@@ -113,9 +113,9 @@ public partial class JournalBrokerHostLivenessTests
         });
         var startTime = liveness.Clock.GetUtcNow();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, sectionWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
 
-        var frames = await HostChannelHarness.ReadToEndAsync(await harness.OpenScanChannelAsync('C'),
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: await harness.OpenScanChannelAsync('C'),
             includeHeartbeats: true);
 
         Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind);
@@ -147,9 +147,9 @@ public partial class JournalBrokerHostLivenessTests
             var ranges = (block.Length + BlockFile.FlushRangeBytes - 1) / BlockFile.FlushRangeBytes;
             Assert.AreEqual(3L, ranges);
             var flushes = Enumerable.Range(0, checked((int)ranges)).Select(_ => new TestGate()).ToArray();
-            await using var harness = new HostChannelHarness(
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host:
                 liveness.Host(scanVolume: (_, _, _, _, _, _) => [[new MftRecord(5, 5, new MftRecordFields(3), ".")]]),
-                new GatedFlushWriter(flushes, liveness.Clock));
+                blockSectionWriter: new GatedFlushWriter(flushes, liveness.Clock, TestContext.CancellationToken));
             try
             {
                 var pipe = await harness.OpenScanChannelAsync('C', sectionName);
@@ -166,7 +166,7 @@ public partial class JournalBrokerHostLivenessTests
                     }
                     flush.Release();
                 }
-                var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+                var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
                 // The wrapper hides the writer's progress, so no Indexing sample is sent.
                 Assert.AreSequenceEqual(
                 [
@@ -186,7 +186,7 @@ public partial class JournalBrokerHostLivenessTests
     }
 
     [SupportedOSPlatform("windows")]
-    sealed class GatedFlushWriter(TestGate[] ranges, TimeProvider clock) : IBlockSectionWriter
+    sealed class GatedFlushWriter(TestGate[] ranges, TimeProvider clock, CancellationToken testToken) : IBlockSectionWriter
     {
         readonly RealBlockSectionWriter _inner = new(clock);
 
@@ -198,12 +198,12 @@ public partial class JournalBrokerHostLivenessTests
             // Deliberately omit intermediate progress frames: only operation progress
             // may keep this scenario alive while the real block is flushed.
             return _inner.Write(target, cursor, source, scanOptions,
-                new BlockWriteReporting(null, new GatedFlushReporter(reporting.Operation, ranges)),
+                new BlockWriteReporting(null, new GatedFlushReporter(reporting.Operation, ranges, testToken)),
                 cancellationToken);
         }
     }
 
-    sealed class GatedFlushReporter(ISourceOperationReporter inner, TestGate[] ranges) : ISourceOperationReporter
+    sealed class GatedFlushReporter(ISourceOperationReporter inner, TestGate[] ranges, CancellationToken testToken) : ISourceOperationReporter
     {
         int _nextRange;
 
@@ -219,14 +219,14 @@ public partial class JournalBrokerHostLivenessTests
             var index = Interlocked.Increment(ref _nextRange) - 1;
             Assert.IsLessThan(ranges.Length, index, "Unexpected additional flush range.");
             ranges[index].MarkEntered();
-            ranges[index].WaitForRelease();
+            ranges[index].WaitForRelease(testToken);
         }
     }
 
     // Holds every write to the named volume's pipes; other volumes' pipes pass through.
-    static HostChannelHarness HarnessHoldingWritesTo(char drive, JournalBrokerHost host, HeldWrites held)
+    HostChannelHarness HarnessHoldingWritesTo(char drive, JournalBrokerHost host, HeldWrites held)
     {
-        return new HostChannelHarness(host, wrapVolumePipe: (pipeName, hostEnd) =>
+        return new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, wrapVolumePipe: (pipeName, hostEnd) =>
             pipeName.StartsWith(HostChannelHarness.PipePrefix(drive), StringComparison.Ordinal) ? held.Wrap(hostEnd) : hostEnd);
     }
 }

@@ -79,7 +79,7 @@ public sealed class FileIndexCancelAfterProductionTests
     {
         using var fixture = new IndexTreeFixture(seedDocuments: false, memoryTree: true);
         var source = new ScriptedWatchSource { CatchUpOnStart = true };
-        var blocked = new BlockedCancellation(cancelAsynchronously);
+        var blocked = new BlockedCancellation(cancelAsynchronously, TestContext.CancellationToken);
         try
         {
             var options = fixture.Options(volumeSerial: VolumeSerial, producer: ProducerSelection.MftOnly) with
@@ -116,7 +116,7 @@ public sealed class FileIndexCancelAfterProductionTests
     ///     registration on it has not run when the producer returns. A blocking callback is registered
     ///     both before and after the rescan's registration, so either execution order reaches one first.
     /// </summary>
-    sealed class BlockedCancellation(bool cancelAsynchronously) : IDisposable
+    sealed class BlockedCancellation(bool cancelAsynchronously, CancellationToken testToken) : IDisposable
     {
         readonly CancellationTokenSource _source = new();
         readonly TestGate _callback = new();
@@ -154,7 +154,7 @@ public sealed class FileIndexCancelAfterProductionTests
         void Block()
         {
             _callback.MarkEntered();
-            _callback.WaitForRelease();
+            _callback.WaitForRelease(testToken);
         }
 
         public void Dispose()

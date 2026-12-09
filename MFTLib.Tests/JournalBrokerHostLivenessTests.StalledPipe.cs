@@ -16,13 +16,13 @@ public partial class JournalBrokerHostLivenessTests
         var entered = new TestGate();
         var release = new TestGate();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
         {
             reporting.Operation!.Processing("wedged step");
             entered.MarkEntered();
-            release.WaitForRelease();
+            release.WaitForRelease(TestContext.CancellationToken);
             return [];
-        }), sectionWriter);
+        }), blockSectionWriter: sectionWriter);
         Stream pipe;
         try
         {
@@ -41,7 +41,7 @@ public partial class JournalBrokerHostLivenessTests
         }
 
         // The operation now finishes and tries to write its next frame to the stalled pipe.
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
         var kinds = frames.Where(frame => frame.Kind != BrokerFrameKind.Heartbeat).Select(frame => frame.Kind).ToArray();
         Assert.AreSequenceEqual([BrokerFrameKind.Cursor, BrokerFrameKind.Stalled], kinds, "Stalled is the last frame the pipe carries; the finished operation's frames are not written.");
@@ -73,13 +73,13 @@ public partial class JournalBrokerHostLivenessTests
         try
         {
             using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-            await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
             {
                 reporting.Operation!.Processing("wedged step");
                 entered.MarkEntered();
-                release.WaitForRelease();
+                release.WaitForRelease(TestContext.CancellationToken);
                 return [];
-            }), sectionWriter, wrapVolumePipe: (_, hostEnd) => stalledWrite.Wrap(hostEnd));
+            }), blockSectionWriter: sectionWriter, wrapVolumePipe: (_, hostEnd) => stalledWrite.Wrap(hostEnd));
             try
             {
                 var pipe = await harness.OpenScanChannelAsync('C');
@@ -99,7 +99,7 @@ public partial class JournalBrokerHostLivenessTests
                 release.Release();
                 await laterFrame.Task.WaitAsync(TestContext.CancellationToken);
                 stalledWrite.Finish();
-                var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+                var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
                 var kinds = frames.Where(frame => frame.Kind != BrokerFrameKind.Heartbeat).Select(frame => frame.Kind).ToArray();
                 Assert.AreSequenceEqual([BrokerFrameKind.Cursor, BrokerFrameKind.Stalled], kinds);

@@ -12,6 +12,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class JournalBrokerHostScanSerialTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     static readonly UsnJournalCursor Armed = new(7, 1000);
 
     [TestMethod]
@@ -28,10 +30,10 @@ public sealed class JournalBrokerHostScanSerialTests
             ScanOpened = (volume, expected) => observed.Add((volume, expected))
         });
         using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, blockWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('D', expectedVolumeSerial: serial);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual((new VolumeKey('D'), (ulong?)serial), Assert.ContainsSingle(observed));
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind);
@@ -47,10 +49,10 @@ public sealed class JournalBrokerHostScanSerialTests
             ScanOpened = (volume, _) => throw new IOException($"Volume {volume} does not have the expected serial.")
         });
         using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, blockWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('C', expectedVolumeSerial: 5);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(BrokerFrameKind.Cursor, frames[0].Kind);
         var error = frames[^1];

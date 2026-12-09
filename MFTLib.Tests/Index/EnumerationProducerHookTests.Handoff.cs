@@ -36,7 +36,7 @@ public sealed partial class EnumerationProducerHookTests
         var firstRoundExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstRoundPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handoffWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var observation = new EnumerationReadObservation();
+        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
         EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
         EnumerationWalkLimit.Hooks._directoryExited = (root, path) =>
         {
@@ -61,7 +61,7 @@ public sealed partial class EnumerationProducerHookTests
                 _ => null
             };
             gate?.MarkEntered();
-            gate?.WaitForRelease();
+            gate?.WaitForRelease(TestContext.CancellationToken);
         });
 
         var producer = new EnumerationProducer(new EnumerationProducerOptions

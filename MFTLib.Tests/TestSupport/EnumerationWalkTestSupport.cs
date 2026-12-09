@@ -163,7 +163,7 @@ static class EnumerationWalkTestSupport
     }
 }
 
-sealed class EnumerationReadObservation
+sealed class EnumerationReadObservation(CancellationToken testToken)
 {
     int _active;
     int _peak;
@@ -200,7 +200,7 @@ sealed class EnumerationReadObservation
         if (_gates.TryGetValue(path, out var gate))
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(testToken);
         }
     }
 

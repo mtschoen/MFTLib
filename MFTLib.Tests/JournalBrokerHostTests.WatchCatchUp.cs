@@ -11,10 +11,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(7UL, 100L),
             watchVolume: (_, _, _, _) => FiniteWatch([([WatchEntry()], new UsnJournalCursor(7UL, 110L))]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)]);
     }
@@ -29,10 +29,10 @@ public partial class JournalBrokerHostTests
                 ([WatchEntry()], new UsnJournalCursor(7UL, 140L)),
                 ([WatchEntry()], new UsnJournalCursor(7UL, 160L))
             ]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual(
             [BrokerFrameKind.JournalBatch, BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)]);
@@ -46,10 +46,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(7UL, 150L),
             watchVolume: (_, _, _, _) => FiniteWatch([([WatchEntry()], new UsnJournalCursor(7UL, 140L))]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         // The channel closes after its one batch, which proves no CaughtUp followed it.
         Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)]);
@@ -61,10 +61,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(8UL, 50L),
             watchVolume: (_, _, _, _) => FiniteWatch([]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', default);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)]);
     }
@@ -80,10 +80,10 @@ public partial class JournalBrokerHostTests
                 return new UsnJournalCursor(7UL, 150L);
             },
             watchVolume: (_, _, _, _) => FiniteWatch([([WatchEntry()], new UsnJournalCursor(7UL, 140L))]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        await HostChannelHarness.ReadToEndAsync(pipe);
+        await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(1, queryCallCount);
     }
@@ -94,10 +94,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => throw new UnauthorizedAccessException("Access is denied"),
             watchVolume: (_, _, _, _) => FiniteWatch([([WatchEntry()], new UsnJournalCursor(7UL, 110L))]));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);

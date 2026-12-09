@@ -84,7 +84,7 @@ public class FileIndexAdmittedOperationDisposalTests
                 // Holds the rescan between its lost catch-up and its retry until disposal has set
                 // its flag; the retry's first checkpoint then runs after the flag is set.
                 lostRaised.TrySetResult();
-                TestGate.WaitSynchronously(flagSet.Task);
+                TestGate.WaitSynchronously(flagSet.Task, TestContext.CancellationToken);
             }
         };
         var producedBefore = harness.ProductionCount('T');
@@ -114,7 +114,7 @@ public class FileIndexAdmittedOperationDisposalTests
         index.Hooks.BeforeRestartDecision = () =>
         {
             decisionReached.TrySetResult();
-            TestGate.WaitSynchronously(flagSet.Task);
+            TestGate.WaitSynchronously(flagSet.Task, TestContext.CancellationToken);
         };
         var rescan = Task.Run(() => index.RescanAsync(Token), Token);
         await decisionReached.Task.WaitAsync(TestContext.CancellationToken);
@@ -141,7 +141,7 @@ public class FileIndexAdmittedOperationDisposalTests
         index.Hooks.BeforeRestartDecision = () =>
         {
             decisionReached.TrySetResult();
-            TestGate.WaitSynchronously(flagSet.Task);
+            TestGate.WaitSynchronously(flagSet.Task, TestContext.CancellationToken);
         };
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));

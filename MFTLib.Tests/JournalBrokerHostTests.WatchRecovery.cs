@@ -35,11 +35,11 @@ public partial class JournalBrokerHostTests
         }
 
         var host = CreateWatchHost(QueryCursor, WatchVolume);
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipeC = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
         var pipeD = await harness.OpenWatchChannelAsync('D', new UsnJournalCursor(2UL, 200L));
-        var framesC = await HostChannelHarness.ReadToEndAsync(pipeC);
+        var framesC = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipeC);
 
         var error = framesC.Single();
         Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
@@ -47,7 +47,7 @@ public partial class JournalBrokerHostTests
         Assert.Contains("USN journal entries have been deleted; full rescan needed", error.RequireMessage());
         Assert.Contains("rescan", error.RequireMessage());
 
-        var batch = await HostChannelHarness.ReadFrameAsync(pipeD);
+        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeD);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
         Assert.AreEqual(new UsnJournalCursor(2UL, 210L), batch?.Cursor);
         Assert.AreEqual(2, queryCallCount);
@@ -66,10 +66,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => default,
             watchVolume: (_, _, _, _) => ThrowingWatchMidStream());
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch, BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
         Assert.AreEqual("journal wrapped mid-stream", frames[1].Message);
@@ -83,10 +83,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(1UL, 0L),
             watchVolume: (_, _, _, _) => throw new UnauthorizedAccessException("Access is denied"));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
@@ -114,10 +114,10 @@ public partial class JournalBrokerHostTests
                     ? throw new InvalidOperationException("USN journal wrapped before the cached cursor")
                     : LiveWatch([([WatchEntry()], new UsnJournalCursor(8UL, 10L))], cancellationToken);
             });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
@@ -133,10 +133,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => new UsnJournalCursor(8UL, 50L),
             watchVolume: (_, _, _, _) => throw new InvalidOperationException(failureMessage));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', default);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
         Assert.AreEqual(failureMessage, frames[0].Message);
@@ -159,10 +159,10 @@ public partial class JournalBrokerHostTests
                 ? throw new InvalidOperationException(
                     "Journal ID mismatch: the cached cursor refers to a journal that was recreated")
                 : LiveWatch([([WatchEntry()], new UsnJournalCursor(8UL, 60L))], cancellationToken));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         var error = frames.Single();
         Assert.AreEqual(BrokerFrameKind.Error, error.Kind);

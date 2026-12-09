@@ -66,7 +66,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task ConcurrentBlocklessAdoption_ExpiredWait_NamesEachDriveAndNestsTheTimeout()
+    public async Task ConcurrentBlocklessAdoption_CancelledWait_NamesEachDriveAndNestsTheCancellation()
     {
         var producers = new GatedProducers(this);
         producers.ScriptOneLockViolation('T');
@@ -83,8 +83,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             ? "completed native flush calls 2 (1 failed, last error 33), flush retry pauses 1"
             : "completed native flush calls 1 (0 failed, last error 0), flush retry pauses 0";
 
+        using var cancelledWait = new CancellationTokenSource();
+        await cancelledWait.CancelAsync();
         var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
-            producers.BothCompletedAsync(rescanT, indexT, rescanU, indexU, TestContext.CancellationToken, TimeSpan.Zero));
+            producers.BothCompletedAsync(rescanT, indexT, rescanU, indexU, cancelledWait.Token));
         producers.Release('U');
         await rescanU.WaitAsync(TestContext.CancellationToken);
 
@@ -94,7 +96,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             "U: rescan WaitingForActivation, root Failed, last producer step 'entered, waiting for release' reached, " +
             "completed native flush calls 0 (0 failed, last error 0), flush retry pauses 0, root failure CacheDeclined 'Root U:");
         StringAssert.Contains(timeout.Message, "queued work items.");
-        Assert.IsInstanceOfType<TimeoutException>(timeout.InnerException);
+        Assert.IsInstanceOfType<OperationCanceledException>(timeout.InnerException);
     }
 
     [TestMethod]
@@ -164,7 +166,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         harness.IndexFor('U').Hooks.PublishInsideWriteGate = () =>
         {
             commitOfU.MarkEntered();
-            commitOfU.WaitForRelease();
+            commitOfU.WaitForRelease(TestContext.CancellationToken);
         };
         // Off the test's thread: the held commit blocks the thread that reaches it.
         var indexU = harness.IndexFor('U');
@@ -172,7 +174,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         var rescanU = Task.Run(() => indexU.RescanAsync(token), token);
         await commitOfU.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "during.txt", nextUsn: 700));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "during.txt", nextUsn: 700));
 
         Assert.AreEqual(700L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsFalse(rescanU.IsCompleted, "T's batch applied while U's commit still held U's write gate");
@@ -189,7 +191,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         harness.IndexFor('T').Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
             batchOnT.MarkEntered();
-            batchOnT.WaitForRelease();
+            batchOnT.WaitForRelease(TestContext.CancellationToken);
         };
         var consumed = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await batchOnT.Entered.WaitAsync(TestContext.CancellationToken);
@@ -273,23 +275,23 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         }
 
         /// <summary>
-        ///     Completes once both rescans finish. On a timeout the error names each rescan's task
+        ///     Completes once both rescans finish. On cancellation the error names each rescan's task
         ///     status, each index's root state and recorded failure, the last producer step each drive
         ///     reached, that drive's native flush calls and retry pauses, and the thread pool's thread
         ///     count and queued work items.
         /// </summary>
         public async Task BothCompletedAsync(Task rescanT, FileIndex indexT, Task rescanU, FileIndex indexU,
-            CancellationToken cancellationToken, TimeSpan? timeout = null)
+            CancellationToken cancellationToken)
         {
             var both = Task.WhenAll(rescanT, rescanU);
             try
             {
-                await (timeout is { } limit ? both.WaitAsync(limit, cancellationToken) : both.WaitAsync(cancellationToken));
+                await both.WaitAsync(cancellationToken);
             }
-            catch (Exception inner) when (inner is TimeoutException or OperationCanceledException)
+            catch (OperationCanceledException inner)
             {
                 throw new TimeoutException(
-                    $"Rescans unfinished after {(timeout is { } expired ? expired.ToString() : "the test was cancelled")}:{Describe('T', rescanT, indexT)}; {Describe('U', rescanU, indexU)}. " +
+                    $"Rescans unfinished after the test was cancelled:{Describe('T', rescanT, indexT)}; {Describe('U', rescanU, indexU)}. " +
                     $"Thread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} queued work items.",
                     inner);
             }

@@ -18,15 +18,15 @@ public partial class JournalBrokerHostLivenessTests
         var afterFirst = new TestGate();
         var afterSecond = new TestGate();
         var content = new byte[600 * 1024];
-        await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, _, sink, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(readInlineContent: (_, _, _, sink, _) =>
         {
             // Each 600 KiB answer closes the batch before it, so each sink call after the first writes a frame.
             sink(0, InlineContentOutcome.Returned, content);
             afterFirst.MarkEntered();
-            afterFirst.WaitForRelease();
+            afterFirst.WaitForRelease(TestContext.CancellationToken);
             sink(1, InlineContentOutcome.Returned, content);
             afterSecond.MarkEntered();
-            afterSecond.WaitForRelease();
+            afterSecond.WaitForRelease(TestContext.CancellationToken);
             sink(2, InlineContentOutcome.Returned, content);
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
@@ -34,12 +34,12 @@ public partial class JournalBrokerHostLivenessTests
 
         await AdvanceAsync(liveness, 5);
         afterFirst.Release();
-        var first = await HostChannelHarness.ReadFrameAsync(pipe);
+        var first = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.AreEqual(BrokerFrameKind.InlineContentBatch, first!.Value.Kind);
         await afterSecond.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 5);
         afterSecond.Release();
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
         Assert.IsFalse(frames.Any(frame => frame.Kind == BrokerFrameKind.Stalled),
             "Fifty seconds passed in two quiet halves, each ended by a batch flush that restarted the clock. The flush publishes progress and queues the frame write together, so this test does not separate the two.");
@@ -55,17 +55,17 @@ public partial class JournalBrokerHostLivenessTests
         var afterFirst = new TestGate();
         var afterSecond = new TestGate();
         var afterThird = new TestGate();
-        await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, _, sink, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(readInlineContent: (_, _, _, sink, _) =>
         {
             sink(0, InlineContentOutcome.Returned, [1]);
             afterFirst.MarkEntered();
-            afterFirst.WaitForRelease();
+            afterFirst.WaitForRelease(TestContext.CancellationToken);
             sink(1, InlineContentOutcome.Returned, [2]);
             afterSecond.MarkEntered();
-            afterSecond.WaitForRelease();
+            afterSecond.WaitForRelease(TestContext.CancellationToken);
             sink(2, InlineContentOutcome.Returned, [3]);
             afterThird.MarkEntered();
-            afterThird.WaitForRelease();
+            afterThird.WaitForRelease(TestContext.CancellationToken);
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new(1, 1), new(2, 1), new(3, 1)]);
         await afterFirst.Entered.WaitAsync(TestContext.CancellationToken);
@@ -78,7 +78,7 @@ public partial class JournalBrokerHostLivenessTests
         await afterThird.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 3);
         afterThird.Release();
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.InlineContentBatch, BrokerFrameKind.InlineContentCompleted],
             frames.Select(frame => frame.Kind));
@@ -95,10 +95,10 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         var release = new TestGate();
-        await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, _, sink, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(readInlineContent: (_, _, _, sink, _) =>
         {
             entered.MarkEntered();
-            release.WaitForRelease();
+            release.WaitForRelease(TestContext.CancellationToken);
             sink(0, InlineContentOutcome.Returned, InlineSmallContent);
         }));
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(1, 1)]);
@@ -106,7 +106,7 @@ public partial class JournalBrokerHostLivenessTests
 
         await AdvanceAsync(liveness, 9);
         release.Release();
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(BrokerFrameKind.Stalled, frames[^1].Kind);
         Assert.IsFalse(frames.Any(frame => frame.Kind is BrokerFrameKind.InlineContentBatch or BrokerFrameKind.InlineContentCompleted));
@@ -149,12 +149,12 @@ public partial class JournalBrokerHostLivenessTests
                     liveness.AdvanceOneIntervalAsync().Wait(TestContext.CancellationToken);
                 }
             };
-            await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented, requests, sink, token)));
             var pipe = await harness.OpenInlineContentChannelAsync('C',
                 [.. numbers.Select(number => new MftRecordReadRequest(number, 1))]);
 
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
             Assert.IsFalse(frames.Any(frame => frame.Kind == BrokerFrameKind.Stalled),
                 "Every group read took twenty seconds, and each one published its answers before the next began.");
@@ -198,11 +198,11 @@ public partial class JournalBrokerHostLivenessTests
                     liveness.AdvanceOneIntervalAsync().Wait(TestContext.CancellationToken);
                 }
             };
-            await using var harness = new HostChannelHarness(liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(readInlineContent: (_, _, requests, sink, token) =>
                 ReadSlowGroupInput(path, fragmented: false, requests, sink, token)));
             var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(100, 1)]);
 
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.AreEqual(BrokerFrameKind.Stalled, frames[^1].Kind);
             Assert.IsFalse(frames.Any(frame => frame.Kind is BrokerFrameKind.InlineContentBatch or BrokerFrameKind.InlineContentCompleted));

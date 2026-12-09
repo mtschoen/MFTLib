@@ -296,7 +296,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         BrokerDiagnostics.Dependencies.InstallWriter(new BrokerDiagnosticsWriter(line =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
             lines.Add(line);
         }));
 
@@ -336,7 +336,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         BrokerDiagnostics.Dependencies.InstallWriter(new BrokerDiagnosticsWriter(line =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
             lines.Add(line);
         }));
 

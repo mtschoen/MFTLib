@@ -127,7 +127,7 @@ public sealed class BenchmarkRunnerHookTests
             // A parallel walk's first child read waits for a second, so overlap is observed, not raced.
             if (childOrder == 1 && !sequential[walks.Count - 1])
             {
-                TestGate.WaitSynchronously(current.SecondChildEntered);
+                TestGate.WaitSynchronously(current.SecondChildEntered, TestContext.CancellationToken);
             }
         };
         EnumerationWalkLimit.Hooks._directoryExited = (_, _) =>

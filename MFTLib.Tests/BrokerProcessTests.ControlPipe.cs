@@ -11,7 +11,7 @@ public partial class BrokerProcessTests
     public async Task ControlWrite_CallerCancelsWhileWaitingForTheWriteLock_SendsNothingAndReleasesItsId()
     {
         var control = new SplitFrameWrite(splitWriteNumber: 1);
-        await using var broker = new ScriptedBroker(wrapClientControl: control.Wrap);
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientControl: control.Wrap);
         var holding = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await control.Gate.Entered.WaitAsync(TestContext.CancellationToken);
         using var cancellation = new CancellationTokenSource();
@@ -32,7 +32,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ControlWrite_CallerCancelsAfterWinningTheWriteLock_SendsNothingAndReleasesItsId()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         using var cancellation = new CancellationTokenSource();
         broker.Process.Hooks.AfterControlWriteLockAcquired = cancellation.Cancel;
 
@@ -52,7 +52,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ControlPipe_StalledFrame_EndsProcessWithHostMessage()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var ended = broker.Process.Ended;
         var pending = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
@@ -68,7 +68,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ControlPipe_KnownReplyOfTheWrongKind_EndsProcessAndFailsEveryRequest()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var ended = broker.Process.Ended;
         var answered = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         var request = await broker.ReadRequestAsync();
@@ -101,7 +101,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task OpenChannel_AcknowledgedThenProcessEnds_FailsWithChannelLostNamingTheProcess()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
             CancellationToken.None);
         var request = await broker.ReadRequestAsync();

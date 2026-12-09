@@ -37,7 +37,7 @@ public class BlockWriterDisposalRaceTests
         writer.Hooks._rowCaptured = () =>
         {
             rowCaptured.MarkEntered();
-            releaseWriter.WaitForRelease();
+            releaseWriter.WaitForRelease(TestContext.CancellationToken);
         };
         block.Hooks._disposeStarted = _ => disposeStarted.MarkEntered();
 

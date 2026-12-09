@@ -27,7 +27,7 @@ public partial class JournalBrokerHostLivenessTests
     {
         var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
-        await using var harness = new HostChannelHarness(liveness.Host(
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(
             watchVolume: (_, _, _, token) => QuietWatchAsync(entered, token)));
         var pipe = await harness.OpenWatchChannelAsync('C', BehindTip);
         await entered.Entered.WaitAsync(TestContext.CancellationToken);
@@ -40,7 +40,7 @@ public partial class JournalBrokerHostLivenessTests
         }
 
         await harness.CloseControlAsync();
-        Assert.IsEmpty(await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true),
+        Assert.IsEmpty(await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true),
             "An idle watch writes 24 heartbeats in 120 seconds and nothing else: no Stalled.");
     }
 
@@ -50,7 +50,7 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness(TestContext.CancellationToken);
         var entered = new TestGate();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, token) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(scanVolume: (_, _, reporting, _, _, token) =>
         {
             reporting.Operation!.Processing("wedged step");
             entered.MarkEntered();
@@ -61,7 +61,7 @@ public partial class JournalBrokerHostLivenessTests
 
             token.ThrowIfCancellationRequested();
             return [];
-        }), sectionWriter);
+        }), blockSectionWriter: sectionWriter);
         var pipe = await harness.OpenScanChannelAsync('C');
         await entered.Entered.WaitAsync(TestContext.CancellationToken);
 
@@ -70,7 +70,7 @@ public partial class JournalBrokerHostLivenessTests
             await liveness.AdvanceOneIntervalAsync();
         }
 
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
         // Within the limit the processing pipe heartbeats; past it, Stalled is the last frame and the
         // host closes the pipe.
@@ -86,17 +86,17 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness(TestContext.CancellationToken);
         var steps = Enumerable.Range(0, 12).Select(_ => new TestGate()).ToArray();
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host(scanVolume: (_, _, reporting, _, _, _) =>
         {
             foreach (var step in steps)
             {
                 reporting.Operation!.Processing("MFT parse");
                 step.MarkEntered();
-                step.WaitForRelease();
+                step.WaitForRelease(TestContext.CancellationToken);
             }
 
             return [];
-        }), sectionWriter);
+        }), blockSectionWriter: sectionWriter);
         var pipe = await harness.OpenScanChannelAsync('C');
 
         // Progress every 10 seconds for 120 seconds: each step is published, then two intervals pass.
@@ -108,7 +108,7 @@ public partial class JournalBrokerHostLivenessTests
             step.Release();
         }
 
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
 
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Stalled, frames);
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind, "The scan completes normally.");
@@ -142,7 +142,7 @@ public partial class JournalBrokerHostLivenessTests
             return [];
         }, processorCount: 1);
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, sectionWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
         await harness.OpenScanChannelAsync('C');
         await admitted.Entered.WaitAsync(TestContext.CancellationToken);
         var queued = await harness.OpenScanChannelAsync('D');
@@ -163,7 +163,7 @@ public partial class JournalBrokerHostLivenessTests
     public async Task IdleSession_NoRequestsNoWatches_StaysAlivePastStallLimit()
     {
         var liveness = new Liveness(TestContext.CancellationToken);
-        await using var harness = new HostChannelHarness(liveness.Host());
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host());
 
         for (var interval = 0; interval < 60; interval++)
         {
@@ -179,7 +179,7 @@ public partial class JournalBrokerHostLivenessTests
     public async Task HeartbeatSender_RunsOnDedicatedThread()
     {
         var liveness = new Liveness(TestContext.CancellationToken);
-        await using var harness = new HostChannelHarness(liveness.Host());
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: liveness.Host());
 
         await liveness.AdvanceOneIntervalAsync();
 
@@ -187,9 +187,9 @@ public partial class JournalBrokerHostLivenessTests
         Assert.IsTrue(liveness.SenderIsBackground, "The sender thread must not keep the process alive.");
     }
 
-    static async Task<BrokerFrameKind?> ReadIncludingHeartbeatsAsync(Stream pipe)
+    async Task<BrokerFrameKind?> ReadIncludingHeartbeatsAsync(Stream pipe)
     {
-        return (await HostChannelHarness.ReadFrameAsync(pipe, includeHeartbeats: true))?.Kind;
+        return (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true))?.Kind;
     }
 
     static async Task WaitForQueuedScanAsync(JournalBrokerHost host, CancellationToken cancellationToken)

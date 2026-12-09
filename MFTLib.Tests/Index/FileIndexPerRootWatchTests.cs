@@ -164,7 +164,7 @@ public partial class FileIndexPerRootWatchTests
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
 
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "fresh.txt", nextUsn: 555));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "fresh.txt", nextUsn: 555));
 
         Assert.AreEqual(555L, harness.BlockFor('T').Header.UsnNextUsn);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -181,7 +181,7 @@ public partial class FileIndexPerRootWatchTests
         var wait = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         Assert.IsFalse(wait.IsCompleted, "nothing has caught up yet");
 
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
@@ -197,7 +197,7 @@ public partial class FileIndexPerRootWatchTests
 
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt"));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt"));
 
         Assert.HasCount(1, harness.Faults);
         Assert.AreEqual('T', fault.Volume);
@@ -215,7 +215,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var cursorBefore = harness.BlockFor('T').Header.UsnNextUsn;
 
-        await harness.Source.WatchFor('T').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, NextUsn: 900, []));
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, WatchHarness.JournalIdentifier, NextUsn: 900, []));
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
 
         Assert.IsInstanceOfType<ArgumentNullException>(fault.Exception);
@@ -231,8 +231,8 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var handle = harness.Source.WatchFor('T');
 
-        await handle.Publish(WatchHarness.Batch(9, "first.txt", nextUsn: 300));
-        await handle.Publish(WatchHarness.Batch(10, "second.txt", nextUsn: 400));
+        await handle.Queue(WatchHarness.Batch(9, "first.txt", nextUsn: 300));
+        await handle.Queue(WatchHarness.Batch(10, "second.txt", nextUsn: 400));
 
         Assert.ContainsSingle(fault => fault.Kind == WatchFaultKind.Subscriber, harness.Faults);
         Assert.HasCount(2, harness.Changes, "both batches were applied");
@@ -250,7 +250,7 @@ public partial class FileIndexPerRootWatchTests
             if (change.Entry.Name == "t.txt")
             {
                 blocked.MarkEntered();
-                blocked.WaitForRelease();
+                blocked.WaitForRelease(TestContext.CancellationToken);
             }
         };
         await harness.IndexFor('T').StartWatchingAsync(Token);
@@ -258,7 +258,7 @@ public partial class FileIndexPerRootWatchTests
         var tConsumed = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "t.txt"));
         await blocked.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt"));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt"));
 
         Assert.Contains(change => change.Entry.Name == "u.txt", harness.Changes);
         Assert.IsFalse(tConsumed.IsCompleted, "T's handler is still blocked");

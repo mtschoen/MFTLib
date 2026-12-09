@@ -44,7 +44,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.CatchUpLost, WatchFaultKind.Recovery],
             FaultKinds(harness, 'T'));
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }

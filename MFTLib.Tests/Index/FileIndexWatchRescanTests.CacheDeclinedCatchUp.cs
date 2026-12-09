@@ -22,7 +22,7 @@ public sealed partial class FileIndexWatchRescanTests
             var aggregateWait = index.WaitForCatchUpAsync(Token);
             Assert.IsFalse(aggregateWait.IsCompleted);
 
-            await source.WatchFor('T').Publish(new VolumeCaughtUp());
+            await source.WatchFor('T').Queue(new VolumeCaughtUp());
             var result = await aggregateWait.WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
 

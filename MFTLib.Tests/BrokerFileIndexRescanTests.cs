@@ -17,7 +17,7 @@ public sealed class BrokerFileIndexRescanTests
     [TestMethod]
     public async Task RescanOfT_OverBroker_ReopensOnlyTsChannel()
     {
-        using var scenario = new BrokerScenario();
+        using var scenario = new BrokerScenario(TestContext.CancellationToken);
         await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource();
@@ -71,7 +71,7 @@ public sealed class BrokerFileIndexRescanTests
     [TestMethod]
     public async Task StartWatchingAsync_WaitsForTheBrokerConnection_AndARescanNeedsNoDeliveredItem()
     {
-        using var scenario = new BrokerScenario();
+        using var scenario = new BrokerScenario(TestContext.CancellationToken);
         await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
@@ -107,7 +107,7 @@ public sealed class BrokerFileIndexRescanTests
     [TestMethod]
     public async Task StartWatchingAsync_WhenTheBrokerConnectionFails_ReportsFailureAndLeavesTheIndexStartable()
     {
-        using var scenario = new BrokerScenario();
+        using var scenario = new BrokerScenario(TestContext.CancellationToken);
         await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
@@ -133,7 +133,7 @@ public sealed class BrokerFileIndexRescanTests
     [TestMethod]
     public async Task StartWatchingAsync_CancelledWhileTheBrokerConnects_ThrowsAndLeavesTheIndexStartable()
     {
-        using var scenario = new BrokerScenario();
+        using var scenario = new BrokerScenario(TestContext.CancellationToken);
         await using var harness = scenario.CreateHarness(TestContext.CancellationToken);
         var token = harness.CancellationToken;
         var producer = new BrokerMftBlockProducer(harness.ConnectAsync);
@@ -175,7 +175,7 @@ public sealed class BrokerFileIndexRescanTests
     ///     Volumes <c>T</c> and <c>U</c> scanned by the in-process host, each scan naming its one file
     ///     after the volume's scan number, so a test can tell which scan produced a block.
     /// </summary>
-    sealed class BrokerScenario : IDisposable
+    sealed class BrokerScenario(CancellationToken testToken) : IDisposable
     {
         readonly TempDirectory _cache = new("broker-rescan", create: false);
         readonly TempDirectory _roots = new("broker-rescan-roots");
@@ -223,7 +223,7 @@ public sealed class BrokerFileIndexRescanTests
             if (volume == new VolumeKey('T') && scanNumber == 2 && _heldScanOfT is { } held)
             {
                 held.MarkEntered();
-                held.WaitForRelease();
+                held.WaitForRelease(testToken);
             }
 
             yield return [new MftRecord(5, 5, new MftRecordFields(3), "."),

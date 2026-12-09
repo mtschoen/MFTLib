@@ -87,9 +87,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_CatchUpLostBeforeScanReady_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                BrokerFrame.CatchUpLost(TrimmedLoss())));
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+                frame: BrokerFrame.CatchUpLost(TrimmedLoss())));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("CatchUpLost", lost.Message);
@@ -99,11 +99,11 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_ScanCompletedAfterCatchUpLost_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                BrokerFrame.CatchUpLost(TrimmedLoss())),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()));
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+                frame: BrokerFrame.CatchUpLost(TrimmedLoss())),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanCompleted()));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("ScanCompleted", lost.Message);
@@ -113,10 +113,10 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_JournalBatchAsTerminalFrame_IsProtocolError()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe,
-                BrokerFrame.JournalBatch(Armed, [], [])));
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+                frame: BrokerFrame.JournalBatch(Armed, [], [])));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("JournalBatch", lost.Message);
@@ -129,9 +129,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_TruncatedFrameAfterTerminal_IsChannelLost()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanCompleted()),
             pipe => WriteRawAsync(pipe, [10, 0, 0, 0, (byte)BrokerFrameKind.Heartbeat]));
 
         Assert.AreEqual('C', lost.Volume);
@@ -142,9 +142,9 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_InvalidFrameLengthAfterTerminal_IsChannelLost()
     {
         var lost = await ScanScriptedAsync(
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0)),
-            pipe => HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted()),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(Armed)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0)),
+            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanCompleted()),
             pipe => WriteRawAsync(pipe, BitConverter.GetBytes(0)));
 
         Assert.AreEqual('C', lost.Volume);
@@ -209,7 +209,7 @@ public partial class BrokerProcessTests
             ScanVolume = (volume, _, _, _, _, _) =>
             {
                 gates[volume].MarkEntered();
-                gates[volume].WaitForRelease();
+                gates[volume].WaitForRelease(TestContext.CancellationToken);
                 // Volume D scans one more record than volume C, so each block's row count says which volume made it.
                 return volume == 'D'
                     ? [[BrokerHostFactory.Record(5, ".", 3)], [BrokerHostFactory.Record(20, "D.txt")], [BrokerHostFactory.Record(21, "D2.txt")]]
@@ -262,7 +262,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScanVolume_ProcessEndsBeforeChannelOpens_FailsNamingVolume()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         Assert.AreEqual(BrokerFrameKind.QueryVolume, (await broker.ReadRequestAsync()).Kind);
@@ -311,13 +311,13 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScanVolume_SendsSectionAndIncludeFreed()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(),
             new MftScanOptions(), null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
         {
-            var request = await HostChannelHarness.ReadFrameAsync(pipe);
+            var request = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
             Assert.AreEqual(BrokerFrameKind.ArmAndScan, request?.Kind);
             Assert.IsNotNull(request);
             Assert.IsNotNull(request.Value.SectionName);
@@ -333,7 +333,7 @@ public partial class BrokerProcessTests
     [DataRow(false)]
     public async Task ScanVolume_SendsTheBlocksDeleteOnCloseMode(bool deleteOnClose)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         using var blockDirectory = new TempDirectory("broker-process-block");
         var target = TestBlockSections.Target() with
         {
@@ -345,7 +345,7 @@ public partial class BrokerProcessTests
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
         {
-            var request = await HostChannelHarness.ReadFrameAsync(pipe);
+            var request = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
             Assert.IsNotNull(request);
             Assert.AreEqual(deleteOnClose, request.Value.DeleteOnClose);
         }
@@ -379,15 +379,15 @@ public partial class BrokerProcessTests
     }
 
     // Runs one scan against a scripted volume pipe that writes the given frames and closes.
-    static async Task<BrokerChannelLostException> ScanScriptedAsync(params Func<Stream, Task>[] frames)
+    async Task<BrokerChannelLostException> ScanScriptedAsync(params Func<Stream, Task>[] frames)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using (var pipe = await broker.AcceptChannelAsync())
         {
-            Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
+            Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
             foreach (var frame in frames)
             {
                 await frame(pipe);

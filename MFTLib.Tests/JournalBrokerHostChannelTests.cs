@@ -26,7 +26,7 @@ public partial class JournalBrokerHostChannelTests
                 return Volume;
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(41, 'c'));
         var reply = await harness.ReadControlAsync();
@@ -58,7 +58,7 @@ public partial class JournalBrokerHostChannelTests
                 };
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(9, 'D', 65536, 4096, false));
         var reply = await harness.ReadControlAsync();
@@ -80,7 +80,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = _ => throw new UnauthorizedAccessException("access denied")
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(3, 'C'));
         var reply = await harness.ReadControlAsync();
@@ -108,7 +108,7 @@ public partial class JournalBrokerHostChannelTests
                 return Volume;
             }
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
@@ -137,7 +137,7 @@ public partial class JournalBrokerHostChannelTests
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             WatchVolume = IdleWatch
         });
-        await using var harness = new HostChannelHarness(host,
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
             connectChannel: (requestedName, volumeToken) =>
             {
                 Assert.AreEqual(frameName, requestedName);
@@ -153,8 +153,8 @@ public partial class JournalBrokerHostChannelTests
         Assert.AreEqual(5u, reply.RequestId);
 
         // The connected pipe is served: a watch armed at the tip reports CaughtUp over it.
-        await HostChannelHarness.WriteFrameAsync(server, BrokerFrame.StartWatch(Armed));
-        var caughtUp = await HostChannelHarness.ReadFrameAsync(server);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: server, frame: BrokerFrame.StartWatch(Armed));
+        var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: server);
         Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
     }
 
@@ -170,7 +170,7 @@ public partial class JournalBrokerHostChannelTests
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             TimeProvider = clock
         });
-        await using var harness = new HostChannelHarness(host, connectChannel: (_, token) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectChannel: (_, token) =>
         {
             connectToken.TrySetResult(token);
             return connection.Task;
@@ -194,7 +194,7 @@ public partial class JournalBrokerHostChannelTests
             connection.TrySetResult(late.Host);
         }
 
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(late.Client), "The late pipe must be closed.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: late.Client), "The late pipe must be closed.");
     }
 
     [TestMethod]
@@ -208,15 +208,15 @@ public partial class JournalBrokerHostChannelTests
             TimeProvider = clock
         });
         var connectionsReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var harness = new HostChannelHarness(host, connectionsReleased: connectionsReleased.Task);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, connectionsReleased: connectionsReleased.Task);
         var pipe = await OpenChannelAfterConnectBoundAsync(harness, clock, connectionsReleased, 'C');
 
-        var frame = HostChannelHarness.ReadFrameAsync(pipe);
+        var frame = HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         await AdvanceWhenTimerExistsAsync(clock, BrokerLiveness.FirstRequestTimeout, 2, frame);
 
         Assert.AreEqual(BrokerFrameKind.Error, (await frame)?.Kind);
         Assert.AreEqual(0u, (await frame)?.RequestId);
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(pipe), "The host must close the channel.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe), "The host must close the channel.");
     }
 
     [TestMethod]
@@ -227,7 +227,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host,
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
             connectChannel: (_, _) => throw new IOException("pipe not found"));
 
         await harness.SendControlAsync(BrokerFrame.OpenChannel(77, 'C', harness.NextPipeName('C')));
@@ -246,11 +246,11 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.CaughtUp());
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.CaughtUp());
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
@@ -279,10 +279,10 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = _ => Volume
         });
-        await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter());
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: new CountingBlockSectionWriter());
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteRawAsync(pipe, writer =>
+        await HostChannelHarness.WriteRawAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, write: writer =>
         {
             var frame = writer.GetSpan(5 + payload.Count);
             BitConverter.TryWriteBytes(frame, 1 + payload.Count);
@@ -290,7 +290,7 @@ public partial class JournalBrokerHostChannelTests
             payload.ToArray().CopyTo(frame[5..]);
             writer.Advance(5 + payload.Count);
         });
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
@@ -308,7 +308,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = _ => Volume
         });
-        await using var harness = new HostChannelHarness(host,
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
             connectChannel: (_, _) => Task.FromCanceled<Stream>(new CancellationToken(true)));
 
         await harness.SendControlAsync(BrokerFrame.OpenChannel(21, 'C', harness.NextPipeName('C')));
@@ -340,7 +340,7 @@ public partial class JournalBrokerHostChannelTests
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             QueryVolumeInformation = _ => Volume
         });
-        await using var harness = new HostChannelHarness(host,
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
             connectChannel: (_, _) =>
             {
                 Interlocked.Increment(ref connectorCalls);
@@ -373,7 +373,7 @@ public partial class JournalBrokerHostChannelTests
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             WatchVolume = IdleWatch
         });
-        await using var harness = new HostChannelHarness(host, wrapVolumePipe: (pipeName, stream) =>
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, wrapVolumePipe: (pipeName, stream) =>
         {
             connectedNames.Add(pipeName);
             return stream;

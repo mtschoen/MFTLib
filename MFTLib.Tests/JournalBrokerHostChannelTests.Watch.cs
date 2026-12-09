@@ -23,10 +23,10 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = Watch,
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', since);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(new VolumeKey('C'), watchedVolume);
         Assert.AreEqual(since, watchedSince);
@@ -61,10 +61,10 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = FailingWatch,
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('C', default);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
         Assert.AreEqual("journal read failed", frames[1].Message);
@@ -99,18 +99,18 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = (volume, _, _, token) => sources[volume].RunAsync(token),
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipeC = await harness.OpenWatchChannelAsync('C', Tip);
         var pipeD = await harness.OpenWatchChannelAsync('D', Tip);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipeC))?.Kind);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(pipeD))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeC))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeD))?.Kind);
         await sources['C'].Entered.WaitAsync(TestContext.CancellationToken);
 
         await pipeC.DisposeAsync();
         await sources['C'].Cancelled.WaitAsync(TestContext.CancellationToken);
         sources['D'].Push(new UsnJournalCursor(7, 400));
 
-        var batch = await HostChannelHarness.ReadFrameAsync(pipeD);
+        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeD);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
         Assert.AreEqual(400L, batch?.Cursor.NextUsn);
         Assert.IsFalse(sources['D'].Cancelled.IsCompleted);
@@ -131,7 +131,7 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = (volume, _, _, token) => (volume.Letter == 'C' ? stubborn : cooperative).RunAsync(token),
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
         });
-        var harness = new HostChannelHarness(host);
+        var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         try
         {
             await harness.OpenWatchChannelAsync('C', Tip);
@@ -169,7 +169,7 @@ public partial class JournalBrokerHostChannelTests
             QueryVolumeInformation = _ => Volume,
             WatchVolume = (volume, _, _, token) => (volume.Letter == 'C' ? stubborn : cooperative).RunAsync(token)
         });
-        var harness = new HostChannelHarness(host, breakableControl: true);
+        var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, breakableControl: true);
         var hostControl = harness.BreakableControl!;
         try
         {

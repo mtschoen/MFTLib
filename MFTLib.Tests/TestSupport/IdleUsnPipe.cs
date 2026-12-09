@@ -76,10 +76,10 @@ sealed class IdleUsnPipe : IDisposable
     /// <summary>Closes the writing end, so a read that is pending or issued afterwards fails with a broken pipe.</summary>
     internal void Break() => _writer.Dispose();
 
-    internal static async Task AwaitSignalAsync(EventWaitHandle signal)
+    internal static async Task AwaitSignalAsync(EventWaitHandle signal, CancellationToken cancellationToken)
     {
-        Assert.IsTrue(await Task.Run(() => signal.WaitOne(HangGuard)),
-            "Native watch did not reach the expected synchronization gate.");
+        var signalled = await Task.Run(() => WaitHandle.WaitAny([signal, cancellationToken.WaitHandle]), CancellationToken.None);
+        Assert.AreEqual(0, signalled, "Native watch did not reach the expected synchronization gate.");
     }
 
     internal void UnblockForCleanup()

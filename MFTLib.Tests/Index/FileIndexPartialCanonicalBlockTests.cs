@@ -83,7 +83,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
-            ScanProgress = new CancelingProgress(cancellation, producerCancellation.Task),
+            ScanProgress = new CancelingProgress(cancellation, producerCancellation.Task, TestContext.CancellationToken),
             Diagnostics = diagnostics.Enqueue
         }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Enumeration)));
 
@@ -478,7 +478,8 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         AssertPartialDeleteLogged(diagnostics);
     }
 
-    sealed class CancelingProgress(CancellationTokenSource cancellation, Task<CancellationToken> producerCancellation)
+    sealed class CancelingProgress(CancellationTokenSource cancellation, Task<CancellationToken> producerCancellation,
+        CancellationToken testToken)
         : IProgress<IndexScanProgress>
     {
         public void Report(IndexScanProgress value)
@@ -490,11 +491,11 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
 
             // Caller cancellation only stops the view's wait. Keep production here until
             // last-detach teardown cancels its separate token, before it can complete the block.
-            TestGate.WaitSynchronously(producerCancellation);
+            TestGate.WaitSynchronously(producerCancellation, testToken);
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var registration = producerCancellation.GetAwaiter().GetResult().Register(() => stopped.TrySetResult());
             cancellation.Cancel();
-            TestGate.WaitSynchronously(stopped.Task);
+            TestGate.WaitSynchronously(stopped.Task, testToken);
         }
     }
 }

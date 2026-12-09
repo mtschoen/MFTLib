@@ -263,7 +263,7 @@ public partial class FileIndexCatchUpLossTests
         var rescanOfT = harness.IndexFor('T').RescanAsync(Token);
         await heldRetry.Entered.WaitAsync(TestContext.CancellationToken);
 
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
         Assert.AreEqual(900L, harness.IndexFor('U').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         harness.ScriptScans('U', Lost('U'), Held);
         harness.SetNextProducedCursor('U', WatchHarness.JournalIdentifier, 900);

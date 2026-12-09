@@ -40,7 +40,7 @@ public class FileIndexCallbackReentrancyTests
 
         AssertRejected(failure, "StopWatchingAsync");
         Assert.AreEqual(0, harness.Source.WatchFor('U').DisposeCount, "Y's watch was not stopped");
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt", nextUsn: 300));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 300));
         Assert.Contains(change => change.Entry.Name == "u.txt", harness.Changes, "Y still applies batches");
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('U').Watch.State);
     }
@@ -59,7 +59,7 @@ public class FileIndexCallbackReentrancyTests
         await consumed.WaitAsync(TestContext.CancellationToken);
 
         AssertRejected(failure, "StopWatchingAsync");
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(10, "t2.txt", nextUsn: 400));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(10, "t2.txt", nextUsn: 400));
         Assert.Contains(change => change.Entry.Name == "t2.txt", harness.Changes, "X's pump is still running");
     }
 
@@ -78,7 +78,7 @@ public class FileIndexCallbackReentrancyTests
             if (change.Entry.Name == "t.txt")
             {
                 tGate.MarkEntered();
-                tGate.WaitForRelease();
+                tGate.WaitForRelease(TestContext.CancellationToken);
                 tOutcome.TrySetResult(BlockOn(() => indexU.StopWatchingAsync(CancellationToken.None)));
             }
         };
@@ -87,7 +87,7 @@ public class FileIndexCallbackReentrancyTests
             if (change.Entry.Name == "u.txt")
             {
                 uGate.MarkEntered();
-                uGate.WaitForRelease();
+                uGate.WaitForRelease(TestContext.CancellationToken);
                 uOutcome.TrySetResult(BlockOn(() => indexT.StopWatchingAsync(CancellationToken.None)));
             }
         };
@@ -104,8 +104,8 @@ public class FileIndexCallbackReentrancyTests
         AssertRejected(await uOutcome.Task.WaitAsync(TestContext.CancellationToken), "StopWatchingAsync");
         await tConsumed.WaitAsync(TestContext.CancellationToken);
         await uConsumed.WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(11, "t2.txt", nextUsn: 400));
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(12, "u2.txt", nextUsn: 400));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(11, "t2.txt", nextUsn: 400));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(12, "u2.txt", nextUsn: 400));
         Assert.Contains(change => change.Entry.Name == "t2.txt", harness.Changes, "both pumps continue");
         Assert.Contains(change => change.Entry.Name == "u2.txt", harness.Changes, "both pumps continue");
         Assert.AreEqual(0, harness.Source.WatchFor('T').DisposeCount, "T's watch was not stopped");
@@ -150,7 +150,7 @@ public class FileIndexCallbackReentrancyTests
 
         AssertRejected(await outcome.Task.WaitAsync(TestContext.CancellationToken), "DisposeAsync");
         await consumed.WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(10, "u.txt", nextUsn: 300));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 300));
         Assert.Contains(change => change.Entry.Name == "u.txt", harness.Changes, "the index was not disposed");
     }
 
@@ -181,7 +181,7 @@ public class FileIndexCallbackReentrancyTests
             outcome.TrySetResult((single.IsCompleted, BlockOn(() => single), BlockOn(() => batched)));
         });
         await StartBothAsync(harness).WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         await index.WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "t.txt", nextUsn: 300));
@@ -392,7 +392,7 @@ public class FileIndexCallbackReentrancyTests
             if (change.Entry.Name == "u.txt")
             {
                 uGate.MarkEntered();
-                uGate.WaitForRelease();
+                uGate.WaitForRelease(TestContext.CancellationToken);
             }
         };
         indexT.Changed += change =>
@@ -445,7 +445,7 @@ public class FileIndexCallbackReentrancyTests
             if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
             {
                 subscriberBGate.MarkEntered();
-                subscriberBGate.WaitForRelease();
+                subscriberBGate.WaitForRelease(TestContext.CancellationToken);
             }
         };
         await StartBothAsync(harness).WaitAsync(TestContext.CancellationToken);
@@ -470,7 +470,7 @@ public class FileIndexCallbackReentrancyTests
         OnChanged(harness, "t.txt", () =>
         {
             materializing.MarkEntered();
-            materializing.WaitForRelease();
+            materializing.WaitForRelease(TestContext.CancellationToken);
             outcome.TrySetResult(BlockOn(() => index.WaitForCatchUpAsync(CancellationToken.None)));
         });
         await StartBothAsync(harness).WaitAsync(TestContext.CancellationToken);
@@ -534,7 +534,7 @@ public class FileIndexCallbackReentrancyTests
         OnChanged(harness, "t.txt", () =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
             outcome.TrySetResult([
                 BlockOn(() => index.WaitForCatchUpAsync(CancellationToken.None)),
                 BlockOn(() => index.StartWatchingAsync(CancellationToken.None)),

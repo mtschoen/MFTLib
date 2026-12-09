@@ -82,7 +82,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.IsNull(healthy.Watch.FailureMessage);
         Assert.AreEqual(WatchState.CatchingUp, healthy.Watch.State);
 
-        await source.WatchFor('U').Publish(new JournalBatch(
+        await source.WatchFor('U').Queue(new JournalBatch(
             [WatchHarness.Create(recordNumber: 9, "after.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 9_500, []));
         Assert.AreEqual(9_500L, indexU.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
@@ -123,7 +123,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.IsNull(recovered.Watch.FailureMessage);
         Assert.IsTrue(recovered.Watch.IsRequested);
         Assert.AreEqual(WatchState.CatchingUp, indexT.Status.Watch.State);
-        await source.WatchFor('T').Publish(new JournalBatch(
+        await source.WatchFor('T').Queue(new JournalBatch(
             [WatchHarness.Create(recordNumber: 9, "after.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 5_000, []));
         Assert.AreEqual(5_000L, indexT.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
@@ -184,7 +184,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.AreEqual(before.Watch.CheckpointLoss, after.Watch.CheckpointLoss);
 
         // U is unaffected by T's failed rescan.
-        await source.WatchFor('U').Publish(new JournalBatch(
+        await source.WatchFor('U').Queue(new JournalBatch(
             [WatchHarness.Create(recordNumber: 9, "u.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 9_000, []));
         Assert.AreEqual(9_000L, indexU.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 

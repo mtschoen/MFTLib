@@ -15,9 +15,9 @@ public partial class BrokerProcessTests
     [DataRow(2)]
     public async Task ReadInlineContent_AnswerIndexOutsideTheChunk_IsALostChannelAfterTheEarlierAnswer(int requestIndex)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 2, async pipe =>
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(1, requestIndex)));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(1, requestIndex)));
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
             read.WaitAsync(TestContext.CancellationToken));
@@ -30,11 +30,11 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ReadInlineContent_AnswerIndexRepeatedInALaterBatch_IsALostChannelAfterTheEarlierAnswers()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 3, async pipe =>
         {
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(0));
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(2, 0, 1));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(2, 0, 1));
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
@@ -48,11 +48,11 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ReadInlineContent_CompletedWithARequestUnanswered_IsALostChannelAfterTheAnswersGiven()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 2, async pipe =>
         {
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(1));
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.InlineContentCompleted());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(1));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.InlineContentCompleted());
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
@@ -65,9 +65,9 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ReadInlineContent_EveryIndexAnsweredButTheChannelClosesBeforeCompletion_IsALostChannel()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 2, async pipe =>
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(0, 1)));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(0, 1)));
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
             read.WaitAsync(TestContext.CancellationToken));
@@ -80,13 +80,13 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ReadInlineContent_AFrameOtherThanAHeartbeatAfterCompletion_IsALostChannel()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, _) = await StartScriptedInlineContentReadAsync(broker, requestCount: 1, async pipe =>
         {
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(0));
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.InlineContentCompleted());
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.Heartbeat());
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.InlineContentCompleted());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.InlineContentCompleted());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.Heartbeat());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.InlineContentCompleted());
         });
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
@@ -98,18 +98,18 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ReadInlineContent_UnorderedAnswersThenCompletionHeartbeatAndClose_DeliverEachToItsOwnIndex()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 3, async pipe =>
         {
             // Each Returned answer carries one byte, 100 plus its own index, end to end in the frame's content.
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.InlineContentBatch(
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.InlineContentBatch(
             [
                 new BrokerInlineContentAnswer(2, InlineContentOutcome.Returned, 0, 1),
                 new BrokerInlineContentAnswer(0, InlineContentOutcome.Returned, 1, 1)
             ], new byte[] { 102, 100 }));
-            await HostChannelHarness.WriteFrameAsync(pipe, NotInlineBatch(1));
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.InlineContentCompleted());
-            await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.Heartbeat());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: NotInlineBatch(1));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.InlineContentCompleted());
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.Heartbeat());
         });
 
         await read.WaitAsync(TestContext.CancellationToken);
@@ -137,7 +137,7 @@ public partial class BrokerProcessTests
         var read = broker.Process.ReadInlineContentAsync('C', 1, RequestsFor(requestCount), log.Sink,
             CancellationToken.None);
         await using var pipe = await broker.AcceptChannelAsync().WaitAsync(TestContext.CancellationToken);
-        var request = await HostChannelHarness.ReadFrameAsync(pipe).WaitAsync(TestContext.CancellationToken);
+        var request = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(BrokerFrameKind.ReadInlineContent, request?.Kind);
         Assert.AreSequenceEqual(RequestsFor(requestCount), request!.Value.InlineContentRequests.ToArray());
         await script(pipe);

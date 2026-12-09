@@ -9,6 +9,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class BrokerRepeatedScanTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(true, DisplayName = "uncached blocks")]
     [DataRow(false, DisplayName = "cached blocks")]
@@ -24,7 +26,7 @@ public sealed class BrokerRepeatedScanTests
             ScanVolume = (_, _, _, _, _, _) =>
                 [[BrokerHostFactory.Record(5, ".", 3), BrokerHostFactory.Record(20, "file.txt")]]
         });
-        await using var harness = new HostChannelHarness(host, new RealBlockSectionWriter(new FakeTimeProvider()));
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: new RealBlockSectionWriter(new FakeTimeProvider()));
 
         for (var iteration = 0; iteration < 3; iteration++)
         {
@@ -37,8 +39,8 @@ public sealed class BrokerRepeatedScanTests
             using (lifetime)
             {
                 var pipe = await harness.OpenChannelAsync('T');
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmAndScan(sectionName, includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
-                var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmAndScan(sectionName, includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+                var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
                 Assert.AreEqual(BrokerFrameKind.Cursor, frames[0].Kind);
                 Assert.AreEqual(armed, frames[0].Cursor);

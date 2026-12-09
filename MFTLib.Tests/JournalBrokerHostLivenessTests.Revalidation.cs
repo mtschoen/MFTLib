@@ -33,7 +33,7 @@ public partial class JournalBrokerHostLivenessTests
         await scenario.RunSweepsToTheLimitAsync(() =>
         {
             scenario.Wedged.Release();
-            TestGate.WaitSynchronously(scenario.BatchWritten.Entered);
+            TestGate.WaitSynchronously(scenario.BatchWritten.Entered, TestContext.CancellationToken);
         });
 
         // The host writes CaughtUp after the batch; closing the control pipe earlier cancels that write.
@@ -63,7 +63,7 @@ public partial class JournalBrokerHostLivenessTests
         public static async Task<SweepScenario> StartAsync(CancellationToken cancellationToken)
         {
             var scenario = new SweepScenario(cancellationToken);
-            scenario._harness = new HostChannelHarness(scenario._liveness.Host(watchVolume: scenario.WatchAsync),
+            scenario._harness = new HostChannelHarness(cancellationToken: cancellationToken, host: scenario._liveness.Host(watchVolume: scenario.WatchAsync),
                 wrapVolumePipe: scenario.Wrap);
             try
             {
@@ -96,7 +96,7 @@ public partial class JournalBrokerHostLivenessTests
         public async Task<List<BrokerFrame>> FinishAsync()
         {
             await _harness.CloseControlAsync();
-            return await HostChannelHarness.ReadToEndAsync(_wedgedPipe, includeHeartbeats: true);
+            return await HostChannelHarness.ReadToEndAsync(_wedgedPipe, includeHeartbeats: true, cancellationToken);
         }
 
         public ValueTask DisposeAsync()
@@ -106,26 +106,26 @@ public partial class JournalBrokerHostLivenessTests
         }
 
         IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> WatchAsync(
-            VolumeKey volume, UsnJournalCursor since, ISourceOperationReporter reporter, CancellationToken cancellationToken)
+            VolumeKey volume, UsnJournalCursor since, ISourceOperationReporter reporter, CancellationToken watchCancellationToken)
         {
             if (volume == 'Z')
             {
-                return QuietWatchAsync(_quietEntered, cancellationToken);
+                return QuietWatchAsync(_quietEntered, watchCancellationToken);
             }
 
             WedgedReporter = reporter;
-            return WedgedWatchAsync(reporter, cancellationToken);
+            return WedgedWatchAsync(reporter, watchCancellationToken);
         }
 
         // Processing since the clock's start, then one batch once released.
         async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> WedgedWatchAsync(
-            ISourceOperationReporter reporter, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+            ISourceOperationReporter reporter, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken watchCancellationToken)
         {
             reporter.Processing("wedged step");
             _wedgedEntered.MarkEntered();
-            await Wedged.WaitForReleaseAsync(cancellationToken);
+            await Wedged.WaitForReleaseAsync(watchCancellationToken);
             yield return ([JournalEntries.Create(1, Tip.NextUsn, "entry.txt")], Tip with { NextUsn = Tip.NextUsn + 100 });
-            await CancellationWaits.UntilCancelledAsync(cancellationToken);
+            await CancellationWaits.UntilCancelledAsync(watchCancellationToken);
         }
 
         ObservedWriteStream Wrap(string pipeName, Stream hostEnd)
@@ -201,12 +201,12 @@ public partial class JournalBrokerHostLivenessTests
             // 10 seconds while the pipe writes no frame.
             var gate = calls[call++];
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
             return ([JournalEntries.Create(1, since.NextUsn, "entry.txt")],
                 since with { NextUsn = since.NextUsn + 100 });
         });
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, sectionWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
         try
         {
             await AssertCatchUpHeartbeatsAsync(harness, liveness, calls);
@@ -249,7 +249,7 @@ public partial class JournalBrokerHostLivenessTests
             }
         }
 
-        var rest = await HostChannelHarness.ReadToEndAsync(pipe, includeHeartbeats: true);
+        var rest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Stalled, rest, "60 seconds of progress never stalls.");
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, rest[^1].Kind);
         Assert.IsEmpty(rest[^1].Entries, "The chunks the catch-up read stay on the host.");

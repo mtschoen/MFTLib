@@ -36,6 +36,21 @@ M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider);A
 M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Await the task without a timeout
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Await Task.WhenAll without a timeout
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Await Task.WhenAll without a timeout
+M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan);Use CancellationTokenSource(TimeSpan, TimeProvider) with a FakeTimeProvider
+M:System.Threading.CancellationTokenSource.CancelAfter(System.TimeSpan);Use CancellationTokenSource(TimeSpan, TimeProvider) with a FakeTimeProvider
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Await the task without a timeout
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Await the task without a timeout
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan);Await the task without a timeout
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Await the task without a timeout
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Await the task without a timeout
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan);Await the task without a timeout
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Await the task without a timeout
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Await Task.WhenAll without a timeout
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan);Wait for the signal without a timeout
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.TimeSpan);Await the signal instead of spinning on a condition
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan);Wait for the signal without a timeout
+M:System.Threading.Thread.Join(System.TimeSpan);Join without a timeout
+T:Microsoft.VisualStudio.TestTools.UnitTesting.TimeoutAttribute;The test host owns the one per-test timeout (MFTLib.Tests.runsettings)
 M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Wait for the signal without a timeout
 M:System.Threading.WaitHandle.WaitOne(System.TimeSpan,System.Boolean);Wait for the signal without a timeout
 M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.Int32);Await the signal instead of spinning on a condition

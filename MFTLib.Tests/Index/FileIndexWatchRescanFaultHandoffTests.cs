@@ -33,7 +33,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         if (!faultAfterRetirement)
         {
             index.Changed += FailSubscriber;
-            await handle.Publish(WatchHarness.Batch(9, "before.txt"));
+            await handle.Queue(WatchHarness.Batch(9, "before.txt"));
             index.Changed -= FailSubscriber;
             Assert.AreSame(subscriberFailure, (await harness.WaitForFaultAsync(WatchFaultKind.Subscriber, 'T')).Exception);
         }
@@ -181,7 +181,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         var subscriberFailure = new IOException("old subscriber fault");
         void FailSubscriber(FileChange _) => throw subscriberFailure;
         index.Changed += FailSubscriber;
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "before.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "before.txt"));
         index.Changed -= FailSubscriber;
         harness.SetNextProducedCursor('T', 13, 9000);
         var startFailure = new IOException("replacement start failed");
@@ -202,7 +202,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         }
         else
         {
-            await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+            await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
             await index.WaitForCatchUpAsync(Token);
             await index.StopWatchingAsync(Token);
         }
@@ -232,7 +232,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             publishing.MarkEntered();
             if (cancelWhileQueued)
             {
-                publishing.WaitForRelease();
+                publishing.WaitForRelease(TestContext.CancellationToken);
             }
         };
 
@@ -270,10 +270,10 @@ public class FileIndexWatchRescanFaultHandoffTests
         await index.StopWatchingAsync(Token);
     }
 
-    static void HoldSynchronously(TestGate gate)
+    void HoldSynchronously(TestGate gate)
     {
         gate.MarkEntered();
-        gate.WaitForRelease();
+        gate.WaitForRelease(TestContext.CancellationToken);
     }
 
     async Task<Exception?> CaptureFailureAsync(Task<RootOperationResult> task)

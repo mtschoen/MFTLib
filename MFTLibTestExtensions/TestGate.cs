@@ -25,25 +25,17 @@ sealed class TestGate
     }
 
     /// <summary>
-    ///     The blocking counterpart for a step that runs inside a synchronous callback. Bounded by
-    ///     <see cref="TestTimeouts.HangGuard" /> so a test that never releases the gate
-    ///     reports a failure instead of wedging the thread that entered it.
+    ///     The blocking counterpart for a step that runs inside a synchronous callback. Ends with
+    ///     <see cref="OperationCanceledException" /> when <paramref name="cancellationToken" /> is cancelled,
+    ///     so a test that never releases the gate fails instead of wedging the thread that entered it.
     /// </summary>
-    internal void WaitForRelease()
+    internal void WaitForRelease(CancellationToken cancellationToken)
     {
-        WaitSynchronously(_released.Task);
+        WaitSynchronously(_released.Task, cancellationToken);
     }
 
-    internal static void WaitSynchronously(Task task)
+    internal static void WaitSynchronously(Task task, CancellationToken cancellationToken)
     {
-        WaitSynchronously(task, TestTimeouts.HangGuard);
-    }
-
-    internal static void WaitSynchronously(Task task, TimeSpan timeout)
-    {
-        if (!task.Wait(timeout))
-        {
-            throw new TimeoutException("Synchronous wait timed out before the task completed.");
-        }
+        task.Wait(cancellationToken);
     }
 }

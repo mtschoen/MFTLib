@@ -12,7 +12,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     [DataRow(long.MaxValue)]
     public async Task Produce_SaturatesSkippedRecordCount(long skippedRecordCount)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var resultTask = ProduceAsync(broker.Process, Target());
 
         await SendCompleteScanAsync(broker, skippedRecordCount);
@@ -25,7 +25,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     [TestMethod]
     public async Task Scan_SendsBlockSpecificationAndPlansFromVolumeQuery()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
@@ -53,7 +53,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     {
         // The block is sized from the volume query, so a refused query fails the scan before any
         // section exists (BrokerProcess.Scan.cs: ScanDriveAsync awaits QueryVolumeAsync first).
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
@@ -73,7 +73,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     [DataRow(true)]
     public async Task Produce_DisconnectionDisposesBlockBeforeReturning(bool sendReady)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var request = Target();
         var resultTask = ProduceAsync(broker.Process, request);
 
@@ -83,8 +83,8 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
             if (sendReady)
             {
                 broker.WriteSection(broker.Sections.Single().SectionName, ArmedCursor);
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(ArmedCursor));
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(ArmedCursor));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0));
             }
         }
 
@@ -102,7 +102,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     [DataRow("ErrorAfterReady", "scan failed after ready")]
     public async Task Produce_RejectsBrokenExchangeAndDisposesBlock(string fault, string message)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var resultTask = ProduceAsync(broker.Process, Target());
 
         var (pipe, _) = await broker.AcceptScanAsync(VolumeInformation);
@@ -111,26 +111,26 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
             broker.WriteSection(broker.Sections.Single().SectionName, ArmedCursor);
             if (fault != "MissingCursor")
             {
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(ArmedCursor));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(ArmedCursor));
             }
 
             if (fault == "MissingReady")
             {
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted());
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanCompleted());
             }
             else
             {
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0));
             }
 
             if (fault == "RepeatedReady")
             {
-                await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(0));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(0));
             }
             else if (fault == "ErrorAfterReady")
             {
-                await HostChannelHarness.WriteFrameAsync(pipe,
-                    BrokerFrame.Error(0, "scan failed after ready"));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+                    frame: BrokerFrame.Error(0, "scan failed after ready"));
             }
         }
 
@@ -150,19 +150,19 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         BlockFileAssertions.IsDisposed(section.Block);
     }
 
-    static async Task SendCompleteScanAsync(ScriptedBroker broker, long skippedRecordCount)
+    async Task SendCompleteScanAsync(ScriptedBroker broker, long skippedRecordCount)
     {
         var (pipe, _) = await broker.AcceptScanAsync(VolumeInformation);
         await using var channel = pipe;
         await CompleteScanAsync(broker, channel, broker.Sections.Single().SectionName, skippedRecordCount);
     }
 
-    static async Task CompleteScanAsync(ScriptedBroker broker, Stream pipe, string sectionName, long skippedRecordCount)
+    async Task CompleteScanAsync(ScriptedBroker broker, Stream pipe, string sectionName, long skippedRecordCount)
     {
         broker.WriteSection(sectionName, ArmedCursor);
-        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ArmedCursor(ArmedCursor));
-        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanReady(skippedRecordCount));
-        await HostChannelHarness.WriteFrameAsync(pipe, BrokerFrame.ScanCompleted());
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmedCursor(ArmedCursor));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanReady(skippedRecordCount));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ScanCompleted());
     }
 
     public TestContext TestContext { get; set; } = null!;

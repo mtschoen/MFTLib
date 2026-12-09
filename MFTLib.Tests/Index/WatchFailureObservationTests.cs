@@ -30,7 +30,7 @@ public class WatchFailureObservationTests
     {
         var marker = $"broker-only-{Guid.NewGuid():N}";
         Assert.AreEqual(0, await CountUnobservedAsync(marker,
-            () => RunBrokerScenario(marker)));
+            () => RunBrokerScenario(marker, TestContext.CancellationToken)));
     }
 
     [TestMethod]
@@ -55,7 +55,7 @@ public class WatchFailureObservationTests
     static async Task<WeakReference[]> RunIndexScenarioAsync(
         string marker, bool caughtUpFirst, bool requestLateWaits, CancellationToken token)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: token);
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
         using var harness = new WatchHarness(source, 'T');
@@ -69,16 +69,16 @@ public class WatchFailureObservationTests
             // The scripted host answers the channel open and reads StartWatch before the start can return.
             var starting = index.StartWatchingAsync(token);
             await using var host = await broker.AcceptChannelAsync();
-            Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
+            Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: token, stream: host))?.Kind);
             await starting;
             if (caughtUpFirst)
             {
-                await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.CaughtUp());
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.CaughtUp());
                 await index.WaitForCatchUpAsync(token);
                 Assert.AreEqual(WatchState.CaughtUp, index.Status.Watch.State);
             }
 
-            await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Stalled(marker));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.Stalled(marker));
             var fault = await announced.Task.WaitAsync(token);
             Assert.AreEqual(WatchFaultKind.Channel, fault.Kind);
             Assert.AreEqual('T', fault.Volume);
@@ -109,24 +109,24 @@ public class WatchFailureObservationTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static WeakReference[] RunBrokerScenario(string marker)
+    static WeakReference[] RunBrokerScenario(string marker, CancellationToken token)
     {
-        return Task.Run(() => RunBrokerScenarioAsync(marker)).GetAwaiter().GetResult();
+        return Task.Run(() => RunBrokerScenarioAsync(marker, token)).GetAwaiter().GetResult();
     }
 
-    static async Task<WeakReference[]> RunBrokerScenarioAsync(string marker)
+    static async Task<WeakReference[]> RunBrokerScenarioAsync(string marker, CancellationToken token)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: token);
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
         var starting = source.StartAsync(new IndexWatchTarget('T', 7, 100), CancellationToken.None);
         await using var host = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(host))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: token, stream: host))?.Kind);
         await using var handle = await starting;
-        var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator();
+        var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
         await using var _ = reader.ConfigureAwait(false);
         var first = reader.MoveNextAsync().AsTask();
-        await HostChannelHarness.WriteFrameAsync(host, BrokerFrame.Error(0, marker));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.Error(0, marker));
 
         var failure = await Assert.ThrowsAsync<VolumeWatchFaultException>(
             () => first);

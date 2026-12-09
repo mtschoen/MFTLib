@@ -26,7 +26,7 @@ public partial class JournalBrokerHostTests
     public async Task ServeAsync_ClientClosesAfterOneRequest_ReturnsCleanlyOnEof()
     {
         var host = ScanHost(queryVolumeInfo: _ => ControlVolume);
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
         Assert.AreEqual(BrokerFrameKind.VolumeInfo, (await harness.ReadControlAsync()).Kind);
@@ -43,7 +43,7 @@ public partial class JournalBrokerHostTests
     public async Task ServeAsync_FrameCutShortByEof_ThrowsEndOfStreamException(int deliveredBodyBytes)
     {
         var host = ScanHost();
-        var harness = new HostChannelHarness(host);
+        var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var header = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(header, 10);

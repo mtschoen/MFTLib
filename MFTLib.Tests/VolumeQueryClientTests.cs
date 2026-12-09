@@ -31,7 +31,7 @@ public class VolumeQueryClientTests : BrokerBlockTestBase
     [TestMethod]
     public async Task QueryVolumeAsync_DefaultRoot_ThrowsArgumentException()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             broker.Process.QueryVolumeAsync(default, CancellationToken.None));
     }
@@ -39,7 +39,7 @@ public class VolumeQueryClientTests : BrokerBlockTestBase
     [TestMethod]
     public async Task QueryVolumeAsync_ControlPipeClosesAfterOneReply_AnsweredQuerySucceedsAndPendingQueryLosesTheProcess()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var first = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         var second = broker.Process.QueryVolumeAsync('G', CancellationToken.None);
         var firstRequest = await broker.ReadRequestAsync();

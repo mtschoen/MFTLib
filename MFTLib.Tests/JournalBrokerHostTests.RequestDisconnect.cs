@@ -19,18 +19,18 @@ public partial class JournalBrokerHostTests
             scanVolume: (_, _, _, _, _, _) =>
             {
                 scanParked.MarkEntered();
-                scanParked.WaitForRelease();
+                scanParked.WaitForRelease(TestContext.CancellationToken);
                 return [[ScanRecord(5, ".", 3)]];
             },
             queryVolumeInfo: _ => ControlVolume);
         var connector = new BreakableScanPipeConnector();
-        await using var harness = new HostChannelHarness(host, new CountingBlockSectionWriter(), connector.ConnectAsync);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: new CountingBlockSectionWriter(), connectChannel: connector.ConnectAsync);
         connector.Harness = harness;
         var pipe = await harness.OpenScanChannelAsync('C');
 
         // The scan is live over the healthy pipe: the armed cursor arrives, and the record source
         // then parks with the rest of the scan still ahead of it.
-        Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
         await scanParked.Entered.WaitAsync(TestContext.CancellationToken);
 
         // The client goes away mid-scan. Breaking the pipe before releasing the scan keeps the
@@ -48,7 +48,7 @@ public partial class JournalBrokerHostTests
     public async Task ServeAsync_VolumeQueryReplyHitsBrokenPipe_SessionEndsNormally()
     {
         var host = ScanHost(queryVolumeInfo: _ => ControlVolume);
-        await using var harness = new HostChannelHarness(host, breakableControl: true);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, breakableControl: true);
         // The client is already gone when its request arrives, so the VolumeInfo reply is the
         // first frame to land on the dead pipe.
         harness.BreakableControl!.BreakPipe();
@@ -75,7 +75,7 @@ public partial class JournalBrokerHostTests
                 AllocationDelta = allocationDelta
             }
         });
-        await using var harness = new HostChannelHarness(host, breakableControl: true);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, breakableControl: true);
         harness.BreakableControl!.BreakPipe();
 
         await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
@@ -91,12 +91,12 @@ public partial class JournalBrokerHostTests
         var host = ScanHost(
             watchVolume: (_, _, _, cancellationToken) => ParkedUntilStopped(watchStopped, cancellationToken),
             queryVolumeInfo: _ => ControlVolume);
-        await using var harness = new HostChannelHarness(host, breakableControl: true);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, breakableControl: true);
 
         // The watch is armed and parked: the leading CaughtUp arrived over the healthy pipe
         // (the cursor sits at the journal tip) and no batch follows it.
         var watch = await harness.OpenWatchChannelAsync('C', ScanArmedCursor);
-        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(watch))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: watch))?.Kind);
 
         // A control request answers while the watch is still live, and its reply is what finds
         // the client gone.

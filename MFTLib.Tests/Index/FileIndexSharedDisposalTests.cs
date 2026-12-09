@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexSharedDisposalTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public async Task Dispose_BeforeCapturedBatchDelivery_DropsOnlyTheClosedViewsDelivery()
     {
@@ -26,9 +28,9 @@ public sealed class FileIndexSharedDisposalTests
         volume.Hooks.BeforeWatchChanged = () =>
         {
             held.MarkEntered();
-            held.WaitForRelease();
+            held.WaitForRelease(TestContext.CancellationToken);
         };
-        var delivery = watches.Watches.Single().Publish(new JournalBatch(
+        var delivery = watches.Watches.Single().Queue(new JournalBatch(
             [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], 7, 5001, []));
         try
         {
@@ -56,12 +58,12 @@ public sealed class FileIndexSharedDisposalTests
         volume.Hooks.ReaderAdmitted = () =>
         {
             firstGate.MarkEntered();
-            firstGate.WaitForRelease();
+            firstGate.WaitForRelease(TestContext.CancellationToken);
         };
         source.Hooks.ReaderAdmitted = () =>
         {
             secondGate.MarkEntered();
-            secondGate.WaitForRelease();
+            secondGate.WaitForRelease(TestContext.CancellationToken);
         };
         var first = QueryOnWorkerAsync(volume);
         var second = QueryOnWorkerAsync(source);
@@ -189,7 +191,7 @@ public sealed class FileIndexSharedDisposalTests
         {
             Interlocked.Increment(ref delivered);
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
         };
         var batch = SharedScanFixture.ApplyAsync(volume, SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate));
         await gate.Entered;
@@ -220,7 +222,7 @@ public sealed class FileIndexSharedDisposalTests
         index.CurrentBlock!.ReleaseState.Hooks._releaseStarted = () =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
         };
         var disposal = DisposeOnWorkerAsync(index);
         await gate.Entered;

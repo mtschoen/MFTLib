@@ -64,7 +64,7 @@ public class FileIndexDisposalOrderTests
         harness.Index.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
         {
             batch.MarkEntered();
-            batch.WaitForRelease();
+            batch.WaitForRelease(TestContext.CancellationToken);
         };
         var index = harness.Index;
         var apply = Task.Run(() => index.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "last.txt")],

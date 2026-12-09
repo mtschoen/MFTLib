@@ -13,7 +13,7 @@ static class ScriptedScanSteps
         {
             await broker.AnswerQueryVolumeAsync(volume);
             var pipe = await broker.AcceptChannelAsync();
-            var order = await HostChannelHarness.ReadFrameAsync(pipe)
+            var order = await HostChannelHarness.ReadFrameAsync(pipe, broker.CancellationToken)
                         ?? throw new InvalidOperationException("The scan channel closed before its ArmAndScan order.");
             return (pipe, order);
         }

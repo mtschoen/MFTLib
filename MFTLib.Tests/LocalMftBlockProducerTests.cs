@@ -231,7 +231,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
             {
                 allowanceT = allowance;
                 gateT.MarkEntered();
-                gateT.WaitForRelease();
+                gateT.WaitForRelease(TestContext.CancellationToken);
                 if (termination == ScanTermination.Fails)
                 {
                     throw new IOException("Scan for root T failed.");
@@ -243,7 +243,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
             {
                 allowanceU = allowance;
                 gateU.MarkEntered();
-                gateU.WaitForRelease();
+                gateU.WaitForRelease(TestContext.CancellationToken);
                 token.ThrowIfCancellationRequested();
             }
 

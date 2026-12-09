@@ -86,13 +86,13 @@ public sealed class FileIndexSharedWatchTests
         var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work, TestContext);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
-        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync();
+        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync(TestContext.CancellationToken);
 
         watches.Watches.Single().FailVolume(new IOException("synthetic volume failure"));
         var replacement = await probe.WaitForReplacementHandoutAsync(TestContext.CancellationToken);
         var abandoned = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
             probe.WaitForReplacementCatchUpAsync(new CancellationToken(canceled: true)));
-        await replacement.PublishCaughtUpAsync();
+        await replacement.PublishCaughtUpAsync(TestContext.CancellationToken);
         await probe.WaitForReplacementCatchUpAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(
@@ -429,7 +429,7 @@ public sealed class FileIndexSharedWatchTests
         volume.WatchFaulted += _ => Interlocked.Increment(ref otherFaults);
         volume.Changed += _ => Interlocked.Increment(ref changes);
 
-        await watches.Watches.Single().Publish(new JournalBatch(
+        await watches.Watches.Single().Queue(new JournalBatch(
             [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], 7, 5001, []));
         Assert.AreEqual(WatchFaultKind.Subscriber, (await ownFault.Task).Kind);
         Assert.AreEqual(0, otherFaults);

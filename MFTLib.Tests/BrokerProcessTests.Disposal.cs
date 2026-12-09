@@ -45,7 +45,7 @@ public partial class BrokerProcessTests
             ScanVolume = (_, _, _, _, _, _) =>
             {
                 scanning.MarkEntered();
-                scanning.WaitForRelease();
+                scanning.WaitForRelease(TestContext.CancellationToken);
                 return [[BrokerHostFactory.Record(5, ".", 3)]];
             }
         }));
@@ -76,18 +76,18 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task Dispose_ControlCloseThrows_CompletesTeardownWithoutThrowing()
     {
-        await using var broker = new ScriptedBroker(wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
         var ended = broker.Process.Ended;
         var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
             CancellationToken.None);
         await using var hostEnd = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         await open.WaitAsync(TestContext.CancellationToken);
 
         await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(ended.IsCompleted, "The control reader was joined.");
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostEnd), "The volume channel was closed first.");
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd), "The volume channel was closed first.");
     }
 
     // A closed in-memory pipe end fails reads and writes the way a closed named pipe does, so a
@@ -112,12 +112,12 @@ public partial class BrokerProcessTests
     public async Task Dispose_DuringScanWithHostEndHeldOpen_EndsPendingReadWithChannelLost()
     {
         var clientReads = new ReadCounter();
-        await using var broker = new ScriptedBroker(wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using var hostEnd = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var cursor = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(cursor, BrokerFrame.ArmedCursor(Armed));
         await hostEnd.WriteAsync(cursor.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
@@ -137,12 +137,12 @@ public partial class BrokerProcessTests
     public async Task Dispose_AfterTerminalFrameRead_ScanReturnsItsResult()
     {
         var clientReads = new ReadCounter();
-        await using var broker = new ScriptedBroker(wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using var hostEnd = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
         BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
@@ -166,12 +166,12 @@ public partial class BrokerProcessTests
     public async Task Dispose_WhileFrameAfterTerminalIsPartlyRead_FailsScanWithChannelLost()
     {
         var clientReads = new ReadCounter();
-        await using var broker = new ScriptedBroker(wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientVolumePipe: (_, stream) => clientReads.Wrap(stream));
         var scan = broker.Process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
             null, CancellationToken.None);
         await broker.AnswerQueryVolumeAsync(Volume);
         await using var hostEnd = await broker.AcceptChannelAsync();
-        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(hostEnd))?.Kind);
+        Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
         BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
@@ -195,7 +195,7 @@ public partial class BrokerProcessTests
         var connectionGate = new TestGate();
         var controlReads = new ReadCounter();
         DisposalRecordingStream? clientPipe = null;
-        await using var broker = new ScriptedBroker(
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken,
             wrapClientControl: controlReads.Wrap,
             wrapClientVolumePipe: (_, stream) => RecordClientPipe(stream, pipe => clientPipe = pipe),
             wrapPipeFactory: pipes => new ConnectedPipeGate(pipes, connectionGate));
@@ -226,7 +226,7 @@ public partial class BrokerProcessTests
             Assert.AreEqual('C', lost.Volume);
             Assert.Contains("the broker process was disposed", lost.Message);
             await clientPipe.Disposed.WaitAsync(TestContext.CancellationToken);
-            Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostPipe).WaitAsync(TestContext.CancellationToken),
+            Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe).WaitAsync(TestContext.CancellationToken),
                 "The client disposed its connected pipe while the scripted host kept its end open, and tracking rejected the channel before its first request was written.");
         }
         finally

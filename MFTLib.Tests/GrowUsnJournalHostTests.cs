@@ -11,6 +11,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public class GrowUsnJournalHostTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(false, UsnJournalGrowthOutcome.GrewAsRequested)]
     [DataRow(true, UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride)]
@@ -20,7 +22,7 @@ public class GrowUsnJournalHostTests
         UsnJournalGrowthOutcome expectedOutcome)
     {
         var capturedOverride = false;
-        await using var harness = new HostChannelHarness(BrokerHostFactory.Create(new()
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => default,
             ScanVolume = (_, _, _, _, _, _) => [],
@@ -59,7 +61,7 @@ public class GrowUsnJournalHostTests
     [TestMethod]
     public async Task GrowUsnJournal_SeamThrows_EmitsErrorWithMessage()
     {
-        await using var harness = new HostChannelHarness(BrokerHostFactory.Create(new()
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => default,
             ScanVolume = (_, _, _, _, _, _) => [],
@@ -80,7 +82,7 @@ public class GrowUsnJournalHostTests
     [TestMethod]
     public async Task GrowUsnJournal_UnsupportedOperation_EmitsError()
     {
-        await using var harness = new HostChannelHarness(BrokerHostFactory.Create(new()
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => default,
             ScanVolume = (_, _, _, _, _, _) => [],

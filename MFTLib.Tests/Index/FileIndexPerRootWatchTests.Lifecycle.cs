@@ -15,7 +15,7 @@ public partial class FileIndexPerRootWatchTests
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var oldHandle = harness.Source.WatchFor('T');
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         _ = oldHandle.Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();
@@ -39,7 +39,7 @@ public partial class FileIndexPerRootWatchTests
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var generationBefore = harness.BlockFor('T').Header.Generation;
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();
@@ -69,7 +69,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
 
         oldHandle.LoseChannel(new IOException("the old pipe broke late"));
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "fresh.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "fresh.txt"));
 
         Assert.IsEmpty(harness.Faults);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
@@ -98,7 +98,7 @@ public partial class FileIndexPerRootWatchTests
     {
         using var harness = new WatchHarness();
         await harness.IndexFor('T').StartWatchingAsync(Token);
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var rescanCancellation = new CancellationTokenSource();
@@ -123,7 +123,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.IndexFor('T').StartWatchingAsync(Token);
         await harness.IndexFor('U').StartWatchingAsync(Token);
         await harness.IndexFor('V').StartWatchingAsync(Token);
-        var draining = harness.HoldFirstApply('U');
+        var draining = harness.HoldFirstApply('U', TestContext.CancellationToken);
         _ = harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt"));
         await draining.Entered.WaitAsync(TestContext.CancellationToken);
         using var waitCancellation = new CancellationTokenSource();
@@ -132,7 +132,7 @@ public partial class FileIndexPerRootWatchTests
         var stopper = ObserveAsync(harness.IndexFor('U').StopWatchingAsync(stopCancellation.Token));
         harness.Index.Changed += CancelWhileFlagged("t.txt", waitCancellation, stopCancellation);
 
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "t.txt"));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "t.txt"));
 
         var observed = await Task.WhenAll(waiter, stopper).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(observed[0], "the catch-up wait's continuation ran on the cancelling handler's stack");
@@ -337,7 +337,7 @@ public partial class FileIndexPerRootWatchTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => wait);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
     }
 

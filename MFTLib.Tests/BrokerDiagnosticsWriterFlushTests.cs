@@ -16,7 +16,7 @@ public class BrokerDiagnosticsWriterFlushTests
         var writer = new BrokerDiagnosticsWriter(line =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
             if (offline.Value)
             {
                 throw new IOException("sink unavailable");
@@ -64,12 +64,12 @@ public class BrokerDiagnosticsWriterFlushTests
             if (line == "parks the sink")
             {
                 firstAppend.MarkEntered();
-                firstAppend.WaitForRelease();
+                firstAppend.WaitForRelease(TestContext.CancellationToken);
             }
             if (line == lastLine)
             {
                 lastAppend.MarkEntered();
-                lastAppend.WaitForRelease();
+                lastAppend.WaitForRelease(TestContext.CancellationToken);
             }
             lines.Add(line);
         });

@@ -17,7 +17,7 @@ public partial class FileIndexPerRootWatchTests
         var index = harness.Index;
         await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var oldHandle = harness.Source.WatchFor('T');
-        var applying = harness.HoldFirstApply('T');
+        var applying = harness.HoldFirstApply('T', TestContext.CancellationToken);
         _ = oldHandle.Queue(WatchHarness.Batch(9, "held.txt", nextUsn: 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
         using var alreadyCancelled = new CancellationTokenSource();

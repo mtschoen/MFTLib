@@ -58,11 +58,12 @@ public sealed class ScriptedVolumeWatch
     /// <summary>Delivers one journal batch and completes once the index's pump has taken the item after it.</summary>
     /// <param name="entries">The journal entries the batch carries.</param>
     /// <param name="cursor">The journal position after the batch.</param>
+    /// <param name="cancellationToken">Stops the wait for the pump.</param>
     /// <returns>A task that completes when the pump is done with the batch.</returns>
     /// <exception cref="InvalidOperationException">The watch is closed.</exception>
-    /// <exception cref="TimeoutException">The pump did not take the batch within the hang guard.</exception>
-    public Task PublishBatchAsync(IReadOnlyList<SyntheticJournalRecord> entries, SyntheticJournalCursor cursor) =>
-        Publish(ToBatch(entries, cursor));
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled before the pump took the batch.</exception>
+    public Task PublishBatchAsync(IReadOnlyList<SyntheticJournalRecord> entries, SyntheticJournalCursor cursor, CancellationToken cancellationToken) =>
+        Queue(ToBatch(entries, cursor)).WaitAsync(cancellationToken);
 
     /// <summary>Queues one journal batch without waiting; the returned task completes when the pump is done with it.</summary>
     /// <param name="entries">The journal entries the batch carries.</param>
@@ -76,10 +77,11 @@ public sealed class ScriptedVolumeWatch
         new(entries.ToProduction(), cursor.JournalIdentifier, cursor.NextUsn, []);
 
     /// <summary>Delivers the caught-up marker and completes once the index's pump has taken the item after it.</summary>
+    /// <param name="cancellationToken">Stops the wait for the pump.</param>
     /// <returns>A task that completes when the pump is done with the marker.</returns>
     /// <exception cref="InvalidOperationException">The watch is closed.</exception>
-    /// <exception cref="TimeoutException">The pump did not take the marker within the hang guard.</exception>
-    public Task PublishCaughtUpAsync() => Publish(new VolumeCaughtUp());
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled before the pump took the marker.</exception>
+    public Task PublishCaughtUpAsync(CancellationToken cancellationToken) => Queue(new VolumeCaughtUp()).WaitAsync(cancellationToken);
 
     /// <summary>Queues the caught-up marker without waiting; the returned task completes when the pump is done with it.</summary>
     /// <returns>A task that completes when the pump is done with the marker.</returns>
@@ -128,9 +130,6 @@ public sealed class ScriptedVolumeWatch
     /// </summary>
     /// <param name="exception">The failure a cancelled read throws.</param>
     internal void FailOnCancellation(Exception exception) => _cancellationFailure = exception;
-
-    /// <summary>Writes one item and waits until the pump has finished with it.</summary>
-    internal Task Publish(WatchStreamItem item) => Queue(item).WaitAsync(TestTimeouts.HangGuard);
 
     /// <summary>Writes one item and returns the task that completes once the pump has finished with it, without waiting.</summary>
     internal Task Queue(WatchStreamItem item)

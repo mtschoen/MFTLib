@@ -28,7 +28,7 @@ public class BlockWriterCompleteDisposalRaceTests
         writer.Hooks._completeAccessTaken = () =>
         {
             accessTaken.MarkEntered();
-            releaseComplete.WaitForRelease();
+            releaseComplete.WaitForRelease(TestContext.CancellationToken);
         };
         block.Hooks._disposeStarted = willWait =>
         {

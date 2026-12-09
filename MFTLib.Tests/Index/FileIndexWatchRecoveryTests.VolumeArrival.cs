@@ -39,7 +39,7 @@ public partial class FileIndexWatchRecoveryTests
 
         Assert.AreEqual(1, harness.Clock.PausesBegun, "the clock never moved, so only the first pause began");
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -90,7 +90,7 @@ public partial class FileIndexWatchRecoveryTests
 
         Assert.AreEqual(2, harness.RecoveryCount('T'), "the arrival queued a fresh recovery");
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.Recovery], FaultKinds(harness, 'T'));
         Assert.AreSequenceEqual(
@@ -128,7 +128,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(delays.Length + 2, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(delays.Length, harness.Clock.PausesBegun, "no pause, and no clock advance, was needed");
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }

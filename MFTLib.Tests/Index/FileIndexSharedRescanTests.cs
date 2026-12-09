@@ -8,6 +8,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexSharedRescanTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public async Task Rescan_TwoConcurrentCallsWhileIdle_ProduceOnce()
     {
@@ -179,7 +181,7 @@ public sealed class FileIndexSharedRescanTests
         void Block()
         {
             callback.MarkEntered();
-            callback.WaitForRelease();
+            callback.WaitForRelease(TestContext.CancellationToken);
         }
     }
 

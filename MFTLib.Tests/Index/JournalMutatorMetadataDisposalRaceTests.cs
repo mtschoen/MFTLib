@@ -26,7 +26,7 @@ public class JournalMutatorMetadataDisposalRaceTests
         mutator.Hooks._beforeModificationPath = () =>
         {
             beforePath.MarkEntered();
-            releasePath.WaitForRelease();
+            releasePath.WaitForRelease(TestContext.CancellationToken);
         };
         var disposeWillWait = false;
         block.Hooks._disposeStarted = willWait =>
@@ -92,7 +92,7 @@ public class JournalMutatorMetadataDisposalRaceTests
         writer.Hooks._rowCaptured = () =>
         {
             rowCaptured.MarkEntered();
-            releaseWriter.WaitForRelease();
+            releaseWriter.WaitForRelease(TestContext.CancellationToken);
         };
         var disposeWillWait = false;
         block.Hooks._disposeStarted = willWait =>

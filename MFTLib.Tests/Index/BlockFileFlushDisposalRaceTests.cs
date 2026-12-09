@@ -12,6 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public class BlockFileFlushDisposalRaceTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void Flush_DisposeBeginsInsideARangeFlush_DisposeWaitsForTheFlush()
     {
@@ -24,7 +26,7 @@ public class BlockFileFlushDisposalRaceTests
         RunRace(holdInsideRangeFlush: false);
     }
 
-    static void RunRace(bool holdInsideRangeFlush)
+    void RunRace(bool holdInsideRangeFlush)
     {
         using var builder = new SyntheticBlockBuilder(onDisk: true);
         var block = builder.OpenForWriting();
@@ -39,7 +41,7 @@ public class BlockFileFlushDisposalRaceTests
             if (Interlocked.Exchange(ref holdOnce, 1) == 0)
             {
                 held.MarkEntered();
-                releaseFlush.WaitForRelease();
+                releaseFlush.WaitForRelease(TestContext.CancellationToken);
             }
         }
 

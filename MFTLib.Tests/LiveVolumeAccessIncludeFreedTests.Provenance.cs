@@ -12,6 +12,8 @@ namespace MFTLib.Tests;
 // and the broker host's check on its scan handle.
 public sealed partial class LiveVolumeAccessIncludeFreedTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     const ulong ServedSerial = 0x3333333322222222UL;
 
     /// <summary>The production volume access, with a fixed journal cursor so a cached scan needs no live journal.</summary>
@@ -110,10 +112,10 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         var timeProvider = new FakeTimeProvider();
         var host = new JournalBrokerHost(new FixedCursorVolumeAccess(), timeProvider, processorCount: 2);
         using var blockWriter = new RecordingBlockSectionWriter(timeProvider);
-        await using var harness = new HostChannelHarness(host, blockWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
         var pipe = await harness.OpenScanChannelAsync('C', expectedVolumeSerial: expectedSerial);
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         if (accepted)
         {

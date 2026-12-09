@@ -40,7 +40,7 @@ public partial class BrokerProcessTests
     }
 
     static IEnumerable<IReadOnlyList<SyntheticScanRecord>> BatchesWithHeldCleanup(TestGate scanStarted,
-        TestGate cleanupGate, CancellationToken cancellationToken)
+        TestGate cleanupGate, CancellationToken cancellationToken, CancellationToken testToken)
     {
         scanStarted.MarkEntered();
         try
@@ -50,7 +50,7 @@ public partial class BrokerProcessTests
         finally
         {
             cleanupGate.MarkEntered();
-            cleanupGate.WaitForRelease();
+            cleanupGate.WaitForRelease(testToken);
         }
 
         yield break;
@@ -86,7 +86,7 @@ public partial class BrokerProcessTests
         var scanStarted = new TestGate();
         var cleanupGate = new TestGate();
         var handleWithScan = BrokerTestHarness.StartInProcess(ScriptedVolumes(scan =>
-            BatchesWithHeldCleanup(scanStarted, cleanupGate, scan.CancellationToken)), new FakeTimeProvider());
+            BatchesWithHeldCleanup(scanStarted, cleanupGate, scan.CancellationToken, TestContext.CancellationToken)), new FakeTimeProvider());
         var activeProcess = handleWithScan.Process;
         try
         {
@@ -251,7 +251,7 @@ public partial class BrokerProcessTests
                     if (scan.Volume == 'C')
                     {
                         firstCallbackEntered.MarkEntered();
-                        firstCallbackRelease.WaitForRelease();
+                        firstCallbackRelease.WaitForRelease(TestContext.CancellationToken);
                     }
 
                     return [[SyntheticRecord(5, ".", 3)]];

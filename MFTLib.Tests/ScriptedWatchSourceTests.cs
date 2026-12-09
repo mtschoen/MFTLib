@@ -63,7 +63,7 @@ public class ScriptedWatchSourceTests
         var pending = enumerator.MoveNextAsync().AsTask();
         Assert.IsFalse(pending.IsCompleted, "nothing is yielded until the test scripts it");
 
-        var published = watch.PublishCaughtUpAsync();
+        var published = watch.PublishCaughtUpAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(await pending.WaitAsync(Token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(enumerator.Current);
@@ -228,6 +228,24 @@ public class ScriptedWatchSourceTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Publish_ObservesCallerCancellationBeforeThePumpAdvances(bool isMarker)
+    {
+        var source = new ScriptedWatchSource();
+        var watch = await StartAsync(source, Target('T'));
+        using var cancellation = new CancellationTokenSource();
+        var entry = JournalEntries.CreateSynthetic(20, 150, "a.txt");
+        var published = isMarker
+            ? watch.PublishCaughtUpAsync(cancellation.Token)
+            : watch.PublishBatchAsync([entry], new SyntheticJournalCursor(7, 200), cancellation.Token);
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => published).WaitAsync(Token);
+    }
+
+    [TestMethod]
     public async Task PublishBatchAsync_CompletesOnlyOnceThePumpAsksForTheNextItem()
     {
         var source = new ScriptedWatchSource();
@@ -235,7 +253,7 @@ public class ScriptedWatchSourceTests
         await using var enumerator = Read(watch, Token);
         var entry = JournalEntries.CreateSynthetic(20, 150, "a.txt");
 
-        var published = watch.PublishBatchAsync([entry], new SyntheticJournalCursor(7, 200));
+        var published = watch.PublishBatchAsync([entry], new SyntheticJournalCursor(7, 200), TestContext.CancellationToken);
         Assert.IsTrue(await enumerator.MoveNextAsync());
 
         var batch = (JournalBatch)enumerator.Current;
@@ -311,12 +329,12 @@ public class ScriptedWatchSourceTests
         if (isMarker)
         {
             Assert.ThrowsExactly<InvalidOperationException>(watch.QueueCaughtUp);
-            Assert.ThrowsExactly<InvalidOperationException>(watch.PublishCaughtUpAsync);
+            Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishCaughtUpAsync(TestContext.CancellationToken));
         }
         else
         {
             Assert.ThrowsExactly<InvalidOperationException>(() => watch.QueueBatchAsync([entry], cursor));
-            Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishBatchAsync([entry], cursor));
+            Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishBatchAsync([entry], cursor, TestContext.CancellationToken));
         }
     }
 
@@ -430,7 +448,7 @@ public class ScriptedWatchSourceTests
         watch.BeforeSettleUnread = () =>
         {
             gate.MarkEntered();
-            gate.WaitForRelease();
+            gate.WaitForRelease(TestContext.CancellationToken);
         };
 
         var disposer = Task.Run(() => watch.DisposeWatchAsync().AsTask(), Token);
@@ -477,14 +495,14 @@ public class ScriptedWatchSourceTests
         await watch.DisposeWatchAsync();
     }
 
-    static void AssertDeliveryRejected(ScriptedVolumeWatch watch)
+    void AssertDeliveryRejected(ScriptedVolumeWatch watch)
     {
         var entry = JournalEntries.CreateSynthetic(22, 260, "c.txt");
         var cursor = new SyntheticJournalCursor(7, 400);
         Assert.ThrowsExactly<InvalidOperationException>(() => watch.QueueBatchAsync([entry], cursor));
-        Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishBatchAsync([entry], cursor));
+        Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishBatchAsync([entry], cursor, TestContext.CancellationToken));
         Assert.ThrowsExactly<InvalidOperationException>(watch.QueueCaughtUp);
-        Assert.ThrowsExactly<InvalidOperationException>(watch.PublishCaughtUpAsync);
+        Assert.ThrowsExactly<InvalidOperationException>(() => watch.PublishCaughtUpAsync(TestContext.CancellationToken));
     }
 
     async Task EndReadAsync(ScriptedVolumeWatch watch, string mode)
@@ -635,10 +653,12 @@ public class ScriptedWatchSourceTests
     }
 
     [TestMethod]
-    public void TestGate_WaitSynchronously_TimesOutWhenTaskDoesNotComplete()
+    public void TestGate_WaitSynchronously_EndsWhenTheTokenIsCancelledBeforeTheTaskCompletes()
     {
         var pending = new TaskCompletionSource().Task;
-        Assert.ThrowsExactly<TimeoutException>(() => TestGate.WaitSynchronously(pending, TimeSpan.Zero));
-        TestGate.WaitSynchronously(Task.CompletedTask, TimeSpan.Zero);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Assert.ThrowsExactly<OperationCanceledException>(() => TestGate.WaitSynchronously(pending, cancellation.Token));
+        TestGate.WaitSynchronously(Task.CompletedTask, cancellation.Token);
     }
 }

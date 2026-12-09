@@ -14,7 +14,7 @@ public partial class BrokerProcessTests
     public async Task Ended_CompletesOnceWithReason_AfterPendingRequestsFailed(
         string ending, string expectedReason, bool secondRequestGrows)
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var beforeEnd = broker.Process.Ended;
         Assert.IsFalse(beforeEnd.IsCompleted);
         var first = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
@@ -73,7 +73,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task Ended_ControlPipeFailsToClose_StillCompletesWithoutFaulting()
     {
-        await using var broker = new ScriptedBroker(wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
 
         await broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
@@ -84,7 +84,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task Ended_ControlPipeThrowsOnSynchronousClose_StillFailsPendingRequestsAndCompletes()
     {
-        await using var broker = new ScriptedBroker(wrapClientControl: stream => new ThrowOnDisposeStream(stream));
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientControl: stream => new ThrowOnDisposeStream(stream));
         var pending = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
 
@@ -98,7 +98,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task Ended_StallTimerFailsToDrain_StillCompletesWithoutFaulting()
     {
-        await using var broker = new ScriptedBroker(new ThrowOnTimerDisposeClock());
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, clock: new ThrowOnTimerDisposeClock());
         var pending = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
 

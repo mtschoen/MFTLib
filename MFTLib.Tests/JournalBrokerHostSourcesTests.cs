@@ -7,6 +7,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public class JournalBrokerHostSourcesTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void HostScanChunk_OneKilobyteRecords_Is65536()
     {
@@ -53,7 +55,7 @@ public class JournalBrokerHostSourcesTests
             clock.Advance(BrokerLiveness.ProcessingLimit);
             pipe.Visit(clock.GetUtcNow());
             stream.Position = 0;
-            var frame = await HostChannelHarness.ReadFrameAsync(stream, includeHeartbeats: true)
+            var frame = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: stream, includeHeartbeats: true)
                 ?? throw new AssertFailedException("The writer emitted no frame.");
             Assert.AreEqual(stalls ? BrokerFrameKind.Stalled : BrokerFrameKind.Heartbeat, frame.Kind);
             Assert.AreEqual(stalls, owner.IsCancellationRequested);

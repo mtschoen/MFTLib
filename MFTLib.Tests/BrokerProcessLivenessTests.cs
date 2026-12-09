@@ -34,7 +34,7 @@ public class BrokerProcessLivenessTests
     public async Task ControlSilentPastStallLimit_EndsProcess()
     {
         var clock = new TimerSignalingClock();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var ended = session.Process.Ended;
         await session.ControlReads.WhenReadPendingAfter(0).WaitAsync(TestContext.CancellationToken);
         var stallTimer = await clock.TimerCreated(StallLimit).WaitAsync(TestContext.CancellationToken);
@@ -58,7 +58,7 @@ public class BrokerProcessLivenessTests
     public async Task ControlHeartbeats_KeepProcessAlive()
     {
         var clock = new FakeTimeProvider();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         await session.ControlReads.WhenReadPendingAfter(0).WaitAsync(TestContext.CancellationToken);
 
         for (var heartbeat = 0; heartbeat < 4; heartbeat++)
@@ -79,7 +79,7 @@ public class BrokerProcessLivenessTests
     public async Task ScanChannelSilent_FailsScanWithChannelLost_OtherScanUnaffected()
     {
         var clock = new FakeTimeProvider();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var silent = await session.StartScanAsync('C');
         var healthy = await session.StartScanAsync('D');
         await session.ControlSettledAsync();
@@ -97,7 +97,7 @@ public class BrokerProcessLivenessTests
             silent.Scan.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         Assert.AreEqual(StallMessage, lost.Message);
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(silent.HostPipe).WaitAsync(TestContext.CancellationToken),
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: silent.HostPipe).WaitAsync(TestContext.CancellationToken),
             "The client closes the silent pipe, which the host reads as EOF.");
         Assert.IsFalse(session.Process.Ended.IsCompleted, "Only the silent channel failed.");
         Assert.IsFalse(healthy.Scan.IsCompleted);
@@ -110,7 +110,7 @@ public class BrokerProcessLivenessTests
     public async Task ScanProgressKeepsScanAlive()
     {
         var clock = new FakeTimeProvider();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var reports = 0;
         var scan = await session.StartScanAsync('C', new SynchronousProgress<BlockWriteProgress>(_ => reports++));
         await session.ControlSettledAsync();
@@ -135,7 +135,7 @@ public class BrokerProcessLivenessTests
     public async Task ScanChannelSilentAfterTerminalFrame_FailsAsLostChannel()
     {
         var clock = new FakeTimeProvider();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var scan = await session.StartScanAsync('C');
         await scan.SendAsync(BrokerFrame.ScanReady(0));
         await scan.SendAsync(BrokerFrame.ScanCompleted());
@@ -158,7 +158,7 @@ public class BrokerProcessLivenessTests
     public async Task ScanChannelStalledFrame_FailsWithHostMessage()
     {
         var clock = new FakeTimeProvider();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var stalled = await session.StartScanAsync('C');
         var other = await session.StartScanAsync('D');
         const string hostMessage = "Volume C stalled in step Parsing MFT records for 30 seconds";
@@ -179,7 +179,7 @@ public class BrokerProcessLivenessTests
     public async Task ControlReply_TimesOut_LateReplyDropped_NextRequestSucceeds()
     {
         var clock = new TimerSignalingClock();
-        await using var session = new LivenessSession(clock);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         await session.ControlReads.WhenReadPendingAfter(0).WaitAsync(TestContext.CancellationToken);
         await clock.TimerCreated(StallLimit).WaitAsync(TestContext.CancellationToken);
 
@@ -237,7 +237,7 @@ public class BrokerProcessLivenessTests
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => read.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual('C', lost.Volume);
         Assert.AreEqual(StallMessage, lost.Message);
-        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(hostPipe).WaitAsync(TestContext.CancellationToken));
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe).WaitAsync(TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -249,7 +249,7 @@ public class BrokerProcessLivenessTests
         await using var reader = new BrokerFrameReader(client, 'C', "test", clock);
         var first = reader.ReadAsync(CancellationToken.None).AsTask();
         clock.Advance(SendInterval);
-        await HostChannelHarness.WriteFrameAsync(hostPipe, BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(BrokerFrameKind.Heartbeat, (await first.WaitAsync(TestContext.CancellationToken))?.Kind);
 
         var second = reader.ReadAsync(CancellationToken.None).AsTask();
@@ -269,7 +269,7 @@ public class BrokerProcessLivenessTests
         await using var hostPipe = host;
         var gate = new TestGate();
         await using var reader = new BrokerFrameReader(new IgnoreCancellationStream(client, gate), 'C', "test", clock);
-        await HostChannelHarness.WriteFrameAsync(hostPipe, BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
         var read = reader.ReadAsync(CancellationToken.None).AsTask();
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
 
@@ -284,7 +284,7 @@ public class BrokerProcessLivenessTests
     [TestMethod]
     public async Task ReaderDispose_WaitsForARunningStallCallback()
     {
-        var clock = new CallbackDrainingClock();
+        var clock = new CallbackDrainingClock(TestContext.CancellationToken);
         var (client, hostPipe) = new InMemoryPipePair();
         var reader = new BrokerFrameReader(client, 'C', "test", clock);
         var read = reader.ReadAsync(CancellationToken.None).AsTask();
@@ -306,8 +306,8 @@ public class BrokerProcessLivenessTests
     [TestMethod]
     public async Task ControlReaderEnd_DrainsStallTimerBeforeProcessEnds()
     {
-        var clock = new CallbackDrainingClock();
-        await using var session = new LivenessSession(clock);
+        var clock = new CallbackDrainingClock(TestContext.CancellationToken);
+        await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var ended = session.Process.Ended;
         await session.ControlReads.WhenReadPendingAfter(0).WaitAsync(TestContext.CancellationToken);
         await clock.TimerCreated.WaitAsync(TestContext.CancellationToken);
@@ -339,10 +339,10 @@ public class BrokerProcessLivenessTests
         readonly ConcurrentDictionary<string, ReadCounter> _driveReads = new(StringComparer.Ordinal);
         long _controlSent;
 
-        public LivenessSession(TimeProvider clock)
+        public LivenessSession(TimeProvider clock, CancellationToken cancellationToken)
         {
             Broker = new ScriptedBroker(clock, ControlReads.Wrap,
-                (pipeName, stream) => VolumeReads(pipeName).Wrap(stream));
+                (pipeName, stream) => VolumeReads(pipeName).Wrap(stream), cancellationToken: cancellationToken);
         }
 
         public ScriptedBroker Broker { get; }
@@ -381,8 +381,8 @@ public class BrokerProcessLivenessTests
             var pipeName = open.RequirePipeName();
             var pipe = await Broker.Pipes.ConnectAsync(pipeName, CancellationToken.None);
             await SendControlAsync(BrokerFrame.ChannelOpened(open.RequestId));
-            Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(pipe))?.Kind);
-            var scripted = new StubbedScan(pipe, VolumeReads(pipeName), scan);
+            Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(pipe, Broker.CancellationToken))?.Kind);
+            var scripted = new StubbedScan(pipe, VolumeReads(pipeName), scan, Broker.CancellationToken);
             await scripted.SendAsync(BrokerFrame.ArmedCursor(new UsnJournalCursor(7, 1000)));
             await scripted.SettledAsync();
             return scripted;
@@ -392,7 +392,7 @@ public class BrokerProcessLivenessTests
     }
 
     // The host's end of one scan channel, with the count of bytes it has sent.
-    sealed class StubbedScan(Stream hostPipe, ReadCounter reads, Task<BrokerScanResult> scan)
+    sealed class StubbedScan(Stream hostPipe, ReadCounter reads, Task<BrokerScanResult> scan, CancellationToken cancellationToken)
     {
         long _sent;
 
@@ -403,7 +403,7 @@ public class BrokerProcessLivenessTests
         public Task SendAsync(BrokerFrame frame)
         {
             _sent += FrameLength(frame);
-            return HostChannelHarness.WriteFrameAsync(hostPipe, frame);
+            return HostChannelHarness.WriteFrameAsync(hostPipe, frame, cancellationToken);
         }
 
         public Task SettledAsync() => reads.WhenReadPendingAfter(_sent);
@@ -431,7 +431,7 @@ public class BrokerProcessLivenessTests
 
     // A clock whose timers behave as a real timer does at disposal: DisposeAsync finishes only when
     // no callback is running. The first callback to run is held on CallbackEntered's gate.
-    sealed class CallbackDrainingClock : FakeTimeProvider
+    sealed class CallbackDrainingClock(CancellationToken testToken) : FakeTimeProvider
     {
         readonly TaskCompletionSource _created = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -443,14 +443,14 @@ public class BrokerProcessLivenessTests
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var timer = new CallbackDrainingTimer(this, callback);
+            var timer = new CallbackDrainingTimer(this, callback, testToken);
             timer.Attach(base.CreateTimer(timer.Run, state, dueTime, period));
             _created.TrySetResult();
             return timer;
         }
     }
 
-    sealed class CallbackDrainingTimer(CallbackDrainingClock clock, TimerCallback callback) : ITimer
+    sealed class CallbackDrainingTimer(CallbackDrainingClock clock, TimerCallback callback, CancellationToken testToken) : ITimer
     {
         readonly Lock _gate = new();
         readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -469,7 +469,7 @@ public class BrokerProcessLivenessTests
             try
             {
                 clock.CallbackEntered.MarkEntered();
-                clock.CallbackEntered.WaitForRelease();
+                clock.CallbackEntered.WaitForRelease(testToken);
                 callback(state);
             }
             finally

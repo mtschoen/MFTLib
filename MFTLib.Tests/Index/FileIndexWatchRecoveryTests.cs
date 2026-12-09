@@ -29,7 +29,7 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
 
-        await harness.Source.WatchFor('T').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
         await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
         await harness.WaitForRecoveryAsync('T');
 
@@ -170,7 +170,7 @@ public partial class FileIndexWatchRecoveryTests
         var root = harness.RootFor('T');
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
         Assert.IsNull(root.Watch.FailureMessage);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
     }
 

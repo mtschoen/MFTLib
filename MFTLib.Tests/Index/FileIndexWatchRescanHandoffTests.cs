@@ -35,7 +35,7 @@ public class FileIndexWatchRescanHandoffTests
         index.Hooks.BeforeWatchChanged = () =>
         {
             delivering.MarkEntered();
-            delivering.WaitForRelease();
+            delivering.WaitForRelease(TestContext.CancellationToken);
         };
         try
         {
@@ -53,10 +53,10 @@ public class FileIndexWatchRescanHandoffTests
             await rescan.WaitAsync(TestContext.CancellationToken);
             await delivered.WaitAsync(TestContext.CancellationToken);
             Assert.HasCount(1, changes);
-            await source.WatchFor('T').Publish(WatchHarness.Batch(9, "replayed.txt", 700));
+            await source.WatchFor('T').Queue(WatchHarness.Batch(9, "replayed.txt", 700));
             Assert.HasCount(2, changes);
             Assert.AreEqual(WatchState.CatchingUp, index.Status.Watch.State);
-            await source.WatchFor('T').Publish(new VolumeCaughtUp());
+            await source.WatchFor('T').Queue(new VolumeCaughtUp());
             await index.WaitForCatchUpAsync(Token);
             Assert.HasCount(1, index.Search(new SearchQuery("replayed.txt", NameMatchMode.Exact), Token));
             await index.StopWatchingAsync(Token);
@@ -80,7 +80,7 @@ public class FileIndexWatchRescanHandoffTests
         index.Hooks.ApplyJournalEntriesEntered = () =>
         {
             applying.MarkEntered();
-            applying.WaitForRelease();
+            applying.WaitForRelease(TestContext.CancellationToken);
         };
         var queued = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "stale.txt", 700));
         await applying.Entered.WaitAsync(TestContext.CancellationToken);
@@ -92,7 +92,7 @@ public class FileIndexWatchRescanHandoffTests
             if (cancelWhileQueued)
             {
                 publishing.MarkEntered();
-                publishing.WaitForRelease();
+                publishing.WaitForRelease(TestContext.CancellationToken);
             }
         };
         harness.SetNextProducedCursor('T', 13, 9000);
@@ -204,7 +204,7 @@ public class FileIndexWatchRescanHandoffTests
         {
             settle();
             faultSettled.MarkEntered();
-            faultSettled.WaitForRelease();
+            faultSettled.WaitForRelease(TestContext.CancellationToken);
         };
         var production = harness.HoldNextProduction('T');
         var original = harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock;
@@ -217,7 +217,7 @@ public class FileIndexWatchRescanHandoffTests
         harness.Index.Hooks.BeforeRestartDecision = () =>
         {
             restart.MarkEntered();
-            restart.WaitForRelease();
+            restart.WaitForRelease(TestContext.CancellationToken);
         };
         WatchState? stateAtFault = null;
         index.WatchFaulted += _ => stateAtFault = index.Status.Watch.State;

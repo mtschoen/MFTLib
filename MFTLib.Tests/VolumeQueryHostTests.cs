@@ -13,6 +13,8 @@ namespace MFTLib.Tests;
 [TestClass]
 public class VolumeQueryHostTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public async Task QueryVolume_TwoRequests_OneSeamThrows_EmitsVolumeInfoAndError()
     {
@@ -25,7 +27,7 @@ public class VolumeQueryHostTests
                 : throw new InvalidOperationException("access denied"),
             ProcessorCount = null
         });
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
         await harness.SendControlAsync(BrokerFrame.QueryVolume(2, 'G'));
@@ -44,7 +46,7 @@ public class VolumeQueryHostTests
     [TestMethod]
     public async Task QueryVolume_UnsupportedOperation_EmitsError()
     {
-        await using var harness = new HostChannelHarness(BrokerHostFactory.Create(new()
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: BrokerHostFactory.Create(new()
         {
             QueryCursor = _ => new UsnJournalCursor(7, 0),
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
@@ -71,11 +73,11 @@ public class VolumeQueryHostTests
             ProcessorCount = null
         });
         using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        await using var harness = new HostChannelHarness(host, blockWriter);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
         await harness.SendControlAsync(BrokerFrame.QueryVolume(5, 'C'));
         var volumeInfo = await harness.ReadControlAsync();
-        var scanFrames = await HostChannelHarness.ReadToEndAsync(await harness.OpenScanChannelAsync('C'));
+        var scanFrames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: await harness.OpenScanChannelAsync('C'));
 
         Assert.AreEqual(BrokerFrameKind.VolumeInfo, volumeInfo.Kind, "Expected a VolumeInfo frame from the query");
         Assert.AreEqual(5u, volumeInfo.RequestId);

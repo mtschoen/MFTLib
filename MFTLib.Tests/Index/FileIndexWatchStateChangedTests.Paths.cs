@@ -28,12 +28,12 @@ public partial class FileIndexWatchStateChangedTests
             if (state.Watch.State == WatchState.Faulted)
             {
                 stopDelivering.MarkEntered();
-                stopDelivering.WaitForRelease();
+                stopDelivering.WaitForRelease(TestContext.CancellationToken);
             }
         };
         var recorder = new WatchStateRecorder(index);
         await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Task<RootOperationResult>? stop = null;
         index.Hooks.PumpFaultSettlementWrapper = settle =>
         {
@@ -88,7 +88,7 @@ public partial class FileIndexWatchStateChangedTests
         var index = harness.Index;
         var recorder = new WatchStateRecorder(index);
         await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Task? stop = null;
         index.Hooks.BeforeRestartDecision = () => stop ??= index.StopWatchingAsync(CancellationToken.None);
 
@@ -121,7 +121,7 @@ public partial class FileIndexWatchStateChangedTests
         var recorder = new WatchStateRecorder(harness.Index);
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
-        await harness.Source.WatchFor('T').Publish(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
         await recorder.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
         await harness.WaitForRecoveryAsync('T');
 

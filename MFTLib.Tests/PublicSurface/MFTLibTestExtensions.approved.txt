@@ -61,8 +61,8 @@ MFTLibTestExtensions.ScriptedVolumeWatch :: method public End() : void
 MFTLibTestExtensions.ScriptedVolumeWatch :: method public FailApply(System.Exception exception) : void
 MFTLibTestExtensions.ScriptedVolumeWatch :: method public FailVolume(System.Exception exception) : void
 MFTLibTestExtensions.ScriptedVolumeWatch :: method public LoseChannel(System.Exception exception) : void
-MFTLibTestExtensions.ScriptedVolumeWatch :: method public PublishBatchAsync(System.Collections.Generic.IReadOnlyList<MFTLibTestExtensions.SyntheticJournalRecord> entries, MFTLibTestExtensions.SyntheticJournalCursor cursor) : System.Threading.Tasks.Task
-MFTLibTestExtensions.ScriptedVolumeWatch :: method public PublishCaughtUpAsync() : System.Threading.Tasks.Task
+MFTLibTestExtensions.ScriptedVolumeWatch :: method public PublishBatchAsync(System.Collections.Generic.IReadOnlyList<MFTLibTestExtensions.SyntheticJournalRecord> entries, MFTLibTestExtensions.SyntheticJournalCursor cursor, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task
+MFTLibTestExtensions.ScriptedVolumeWatch :: method public PublishCaughtUpAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task
 MFTLibTestExtensions.ScriptedVolumeWatch :: method public QueueBatchAsync(System.Collections.Generic.IReadOnlyList<MFTLibTestExtensions.SyntheticJournalRecord> entries, MFTLibTestExtensions.SyntheticJournalCursor cursor) : System.Threading.Tasks.Task
 MFTLibTestExtensions.ScriptedVolumeWatch :: property public ReadEnded { get; } : System.Threading.Tasks.Task<bool>
 MFTLibTestExtensions.ScriptedVolumeWatch :: property public Volume { get; } : MFTLib.Index.VolumeKey

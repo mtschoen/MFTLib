@@ -47,7 +47,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     [TestMethod]
     public async Task GrowUsnJournalAsync_DefaultRoot_ThrowsArgumentException()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             broker.Process.GrowUsnJournalAsync(default, new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None));
     }
@@ -72,7 +72,7 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     [TestMethod]
     public async Task GrowUsnJournalAsync_BrokerDisconnects_Throws()
     {
-        await using var broker = new ScriptedBroker();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var request = broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None);
         var sent = await broker.ReadRequestAsync();
         await broker.CloseControlAsync();

@@ -55,11 +55,11 @@ public partial class JournalBrokerHostTests
                 queryCursor: _ => new UsnJournalCursor(7UL, 140L), // journal tip at arm time
                 watchVolume: (_, _, _, _) => FiniteWatch(batches),
                 createLogFilter: createLogFilter);
-            await using var harness = new HostChannelHarness(host);
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
             // since (7,100) < tip (7,140): backlog
             var pipe = await harness.OpenWatchChannelAsync('T', new UsnJournalCursor(7UL, 100L));
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             // No JournalBatch for the filtered-empty first batch, but the CaughtUp marker still
             // fires because its cursor (7,150) passed the arm-time tip (7,140).
@@ -95,10 +95,10 @@ public partial class JournalBrokerHostTests
                 queryCursor: _ => default,
                 watchVolume: (_, _, _, _) => FiniteWatch(batches),
                 createLogFilter: createLogFilter);
-            await using var harness = new HostChannelHarness(host);
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
             var pipe = await harness.OpenWatchChannelAsync('T', new UsnJournalCursor(7UL, 100L));
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.HasCount(1, frames);
             Assert.AreEqual(BrokerFrameKind.JournalBatch, frames[0].Kind);
@@ -123,10 +123,10 @@ public partial class JournalBrokerHostTests
         var host = CreateWatchHost(
             queryCursor: _ => default,
             watchVolume: (_, _, _, _) => FiniteWatch(batches));
-        await using var harness = new HostChannelHarness(host);
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
         var pipe = await harness.OpenWatchChannelAsync('T', new UsnJournalCursor(7UL, 100L));
-        var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
         Assert.AreEqual(BrokerFrameKind.JournalBatch, frames[0].Kind);
@@ -144,10 +144,10 @@ public partial class JournalBrokerHostTests
                 queryCursor: _ => new UsnJournalCursor(7UL, 0L),
                 readJournal: CatchUpSources.ToTip(new UsnJournalCursor(7UL, 2L),
                     DiagEntry(DiagOwnLogReference), DiagEntry(4242, "real.txt")));
-            await using var harness = new HostChannelHarness(host, sectionWriter);
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
 
             var pipe = await harness.OpenScanChannelAsync('T');
-            var frames = await HostChannelHarness.ReadToEndAsync(pipe);
+            var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.JournalBatch, frames);
             var completed = frames.Single(frame => frame.Kind == BrokerFrameKind.ScanCompleted);

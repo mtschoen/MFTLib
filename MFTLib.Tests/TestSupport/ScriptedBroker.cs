@@ -16,8 +16,9 @@ sealed class ScriptedBroker : IAsyncDisposable
 
     public ScriptedBroker(TimeProvider? clock = null, Func<Stream, Stream>? wrapClientControl = null,
         Func<string, Stream, Stream>? wrapClientVolumePipe = null,
-        Func<IBrokerPipeFactory, IBrokerPipeFactory>? wrapPipeFactory = null)
+        Func<IBrokerPipeFactory, IBrokerPipeFactory>? wrapPipeFactory = null, CancellationToken cancellationToken = default)
     {
+        CancellationToken = cancellationToken;
         var (client, host) = new InMemoryPipePair();
         _hostControl = host;
         Pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, wrapClientVolumePipe);
@@ -32,17 +33,19 @@ sealed class ScriptedBroker : IAsyncDisposable
 
     public TestBlockSections Sections { get; } = new();
 
+    public CancellationToken CancellationToken { get; }
+
     public async Task<BrokerFrame> ReadRequestAsync()
     {
-        return await HostChannelHarness.ReadFrameAsync(_hostControl)
+        return await HostChannelHarness.ReadFrameAsync(_hostControl, CancellationToken)
                ?? throw new AssertFailedException("The client closed its control pipe.");
     }
 
     public Task WriteControlAsync(BrokerFrame frame) =>
-        HostChannelHarness.WriteFrameAsync(_hostControl, frame);
+        HostChannelHarness.WriteFrameAsync(_hostControl, frame, CancellationToken);
 
     public Task WriteRawControlAsync(Action<IBufferWriter<byte>> write) =>
-        HostChannelHarness.WriteRawAsync(_hostControl, write);
+        HostChannelHarness.WriteRawAsync(_hostControl, write, CancellationToken);
 
     /// <summary>Reads the next request, which must be a volume query, and answers it.</summary>
     public async Task AnswerQueryVolumeAsync(NtfsVolumeInformation volume)
@@ -58,7 +61,7 @@ sealed class ScriptedBroker : IAsyncDisposable
     {
         var request = await ReadRequestAsync();
         Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
-        var pipe = await Pipes.ConnectAsync(request.RequirePipeName(), CancellationToken.None);
+        var pipe = await Pipes.ConnectAsync(request.RequirePipeName(), CancellationToken);
         await WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
         return pipe;
     }

@@ -112,7 +112,7 @@ public class BrokerDiagnosticsWriterReplacementTests
                     if (holdSink)
                     {
                         gate.MarkEntered();
-                        gate.WaitForRelease();
+                        gate.WaitForRelease(TestContext.CancellationToken);
                     }
                     output.Enqueue(line);
                 }, completeSink: () => completedSinks.Enqueue(sinkIndex));

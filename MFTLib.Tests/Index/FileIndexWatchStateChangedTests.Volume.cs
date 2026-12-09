@@ -21,12 +21,12 @@ public partial class FileIndexWatchStateChangedTests
         Assert.AreEqual(expected, harness.RootFor('T').Volume, "the volume is known before any watch change");
 
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(expected, harness.RootFor('T').Volume);
 
         await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(expected, harness.RootFor('T').Volume, "replacement publication keeps the volume");
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         var states = recorder.Events.OfType<WatchStateChange>().ToArray();
@@ -56,7 +56,7 @@ public partial class FileIndexWatchStateChangedTests
         Assert.AreEqual(fixture.VolumeSerial, initialStatus.VolumeSerial);
 
         await volume.StartWatchingAsync(Token).WaitAsync(Token);
-        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync().WaitAsync(Token);
+        await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync(TestContext.CancellationToken).WaitAsync(Token);
         await volume.StopWatchingAsync(Token).WaitAsync(Token);
 
         var states = recorder.Events.OfType<WatchStateChange>().ToArray();

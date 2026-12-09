@@ -14,16 +14,19 @@ sealed class EnumerationDrainObservation : IDisposable
     internal const int MaximumReaders = 2;
 
     readonly string _root;
-    readonly EnumerationReadObservation _reads = new();
+    readonly EnumerationReadObservation _reads;
+    readonly CancellationToken _testToken;
     readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     CancellationToken _heldToken;
     int _childReadersEntered;
     string? _heldPath;
     string? _activePath;
 
-    internal EnumerationDrainObservation(string root)
+    internal EnumerationDrainObservation(string root, CancellationToken testToken)
     {
         _root = root;
+        _testToken = testToken;
+        _reads = new EnumerationReadObservation(testToken);
         EnumerationWalkLimit.Hooks._directoryEntered = Enter;
         EnumerationWalkLimit.Hooks._directoryExited = Exit;
     }
@@ -64,7 +67,7 @@ sealed class EnumerationDrainObservation : IDisposable
         else
         {
             Volatile.Write(ref _activePath, path);
-            TestGate.WaitSynchronously(WorkerExit.Entered);
+            TestGate.WaitSynchronously(WorkerExit.Entered, _testToken);
         }
     }
 
@@ -76,7 +79,7 @@ sealed class EnumerationDrainObservation : IDisposable
             {
                 using var registration = _heldToken.Register(() => _stopped.TrySetResult());
                 WorkerExit.MarkEntered();
-                WorkerExit.WaitForRelease();
+                WorkerExit.WaitForRelease(_testToken);
             }
         }
         finally

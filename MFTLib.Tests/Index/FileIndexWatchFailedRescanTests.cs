@@ -78,7 +78,7 @@ public class FileIndexWatchFailedRescanTests
         }
 
         AssertStillFaulted(harness, before, original, startCount);
-        await harness.Source.WatchFor('U').Publish(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
+        await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(9, "sibling.txt", nextUsn: 900));
         Assert.AreEqual(900L, harness.IndexFor('U').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsNull(harness.RootFor('U').Watch.FailureMessage);
 
@@ -150,7 +150,7 @@ public class FileIndexWatchFailedRescanTests
         Assert.HasCount(1, starts);
         Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), WatchHarness.JournalIdentifier, WatchHarness.NextUsn), starts[0]);
         Assert.HasCount(1, harness.Source.TargetsFor('U'));
-        await harness.Source.WatchFor('T').Publish(WatchHarness.Batch(9, "still-watching.txt", nextUsn: 4500));
+        await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "still-watching.txt", nextUsn: 4500));
         Assert.AreEqual(4500L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
@@ -184,9 +184,9 @@ public class FileIndexWatchFailedRescanTests
         Assert.IsNull(root.Watch.CheckpointLoss);
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
         var handle = harness.Source.WatchFor('T');
-        await handle.Publish(new JournalBatch([WatchHarness.Create(9, "recovered.txt")], 13, 9500, []));
+        await handle.Queue(new JournalBatch([WatchHarness.Create(9, "recovered.txt")], 13, 9500, []));
         var caughtUp = harness.IndexFor('T').WaitForCatchUpAsync(Token);
-        await handle.Publish(new VolumeCaughtUp());
+        await handle.Queue(new VolumeCaughtUp());
         await caughtUp.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(9500L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);

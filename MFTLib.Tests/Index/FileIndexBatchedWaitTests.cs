@@ -24,7 +24,7 @@ public class FileIndexBatchedWaitTests
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
         Assert.IsFalse(wait.IsCompleted);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
@@ -35,7 +35,7 @@ public class FileIndexBatchedWaitTests
     public async Task WaitForCatchUpAsync_WhenAlreadyCaughtUp_IsCompleteAtIssue()
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         var wait = harness.Index.WaitForCatchUpAsync(Token);
 
@@ -90,7 +90,7 @@ public class FileIndexBatchedWaitTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         harness.HoldEveryRecovery();
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         var failure = new IOException("journal wrapped");
         harness.Source.WatchFor('T').FailVolume(failure);
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');

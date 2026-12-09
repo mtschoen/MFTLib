@@ -74,7 +74,7 @@ public partial class FileIndexWatchRecoveryTests
         AssertWaitFollowsTheReplacement(observation);
         Assert.IsFalse(observation.Wait!.IsCompleted, "the replacement has not caught up yet");
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         await observation.Wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         await harness.Index.StopWatchingAsync(Token);
@@ -175,7 +175,7 @@ public partial class FileIndexWatchRecoveryTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        await harness.Source.WatchFor('T').Publish(new VolumeCaughtUp());
+        await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         harness.ScriptScans('T', Lost('T'), Held());
         var pumpParked = harness.TrackGate();
         var parked = 0;
@@ -184,7 +184,7 @@ public partial class FileIndexWatchRecoveryTests
             if (Interlocked.Exchange(ref parked, 1) == 0)
             {
                 pumpParked.MarkEntered();
-                pumpParked.WaitForRelease();
+                pumpParked.WaitForRelease(TestContext.CancellationToken);
             }
         };
         _ = harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "parked.txt", nextUsn: 9000));

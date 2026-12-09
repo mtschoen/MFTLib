@@ -1,4 +1,3 @@
-using System.Globalization;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -11,9 +10,6 @@ namespace MFTLib.Tests;
 // the test-local two-channel stream recorder (kept together in this partial file, above the soft 500-line target).
 public partial class BrokerProcessTests
 {
-    /// <summary>How long the fake clock advances to trip the inline content guard: scenario data, never real time.</summary>
-    static readonly TimeSpan GuardInterval = TimeSpan.FromSeconds(10);
-
     sealed class AnswerLog
     {
         readonly object _gate = new();
@@ -201,10 +197,9 @@ public partial class BrokerProcessTests
     }
 
     [TestMethod]
-    public async Task ReadInlineContent_GuardExpiresDuringRead_ReportsChannelMilestonesAndRuntimeCounters()
+    public async Task ReadInlineContent_HeartbeatBeforeTheFirstBatch_IsNotABatchMilestone()
     {
         var hostClock = new FakeTimeProvider();
-        var waitClock = new TimerSignalingClock();
         var hostEntered = new TestGate();
         var sendBatch = new TestGate();
         var finishRead = new TestGate();
@@ -218,10 +213,10 @@ public partial class BrokerProcessTests
                 ReadInlineContent = (_, _, _, sink, _) =>
                 {
                     hostEntered.MarkEntered();
-                    sendBatch.WaitForRelease();
+                    sendBatch.WaitForRelease(TestContext.CancellationToken);
                     sink(0, InlineContentOutcome.Returned, new byte[600 * 1024]);
                     sink(1, InlineContentOutcome.Returned, new byte[600 * 1024]);
-                    finishRead.WaitForRelease();
+                    finishRead.WaitForRelease(TestContext.CancellationToken);
                 }
             }),
             wrapClientStream: (pipeName, stream) =>
@@ -250,13 +245,6 @@ public partial class BrokerProcessTests
 
             sendBatch.Release();
             await firstBatchDelivered.Entered.WaitAsync(TestContext.CancellationToken);
-
-            var guardWait = AwaitInlineContentReadAsync(readTask, recorder, waitClock, TestContext.CancellationToken);
-            await waitClock.TimerCreated(GuardInterval).WaitAsync(TestContext.CancellationToken);
-            waitClock.Advance(GuardInterval);
-            var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(() => guardWait);
-
-            AssertGuardFailureMessage(failure.Message);
         }
         finally
         {
@@ -266,45 +254,6 @@ public partial class BrokerProcessTests
         }
 
         Assert.IsTrue(recorder.Channel(0).HasCompletedReceived);
-    }
-
-    [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task ReadInlineContent_CompetingTimeouts_ReportTheFirstTimeout(bool guardFirst)
-    {
-        var clock = new FakeTimeProvider();
-        var scheduler = new QueuedTaskScheduler();
-        var read = new TaskCompletionSource();
-        var readTimeout = new TimeoutException("read timed out");
-        var guarded = Task.Factory.StartNew(
-            () => AwaitInlineContentReadAsync(read.Task, new InlineContentReadRecorder(), clock, TestContext.CancellationToken),
-            TestContext.CancellationToken, TaskCreationOptions.None, scheduler).Unwrap();
-        scheduler.RunPending();
-
-        // Leave the await continuation queued until both the guard and the read have had their turn.
-        if (guardFirst)
-        {
-            clock.Advance(GuardInterval);
-        }
-
-        read.SetException(readTimeout);
-        if (!guardFirst)
-        {
-            clock.Advance(GuardInterval);
-        }
-
-        scheduler.RunPending();
-        Assert.IsTrue(guarded.IsCompleted);
-        if (guardFirst)
-        {
-            var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(() => guarded);
-            Assert.Contains("channel[0]:", failure.Message);
-        }
-        else
-        {
-            Assert.AreSame(readTimeout, await Assert.ThrowsExactlyAsync<TimeoutException>(() => guarded));
-        }
     }
 
     [TestMethod]
@@ -364,7 +313,7 @@ public partial class BrokerProcessTests
                 }
 
                 healthyEntered.MarkEntered();
-                healthyMayFinish.WaitForRelease();
+                healthyMayFinish.WaitForRelease(TestContext.CancellationToken);
                 var index = 0;
                 foreach (var _ in requests.Span)
                 {
@@ -417,73 +366,6 @@ public partial class BrokerProcessTests
         await hostCancelled.Entered.WaitAsync(TestContext.CancellationToken);
     }
 
-    static async Task AwaitInlineContentReadAsync(Task readTask, InlineContentReadRecorder recorder,
-        TimeProvider waitClock, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await readTask.WaitAsync(GuardInterval, waitClock, cancellationToken);
-        }
-        catch (TimeoutException timeout) when (!ReferenceEquals(timeout, readTask.Exception?.InnerException))
-        {
-            Assert.Fail(recorder.FormatGuardFailure(GuardInterval, readTask.Status));
-        }
-    }
-
-    static void AssertGuardFailureMessage(string message)
-    {
-        var lines = message.Split('\n', StringSplitOptions.TrimEntries);
-        var channel0 = lines.Single(line => line.StartsWith("channel[0]: ", StringComparison.Ordinal));
-        var channel1 = lines.Single(line => line.StartsWith("channel[1]: ", StringComparison.Ordinal));
-        var runtime = lines.Single(line => line.StartsWith("runtime: ", StringComparison.Ordinal));
-
-        string[] stageLabels =
-        [
-            "control OpenChannel write start=",
-            "first operation-stream write start (after handshake and request serialization)=",
-            "request flush=",
-            "first InlineContentBatch received=",
-            "InlineContentCompleted received="
-        ];
-
-        var previousStep = 0L;
-        foreach (var label in stageLabels[..4])
-        {
-            var value = ExtractField(channel0, label, ',');
-            Assert.AreNotEqual("not reached", value, $"channel[0] {label} should be recorded");
-            Assert.IsTrue(value.StartsWith("step ", StringComparison.Ordinal),
-                $"channel[0] {label} should hold a step number, got '{value}'");
-            Assert.IsTrue(long.TryParse(value[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var step),
-                $"channel[0] {label} should hold a step number, got '{value}'");
-            Assert.IsGreaterThan(previousStep, step,
-                $"channel[0] {label} should follow step {previousStep}, got '{value}'");
-            previousStep = step;
-        }
-
-        Assert.AreEqual("not reached", ExtractField(channel0, stageLabels[4], ','));
-        foreach (var label in stageLabels)
-        {
-            Assert.AreEqual("not reached", ExtractField(channel1, label, ','),
-                $"unopened channel[1] {label} should say not reached");
-        }
-
-        Assert.IsTrue(int.TryParse(ExtractField(runtime, "GC collection deltas gen0=", ','), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-        Assert.IsTrue(int.TryParse(ExtractField(runtime, "gen1=", ','), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-        Assert.IsTrue(int.TryParse(ExtractField(runtime, "gen2=", ';'), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-        Assert.IsTrue(long.TryParse(ExtractField(runtime, "GC HeapSizeBytes (last GC)=", ';'), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-        Assert.IsTrue(int.TryParse(ExtractField(runtime, "ThreadPool.ThreadCount=", ';'), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-        Assert.IsTrue(long.TryParse(ExtractField(runtime, "ThreadPool.PendingWorkItemCount=", ';'), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
-    }
-
-    static string ExtractField(string line, string prefix, char delimiter)
-    {
-        var start = line.IndexOf(prefix, StringComparison.Ordinal);
-        Assert.IsGreaterThanOrEqualTo(0, start, $"Missing '{prefix}' in '{line}'");
-        var valueStart = start + prefix.Length;
-        var end = line.IndexOf(delimiter, valueStart);
-        return (end < 0 ? line[valueStart..] : line[valueStart..end]).Trim();
-    }
-
     sealed class PartialPrefixReadStream(Stream inner, int chunkedReadCount, int maximumBytesPerRead) : DelegatingStream(inner)
     {
         int _remainingChunkedReads = chunkedReadCount;
@@ -501,9 +383,6 @@ public partial class BrokerProcessTests
     {
         readonly ChannelMilestones[] _channels = [new(), new()];
         long _lastStep;
-        int _baselineGeneration0;
-        int _baselineGeneration1;
-        int _baselineGeneration2;
         int _controlOpenChannels;
         int _openedOperationStreams;
 
@@ -511,9 +390,6 @@ public partial class BrokerProcessTests
 
         public void Start()
         {
-            _baselineGeneration0 = GC.CollectionCount(0);
-            _baselineGeneration1 = GC.CollectionCount(1);
-            _baselineGeneration2 = GC.CollectionCount(2);
             Volatile.Write(ref _lastStep, 0L);
         }
 
@@ -540,27 +416,6 @@ public partial class BrokerProcessTests
             {
                 _channels[channelIndex].RecordOpenChannelWriteStart(step);
             }
-        }
-
-        public string FormatGuardFailure(TimeSpan guardTimeout, TaskStatus readStatus)
-        {
-            var channel0 = _channels[0].Format(0);
-            var channel1 = _channels[1].Format(1);
-            var generation0Delta = GC.CollectionCount(0) - _baselineGeneration0;
-            var generation1Delta = GC.CollectionCount(1) - _baselineGeneration1;
-            var generation2Delta = GC.CollectionCount(2) - _baselineGeneration2;
-            var heapSizeBytes = GC.GetGCMemoryInfo().HeapSizeBytes;
-            var threadCount = ThreadPool.ThreadCount;
-            var pendingWorkItemCount = ThreadPool.PendingWorkItemCount;
-
-            return string.Create(CultureInfo.InvariantCulture,
-                $"Inline-content read timed out after {guardTimeout.TotalMilliseconds:F1} ms (read task {readStatus}).\n" +
-                $"{channel0}\n" +
-                $"{channel1}\n" +
-                $"runtime: GC collection deltas gen0={generation0Delta}, gen1={generation1Delta}, gen2={generation2Delta}; " +
-                $"GC HeapSizeBytes (last GC)={heapSizeBytes}; " +
-                $"ThreadPool.ThreadCount={threadCount}; " +
-                $"ThreadPool.PendingWorkItemCount={pendingWorkItemCount}");
         }
     }
 
@@ -593,22 +448,6 @@ public partial class BrokerProcessTests
 
         public void RecordCompletedReceived(long step) =>
             Interlocked.CompareExchange(ref _completedReceivedStep, step, NotReached);
-
-        public string Format(int channelIndex) =>
-            $"channel[{channelIndex}]: " +
-            $"control OpenChannel write start={FormatStage(ref _openChannelWriteStartStep)}, " +
-            $"first operation-stream write start (after handshake and request serialization)={FormatStage(ref _firstOperationWriteStartStep)}, " +
-            $"request flush={FormatStage(ref _requestFlushedStep)}, " +
-            $"first InlineContentBatch received={FormatStage(ref _firstBatchReceivedStep)}, " +
-            $"InlineContentCompleted received={FormatStage(ref _completedReceivedStep)}";
-
-        static string FormatStage(ref long stepField)
-        {
-            var step = Interlocked.Read(ref stepField);
-            return step == NotReached
-                ? "not reached"
-                : string.Create(CultureInfo.InvariantCulture, $"step {step}");
-        }
     }
 
     sealed class ControlWriteRecordingStream(Stream inner, InlineContentReadRecorder recorder) : DelegatingStream(inner)

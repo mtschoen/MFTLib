@@ -37,8 +37,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
 
         await watch.PublishBatchAsync([CreateRecord(10, "one.txt", 4100), CreateRecord(100, "far.txt", 4200),
-            CreateRecord(11, "two.txt", 4300)], Cursor(5000));
-        await watch.PublishBatchAsync([CreateRecord(12, "three.txt", 5100)], Cursor(6000));
+            CreateRecord(11, "two.txt", 4300)], Cursor(5000), TestContext.CancellationToken);
+        await watch.PublishBatchAsync([CreateRecord(12, "three.txt", 5100)], Cursor(6000), TestContext.CancellationToken);
         await fixture.WaitForChangeCountAsync(4);
 
         CollectionAssert.AreEqual(new[] { "one.txt", "far.txt", "two.txt", "three.txt" },
