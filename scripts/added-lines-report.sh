@@ -76,7 +76,7 @@ PY
 
 # Prints the summary markdown for one run; always returns 0.
 added_lines_report() {
-    local cobertura="$1" base_commit="$2" tool="${ADDED_LINES_TOOL:-diff-cover}" work markdown normalized input_xml output
+    local cobertura="$1" base_commit="$2" tool="${ADDED_LINES_TOOL:-diff-cover}" work markdown markdown_target normalized input_xml output
     if [[ -z "$base_commit" ]]; then
         printf '%s\n\nNot produced: no pull request base to compare with.\n' "$added_lines_heading"
         return 0
@@ -91,12 +91,17 @@ added_lines_report() {
     fi
     work="$(mktemp -d)"
     markdown="$work/report.md"
+    markdown_target="$markdown"
+    if [[ "${OSTYPE:-}" == msys* ]]; then
+        markdown_target="$(cygpath -m "$markdown" 2>/dev/null)" || markdown_target="$markdown"
+        [[ -n "$markdown_target" ]] || markdown_target="$markdown"
+    fi
     normalized="$work/coverage.xml"
     input_xml="$cobertura"
     if added_lines_normalize_cobertura "$cobertura" "$normalized"; then
         input_xml="$normalized"
     fi
-    if output="$("$tool" "$input_xml" --compare-branch "$base_commit" --show-uncovered --format "markdown:$markdown" 2>&1)"; then
+    if output="$("$tool" "$input_xml" --compare-branch "$base_commit" --show-uncovered --format "markdown:$markdown_target" 2>&1)"; then
         printf '%s\n\n%s\n\nAdvisory only: it never fails a run.\n' "$added_lines_heading" "$(cat "$markdown")"
     else
         printf '%s\n\nNot produced: %s failed: %s\n' "$added_lines_heading" "$tool" "$(head -n 3 <<< "$output" | tr '\n' ' ')"

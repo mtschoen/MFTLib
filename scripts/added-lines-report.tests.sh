@@ -114,7 +114,11 @@ if command -v diff-cover > /dev/null 2>&1; then
     )
     real_report="$(cat "$scratch/real-report.md")"
     checks=$((checks + 1))
-    if ! grep -Eq '^- Benchmark/Program&#46;cs \([0-9.]+%\): Missing lines 8$' <<< "$real_report"; then
+    expected_row='^- Benchmark/Program&#46;cs \([0-9.]+%\): Missing lines 8$'
+    if [[ "${OSTYPE:-}" == msys* ]]; then
+        expected_row='^- (Benchmark/Program&#46;cs|benchmark/program&#46;cs) \([0-9.]+%\): Missing lines 8$'
+    fi
+    if ! grep -Eq "$expected_row" <<< "$real_report"; then
         failures=$((failures + 1))
         printf 'FAIL: real diff-cover should report only line 8 missing for Benchmark/Program.cs, got:\n%s\n' "$real_report"
     fi
