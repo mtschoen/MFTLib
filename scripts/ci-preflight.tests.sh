@@ -108,7 +108,7 @@ assert_contains "$output" 'PASS windows'
 assert_contains "$output" 'PASS windows-package-smoke'
 assert_contains "$output" 'PASS aislop'
 assert_contains "$output" 'SKIP linux: requires linux (host windows)'
-assert_contains "$output" 'SKIP sync-publication: workflow runs on eligible pushes to main and on dispatch, writes consumer repositories (all hosts)'
+assert_contains "$output" 'SKIP sync-publication: workflow runs hourly on main and on dispatch, writes consumer repositories (all hosts)'
 assert_contains "$output" 'PREFLIGHT FAIL'
 failing_gate=''
 
@@ -290,7 +290,6 @@ coverage-child benchmark-report|scripts/benchmark-report-refresh.ps1
 coverage-child native-build-cache|scripts/native-build-cache.tests.sh
 coverage-child native-build-cache|scripts/native-build-cache-key.sh
 coverage-child sync|scripts/sync_consumers.sh
-coverage-child sync|scripts/settle_before_sync.sh
 coverage-child sync|scripts/consumer_inputs.sh
 sync|scripts/consumer_inputs.txt
 sync|scripts/expected_consumers.txt
@@ -360,7 +359,6 @@ check_gate_selection $'MFTLib/Index/FileIndex.cs\ndocs/page.md'
 check_gate_selection 'scripts/ci-aislop.ps1' aislop-tests coverage-child
 check_gate_selection 'init.bat' init-windows
 check_gate_selection 'scripts/sync_consumers.sh' coverage-child sync
-check_gate_selection 'scripts/settle_before_sync.sh' coverage-child sync
 check_gate_selection 'scripts/consumer_inputs.sh' coverage-child sync
 check_gate_selection 'scripts/consumer_inputs.txt' sync
 check_gate_selection 'scripts/expected_consumers.txt' sync

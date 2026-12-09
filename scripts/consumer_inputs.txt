@@ -1,10 +1,10 @@
 # Paths of this repository that a consumer builds or consumes from its MFTLib
 # submodule (file-wizard and git-wizard at external/MFTLib). One git pathspec
 # per line; blank lines and lines starting with # are ignored. A directory ends
-# with a slash. scripts/consumer_inputs.sh reads this list, and the push trigger
-# of .gitea/workflows/sync-consumers.yml repeats it as `paths:` (checked by
-# scripts/sync_consumers.tests.sh). Add a path in the change that makes a
-# consumer build or read it.
+# with a slash. scripts/consumer_inputs.sh reads this list for
+# scripts/sync_consumers.sh to skip input-equivalent pins, except for open bumps
+# on manual dispatch. Add a path in the change that makes
+# a consumer build or read it.
 #
 # Both consumers build MFTLib.csproj, MFTLibTestExtensions.csproj and the native
 # project (MFTLibNative.vcxproj on Windows, MFTLibNative/CMakeLists.txt on

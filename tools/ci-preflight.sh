@@ -187,7 +187,7 @@ preflight_main() {
         printf 'SKIP coverage-publication: requires Gitea credentials and main-line status baseline (all hosts)\n'
         printf 'SKIP nightly-coverage: runs only when named (--only windows-coverage, --only linux-coverage)\n'
         printf 'SKIP post-clean-init: destructive push-to-main check in CI checkout (Windows only)\n'
-        printf 'SKIP sync-publication: workflow runs on eligible pushes to main and on dispatch, writes consumer repositories (all hosts)\n'
+        printf 'SKIP sync-publication: workflow runs hourly on main and on dispatch, writes consumer repositories (all hosts)\n'
         printf 'SKIP actions-infrastructure: runner provisioning, caches and artifact uploads (all hosts)\n'
     fi
     if [[ "$failed" -gt 0 ]]; then

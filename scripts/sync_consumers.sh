@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The discovery and bump workflow remains together to keep its shared state and write boundary visible.
 # Fan out an MFTLib pin bump to every consumer repository on the
-# configured Gitea instance. Invoked by .gitea/workflows/sync-consumers.yml after
-# a push to main (or a manual dispatch).
+# configured Gitea instance. Invoked by .gitea/workflows/sync-consumers.yml on
+# its hourly schedule and on manual dispatch, with main's tip.
 #
 # Required one-time setup (not performed by this script): create an Actions
 # secret named MFTLIB_SYNC_TOKEN on this repository holding a Gitea personal
@@ -50,20 +50,26 @@
 # which is how both consumers fell four MFTLib pull requests behind (#194); the
 # list is what tells an intentional empty set from a broken detection.
 #
-# A consumer is left alone, and reported as skipped, when its gitlink (or the
-# open bump branch's) already records a main commit whose consumer inputs equal
-# the new sha's (scripts/consumer_inputs.txt, read by scripts/consumer_inputs.sh).
-# Writer retries and main dispatches bypass this shortcut for open bumps so
-# they can recover a PR update that failed after the branch was pushed.
-# Commits that only touch tests, scripts, CI or benchmarks therefore do not
-# start new bump pull requests; the next bump pins main's tip and carries them.
+# Without an open bump, matching consumer inputs (scripts/consumer_inputs.txt)
+# are enough to skip opening a PR. The next bump carries those skipped commits.
 #
-# Usage: sync_consumers.sh <new-sha>
+# --dry-run makes every read and comparison a real run makes, records "would
+# bump" or "would refresh" where a real run would write, and writes nothing: no
+# push and no pull request, label or auto-merge call. It exits 3 when it plans
+# any writes, even if a peer fails, so the writer can fan out and report any
+# remaining failures. It exits 1 on validation failure or failure with no
+# planned writes, and 0 when all checks succeed without planning a write.
+#
+# --skip-unchanged-open-bumps leaves an open bump alone if its pin or its
+# consumer inputs already match the selected SHA. Scheduled ticks pass it;
+# manual dispatch omits it so it can recover failed publication even after a
+# docs-only advance. A same-pin recovery does not push again.
+#
+# Usage: sync_consumers.sh [--dry-run] [--skip-unchanged-open-bumps] <new-sha>
 # Required env: GITEA_TOKEN, GITEA_URL
 # Optional env: GITEA_OWNER (default schoen), SELF_REPO (default MFTLib),
 #   EXPECTED_CONSUMERS_FILE (default scripts/expected_consumers.txt beside this
 #   script; the workflow does not set it).
-#   Workflow context: EVENT_NAME and RUN_ATTEMPT (defaults: push and 1)
 #
 # Tests: bash scripts/sync_consumers.tests.sh
 
@@ -90,6 +96,8 @@ GITMODULES_FILE=".gitmodules"
 GITLINK_MODE="160000"
 
 declare -a SUMMARY
+DRY_RUN=0
+WOULD_WRITE=0
 PUSHED_HEAD_SHA=""
 BOT_LOGIN=""
 BOT_EMAIL=""
@@ -334,6 +342,16 @@ pull_request_body() {
 		"$NEW_SHA" "$detail" "$NEW_SHA"
 }
 
+dry_run_stops_before_write() {
+	# dry_run_stops_before_write <repo> <result> <detail>: in a dry run, record
+	# the write a real run would make here and return 0 so the caller stops
+	# before it; otherwise return 1 and let the caller write.
+	[ "$DRY_RUN" -eq 1 ] || return 1
+	WOULD_WRITE=$((WOULD_WRITE + 1))
+	record "$1" "$2" "$3"
+	return 0
+}
+
 refresh_existing_pull_request() {
 	# refresh_existing_pull_request <repo> <base_branch> <newline_separated_paths> [bump_path]
 	# Called after a create conflict or when the open bump already pins NEW_SHA.
@@ -342,6 +360,9 @@ refresh_existing_pull_request() {
 	# request was first opened (file-wizard#478).
 	local repo="$1" base_branch="$2" paths="$3" bump_path="${4:-rebuild}"
 	local detail title body index exit_code url
+	if dry_run_stops_before_write "$repo" "would refresh" "path=$bump_path: open $BRANCH already pins $SHORT_SHA"; then
+		return 0
+	fi
 	detail="${paths//$'\n'/, }"
 	title="chore: bump MFTLib pin to $SHORT_SHA"
 	body="$(pull_request_body "$detail")"
@@ -544,6 +565,10 @@ update_consumer() {
 		case $? in
 		0)
 			if [ "$ref" = "$expected_branch_tip" ]; then
+				if [ "${SKIP_UNCHANGED_OPEN_BUMPS:-0}" -eq 1 ]; then
+					record "$repo" "skipped" "open $BRANCH already pins $SHORT_SHA"
+					return 0
+				fi
 				# The push may have succeeded before PR publication failed.
 				PUSHED_HEAD_SHA="$expected_branch_tip"
 				refresh_existing_pull_request "$repo" "$branch" "$stale_paths" "$bump_path"
@@ -553,9 +578,9 @@ update_consumer() {
 			return 0
 			;;
 		1)
-			# Only an ordinary first attempt can leave an input-equivalent open bump alone.
-			if { [ "$open_bump" != true ] ||
-				[[ "$ref" = "$expected_branch_tip" && "${EVENT_NAME:-push}" != workflow_dispatch && "${RUN_ATTEMPT-1}" = 1 ]]; } &&
+			# An open bump, not the default pin, decides whether a scheduled tick is idle.
+			if { [ "$open_bump" = false ] ||
+				[[ "$ref" = "$expected_branch_tip" && "${SKIP_UNCHANGED_OPEN_BUMPS:-0}" -eq 1 ]]; } &&
 				pins_have_no_consumer_changes "$repo_dir" "$ref" "$paths"; then
 				record "$repo" "skipped" "gitlinks at $ref differ from $SHORT_SHA only outside the consumer inputs"
 				return 0
@@ -572,6 +597,9 @@ update_consumer() {
 		esac
 	done
 
+	if dry_run_stops_before_write "$repo" "would bump" "path=$bump_path: $BRANCH to $SHORT_SHA"; then
+		return 0
+	fi
 	local nothing_to_commit=0
 	bump_gitlink "$repo_dir" "$BRANCH" "$stale_paths" "$bump_path"
 	case $? in
@@ -680,7 +708,23 @@ bump_discovered_consumers() {
 }
 
 main() {
-	NEW_SHA="${1:?usage: sync_consumers.sh <new-sha>}"
+	DRY_RUN=0
+	WOULD_WRITE=0
+	SKIP_UNCHANGED_OPEN_BUMPS=0
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--dry-run)
+			DRY_RUN=1
+			shift
+			;;
+		--skip-unchanged-open-bumps)
+			SKIP_UNCHANGED_OPEN_BUMPS=1
+			shift
+			;;
+		*) break ;;
+		esac
+	done
+	NEW_SHA="${1:?usage: sync_consumers.sh [--dry-run] [--skip-unchanged-open-bumps] <new-sha>}"
 	if [[ ! "$NEW_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
 		echo "sync_consumers.sh: invalid sha '$NEW_SHA' (must be a 40-char hex string)" >&2
 		exit 1
@@ -774,13 +818,20 @@ main() {
 		exit 0
 	fi
 
-	# Any failure is a failure, not just total failure: a consumer whose bump
-	# errored is still pinned to an older MFTLib, and a green run would hide it.
+	if [ "$DRY_RUN" -eq 1 ] && [ "$WOULD_WRITE" -gt 0 ]; then
+		echo "sync_consumers.sh: dry run: a real run would write to $WOULD_WRITE consumer(s)"
+		exit 3
+	fi
+
+	# The writer reports partial failure even after bumping healthy consumers.
 	if [ "$failed" -gt 0 ]; then
 		echo "sync_consumers.sh: $failed of $attempted attempted repos failed and are still pinned to an older MFTLib" >&2
 		exit 1
 	fi
 
+	if [ "$DRY_RUN" -eq 1 ]; then
+		echo "sync_consumers.sh: dry run: nothing to write"
+	fi
 	exit 0
 }
 

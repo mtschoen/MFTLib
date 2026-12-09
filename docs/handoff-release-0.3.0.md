@@ -62,7 +62,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
 ## Consumer pin-bump workflow
 
 The workflow, `scripts/sync_consumers.sh`, `scripts/sync_consumers.tests.sh`,
-`scripts/settle_before_sync.sh`, `scripts/mftlib_submodules.sh`, `scripts/expected_consumers.sh`,
+`scripts/consumer_inputs.sh`, `scripts/mftlib_submodules.sh`, `scripts/expected_consumers.sh`,
 `scripts/auto_bump_pull_request.sh`, their `docs/maintained-developer-tools.md` rows,
 the `sync` scope and the `Test the consumer sync script` step stay in the tree whether
 or not a consumer pins MFTLib by submodule. `scripts/expected_consumers.txt` names the
@@ -93,31 +93,29 @@ consumer the pin-bump workflow is dormant and nothing here applies:
    file-wizard and git-wizard use `external/MFTLib` with the relative URL `../MFTLib.git`, keeping
    the same Gitea instance and owner. The gitlink is the only stored MFTLib revision.
 2. Pin bumps are automatic: a bump pull request that does not compile is expected, and
-   its CI and the review crew fix it. `sync-consumers.yml` triggers on pushes to `main`
-   that change a path a consumer builds (`scripts/consumer_inputs.txt`)
-    and by `workflow_dispatch`. The read-only `settle` job checks the full ref
-    case-sensitively before admitting a writer. Qualifying pushes share a settle
-    group (`cancel-in-progress: true`) and wait a trailing 15-minute quiet window
-    (`MFTLIB_SYNC_SETTLE_SECONDS`, default `900`; an invalid or out-of-range value fails
-    without selecting a pin) and read origin's exact `refs/heads/main` tip so a burst of
-    merges produces one bump carrying newest `main` (including any trailing
-    ignored commit). Dispatches skip the wait and cannot cancel it. Only exact
-    `refs/heads/main` can enter the serialized `fan-out` group
-    (`sync-consumers-fan-out-${{ github.ref }}`, `cancel-in-progress: false`).
-    First-attempt push writers use the settled SHA. Manual dispatches and writer
-    retries read the current `origin/main` tip after admission, so they can replace
-    a waiting batch without using an old SHA. To recover a run from an older workflow
-    revision, dispatch the current workflow on `main`. The writer runs
+   its CI and the review crew fix it. `sync-consumers.yml` runs hourly (cron `41 * * * *`,
+   UTC, from `main` only; skipped while the repository variable `NIGHTLY_CI` is `off`)
+   and by `workflow_dispatch` for an immediate bump. The cron is the batching: each run
+   reads origin's exact `refs/heads/main` tip after it is admitted, so every merge
+   between two ticks lands in one bump. Only exact `refs/heads/main`, checked
+   case-sensitively, is eligible. The single job holds the serialized
+   `sync-consumers-fan-out-${{ github.ref }}` group (`cancel-in-progress: false`), so an
+   overlapping tick or dispatch waits and then reads the tip and the pins afresh. Each
+   run first calls `scripts/sync_consumers.sh --dry-run`, which reads and compares but
+   writes nothing. With no planned writes, the run ends before the sync tests
+   and still fails if a lookup failed. With planned writes, even if a peer lookup
+   failed, the tests run and the writer runs
    `scripts/sync_consumers.sh`, which enumerates `schoen/*` repositories and
    opens `chore/mftlib-pin-bump` pull requests as `claude-code`, using the
    `MFTLIB_SYNC_TOKEN` Actions secret. It compares the selected SHA against matching
    gitlinks on the default branch and any open bump branch before writing, so a queued
-   older selection cannot undo a newer main pin. An already-current default branch
-   needs no action. If the default branch still lags but the open bump already has
-   the selected pin, the writer retries PR refresh and auto-merge without pushing
-   again. On a writer retry or main dispatch, an open bump can also advance
-   when the selected pin differs only outside the consumer inputs. Append bumps
-   still retain their title and body. A run with bumps to check reads
+   older selection cannot undo a newer main pin. The writer reports any remaining
+   failures after attempting the healthy consumers. An already-current default branch
+   needs no action. Scheduled ticks also leave an open bump alone when its pin
+   already covers the selected tip's consumer inputs. Manual dispatch can recover
+   failed PR publication: it refreshes an open bump and re-requests auto-merge
+   without pushing again at the same pin, or advances it after a docs-only change.
+   Append bumps still retain their title and body. A run with bumps to check reads
    canonical MFTLib `main` history once into its temporary directory. `.gitmodules`
    supplies the submodule path. Repositories without an MFTLib submodule are not consumers.
 3. The run compares the consumers it finds with `scripts/expected_consumers.txt` before

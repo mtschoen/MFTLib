@@ -357,17 +357,21 @@ default_expected_names() {
 }
 
 run_sync_listing() {
-	# run_sync_listing <names> <new_sha>: run main in a subshell against a list
-	# file naming exactly <names>, capturing streams and status.
+	# run_sync_listing <names> [flags...] <new_sha>: run main in a subshell
+	# against a list file naming exactly <names>, capturing streams and status.
+	local names="$1"
+	shift
 	: >"$PR_LOG"
-	write_expected_list "$FIXTURE_ROOT/expected_consumers.txt" "$1"
-	( EXPECTED_CONSUMERS_FILE="$FIXTURE_ROOT/expected_consumers.txt" main "$2" ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
+	: >"$UPDATE_PR_LOG"
+	: >"$FINALIZE_LOG"
+	write_expected_list "$FIXTURE_ROOT/expected_consumers.txt" "$names"
+	( EXPECTED_CONSUMERS_FILE="$FIXTURE_ROOT/expected_consumers.txt" main "$@" ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 	RUN_STATUS=$?
 }
 
 run_sync() {
-	# run_sync <new_sha>: run_sync_listing with the consumer fixtures as the list.
-	run_sync_listing "$(default_expected_names)" "$1"
+	# run_sync [flags...] <new_sha>: run_sync_listing with the consumer fixtures as the list.
+	run_sync_listing "$(default_expected_names)" "$@"
 }
 
 bump_branch_refs_of() {
@@ -1228,6 +1232,12 @@ git clone -q "$FIXTURE_GITEA/schoen/consumer-broken.git" "$BROKEN_WORK" 2>/dev/n
 	git commit -qm "declares a submodule but commits no gitlink"
 	git push -q origin HEAD:refs/heads/main
 )
+run_sync_listing "consumer-a2" --dry-run --skip-unchanged-open-bumps "$NEW_SHA"
+assert_equals "3" "$RUN_STATUS" "the scheduled probe requests the writer despite the failed peer"
+assert_file_contains "$RUN_STDOUT" "would bump" "plans the healthy bump"
+assert_file_contains "$RUN_STDOUT" "is not a readable gitlink" "reports the failed peer in the probe"
+assert_equals "" "$(bump_branch_refs_of consumer-a2)" "the probe does not push"
+assert_file_equals "" "$PR_LOG" "the probe does not open a pull request"
 run_sync_listing "consumer-a2" "$NEW_SHA"
 assert_equals "1" "$RUN_STATUS" "exits non-zero"
 assert_file_contains "$RUN_STDOUT" "consumer-broken" "reports the broken repo"
@@ -1235,6 +1245,8 @@ assert_file_contains "$RUN_STDOUT" "is not a readable gitlink" "explains the fai
 assert_file_not_contains "$RUN_STDERR" "consumer-broken pins MFTLib" "does not report an unlisted consumer"
 assert_file_not_contains "$RUN_STDERR" "expected consumer consumer-broken" "does not report a missing consumer"
 assert_equals "$NEW_SHA" "$(gitlink_of consumer-a2 "$BRANCH")" "still bumps the healthy consumer"
+run_sync_listing "consumer-a2" --dry-run --skip-unchanged-open-bumps "$NEW_SHA"
+assert_equals "1" "$RUN_STATUS" "a failed peer still fails the probe when no writes are planned"
 
 # --- integration: rebuild versus append of an existing bump branch ----------
 
@@ -1254,7 +1266,7 @@ assert_equals "1" 	"$(git --git-dir="$FIXTURE_GITEA/schoen/consumer-rebuild.git"
 assert_contains "$(pr_paths_of)" "|rebuild" "the pull request step is told the rebuild path"
 assert_not_contains "$(git --git-dir="$FIXTURE_GITEA/schoen/consumer-rebuild.git" rev-list "$BRANCH")" "$FIRST_TIP" 	"the superseded pin commit is gone from the branch"
 
-start_test "a writer retry recovers a failed rebuild PATCH after a docs-only main advance"
+start_test "manual dispatch can recover a failed rebuild PATCH after a docs-only main advance"
 FIXTURE_REPOS="consumer-refresh-retry"
 make_consumer consumer-refresh-retry "$OLD_SHA" "../MFTLib.git"
 run_sync "$NEW_SHA"
@@ -1265,9 +1277,14 @@ assert_file_contains "$RUN_STDOUT" "PR update (PATCH) failed" "reports the publi
 assert_equals "$NEWER_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the push landed before PATCH failed"
 assert_file_equals "" "$FINALIZE_LOG" "failed PATCH does not request auto-merge"
 RETRY_SHA="$(append_mftlib_commit retry-docs docs/retry.md)"
-: >"$UPDATE_PR_LOG"
-RUN_ATTEMPT=2 FIXTURE_CREATE_CONFLICT=true UPDATE_PR_EXIT=0 run_sync "$RETRY_SHA"
-assert_equals "0" "$RUN_STATUS" "the writer retry succeeds"
+run_sync --dry-run "$RETRY_SHA"
+assert_equals "3" "$RUN_STATUS" "the dispatch probe detects recovery work"
+assert_file_contains "$RUN_STDOUT" "would bump" "the probe reports that the open bump needs to advance"
+assert_equals "$NEWER_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the probe does not change the bump pin"
+assert_file_equals "" "$UPDATE_PR_LOG" "the probe does not PATCH"
+assert_file_equals "" "$FINALIZE_LOG" "the probe does not finalize"
+FIXTURE_CREATE_CONFLICT=true UPDATE_PR_EXIT=0 run_sync "$RETRY_SHA"
+assert_equals "0" "$RUN_STATUS" "manual recovery succeeds"
 assert_equals "$RETRY_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the retry pins the current main tip"
 assert_file_contains "$UPDATE_PR_LOG" \
 	"consumer-refresh-retry|1|chore: bump MFTLib pin to ${RETRY_SHA:0:12}|## Problem" \
@@ -1283,7 +1300,7 @@ printf '#!/bin/sh\nexit 1\n' >"$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/
 chmod +x "$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/hooks/pre-receive"
 : >"$UPDATE_PR_LOG"
 : >"$FINALIZE_LOG"
-RUN_ATTEMPT=2 UPDATE_PR_EXIT=0 run_sync "$OBSERVED_PIN"
+UPDATE_PR_EXIT=0 run_sync "$OBSERVED_PIN"
 assert_equals "0" "$RUN_STATUS" "the same-pin retry succeeds"
 assert_equals "$RETRY_TIP" "$(bump_tip_of consumer-refresh-retry)" "the retry preserves the bump head"
 assert_file_contains "$UPDATE_PR_LOG" \
@@ -1379,245 +1396,125 @@ assert_equals "" "$(git --git-dir="$FOREIGN_REMOTE" for-each-ref)" \
 	"the foreign push destination was never contacted"
 assert_file_equals "$OWNED_CONFIG_BEFORE" "$OWNED_CONFIG" 	"the inherited GIT_CONFIG file was left unchanged"
 
-# --- settle gate and batching -----------------------------------------------
+# --- hourly batching at the script seam -------------------------------------
+# Each scheduled or dispatched run passes main's tip, read after the run is
+# admitted to the serialized write group, so merges between two ticks land in
+# one bump. A dry run decides whether a tick writes at all.
 
-SETTLE_SCRIPT_PATH="$SCRIPT_DIRECTORY/settle_before_sync.sh"
-
-# shellcheck source=scripts/settle_before_sync.sh
-source "$SETTLE_SCRIPT_PATH"
-
-SETTLE_SLEEP_LOG="$FIXTURE_ROOT/settle_sleep.log"
-SETTLE_TIP_CALLS="$FIXTURE_ROOT/settle_tip_calls.log"
-SETTLE_STDOUT="$FIXTURE_ROOT/settle_stdout.txt"
-SETTLE_STDERR="$FIXTURE_ROOT/settle_stderr.txt"
-SETTLE_STATUS=0
-
-# The CLI case launches a separate Bash, and the end-to-end replay supplies its
-# own origin reader. These doubles serve only the in-process settle cases.
-settle_sleep() {
-	printf '%s\n' "$1" >>"$SETTLE_SLEEP_LOG"
-	return "$sleep_status"
+run_dry_sync() {
+	# run_dry_sync [flags...] <new_sha>: main --dry-run against the consumer
+	# fixtures, with every write seam's log cleared so a test can assert that
+	# none was used.
+	: >"$PR_LOG"
+	: >"$UPDATE_PR_LOG"
+	: >"$FINALIZE_LOG"
+	write_expected_list "$FIXTURE_ROOT/expected_consumers.txt" "$(default_expected_names)"
+	( EXPECTED_CONSUMERS_FILE="$FIXTURE_ROOT/expected_consumers.txt" main --dry-run "$@" ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
+	RUN_STATUS=$?
 }
 
-settle_read_main_tip() {
-	printf 'read\n' >>"$SETTLE_TIP_CALLS"
-	printf '%s' "$tip_output"
-	return "$tip_status"
+fixture_main_tip() {
+	git --git-dir="$FIXTURE_GITEA/schoen/MFTLib.git" rev-parse refs/heads/main
 }
 
-run_settle_unit() {
-	local env_mode="$1" sleep_status="$2" tip_status="$3" tip_output="$4"
-	local MFTLIB_SYNC_SETTLE_SECONDS
-	shift 4
-	: >"$SETTLE_SLEEP_LOG"
-	: >"$SETTLE_TIP_CALLS"
-	unset MFTLIB_SYNC_SETTLE_SECONDS
-	if [[ "$env_mode" != unset ]]; then export MFTLIB_SYNC_SETTLE_SECONDS="$env_mode"; fi
-	settle_before_sync "$@" >"$SETTLE_STDOUT" 2>"$SETTLE_STDERR"
-	SETTLE_STATUS=$?
-}
-
-SHA_A="bea6ca4f87ed2fbacab79a096a387cb00d02267a"
-SHA_B="2222222222222222222222222222222222222222"
-SHA_C="3333333333333333333333333333333333333333"
-SHA_R="1f9f9527b22f0f561237491ca0d94185bee10d08"
-
-start_test "settle_before_sync defaults to 900s, emits only the validated SHA on stdout, and logs to stderr"
-run_settle_unit "unset" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
-assert_equals "0" "$SETTLE_STATUS" "exits successfully"
-assert_file_equals "900" "$SETTLE_SLEEP_LOG" "waits the default 900 seconds"
-assert_file_equals "$SHA_A" "$SETTLE_STDOUT" "stdout carries only the validated 40-hex SHA"
-assert_file_contains "$SETTLE_STDERR" "waiting 900s" "stderr logs the wait window"
-assert_file_contains "$SETTLE_STDERR" "selected refs/heads/main at $SHA_A" "stderr logs the selected SHA"
-assert_file_not_contains "$SETTLE_STDERR" "fixture-token" "stderr logs no credentials"
-
-start_test "settle_before_sync honors MFTLIB_SYNC_SETTLE_SECONDS override including zero and empty-as-default"
-run_settle_unit "120" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_B")"
-assert_equals "0" "$SETTLE_STATUS" "accepts explicit override"
-assert_file_equals "120" "$SETTLE_SLEEP_LOG" "waits the overridden duration"
-assert_file_equals "$SHA_B" "$SETTLE_STDOUT" "emits the selected SHA"
-run_settle_unit "0" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_C")"
-assert_equals "0" "$SETTLE_STATUS" "accepts zero seconds"
-assert_file_equals "0" "$SETTLE_SLEEP_LOG" "passes zero to settle_sleep"
-run_settle_unit "" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
-assert_equals "0" "$SETTLE_STATUS" "empty repository variable falls back to default"
-assert_file_equals "900" "$SETTLE_SLEEP_LOG" "empty variable waits default 900 seconds"
-
-start_test "settle_before_sync rejects invalid settle durations and unexpected arguments before waiting"
-for BAD_SECONDS in "-1" "abc" "15m" "1.5" " 10" "9223372036854775808"; do
-	run_settle_unit "$BAD_SECONDS" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
-	assert_equals "1" "$SETTLE_STATUS" "rejects MFTLIB_SYNC_SETTLE_SECONDS='$BAD_SECONDS'"
-	assert_file_equals "" "$SETTLE_STDOUT" "emits no SHA for '$BAD_SECONDS'"
-	assert_file_equals "" "$SETTLE_SLEEP_LOG" "never sleeps for '$BAD_SECONDS'"
-	assert_file_equals "" "$SETTLE_TIP_CALLS" "never reads tip for '$BAD_SECONDS'"
-done
-run_settle_unit "0" 0 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")" "unexpected-arg"
-assert_equals "1" "$SETTLE_STATUS" "rejects unexpected positional arguments"
-assert_file_equals "" "$SETTLE_STDOUT" "emits no SHA on unexpected arguments"
-
-start_test "settle_before_sync fails without emitting a SHA when the wait is interrupted or tip lookup fails or is malformed"
-run_settle_unit "900" 143 0 "$(printf '%s\trefs/heads/main\n' "$SHA_A")"
-assert_equals "1" "$SETTLE_STATUS" "interrupted wait fails"
-assert_file_equals "" "$SETTLE_STDOUT" "interrupted wait emits no SHA"
-assert_file_equals "" "$SETTLE_TIP_CALLS" "interrupted wait does not read tip"
-
-run_settle_unit "0" 0 2 ""
-assert_equals "1" "$SETTLE_STATUS" "missing ref (ls-remote exit 2) fails"
-assert_file_equals "" "$SETTLE_STDOUT" "missing ref emits no SHA"
-
-for MALFORMED in \
-	"" \
-	"$(printf 'shortsha\trefs/heads/main\n')" \
-	"$(printf 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\trefs/heads/main\n')" \
-	"$(printf '%s\trefs/heads/main-backup\n' "$SHA_A")" \
-	"$(printf '%s refs/heads/main\n' "$SHA_A")" \
-	"$(printf '%s\trefs/heads/main\n%s\trefs/heads/main\n' "$SHA_A" "$SHA_B")"; do
-	run_settle_unit "0" 0 0 "$MALFORMED"
-	assert_equals "1" "$SETTLE_STATUS" "malformed ls-remote output fails"
-	assert_file_equals "" "$SETTLE_STDOUT" "malformed output emits no SHA"
-done
-
-start_test "settle_before_sync CLI reads refs/heads/main from a real local origin fixture"
-SETTLE_CLONE="$FIXTURE_WORK/settle-cli-clone"
-git clone -q "$FIXTURE_GITEA/schoen/MFTLib.git" "$SETTLE_CLONE"
-EXPECTED_MAIN_TIP="$(git --git-dir="$FIXTURE_GITEA/schoen/MFTLib.git" rev-parse refs/heads/main)"
-CLI_SHA="$(cd "$SETTLE_CLONE" && MFTLIB_SYNC_SETTLE_SECONDS=0 bash "$SETTLE_SCRIPT_PATH" 2>"$SETTLE_STDERR")"
-CLI_STATUS=$?
-assert_equals "0" "$CLI_STATUS" "CLI exits successfully against local bare origin"
-assert_equals "$EXPECTED_MAIN_TIP" "$CLI_SHA" "CLI emits exact refs/heads/main tip"
-assert_file_contains "$SETTLE_STDERR" "selected refs/heads/main at $EXPECTED_MAIN_TIP" "CLI logs selection to stderr"
-
-# --- batching decision replay at the script seam ----------------------------
-# Mirror the workflow's paths filter and push/dispatch gating at the
-# script boundary to verify the historical A -> R reproduction and burst cases
-# without wall-clock sleeps. (Actual Gitea concurrency cancellation and needs
-# evaluation are verified separately against Gitea v28.4.0.)
-
-push_qualifies_for_sync() {
-	# push_qualifies_for_sync <comma_separated_paths>: returns 0 if at least one
-	# changed path is a consumer input, which is what sync-consumers.yml's
-	# `paths:` filter admits (a directory entry matches everything below it).
-	local paths="$1" path entry
-	local IFS=','
-	for path in $paths; do
-		while IFS= read -r entry; do
-			case "$entry" in
-			*/) [[ "$path" == "$entry"* ]] && return 0 ;;
-			*) [ "$path" = "$entry" ] && return 0 ;;
-			esac
-		done < <(consumer_inputs_pathspecs)
-	done
-	return 1
-}
-
-replay_push_batch() {
-	# replay_push_batch <mode> <events...>:
-	# mode: event_sha (old), naive_skip (skip if tip != event_sha), settled_main (new).
-	# Each push is "push|sha|paths".
-	# Prints "FANOUT <sha>" for each fan-out invocation.
-	local mode="$1"
-	shift
-	local current_tip="" pending_sha="" event sha paths selected
-	for event in "$@"; do
-		IFS='|' read -r _ sha paths <<<"$event"
-		current_tip="$sha"
-		if push_qualifies_for_sync "$paths"; then
-			if [ "$mode" = "event_sha" ]; then
-				printf 'FANOUT %s\n' "$sha"
-			else
-				# Newer qualifying push cancels older pending settle wait.
-				pending_sha="$sha"
-			fi
-		fi
-	done
-	if [ -n "$pending_sha" ]; then
-		if [ "$mode" = "naive_skip" ]; then
-			if [ "$current_tip" = "$pending_sha" ]; then
-				printf 'FANOUT %s\n' "$pending_sha"
-			fi
-		elif [ "$mode" = "settled_main" ]; then
-			run_settle_unit "0" 0 0 "$current_tip"$'\trefs/heads/main'
-			read_capture selected "$SETTLE_STDOUT" || return
-			if [ "$SETTLE_STATUS" -eq 0 ] && [ -n "$selected" ]; then
-				printf 'FANOUT %s\n' "$selected"
-			fi
-		fi
-	fi
-}
-
-start_test "historical A -> R (TEST-REPORT.md) reproduction: old pins A, naive drops, fixed pins R once"
-OLD_OUT="$(replay_push_batch event_sha "push|$SHA_A|MFTLib/Index.cs" "push|$SHA_R|TEST-REPORT.md")"
-NAIVE_OUT="$(replay_push_batch naive_skip "push|$SHA_A|MFTLib/Index.cs" "push|$SHA_R|TEST-REPORT.md")"
-FIXED_OUT="$(replay_push_batch settled_main "push|$SHA_A|MFTLib/Index.cs" "push|$SHA_R|TEST-REPORT.md")"
-assert_equals "FANOUT $SHA_A" "$OLD_OUT" "legacy event-SHA flow pinned stale A"
-assert_equals "" "$NAIVE_OUT" "naive tip!=event_sha skip dropped the batch (zero fan-outs)"
-assert_equals "FANOUT $SHA_R" "$FIXED_OUT" "fixed settle publishes once with full SHA R"
-
-start_test "trailing ignored paths (tests, scripts, CI, docs, benchmarks) are absorbed into a pending batch"
-for IGNORED_PATH in "TEST-REPORT.md" "docs/quality-gates.md" "Benchmark/baselines/2026-12-06.txt" "MFTLib.Tests/IndexTests.cs" "scripts/run-tests.ps1" ".gitea/workflows/test.yml"; do
-	FIXED_OUT="$(replay_push_batch settled_main "push|$SHA_A|MFTLib/Index.cs" "push|$SHA_R|$IGNORED_PATH")"
-	assert_equals "FANOUT $SHA_R" "$FIXED_OUT" "A -> ignored ($IGNORED_PATH) publishes once at R"
-	ALONE_OUT="$(replay_push_batch settled_main "push|$SHA_R|$IGNORED_PATH")"
-	assert_equals "" "$ALONE_OUT" "ignored-only push ($IGNORED_PATH) alone starts zero fan-outs"
-done
-
-start_test "qualifying bursts, mixed pushes, and unchanged tip behave as specified"
-assert_equals "FANOUT $SHA_C" \
-	"$(replay_push_batch settled_main "push|$SHA_A|MFTLib/A.cs" "push|$SHA_B|MFTLib/B.cs" "push|$SHA_C|MFTLib/C.cs")" \
-	"A -> B -> C qualifying burst publishes once at C"
-assert_equals "FANOUT $SHA_R" \
-	"$(replay_push_batch settled_main "push|$SHA_A|MFTLib/A.cs" "push|$SHA_B|MFTLib/B.cs" "push|$SHA_R|TEST-REPORT.md")" \
-	"A -> B -> R publishes once at R"
-assert_equals "FANOUT $SHA_A" \
-	"$(replay_push_batch settled_main "push|$SHA_A|MFTLib/A.cs")" \
-	"unchanged tip publishes once at A"
-assert_equals "FANOUT $SHA_A" \
-	"$(replay_push_batch settled_main "push|$SHA_A|docs/guide.md,MFTLib/Code.cs")" \
-	"mixed ignored+code push remains qualifying"
-
-start_test "historical A -> R end-to-end against local consumer bare repositories pins R once per consumer"
+start_test "a tick after a qualifying commit A and a trailing report commit R pins R once per consumer"
 HIST_A="$(append_mftlib_commit hist-qualifying-A)"
 HIST_R="$(append_mftlib_commit hist-report-R TEST-REPORT.md)"
 FIXTURE_REPOS="consumer-batch-a consumer-batch-b"
 make_consumer consumer-batch-a "$OLD_SHA" "../MFTLib.git"
 make_consumer consumer-batch-b "$OLD_SHA" "../MFTLib.git"
-HIST_SELECTED="$(
-	settle_sleep() { :; }
-	settle_read_main_tip() {
-		git ls-remote --exit-code "$FIXTURE_GITEA/schoen/MFTLib.git" refs/heads/main
-	}
-	MFTLIB_SYNC_SETTLE_SECONDS=900 settle_before_sync 2>/dev/null
-)"
-assert_equals "$HIST_R" "$HIST_SELECTED" "settle selects trailing report commit R over earlier A ($HIST_A)"
-run_sync "$HIST_SELECTED"
-assert_equals "0" "$RUN_STATUS" "fan-out succeeds for selected R"
+TICK_TIP="$(fixture_main_tip)"
+assert_equals "$HIST_R" "$TICK_TIP" "the tick reads the trailing report commit R as main's tip, not A ($HIST_A)"
+run_sync "$TICK_TIP"
+assert_equals "0" "$RUN_STATUS" "fan-out succeeds for the tip R"
 assert_equals "$HIST_R" "$(gitlink_of consumer-batch-a "$BRANCH")" "consumer-batch-a gitlink updated to R"
 assert_equals "$HIST_R" "$(gitlink_of consumer-batch-b "$BRANCH")" "consumer-batch-b gitlink updated to R"
 assert_equals "2" "$(wc -l <"$PR_LOG" | tr -d ' ')" "exactly one PR created per consumer fixture"
 
-start_test "a queued first-attempt writer cannot undo a newer main dispatch's pins"
-SETTLED_PIN="$(append_mftlib_commit dispatch-first-qualifying)"
-DISPATCH_PIN="$(append_mftlib_commit dispatch-first-report TEST-REPORT.md)"
+start_test "a queued older writer cannot undo a newer run's pins"
+OLDER_PIN="$(append_mftlib_commit queued-first-qualifying)"
+NEWER_PIN="$(append_mftlib_commit queued-first-report TEST-REPORT.md)"
 FIXTURE_REPOS="consumer-batch-a consumer-batch-b"
-run_sync "$DISPATCH_PIN"
-assert_equals "0" "$RUN_STATUS" "the admitted dispatch publishes R after the push settled at A"
+run_sync "$NEWER_PIN"
+assert_equals "0" "$RUN_STATUS" "the newer run publishes R"
 OPEN_BUMP_TIP="$(bump_tip_of consumer-batch-a)"
-# The second consumer's bump merges while the older writer is waiting.
+# The second consumer's bump merges while the older writer is queued.
 MERGED_BUMP_TIP="$(bump_tip_of consumer-batch-b)"
 git --git-dir="$FIXTURE_GITEA/schoen/consumer-batch-b.git" update-ref refs/heads/main "$MERGED_BUMP_TIP"
 git --git-dir="$FIXTURE_GITEA/schoen/consumer-batch-b.git" update-ref -d "refs/heads/$BRANCH"
 rm "$FIXTURE_ROOT/consumer-batch-b.open"
 make_consumer consumer-batch-lagging "$OLD_SHA" "../MFTLib.git"
 FIXTURE_REPOS+=" consumer-batch-lagging"
-run_sync "$SETTLED_PIN"
+run_sync "$OLDER_PIN"
 assert_equals "0" "$RUN_STATUS" "the older writer succeeds"
-assert_equals "$DISPATCH_PIN" "$(gitlink_of consumer-batch-a "$BRANCH")" "the open bump still pins R"
+assert_equals "$NEWER_PIN" "$(gitlink_of consumer-batch-a "$BRANCH")" "the open bump still pins R"
 assert_equals "$OPEN_BUMP_TIP" "$(bump_tip_of consumer-batch-a)" "the open bump ref was not touched"
-assert_equals "$DISPATCH_PIN" "$(gitlink_of consumer-batch-b main)" "the default branch still pins R"
+assert_equals "$NEWER_PIN" "$(gitlink_of consumer-batch-b main)" "the default branch still pins R"
 assert_equals "" "$(bump_branch_refs_of consumer-batch-b)" "no rollback PR branch is created after a merge"
 assert_file_contains "$RUN_STDOUT" "include a newer main commit" "the writer reports why it skipped newer pins"
-assert_equals "$SETTLED_PIN" "$(gitlink_of consumer-batch-lagging "$BRANCH")" "a lagging consumer still gets the window-close SHA A"
+assert_equals "$OLDER_PIN" "$(gitlink_of consumer-batch-lagging "$BRANCH")" "a lagging consumer still gets the older writer's pin"
 assert_file_equals "consumer-batch-lagging|main|$BRANCH|external/MFTLib|rebuild" "$PR_LOG" "only the lagging consumer gets a PR write"
+
+start_test "dry run: every pin already equals main's tip, so the tick writes nothing"
+DRY_TIP="$(append_mftlib_commit dry-tip)"
+FIXTURE_REPOS="consumer-dry-current"
+make_consumer consumer-dry-current "$DRY_TIP" "../MFTLib.git"
+run_dry_sync "$DRY_TIP"
+assert_equals "0" "$RUN_STATUS" "dry run exits 0 when nothing would be written"
+assert_file_contains "$RUN_STDOUT" "already pinned to ${DRY_TIP:0:12}" "the summary names the current pin"
+assert_file_contains "$RUN_STDOUT" "dry run: nothing to write" "the dry run says it would write nothing"
+assert_equals "" "$(bump_branch_refs_of consumer-dry-current)" "no bump branch is created"
+assert_file_equals "" "$PR_LOG" "no pull request is opened"
+
+start_test "dry run: a pin that differs only outside the consumer inputs writes nothing"
+DRY_OUTSIDE="$(append_mftlib_commit dry-tests-only MFTLib.Tests/DryOnly.cs)"
+run_dry_sync "$DRY_OUTSIDE"
+assert_equals "0" "$RUN_STATUS" "dry run exits 0 for a tests-only range"
+assert_file_contains "$RUN_STDOUT" "only outside the consumer inputs" "the summary names why nothing would be written"
+assert_equals "" "$(bump_branch_refs_of consumer-dry-current)" "no bump branch is created"
+
+start_test "dry run: a consumer input change reports a bump and writes nothing; the real run then bumps"
+DRY_INPUT="$(append_mftlib_commit dry-input MFTLib/DryInput.cs)"
+run_dry_sync "$DRY_INPUT"
+assert_equals "3" "$RUN_STATUS" "dry run exits 3 when a real run would write"
+assert_file_contains "$RUN_STDOUT" "would bump" "the summary names the bump a real run would make"
+assert_file_contains "$RUN_STDOUT" "would write to 1 consumer(s)" "the dry run counts the consumers a real run would write"
+assert_equals "" "$(bump_branch_refs_of consumer-dry-current)" "the dry run pushes no bump branch"
+assert_file_equals "" "$PR_LOG" "the dry run opens no pull request"
+assert_file_equals "" "$FINALIZE_LOG" "the dry run requests no label or auto-merge"
+run_sync "$DRY_INPUT"
+assert_equals "0" "$RUN_STATUS" "the real run that follows succeeds"
+assert_equals "$DRY_INPUT" "$(gitlink_of consumer-dry-current "$BRANCH")" "the real run pins the tip the dry run saw"
+assert_equals "1" "$(wc -l <"$PR_LOG" | tr -d ' ')" "the real run opens one pull request"
+
+start_test "dry run: an open bump that already pins the tip reports a refresh and writes nothing"
+DRY_BUMP_TIP="$(bump_tip_of consumer-dry-current)"
+run_dry_sync "$DRY_INPUT"
+assert_equals "3" "$RUN_STATUS" "dry run exits 3 when a real run would refresh the open pull request"
+assert_file_contains "$RUN_STDOUT" "would refresh" "the summary names the refresh"
+assert_file_equals "" "$UPDATE_PR_LOG" "the dry run patches no pull request"
+assert_file_equals "" "$FINALIZE_LOG" "the dry run requests no label or auto-merge"
+assert_equals "$DRY_BUMP_TIP" "$(bump_tip_of consumer-dry-current)" "the open bump ref was not touched"
+
+start_test "an open bump that already pins the tip stays idle in the scheduled probe and writer"
+run_dry_sync --skip-unchanged-open-bumps "$DRY_INPUT"
+assert_equals "0" "$RUN_STATUS" "scheduled dry run exits 0 when the open bump already pins the tip"
+assert_file_contains "$RUN_STDOUT" "open $BRANCH already pins ${DRY_INPUT:0:12}" "the summary names the current open bump"
+assert_file_contains "$RUN_STDOUT" "dry run: nothing to write" "the scheduled dry run says it would write nothing"
+assert_file_equals "" "$UPDATE_PR_LOG" "the scheduled dry run patches no pull request"
+assert_file_equals "" "$FINALIZE_LOG" "the scheduled dry run requests no label or auto-merge"
+run_sync --skip-unchanged-open-bumps "$DRY_INPUT"
+assert_equals "0" "$RUN_STATUS" "scheduled writer exits 0 without refreshing an already-current open bump"
+assert_file_contains "$RUN_STDOUT" "open $BRANCH already pins ${DRY_INPUT:0:12}" "the scheduled writer records the skip"
+assert_file_equals "" "$UPDATE_PR_LOG" "the scheduled writer patches no pull request"
+assert_file_equals "" "$FINALIZE_LOG" "the scheduled writer requests no label or auto-merge"
+assert_equals "$DRY_BUMP_TIP" "$(bump_tip_of consumer-dry-current)" "the open bump ref was not touched"
+
+start_test "dry run: an expected-consumers mismatch fails as a real run does"
+FIXTURE_REPOS="consumer-dry-current"
+write_expected_list "$FIXTURE_ROOT/expected_consumers.txt" "consumer-dry-current ghost-dry"
+( EXPECTED_CONSUMERS_FILE="$FIXTURE_ROOT/expected_consumers.txt" main --dry-run "$DRY_INPUT" ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
+assert_equals "1" "$?" "dry run exits 1 on a list mismatch, never 0 or 3"
 
 # --- consumer inputs: skip commits no consumer builds -------------------------
 
@@ -1627,7 +1524,7 @@ TESTS_ONLY="$(append_mftlib_commit tests-only MFTLib.Tests/Only.cs)"
 SCRIPTS_ONLY="$(append_mftlib_commit scripts-only scripts/only.sh)"
 FIXTURE_REPOS="consumer-scope"
 make_consumer consumer-scope "$INPUT_PIN" "../MFTLib.git"
-EVENT_NAME=workflow_dispatch run_sync "$SCRIPTS_ONLY"
+run_sync "$SCRIPTS_ONLY"
 assert_equals "0" "$RUN_STATUS" "a tests and scripts only range exits successfully"
 assert_equals "" "$(bump_branch_refs_of consumer-scope)" "no bump branch is created"
 assert_equals "0" "$(wc -l <"$PR_LOG" | tr -d ' ')" "no pull request is opened"
@@ -1639,29 +1536,35 @@ run_sync "$TRAILING_DOCS"
 assert_equals "$TRAILING_DOCS" "$(gitlink_of consumer-scope "$BRANCH")" "the next bump pins main's tip and carries the skipped commits ($REAL_CHANGE included)"
 assert_equals "1" "$(wc -l <"$PR_LOG" | tr -d ' ')" "one pull request carries the real change"
 
-start_test "an open bump that already covers every consumer input is left alone"
-run_sync "$(append_mftlib_commit tests-after-open-bump MFTLib.Tests/After.cs)"
+start_test "scheduled runs leave an open bump alone when it already covers every consumer input"
+EQUIVALENT_TIP="$(append_mftlib_commit tests-after-open-bump MFTLib.Tests/After.cs)"
+run_dry_sync --skip-unchanged-open-bumps "$EQUIVALENT_TIP"
+assert_equals "0" "$RUN_STATUS" "the scheduled probe sees no work for an input-equivalent open bump"
+run_sync --skip-unchanged-open-bumps "$EQUIVALENT_TIP"
+assert_equals "0" "$RUN_STATUS" "the scheduled writer exits successfully"
 assert_equals "$TRAILING_DOCS" "$(gitlink_of consumer-scope "$BRANCH")" "the open bump keeps its pin"
 assert_equals "0" "$(wc -l <"$PR_LOG" | tr -d ' ')" "no pull request write"
 
-start_test "an upstream revert still updates an open bump even when default and main match"
-REVERT_A="$(append_mftlib_commit revert-base)"
-REVERT_B="$(append_mftlib_commit revert-input MFTLib/RevertMe.cs)"
-(
-	cd "$FIXTURE_WORK/mftlib-work" || exit 1
-	git revert --no-edit "$REVERT_B" >/dev/null 2>&1
-	git push -q origin HEAD:refs/heads/main
-)
-REVERT_C="$(git -C "$FIXTURE_WORK/mftlib-work" rev-parse HEAD)"
+start_test "a revert on main still updates an open bump even when default branch matches main's consumer inputs"
+REVERT_A="$(append_mftlib_commit revert-base-A MFTLib/RevertTarget.cs)"
+REVERT_B="$(append_mftlib_commit revert-change-B MFTLib/RevertTarget.cs)"
 FIXTURE_REPOS="consumer-revert"
 make_consumer consumer-revert "$REVERT_A" "../MFTLib.git"
 run_sync "$REVERT_B"
-assert_equals "0" "$RUN_STATUS" "the initial bump to B succeeds"
+assert_equals "0" "$RUN_STATUS" "initial bump to B succeeds"
 assert_equals "$REVERT_B" "$(gitlink_of consumer-revert "$BRANCH")" "open bump pins B"
-run_sync "$REVERT_C"
-assert_equals "0" "$RUN_STATUS" "sync after reverting B to C succeeds"
-assert_equals "$REVERT_C" "$(gitlink_of consumer-revert "$BRANCH")" "open bump moves from B to C even though A and C have identical consumer inputs"
-assert_equals "1" "$(wc -l <"$PR_LOG" | tr -d ' ')" "the open pull request is updated for C"
+REVERT_C="$(
+	cd "$FIXTURE_WORK/mftlib-work" || exit 1
+	git revert --no-edit "$REVERT_B" >/dev/null
+	git push -q origin HEAD:refs/heads/main
+	git rev-parse HEAD
+)"
+run_dry_sync --skip-unchanged-open-bumps "$REVERT_C"
+assert_equals "3" "$RUN_STATUS" "scheduled dry run exits 3 instead of short-circuiting on default-branch input equality"
+assert_file_contains "$RUN_STDOUT" "would bump" "dry run reports the open bump must move to C"
+run_sync --skip-unchanged-open-bumps "$REVERT_C"
+assert_equals "0" "$RUN_STATUS" "real run updates the open bump to C"
+assert_equals "$REVERT_C" "$(gitlink_of consumer-revert "$BRANCH")" "open bump now pins C instead of reverted B"
 
 start_test "each consumer input path is detected on its own and ignored paths are not"
 SCOPE_WORK="$FIXTURE_WORK/scope-work"
@@ -1693,67 +1596,63 @@ done
 consumer_inputs_changed "$SCOPE_GIT_DIRECTORY" "$SCOPE_BASE" 0000000000000000000000000000000000000000
 assert_equals "2" "$?" "an unknown commit is reported as an error, not as unchanged"
 
-WORKFLOW_TEXT="$(tr -d '\r' <"$SCRIPT_DIRECTORY/../.gitea/workflows/sync-consumers.yml")"
-start_test "the workflow push paths repeat scripts/consumer_inputs.txt exactly"
-EXPECTED_PATHS="$(consumer_inputs_pathspecs | sed 's|/$|/**|')"
-WORKFLOW_PATHS="$(printf '%s\n' "$WORKFLOW_TEXT" | awk '/^    paths:/{in_paths=1; next} in_paths && /^      - /{print; next} in_paths{exit}' | sed "s/^      - '//; s/'\$//")"
-assert_equals "$EXPECTED_PATHS" "$WORKFLOW_PATHS" "the trigger paths and the consumer input list agree"
-
 # --- workflow trigger and job wiring ----------------------------------------
 
-# The fan-out must run on every qualifying main push (one that touches a
-# consumer input) as well as on manual dispatch. Fixed spelling of the whole
-# on: block, so a dispatch-only workflow fails here instead of silently never
-# bumping.
-start_test "sync workflow runs on main pushes and on dispatch with split settle/fan-out concurrency"
-EXPECTED_TRIGGER="on:
-  push:
-    branches: [main]
-    paths:
-$(consumer_inputs_pathspecs | sed "s|/\$|/**|; s|.*|      - '&'|")
-  workflow_dispatch:"
+# The fan-out must run on its hourly schedule as well as on manual dispatch.
+# Fixed spelling of the whole on: block, so a dispatch-only workflow fails here
+# instead of silently never bumping, and no push trigger can come back.
+start_test "sync workflow runs hourly and on dispatch in one serialized writer job"
 WORKFLOW_TEXT="$(tr -d '\r' <"$SCRIPT_DIRECTORY/../.gitea/workflows/sync-consumers.yml")"
 WORKFLOW_EXECUTABLE="$(printf '%s\n' "$WORKFLOW_TEXT" | grep -v '^[[:space:]]*#')"
-EXPECTED_SETTLE_CONCURRENCY='    concurrency:
-      group: sync-consumers-settle-${{ github.event_name == '\''push'\'' && github.ref || github.run_id }}
-      cancel-in-progress: true'
-EXPECTED_FAN_OUT_CONCURRENCY='    concurrency:
-      group: sync-consumers-fan-out-${{ github.ref }}
-      cancel-in-progress: false'
-assert_contains "$WORKFLOW_EXECUTABLE" "$EXPECTED_TRIGGER" "workflow declares the push trigger with its path filter"
+assert_contains "$WORKFLOW_EXECUTABLE" "on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:" "workflow declares only the hourly schedule and dispatch"
+assert_not_contains "$WORKFLOW_EXECUTABLE" "  push:" "no push trigger"
+assert_not_contains "$WORKFLOW_EXECUTABLE" "sleep" "no job waits on a runner"
 assert_not_contains "$WORKFLOW_EXECUTABLE" "$(printf '\nconcurrency:\n')" "no workflow-level concurrency group"
-assert_contains "$WORKFLOW_EXECUTABLE" "$EXPECTED_SETTLE_CONCURRENCY" "push waits cancel each other but dispatch is isolated"
-assert_contains "$WORKFLOW_EXECUTABLE" "$EXPECTED_FAN_OUT_CONCURRENCY" "fan-out job owns the ref-scoped serialized write concurrency group and never cancels an active writer"
+assert_contains "$WORKFLOW_EXECUTABLE" "    if: github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off'" "scheduled runs follow the NIGHTLY_CI switch"
+assert_contains "$WORKFLOW_EXECUTABLE" '    concurrency:
+      group: sync-consumers-fan-out-${{ github.ref }}
+      cancel-in-progress: false' "the writer job serializes and never cancels an active writer"
+assert_equals "  fan-out:" "$(printf '%s\n' "$WORKFLOW_EXECUTABLE" | sed -n '/^jobs:$/,$p' | grep '^  [a-z-]*:$')" "fan-out is the only job"
 assert_contains "$WORKFLOW_EXECUTABLE" '          SYNC_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [ "$SYNC_REF" = refs/heads/main ]; then
-            printf '\''eligible=true\n'\'' >> "$GITHUB_OUTPUT"' "only exact main emits writer eligibility"
-assert_contains "$WORKFLOW_EXECUTABLE" '      eligible: ${{ steps.eligibility.outputs.eligible }}' "settle exports the exact-ref decision"
-assert_contains "$WORKFLOW_EXECUTABLE" "      needs.settle.outputs.eligible == 'true' &&" "ineligible dispatch cannot join writer concurrency"
-assert_contains "$WORKFLOW_EXECUTABLE" "        if: steps.eligibility.outputs.eligible == 'true' && github.event_name == 'push'" "only a qualifying push waits"
-assert_contains "$WORKFLOW_EXECUTABLE" "    needs: settle
-    if: >-
-      needs.settle.result == 'success' &&" "writer requires the read-only job to succeed"
-assert_contains "$WORKFLOW_EXECUTABLE" "(github.event_name == 'push' && needs.settle.outputs.sha != '')" "push fan-out requires a non-empty settle output"
-assert_contains "$WORKFLOW_EXECUTABLE" '          EVENT_NAME: ${{ github.event_name }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-          SETTLED_SHA: ${{ needs.settle.outputs.sha }}
+            printf '\''eligible=true\n'\'' >> "$GITHUB_OUTPUT"' "only exact main is eligible, compared case-sensitively"
+assert_contains "$WORKFLOW_EXECUTABLE" '          tip="$(git ls-remote --exit-code origin refs/heads/main)"' "the pin is main's tip read after writer admission"
+assert_contains "$WORKFLOW_EXECUTABLE" '          SYNC_EVENT_NAME: ${{ github.event_name }}
         run: |
-          set -euo pipefail
-          selected_sha="$SETTLED_SHA"
-          if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$RUN_ATTEMPT" != 1 ]; then
-            selected_sha="$(MFTLIB_SYNC_SETTLE_SECONDS=0 bash scripts/settle_before_sync.sh)"' "manual and retry writers read the current tip without waiting"
-assert_contains "$WORKFLOW_EXECUTABLE" '      - name: Sync consumer repos to the new MFTLib pin
+          set +e -uo pipefail
+          extra_args=()
+          if [ "$SYNC_EVENT_NAME" = schedule ]; then
+            extra_args+=(--skip-unchanged-open-bumps)
+          fi
+          bash scripts/sync_consumers.sh --dry-run "${extra_args[@]}" "$PIN_SHA"
+          case $? in
+          0) printf '\''write=false\n'\'' >> "$GITHUB_OUTPUT" ;;
+          3) printf '\''write=true\n'\'' >> "$GITHUB_OUTPUT" ;;
+          *) exit 1 ;;' "the dry run decides whether the tick writes and skips same-pin refresh on schedule"
+assert_contains "$WORKFLOW_EXECUTABLE" "      - name: Test the sync script
+        if: steps.decide.outputs.write == 'true'
+        run: bash scripts/sync_consumers.tests.sh" "the sync tests run before any write"
+assert_contains "$WORKFLOW_EXECUTABLE" '        if: steps.decide.outputs.write == '\''true'\''
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
           GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
           GITEA_URL: ${{ github.server_url }}
           PIN_SHA: ${{ steps.pin.outputs.sha }}
+          SYNC_EVENT_NAME: ${{ github.event_name }}
         run: |
-          bash scripts/sync_consumers.sh "$PIN_SHA"' "sync receives the admitted pin and writer context"
-assert_equals "1" "$(printf '%s\n' "$WORKFLOW_TEXT" | grep -v '^[[:space:]]*#' | grep -c 'MFTLIB_SYNC_TOKEN')" "MFTLIB_SYNC_TOKEN stays confined to the single write step"
+          set -euo pipefail
+          extra_args=()
+          if [ "$SYNC_EVENT_NAME" = schedule ]; then
+            extra_args+=(--skip-unchanged-open-bumps)
+          fi
+          bash scripts/sync_consumers.sh "${extra_args[@]}" "$PIN_SHA"' "the write step runs only after the dry run and the tests, skipping same-pin refresh on schedule"
+assert_equals "2" "$(printf '%s\n' "$WORKFLOW_EXECUTABLE" | grep -c 'MFTLIB_SYNC_TOKEN')" "MFTLIB_SYNC_TOKEN stays confined to the dry-run and write steps"
 
 # --- report -----------------------------------------------------------------
 

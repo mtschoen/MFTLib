@@ -1,38 +1,34 @@
 # .gitea/workflows/sync-consumers.yml
 name: sync-consumers
-# Moves every consumer repo's MFTLib pin to main automatically on qualifying
-# pushes to main, and on manual dispatch. A bump pull request that does not
-# compile is expected: its CI fails and the review crew fixes it. The push
-# trigger lists only the paths a consumer builds or consumes from its MFTLib
-# submodule (scripts/consumer_inputs.txt is the source; the list below must
-# match it, which scripts/sync_consumers.tests.sh checks). A push that touches
-# only tests, scripts, CI, benchmarks, docs or CI's own TEST-REPORT
-# regeneration starts nothing. Skipped commits are carried: every bump pins
-# main's tip, and sync_consumers.sh also leaves a consumer alone when the pin
-# it already records differs from that tip only outside the consumer inputs.
-# Writer retries and manual dispatches can still refresh open bump PRs.
-# A path filter is safe here because this workflow is not a required pull
-# request check.
+# Moves every consumer repo's MFTLib pin to main's tip once an hour, and on
+# manual dispatch for an immediate bump. A bump pull request that does not
+# compile is expected: its CI fails and the review crew fixes it.
 #
-# Batching: the read-only settle job checks the exact ref for every run.
-# Qualifying main pushes share a settle group (cancel-in-progress: true)
-# and wait a trailing 15-minute quiet window
-# (default 900s, overridable via optional MFTLIB_SYNC_SETTLE_SECONDS) and then
-# reads origin's exact refs/heads/main tip. A newer qualifying push cancels an
-# older waiting settle job so a burst of merges produces one fan-out carrying
-# whatever commit is at main's tip when the window closes, including a trailing
-# ignored commit. The write job (fan-out) runs only on refs/heads/main in a
-# separate ref-scoped concurrency group
-# (sync-consumers-fan-out-${{ github.ref }}, cancel-in-progress: false) so
-# writes serialize, an active writer is never cancelled by a later push, and a
-# manual dispatch on another ref neither runs concurrently nor evicts a queued
-# main batch. Manual dispatch on main skips the wait and is isolated from push
-# waits. It and writer retries read the current main tip after writer admission;
-# first-attempt push writers keep the SHA captured at the end of the wait.
-# Each bump pull request is labeled auto-bump and asked to merge itself when CI
-# is green. When a bump branch already carries a commit other than a pin bump
-# (a fix pushed so the new pin compiles), the script appends the new pin without
-# force-pushing, so the fix survives the next main push.
+# Batching: the hourly cron is the batching. Each run reads origin's exact
+# refs/heads/main tip after it is admitted, so every merge between two ticks
+# lands in one bump. Scheduled ticks skip consumers whose default pin (or the
+# open bump's pin, when there is one) already covers the tip's consumer inputs
+# (scripts/consumer_inputs.txt). Manual dispatch can refresh an open bump even
+# at the same pin or after a docs-only advance to recover failed publication.
+# Each run first calls sync_consumers.sh --dry-run,
+# which reads and compares but writes nothing; when it reports that nothing
+# would be written the run ends there, before the sync script's own tests.
+# Planned writes go ahead even if a peer lookup failed; the writer reports
+# any remaining failures after attempting the healthy consumers.
+# Scheduled runs fire only from the default branch (main), with the cron in
+# UTC, and skip while the repository variable NIGHTLY_CI is "off" (unset runs
+# them), like the other scheduled workflows. Only exact refs/heads/main is
+# admitted, checked case-sensitively; a dispatch from any other ref does
+# nothing.
+#
+# Writes serialize: the job holds the ref-scoped concurrency group
+# sync-consumers-fan-out-${{ github.ref }} with cancel-in-progress: false, so a
+# tick that overlaps a running tick or dispatch waits for it and then reads the
+# tip and the consumer pins afresh; an active writer is never cancelled. Each
+# bump pull request is labeled auto-bump and asked to merge itself when CI is
+# green. When a bump branch already carries a commit other than a pin bump (a
+# fix pushed so the new pin compiles), the script appends the new pin without
+# force-pushing, so the fix survives the next bump.
 # Convention: a consumer repo pins MFTLib with a git submodule whose url
 # resolves to this repository, declared in .gitmodules on its default branch.
 # file-wizard and git-wizard declare it at external/MFTLib with the relative url
@@ -50,41 +46,25 @@ name: sync-consumers
 # workflow is meant to update. This workflow does not and cannot create
 # that secret or that collaborator grant itself.
 #
-# Manual dispatch runs against this workflow's Gitea server. The public
-# mirror can lag, so consumer lookup and git transport use that server.
+# Runs use this workflow's Gitea server. The public mirror can lag, so
+# consumer lookup and git transport use that server.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'MFTLib/**'
-      - 'MFTLibNative/**'
-      - 'MFTLibTestExtensions/**'
-      - 'MFTLib.Tests/BannedSymbols.txt'
-      - 'MFTLib.sln'
-      - 'MFTLibNative.Linux.props'
-      - 'Directory.Build.props'
-      - 'Directory.Build.targets'
-      - '.editorconfig'
-      - '.gitattributes'
-      - 'global.json'
-      - 'nuget.config'
-      - 'Directory.Packages.props'
+  schedule:
+    - cron: '41 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  settle:
-    name: Check main ref and settle qualifying pushes
+  fan-out:
+    name: Bump consumer repo pins
+    if: github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     concurrency:
-      group: sync-consumers-settle-${{ github.event_name == 'push' && github.ref || github.run_id }}
-      cancel-in-progress: true
-    outputs:
-      eligible: ${{ steps.eligibility.outputs.eligible }}
-      sha: ${{ steps.settle.outputs.sha }}
+      group: sync-consumers-fan-out-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - name: Check exact main ref
         id: eligibility
@@ -97,62 +77,59 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
-        if: steps.eligibility.outputs.eligible == 'true' && github.event_name == 'push'
+        if: steps.eligibility.outputs.eligible == 'true'
 
-      - name: Wait for main pushes to settle and read main tip
-        id: settle
-        if: steps.eligibility.outputs.eligible == 'true' && github.event_name == 'push'
-        env:
-          MFTLIB_SYNC_SETTLE_SECONDS: ${{ vars.MFTLIB_SYNC_SETTLE_SECONDS }}
-        run: |
-          set -euo pipefail
-          selected_sha="$(bash scripts/settle_before_sync.sh)"
-          printf 'sha=%s\n' "$selected_sha" >> "$GITHUB_OUTPUT"
-
-  fan-out:
-    name: Bump consumer repo pins
-    needs: settle
-    if: >-
-      needs.settle.result == 'success' &&
-      needs.settle.outputs.eligible == 'true' &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && needs.settle.outputs.sha != '')
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: sync-consumers-fan-out-${{ github.ref }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-
-      # Run before the fan-out, not only in the test workflow: this job holds
-      # the write token and pushes branches into other repositories, so a
-      # broken detection or bump path must not get that far.
-      - name: Test the sync script
-        run: bash scripts/sync_consumers.tests.sh
-
-      - name: Select the pin after writer admission
+      - name: Read main tip after writer admission
         id: pin
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-          SETTLED_SHA: ${{ needs.settle.outputs.sha }}
+        if: steps.eligibility.outputs.eligible == 'true'
         run: |
           set -euo pipefail
-          selected_sha="$SETTLED_SHA"
-          if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$RUN_ATTEMPT" != 1 ]; then
-            selected_sha="$(MFTLIB_SYNC_SETTLE_SECONDS=0 bash scripts/settle_before_sync.sh)"
+          tip="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [[ ! "$tip" =~ ^([0-9a-fA-F]{40})$'\t'refs/heads/main$ ]]; then
+            printf 'unexpected ls-remote output for refs/heads/main\n' >&2
+            exit 1
           fi
-          printf 'sha=%s\n' "$selected_sha" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
-      - name: Sync consumer repos to the new MFTLib pin
+      - name: Decide whether any consumer needs a write
+        id: decide
+        if: steps.eligibility.outputs.eligible == 'true'
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
           GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
           GITEA_URL: ${{ github.server_url }}
           PIN_SHA: ${{ steps.pin.outputs.sha }}
+          SYNC_EVENT_NAME: ${{ github.event_name }}
         run: |
-          bash scripts/sync_consumers.sh "$PIN_SHA"
+          set +e -uo pipefail
+          extra_args=()
+          if [ "$SYNC_EVENT_NAME" = schedule ]; then
+            extra_args+=(--skip-unchanged-open-bumps)
+          fi
+          bash scripts/sync_consumers.sh --dry-run "${extra_args[@]}" "$PIN_SHA"
+          case $? in
+          0) printf 'write=false\n' >> "$GITHUB_OUTPUT" ;;
+          3) printf 'write=true\n' >> "$GITHUB_OUTPUT" ;;
+          *) exit 1 ;;
+          esac
+
+      # Run before any write, not only in the test workflow: the next step holds
+      # the write token and pushes branches into other repositories, so a broken
+      # detection or bump path must not get that far.
+      - name: Test the sync script
+        if: steps.decide.outputs.write == 'true'
+        run: bash scripts/sync_consumers.tests.sh
+
+      - name: Sync consumer repos to the new MFTLib pin
+        if: steps.decide.outputs.write == 'true'
+        env:
+          GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
+          GITEA_URL: ${{ github.server_url }}
+          PIN_SHA: ${{ steps.pin.outputs.sha }}
+          SYNC_EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          extra_args=()
+          if [ "$SYNC_EVENT_NAME" = schedule ]; then
+            extra_args+=(--skip-unchanged-open-bumps)
+          fi
+          bash scripts/sync_consumers.sh "${extra_args[@]}" "$PIN_SHA"

@@ -103,7 +103,7 @@ directory are not inputs.
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py`, `tools/coverage_decrease.py`, `tools/test_coverage_decrease.py` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
 | `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
-| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `settle_before_sync.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh`, `consumer_inputs.sh`, `consumer_inputs.txt` |
+| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh`, `consumer_inputs.sh`, `consumer_inputs.txt` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
 | `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
@@ -387,7 +387,8 @@ Steps (the build is a separate workflow step; the rest run through `scripts/benc
    comments on and closes the open "benchmark needed" issue.
 
 The bot's push runs the whole `test` workflow (its `publish-report` job skips the bot) and is ignored by `aislop.yml`
-and `sync-consumers.yml` through path filters (`aislop.yml` ignores the folder; `sync-consumers.yml` lists only consumer inputs). `report-guard` does not cover the folder:
+through `paths-ignore: Benchmark/baselines/**`. `sync-consumers.yml` runs hourly rather than on pushes, and the folder
+is not a consumer input, so a report commit alone does not cause a scheduled pin bump. `report-guard` does not cover the folder:
 the release recipe and performance work commit reports by hand.
 
 Offline tests: `pwsh -NoProfile -File scripts/benchmark-report.tests.ps1` (quiet gate with injected samples and
@@ -453,7 +454,7 @@ unfiltered, subject to their existing host availability.
 | `windows-coverage` (only with `--only`) | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive`, the nightly Windows coverage run |
 | `linux-coverage` (only with `--only`) | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |
-| `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures covering the bump, dormant and mismatch outcomes of the expected-consumers list |
+| `sync` | Run | Run | `scripts/sync_consumers.tests.sh`, offline transport fixtures covering the bump, dormant and mismatch outcomes of the expected-consumers list and the dry run that ends an idle hourly tick |
 | `aislop` | Run | Skip | Windows build plus `scripts/ci-aislop.ps1`, shared with the quality workflow |
 
 The `generate-test-report` scope runs the same offline regression as Linux CI.
