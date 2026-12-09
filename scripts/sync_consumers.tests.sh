@@ -142,7 +142,9 @@ seed_bare_repo() {
 
 append_mftlib_commit() {
 	# append_mftlib_commit <text> [path]: add a commit to the fixture and echo its sha.
-	local work="$FIXTURE_WORK/mftlib-work" path="${2:-history.txt}"
+	# The default path is a consumer input (scripts/consumer_inputs.txt), so a
+	# default commit always warrants a bump.
+	local work="$FIXTURE_WORK/mftlib-work" path="${2:-MFTLib/history.txt}"
 	if [ ! -d "$work" ]; then
 		git clone -q "$FIXTURE_GITEA/schoen/MFTLib.git" "$work"
 	fi
@@ -150,6 +152,7 @@ append_mftlib_commit() {
 		cd "$work" || exit 1
 		git config user.name fixture
 		git config user.email fixture@example.invalid
+		mkdir -p "$(dirname "$path")"
 		printf '%s\n' "$1" >>"$path"
 		git add "$path"
 		git commit -qm "change: $1"
@@ -1251,7 +1254,7 @@ assert_equals "1" 	"$(git --git-dir="$FIXTURE_GITEA/schoen/consumer-rebuild.git"
 assert_contains "$(pr_paths_of)" "|rebuild" "the pull request step is told the rebuild path"
 assert_not_contains "$(git --git-dir="$FIXTURE_GITEA/schoen/consumer-rebuild.git" rev-list "$BRANCH")" "$FIRST_TIP" 	"the superseded pin commit is gone from the branch"
 
-start_test "a same-pin retry refreshes the existing PR after its rebuild PATCH failed"
+start_test "a writer retry recovers a failed rebuild PATCH after a docs-only main advance"
 FIXTURE_REPOS="consumer-refresh-retry"
 make_consumer consumer-refresh-retry "$OLD_SHA" "../MFTLib.git"
 run_sync "$NEW_SHA"
@@ -1261,16 +1264,30 @@ assert_equals "1" "$RUN_STATUS" "the first run reports the failed PATCH"
 assert_file_contains "$RUN_STDOUT" "PR update (PATCH) failed" "reports the publication failure"
 assert_equals "$NEWER_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the push landed before PATCH failed"
 assert_file_equals "" "$FINALIZE_LOG" "failed PATCH does not request auto-merge"
+RETRY_SHA="$(append_mftlib_commit retry-docs docs/retry.md)"
+: >"$UPDATE_PR_LOG"
+RUN_ATTEMPT=2 FIXTURE_CREATE_CONFLICT=true UPDATE_PR_EXIT=0 run_sync "$RETRY_SHA"
+assert_equals "0" "$RUN_STATUS" "the writer retry succeeds"
+assert_equals "$RETRY_SHA" "$(gitlink_of consumer-refresh-retry "$BRANCH")" "the retry pins the current main tip"
+assert_file_contains "$UPDATE_PR_LOG" \
+	"consumer-refresh-retry|1|chore: bump MFTLib pin to ${RETRY_SHA:0:12}|## Problem" \
+	"refreshes the PR metadata after the docs-only advance"
+assert_file_equals "consumer-refresh-retry|main|1|$(bump_tip_of consumer-refresh-retry)" "$FINALIZE_LOG" \
+	"re-requests auto-merge with the updated bump head"
+
+start_test "a same-pin retry refreshes the existing PR without pushing again"
 RETRY_TIP="$(bump_tip_of consumer-refresh-retry)"
+OBSERVED_PIN="$(gitlink_of consumer-refresh-retry "$BRANCH")"
 # Reject all pushes so a retry must reuse the observed head.
 printf '#!/bin/sh\nexit 1\n' >"$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/hooks/pre-receive"
 chmod +x "$FIXTURE_GITEA/schoen/consumer-refresh-retry.git/hooks/pre-receive"
 : >"$UPDATE_PR_LOG"
-UPDATE_PR_EXIT=0 run_sync "$NEWER_SHA"
+: >"$FINALIZE_LOG"
+RUN_ATTEMPT=2 UPDATE_PR_EXIT=0 run_sync "$OBSERVED_PIN"
 assert_equals "0" "$RUN_STATUS" "the same-pin retry succeeds"
 assert_equals "$RETRY_TIP" "$(bump_tip_of consumer-refresh-retry)" "the retry preserves the bump head"
 assert_file_contains "$UPDATE_PR_LOG" \
-	"consumer-refresh-retry|1|chore: bump MFTLib pin to ${NEWER_SHA:0:12}|## Problem" \
+	"consumer-refresh-retry|1|chore: bump MFTLib pin to ${OBSERVED_PIN:0:12}|## Problem" \
 	"refreshes the PR metadata for the observed pin"
 assert_file_equals "consumer-refresh-retry|main|1|$RETRY_TIP" "$FINALIZE_LOG" \
 	"re-requests auto-merge with the observed bump head"
@@ -1471,21 +1488,24 @@ assert_equals "$EXPECTED_MAIN_TIP" "$CLI_SHA" "CLI emits exact refs/heads/main t
 assert_file_contains "$SETTLE_STDERR" "selected refs/heads/main at $EXPECTED_MAIN_TIP" "CLI logs selection to stderr"
 
 # --- batching decision replay at the script seam ----------------------------
-# Mirror the workflow's path-ignore filter and push/dispatch gating at the
+# Mirror the workflow's paths filter and push/dispatch gating at the
 # script boundary to verify the historical A -> R reproduction and burst cases
 # without wall-clock sleeps. (Actual Gitea concurrency cancellation and needs
 # evaluation are verified separately against Gitea v28.4.0.)
 
 push_qualifies_for_sync() {
 	# push_qualifies_for_sync <comma_separated_paths>: returns 0 if at least one
-	# changed path is not ignored by sync-consumers.yml's paths-ignore filter.
-	local paths="$1" path
+	# changed path is a consumer input, which is what sync-consumers.yml's
+	# `paths:` filter admits (a directory entry matches everything below it).
+	local paths="$1" path entry
 	local IFS=','
 	for path in $paths; do
-		case "$path" in
-		TEST-REPORT.md | docs/* | Benchmark/baselines/*) ;;
-		*) return 0 ;;
-		esac
+		while IFS= read -r entry; do
+			case "$entry" in
+			*/) [[ "$path" == "$entry"* ]] && return 0 ;;
+			*) [ "$path" = "$entry" ] && return 0 ;;
+			esac
+		done < <(consumer_inputs_pathspecs)
 	done
 	return 1
 }
@@ -1533,8 +1553,8 @@ assert_equals "FANOUT $SHA_A" "$OLD_OUT" "legacy event-SHA flow pinned stale A"
 assert_equals "" "$NAIVE_OUT" "naive tip!=event_sha skip dropped the batch (zero fan-outs)"
 assert_equals "FANOUT $SHA_R" "$FIXED_OUT" "fixed settle publishes once with full SHA R"
 
-start_test "trailing ignored paths (docs/**, Benchmark/baselines/**) are absorbed into a pending batch"
-for IGNORED_PATH in "TEST-REPORT.md" "docs/quality-gates.md" "Benchmark/baselines/2026-12-06.txt"; do
+start_test "trailing ignored paths (tests, scripts, CI, docs, benchmarks) are absorbed into a pending batch"
+for IGNORED_PATH in "TEST-REPORT.md" "docs/quality-gates.md" "Benchmark/baselines/2026-12-06.txt" "MFTLib.Tests/IndexTests.cs" "scripts/run-tests.ps1" ".gitea/workflows/test.yml"; do
 	FIXED_OUT="$(replay_push_batch settled_main "push|$SHA_A|MFTLib/Index.cs" "push|$SHA_R|$IGNORED_PATH")"
 	assert_equals "FANOUT $SHA_R" "$FIXED_OUT" "A -> ignored ($IGNORED_PATH) publishes once at R"
 	ALONE_OUT="$(replay_push_batch settled_main "push|$SHA_R|$IGNORED_PATH")"
@@ -1599,17 +1619,98 @@ assert_file_contains "$RUN_STDOUT" "include a newer main commit" "the writer rep
 assert_equals "$SETTLED_PIN" "$(gitlink_of consumer-batch-lagging "$BRANCH")" "a lagging consumer still gets the window-close SHA A"
 assert_file_equals "consumer-batch-lagging|main|$BRANCH|external/MFTLib|rebuild" "$PR_LOG" "only the lagging consumer gets a PR write"
 
+# --- consumer inputs: skip commits no consumer builds -------------------------
+
+start_test "a consumer is not bumped for a commit that changes no consumer input, and the next real change carries it"
+INPUT_PIN="$(append_mftlib_commit input-pin)"
+TESTS_ONLY="$(append_mftlib_commit tests-only MFTLib.Tests/Only.cs)"
+SCRIPTS_ONLY="$(append_mftlib_commit scripts-only scripts/only.sh)"
+FIXTURE_REPOS="consumer-scope"
+make_consumer consumer-scope "$INPUT_PIN" "../MFTLib.git"
+EVENT_NAME=workflow_dispatch run_sync "$SCRIPTS_ONLY"
+assert_equals "0" "$RUN_STATUS" "a tests and scripts only range exits successfully"
+assert_equals "" "$(bump_branch_refs_of consumer-scope)" "no bump branch is created"
+assert_equals "0" "$(wc -l <"$PR_LOG" | tr -d ' ')" "no pull request is opened"
+assert_file_contains "$RUN_STDOUT" "only outside the consumer inputs" "the summary names why it skipped"
+assert_equals "$INPUT_PIN" "$(gitlink_of consumer-scope main)" "the default branch pin is untouched"
+REAL_CHANGE="$(append_mftlib_commit real-change MFTLibNative/real.cpp)"
+TRAILING_DOCS="$(append_mftlib_commit trailing-docs docs/trailing.md)"
+run_sync "$TRAILING_DOCS"
+assert_equals "$TRAILING_DOCS" "$(gitlink_of consumer-scope "$BRANCH")" "the next bump pins main's tip and carries the skipped commits ($REAL_CHANGE included)"
+assert_equals "1" "$(wc -l <"$PR_LOG" | tr -d ' ')" "one pull request carries the real change"
+
+start_test "an open bump that already covers every consumer input is left alone"
+run_sync "$(append_mftlib_commit tests-after-open-bump MFTLib.Tests/After.cs)"
+assert_equals "$TRAILING_DOCS" "$(gitlink_of consumer-scope "$BRANCH")" "the open bump keeps its pin"
+assert_equals "0" "$(wc -l <"$PR_LOG" | tr -d ' ')" "no pull request write"
+
+start_test "an upstream revert still updates an open bump even when default and main match"
+REVERT_A="$(append_mftlib_commit revert-base)"
+REVERT_B="$(append_mftlib_commit revert-input MFTLib/RevertMe.cs)"
+(
+	cd "$FIXTURE_WORK/mftlib-work" || exit 1
+	git revert --no-edit "$REVERT_B" >/dev/null 2>&1
+	git push -q origin HEAD:refs/heads/main
+)
+REVERT_C="$(git -C "$FIXTURE_WORK/mftlib-work" rev-parse HEAD)"
+FIXTURE_REPOS="consumer-revert"
+make_consumer consumer-revert "$REVERT_A" "../MFTLib.git"
+run_sync "$REVERT_B"
+assert_equals "0" "$RUN_STATUS" "the initial bump to B succeeds"
+assert_equals "$REVERT_B" "$(gitlink_of consumer-revert "$BRANCH")" "open bump pins B"
+run_sync "$REVERT_C"
+assert_equals "0" "$RUN_STATUS" "sync after reverting B to C succeeds"
+assert_equals "$REVERT_C" "$(gitlink_of consumer-revert "$BRANCH")" "open bump moves from B to C even though A and C have identical consumer inputs"
+assert_equals "1" "$(wc -l <"$PR_LOG" | tr -d ' ')" "the open pull request is updated for C"
+
+start_test "each consumer input path is detected on its own and ignored paths are not"
+SCOPE_WORK="$FIXTURE_WORK/scope-work"
+git clone -q "$FIXTURE_GITEA/schoen/MFTLib.git" "$SCOPE_WORK"
+git -C "$SCOPE_WORK" config user.name fixture
+git -C "$SCOPE_WORK" config user.email fixture@example.invalid
+SCOPE_BASE="$(git -C "$SCOPE_WORK" rev-parse HEAD)"
+SCOPE_GIT_DIRECTORY="$SCOPE_WORK/.git"
+for INPUT_PATH in MFTLib/Index.cs MFTLibNative/core/x.cpp MFTLibTestExtensions/Harness.cs MFTLib.Tests/BannedSymbols.txt MFTLib.sln MFTLibNative.Linux.props Directory.Build.props Directory.Build.targets .editorconfig; do
+	mkdir -p "$SCOPE_WORK/$(dirname "$INPUT_PATH")"
+	printf '%s\n' "scope-$INPUT_PATH" >>"$SCOPE_WORK/$INPUT_PATH"
+	git -C "$SCOPE_WORK" add "$INPUT_PATH"
+	git -C "$SCOPE_WORK" commit -qm "change: scope-$INPUT_PATH"
+	SCOPE_CHANGE="$(git -C "$SCOPE_WORK" rev-parse HEAD)"
+	consumer_inputs_changed "$SCOPE_GIT_DIRECTORY" "$SCOPE_BASE" "$SCOPE_CHANGE"
+	assert_equals "0" "$?" "$INPUT_PATH is a consumer input"
+	SCOPE_BASE="$SCOPE_CHANGE"
+done
+for IGNORED_PATH in MFTLib.Tests/Other.cs scripts/other.sh .gitea/workflows/other.yml Benchmark/other.cs SampleProgram.Direct/other.cs VolumeAccuracy/other.cs .aislop/other.yml README.md TEST-REPORT.md; do
+	mkdir -p "$SCOPE_WORK/$(dirname "$IGNORED_PATH")"
+	printf '%s\n' "scope-$IGNORED_PATH" >>"$SCOPE_WORK/$IGNORED_PATH"
+	git -C "$SCOPE_WORK" add "$IGNORED_PATH"
+	git -C "$SCOPE_WORK" commit -qm "change: scope-$IGNORED_PATH"
+	SCOPE_CHANGE="$(git -C "$SCOPE_WORK" rev-parse HEAD)"
+	consumer_inputs_changed "$SCOPE_GIT_DIRECTORY" "$SCOPE_BASE" "$SCOPE_CHANGE"
+	assert_equals "1" "$?" "$IGNORED_PATH is not a consumer input"
+	SCOPE_BASE="$SCOPE_CHANGE"
+done
+consumer_inputs_changed "$SCOPE_GIT_DIRECTORY" "$SCOPE_BASE" 0000000000000000000000000000000000000000
+assert_equals "2" "$?" "an unknown commit is reported as an error, not as unchanged"
+
+WORKFLOW_TEXT="$(tr -d '\r' <"$SCRIPT_DIRECTORY/../.gitea/workflows/sync-consumers.yml")"
+start_test "the workflow push paths repeat scripts/consumer_inputs.txt exactly"
+EXPECTED_PATHS="$(consumer_inputs_pathspecs | sed 's|/$|/**|')"
+WORKFLOW_PATHS="$(printf '%s\n' "$WORKFLOW_TEXT" | awk '/^    paths:/{in_paths=1; next} in_paths && /^      - /{print; next} in_paths{exit}' | sed "s/^      - '//; s/'\$//")"
+assert_equals "$EXPECTED_PATHS" "$WORKFLOW_PATHS" "the trigger paths and the consumer input list agree"
+
 # --- workflow trigger and job wiring ----------------------------------------
 
-# The fan-out must run on every qualifying main push (except report, docs and
-# baseline commits) as well as on manual dispatch. Fixed spelling of the whole
+# The fan-out must run on every qualifying main push (one that touches a
+# consumer input) as well as on manual dispatch. Fixed spelling of the whole
 # on: block, so a dispatch-only workflow fails here instead of silently never
 # bumping.
 start_test "sync workflow runs on main pushes and on dispatch with split settle/fan-out concurrency"
 EXPECTED_TRIGGER="on:
   push:
     branches: [main]
-    paths-ignore: ['TEST-REPORT.md', 'docs/**', 'Benchmark/baselines/**']
+    paths:
+$(consumer_inputs_pathspecs | sed "s|/\$|/**|; s|.*|      - '&'|")
   workflow_dispatch:"
 WORKFLOW_TEXT="$(tr -d '\r' <"$SCRIPT_DIRECTORY/../.gitea/workflows/sync-consumers.yml")"
 WORKFLOW_EXECUTABLE="$(printf '%s\n' "$WORKFLOW_TEXT" | grep -v '^[[:space:]]*#')"
@@ -1643,9 +1744,15 @@ assert_contains "$WORKFLOW_EXECUTABLE" '          EVENT_NAME: ${{ github.event_n
           selected_sha="$SETTLED_SHA"
           if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$RUN_ATTEMPT" != 1 ]; then
             selected_sha="$(MFTLIB_SYNC_SETTLE_SECONDS=0 bash scripts/settle_before_sync.sh)"' "manual and retry writers read the current tip without waiting"
-assert_contains "$WORKFLOW_EXECUTABLE" '          PIN_SHA: ${{ steps.pin.outputs.sha }}
+assert_contains "$WORKFLOW_EXECUTABLE" '      - name: Sync consumer repos to the new MFTLib pin
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
+          GITEA_URL: ${{ github.server_url }}
+          PIN_SHA: ${{ steps.pin.outputs.sha }}
         run: |
-          bash scripts/sync_consumers.sh "$PIN_SHA"' "sync receives the admitted writer selection"
+          bash scripts/sync_consumers.sh "$PIN_SHA"' "sync receives the admitted pin and writer context"
 assert_equals "1" "$(printf '%s\n' "$WORKFLOW_TEXT" | grep -v '^[[:space:]]*#' | grep -c 'MFTLIB_SYNC_TOKEN')" "MFTLIB_SYNC_TOKEN stays confined to the single write step"
 
 # --- report -----------------------------------------------------------------

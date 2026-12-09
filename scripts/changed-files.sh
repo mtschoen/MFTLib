@@ -76,6 +76,8 @@ changed_files_path_scope_rules=(
     'scripts/expected_consumers.sh' sync
     'scripts/expected_consumers.txt' sync
     'scripts/auto_bump_pull_request.sh' sync
+    'scripts/consumer_inputs.sh' sync
+    'scripts/consumer_inputs.txt' sync
     'scripts/check-linux-native.sh' linux-package-tests
     'scripts/check-linux-native.tests.sh' linux-package-tests
     'init.ps1' init-pester

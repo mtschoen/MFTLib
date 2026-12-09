@@ -291,6 +291,8 @@ coverage-child native-build-cache|scripts/native-build-cache.tests.sh
 coverage-child native-build-cache|scripts/native-build-cache-key.sh
 coverage-child sync|scripts/sync_consumers.sh
 coverage-child sync|scripts/settle_before_sync.sh
+coverage-child sync|scripts/consumer_inputs.sh
+sync|scripts/consumer_inputs.txt
 sync|scripts/expected_consumers.txt
 coverage-child sync|scripts/expected_consumers.sh
 coverage-child linux-package-tests|scripts/check-linux-native.tests.sh
@@ -359,6 +361,8 @@ check_gate_selection 'scripts/ci-aislop.ps1' aislop-tests coverage-child
 check_gate_selection 'init.bat' init-windows
 check_gate_selection 'scripts/sync_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/settle_before_sync.sh' coverage-child sync
+check_gate_selection 'scripts/consumer_inputs.sh' coverage-child sync
+check_gate_selection 'scripts/consumer_inputs.txt' sync
 check_gate_selection 'scripts/expected_consumers.txt' sync
 check_gate_selection 'scripts/expected_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/test-release-offline.sh' coverage-child release-offline

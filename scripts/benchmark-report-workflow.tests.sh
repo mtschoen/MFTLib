@@ -206,7 +206,7 @@ sync_workflow=''
 slurp aislop_workflow "$root/.gitea/workflows/aislop.yml"
 slurp sync_workflow "$root/.gitea/workflows/sync-consumers.yml"
 expect 'aislop ignores baseline-only pushes' test "${aislop_workflow#*"paths-ignore: ['TEST-REPORT.md', 'Benchmark/baselines/**']"}" != "$aislop_workflow"
-expect 'sync-consumers ignores baseline-only pushes' test "${sync_workflow#*"'Benchmark/baselines/**'"}" != "$sync_workflow"
+expect 'sync-consumers admits no baseline path' test "${sync_workflow#*"Benchmark/baselines"}" = "$sync_workflow"
 path_filters=0
 while IFS= read -r line; do
     if [[ "$line" =~ ^[[:space:]]+paths(-ignore)?: ]]; then path_filters=$((path_filters + 1)); fi

@@ -2,11 +2,17 @@
 name: sync-consumers
 # Moves every consumer repo's MFTLib pin to main automatically on qualifying
 # pushes to main, and on manual dispatch. A bump pull request that does not
-# compile is expected: its CI fails and the review crew fixes it. The path
-# filter skips pushes that only change TEST-REPORT.md, docs or benchmark
-# baselines, so CI's own TEST-REPORT regeneration commits on main never start
-# a standalone bump. A path filter is safe here because this workflow is not
-# a required pull request check.
+# compile is expected: its CI fails and the review crew fixes it. The push
+# trigger lists only the paths a consumer builds or consumes from its MFTLib
+# submodule (scripts/consumer_inputs.txt is the source; the list below must
+# match it, which scripts/sync_consumers.tests.sh checks). A push that touches
+# only tests, scripts, CI, benchmarks, docs or CI's own TEST-REPORT
+# regeneration starts nothing. Skipped commits are carried: every bump pins
+# main's tip, and sync_consumers.sh also leaves a consumer alone when the pin
+# it already records differs from that tip only outside the consumer inputs.
+# Writer retries and manual dispatches can still refresh open bump PRs.
+# A path filter is safe here because this workflow is not a required pull
+# request check.
 #
 # Batching: the read-only settle job checks the exact ref for every run.
 # Qualifying main pushes share a settle group (cancel-in-progress: true)
@@ -49,7 +55,20 @@ name: sync-consumers
 on:
   push:
     branches: [main]
-    paths-ignore: ['TEST-REPORT.md', 'docs/**', 'Benchmark/baselines/**']
+    paths:
+      - 'MFTLib/**'
+      - 'MFTLibNative/**'
+      - 'MFTLibTestExtensions/**'
+      - 'MFTLib.Tests/BannedSymbols.txt'
+      - 'MFTLib.sln'
+      - 'MFTLibNative.Linux.props'
+      - 'Directory.Build.props'
+      - 'Directory.Build.targets'
+      - '.editorconfig'
+      - '.gitattributes'
+      - 'global.json'
+      - 'nuget.config'
+      - 'Directory.Packages.props'
   workflow_dispatch:
 
 permissions:
@@ -130,6 +149,8 @@ jobs:
 
       - name: Sync consumer repos to the new MFTLib pin
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
           GITEA_URL: ${{ github.server_url }}
           PIN_SHA: ${{ steps.pin.outputs.sha }}

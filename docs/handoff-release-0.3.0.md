@@ -93,8 +93,8 @@ consumer the pin-bump workflow is dormant and nothing here applies:
    file-wizard and git-wizard use `external/MFTLib` with the relative URL `../MFTLib.git`, keeping
    the same Gitea instance and owner. The gitlink is the only stored MFTLib revision.
 2. Pin bumps are automatic: a bump pull request that does not compile is expected, and
-   its CI and the review crew fix it. `sync-consumers.yml` triggers on every push to `main`
-   (except pushes that change only `TEST-REPORT.md`, `docs/**` or `Benchmark/baselines/**`)
+   its CI and the review crew fix it. `sync-consumers.yml` triggers on pushes to `main`
+   that change a path a consumer builds (`scripts/consumer_inputs.txt`)
     and by `workflow_dispatch`. The read-only `settle` job checks the full ref
     case-sensitively before admitting a writer. Qualifying pushes share a settle
     group (`cancel-in-progress: true`) and wait a trailing 15-minute quiet window
@@ -115,7 +115,9 @@ consumer the pin-bump workflow is dormant and nothing here applies:
    older selection cannot undo a newer main pin. An already-current default branch
    needs no action. If the default branch still lags but the open bump already has
    the selected pin, the writer retries PR refresh and auto-merge without pushing
-   again. Append bumps still retain their title and body. A run with bumps to check reads
+   again. On a writer retry or main dispatch, an open bump can also advance
+   when the selected pin differs only outside the consumer inputs. Append bumps
+   still retain their title and body. A run with bumps to check reads
    canonical MFTLib `main` history once into its temporary directory. `.gitmodules`
    supplies the submodule path. Repositories without an MFTLib submodule are not consumers.
 3. The run compares the consumers it finds with `scripts/expected_consumers.txt` before

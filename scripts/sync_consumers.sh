@@ -50,11 +50,20 @@
 # which is how both consumers fell four MFTLib pull requests behind (#194); the
 # list is what tells an intentional empty set from a broken detection.
 #
+# A consumer is left alone, and reported as skipped, when its gitlink (or the
+# open bump branch's) already records a main commit whose consumer inputs equal
+# the new sha's (scripts/consumer_inputs.txt, read by scripts/consumer_inputs.sh).
+# Writer retries and main dispatches bypass this shortcut for open bumps so
+# they can recover a PR update that failed after the branch was pushed.
+# Commits that only touch tests, scripts, CI or benchmarks therefore do not
+# start new bump pull requests; the next bump pins main's tip and carries them.
+#
 # Usage: sync_consumers.sh <new-sha>
 # Required env: GITEA_TOKEN, GITEA_URL
 # Optional env: GITEA_OWNER (default schoen), SELF_REPO (default MFTLib),
 #   EXPECTED_CONSUMERS_FILE (default scripts/expected_consumers.txt beside this
-#   script; the workflow does not set it)
+#   script; the workflow does not set it).
+#   Workflow context: EVENT_NAME and RUN_ATTEMPT (defaults: push and 1)
 #
 # Tests: bash scripts/sync_consumers.tests.sh
 
@@ -68,6 +77,8 @@ source "$SCRIPT_DIRECTORY/mftlib_submodules.sh"
 source "$SCRIPT_DIRECTORY/expected_consumers.sh"
 # shellcheck source=./auto_bump_pull_request.sh
 source "$SCRIPT_DIRECTORY/auto_bump_pull_request.sh"
+# shellcheck source=./consumer_inputs.sh
+source "$SCRIPT_DIRECTORY/consumer_inputs.sh"
 
 GITEA_URL="${GITEA_URL:-}"
 GITEA_OWNER="${GITEA_OWNER:-schoen}"
@@ -440,6 +451,30 @@ compare_pins() {
 	return "$needs_bump"
 }
 
+pins_have_no_consumer_changes() {
+	# pins_have_no_consumer_changes <repo_dir> <ref> <paths>: returns 0 when every
+	# gitlink at <ref> records NEW_SHA or a commit of MFTLib main whose
+	# consumer inputs (scripts/consumer_inputs.txt) equal NEW_SHA's, so a bump
+	# would change nothing the consumer builds. Returns 1 for any other pin,
+	# including one absent from main's history, and for a comparison that
+	# cannot be made: the bump then proceeds. A skipped commit is carried by the
+	# next bump that does change an input, because that bump pins main's tip.
+	local repo_dir="$1" ref="$2" paths="$3"
+	local path entry mode pin object_type
+	while IFS= read -r path; do
+		entry="$(git -C "$repo_dir" ls-tree "$ref" -- ":(literal)$path")" || return 1
+		read -r mode _ pin _ <<<"$entry"
+		[ "$mode" = "$GITLINK_MODE" ] || return 1
+		[ "$pin" = "$NEW_SHA" ] && continue
+		object_type="$(git --git-dir="$MFTLIB_HISTORY" cat-file --batch-check='%(objecttype)' <<<"$pin")" || return 1
+		[ "$object_type" = commit ] || return 1
+		git --git-dir="$MFTLIB_HISTORY" merge-base --is-ancestor "$pin" "$NEW_SHA" || return 1
+		consumer_inputs_changed "$MFTLIB_HISTORY" "$pin" "$NEW_SHA"
+		[ $? -eq 1 ] || return 1
+	done <<<"$paths"
+	return 0
+}
+
 update_consumer() {
 	local repo="$1" branch="$2" clone_url="$3" paths="$4" stale_paths="$5"
 	local repo_dir="$SCRATCH/$repo"
@@ -517,7 +552,15 @@ update_consumer() {
 			record "$repo" "skipped" "gitlinks at $ref already pin $SHORT_SHA"
 			return 0
 			;;
-		1) ;;
+		1)
+			# Only an ordinary first attempt can leave an input-equivalent open bump alone.
+			if { [ "$open_bump" != true ] ||
+				[[ "$ref" = "$expected_branch_tip" && "${EVENT_NAME:-push}" != workflow_dispatch && "${RUN_ATTEMPT-1}" = 1 ]]; } &&
+				pins_have_no_consumer_changes "$repo_dir" "$ref" "$paths"; then
+				record "$repo" "skipped" "gitlinks at $ref differ from $SHORT_SHA only outside the consumer inputs"
+				return 0
+			fi
+			;;
 		3)
 			record "$repo" "skipped" "gitlinks at $ref include a newer main commit"
 			return 0
