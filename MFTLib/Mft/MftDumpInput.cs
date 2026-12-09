@@ -132,7 +132,7 @@ sealed class MftDumpInput : IDisposable
         ParseThreadAllowance? parseThreads, CancellationToken cancellationToken)
     {
         using var result = Parse(new MftFileScanOptions(progress, ParseThreads: parseThreads,
-BufferSizeRecords: 0, CancellationToken: cancellationToken));
+            CancellationToken: cancellationToken));
         foreach (var batch in result.ReadBatches(batchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();

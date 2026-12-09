@@ -222,18 +222,7 @@ public class MockVolumeTests
     }
 
     [TestMethod]
-    public void MftResult_NativeCompactBytes_ComputesCorrectSize()
-    {
-        MFTLibNative.Hooks._freeMftResult = FreeBuiltResult;
-        using var stream = new MftResult(BuildResult(3));
-
-        // 3 records * 52 bytes + string units (file0.txt=9, file1.txt=9, file2.txt=9 = 27 units * 2 bytes = 54)
-        // 156 + 54 = 210 bytes
-        Assert.AreEqual(210UL, stream.NativeCompactBytes);
-    }
-
-    [TestMethod]
-    public void MftResult_Dispose_TotalsAndCompactBytesRemainReadable()
+    public void MftResult_Dispose_TotalsRemainReadable()
     {
         MFTLibNative.Hooks._freeMftResult = FreeBuiltResult;
         var stream = new MftResult(BuildResult(3));
@@ -241,7 +230,6 @@ public class MockVolumeTests
 
         Assert.AreEqual(3UL, stream.TotalRecords);
         Assert.AreEqual(3UL, stream.UsedRecords);
-        Assert.AreEqual(210UL, stream.NativeCompactBytes);
     }
 
     // --- MftResult Error and Dispose ---

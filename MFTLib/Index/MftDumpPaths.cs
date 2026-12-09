@@ -18,10 +18,6 @@ static class MftDumpPaths
     /// <summary>The virtual root of the dump assigned <paramref name="volume" />, in upper case.</summary>
     internal static string CanonicalRoot(VolumeKey volume) => RootPrefix + volume;
 
-    /// <summary>True when <paramref name="root" /> is exactly the canonical root of <paramref name="volume" />.</summary>
-    internal static bool IsCanonicalRoot(string? root, VolumeKey volume) =>
-        string.Equals(root, CanonicalRoot(volume), StringComparison.Ordinal);
-
     /// <summary>
     ///     The root as lookups compare it: backslashes folded to <c>/</c> and any trailing separator
     ///     removed. Null for a null or empty root, which can never match a path.

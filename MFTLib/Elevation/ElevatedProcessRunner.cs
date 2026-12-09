@@ -17,10 +17,16 @@ sealed class ElevatedProcessRunner
     internal ElevatedProcessRunner(ElevationSeams seams)
     {
         _startProcess = seams.StartProcess ?? Process.Start;
-        _waitForExit = seams.WaitForExit ?? DefenderExclusionSequence.WaitForExit;
-        _killProcess = seams.KillProcess ?? DefenderExclusionSequence.Kill;
-        _getExitCode = seams.GetExitCode ?? DefenderExclusionSequence.ExitCode;
+        _waitForExit = seams.WaitForExit ?? WaitForExit;
+        _killProcess = seams.KillProcess ?? Kill;
+        _getExitCode = seams.GetExitCode ?? ExitCode;
     }
+
+    internal static bool WaitForExit(Process process, TimeSpan timeout) => process.WaitForExit(timeout);
+
+    internal static void Kill(Process process) => process.Kill();
+
+    internal static int ExitCode(Process process) => process.ExitCode;
 
     /// <summary>
     ///     Returns true only when the process starts, exits within <paramref name="timeout" /> and returns exit code zero.

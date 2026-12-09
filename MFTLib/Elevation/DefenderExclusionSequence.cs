@@ -36,12 +36,6 @@ sealed class DefenderExclusionSequence
         _runner = new ElevatedProcessRunner(seams);
     }
 
-    internal static bool WaitForExit(Process process, TimeSpan timeout) => process.WaitForExit(timeout);
-
-    internal static void Kill(Process process) => process.Kill();
-
-    internal static int ExitCode(Process process) => process.ExitCode;
-
     internal static bool Run(
         IReadOnlyList<string> processNames,
         IReadOnlyList<string> relaunchArguments,

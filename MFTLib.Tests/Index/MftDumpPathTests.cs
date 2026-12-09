@@ -111,9 +111,6 @@ public class MftDumpPathTests
     public void Paths_CanonicalRootJoinAndPrefixRules()
     {
         Assert.AreEqual("dump:/Q", MftDumpPaths.CanonicalRoot('q'));
-        Assert.IsTrue(MftDumpPaths.IsCanonicalRoot("dump:/Q", 'q'));
-        Assert.IsFalse(MftDumpPaths.IsCanonicalRoot("dump:/q", 'q'));
-        Assert.IsFalse(MftDumpPaths.IsCanonicalRoot(null, 'q'));
         Assert.AreEqual("dump:/Q/a/b", MftDumpPaths.Join("dump:/Q", ["a", "b"]));
         Assert.AreEqual("dump:/Q", MftDumpPaths.Join("dump:/Q/", []));
         Assert.AreEqual("dump:/Q", MftDumpPaths.ToMatchablePrefix(BackslashRoot.Replace('D', 'Q') + "\\"));

@@ -355,9 +355,9 @@ public partial class DefenderExclusionSequenceTests
     [TestMethod]
     public void DefaultProcessOperations_OnAProcessThatNeverStarted_ThrowInvalidOperation()
     {
-        ThrowsInvalidOperation(process => DefenderExclusionSequence.WaitForExit(process, TimeSpan.Zero));
-        ThrowsInvalidOperation(DefenderExclusionSequence.Kill);
-        ThrowsInvalidOperation(process => DefenderExclusionSequence.ExitCode(process));
+        ThrowsInvalidOperation(process => ElevatedProcessRunner.WaitForExit(process, TimeSpan.Zero));
+        ThrowsInvalidOperation(ElevatedProcessRunner.Kill);
+        ThrowsInvalidOperation(process => ElevatedProcessRunner.ExitCode(process));
     }
 
     static void ThrowsInvalidOperation(Action<Process> operation)

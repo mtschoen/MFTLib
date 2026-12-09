@@ -21,16 +21,16 @@ static class FileUtilities
 
     static SafeFileHandle NativeGetVolumeHandle(string volume) => OpenVolumeHandle(volume, 0);
 
-    static SafeFileHandle NativeGetWatchVolumeHandle(string volume) => OpenVolumeHandle(volume, FILE_FLAG_OVERLAPPED);
+    static SafeFileHandle NativeGetWatchVolumeHandle(string volume) => OpenVolumeHandle(volume, Kernel32.FileFlagOverlapped);
 
     static SafeFileHandle OpenVolumeHandle(string volume, uint flags)
     {
         var volumeHandle = Kernel32.Hooks._createFile(
             volume,
-            GENERIC_READ,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            Kernel32.GenericRead,
+            Kernel32.ShareReadWrite,
             IntPtr.Zero,
-            OPEN_EXISTING,
+            Kernel32.OpenExisting,
             flags,
             IntPtr.Zero);
 
@@ -41,13 +41,4 @@ static class FileUtilities
 
         return volumeHandle;
     }
-
-    // ReSharper disable InconsistentNaming
-    const uint GENERIC_READ = 0x80000000;
-    const uint OPEN_EXISTING = 3;
-    const uint FILE_SHARE_READ = 0x00000001;
-
-    const uint FILE_SHARE_WRITE = 0x00000002;
-    const uint FILE_FLAG_OVERLAPPED = 0x40000000;
-    // ReSharper restore InconsistentNaming
 }

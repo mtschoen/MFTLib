@@ -310,6 +310,16 @@ public sealed class MftDumpInputTests : IDisposable
         Assert.AreEqual(16L * 1024, exclusive.Length);
     }
 
+    [TestMethod]
+    public void FileScanOptions_OmittedBufferSize_MatchesDefaultZeroSentinel()
+    {
+        var constructed = new MftFileScanOptions(Progress: new SynchronousProgress<MftScanProgress>(_ => { }));
+        MftFileScanOptions defaulted = default;
+
+        Assert.AreEqual(0U, constructed.BufferSizeRecords);
+        Assert.AreEqual(defaulted.BufferSizeRecords, constructed.BufferSizeRecords);
+    }
+
     internal static TException ParseThrows<TException>(MftDumpInput input, MftFileScanOptions options = default)
         where TException : Exception =>
         Assert.ThrowsExactly<TException>(() => input.Parse(options));

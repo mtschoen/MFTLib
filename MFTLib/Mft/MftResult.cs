@@ -76,24 +76,6 @@ sealed class MftResult : IDisposable
     public MftParseTimings Timings { get; }
 
     /// <summary>
-    ///     Total bytes occupied by the native compact entry buffer and UTF-16 string pool.
-    ///     Cached from the parsed result header and remains readable after <see cref="Dispose" />.
-    /// </summary>
-    public ulong NativeCompactBytes
-    {
-        get
-        {
-            var bytes = _result.EntryStringUnits * sizeof(ushort);
-            if (_result.Entries != IntPtr.Zero)
-            {
-                bytes += _result.UsedRecords * MFTLibNative.NativeCompactEntrySize;
-            }
-
-            return bytes;
-        }
-    }
-
-    /// <summary>
     ///     Frees the native tables and pools. Safe to call more than once. The count and
     ///     timing properties stay readable afterward; reading batches throws.
     /// </summary>

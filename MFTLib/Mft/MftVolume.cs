@@ -11,12 +11,12 @@ namespace MFTLib;
 /// </summary>
 /// <param name="Progress">Receives one sample per native progress callback.</param>
 /// <param name="ParseThreads">The thread count the parse reads at every chunk; null uses every processor.</param>
-/// <param name="BufferSizeRecords">Records the native parser reads per chunk; defaults to <see cref="MftVolume.DefaultBufferSizeRecords" />.</param>
+/// <param name="BufferSizeRecords">Records the native parser reads per chunk; zero reads one host chunk.</param>
 /// <param name="CancellationToken">Stops the native parse; a stopped parse throws <see cref="OperationCanceledException" />.</param>
 readonly record struct MftFileScanOptions(
     IProgress<MftScanProgress>? Progress = null,
     ParseThreadAllowance? ParseThreads = null,
-    uint BufferSizeRecords = MftVolume.DefaultBufferSizeRecords,
+    uint BufferSizeRecords = 0,
     CancellationToken CancellationToken = default);
 
 /// <summary>
@@ -239,13 +239,8 @@ sealed class MftVolume : IDisposable
 
     const uint DefaultSyntheticRecordSize = 1024;
 
-    internal static void GenerateSyntheticMFT(string filePath, ulong recordCount, uint bufferSizeRecords = DefaultBufferSizeRecords)
-    {
-        GenerateSyntheticMFT(filePath, recordCount, bufferSizeRecords, DefaultSyntheticRecordSize);
-    }
-
-    internal static void GenerateSyntheticMFT(string filePath, ulong recordCount, uint bufferSizeRecords,
-        uint recordSize)
+    internal static void GenerateSyntheticMFT(string filePath, ulong recordCount,
+        uint bufferSizeRecords = DefaultBufferSizeRecords, uint recordSize = DefaultSyntheticRecordSize)
     {
         if (!MFTLibNative.GenerateSyntheticMftSized(filePath, recordCount, bufferSizeRecords, recordSize))
         {
