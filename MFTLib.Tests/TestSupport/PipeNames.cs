@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Text;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -44,6 +45,32 @@ static class PipeNames
         var path = Path.Combine(temporaryRoot ?? Path.GetTempPath(), Base64Url.EncodeToString(Guid.NewGuid().ToByteArray()));
         RequireWithinBudget(path);
         return path;
+    }
+
+    /// <summary>
+    ///     For fixtures whose subject is production code that names its own pipe in the broker frame shape
+    ///     (<c>mftlib-broker-</c> plus 32 hex digits): the name cannot be shortened and .NET fixes the Unix pipe root
+    ///     (the temp path) once per process, so the fixture cannot move it. On Linux, when that socket path exceeds the
+    ///     budget, ends the test as inconclusive with the measured lengths instead of failing inside the broker code.
+    ///     <paramref name="temporaryRoot" /> overrides the process temp path for the measurement.
+    /// </summary>
+    public static void InconclusiveWhenBrokerFrameNameExceedsBudget(string? temporaryRoot = null)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var root = temporaryRoot ?? Path.GetTempPath();
+        var socketPath = Path.Combine(root, UnixPipePrefix + BrokerFrame.PipeNamePrefix + new string('0', 32));
+        var length = Encoding.UTF8.GetByteCount(socketPath);
+        if (length > UnixSocketPathBudget)
+        {
+            var rootBytes = Encoding.UTF8.GetByteCount(Path.TrimEndingDirectorySeparator(root));
+            Assert.Inconclusive(
+                $"The broker frame fixes this pipe name, so its Unix socket path is {length} bytes against the {UnixSocketPathBudget}-byte budget; " +
+                $"the temp root is {rootBytes} bytes and may be at most {rootBytes - (length - UnixSocketPathBudget)}. Shorten TMPDIR to run this fixture.");
+        }
     }
 
     static void RequireWithinBudget(string socketPath)

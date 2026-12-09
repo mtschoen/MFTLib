@@ -237,6 +237,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task LaunchAsync_LaunchDeclined_Throws()
     {
+        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
         var exception = await Assert.ThrowsExactlyAsync<BrokerLaunchDeclinedException>(() =>
             BrokerProcess.LaunchAsync(_ => false, null, NoScanBlockSections.Factory, CancellationToken.None));
 

@@ -45,6 +45,25 @@ public sealed class PipeNamesTests
         });
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux)]
+    public void BrokerFrameName_OverBudgetTempRoot_IsInconclusiveWithTheMeasuredBudget()
+    {
+        var root = "/" + new string('x', 79);
+        var inconclusive = Assert.ThrowsExactly<AssertInconclusiveException>(
+            () => PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget(root));
+        Assert.Contains("is 138 bytes against the 107-byte budget", inconclusive.Message);
+        Assert.Contains("temp root is 80 bytes and may be at most 49", inconclusive.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux)]
+    public void BrokerFrameName_TempRootAtTheLimit_IsConclusive()
+    {
+        var root = "/" + new string('x', 48);
+        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget(root);
+    }
+
     static async Task WithTempRootAsync(int length, Func<string, Task> body)
     {
         var outer = Path.Combine(Path.GetTempPath(), "pn" + Convert.ToHexStringLower(Guid.NewGuid().ToByteArray(), 0, 4));
