@@ -15,16 +15,16 @@ public sealed class TwoRootQueryFixture : IDisposable
 
     public string SecondRoot => Path.Combine(_fixture.TreeRoot, "second");
 
-    public async Task<FileIndex> OpenAsync()
+    public Task<FileIndex> OpenAsync()
     {
         SeedRoot();
-        return await FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), FirstRoot, 1, ProducerKind.Enumeration)), CancellationToken.None);
+        return FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), FirstRoot, 1, ProducerKind.Enumeration)), CancellationToken.None);
     }
 
-    public async Task<FileIndex> OpenSecondAsync()
+    public Task<FileIndex> OpenSecondAsync()
     {
         SeedRoot();
-        return await FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), SecondRoot, 2, ProducerKind.Enumeration)), CancellationToken.None);
+        return FileIndex.OpenAsync(_fixture.Options().WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), SecondRoot, 2, ProducerKind.Enumeration)), CancellationToken.None);
     }
 
     public async Task<FileIndexSet> OpenSetAsync()

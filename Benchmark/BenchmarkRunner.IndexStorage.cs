@@ -18,9 +18,9 @@ public partial class BenchmarkRunner
         try
         {
             LogSystemInfo(_output.WriteLine);
-            _output.WriteLine($"Input records: {records}");
-            _output.WriteLine("Names: seed 42; random 20-character ASCII; 10% directories; .git and HEAD once per 100 records; root at 5");
-            _output.WriteLine("Timing: managed input generation and production row writes; excludes block allocation and completion");
+            await _output.WriteLineAsync($"Input records: {records}");
+            await _output.WriteLineAsync("Names: seed 42; random 20-character ASCII; 10% directories; .git and HEAD once per 100 records; root at 5");
+            await _output.WriteLineAsync("Timing: managed input generation and production row writes; excludes block allocation and completion");
             var (block, timings) = ProduceStorageBlock(records, directory.FullName);
             using (block)
             {

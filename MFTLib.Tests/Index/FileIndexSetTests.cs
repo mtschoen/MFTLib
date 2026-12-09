@@ -11,15 +11,15 @@ public sealed class FileIndexSetTests
     public async Task NestedSharedMembers_ReturnEachFileOnceUnderTheOuter()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         var set = new FileIndexSet([source, volume]);
 
-        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob));
+        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob), TestContext.CancellationToken);
 
         Assert.HasCount(3, matches);
         Assert.IsTrue(matches.All(entry => entry.Root == volume.Status.Root));
-        Assert.AreEqual(volume.Status.Root, set.Find(Path.Combine(fixture.SourcePath, "a.txt"))!.Value.Root);
+        Assert.AreEqual(volume.Status.Root, set.Find(Path.Combine(fixture.SourcePath, "a.txt"), TestContext.CancellationToken)!.Value.Root);
     }
 
     [TestMethod]
@@ -27,25 +27,25 @@ public sealed class FileIndexSetTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken));
         await volume.DisposeAsync();
         var set = new FileIndexSet([source]);
 
-        Assert.HasCount(2, set.Search(new SearchQuery("*.txt", NameMatchMode.Glob)));
-        Assert.AreEqual(source.Status.Root, set.Find(Path.Combine(fixture.SourcePath, "a.txt"))!.Value.Root);
+        Assert.HasCount(2, set.Search(new SearchQuery("*.txt", NameMatchMode.Glob), TestContext.CancellationToken));
+        Assert.AreEqual(source.Status.Root, set.Find(Path.Combine(fixture.SourcePath, "a.txt"), TestContext.CancellationToken)!.Value.Root);
     }
 
     [TestMethod]
     public async Task SharedMembers_SubtreeQuery_GoesToTheAnchorsMember()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         var set = new FileIndexSet([volume, source]);
-        var anchor = source.Find(Path.Combine(fixture.SourcePath, "deeper"))!.Value;
+        var anchor = source.Find(Path.Combine(fixture.SourcePath, "deeper"), TestContext.CancellationToken)!.Value;
 
-        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob, Subtree: anchor));
+        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob, Subtree: anchor), TestContext.CancellationToken);
 
         Assert.HasCount(1, matches);
         Assert.AreEqual(source.Status.Root, matches[0].Root);

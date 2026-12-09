@@ -103,7 +103,7 @@ public partial class BenchmarkRunner
             : new SearchQuery(IndexQueryName);
         for (long iteration = 0; iteration <= request.Iterations; iteration++)
         {
-            var matches = index.Search(query);
+            var matches = index.Search(query, CancellationToken.None);
             capture.Sample();
             GC.KeepAlive(matches);
         }

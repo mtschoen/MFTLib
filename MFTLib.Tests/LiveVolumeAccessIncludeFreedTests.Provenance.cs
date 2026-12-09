@@ -84,7 +84,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         Assert.Contains(line => line.Contains($"cache validation failed: {BlockValidationResult.WrongFormatVersion}"),
             diagnostics);
         Assert.AreEqual(BlockOrigin.ProducedByScan, index.Status.Block!.Origin, "the old block is never adopted");
-        var entries = index.Search(new SearchQuery(null));
+        var entries = index.Search(new SearchQuery(null), CancellationToken.None);
         Assert.Contains(entry => !entry.IsDirectory, entries, "at least one entry needs a record read");
         var calls = 0;
         var result = await index.ReadInlineContentAsync(entries, _ => Interlocked.Increment(ref calls),

@@ -28,13 +28,15 @@ public sealed partial class WallClockBanTests
             _insideCancel = true;
             try
             {
+#pragma warning disable MA0042 // the test is about the synchronous Cancel() stack: callbacks must not unwind on it
                 source.Cancel();
+#pragma warning restore MA0042
             }
             finally
             {
                 _insideCancel = false;
             }
-        });
+        }, TestContext.CancellationToken);
 
         var (ranInsideCancel, observedToken) = await observation.WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(ranInsideCancel, "A parked awaiter must not unwind on the Cancel() stack.");

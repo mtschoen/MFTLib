@@ -98,7 +98,7 @@ public sealed partial class FileIndex
             var waiter = new RescanWaiter(this, request);
             try
             {
-                using var registration = wait.Token.Register(waiter.Release);
+                await using var registration = wait.Token.Register(waiter.Release);
                 await AwaitQueuedAsync(request.Completion.Task, wait.Token).ConfigureAwait(false);
                 wait.Token.ThrowIfCancellationRequested();
             }

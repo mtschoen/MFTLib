@@ -320,6 +320,7 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         {
             var diagnostics = await RescanWhoseRestoreFailsAsync(
                 // An open handle with no sharing makes File.Delete fail on Windows, like antivirus holding the file.
+                // aislop-ignore-next-line dotnet/IDISP001 -- held in holder, which the finally disposes
                 request => holder = new FileStream(request.BlockPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None),
                 _ => Task.CompletedTask);
 
@@ -331,7 +332,11 @@ public sealed class FileIndexPartialCanonicalBlockTests : IndexTreeTestBase
         }
         finally
         {
-            holder?.Dispose();
+            if (holder is not null)
+            {
+                await holder.DisposeAsync();
+            }
+
         }
     }
 

@@ -106,7 +106,7 @@ public sealed class FileIndexInlineContentCancellationTests
         }, CancellationToken.None);
         using var cancellation = new CancellationTokenSource();
         // Two reads check the entries; the cancellation lands on the last read of the ownership check.
-        var entries = new CountingEntries(index.Search(new SearchQuery("a.txt")).Single(), 2, cancelAtRead: 4,
+        var entries = new CountingEntries(index.Search(new SearchQuery("a.txt"), CancellationToken.None).Single(), 2, cancelAtRead: 4,
             cancellation);
         var calls = 0;
 

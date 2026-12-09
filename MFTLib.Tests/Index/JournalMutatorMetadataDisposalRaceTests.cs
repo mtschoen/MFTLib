@@ -37,7 +37,7 @@ public class JournalMutatorMetadataDisposalRaceTests
 
         var timestamp = new DateTime(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
         var applyTask = Task.Run(() => mutator.ApplyWhole(snapshot[0],
-            [CreateEntry(7, 6, "notes.txt", UsnReason.DataExtend, timestamp)], 7, 2000));
+            [CreateEntry(7, 6, "notes.txt", UsnReason.DataExtend, timestamp)], 7, 2000), TestContext.CancellationToken);
         Task? disposeTask = null;
         try
         {
@@ -104,7 +104,7 @@ public class JournalMutatorMetadataDisposalRaceTests
         var timestamp = new DateTime(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
         Task? disposeTask = null;
         var applyTask = Task.Run(() => mutator.ApplyWhole(snapshot[0],
-            [CreateEntry(7, 6, "notes.txt", UsnReason.DataExtend, timestamp)], 7, 2000));
+            [CreateEntry(7, 6, "notes.txt", UsnReason.DataExtend, timestamp)], 7, 2000), TestContext.CancellationToken);
         try
         {
             // the metadata write never ran inside the writer's access scope, so the race was never set up

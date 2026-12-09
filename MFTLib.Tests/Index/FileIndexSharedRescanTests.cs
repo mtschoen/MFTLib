@@ -13,8 +13,8 @@ public sealed class FileIndexSharedRescanTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var held = await HoldStartAsync(watches, volume);
         var first = volume.RescanAsync(CancellationToken.None);
         var second = source.RescanAsync(CancellationToken.None);
@@ -33,8 +33,8 @@ public sealed class FileIndexSharedRescanTests
     public async Task Rescan_LateCallers_GetOneLaterProduction(int laterCallers)
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var gate = fixture.HoldProduction();
         var first = volume.RescanAsync(CancellationToken.None);
         await gate.Entered;
@@ -53,8 +53,8 @@ public sealed class FileIndexSharedRescanTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         using var cancellation = new CancellationTokenSource();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var held = await HoldStartAsync(watches, volume);
         var first = volume.RescanAsync(cancellation.Token);
         var second = source.RescanAsync(CancellationToken.None);
@@ -82,8 +82,8 @@ public sealed class FileIndexSharedRescanTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         using var cancellation = new CancellationTokenSource();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var original = volume.CurrentBlock;
         var held = await HoldStartAsync(watches, volume);
         var first = volume.RescanAsync(cancellation.Token);
@@ -112,8 +112,8 @@ public sealed class FileIndexSharedRescanTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         var held = await HoldStartAsync(watches, volume);
         var first = volume.RescanAsync(CancellationToken.None);
         var second = source.RescanAsync(CancellationToken.None);
@@ -142,20 +142,20 @@ public sealed class FileIndexSharedRescanTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await source.StartWatchingAsync(CancellationToken.None)).Outcome);
         var original = source.CurrentBlock;
         var callback = new TestGate();
         // Both orders of callback execution reach a blocked callback before the rescan's own registration.
-        using var before = volume.DisposalToken.Register(Block);
+        await using var before = volume.DisposalToken.Register(Block);
         CancellationTokenRegistration after = default;
         Task? disposal = null;
         fixture.BeforeProduction = () =>
         {
             after = volume.DisposalToken.Register(Block);
             disposal = volume.DisposeAsync().AsTask();
-            callback.Entered.Wait();
+            callback.Entered.Wait(CancellationToken.None);
         };
         RootOperationResult result;
         try
@@ -168,7 +168,7 @@ public sealed class FileIndexSharedRescanTests
         }
 
         await disposal!;
-        after.Dispose();
+        await after.DisposeAsync();
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
         Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
         Assert.AreSame(original, source.CurrentBlock, "a rescan whose only caller was disposed never publishes");
@@ -188,8 +188,8 @@ public sealed class FileIndexSharedRescanTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var held = await HoldStartAsync(watches, volume);
         fixture.BeforeProduction = () => throw new IOException("shared production failure");
         var first = volume.RescanAsync(CancellationToken.None);
@@ -211,8 +211,8 @@ public sealed class FileIndexSharedRescanTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var losses = new Queue<JournalCheckpointLoss?>(Enumerable.Repeat<JournalCheckpointLoss?>(
@@ -237,8 +237,8 @@ public sealed class FileIndexSharedRescanTests
     public async Task Generation_IsOneValuePerBlock()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var initial = volume.Status.Block!.Generation;
 
         await SharedScanFixture.ApplyAsync(source, SharedScanFixture.Record(31, 30, "a.txt", UsnReason.DataOverwrite));

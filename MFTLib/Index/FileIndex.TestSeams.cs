@@ -21,7 +21,7 @@ public sealed partial class FileIndex
         var free = true;
         foreach (var gate in new[] { runtime.LifecycleGate, runtime.WriteGate })
         {
-            if (gate.Wait(0))
+            if (gate.Wait(0, CancellationToken.None))
             {
                 gate.Release();
             }

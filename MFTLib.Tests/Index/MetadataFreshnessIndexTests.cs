@@ -67,7 +67,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         };
 
     static FileEntry Named(FileIndex index, string name) =>
-        index.Search(new SearchQuery(name, NameMatchMode.Exact)).Single();
+        index.Search(new SearchQuery(name, NameMatchMode.Exact), CancellationToken.None).Single();
 
     [TestMethod]
     public async Task SeededUnknownRow_ReadsMinValueAndIsExcludedFromEveryBoundedQuery()

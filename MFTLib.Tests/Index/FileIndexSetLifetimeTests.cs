@@ -167,7 +167,9 @@ public sealed class FileIndexSetLifetimeTests
     static Task StartDisposalAndWaitForCancellation(FileIndex index, Task cancellationDelivered, CancellationToken token)
     {
         var disposal = index.DisposeAsync().AsTask();
+#pragma warning disable MA0042 // the caller holds a ref-struct row enumerator, which cannot live across an await
         cancellationDelivered.WaitAsync(token).GetAwaiter().GetResult();
+#pragma warning restore MA0042
         return disposal;
     }
 

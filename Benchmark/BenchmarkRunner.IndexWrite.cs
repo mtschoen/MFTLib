@@ -10,7 +10,7 @@ public partial class BenchmarkRunner
     {
         if (!TryParseWriteArguments(arguments, out var records, out var iterations, out var uniqueNames))
         {
-            _output.WriteLine("Usage: Benchmark.exe index-write --synthetic N --iterations N --unique-names N");
+            await _output.WriteLineAsync("Usage: Benchmark.exe index-write --synthetic N --iterations N --unique-names N");
             return 1;
         }
 
@@ -22,9 +22,9 @@ public partial class BenchmarkRunner
             var timings = Enumerable.Range(0, 5).Select(_ => new double[iterations]).ToArray();
 
             LogSystemInfo(_output.WriteLine);
-            _output.WriteLine($"Input records: {records}; unique names: {uniqueNames}");
-            _output.WriteLine("Names: deterministic 20-character ASCII; reused strings; 4096-row batches prepared outside timing");
-            _output.WriteLine("Independent phases, not additive; fresh mappings; excludes allocation, native parse, completion and flush; one warmup");
+            await _output.WriteLineAsync($"Input records: {records}; unique names: {uniqueNames}");
+            await _output.WriteLineAsync("Names: deterministic 20-character ASCII; reused strings; 4096-row batches prepared outside timing");
+            await _output.WriteLineAsync("Independent phases, not additive; fresh mappings; excludes allocation, native parse, completion and flush; one warmup");
             for (var iteration = -1; iteration < iterations; iteration++)
             {
                 var measured = MeasureWritePhases(directory.FullName, records, uniqueNames, batches);
@@ -42,15 +42,15 @@ public partial class BenchmarkRunner
             {
                 Array.Sort(values);
                 var median = Median(values);
-                _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                await _output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
                     $"{label} median: {median:F3} ms (minimum {values[0]:F3}; maximum {values[^1]:F3}; n={iterations})"));
             }
 
-            _output.WriteLine($"Live rows: {records}; name entries: {uniqueNames}");
+            await _output.WriteLineAsync($"Live rows: {records}; name entries: {uniqueNames}");
             var peaks = await memory.FinishAsync().ConfigureAwait(false);
-            _output.WriteLine($"Peak private bytes: {peaks.PeakPrivateBytes}");
-            _output.WriteLine($"Peak working set bytes: {peaks.PeakWorkingSetBytes}");
-            _output.WriteLine($"Memory method: {peaks.Method}; whole process including input and all independent phases");
+            await _output.WriteLineAsync($"Peak private bytes: {peaks.PeakPrivateBytes}");
+            await _output.WriteLineAsync($"Peak working set bytes: {peaks.PeakWorkingSetBytes}");
+            await _output.WriteLineAsync($"Memory method: {peaks.Method}; whole process including input and all independent phases");
             return 0;
         }
         finally

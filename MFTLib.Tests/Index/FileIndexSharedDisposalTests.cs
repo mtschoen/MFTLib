@@ -14,8 +14,8 @@ public sealed class FileIndexSharedDisposalTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var held = new TestGate();
@@ -49,8 +49,8 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         var firstGate = new TestGate();
         var secondGate = new TestGate();
         volume.Hooks.ReaderAdmitted = () =>
@@ -92,8 +92,8 @@ public sealed class FileIndexSharedDisposalTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         await source.WaitForCatchUpAsync(CancellationToken.None);
@@ -104,14 +104,14 @@ public sealed class FileIndexSharedDisposalTests
         await first.DisposeAsync();
 
         Assert.AreEqual(RootState.Ready, second.Status.State);
-        Assert.IsNotNull(second.Find(Path.Combine(fixture.SourcePath, "a.txt")));
-        Assert.IsNotEmpty(second.Search(new SearchQuery("a.txt")));
+        Assert.IsNotNull(second.Find(Path.Combine(fixture.SourcePath, "a.txt"), CancellationToken.None));
+        Assert.IsNotEmpty(second.Search(new SearchQuery("a.txt"), CancellationToken.None));
         Assert.AreEqual(WatchState.CaughtUp, second.Status.Watch.State);
         Assert.IsFalse(mapped.IsReleased);
         await second.DisposeAsync();
         Assert.IsTrue(mapped.ReleaseState.IsReleaseComplete);
         Assert.AreEqual(0, fixture.Registry.LiveScanCount);
-        var reopened = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
+        var reopened = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
         Assert.AreEqual(CacheLocation.OwnedCanonical, reopened.Status.Block!.CacheLocation);
         GC.KeepAlive(mapped);
     }
@@ -121,9 +121,9 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
-        using var rows = source.Enumerate(new SearchQuery(null)).GetEnumerator();
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
+        using var rows = source.Enumerate(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Assert.IsTrue(rows.MoveNext());
 
         await volume.DisposeAsync().AsTask();
@@ -137,11 +137,11 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         var mapped = source.CurrentBlock!.Mapped;
         await volume.DisposeAsync();
-        var rows = source.Enumerate(new SearchQuery(null)).GetEnumerator();
+        var rows = source.Enumerate(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Task disposal;
         try
         {
@@ -164,10 +164,10 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
-        var first = volume.Find(Path.Combine(fixture.SourcePath, "a.txt"))!.Value;
-        var second = source.Find(Path.Combine(fixture.SourcePath, "a.txt"))!.Value;
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
+        var first = volume.Find(Path.Combine(fixture.SourcePath, "a.txt"), CancellationToken.None)!.Value;
+        var second = source.Find(Path.Combine(fixture.SourcePath, "a.txt"), CancellationToken.None)!.Value;
 
         await volume.DisposeAsync();
 
@@ -181,8 +181,8 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None));
         var gate = new TestGate();
         var delivered = 0;
         volume.Changed += _ =>
@@ -215,7 +215,7 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var index = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
+        var index = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
         var gate = new TestGate();
         index.CurrentBlock!.ReleaseState.Hooks._releaseStarted = () =>
         {
@@ -233,7 +233,7 @@ public sealed class FileIndexSharedDisposalTests
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => intermediate);
         }
 
-        var reopening = fixture.OpenAsync(fixture.Volume);
+        var reopening = fixture.OpenAsync(fixture.Volume, CancellationToken.None);
         try
         {
             Assert.IsFalse(reopening.IsCompleted);
@@ -253,8 +253,8 @@ public sealed class FileIndexSharedDisposalTests
     {
         using var fixture = new SharedScanFixture();
         await using var cleanup = new IndexDisposalScope();
-        var index = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var rows = index.Enumerate(new SearchQuery(null)).GetEnumerator();
+        var index = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var rows = index.Enumerate(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Task first;
         Task second;
         try
@@ -273,7 +273,7 @@ public sealed class FileIndexSharedDisposalTests
         Assert.AreEqual(0, fixture.Registry.LiveScanCount);
     }
 
-    static Task DisposeOnWorkerAsync(FileIndex index) => Task.Run(async () => await index.DisposeAsync());
+    static Task DisposeOnWorkerAsync(FileIndex index) => Task.Run(async () => await index.DisposeAsync(), CancellationToken.None);
 
-    static Task<IReadOnlyList<FileEntry>> QueryOnWorkerAsync(FileIndex index) => Task.Run(() => index.Search(new SearchQuery(null)));
+    static Task<IReadOnlyList<FileEntry>> QueryOnWorkerAsync(FileIndex index) => Task.Run(() => index.Search(new SearchQuery(null), CancellationToken.None), CancellationToken.None);
 }

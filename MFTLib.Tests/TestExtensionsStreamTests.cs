@@ -31,6 +31,7 @@ public class TestExtensionsStreamTests
             Assert.IsTrue(stream.CanWrite);
             Assert.IsFalse(stream.CanSeek);
             AssertNonSeekingContract(stream);
+#pragma warning disable MA0042 // the test exercises the synchronous Stream overloads on purpose
             stream.Write([1, 2], 0, 2);
             await stream.WriteAsync(new byte[] { 3, 4 }.AsMemory(), TestContext.CancellationToken);
             stream.Flush();
@@ -38,6 +39,7 @@ public class TestExtensionsStreamTests
             inner.Position = 0;
             var bytes = new byte[4];
             Assert.AreEqual(2, stream.Read(bytes, 0, 2));
+#pragma warning restore MA0042
             Assert.AreEqual(2, await stream.ReadAsync(bytes.AsMemory(2), TestContext.CancellationToken));
             Assert.AreSequenceEqual(new byte[] { 1, 2, 3, 4 }, bytes);
             stream.ReleaseUnmanagedResources();
@@ -72,12 +74,16 @@ public class TestExtensionsStreamTests
         {
             Assert.IsTrue(stream.CanWrite);
             var bytes = new byte[2];
+#pragma warning disable MA0042 // the test exercises the synchronous Stream overloads on purpose
             Assert.AreEqual(1, stream.Read(bytes, 0, 1));
+#pragma warning restore MA0042
             Assert.AreEqual(1, await stream.ReadAsync(bytes.AsMemory(1), TestContext.CancellationToken));
             Assert.AreSequenceEqual(new byte[] { 1, 2 }, bytes);
+#pragma warning disable MA0042 // the test exercises the synchronous Stream overloads on purpose
             stream.Write(bytes, 0, 1);
             await stream.WriteAsync(bytes.AsMemory(1), TestContext.CancellationToken);
             stream.Flush();
+#pragma warning restore MA0042
             await stream.FlushAsync(CancellationToken.None);
             Assert.AreSequenceEqual(bytes, output.ToArray());
             await stream.DisposeAsync();

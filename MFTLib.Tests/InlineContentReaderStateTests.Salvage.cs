@@ -81,7 +81,7 @@ public sealed partial class InlineContentReaderStateTests
         // Records far apart are separate one-record groups, so each of the three reads is one record's own read.
         NativeTestHooks.NativeSetReadFailMask(0b111);
 
-        var answers = InlineContentDump.Read(path, (100, 1), (2100, 1), (4000, 1));
+        var answers = InlineContentDump.Read(path, CancellationToken.None, (100, 1), (2100, 1), (4000, 1)).Answers;
 
         Assert.AreSequenceEqual(
             [InlineContentOutcome.Unreadable, InlineContentOutcome.Unreadable, InlineContentOutcome.Unreadable],

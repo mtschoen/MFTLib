@@ -29,12 +29,12 @@ public class SubtreeAnchorTests
         switch (form)
         {
             case QueryForm.Search:
-                return [.. index.Search(query).Select(entry => entry.Name)];
+                return [.. index.Search(query, CancellationToken.None).Select(entry => entry.Name)];
             case QueryForm.Enumerate:
-                return [.. index.Enumerate(query).Select(entry => entry.Name)];
+                return [.. index.Enumerate(query, CancellationToken.None).Select(entry => entry.Name)];
             default:
                 var names = new List<string>();
-                foreach (var row in index.EnumerateRows(query))
+                foreach (var row in index.EnumerateRows(query, CancellationToken.None))
                 {
                     names.Add(row.Name.ToString());
                 }
@@ -50,13 +50,13 @@ public class SubtreeAnchorTests
             switch (form)
             {
                 case QueryForm.Search:
-                    _ = index.Search(query);
+                    _ = index.Search(query, CancellationToken.None);
                     break;
                 case QueryForm.Enumerate:
-                    _ = index.Enumerate(query);
+                    _ = index.Enumerate(query, CancellationToken.None);
                     break;
                 default:
-                    _ = index.EnumerateRows(query);
+                    _ = index.EnumerateRows(query, CancellationToken.None);
                     break;
             }
         });
@@ -69,7 +69,7 @@ public class SubtreeAnchorTests
         CancellationToken cancellationToken) =>
         Task.Run(() => Run(index, form, query), cancellationToken);
 
-    static FileEntry Documents(FileIndex index) => index.Search(new SearchQuery("documents", NameMatchMode.Exact)).Single();
+    static FileEntry Documents(FileIndex index) => index.Search(new SearchQuery("documents", NameMatchMode.Exact), CancellationToken.None).Single();
 
     static SearchQuery Under(FileEntry anchor) => new(null, Subtree: anchor);
 
@@ -258,5 +258,5 @@ public class SubtreeAnchorTests
     }
 
     static FileEntry Documents(FileIndex index, string name) =>
-        index.Search(new SearchQuery(name, NameMatchMode.Exact)).Single();
+        index.Search(new SearchQuery(name, NameMatchMode.Exact), CancellationToken.None).Single();
 }

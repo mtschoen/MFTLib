@@ -33,7 +33,7 @@ partial class SampleHost
 
         if (result.Outcome is RootOperationOutcome.NotApplicable)
         {
-            _output.WriteLine($"{entry.Path}: this source cannot read file content from the MFT.");
+            await _output.WriteLineAsync($"{entry.Path}: this source cannot read file content from the MFT.");
             return;
         }
 
@@ -42,12 +42,12 @@ partial class SampleHost
             throw new InvalidOperationException($"The read answered position {position} for the one entry it was given.");
         }
 
-        _output.WriteLine($"{entry.Path}: {outcome}, {content.Length} bytes");
+        await _output.WriteLineAsync($"{entry.Path}: {outcome}, {content.Length} bytes");
         if (outcome is InlineContentOutcome.Returned && content.Length > 0 && !_outputRedirectedToFile)
         {
-            var shown = content.AsSpan(0, Math.Min(content.Length, PreviewBytes));
-            _output.WriteLine($"  hex: {Convert.ToHexString(shown)}{(content.Length > shown.Length ? "..." : string.Empty)}");
-            _output.WriteLine($"  text: {PreviewText(shown)}");
+            var shown = content.AsMemory(0, Math.Min(content.Length, PreviewBytes));
+            await _output.WriteLineAsync($"  hex: {Convert.ToHexString(shown.Span)}{(content.Length > shown.Length ? "..." : string.Empty)}");
+            await _output.WriteLineAsync($"  text: {PreviewText(shown.Span)}");
         }
     }
 

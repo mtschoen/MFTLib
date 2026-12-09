@@ -37,7 +37,7 @@ public class BlockWriterCompleteDisposalRaceTests
         };
 
         Task? disposeTask = null;
-        var completeTask = Task.Run(() => writer.Complete(Moment, null), TestContext.CancellationToken);
+        var completeTask = Task.Run(() => writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken), TestContext.CancellationToken);
         try
         {
             // Complete never took its access, so the race was never set up

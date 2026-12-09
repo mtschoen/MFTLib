@@ -271,11 +271,13 @@ public sealed class BlockStoreContractTests
         {
             if (kind == "File")
             {
+                // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned StoreUnderTest, which disposes it
                 var temporary = new TempDirectory("mftlib-block-store", create: false);
                 BlockStore.Files.PrepareDirectory(temporary.Path);
                 return new StoreUnderTest(BlockStore.Files, temporary.Path, temporary);
             }
 
+            // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned StoreUnderTest, which disposes it
             var memory = new MemoryBlockStore(new FakeTimeProvider());
             var directory = Path.Combine(Path.GetTempPath(), $"mftlib-memory-store-{Guid.NewGuid():N}");
             memory.PrepareDirectory(directory);

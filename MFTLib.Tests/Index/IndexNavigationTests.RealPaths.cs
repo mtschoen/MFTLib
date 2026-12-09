@@ -77,7 +77,7 @@ public partial class IndexNavigationTests
         using var block = builder.OpenForReading(out _)!;
         var identifiers = names.Reverse().Select(name =>
         {
-            Assert.IsTrue(NamePool.TryFindOrdinal(block, name, out var identifier));
+            Assert.IsTrue(NamePool.TryFindOrdinal(block, name, CancellationToken.None, out var identifier));
             return identifier;
         }).ToArray();
         var expected = isDump

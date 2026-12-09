@@ -45,9 +45,9 @@ public sealed class PostingQueryConcurrencyTests
         var finished = new Finished();
         var start = new TaskCompletionSource();
 
-        var writerTask = Task.Run(() =>
+        var writerTask = Task.Run(async () =>
         {
-            start.Task.GetAwaiter().GetResult();
+            await start.Task;
             var created = block.RowCount;
             for (var round = 0; round < 200 && !finished.Value; round++)
             {
@@ -64,9 +64,9 @@ public sealed class PostingQueryConcurrencyTests
             }
         }, TestContext.CancellationToken);
 
-        var readers = Enumerable.Range(0, ReaderCount).Select(_ => Task.Run(() =>
+        var readers = Enumerable.Range(0, ReaderCount).Select(_ => Task.Run(async () =>
         {
-            start.Task.GetAwaiter().GetResult();
+            await start.Task;
             for (var query = 0; query < QueriesPerReader; query++)
             {
                 var name = QueriedNames[query % QueriedNames.Length];

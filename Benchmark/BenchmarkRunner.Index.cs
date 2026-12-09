@@ -266,11 +266,11 @@ public partial class BenchmarkRunner
         // Touch the mapped pages and initialize both query paths before collecting warm samples.
         var exactQuery = new SearchQuery(IndexQueryName, NameMatchMode.Exact);
         var substringQuery = new SearchQuery(IndexQueryName);
-        index.Search(exactQuery);
-        index.Search(substringQuery);
+        index.Search(exactQuery, CancellationToken.None);
+        index.Search(substringQuery, CancellationToken.None);
         PrintMultiNameExactMedian(index, iterations, log);
-        PrintIndexMedian("exact-search", () => index.Search(exactQuery), iterations, log);
-        PrintIndexMedian("substring-search", () => index.Search(substringQuery), iterations, log);
+        PrintIndexMedian("exact-search", () => index.Search(exactQuery, CancellationToken.None), iterations, log);
+        PrintIndexMedian("substring-search", () => index.Search(substringQuery, CancellationToken.None), iterations, log);
     }
 
     internal void PrintIndexMedian(string label, Func<IReadOnlyList<FileEntry>> query, int iterations, Action<string> log)

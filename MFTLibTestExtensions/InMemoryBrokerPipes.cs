@@ -32,32 +32,32 @@ sealed class InMemoryBrokerPipes(BrokerTestHarnessOptions options, Func<string, 
     }
 
     /// <summary>The host's connect: hands the client its end of a new pair and returns the host's end.</summary>
-    public Task<Stream> ConnectAsync(string pipeName, CancellationToken cancellationToken)
+    public async Task<Stream> ConnectAsync(string pipeName, CancellationToken cancellationToken)
     {
         if (options.FailConnection?.Invoke(pipeName) is { } failure)
         {
-            return Task.FromException<Stream>(failure);
+            throw failure;
         }
 
         if (_hostEnds.HasExited)
         {
-            return Task.FromException<Stream>(new IOException("The in-process broker has exited."));
+            throw new IOException("The in-process broker has exited.");
         }
 
         if (!_listening.TryRemove(pipeName, out var connection))
         {
-            return Task.FromException<Stream>(new IOException($"No broker pipe named '{pipeName}' is listening."));
+            throw new IOException($"No broker pipe named '{pipeName}' is listening.");
         }
 
         var (client, host) = CreatePair(pipeName);
         if (!connection.TrySetResult(client))
         {
-            client.Dispose();
-            host.Dispose();
-            return Task.FromException<Stream>(new IOException($"Broker pipe '{pipeName}' was closed before it connected."));
+            await client.DisposeAsync().ConfigureAwait(false);
+            await host.DisposeAsync().ConfigureAwait(false);
+            throw new IOException($"Broker pipe '{pipeName}' was closed before it connected.");
         }
 
-        return Task.FromResult(host);
+        return host;
     }
 
     /// <summary>A connected pair; the host end holds its writes when <see cref="BrokerTestHarnessOptions.HoldWrites" /> says so.</summary>

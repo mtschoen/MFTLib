@@ -72,7 +72,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         _self = GCHandle.Alloc(this);
         _parseThread = new Thread(ParseOnThread) { IsBackground = true, Name = "MFT streaming parse" };
         _parseThread.Start();
-        return _queue.GetConsumingEnumerable();
+        return _queue.GetConsumingEnumerable(CancellationToken.None);
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         if (_parseThread is not null && !_joined)
         {
             _stopRequested = true;
-            foreach (var slice in _queue.GetConsumingEnumerable())
+            foreach (var slice in _queue.GetConsumingEnumerable(CancellationToken.None))
             {
                 slice.Return();
             }
@@ -167,7 +167,8 @@ sealed unsafe class MftSliceStream : IMftSliceSource
                 return 1;
             }
 
-            stream._queue.Add(MftParsedSlice.CopyFromNative(entries, entryCount, strings, stringUnits));
+            stream._queue.Add(MftParsedSlice.CopyFromNative(entries, entryCount, strings, stringUnits),
+                CancellationToken.None);
             return stream._stopRequested ? 1 : 0;
         }
         catch (Exception exception)

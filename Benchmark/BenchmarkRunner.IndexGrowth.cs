@@ -69,7 +69,7 @@ public partial class BenchmarkRunner
                 $"The measured mix should fill the delta exactly: {mix.Growths.Length} growths, {mix.FinalDeltaEntries} of {volume.Capacities.DeltaCapacity} delta entries."));
         }
 
-        _output.WriteLine(FormattableString.Invariant(
+        await _output.WriteLineAsync(FormattableString.Invariant(
             $"Mix: {mix.Changes} name changes through the journal path, half creating a file under a new name on reused headroom records, half renaming a file to an existing name; the delta is full"));
         LogPhases("growth-compacting", MeasureGrowths(session.Block, targetPath, true, iterations));
         LogPhases("growth-mix-verbatim", MeasureGrowths(session.Block, targetPath, false, iterations));

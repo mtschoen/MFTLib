@@ -330,10 +330,11 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             trace.Reach("creating the block file");
             // The live handle is handed over the way a real producer transfers ownership: closing and reopening it
             // here would add a runtime view flush to the guarded window that no hook can script.
-            var block = SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial, journalIdentifier: 7,
-                nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe, store: request.Store);
+            var result = new MftBlockProduceResult(SeededBlocks.BuildObserved(request.BlockPath, request.VolumeSerial,
+                journalIdentifier: 7, nextUsn: 4096, SeededBlocks.SeededMoment, trace.Observe, store: request.Store),
+                SkippedRecordCount: 0);
             trace.Reach("block written");
-            return new MftBlockProduceResult(block, SkippedRecordCount: 0);
+            return result;
         }
     }
 

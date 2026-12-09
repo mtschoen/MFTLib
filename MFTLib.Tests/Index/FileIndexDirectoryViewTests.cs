@@ -53,7 +53,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         Assert.AreEqual(SourcePath, root.Path);
         Assert.AreEqual(SourceRow, root.RecordKey.RecordNumber);
         Assert.IsNull(root.Parent);
-        Assert.AreEqual(SourceRow, index.Find(Path.Combine(SourcePath, "a.txt"))!.Value.Parent!.Value.RecordKey.RecordNumber);
+        Assert.AreEqual(SourceRow, index.Find(Path.Combine(SourcePath, "a.txt"), CancellationToken.None)!.Value.Parent!.Value.RecordKey.RecordNumber);
     }
 
     [TestMethod]

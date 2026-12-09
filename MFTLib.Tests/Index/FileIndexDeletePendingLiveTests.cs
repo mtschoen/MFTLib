@@ -80,7 +80,7 @@ public sealed class FileIndexDeletePendingLiveTests
         await File.WriteAllTextAsync(filePath, "held-handle-delete", TestContext.CancellationToken);
 
         FileChange pendingChange;
-        using (new FileStream(filePath, FileMode.Open, FileAccess.Read,
+        await using (new FileStream(filePath, FileMode.Open, FileAccess.Read,
                    FileShare.ReadWrite | FileShare.Delete))
         {
             File.Delete(filePath);

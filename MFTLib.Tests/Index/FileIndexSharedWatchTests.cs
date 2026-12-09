@@ -16,9 +16,9 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), TestContext.CancellationToken);
         var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work, TestContext);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
@@ -41,9 +41,9 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), TestContext.CancellationToken);
         var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work, TestContext);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
@@ -80,9 +80,9 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = false };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), TestContext.CancellationToken);
         var probe = new VolumeFaultDiagnostics(watches, fixture.Volume, volume, source, work, TestContext);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
@@ -109,8 +109,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var first = new List<WatchFault>();
@@ -132,8 +132,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var gate = fixture.HoldProduction();
@@ -158,8 +158,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         var first = new List<long>();
         var second = new List<long>();
         volume.WatchStateChanged += change => first.Add(change.Watch.StateVersion);
@@ -183,8 +183,8 @@ public sealed class FileIndexSharedWatchTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken));
         if (mode == "ready")
         {
             await volume.StartWatchingAsync(CancellationToken.None);
@@ -256,8 +256,8 @@ public sealed class FileIndexSharedWatchTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken));
         var gate = new TestGate();
         watches.HoldStart(gate, observeToken: false);
         using var cancellation = new CancellationTokenSource();
@@ -310,8 +310,8 @@ public sealed class FileIndexSharedWatchTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
-        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath)));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken));
+        var source = cleanup.Add(await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken));
         var gate = new TestGate();
         watches.HoldStart(gate, observeToken: false);
         var first = volume.StartWatchingAsync(CancellationToken.None);
@@ -340,8 +340,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.WaitForCatchUpAsync(CancellationToken.None);
 
@@ -355,8 +355,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         await source.WaitForCatchUpAsync(CancellationToken.None);
@@ -375,8 +375,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.NotApplicable, (await source.StopWatchingAsync(CancellationToken.None)).Outcome);
@@ -388,9 +388,9 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var firstFault = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -416,8 +416,8 @@ public sealed class FileIndexSharedWatchTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.StartWatchingAsync(CancellationToken.None);
         var ownFault = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);

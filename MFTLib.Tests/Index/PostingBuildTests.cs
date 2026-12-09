@@ -42,7 +42,7 @@ public sealed class PostingBuildTests : IDisposable
     {
         using var block = TestBlocks.Create(_blockPath);
 
-        new BlockWriter(block).Complete(Moment, null);
+        new BlockWriter(block).Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         Assert.IsTrue(block.Header.IsComplete);
         Assert.IsTrue(block.PostingsBuilt);
@@ -66,7 +66,7 @@ public sealed class PostingBuildTests : IDisposable
         // Rows 6 to 8 are a gap with no descriptor at all.
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(9, "c.txt", FileColumns()));
 
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         var a = NameIdOf(block, 1);
         var b = NameIdOf(block, 2);
@@ -93,7 +93,7 @@ public sealed class PostingBuildTests : IDisposable
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(row, row % 10 == 0 ? "other" : "index.js", FileColumns()));
         }
 
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         var shared = NameIdOf(block, 1);
         var list = BaseList(block, shared);
@@ -110,13 +110,13 @@ public sealed class PostingBuildTests : IDisposable
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "", RootColumns));
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "old", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         Assert.AreEqual(WriteRefusal.None, writer.TryRenameRow(1, "new", 0));
         block.DeltaEntries[1] = new DeltaEntry { Row = 1, NameId = NameIdOf(block, 1), Next = 0 };
         block.DeltaHeads[(int)(NameIdOf(block, 1) & (block.BucketCount - 1))] = 1;
         block.PublishDeltaEntryCount(1);
 
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         Assert.AreEqual(0u, block.Header.DeltaEntryCount);
         Assert.AreEqual(0u, block.DeltaEntryCount);
@@ -155,7 +155,7 @@ public sealed class PostingBuildTests : IDisposable
         Assert.AreEqual(2, canceller.Reports, "the cancelling report is the start of the placing pass");
         Assert.IsFalse(block.Header.IsComplete);
 
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         Assert.IsTrue(block.Header.IsComplete);
         Assert.IsNull(PostingIntegrity.Check(block));
     }
@@ -168,7 +168,7 @@ public sealed class PostingBuildTests : IDisposable
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "", RootColumns));
         var reports = 0;
 
-        writer.Complete(Moment, null, () => reports++);
+        writer.Complete(Moment, null, () => reports++, cancellationToken: TestContext.CancellationToken);
 
         Assert.AreEqual(2, reports);
     }
@@ -181,7 +181,7 @@ public sealed class PostingBuildTests : IDisposable
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
         FileRow.WriteDescriptorWord(ref block.Rows[0], block.NameEntryCount + 1, RowFlags.InUse);
 
-        Assert.ThrowsExactly<InvalidDataException>(() => writer.Complete(Moment, null));
+        Assert.ThrowsExactly<InvalidDataException>(() => writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken));
 
         Assert.IsFalse(block.Header.IsComplete);
     }
@@ -193,7 +193,7 @@ public sealed class PostingBuildTests : IDisposable
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "a", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         // Rename row 1 behind the writer's back, so the new name gets no delta entry.
         Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, "b", out var nameId));
         FileRow.WriteDescriptorWord(ref block.Rows[1], nameId, RowFlags.InUse);
@@ -211,7 +211,7 @@ public sealed class PostingBuildTests : IDisposable
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "a", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         (block.PostingRows[0], block.PostingRows[1]) = (block.PostingRows[1], block.PostingRows[0]);
 
         StringAssert.Contains(PostingIntegrity.Check(block), "ascending");
@@ -223,7 +223,7 @@ public sealed class PostingBuildTests : IDisposable
         using var block = TestBlocks.Create(_blockPath, slotCapacity: 64, namePoolCapacity: 4096);
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         var nameId = NameIdOf(block, 0);
         block.DeltaEntries[1] = new DeltaEntry { Row = 0, NameId = nameId, Next = 0 };
         block.DeltaHeads[(int)((nameId + 1) & (block.BucketCount - 1))] = 1;
@@ -238,7 +238,7 @@ public sealed class PostingBuildTests : IDisposable
         using var block = TestBlocks.Create(_blockPath, slotCapacity: 64, namePoolCapacity: 4096);
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         block.PublishDeltaEntryCount(1);
 
         StringAssert.Contains(PostingIntegrity.Check(block), "unreachable");
@@ -251,7 +251,7 @@ public sealed class PostingBuildTests : IDisposable
         {
             Assert.AreEqual(WriteRefusal.None, new BlockWriter(block).TryWriteRow(0, "a", FileColumns()));
             Assert.IsFalse(block.PostingsBuilt);
-            new BlockWriter(block).Complete(Moment, null);
+            new BlockWriter(block).Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         }
 
         using var reopened = BlockFile.Open(_blockPath, 0x0BADF00D, out var validation);
@@ -272,7 +272,7 @@ public sealed class PostingBuildTests : IDisposable
             namePoolCapacity: 4096);
         var writer = new BlockWriter(source);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "a", FileColumns()));
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         Assert.IsTrue(target.TryAdoptPublishedCursors(source.Header));
 

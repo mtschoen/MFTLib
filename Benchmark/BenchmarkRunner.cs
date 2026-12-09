@@ -37,7 +37,7 @@ public partial class BenchmarkRunner
         ("mft-enumeration", (runner, arguments) => runner.RunMftEnumerationAsync(arguments)),
     ];
 
-    public Task<int> RunAsync(string[] arguments)
+    public async Task<int> RunAsync(string[] arguments)
     {
         if (arguments.Length > 0)
         {
@@ -45,13 +45,13 @@ public partial class BenchmarkRunner
             {
                 if (arguments[0].Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
-                    return handler(this, arguments[1..]);
+                    return await handler(this, arguments[1..]).ConfigureAwait(false);
                 }
             }
         }
 
-        _output.WriteLine($"Usage: Benchmark.exe <{string.Join('|', Verbs.Select(verb => verb.Name))}> ...");
-        return Task.FromResult(1);
+        await _output.WriteLineAsync($"Usage: Benchmark.exe <{string.Join('|', Verbs.Select(verb => verb.Name))}> ...");
+        return 1;
     }
 
     static bool TryParseTrailingIterations(string[] arguments, int defaultIterations, out int iterations)

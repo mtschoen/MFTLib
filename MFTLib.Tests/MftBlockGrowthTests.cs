@@ -139,7 +139,7 @@ public sealed class MftBlockGrowthTests : IDisposable
 
             Assert.AreNotEqual(WriteRefusal.None, writer.TryWriteRow(100, "overflow", new RowColumns(5, RowFlags.InUse, 0, 0, 0, 0)));
             writer.MarkCapacityExhausted();
-            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null);
+            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
             return new MftBlockProduceResult(created, 0);
         }).Block;
 

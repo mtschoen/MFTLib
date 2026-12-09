@@ -133,7 +133,7 @@ public class JournalCloseCoalescingLiveTests
         await File.AppendAllTextAsync(tempPath, "modify", CancellationToken.None);
         if (holdShareDeleteHandleAcrossDelete)
         {
-            using var heldHandle = new FileStream(tempPath, FileMode.Open, FileAccess.Read,
+            await using var heldHandle = new FileStream(tempPath, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
             File.Delete(tempPath);
         }

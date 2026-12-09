@@ -98,7 +98,7 @@ public sealed class FileIndexEnumerateTests : IndexTreeTestBase
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void StartAndAbandonAnEnumeration(FileIndex index)
     {
-        var enumerable = index.Enumerate(new SearchQuery("file"));
+        var enumerable = index.Enumerate(new SearchQuery("file"), CancellationToken.None);
         var getEnumerator = typeof(System.Collections.IEnumerable).GetMethod(nameof(System.Collections.IEnumerable.GetEnumerator))!;
         var enumerator = (System.Collections.IEnumerator)getEnumerator.Invoke(enumerable, null)!;
         _ = enumerator.MoveNext();

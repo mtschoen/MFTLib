@@ -67,6 +67,7 @@ sealed class MemoryBlockStore(TimeProvider clock) : BlockStore, IDisposable
         MemoryMappedViewAccessor? view = null;
         try
         {
+            // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned mapping parts; the catch disposes it on every other exit
             view = section.File.CreateViewAccessor(0, length, MemoryMappedFileAccess.ReadWrite);
             if (!deleteOnClose)
             {

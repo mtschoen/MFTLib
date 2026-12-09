@@ -53,10 +53,10 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
     static RootBlockRelease ReleaseStateOf(FileIndex index) =>
         index.CurrentBlock!.ReleaseState;
 
-    async Task RescanSecondRootAsync(FileIndex secondIndex)
+    Task<RootOperationResult> RescanSecondRootAsync(FileIndex secondIndex)
     {
         _secondTree!.AddFile(Path.Combine(_secondTree.RootPath, $"added-{++_rescanCount}.md"), length: 5);
-        await secondIndex.RescanAsync(TestContext.CancellationToken);
+        return secondIndex.RescanAsync(TestContext.CancellationToken);
     }
 
     /// <summary>Collects until the release completes or the pass limit is reached; no sleeping or timing.</summary>

@@ -111,7 +111,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
                 .ToArray();
             foreach (var entry in index.Search(new SearchQuery(null, IsDirectory: false), TestContext.CancellationToken))
             {
-                Assert.IsTrue(NamePool.TryFindOrdinal(index.CurrentBlock!.Block, entry.Name, out var nameId));
+                Assert.IsTrue(NamePool.TryFindOrdinal(index.CurrentBlock!.Block, entry.Name, TestContext.CancellationToken, out var nameId));
                 Assert.AreEqual(entry.Name, NamePool.Read(index.CurrentBlock.Block, nameId).ToString());
             }
             Assert.AreSequenceEqual(

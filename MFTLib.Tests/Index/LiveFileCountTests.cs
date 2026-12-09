@@ -189,7 +189,7 @@ public sealed class LiveFileCountTests
 
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishedTask = finished.Task;
-        var reader = Task.Run(() => SampleStatusUntilFinished(index, firstBatch, finishedTask, directoryCount));
+        var reader = Task.Run(() => SampleStatusUntilFinished(index, firstBatch, finishedTask, directoryCount), CancellationToken.None);
 
         try
         {
@@ -228,7 +228,7 @@ public sealed class LiveFileCountTests
 
     static void SampleStatusUntilFinished(FileIndex index, TestGate firstBatch, Task finished, uint directoryCount)
     {
-        firstBatch.Entered.Wait();
+        firstBatch.Entered.Wait(CancellationToken.None);
         firstBatch.Release();
         while (!finished.IsCompleted)
         {

@@ -156,6 +156,7 @@ public sealed partial class FileIndex
     // No caller token: a direct apply has no stop of its own, and the index's disposal token would
     // let disposal turn a batch already queued for the gate into a cancellation instead of the
     // ObjectDisposedException a disposed index reports.
+#pragma warning disable AsyncFixer01 // Validation failures must fault the returned task, not throw at invocation.
     internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(VolumeKey root,
         IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
     {
@@ -168,6 +169,7 @@ public sealed partial class FileIndex
 
         return await ApplyJournalEntriesAsync(entries, journalIdentifier, nextUsn).ConfigureAwait(false);
     }
+#pragma warning restore AsyncFixer01
 
     internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(
         IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)

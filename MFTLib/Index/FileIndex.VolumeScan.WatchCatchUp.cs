@@ -63,7 +63,7 @@ public sealed partial class FileIndex
         /// </summary>
         void CancelRestartPendingWaiterLocked()
         {
-            TakeRestartPendingWaiterLocked()?.TrySetCanceled();
+            TakeRestartPendingWaiterLocked()?.TrySetCanceled(CancellationToken.None);
         }
     }
 }

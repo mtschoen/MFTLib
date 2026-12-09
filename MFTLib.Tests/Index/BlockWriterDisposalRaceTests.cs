@@ -52,7 +52,7 @@ public class BlockWriterDisposalRaceTests
             using var access = block.TakeAccess();
             return writer.TryWriteRowUnderAccess(access, 1, "report.pdf", FileColumns()) == WriteRefusal.None &&
                    writer.TryWriteRowUnderAccess(access, 2, "second.pdf", FileColumns()) == WriteRefusal.None;
-        });
+        }, TestContext.CancellationToken);
         try
         {
             // the writer never reached the row capture, so the race was never set up
@@ -101,7 +101,7 @@ public class BlockWriterDisposalRaceTests
         Assert.ThrowsExactly<ObjectDisposedException>(writer.MarkCapacityExhausted);
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.SetJournalCursor(1, 2));
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.BumpGeneration());
-        Assert.ThrowsExactly<ObjectDisposedException>(() => writer.Complete(Moment, null));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken));
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = writer.RowCount);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = writer.CapacityExhausted);
     }

@@ -9,7 +9,7 @@ static class CancellationWaits
     public static async Task UntilCancelledAsync(CancellationToken cancellationToken)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = cancellationToken.Register(
+        await using var registration = cancellationToken.Register(
             static (state, token) => ((TaskCompletionSource)state!).TrySetCanceled(token),
             completion);
         await completion.Task.ConfigureAwait(false);

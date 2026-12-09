@@ -14,13 +14,13 @@ public partial class BenchmarkRunner
     internal void PrintMultiNameExactMedian(FileIndex index, int iterations, Action<string> log)
     {
         var set = new FileIndexSet([index]);
-        var results = set.SearchExactNames(MultiNameQueryNames);
+        var results = set.SearchExactNames(MultiNameQueryNames, cancellationToken: CancellationToken.None);
         var differing = CountMultiNameDifferingRows(set, results);
         var samples = new double[iterations];
         for (var iteration = 0; iteration < iterations; iteration++)
         {
             var started = _timeProvider.GetTimestamp();
-            results = set.SearchExactNames(MultiNameQueryNames);
+            results = set.SearchExactNames(MultiNameQueryNames, cancellationToken: CancellationToken.None);
             samples[iteration] = _timeProvider.GetElapsedTime(started).TotalMilliseconds;
         }
 

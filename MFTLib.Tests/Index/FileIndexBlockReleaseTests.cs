@@ -165,7 +165,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
             // Stands in for the snapshot finalizer: the same non-waiting release call, held at the
             // exact point the finalizer reaches once the flag is set and before a block is unmapped.
-            var competingRelease = Task.Run(retiredRelease.ReleaseUnborrowed);
+            var competingRelease = Task.Run(retiredRelease.ReleaseUnborrowed, TestContext.CancellationToken);
             TestGate.WaitSynchronously(reachedTheGate.Entered);
 
             var disposal = index.DisposeAsync().AsTask();
@@ -384,7 +384,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
             MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             await index.RescanAsync(CancellationToken.None);
 
-            var competingRelease = Task.Run(retiredRelease.ReleaseUnborrowed);
+            var competingRelease = Task.Run(retiredRelease.ReleaseUnborrowed, TestContext.CancellationToken);
             TestGate.WaitSynchronously(reachedTheGate.Entered);
 
             MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "third.md"), length: 5);

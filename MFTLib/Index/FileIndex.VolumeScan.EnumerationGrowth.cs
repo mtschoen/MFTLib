@@ -45,7 +45,8 @@ public sealed partial class FileIndex
                         exhausted.Block.Header.Flags &= ~BlockFlags.CapacityExhausted;
                     }
 
-                    BlockCopier.Copy(exhausted.Block, replacement, buildPostings: false, complete: false);
+                    BlockCopier.Copy(exhausted.Block, replacement, buildPostings: false, complete: false,
+                        CancellationToken.None);
                     // Dispose first: private blocks delete on close; canonical blocks need an
                     // explicit deletion while the caller still holds their cache owner lock.
                     Dispose();

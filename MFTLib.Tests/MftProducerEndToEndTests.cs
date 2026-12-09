@@ -226,7 +226,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
     static List<(string Name, FileEntry Entry)> CollectFileRows(FileIndex index)
     {
         var rows = new List<(string Name, FileEntry Entry)>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false)))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false), CancellationToken.None))
         {
             rows.Add((row.Name.ToString(), row.ToEntry()));
         }

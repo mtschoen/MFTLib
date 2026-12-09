@@ -30,7 +30,7 @@ public class FileIndexWatchFailedRescanTests
     static void AssertStillFaulted(WatchHarness harness, RootStatus before, RootBlock original, int startCount)
     {
         var after = harness.RootFor('T');
-        Assert.AreSame(original, harness.IndexFor('T').RootEntry().RootBlock);
+        Assert.AreSame(original, harness.IndexFor('T').RootEntry(CancellationToken.None).RootBlock);
         Assert.AreEqual(before.Watch.FailureMessage, after.Watch.FailureMessage);
         Assert.AreEqual(WatchState.Faulted, after.Watch.State);
         Assert.AreEqual(before.Watch.CheckpointLoss, after.Watch.CheckpointLoss);

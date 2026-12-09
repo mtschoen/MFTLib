@@ -82,7 +82,7 @@ static class InlineContentIndexes
 
     /// <summary>The entry of the row with this record number, deleted ones included.</summary>
     internal static FileEntry Entry(FileIndex index, uint record) =>
-        index.Search(new SearchQuery(null, IncludeDeleted: true)).Single(entry => entry.RecordKey.RecordNumber == record);
+        index.Search(new SearchQuery(null, IncludeDeleted: true), CancellationToken.None).Single(entry => entry.RecordKey.RecordNumber == record);
 
     internal static Task<MftBlockProduceResult> Produce(MftBlockProduceRequest request, CancellationToken _) =>
         Task.FromResult(new MftBlockProduceResult(Build(request), SkippedRecordCount: 0));

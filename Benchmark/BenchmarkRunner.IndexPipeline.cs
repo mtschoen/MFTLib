@@ -9,7 +9,7 @@ public partial class BenchmarkRunner
     {
         if (!TryParsePipelineArguments(arguments, out var rows, out var distinctNames, out var iterations))
         {
-            _output.WriteLine("Usage: Benchmark.exe index-pipeline --synthetic N [--distinct-names N] [--iterations K]");
+            await _output.WriteLineAsync("Usage: Benchmark.exe index-pipeline --synthetic N [--distinct-names N] [--iterations K]");
             return 1;
         }
 
@@ -17,10 +17,10 @@ public partial class BenchmarkRunner
         try
         {
             LogSystemInfo(_output.WriteLine);
-            _output.WriteLine($"Rows: {rows}; Distinct names: {distinctNames}; Iterations: {iterations}");
-            _output.WriteLine("ASCII names, sequential slots; after the vocabulary is written, names use a multiplicative permutation.");
-            _output.WriteLine("One fresh-block warmup, then fresh blocks; completion includes posting construction and flush.");
-            _output.WriteLine("Row passes warm their pages once; name pass consumes every character. Allocation and disposal are not timed.");
+            await _output.WriteLineAsync($"Rows: {rows}; Distinct names: {distinctNames}; Iterations: {iterations}");
+            await _output.WriteLineAsync("ASCII names, sequential slots; after the vocabulary is written, names use a multiplicative permutation.");
+            await _output.WriteLineAsync("One fresh-block warmup, then fresh blocks; completion includes posting construction and flush.");
+            await _output.WriteLineAsync("Row passes warm their pages once; name pass consumes every character. Allocation and disposal are not timed.");
             double[][] samples = [new double[iterations], new double[iterations], new double[iterations], new double[iterations]];
 
             long metadataChecksum = 0;
@@ -65,13 +65,13 @@ public partial class BenchmarkRunner
             string[] labels = ["block-completion", "posting-rebuild", "rows-metadata", "rows-names"];
             foreach (var (label, timings) in labels.Zip(samples))
             {
-                _output.WriteLine($"--- {label} ---");
+                await _output.WriteLineAsync($"--- {label} ---");
                 var median = Median(timings);
-                _output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms"));
+                await _output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms"));
             }
-            _output.WriteLine($"Metadata Checksum: {metadataChecksum}; Name Checksum: {nameChecksum}");
+            await _output.WriteLineAsync($"Metadata Checksum: {metadataChecksum}; Name Checksum: {nameChecksum}");
             RunPipelinePaths(directory.FullName, rows, iterations);
-            _output.WriteLine("Memory scope: whole pipeline, including synthetic input generation, warmup and all iterations; not per-scenario.");
+            await _output.WriteLineAsync("Memory scope: whole pipeline, including synthetic input generation, warmup and all iterations; not per-scenario.");
             PrintMemory(await capture.FinishAsync().ConfigureAwait(false), _output.WriteLine);
             return 0;
         }

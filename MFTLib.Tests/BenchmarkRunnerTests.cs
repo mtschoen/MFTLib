@@ -261,7 +261,7 @@ public partial class BenchmarkRunnerTests
             var writer = new BlockWriter(block);
             writer.TryWriteRow(0, Path.Combine(directory, "missing-root"),
                 new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0));
-            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null);
+            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: CancellationToken.None);
         }
         using var owner = locked ? BlockOwnerLock.TryAcquire(path) : null;
         Assert.AreEqual(1, await _runner.RunAsync(["index", "--cache-directory", directory]));
@@ -283,7 +283,7 @@ public partial class BenchmarkRunnerTests
             writer.TryWriteRow(5, "", new RowColumns(5, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0));
             block.Header.UsnJournalIdentifier = 123;
             block.Header.UsnNextUsn = 456;
-            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null);
+            writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: CancellationToken.None);
         }
         Assert.AreEqual(0, await _runner.RunAsync(["index", "--cache-directory", directory]),
             _output.ToString());

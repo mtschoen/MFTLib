@@ -27,7 +27,7 @@ public sealed class DeletePendingPostingTests : TempDirectoryTestBase
         var writer = new BlockWriter(block);
         writer.TryWriteRow(0, "", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, Moment.Ticks, 0));
         writer.TryWriteRow(1, "a.txt", FileColumns);
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         RootBlock[] snapshot = [new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'))];
         return (block, writer, snapshot);
     }

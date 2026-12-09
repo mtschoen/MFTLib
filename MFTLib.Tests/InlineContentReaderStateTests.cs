@@ -292,7 +292,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
     {
         var path = WriteDump(1024, 4096, Files(4096, 32));
 
-        var answers = InlineContentDump.Read(path, (100, 1), (2100, 1), (4000, 1));
+        var answers = InlineContentDump.Read(path, CancellationToken.None, (100, 1), (2100, 1), (4000, 1)).Answers;
 
         Assert.IsTrue(answers.All(answer => answer.Outcome == InlineContentOutcome.Returned), "every lookup ran");
         Assert.AreEqual(0UL, NativeTestHooks.NativeGetInlineSegmentProbes(),
@@ -361,7 +361,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
         // Records far apart are separate reads, so the Nth read is the Nth record.
         NativeTestHooks.NativeSetReadFailCountdown(failingRead);
 
-        var answers = InlineContentDump.Read(path, (100, 1), (2100, 1), (4000, 1));
+        var answers = InlineContentDump.Read(path, CancellationToken.None, (100, 1), (2100, 1), (4000, 1)).Answers;
 
         for (var index = 0; index < answers.Length; index++)
         {
@@ -417,7 +417,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
             native(reader, ref call, out result);
         };
 
-        var answer = InlineContentDump.Read(path, (20, 1))[0];
+        var answer = InlineContentDump.Read(path, CancellationToken.None, (20, 1)).Answers[0];
 
         Assert.AreEqual(InlineContentOutcome.Superseded, answer.Outcome,
             "the record's sequence number is 1, and 0x10001 is not 1");
@@ -475,7 +475,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
             Tamper(tamper, call.Requests, ref result);
         };
 
-        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => InlineContentDump.Read(path, (20, 1)));
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => InlineContentDump.Read(path, CancellationToken.None, (20, 1)).Answers);
 
         Assert.Contains(expectedMessage, failure.Message);
     }
@@ -491,7 +491,7 @@ public sealed partial class InlineContentReaderStateTests : IDisposable
             result.Cancelled = 1;
         };
 
-        Assert.ThrowsExactly<OperationCanceledException>(() => InlineContentDump.Read(path, (20, 1)));
+        Assert.ThrowsExactly<OperationCanceledException>(() => InlineContentDump.Read(path, CancellationToken.None, (20, 1)).Answers);
     }
 
     [TestMethod]

@@ -23,7 +23,7 @@ public sealed class FileIndexWatchRequestIdentityTests
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
         await using var cleanup = new IndexDisposalScope();
-        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume));
+        var volume = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
         var gate = new TestGate();
         watches.HoldStart(gate, observeToken: false);
         using var cancellation = new CancellationTokenSource();
@@ -79,8 +79,8 @@ public sealed class FileIndexWatchRequestIdentityTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         await volume.StartWatchingAsync(CancellationToken.None);
         var sourceView = (FileIndex.IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!

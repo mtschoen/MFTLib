@@ -158,7 +158,7 @@ public sealed class CacheDirectoryDeletionLiveOwnerTests : IndexTreeTestBase
         CacheDirectory.Hooks._beforeDelete = gate.ParkOnce;
         // Runs DeleteCached on a background thread so it can park mid-delete, still holding
         // the candidate block's owner lock, while this thread races opens against it.
-        var deleteTask = Task.Run(() => CacheDirectory.DeleteCached(CacheDirectoryPath));
+        var deleteTask = Task.Run(() => CacheDirectory.DeleteCached(CacheDirectoryPath), TestContext.CancellationToken);
         await gate.Parked;
 
         await using (var cacheOnlyOpen = await FileIndex.OpenAsync(Options(cacheOnly: true), CancellationToken.None))

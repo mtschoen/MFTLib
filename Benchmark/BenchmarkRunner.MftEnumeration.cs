@@ -109,7 +109,7 @@ public partial class BenchmarkRunner
         return !(seen.Contains("--synthetic") && seen.Contains("--dump"));
     }
 
-    async Task MeasureMftEnumerationAsync(string dumpPath, string inputDescription, int iterations,
+    Task MeasureMftEnumerationAsync(string dumpPath, string inputDescription, int iterations,
         Action<string> log)
     {
         ulong examined;
@@ -125,8 +125,7 @@ public partial class BenchmarkRunner
         log($"Runs: one untimed warm-up, then the median of {iterations}; each run opens a fresh index over the dump source (never cached)");
         log("Timing: scan is FileIndex.OpenAsync until the root is Ready; row passes run on that open index; disposal is not timed");
         log("Records per second: MFT records examined for the scan; index slots covered for row passes (exact matching reads name postings)");
-        await MeasureMftEnumerationScenariosAsync(dumpPath, MftEnumerationScenarios, iterations, examined, log)
-            .ConfigureAwait(false);
+        return MeasureMftEnumerationScenariosAsync(dumpPath, MftEnumerationScenarios, iterations, examined, log);
     }
 
     /// <summary>

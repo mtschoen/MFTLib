@@ -28,7 +28,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
     static void AssertRowViews(FileIndex index)
     {
         var seen = 0;
-        foreach (var row in index.EnumerateRows(new SearchQuery(null)))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null), CancellationToken.None))
         {
             var entry = row.ToEntry();
             Assert.AreEqual(entry.Name, row.Name.ToString());
@@ -56,7 +56,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
         ref var first = ref block.Rows[0];
         var descriptor = FileRow.ReadDescriptorWord(in first);
         FileRow.WriteDescriptorWord(ref first, uint.MaxValue, FileRow.DescriptorFlags(descriptor));
-        using var enumerator = index.EnumerateRows(new SearchQuery(null)).GetEnumerator();
+        using var enumerator = index.EnumerateRows(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         InvalidDataException? prematureRead = null;
         try
         {
@@ -89,7 +89,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
         await using var index = await _fixture.OpenAsync();
         var writer = new BlockWriter(index.CurrentBlock!.Block);
         Assert.AreEqual(WriteRefusal.None, writer.TryRenameRow(0, original, 0));
-        using var enumerator = index.EnumerateRows(new SearchQuery(null)).GetEnumerator();
+        using var enumerator = index.EnumerateRows(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Assert.IsTrue(enumerator.MoveNext());
         Assert.AreEqual(WriteRefusal.None, writer.TryRenameRow(0, "replacement.txt", 0));
         var row = enumerator.Current;
@@ -107,7 +107,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
 
     static void AssertReleasedNameRejected(FileIndex index)
     {
-        using var enumerator = index.EnumerateRows(new SearchQuery(null)).GetEnumerator();
+        using var enumerator = index.EnumerateRows(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Assert.IsTrue(enumerator.MoveNext());
         var row = enumerator.Current;
         enumerator.Dispose();
@@ -134,7 +134,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
 
     static void CreateWithoutIteration(FileIndex index)
     {
-        index.EnumerateRows(new SearchQuery(null));
+        index.EnumerateRows(new SearchQuery(null), CancellationToken.None);
     }
 
     [TestMethod]
@@ -150,7 +150,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
 
     static void AssertDisposedAccess(FileIndex index, bool throughCopy, bool readCurrent)
     {
-        using var enumerator = index.EnumerateRows(new SearchQuery(null)).GetEnumerator();
+        using var enumerator = index.EnumerateRows(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Assert.IsTrue(enumerator.MoveNext());
         using var copy = enumerator;
         enumerator.Dispose();
@@ -187,7 +187,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
 
     static void AssertStaleCopyRejected(FileIndex index, bool readCurrent)
     {
-        using var enumerator = index.EnumerateRows(new SearchQuery("")).GetEnumerator();
+        using var enumerator = index.EnumerateRows(new SearchQuery(""), CancellationToken.None).GetEnumerator();
         Assert.IsTrue(enumerator.MoveNext());
         var exportedRow = enumerator.Current;
         using var copy = enumerator;
@@ -252,7 +252,7 @@ public sealed class FileIndexEnumerateRowsTests : IDisposable
         copy.Dispose();
         Assert.AreEqual(0, index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
 
-        using var later = index.EnumerateRows(new SearchQuery(null)).GetEnumerator();
+        using var later = index.EnumerateRows(new SearchQuery(null), CancellationToken.None).GetEnumerator();
         Assert.AreEqual(1, index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
         Assert.IsTrue(later.MoveNext());
     }

@@ -135,7 +135,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
     /// </summary>
     public void Visit(DateTimeOffset now)
     {
-        if (!_writeLock.Wait(0))
+        if (!_writeLock.Wait(0, CancellationToken.None))
         {
             // The write in flight is this interval's write.
             lock (_gate)

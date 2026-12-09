@@ -132,7 +132,7 @@ public sealed class RowScanningContractTests
     {
         if (rows)
         {
-            foreach (var row in index.EnumerateRows(new SearchQuery(null)))
+            foreach (var row in index.EnumerateRows(new SearchQuery(null), CancellationToken.None))
             {
                 _ = row.Size;
                 RecordVisit(index, throwFromBody, record);
@@ -141,7 +141,7 @@ public sealed class RowScanningContractTests
         }
         else
         {
-            foreach (var entry in index.Enumerate(new SearchQuery(null)))
+            foreach (var entry in index.Enumerate(new SearchQuery(null), CancellationToken.None))
             {
                 _ = entry.Size;
                 RecordVisit(index, throwFromBody, record);

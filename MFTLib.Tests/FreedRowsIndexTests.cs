@@ -117,7 +117,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     static void AssertRowDeletionFiltering(FileIndex index)
     {
         var names = new List<string>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false)))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false), CancellationToken.None))
         {
             names.Add(row.Name.ToString());
         }
@@ -127,7 +127,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
         Assert.ContainsSingle(name => name == "dup.txt", names);
 
         var deletedNames = new List<string>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false, IncludeDeleted: true)))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false, IncludeDeleted: true), CancellationToken.None))
         {
             if (row.IsDeleted)
             {

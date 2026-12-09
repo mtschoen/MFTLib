@@ -33,7 +33,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
             writer.TryWriteRow(0, "", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, ChangeMoment.Ticks, 0));
             writer.TryWriteRow(1, "Documents", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, ChangeMoment.Ticks, 0));
             writer.TryWriteRow(2, "readme.md", new RowColumns(1, RowFlags.InUse, 32, 100, ChangeMoment.Ticks, 0));
-            writer.Complete(ChangeMoment, null);
+            writer.Complete(ChangeMoment, null, cancellationToken: TestContext.CancellationToken);
         }
 
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
@@ -311,8 +311,8 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public async Task ApplyJournalEntries_UnknownRootThrows()
     {
-        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => _index!.ApplyJournalEntriesAsync('Q', [], 0, 0));
+        var batch = _index!.ApplyJournalEntriesAsync('Q', [], 0, 0);
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => batch);
 
         Assert.AreEqual("root", exception.ParamName);
     }

@@ -114,7 +114,7 @@ public sealed class PostingQueryEquivalenceTests
         builder.AddRow("a.txt", root, RowFlags.InUse, 1, Support.Moment, 0);
         var moved = builder.AddRow("b.txt", root, RowFlags.InUse, 1, Support.Moment, 0);
         builder.Complete(Support.Moment);
-        Assert.IsTrue(MFTLib.Index.NamePool.TryFindOrdinal(builder.OpenForWriting(), "a.txt", out var firstId));
+        Assert.IsTrue(MFTLib.Index.NamePool.TryFindOrdinal(builder.OpenForWriting(), "a.txt", TestContext.CancellationToken, out var firstId));
         builder.MutateNameDescriptor(moved, firstId);
         using var opened = new Support.OpenedRoot(builder);
 

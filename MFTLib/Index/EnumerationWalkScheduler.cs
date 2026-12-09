@@ -87,7 +87,7 @@ sealed class EnumerationWalkScheduler : IDisposable
         Interlocked.Increment(ref _readingCount);
         var job = new ReadJob(directory, extraLease);
         _outstandingJobs.Add(job);
-        job.Task = Task.Run(() => RunJobAsync(job));
+        job.Task = Task.Run(() => RunJobAsync(job), CancellationToken.None);
         return true;
     }
 

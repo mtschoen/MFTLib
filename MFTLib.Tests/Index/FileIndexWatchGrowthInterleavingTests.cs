@@ -60,6 +60,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var canonicalPath = CanonicalPathIn(CacheDirectoryPath, UniqueVolumeSerial);
         var fixture = await OpenAsync(_ =>
         {
+            // aislop-ignore-next-line dotnet/IDISP001 -- held in holder, which the test disposes and the finally disposes again
             holder = new FileStream(canonicalPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
             throw new OperationCanceledException();
         });
@@ -71,7 +72,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             Assert.Contains("deleting the partial replacement",
                 fixture.DiagnosticsLines.Single(line => line.Contains("Could not restore block file", StringComparison.Ordinal)));
 
-            holder!.Dispose();
+            await holder!.DisposeAsync();
             holder = null;
             var changes = await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
 
@@ -87,7 +88,11 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         }
         finally
         {
-            holder?.Dispose();
+            if (holder is not null)
+            {
+                await holder.DisposeAsync();
+            }
+
             await fixture.DisposeAsync();
         }
     }

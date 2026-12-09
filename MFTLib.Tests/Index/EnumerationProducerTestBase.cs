@@ -105,7 +105,7 @@ public abstract class EnumerationProducerTestBase : IndexTreeTestBase
 
         using var lease = EnumerationWalkLimit.EnterAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
         producer.Produce(created.Writer, progress: null, lease, CancellationToken.None, maximumWorkers);
-        created.Writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null);
+        created.Writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
         return [new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: root)];
     }
 

@@ -286,7 +286,7 @@ public sealed class NameSpellingOracleTests
     {
         using var source = new Fixture();
         using var grown = new Fixture(populate: false, slotCapacity: 4096, namePoolCapacity: 1 << 20);
-        BlockCopier.Copy(source.Block, grown.Block, buildPostings: true, complete: true);
+        BlockCopier.Copy(source.Block, grown.Block, buildPostings: true, complete: true, TestContext.CancellationToken);
         grown.Files.AddRange(source.Files);
         foreach (var mode in Enum.GetValues<NameMatchMode>())
         {

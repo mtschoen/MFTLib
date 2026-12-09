@@ -12,8 +12,8 @@ public sealed class FileIndexSharedRoutingTests
     public async Task DirectApply_TwoThrowingViews_DeliversBothAndAggregatesTheirFailures()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var first = new IOException("volume subscriber failed");
         var second = new IOException("directory subscriber failed");
         volume.Changed += _ => throw first;
@@ -23,7 +23,7 @@ public sealed class FileIndexSharedRoutingTests
             SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)));
 
         Assert.AreSequenceEqual(new Exception[] { first, second }, failure.InnerExceptions);
-        Assert.IsNotNull(source.Find(Path.Combine(fixture.SourcePath, "new.txt")));
+        Assert.IsNotNull(source.Find(Path.Combine(fixture.SourcePath, "new.txt"), CancellationToken.None));
     }
 
     [TestMethod]
@@ -32,9 +32,9 @@ public sealed class FileIndexSharedRoutingTests
     public async Task Route_OutsideAndNestedViews_UsesContainment(int row, int parent, int sourceCount, int nestedCount)
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var nested = await fixture.OpenAsync(RootKey.FromDirectory(Path.Combine(fixture.SourcePath, "deeper")));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
+        await using var nested = await fixture.OpenAsync(RootKey.FromDirectory(Path.Combine(fixture.SourcePath, "deeper")), CancellationToken.None);
         var sourceChanges = new List<FileChange>();
         var nestedChanges = new List<FileChange>();
         var volumeChanges = new List<FileChange>();
@@ -53,8 +53,8 @@ public sealed class FileIndexSharedRoutingTests
     public async Task Route_TheViewRootRenamedAway_ReachesTheViewThenItGoesOffline()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var changes = new List<FileChange>();
         source.Changed += changes.Add;
 
@@ -70,15 +70,15 @@ public sealed class FileIndexSharedRoutingTests
     public async Task Route_EntriesAreMintedOnTheReceivingView()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var changes = await SharedScanFixture.ApplyAsync(source,
             SharedScanFixture.Record(34, 30, "deeper", UsnReason.BasicInfoChange, FileAttributes.Directory));
         var anchor = changes.Single().Entry;
 
         Assert.AreEqual(source.Status.Root, anchor.Root);
-        Assert.IsNotEmpty(source.Search(new SearchQuery(null, Subtree: anchor)));
-        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null, Subtree: anchor)));
+        Assert.IsNotEmpty(source.Search(new SearchQuery(null, Subtree: anchor), CancellationToken.None));
+        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null, Subtree: anchor), CancellationToken.None));
     }
 
     [TestMethod]
@@ -86,7 +86,7 @@ public sealed class FileIndexSharedRoutingTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
         await volume.StartWatchingAsync(CancellationToken.None);
         var gate = new TestGate();
         volume.Hooks.BeforeWatchChanged = () =>
@@ -101,7 +101,7 @@ public sealed class FileIndexSharedRoutingTests
         var delivered = 0;
         try
         {
-            work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+            work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), CancellationToken.None);
             work.Changed += _ => Interlocked.Increment(ref delivered);
         }
         finally
@@ -110,7 +110,7 @@ public sealed class FileIndexSharedRoutingTests
         }
         await using var owned = work;
         await batch;
-        Assert.IsNotNull(work.Find(Path.Combine(fixture.WorkPath, "first.txt")));
+        Assert.IsNotNull(work.Find(Path.Combine(fixture.WorkPath, "first.txt"), CancellationToken.None));
         Assert.AreEqual(0, delivered);
         await watch.Publish(new JournalBatch([SharedScanFixture.Record(41, 32, "second.txt", UsnReason.FileCreate)], 7, 5002, []));
         Assert.AreEqual(1, delivered);
@@ -123,9 +123,9 @@ public sealed class FileIndexSharedRoutingTests
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), CancellationToken.None);
         var volumeChanges = new List<FileChange>();
         var sourceChanges = new List<FileChange>();
         var workChanges = new List<FileChange>();
@@ -163,7 +163,7 @@ public sealed class FileIndexSharedRoutingTests
             }
 
             await Task.WhenAll(batch, stop);
-            Assert.IsNotNull(source.Find(Path.Combine(fixture.SourcePath, "created.txt")));
+            Assert.IsNotNull(source.Find(Path.Combine(fixture.SourcePath, "created.txt"), CancellationToken.None));
         }
 
         Assert.HasCount(1, volumeChanges);
@@ -177,9 +177,9 @@ public sealed class FileIndexSharedRoutingTests
     public async Task Route_AMoveAcrossViews_ReachesBothAsRenamed()
     {
         using var fixture = new SharedScanFixture();
-        await using var volume = await fixture.OpenAsync(fixture.Volume);
-        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath));
-        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath));
+        await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
+        await using var work = await fixture.OpenAsync(RootKey.FromDirectory(fixture.WorkPath), CancellationToken.None);
         var sourceChanges = new List<FileChange>();
         var workChanges = new List<FileChange>();
         source.Changed += sourceChanges.Add;
