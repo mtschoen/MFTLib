@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -17,6 +18,7 @@ namespace MFTLib.Tests.Index;
 [DoNotParallelize]
 public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
 {
+    readonly MemoryCacheDirectory _cache = new(new FakeTimeProvider());
     int _productions;
 
     public ConsumerJournalIsolationTests() : base("mftlib-consumer-journal")
@@ -38,13 +40,18 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
         JournalIsolation.ForbidLiveJournalReads();
     }
 
-    FileIndexOptions Options(bool cacheOnly, IIndexWatchSource? source = null) => new FileIndexOptions
+    [TestCleanup]
+    public void CleanupMemoryCache()
     {
+        _cache.Dispose();
+        MemoryCacheGuard.RequireNothingOnDisk(_cache);
+    }
 
-        CacheDirectory = Path.Combine(TestDirectory, "cache"),
+    FileIndexOptions Options(bool cacheOnly, IIndexWatchSource? source = null) => _cache.Apply(new FileIndexOptions
+    {
         MftSource = new MftIndexSource(Produce, source),
         CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TestDirectory, 0xBADF00D));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TestDirectory, 0xBADF00D)));
 
     Task<MftBlockProduceResult> Produce(MftBlockProduceRequest request,
         CancellationToken cancellationToken)

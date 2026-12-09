@@ -1,6 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -16,19 +17,18 @@ public class FileIndexWatchRescanHandoffTests
     public async Task AppliedChange_DeliveredAfterCommit_CanRepeatDuringReplacementCatchUp()
     {
         using var directory = new TempDirectory("mftlib-rescan-events");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var delivering = new TestGate();
         var source = new ScriptedWatchSource();
-        await using var index = await FileIndex.OpenAsync(new FileIndexOptions
+        await using var index = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions
         {
-
-            CacheDirectory = directory.Path,
             MftSource = new MftIndexSource((request, cancellationToken) =>
             {
                 SeededBlocks.Write(request.BlockPath, 1, WatchHarness.JournalIdentifier, 100, moment: SeededBlocks.SeededMoment, store: request.Store);
                 var block = BlockFile.Open(request.Store, request.BlockPath, 1, out _)!;
                 return Task.FromResult(new MftBlockProduceResult(block, 0));
             }, source.IndexSource)
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), directory.Path, 1)), Token);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), directory.Path, 1))), Token);
         var changes = new System.Collections.Concurrent.ConcurrentQueue<FileChange>();
         index.Changed += changes.Enqueue;
         await index.StartWatchingAsync(Token);

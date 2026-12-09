@@ -186,8 +186,7 @@ over a dump or synthetic MFT source set `BlockStore = MemoryBlockDirectory.Anony
 created a memory directory's name on the real disk. Block files left on disk are either the subject of the class (the
 file store contract, owner locks, rename and replacement, delete-on-close, flush, raw byte rewrites, file errors, crash
 residue, and the broker and sample-host paths that open their own indexes) or suites explicitly deferred to later
-rollout work (such as `ConsumerJournalIsolationTests`, `FileIndexConcurrentRescanTests`, and
-`MftDumpBlockProducerTests`).
+rollout work (such as `FileIndexConcurrentRescanTests` and `MftDumpBlockProducerTests`).
 
 The tree is real unless a class overrides `IndexTreeTestBase.UsesMemoryTree`: the fixture then builds a
 `MemoryDirectoryTree` (seeded with `Documents/readme.md` unless `SeedDocuments` is false), points

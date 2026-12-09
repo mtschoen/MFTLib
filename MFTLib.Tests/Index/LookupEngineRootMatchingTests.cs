@@ -1,5 +1,7 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -171,17 +173,13 @@ public class LookupEngineRootMatchingTests
     public async Task Find_IndexedRootWithAndWithoutTrailingSeparatorResolvesIdentically()
     {
         using var rootOwner = new TempDirectory("mftlib-trailing");
-        using var cacheOwner = new TempDirectory("mftlib-trailing-cache", create: false);
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var root = rootOwner.Path;
-        var cacheDirectory = cacheOwner.Path;
         await File.WriteAllTextAsync(Path.Combine(root, "file.txt"), "hello", TestContext.CancellationToken);
         foreach (var indexedRoot in new[] { root, root + Path.DirectorySeparatorChar })
         {
-            await using var index = await FileIndex.OpenAsync(new FileIndexOptions
-            {
-
-                CacheDirectory = cacheDirectory
-            }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), indexedRoot, TestVolumeSerial.GetNext(), ProducerKind.Enumeration)), CancellationToken.None);
+            await using var index = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions()
+                .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), indexedRoot, TestVolumeSerial.GetNext(), ProducerKind.Enumeration))), CancellationToken.None);
 
             var entry = index.Find(Path.Combine(root, "file.txt"), TestContext.CancellationToken);
             Assert.IsTrue(entry.HasValue);
