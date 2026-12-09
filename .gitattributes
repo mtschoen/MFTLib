@@ -25,6 +25,13 @@
 AGENTS.md text eol=lf
 
 ###############################################################################
+# The nightly publish step reads the "Generated at" line of the checked-out report with
+# sed in a Linux job and compares it to the generated one; CRLF leaves a carriage return
+# on that line and the match fails. CI writes this file with LF.
+###############################################################################
+TEST-REPORT.md text eol=lf
+
+###############################################################################
 # Workflow files are read by the Linux runner, whose bash run blocks would carry
 # a trailing carriage return per line under CRLF. .editorconfig says the same.
 ###############################################################################

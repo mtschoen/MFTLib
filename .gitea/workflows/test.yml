@@ -647,6 +647,15 @@ jobs:
             echo 'TEST-REPORT.md is generated on main by CI and must not be edited in a pull request.' >&2
             exit 1
           fi
+      - name: Require LF line endings for the generated report
+        shell: bash
+        run: |
+          set -euo pipefail
+          eol=$(git check-attr eol -- TEST-REPORT.md)
+          if [ "$eol" != 'TEST-REPORT.md: eol: lf' ]; then
+            echo "TEST-REPORT.md must have eol=lf in .gitattributes so publish-report can read its timestamp on Linux (got: $eol)." >&2
+            exit 1
+          fi
 
   # The report carries coverage, so only the nightly (or a manual dispatch on main) publishes it.
   publish-report:
