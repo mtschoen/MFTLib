@@ -18,7 +18,7 @@ public sealed partial class FileIndex
         Retiring
     }
 
-    /// <summary>Where a root stands in its automatic recovery (spec 2.6.5).</summary>
+    /// <summary>Where a root stands in its automatic recovery.</summary>
     enum RecoveryState
     {
         /// <summary>No recovery is queued, running, or waiting for its restarted watch.</summary>

@@ -7,7 +7,7 @@ using static MFTLib.Tests.TestSupport.CatchUpLossTestSupport;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     A scan whose journal catch-up the producer reports lost (spec 2.6.6): its block is
+///     A scan whose journal catch-up the producer reports lost: its block is
 ///     published, unresumable, the root's count rises, and the scan operation rescans the root at
 ///     once until the count reaches <see cref="FileIndex.LostCatchUpRecoveryLimit" />. The losses are
 ///     scripted on the producer's result, since the index trusts the producer's proof and reads no

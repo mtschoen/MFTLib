@@ -6,7 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     Automatic recovery (spec 2.6.5): a <see cref="WatchFaultKind.Volume" /> or
+///     Automatic recovery: a <see cref="WatchFaultKind.Volume" /> or
 ///     <see cref="WatchFaultKind.Apply" /> fault queues a rescan of that root, which restarts its
 ///     watch from the new block. Faults are injected through scripted handles and the producer is
 ///     the harness's fake, ordered with <see cref="TestGate" />s; no clock is involved.

@@ -10,7 +10,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     A <see cref="FileIndex.Changed" /> or <see cref="FileIndex.WatchFaulted" /> handler runs on a
 ///     root's pump, or on the scan operation that raised a lost catch-up, so a lifecycle call it
-///     blocks on can wait for a pump that is itself blocked in a handler (spec 2.6.8). Every such
+///     blocks on can wait for a pump that is itself blocked in a handler. Every such
 ///     call is rejected at entry whichever index it names. Each handler here catches the outcome
 ///     of its blocking call inside a bounded wait and reports it through a signal, so a regression
 ///     shows as a timeout and never as a hung suite. Ordering comes from <see cref="TestGate" />

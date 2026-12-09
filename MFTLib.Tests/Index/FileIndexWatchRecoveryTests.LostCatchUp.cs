@@ -7,7 +7,7 @@ using static MFTLib.Tests.TestSupport.CatchUpLossTestSupport;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     A recovery rescan whose catch-up is lost (spec 2.6.6): the losses are scripted on the fake
+///     A recovery rescan whose catch-up is lost: the losses are scripted on the fake
 ///     producer's result, as in <see cref="FileIndexCatchUpLossTests" />, and no clock is involved.
 /// </summary>
 public partial class FileIndexWatchRecoveryTests
@@ -140,7 +140,7 @@ public partial class FileIndexWatchRecoveryTests
     }
 
     /// <summary>
-    ///     Spec 2.6.4: a wait issued while the root reads <see cref="WatchState.Recovering" />
+    ///     A wait issued while the root reads <see cref="WatchState.Recovering" />
     ///     faults at once with the root's fault, here the lost catch-up a consumer rescan is retrying.
     /// </summary>
     [TestMethod]

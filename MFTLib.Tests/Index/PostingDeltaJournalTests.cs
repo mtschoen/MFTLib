@@ -6,7 +6,7 @@ using static MFTLib.Tests.TestSupport.JournalMutatorDeduplicationTestSupport;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     Journal churn keeps the posting invariant (issue 859, design sections 4.2 to 4.3): after every batch a gather of
+///     Journal churn keeps the posting invariant (issue 859): after every batch a gather of
 ///     the base and delta postings, verified against the descriptors, equals a scan of the rows for each name, and a
 ///     refused delta append surfaces as the journal's capacity-exhausted outcome.
 /// </summary>

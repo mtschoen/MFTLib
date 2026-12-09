@@ -5,7 +5,7 @@ namespace MFTLib.Index;
 public sealed partial class FileIndex
 {
     /// <summary>
-    ///     One queued recovery of a root (spec 2.6.5): the faulted instance and the block it was
+    ///     One queued recovery of a root: the faulted instance and the block it was
     ///     armed from, which the recovery revalidates once it holds the root's lifecycle gate, and
     ///     a cancellation source that the index's disposal cancels. Its completion never faults and
     ///     completes its continuations asynchronously, so no waiter's code runs on the recovery's

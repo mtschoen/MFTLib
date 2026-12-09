@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     What the automatic recovery of a faulted root (spec 2.6.5) does with the fault: the replaced
+///     What the automatic recovery of a faulted root does with the fault: the replaced
 ///     watch's fault goes with it, a later fault of the restarted watch is reported by its own stop,
 ///     and no other root's outstanding fault is touched.
 /// </summary>

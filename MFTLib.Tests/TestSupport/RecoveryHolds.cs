@@ -4,7 +4,7 @@ namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
 ///     For tests whose subject is a watch fault's own bookkeeping rather than the recovery it
-///     queues (spec 2.6.5): the root's recovery stays queued, so the root keeps its faulted
+///     queues: the root's recovery stays queued, so the root keeps its faulted
 ///     instance and reads <see cref="WatchState.Recovering" />.
 /// </summary>
 static class RecoveryHolds

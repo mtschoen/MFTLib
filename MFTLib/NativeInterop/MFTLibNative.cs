@@ -78,7 +78,7 @@ static partial class MFTLibNative
         return Encoding.UTF8.GetBytes(path + '\0');
     }
 
-    // P/Invoke declarations (private - all access goes through the Func fields)
+    // P/Invoke declarations.
     [LibraryImport(LibraryName, EntryPoint = "GetMftNativeAbiVersion")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial uint NativeGetMftNativeAbiVersion();

@@ -6,7 +6,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     A journal name change after the posting base is built appends one delta entry before the row descriptor is
-///     published, and nothing else touches the postings (issue 859, design sections 4.1 and 4.2).
+///     published, and nothing else touches the postings (issue 859).
 /// </summary>
 [TestClass]
 public sealed class PostingDeltaAppendTests : IDisposable

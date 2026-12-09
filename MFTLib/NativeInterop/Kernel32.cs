@@ -4,8 +4,8 @@ using Microsoft.Win32.SafeHandles;
 namespace MFTLib.NativeInterop;
 
 // Seam delegate for NativeDeviceIoControl: DeviceIoControl's out parameter rules out a
-// plain Func<...>, so this mirrors Hooks.CreateFile's swappable-Func pattern with a named
-// delegate type instead.
+// plain Func<...>, so it uses a named delegate type for the swappable field, as
+// Win32Hooks._createFile does with a Func.
 delegate bool DeviceIoControl(
     SafeFileHandle device,
     uint ioControlCode,

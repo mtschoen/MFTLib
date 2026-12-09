@@ -12,9 +12,8 @@ namespace MFTLib;
 ///     env var, because a <c>runas</c> launch does not reliably inherit the parent's
 ///     environment. Child dispatch installs a broker-owned sink that exclusively creates
 ///     <c>broker-diagnostics.broker.log</c> and retains the open file through its drain.
-///     Used to reveal, on an on-hardware run, what cursor the broker captured vs.
-///     persisted, and the kind and byte length of every
-///     frame on the wire, which is what localizes a pipe desync.
+///     Frame traces record kind and byte length on a best-effort basis, which helps localize a
+///     pipe desync.
 ///     While diagnostics are enabled, the broker drops journal entries for the diagnostics
 ///     log files (its own and the client's, whose path arrives as <c>--diag-log</c>) before
 ///     building JournalBatch frames, matching by file reference number so a renamed log stays

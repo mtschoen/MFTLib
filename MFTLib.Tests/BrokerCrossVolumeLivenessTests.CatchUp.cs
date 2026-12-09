@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
-// Lost catch-up over the broker (spec 2.6.6, level L1): the host's catch-up source throws, the
+// Lost catch-up over the broker: the host's catch-up source throws, the
 // journal window says whether the armed cursor is still retained, and the index's scan operation
 // counts, retries and stops. Both clocks stay where they started: nothing here depends on time.
 public sealed partial class BrokerCrossVolumeLivenessTests
