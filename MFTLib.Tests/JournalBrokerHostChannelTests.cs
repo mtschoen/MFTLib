@@ -125,7 +125,11 @@ public partial class JournalBrokerHostChannelTests
     [TestMethod]
     public async Task OpenChannel_ConnectsNamedPipeAndReplies()
     {
-        var pipeName = PipeNames.Unique("mftlib-broker");
+        // The frame carries a valid broker pipe name (root + 58 bytes on Linux, which only fits temp roots up to
+        // 49 UTF-8 bytes); the real pipe lives under a local name (root + 23 bytes), so the real connect, reply
+        // and CaughtUp assertions fit typical Linux temp roots up to 84 UTF-8 bytes (80 bytes verified).
+        var frameName = BrokerFrame.PipeNamePrefix + Guid.NewGuid().ToString("N");
+        var pipeName = PipeNames.UniqueLocal("mftlib-broker");
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var host = BrokerHostFactory.Create(new()
         {
@@ -134,10 +138,14 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = IdleWatch
         });
         await using var harness = new HostChannelHarness(host,
-            connectChannel: (driveName, volumeToken) => DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
-                driveName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken));
+            connectChannel: (requestedName, volumeToken) =>
+            {
+                Assert.AreEqual(frameName, requestedName);
+                return DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
+                    pipeName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken);
+            });
 
-        await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', pipeName));
+        await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', frameName));
         await server.WaitForConnectionAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var reply = await harness.ReadControlAsync();
 
