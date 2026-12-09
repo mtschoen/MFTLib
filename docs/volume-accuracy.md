@@ -14,7 +14,6 @@ Release, then run the executable from a terminal:
 .\VolumeAccuracy\bin\x64\Release\net10.0\VolumeAccuracy.exe E --report $env:TEMP\mftlib-accuracy-E.txt
 ```
 
-- `--source local` explicitly selects the default live-volume source. Dumps are not supported.
 - `--include-freed` includes freed records in the MFT scan; the comparison still uses only live rows.
 - `--examples N` keeps up to N example lines per class (default 5).
 - `--report PATH` also writes the report to PATH. Choose a path outside the repository: the result is counts and a

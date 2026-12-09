@@ -1,10 +1,20 @@
+#if !SAMPLE_WATCH
+#if VOLUME_ACCURACY
 namespace VolumeAccuracy;
+#else
+namespace SampleProgram.Direct;
+#endif
 
+// The self-elevating run shared by Direct and VolumeAccuracy; Watch elevates through its broker instead.
 enum ElevationNeed { None, SelfElevate }
 
 partial class SampleHost
 {
+#if VOLUME_ACCURACY
     const string SelfElevationReason = "VolumeAccuracy relaunches itself elevated.";
+#else
+    const string SelfElevationReason = "SampleProgram relaunches itself elevated.";
+#endif
 
     internal Func<IReadOnlyList<string>, TimeSpan, bool> _tryRunElevated = Elevation.TryRunElevated;
 
@@ -70,3 +80,4 @@ partial class SampleHost
         _output.WriteLine("------------------------------------------------------------------");
     }
 }
+#endif

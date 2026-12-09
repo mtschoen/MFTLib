@@ -196,14 +196,13 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     [TestMethod]
     public void Parse_Options_AreReadAndAnythingElseIsRefused()
     {
-        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["e", "--source", "LOCAL", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
         Assert.IsTrue(VolumeAccuracyArguments.TryParse(["E:"], out var defaults, out _));
 
         Assert.AreEqual(new VolumeAccuracyArguments("E", 9, "out.txt", true, false), parsed);
         Assert.AreEqual(new VolumeAccuracyArguments("E", 5, null, false, false), defaults);
-        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--source", "dump"], out _, out _));
-        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--source"], out _, out var sourceError));
-        Assert.AreEqual("Option --source needs a value.", sourceError);
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--source", "dump"], out _, out var sourceError));
+        Assert.AreEqual("Unknown option --source.", sourceError);
         Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--count", "3"], out _, out var strayError));
         Assert.AreEqual("Unknown option --count.", strayError);
         Assert.IsFalse(VolumeAccuracyArguments.TryParse([], out _, out var missingError));
@@ -213,7 +212,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         Assert.AreEqual("'EF' is not a drive letter.", notDriveError);
         Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--examples"], out _, out var valueError));
         Assert.AreEqual("Option --examples needs a value.", valueError);
-        Assert.Contains("VolumeAccuracy DRIVE [--examples N] [--report PATH] [--compare-last-write] [--source local] [--include-freed]", VolumeAccuracyArguments.Usage);
+        Assert.Contains("VolumeAccuracy DRIVE [--examples N] [--report PATH] [--compare-last-write] [--include-freed]", VolumeAccuracyArguments.Usage);
     }
 
     [TestMethod]
