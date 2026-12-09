@@ -241,7 +241,8 @@ breakableControl: true);
                 CancellationToken.None);
 
             // The ChannelOpened reply passed the session's end check and is held mid-write.
-            await HostChannelHarness.WriteFrameAsync(client, BrokerFrame.OpenChannel(3, 'C', PipeNames.Unique("mftlib-broker")));
+            var pipeName = $"{BrokerFrame.PipeNamePrefix}{Guid.NewGuid():N}";
+            await HostChannelHarness.WriteFrameAsync(client, BrokerFrame.OpenChannel(3, 'C', pipeName));
             await heldReply.Started.WaitAsync(TestContext.CancellationToken);
 
             // The client goes away: the session ends and its drain starts (the drain's grace timer is

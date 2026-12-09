@@ -1,4 +1,3 @@
-using MFTLib.Tests.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -12,7 +11,7 @@ public class DefaultElevatedEntryRunnerConnectTests
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        var pipeName = PipeNames.Unique("mftlib-connect-test");
+        var pipeName = "mftlib-connect-test-" + Guid.NewGuid().ToString("N");
 
         try
         {

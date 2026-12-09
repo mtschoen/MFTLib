@@ -9,6 +9,7 @@ public partial class UsnJournalSyntheticTests
 {
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("DumpFile")]
     [DataRow(false)]
     [DataRow(true)]
     public void Journal_ResultAllocationExceptionReturnsNull(bool watch)
@@ -32,6 +33,7 @@ public partial class UsnJournalSyntheticTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("DumpFile")]
     [DataRow(false)]
     [DataRow(true)]
     public void Journal_ExceptionReleasesAllocatedBuffersAndReturnsEmptyFailure(bool watch)

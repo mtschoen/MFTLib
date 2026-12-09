@@ -41,7 +41,7 @@ public class DefaultElevatedEntryRunnerTests
     [TestMethod]
     public async Task RunBroker_ValidControlPipe_ServesUntilControlCloses_ExitsWithCode0()
     {
-        var pipeName = PipeNames.Unique("mftlib-runner-test");
+        var pipeName = PipeNames.UniqueLocal("mftlib-runner-test");
 
         int? exitCode = null;
 
@@ -221,7 +221,7 @@ public class DefaultElevatedEntryRunnerTests
     [TestMethod]
     public async Task RunBroker_SessionFails_FlushesDiagnosticsBeforeLeaving()
     {
-        var pipeName = PipeNames.Unique("mftlib-runner-test");
+        var pipeName = PipeNames.UniqueLocal("mftlib-runner-test");
         int? exitCode = null;
 
         // The first diagnostics line parks the log writer on a gate, so lines are still queued when
@@ -297,7 +297,7 @@ public class DefaultElevatedEntryRunnerTests
     // real volume pipe, both created here the way the caller creates them.
     (NamedPipeServerStream Control, NamedPipeServerStream Volume, Task RunTask) StartRunnerWithVolumePipe(Action<int> exitProcess)
     {
-        var controlName = PipeNames.Unique("mftlib-runner-test");
+        var controlName = PipeNames.UniqueLocal("mftlib-runner-test");
         _drivePipeName = PipeNames.Unique("mftlib-broker");
         var control = BrokerPipeAccess.CreateServer(controlName);
         var volume = BrokerPipeAccess.CreateServer(_drivePipeName);
