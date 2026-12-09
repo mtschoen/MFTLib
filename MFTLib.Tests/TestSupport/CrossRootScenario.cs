@@ -37,6 +37,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     readonly List<(WatchFaultKind Kind, char Drive, int Occurrence, TaskCompletionSource<WatchFault> Signal)> _waiters = [];
     readonly Dictionary<string, Cadence> _tracked = new(StringComparer.Ordinal);
     readonly Dictionary<char, FileIndex> _indices = [];
+    int _intervalsAdvanced;
 
     CrossRootScenario(Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal,
         CancellationToken cancellationToken)
@@ -162,13 +163,22 @@ sealed class CrossRootScenario : IAsyncDisposable
     /// <summary>Stops expecting heartbeats on <paramref name="driveLetter" />'s pipe, whose channel has ended.</summary>
     public void StopMeasuring(char driveLetter) => _tracked.Remove(TrackKey(driveLetter));
 
+    internal long TrackedBytesRead(char driveLetter) => _tracked[TrackKey(driveLetter)].Reads.BytesRead;
+
     /// <summary>
     ///     Moves the host's clock one heartbeat interval, waits for the heartbeat sender's visit, waits
     ///     until the client has read every heartbeat that visit wrote to a measured pipe, and only
     ///     then moves the client's clock the same interval.
     /// </summary>
-    public async Task AdvanceIntervalAsync(params char[] silentDrives)
+    public Task AdvanceIntervalAsync(params char[] silentDrives) =>
+        AdvanceIntervalAsync(Token, onAwaitingPipeRead: null, silentDrives);
+
+    internal async Task AdvanceIntervalAsync(
+        CancellationToken guardToken,
+        Action<string>? onAwaitingPipeRead = null,
+        params char[] silentDrives)
     {
+        _intervalsAdvanced++;
         var awaited = new List<(string Key, Cadence Pipe)>();
         foreach (var (key, pipe) in _tracked)
         {
@@ -185,17 +195,28 @@ sealed class CrossRootScenario : IAsyncDisposable
         }
 
         HostClock.Advance(BrokerLiveness.HeartbeatInterval);
-        await _visits.Reader.ReadAsync(Token).AsTask().WaitAsync(Token);
+        try
+        {
+            await _visits.Reader.ReadAsync(guardToken).AsTask().WaitAsync(guardToken);
+        }
+        catch (OperationCanceledException) when (guardToken.IsCancellationRequested)
+        {
+            Assert.Fail($"Cancellation in interval {_intervalsAdvanced} while waiting for the host-visit signal.");
+        }
+
         foreach (var (key, pipe) in awaited)
         {
             try
             {
-                await pipe.Reads.WhenReadPendingAfter(pipe.Settled).WaitAsync(Token);
+                var readWait = pipe.Reads.WhenReadPendingAfter(pipe.Settled).WaitAsync(guardToken);
+                onAwaitingPipeRead?.Invoke(key);
+                await readWait;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (guardToken.IsCancellationRequested)
             {
-                Assert.Fail($"The client never read the {key} pipe's expected heartbeat: " +
-                            $"{pipe.Reads.BytesRead} of {pipe.Settled} bytes.");
+                Assert.Fail($"Cancellation in interval {_intervalsAdvanced} while waiting on the {key} " +
+                            $"pipe's expected heartbeat (total pipe bytes read: {pipe.Reads.BytesRead}, " +
+                            $"target stream offset: {pipe.Settled}).");
             }
         }
 

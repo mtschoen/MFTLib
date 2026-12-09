@@ -1,3 +1,4 @@
+using System.Buffers;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -255,5 +256,64 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.AreEqual(1, scenario.Broker.Watch('U').StartedCount, "U's pipe was not reopened");
         Assert.IsFalse(runOfU.Cancelled.IsCompleted);
         Assert.IsEmpty(scenario.FaultsOf('U'));
+    }
+
+    [TestMethod]
+    public async Task AdvanceInterval_HostVisitGuardCancellation_ReportsIntervalAndWait()
+    {
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
+        scenario.BeginCadence();
+        await scenario.AdvanceIntervalAsync();
+
+        using var guard = new CancellationTokenSource();
+        guard.Cancel();
+        var guardToken = guard.Token;
+
+        var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(
+            () => scenario.AdvanceIntervalAsync(guardToken));
+
+        StringAssert.Contains(failure.Message, "interval 2");
+        StringAssert.Contains(failure.Message, "host-visit signal");
+    }
+
+    [TestMethod]
+    public async Task AdvanceInterval_PipeReadGuardCancellation_ReportsIntervalPipeAndStreamOffsets()
+    {
+        await using var scenario = await CrossRootScenario.OpenAsync(TestContext.CancellationToken);
+        var indexT = scenario.IndexFor('T');
+        await indexT.StartWatchingAsync(scenario.Token);
+        await indexT.WaitForCatchUpAsync(scenario.Token);
+        scenario.BeginCadence('T');
+        await scenario.AdvanceIntervalAsync();
+
+        scenario.FreezeHostWrites('T');
+        var settled = scenario.TrackedBytesRead('T');
+        Assert.IsGreaterThan(0L, settled);
+        var heartbeat = new ArrayBufferWriter<byte>();
+        BrokerProtocol.Write(heartbeat, BrokerFrame.Heartbeat());
+        using var guard = new CancellationTokenSource();
+
+        var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(
+            () => AdvanceAndCancelOnPipe(scenario, guard, "T"));
+
+        Assert.IsTrue(guard.IsCancellationRequested, "The T pipe callback must request cancellation.");
+        StringAssert.Contains(failure.Message, "interval 2");
+        StringAssert.Contains(failure.Message, "T pipe's expected heartbeat");
+        StringAssert.Contains(failure.Message, $"(total pipe bytes read: {settled}, " +
+                                               $"target stream offset: {settled + heartbeat.WrittenCount}).");
+    }
+
+    static async Task AdvanceAndCancelOnPipe(CrossRootScenario scenario, CancellationTokenSource guard, string pipeKey)
+    {
+        using var linkedGuard = CancellationTokenSource.CreateLinkedTokenSource(scenario.Token, guard.Token);
+        await scenario.AdvanceIntervalAsync(
+            linkedGuard.Token,
+            onAwaitingPipeRead: key =>
+            {
+                if (key == pipeKey)
+                {
+                    guard.Cancel();
+                }
+            });
     }
 }
