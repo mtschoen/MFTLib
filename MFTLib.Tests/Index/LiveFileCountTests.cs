@@ -1,6 +1,8 @@
+using System.Collections;
+using System.Runtime.ExceptionServices;
+using System.Threading.Channels;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -168,6 +170,9 @@ public sealed class LiveFileCountTests
     [TestMethod]
     public async Task Status_OverlappingJournalWrites_SamplesConsistentLiveCountPairs()
     {
+        const int rounds = 40;
+        const int filesPerBatch = 64;
+        const int midpoint = filesPerBatch / 2;
         using var harness = new WatchHarness('T');
         var index = harness.Index;
         var initial = index.Status.Block!;
@@ -177,70 +182,128 @@ public sealed class LiveFileCountTests
 
         await index.StartWatchingAsync(CancellationToken.None);
         var watch = harness.Source.Watches.Single();
-        var firstBatch = harness.TrackGate();
-        index.Hooks.ApplyJournalEntriesInsideWriteGate = () =>
-        {
-            if (!firstBatch.Entered.IsCompleted)
-            {
-                firstBatch.MarkEntered();
-                firstBatch.WaitForRelease();
-            }
-        };
 
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finishedTask = finished.Task;
-        var reader = Task.Run(() => SampleStatusUntilFinished(index, firstBatch, finishedTask, directoryCount), CancellationToken.None);
+        // Pause each batch at its midpoint inside JournalMutator.ApplyUntilRefusal and wait for the sampler
+        // to read Status and verify the intermediate counts before applying the remaining entries. The reader
+        // blocks on the channel between handoffs, so it never spins on the index's state lock.
+        var sampleRequests = Channel.CreateUnbounded<SampleRequest>();
+        var reader = Task.Run(() => SampleStatusPerRequestAsync(index, sampleRequests.Reader, directoryCount),
+            CancellationToken.None);
 
         try
         {
-            const int filesPerBatch = 64;
             var nextUsn = WatchHarness.NextUsn;
             ushort sequence = 1;
-            for (var round = 0; round < 40; round++)
+            for (var round = 0; round < rounds; round++)
             {
                 var creates = Enumerable.Range(0, filesPerBatch)
                     .Select(offset => Entry((uint)(40 + offset), UsnReason.FileCreate | UsnReason.Close,
                         $"f{offset}.txt", parent: 5, sequence))
                     .ToArray();
                 nextUsn += filesPerBatch;
-                await watch.Publish(new JournalBatch(creates, WatchHarness.JournalIdentifier, nextUsn, []));
+                var createEntries = new MidpointPausingEntries(creates, midpoint,
+                    () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + midpoint,
+                        initial.LiveFileCount + midpoint));
+                await watch.Publish(new JournalBatch(createEntries, WatchHarness.JournalIdentifier, nextUsn, []));
 
                 var deletes = Enumerable.Range(0, filesPerBatch)
                     .Select(offset => Entry((uint)(40 + offset), UsnReason.FileDelete | UsnReason.Close,
                         $"f{offset}.txt", parent: 5, sequence))
                     .ToArray();
                 nextUsn += filesPerBatch;
-                await watch.Publish(new JournalBatch(deletes, WatchHarness.JournalIdentifier, nextUsn, []));
+                var deleteEntries = new MidpointPausingEntries(deletes, midpoint,
+                    () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + filesPerBatch - midpoint,
+                        initial.LiveFileCount + filesPerBatch - midpoint));
+                await watch.Publish(new JournalBatch(deleteEntries, WatchHarness.JournalIdentifier, nextUsn, []));
                 sequence++;
             }
         }
         finally
         {
-            firstBatch.Release();
-            finished.TrySetResult();
+            sampleRequests.Writer.Complete();
         }
 
-        await reader;
+        Assert.AreEqual(2 * rounds, await reader, "one in-progress sample per applied batch");
         var settled = index.Status.Block!;
         Assert.AreEqual(4u, settled.LiveRowCount);
         Assert.AreEqual(2u, settled.LiveFileCount);
     }
 
-    static void SampleStatusUntilFinished(FileIndex index, TestGate firstBatch, Task finished, uint directoryCount)
+    static void RequestSample(ChannelWriter<SampleRequest> writer, uint expectedLiveRowCount,
+        uint expectedLiveFileCount)
     {
-        firstBatch.Entered.Wait(CancellationToken.None);
-        firstBatch.Release();
-        while (!finished.IsCompleted)
+        var request = new SampleRequest(expectedLiveRowCount, expectedLiveFileCount,
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (!writer.TryWrite(request))
         {
-            var block = index.Status.Block!;
-            if (block.LiveFileCount > block.LiveRowCount ||
-                block.LiveRowCount - block.LiveFileCount != directoryCount)
+            return;
+        }
+
+        request.Sampled.Task.GetAwaiter().GetResult();
+    }
+
+    static async Task<int> SampleStatusPerRequestAsync(FileIndex index, ChannelReader<SampleRequest> requests,
+        uint directoryCount)
+    {
+        var samples = 0;
+        ExceptionDispatchInfo? firstFailure = null;
+        await foreach (var request in requests.ReadAllAsync())
+        {
+            try
             {
-                Assert.Fail(
-                    $"Status observed {block.LiveRowCount} live rows and {block.LiveFileCount} live files " +
-                    $"with {directoryCount} live directories.");
+                var block = index.Status.Block!;
+                samples++;
+                Assert.AreEqual(request.ExpectedLiveRowCount, block.LiveRowCount, "in-progress live row count");
+                Assert.AreEqual(request.ExpectedLiveFileCount, block.LiveFileCount, "in-progress live file count");
+                if (block.LiveFileCount > block.LiveRowCount ||
+                    block.LiveRowCount - block.LiveFileCount != directoryCount)
+                {
+                    Assert.Fail(
+                        $"Status observed {block.LiveRowCount} live rows and {block.LiveFileCount} live files " +
+                        $"with {directoryCount} live directories.");
+                }
+            }
+            catch (Exception exception)
+            {
+                // Keep draining so later batches can still leave their midpoint.
+                firstFailure ??= ExceptionDispatchInfo.Capture(exception);
+            }
+            finally
+            {
+                request.Sampled.TrySetResult();
             }
         }
+
+        firstFailure?.Throw();
+        return samples;
+    }
+
+    sealed record SampleRequest(uint ExpectedLiveRowCount, uint ExpectedLiveFileCount, TaskCompletionSource Sampled);
+
+    sealed class MidpointPausingEntries(UsnJournalEntry[] entries, int pauseIndex, Action onPause)
+        : IReadOnlyList<UsnJournalEntry>
+    {
+        int _paused;
+
+        public int Count => entries.Length;
+
+        public UsnJournalEntry this[int index]
+        {
+            get
+            {
+                if (index == pauseIndex && Interlocked.Exchange(ref _paused, 1) == 0)
+                {
+                    onPause();
+                }
+
+                return entries[index];
+            }
+        }
+
+        public IEnumerator<UsnJournalEntry> GetEnumerator() =>
+            ((IEnumerable<UsnJournalEntry>)entries).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => entries.GetEnumerator();
     }
 
     [TestMethod]
