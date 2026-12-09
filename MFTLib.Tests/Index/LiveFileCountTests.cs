@@ -19,6 +19,8 @@ public sealed class LiveFileCountTests
     static readonly RowColumns DeletedFile = new(0, RowFlags.InUse | RowFlags.Tombstone, 0, 10, 0, 0);
     static readonly RowColumns UnusedFile = new(0, RowFlags.None, 0, 10, 0, 0);
 
+    public TestContext TestContext { get; set; } = null!;
+
     /// <summary>Counts live non-directory rows by visiting every row, the result the header must hold without a pass.</summary>
     internal static uint CountLiveFiles(BlockFile block)
     {
@@ -187,7 +189,9 @@ public sealed class LiveFileCountTests
         // to read Status and verify the intermediate counts before applying the remaining entries. The reader
         // blocks on the channel between handoffs, so it never spins on the index's state lock.
         var sampleRequests = Channel.CreateUnbounded<SampleRequest>();
-        var reader = Task.Run(() => SampleStatusPerRequestAsync(index, sampleRequests.Reader, directoryCount),
+        var reader = Task.Run(
+            () => SampleStatusPerRequestAsync(index, sampleRequests, directoryCount,
+                TestContext.CancellationToken),
             CancellationToken.None);
 
         try
@@ -220,13 +224,33 @@ public sealed class LiveFileCountTests
         }
         finally
         {
-            sampleRequests.Writer.Complete();
+            sampleRequests.Writer.TryComplete();
         }
 
         Assert.AreEqual(2 * rounds, await reader, "one in-progress sample per applied batch");
         var settled = index.Status.Block!;
         Assert.AreEqual(4u, settled.LiveRowCount);
         Assert.AreEqual(2u, settled.LiveFileCount);
+    }
+
+    [TestMethod]
+    public async Task StatusSampler_Cancellation_CompletesRequestsAndAcknowledgesAcceptedSample()
+    {
+        using var harness = new WatchHarness('T');
+        var initial = harness.Index.Status.Block!;
+        var requests = Channel.CreateUnbounded<SampleRequest>();
+        using var cancellation = new CancellationTokenSource();
+        var reader = SampleStatusPerRequestAsync(harness.Index, requests,
+            initial.LiveRowCount - initial.LiveFileCount, cancellation.Token);
+        var request = new SampleRequest(initial.LiveRowCount, initial.LiveFileCount,
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        Assert.IsTrue(requests.Writer.TryWrite(request));
+
+        await cancellation.CancelAsync();
+
+        Assert.AreEqual(1, await reader.WaitAsync(TestContext.CancellationToken));
+        Assert.IsFalse(requests.Writer.TryWrite(request), "The sampler must close admission before it exits.");
+        Assert.IsTrue(request.Sampled.Task.IsCompletedSuccessfully, "The accepted request must be acknowledged.");
     }
 
     static void RequestSample(ChannelWriter<SampleRequest> writer, uint expectedLiveRowCount,
@@ -242,12 +266,13 @@ public sealed class LiveFileCountTests
         request.Sampled.Task.GetAwaiter().GetResult();
     }
 
-    static async Task<int> SampleStatusPerRequestAsync(FileIndex index, ChannelReader<SampleRequest> requests,
-        uint directoryCount)
+    static async Task<int> SampleStatusPerRequestAsync(FileIndex index, Channel<SampleRequest> requests,
+        uint directoryCount, CancellationToken cancellationToken)
     {
         var samples = 0;
         ExceptionDispatchInfo? firstFailure = null;
-        await foreach (var request in requests.ReadAllAsync())
+
+        void Sample(SampleRequest request)
         {
             try
             {
@@ -271,6 +296,23 @@ public sealed class LiveFileCountTests
             finally
             {
                 request.Sampled.TrySetResult();
+            }
+        }
+
+        try
+        {
+            await foreach (var request in requests.Reader.ReadAllAsync(cancellationToken))
+            {
+                Sample(request);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Close admission before draining so no producer can enqueue after the last acknowledgement.
+            requests.Writer.TryComplete();
+            while (requests.Reader.TryRead(out var request))
+            {
+                Sample(request);
             }
         }
 
@@ -317,7 +359,8 @@ public sealed class LiveFileCountTests
         writer.TryWriteRow(2, "b.txt", in LiveFile);
         writer.TryWriteRow(3, "directory", in LiveDirectory);
         writer.TryWriteRow(4, "deleted.txt", in DeletedFile);
-        writer.Complete(new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc), null);
+        writer.Complete(new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc), null,
+            cancellationToken: TestContext.CancellationToken);
 
         using var reopened = builder.OpenForReading(out var validation);
 
@@ -339,7 +382,7 @@ public sealed class LiveFileCountTests
         writer.TryWriteRow(4, "c.txt", in LiveFile);
         using var target = TestBlocks.Create(slotCapacity: 64, namePoolCapacity: 2048);
 
-        BlockCopier.Copy(source, target, buildPostings: true, complete: true);
+        BlockCopier.Copy(source, target, buildPostings: true, complete: true, TestContext.CancellationToken);
 
         AssertCountMatchesRows(target, 2);
     }
