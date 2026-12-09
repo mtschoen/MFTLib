@@ -91,9 +91,12 @@ instruction violation without executing the DLL.
 
 ## CI
 
-The `linux-package` job of `.gitea/workflows/test.yml` runs on every pull request, on pushes to main and to `pr-crew/merge-train/**` branches, and on the nightly schedule unless `NIGHTLY_CI` is off;
-when a pull request changes only docs or the scanner pin, its `skip_build` detection skips the
-steps below and the upload, and the job finishes green ([CI and quality gates](quality-gates.md)).
+The `linux-package` job of `.gitea/workflows/test.yml` runs on pull requests, pushes to `main`
+and `pr-crew/merge-train/**` branches, and the nightly schedule unless `NIGHTLY_CI` is off.
+On pull requests, the build, library check, package smoke and upload run only when the
+[`linux-package-build` path scope](quality-gates.md#path-scopes) is selected and the
+docs-only/pin-only build filter does not skip them. Local `--changed-from` preflight uses
+the same two filters for its build, library check and package smoke.
 
 Before building, the Linux package job runs
 `bash scripts/check-linux-native.tests.sh`. This offline self-test replaces
@@ -104,7 +107,7 @@ selects it (a change to either script, or any fail-open case). It runs first in 
 linux-package preflight scope. The subsequent real-library check remains the
 integration evidence for the package artifact.
 
-Otherwise it runs `scripts/build-linux.sh`, which builds the Release library (or reuses the library restored from the native build cache) and runs the managed Smoke tier of [SMOKE.md](../SMOKE.md) against it, then runs `scripts/check-linux-native.sh`,
+When the build is selected, the job runs `scripts/build-linux.sh`, which builds the Release library (or reuses the library restored from the native build cache) and runs the managed Smoke tier of [SMOKE.md](../SMOKE.md) against it, then runs `scripts/check-linux-native.sh`,
 and runs `scripts/smoke-package-linux.sh`. That script packs MFTLib on Linux with the library under
 the version `0.0.0-package-smoke` (never published), restores in locked mode only from a local feed
 with an empty package cache into a temporary copy of `scripts/package-smoke`, and runs that console
@@ -113,8 +116,10 @@ hash to match the package it just packed, leaving the checkout's lock file uncha
 test dump builder `MFTLib.Tests/TestSupport/MftDumpFixture.cs`, loads a dump through
 `MftIndexSources.FromMftDumpFile`, asserts `dump:/D/documents/Notes.txt` is indexed with 11 bytes,
 and asserts the library came from `runtimes/linux-x64/native` of the output and was not copied flat.
-Unless `skip_build` skipped it, the job also uploads the library and the check output as an artifact named
-`linux-native-<commit SHA>` for a person to download from the run page.
+When packaging runs, the job uploads the library and check output as `linux-native-<commit SHA>`.
+A [main push that reuses a verified merge-train result](quality-gates.md#main-push-reuse-of-a-merge-train-result)
+does not upload a new artifact. Look for `linux-native-<merge-train commit SHA>` on the evidence
+run named in the detector log.
 
 ## Windows package smoke
 

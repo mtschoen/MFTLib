@@ -6,7 +6,7 @@
 changed_files_all_path_scopes=(
     preflight-tests build-script aislop-tests coverage-child coverage-status
     generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache
-    nightly-alert added-lines
+    nightly-alert added-lines verified-tree linux-package-build
 )
 
 # Pairs of a case-sensitive glob ("*" also matches "/") and the scope it selects. A path collects every
@@ -103,6 +103,33 @@ changed_files_path_scope_rules=(
     'Directory.Build.targets' native-build-cache
     'MFTLibNative.Linux.props' native-build-cache
     'MFTLibNative/*' native-build-cache
+    'tools/verified_tree.py' verified-tree
+    'tools/test_verified_tree.py' verified-tree
+    'MFTLib/*' linux-package-build
+    'MFTLib.Tests/*' linux-package-build
+    'MFTLibTestExtensions/*' linux-package-build
+    'SampleProgram.Direct/*' linux-package-build
+    'SampleProgram.Shared/*' linux-package-build
+    'SampleProgram.Watch/*' linux-package-build
+    'Benchmark/*' linux-package-build
+    'VolumeAccuracy/*' linux-package-build
+    'ExternalAnnotations/*' linux-package-build
+    'MFTLibNative/*' linux-package-build
+    'NativeParseDemo/*' linux-package-build
+    'scripts/package-smoke/Directory.Build.props' linux-package-build
+    'scripts/package-smoke/Program.cs' linux-package-build
+    'scripts/package-smoke/packages.lock.json' linux-package-build
+    '*.csproj' linux-package-build
+    'Directory.Build.props' linux-package-build
+    'Directory.Build.targets' linux-package-build
+    'MFTLibNative.Linux.props' linux-package-build
+    'scripts/build-linux.sh' linux-package-build
+    'scripts/check-linux-native.sh' linux-package-build
+    'scripts/smoke-package-linux.sh' linux-package-build
+    'scripts/native-build-cache-key.sh' linux-package-build
+    'scripts/QueryInstrumentationMetadata.cs' linux-package-build
+    'LICENSE.txt' linux-package-build
+    'README.md' linux-package-build
     'MFTLib/*' none
     'MFTLib.Tests/*' none
     'MFTLibTestExtensions/*' none

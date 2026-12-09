@@ -46,6 +46,7 @@ preflight_execute() {
             ;;
         nightly-alert) bash scripts/nightly-alert-issue.tests.sh ;;
         added-lines) bash scripts/added-lines-report.tests.sh ;;
+        verified-tree) python3 -B tools/test_verified_tree.py ;;
         sync) bash scripts/sync_consumers.tests.sh ;;
         linux-package-tests) bash scripts/check-linux-native.tests.sh ;;
         linux-package-build) bash scripts/build-linux.sh ;;
@@ -66,10 +67,11 @@ preflight_execute() {
 }
 
 preflight_gate() {
-    # filtered: no (always runs), yes (docs-only filter) or a path scope (docs-only filter, then path scope).
+    # filtered: no (unfiltered), yes (docs-only/pin-only filter), or a path scope.
+    # Package build gates apply both filters, matching the PR workflow.
     local scope="$1" gate="$2" required_platform="$3" filtered="$4"
     if [[ "$mode" == only && " ${scopes[*]} " != *" $scope "* ]]; then return; fi
-    if [[ "$filtered" == yes && "$skip_build" == true ]]; then
+    if [[ "$skip_build" == true && ( "$filtered" == yes || "$filtered" == linux-package-build ) ]]; then
         printf 'SKIP %s: workflow docs-only/pin-only filter\n' "$gate"
     elif [[ "$filtered" != no && "$filtered" != yes && "$path_scopes" != all &&
             " $path_scopes " != *" $filtered "* ]]; then
@@ -154,6 +156,7 @@ preflight_main() {
     preflight_gate release-offline release-offline any release-offline
     preflight_gate nightly-alert nightly-alert any nightly-alert
     preflight_gate added-lines added-lines any added-lines
+    preflight_gate linux verified-tree any verified-tree
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate windows init-windows windows init
     else
@@ -174,9 +177,9 @@ preflight_main() {
     preflight_gate sync sync any sync
     preflight_gate linux linux linux yes
     preflight_gate linux-package linux-package-tests linux linux-package-tests
-    preflight_gate linux-package linux-package-build linux yes
-    preflight_gate linux-package linux-package-check linux yes
-    preflight_gate linux-package linux-package-smoke linux yes
+    preflight_gate linux-package linux-package-build linux linux-package-build
+    preflight_gate linux-package linux-package-check linux linux-package-build
+    preflight_gate linux-package linux-package-smoke linux linux-package-build
     preflight_gate aislop aislop windows no
     # The nightly coverage runs are not part of the pull request check; they run only when named with --only.
     if [[ "$mode" == only ]]; then

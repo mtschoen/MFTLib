@@ -60,6 +60,8 @@ have Syntax as their baseline coverage.
 | `tools/coverage_decrease.py` | List the coverage measurements that decreased between two generated reports for the nightly decrease issue | CI publish-report, agent | Linux Test the coverage decrease tool |
 | `tools/test_coverage_decrease.py` | Exercise the decrease rule and command line offline | agent, CI, local preflight | Linux Test the coverage decrease tool |
 | `tools/test_generate_test_report.py` | Exercise summary counts, coverage, provenance and invalid inputs offline | agent, CI, local preflight | Linux Test summary report generator |
+| `tools/verified_tree.py` | Name the merge-train run that already passed every `test.yml` job on a main push's exact tree, failing open | CI detector step on main pushes | Linux Test the verified-tree lookup |
+| `tools/test_verified_tree.py` | Exercise the lookup's matching and refusals with a faked forge client | agent, CI, local preflight | Linux Test the verified-tree lookup |
 | `tools/ci-preflight.sh` | Run the local CI gate dispatcher over selected scopes, reporting unavailable host gates | agent, attended | Windows and Linux ci-preflight.tests.sh; not covered by Syntax, which scans scripts/ only |
 | `init.ps1` | Restore a checkout, check prerequisites and optionally build (Windows) | attended, agent, CI | Windows init.tests.ps1 (Pester) and OptionalProvisioning tests; ci-post-clean-destructive.ps1 on main pushes; not covered by Syntax |
 | `init.bat` | Launch init.ps1 from cmd | attended | Windows OptionalProvisioning tests and ci-post-clean-destructive.ps1 on main pushes; not covered by Syntax |

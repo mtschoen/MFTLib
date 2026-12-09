@@ -216,7 +216,7 @@ for paths in \
 done
 
 # Path scopes: each tooling self-test is selected by its own inputs; unknown, unsafe or empty input selects all.
-all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert added-lines'
+all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert added-lines verified-tree linux-package-build'
 check_scope_case() {
     local expected="$1" paths="$2" selection
     changed_files_path_scopes <<< "$paths" > "$capture"
@@ -234,19 +234,20 @@ while IFS='|' read -r expected paths; do
     printf -v expanded_paths '%b' "$paths"
     check_scope_case "$expected" "$expanded_paths"
 done <<'CASES'
-|MFTLib/Index/FileIndex.cs
-|MFTLib/Index/FileIndex.cs\ndocs/page.md\nREADME.md
-|MFTLib.Tests/Index/FileIndexTests.cs\nMFTLibTestExtensions/JournalIsolation.cs
-native-build-cache|MFTLibNative/src/parse.cpp\nMFTLibNative/CMakeLists.txt
-|SampleProgram.Direct/Program.cs\nSampleProgram.Shared/Host.cs\nSampleProgram.Watch/Program.cs
-|Benchmark/baselines/report.json\nExternalAnnotations/MFTLib.xml
-|.plan\n.maintenance.json\nLICENSE.txt\nMFTLib.sln.DotSettings\nTEST-REPORT.md
-|scripts/package-smoke/Program.cs\nscripts/package-smoke/Directory.Build.props\nscripts/package-smoke/packages.lock.json
-build-script native-build-cache|MFTLibNative/MFTLibNative.vcxproj
-build-script|MFTLib/MFTLib.csproj
-build-script|scripts/package-smoke/PackageSmoke.csproj
-build-script native-build-cache|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
-build-script coverage-status|MFTLib.Tests/MFTLib.Tests.csproj
+linux-package-build|MFTLib/Index/FileIndex.cs
+linux-package-build|MFTLib/Index/FileIndex.cs\ndocs/page.md\nREADME.md
+linux-package-build|MFTLib.Tests/Index/FileIndexTests.cs\nMFTLibTestExtensions/JournalIsolation.cs
+native-build-cache linux-package-build|MFTLibNative/src/parse.cpp\nMFTLibNative/CMakeLists.txt
+linux-package-build|SampleProgram.Direct/Program.cs\nSampleProgram.Shared/Host.cs\nSampleProgram.Watch/Program.cs
+linux-package-build|Benchmark/baselines/report.json\nExternalAnnotations/MFTLib.xml
+linux-package-build|LICENSE.txt
+|.plan\n.maintenance.json\nMFTLib.sln.DotSettings\nTEST-REPORT.md
+linux-package-build|scripts/package-smoke/Program.cs\nscripts/package-smoke/Directory.Build.props\nscripts/package-smoke/packages.lock.json
+build-script native-build-cache linux-package-build|MFTLibNative/MFTLibNative.vcxproj
+build-script linux-package-build|MFTLib/MFTLib.csproj
+build-script linux-package-build|scripts/package-smoke/PackageSmoke.csproj
+build-script native-build-cache linux-package-build|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
+build-script coverage-status linux-package-build|MFTLib.Tests/MFTLib.Tests.csproj
 preflight-tests coverage-child|scripts/ci-post-clean-destructive.ps1
 build-script coverage-child|scripts/build-windows.tests.ps1
 build-script coverage-child|scripts/test-query-instrumentation.ps1
@@ -272,7 +273,7 @@ generate-test-report|tools/coverage_decrease.py
 generate-test-report|tools/test_coverage_decrease.py
 coverage-child release-offline|scripts/test-release-notes.ps1
 coverage-child release-offline|scripts/test-release-package-validation.ps1
-release-offline|scripts/QueryInstrumentationMetadata.cs
+release-offline linux-package-build|scripts/QueryInstrumentationMetadata.cs
 build-script coverage-child release-offline|scripts/release.ps1
 release-offline|CHANGELOG.md
 init|scripts/optional-provisioning/Program.cs
@@ -280,7 +281,7 @@ init|scripts/optional-provisioning/tests/AdapterTests.cs
 init|init.bat
 build-script init|init.sh
 build-script init init-pester|init.ps1
-coverage-child init native-build-cache|scripts/build-linux.sh
+coverage-child init native-build-cache linux-package-build|scripts/build-linux.sh
 coverage-child init-pester|scripts/init.tests.ps1
 coverage-child init-pester|scripts/test-init-pester.ps1
 coverage-child benchmark-report|scripts/benchmark-report.tests.ps1
@@ -288,14 +289,18 @@ coverage-child benchmark-report|scripts/benchmark-report-workflow.tests.sh
 coverage-child benchmark-report|scripts/benchmark-quiet-gate.ps1
 coverage-child benchmark-report|scripts/benchmark-report-refresh.ps1
 coverage-child native-build-cache|scripts/native-build-cache.tests.sh
-coverage-child native-build-cache|scripts/native-build-cache-key.sh
+coverage-child native-build-cache linux-package-build|scripts/native-build-cache-key.sh
 coverage-child sync|scripts/sync_consumers.sh
 coverage-child sync|scripts/consumer_inputs.sh
 sync|scripts/consumer_inputs.txt
 sync|scripts/expected_consumers.txt
 coverage-child sync|scripts/expected_consumers.sh
 coverage-child linux-package-tests|scripts/check-linux-native.tests.sh
-build-script coverage-child coverage-status|scripts/test-coverage-status.ps1\nMFTLib/Code.cs\nMFTLib/MFTLib.csproj
+coverage-child linux-package-tests linux-package-build|scripts/check-linux-native.sh
+coverage-child linux-package-build|scripts/smoke-package-linux.sh
+verified-tree|tools/verified_tree.py
+verified-tree|tools/test_verified_tree.py
+build-script coverage-child coverage-status linux-package-build|scripts/test-coverage-status.ps1\nMFTLib/Code.cs\nMFTLib/MFTLib.csproj
 all|
 all|\n
 all|
@@ -411,6 +416,19 @@ assert_contains "$output" 'PASS build-script'
 assert_contains "$output" 'PASS init-windows'
 
 preflight_platform() { printf 'linux'; }
+inspection_status=0
+changed_paths='README.md'
+run_case --changed-from main
+assert_equal 0 "$status"
+for gate in linux-package-build linux-package-check linux-package-smoke; do
+    assert_contains "$output" "SKIP $gate: workflow docs-only/pin-only filter"
+done
+changed_paths=$'README.md\ntools/coverage_decrease.py'
+run_case --changed-from main
+assert_equal 0 "$status"
+for gate in linux-package-build linux-package-check linux-package-smoke; do
+    assert_contains "$output" "PASS $gate"
+done
 failing_gate=linux-package-tests
 run_case --only linux-package
 assert_equal 1 "$status"
@@ -715,7 +733,7 @@ done
 expected_ci_outputs() {
     local skip="$1" selected="$2" pin_only="${3:-false}" scope value
     [[ "$selected" == all ]] && selected="$all_path_scopes"
-    printf -v expected_outputs 'existing=value\nskip_build=%s\npin_only=%s' "$skip" "$pin_only"
+    printf -v expected_outputs 'existing=value\nverified_run=\nskip_build=%s\npin_only=%s' "$skip" "$pin_only"
     for scope in $all_path_scopes; do
         value=false
         if [[ " $selected " == *" $scope "* ]]; then value=true; fi
@@ -759,12 +777,12 @@ run_ci_case() {
 export GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main
 shallow_state=true
 fetch_status=0 diff_status=0 diff_paths=$'docs/page.md\nREADME.md\n'
-run_ci_case true none
+run_ci_case true linux-package-build
 read_capture git_calls "$git_log"
 assert_equal $'fetch --no-tags --unshallow origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$git_calls"
 
 shallow_state=false
-run_ci_case true none
+run_ci_case true linux-package-build
 read_capture git_calls "$git_log"
 assert_equal $'fetch --no-tags origin main\ndiff --no-renames --name-only FETCH_HEAD...HEAD --' "$git_calls"
 shallow_state=true
@@ -772,15 +790,17 @@ for diff_paths in '' $'docs/page.md\nnew.cs' 'Docs/page.md' '.gitea/workflows/te
     run_ci_case false
 done
 diff_paths=$'MFTLib/Code.cs\ndocs/page.md\n'
-run_ci_case false none
+run_ci_case false linux-package-build
+diff_paths=$'README.md\ntools/coverage_decrease.py\n'
+run_ci_case false 'generate-test-report linux-package-build'
 diff_paths='scripts/build-windows.tests.ps1'
 run_ci_case false 'build-script coverage-child'
 diff_paths=$'scripts/optional-provisioning/Program.cs\nMFTLib/Code.cs'
-run_ci_case false init
+run_ci_case false 'init linux-package-build'
 diff_paths='CHANGELOG.md'
 run_ci_case true release-offline
 diff_paths='docs/Example.csproj'
-run_ci_case true build-script
+run_ci_case true 'build-script linux-package-build'
 diff_paths='.aislop/fork-commit'
 run_ci_case true none true
 diff_paths=$'.aislop/fork-commit\nREADME.md'
@@ -816,6 +836,56 @@ for GITHUB_EVENT_NAME in '' workflow_dispatch unknown push schedule; do
     read_capture git_calls "$git_log"
     assert_equal '' "$git_calls"
 done
+# A push to main reuses a merge-train run only when the lookup names one: every gate step is then skipped by the
+# existing guards (skip_build and every run_<scope> false) and verified_run carries the run id. Any other answer, or any
+# other ref or event, leaves the full run and an empty verified_run.
+real_ci_verified_tree_run="$(declare -f ci_verified_tree_run)"
+GITHUB_EVENT_NAME=push
+for answer in 4242 '' 'not-a-number' $'12\n34'; do
+    ci_verified_tree_run() { printf '%s' "$answer"; }
+    : > "$git_log"
+    printf 'existing=value\n' > "$GITHUB_OUTPUT"
+    GITHUB_REF=refs/heads/main ci_changed_files_main > "$capture"
+    assert_equal 0 "$?"
+    if [[ "$answer" == 4242 ]]; then
+        expected_ci_outputs true none
+        expected_outputs="${expected_outputs/verified_run=/verified_run=4242}"
+    else
+        expected_ci_outputs false all
+    fi
+    read_capture actual_outputs "$GITHUB_OUTPUT"
+    assert_equal "$expected_outputs" "$actual_outputs"
+    read_capture git_calls "$git_log"
+    assert_equal '' "$git_calls"
+done
+eval "$real_ci_verified_tree_run"
+# The real lookup never starts Python off main: a stub interpreter on PATH would record any launch.
+stub_directory="$scratch/python-stub"
+mkdir -p "$stub_directory"
+printf '#!/usr/bin/env bash\nprintf launched >> "%s/launched"\nprintf "4242\\n"\n' "$stub_directory" > "$stub_directory/python3"
+chmod +x "$stub_directory/python3"
+unset TIMING_REPORT_SHA
+for ref in refs/heads/feature refs/heads/pr-crew/merge-train/batch refs/tags/main ''; do
+    GITHUB_REF="$ref" PATH="$stub_directory:$PATH" ci_verified_tree_run > "$capture"
+    read_capture cli_output "$capture"
+    assert_equal '' "$cli_output"
+done
+GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/heads/main PATH="$stub_directory:$PATH" ci_verified_tree_run > "$capture"
+launch_observed=false
+if [[ -e "$stub_directory/launched" ]]; then launch_observed=true; fi
+assert_equal false "$launch_observed"
+GITHUB_EVENT_NAME=push
+GITHUB_REF=refs/heads/main PATH="$stub_directory:$PATH" ci_verified_tree_run > "$capture"
+launch_observed=false
+if [[ -e "$stub_directory/launched" ]]; then launch_observed=true; fi
+assert_equal true "$launch_observed"
+# A configured Linux timing reporter needs a fresh main-push test run even if lookup would find a match.
+printf 'existing=value\n' > "$GITHUB_OUTPUT"
+GITHUB_REF=refs/heads/main TIMING_REPORT_SHA="$EVENT_AFTER" PATH="$stub_directory:$PATH" ci_changed_files_main > "$capture"
+expected_ci_outputs false all
+read_capture actual_outputs "$GITHUB_OUTPUT"
+assert_equal "$expected_outputs" "$actual_outputs"
+unset GITHUB_REF
 GITHUB_EVENT_NAME=pull_request
 GITHUB_BASE_REF=''
 run_ci_case false
@@ -985,9 +1055,11 @@ for job in windows linux linux-package; do
     assert_equal 1 "$line_count"
     assert_contains "$block" 'id: native-key
         continue-on-error: true'
+    package_scope=''
+    [[ "$job" == linux-package ]] && package_scope=" && steps.changed-files.outputs.run_linux_package_build != 'false'"
     assert_contains "$block" "id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
+        if: steps.changed-files.outputs.skip_build != 'true'$package_scope && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
     count_lines_containing "$block" 'bash scripts/ci-changed-files.sh'
     assert_equal 1 "$line_count"
     for obsolete in 'check_files()' 'git fetch' 'git diff' '-notmatch'; do
@@ -1032,7 +1104,7 @@ append_step_guard() {
     [[ -n "$name" && "$3" == true ]] || return 0
     if [[ "$condition" == *"steps.changed-files.outputs.skip_build != 'true'"* ]]; then
         guard=skip_build
-    elif [[ "$condition" == "        if: steps.changed-files.outputs.pin_only != 'true'" ]]; then
+    elif [[ "$condition" == "        if: steps.changed-files.outputs.pin_only != 'true' && steps.changed-files.outputs.verified_run == ''" ]]; then
         guard=pin_only
     elif [[ "$condition" =~ $run_guard ]]; then
         guard="${BASH_REMATCH[1]}"
@@ -1089,6 +1161,7 @@ Run query instrumentation tests: skip_build
 Smoke Windows NuGet native resolution: skip_build
 Post advisory coverage status: skip_build
 Upload pull request coverage artifact: skip_build
+Verify Windows build leaves tracked files clean: skip_build
 Verify post-clean initialization (destructive): skip_build' "$step_guard_lines"
 step_guards linux
 assert_equal 'Test the consumer sync script: run_sync
@@ -1098,6 +1171,7 @@ Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test the coverage decrease tool: run_generate_test_report
 Test the nightly alert script: run_nightly_alert
+Test the verified-tree lookup: run_verified_tree
 Test the added-lines report script: run_added_lines
 Test optional provisioning and Linux init: run_init
 Verify Linux init Release x64 output: run_init
@@ -1111,6 +1185,8 @@ Upload test timings: skip_build
 Run query instrumentation tests: skip_build' "$step_guard_lines"
 workflow_job linux
 block="$workflow_block"
+assert_contains "$block" "TIMING_REPORT_SHA: \${{ vars.TIMING_REPORT_SHA }}
+        run: bash scripts/ci-changed-files.sh"
 assert_contains "$block" "id: timing_fetch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
         continue-on-error: true"
@@ -1144,6 +1220,20 @@ count_lines_containing "$block" 'bash scripts/ci-changed-files.sh'
 assert_equal 1 "$line_count"
 step_guards docs
 assert_equal 'Restore, build and run agent instruction tests (managed only): pin_only' "$step_guard_lines"
+# A reused main-push tree skips the docs job's test step; the Windows post-clean steps run on main either way.
+assert_contains "$block" "if: steps.changed-files.outputs.pin_only != 'true' && steps.changed-files.outputs.verified_run == ''"
+workflow_job windows
+block="$workflow_block"
+assert_contains "$block" "- name: Setup MSBuild
+        if: steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != ''"
+assert_contains "$block" "if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != '')"
+# The package job's build and checks are scoped on pull requests by the linux-package-build path scope.
+workflow_job linux-package
+block="$workflow_block"
+count_lines_containing "$block" "steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'"
+assert_equal 6 "$line_count"
+count_lines_containing "$block" 'steps.changed-files.outputs.skip_build'
+assert_equal 6 "$line_count"
 for job in windows linux linux-package docs; do
     unemitted_guards "$job"
     assert_equal '' "$unemitted_guard_lines"
@@ -1169,7 +1259,7 @@ write_negative_workflow() {
         fi
         case "$edit" in
             first-skip-build-true)
-                if [[ "$replaced" == false && "$line" == "        if: steps.changed-files.outputs.skip_build != 'true'" ]]; then
+                if [[ "$replaced" == false && "$line" == "        if: steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != ''" ]]; then
                     line='        if: true'
                     replaced=true
                 fi ;;
@@ -1234,8 +1324,11 @@ assert_contains "$block" "- name: Upload pull request coverage artifact
 assert_contains "$block" 'run: bash scripts/ci-preflight.tests.sh'
 assert_contains "$block" 'run: pwsh -NoProfile -File scripts/test-init-pester.ps1'
 assert_contains "$block" "if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }"
+assert_contains "$block" "- name: Verify Windows build leaves tracked files clean
+        if: steps.changed-files.outputs.skip_build != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')
+        shell: bash"
 assert_contains "$block" "- name: Verify post-clean initialization (destructive)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != '')
         shell: pwsh
         run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1"
 count_lines_containing "$block" 'git clean'

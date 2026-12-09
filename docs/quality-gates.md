@@ -48,6 +48,14 @@ three jobs finish green with their status checks present. Workflow-level
 `paths` and `paths-ignore` filters are avoided because they leave required
 status checks pending permanently on Gitea (issue 36895).
 
+### Main-push reuse of a merge-train result
+
+A push to `main` never skips its run (owner ruling), but its jobs can report the result of an identical tree that already passed. The detector step (`scripts/ci-changed-files.sh`) calls `tools/verified_tree.py` on a push to `main` only. With the `CI_REPORT_TOKEN` secret it lists the newest 200 Actions runs, takes the newest completed `test.yml` run of each `pr-crew/merge-train/**` push, and finds one whose commit's tree equals `HEAD^{tree}` exactly. The run is reused only when it concluded `success` and its `windows`, `linux`, `docs` and `linux-package` jobs each concluded `success`. Pull request runs are never evidence, because path filtering may have skipped steps there, while merge-train runs execute every step.
+
+The `linux` job does not look up a reusable run when `TIMING_REPORT_SHA` is set. It runs in full so the existing test and upload steps can publish fresh `ci-timings-linux` for `main`; merge-train runs do not publish that artifact. Windows, docs and Linux packaging can still reuse the result.
+
+On reuse the detector writes `verified_run=<run id>`, `skip_build=true` and every `run_<scope>=false`, so the existing step guards skip the build, tests and tooling self-tests, and the `docs` test step guards on `verified_run == ''`. Every job still concludes `success` and posts its own status on the main commit, so the wildcard required context sees the same statuses; the step log names the reused run, or says why nothing was reused. The main-only `Verify post-clean initialization (destructive)` step and the `Setup MSBuild` step it needs run whether or not a run was reused, because no merge-train run executes that check. An API, git or Python failure, no match, a differing tree (including a tree that differs only in `TEST-REPORT.md`), a failed or cancelled or skipped job, or an empty token runs every step. Main pushes post no coverage status, and `TEST-REPORT.md` and the nightly comparisons come from the nightly run, which this never touches. `tools/test_verified_tree.py` pins each refusal with a faked forge client.
+
 ### Path scopes
 
 On a pull request, tooling self-tests are selected by their inputs. The
@@ -81,8 +89,8 @@ Changes to `.gitea/workflows/*`, `scripts/changed-files.sh`,
 `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, the three sample
 directories, `Benchmark/`, `VolumeAccuracy/` and `ExternalAnnotations/`, plus
 `scripts/package-smoke/Directory.Build.props`, `Program.cs` and
-`packages.lock.json`, `MFTLib.sln.DotSettings`,
-`LICENSE.txt`, `.plan` and `.maintenance.json`, are known and select no scope
+`packages.lock.json`, `MFTLib.sln.DotSettings`, `.plan` and
+`.maintenance.json`, are known and select no scope
 by themselves. Paths under `MFTLibNative/` select `native-build-cache`. A project file under them still selects its scopes below; any
 other file under `scripts/package-smoke/` (such as `Notes.txt`) is unknown
 and selects every scope.
@@ -109,6 +117,8 @@ directory are not inputs.
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
 | `nightly-alert` (`run_nightly_alert`) | Linux Test the nightly alert script | `scripts/nightly-alert-issue.sh`, `nightly-alert-issue.tests.sh` |
 | `added-lines` (`run_added_lines`) | Linux Test the added-lines report script | `scripts/added-lines-report.sh`, `added-lines-report.tests.sh` |
+| `verified-tree` (`run_verified_tree`) | Linux Test the verified-tree lookup | `tools/verified_tree.py`, `tools/test_verified_tree.py` |
+| `linux-package-build` (`run_linux_package_build`) | Linux package Compute the native build cache key, Cache the native Release library, Build the Release library and run the managed Smoke tier, Check the library, Smoke test the package, Upload library artifact | everything the job compiles, runs or packs: `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/` (the Smoke tier project and its references), `SampleProgram.Direct/`, `SampleProgram.Shared/`, `SampleProgram.Watch/`, `Benchmark/`, `VolumeAccuracy/`, `ExternalAnnotations/`, `MFTLibNative/`, `NativeParseDemo/`, every `*.csproj`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `scripts/build-linux.sh`, `check-linux-native.sh`, `smoke-package-linux.sh`, `native-build-cache-key.sh`, `QueryInstrumentationMetadata.cs`, `LICENSE.txt` and `README.md` (packed by `MFTLib/MFTLib.csproj`), and `scripts/package-smoke/Directory.Build.props`, `Program.cs` and `packages.lock.json` |
 | `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
 The script syntax steps run before the detector and stay unconditional. The
@@ -116,8 +126,8 @@ Linux initialization check, which runs a real `./init.sh --build`, is guarded
 by `run_init` (the `init` scope, owner ruling, 2026-12-07): on pull requests it
 runs whenever `run_init` is selected (the `init` scope inputs, plus the
 existing all-scope workflow/dispatcher/unclassified-path and diff-fallback
-cases), and on every push to `main` because path filtering applies to pull
-requests only. No step exercises native code
+cases), and on a push to `main` unless the Linux job reuses a verified merge-train
+result for the identical tree. No step exercises native code
 alone: managed tests load the native library, Linux native line coverage comes
 from the managed suite, and the package job runs the managed Smoke tier, so
 native-relevant paths gate no product step separately; only the cache-key test, which preprocesses and
@@ -127,7 +137,9 @@ the product, so they keep the `skip_build` guard.
 
 The nightly `windows-coverage` job's `Smoke the native coverage collector` step (25-minute bound) runs `scripts/native-coverage.ps1 -TestFilter 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests'` after Run coverage: the real `Microsoft.CodeCoverage.Console` over an instrumented Debug|x64 `MFTLibNative.dll`. It fails when the Cobertura report has no `MFTLibNative` package or no covered line ([native coverage](development-coverage.md)).
 
-The `docs` job runs on every event and skips its test step only on `pin_only=true` pull requests. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
+The `docs` job runs on every event and skips its test step only on `pin_only=true` pull requests and on a main push that reuses a merge-train result ([main-push reuse](#main-push-reuse-of-a-merge-train-result)). It cannot be scoped to fewer paths: `AgentInstructionsTests` reads the private-content rules over every tracked file, the tracked-path and script inventories, the workflows and the lock files, and builds `MFTLib.Tests` and its project references, so any changed path can change its verdict. Running on the fleet Linux runner image, it restores `MFTLib.Tests.csproj` with `dotnet restore --locked-mode`, performs a managed-only build (`dotnet build MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-restore`), and executes `AgentInstructionsTests` to verify character budgets, document link integrity, scanner and consumer-sync server context, maintained-tool inventory completeness and metadata, and tracked-content portability. Because `AgentInstructionsTests` requires no native code and `Directory.Build.targets` copies `MFTLibNative` only when present, the job remains fast and cheap while ensuring docs changes are validated.
+
+The `linux-package` job is scoped by the `linux-package-build` path scope: a pull request whose paths are all outside the build's inputs (such as tooling-only changes) skips its native build, library checks, package smoke and artifact upload while still running `check-linux-native.tests.sh` by its own scope. The general docs-only build skip still applies to pull requests, even when they touch `README.md`. The nightly run always runs every step; a main push does too unless it reuses a verified merge-train result for the identical tree.
 
 The [maintained-tools inventory](maintained-developer-tools.md) names every
 script's purpose, runner role and CI coverage. `scripts/test-script-syntax.ps1`
@@ -137,16 +149,16 @@ new nested scripts are discovered and parse-only checks do not execute tools.
 These steps use the Windows runner's existing PowerShell and Git Bash.
 
 The `linux` job verifies the initialization output before its ordinary tests whenever
-`run_init` is not false: on every push to `main`, and on a pull request when
-`run_init` is selected (`init` scope inputs, all-scope changes, or diff
-fallback). It confirms `MFTLib.Tests.dll` is absent before running
+`run_init` is not false: on a main push unless the Linux job reuses a verified
+merge-train result, and on a pull request when `run_init` is selected (`init` scope inputs,
+all-scope changes, or diff fallback). It confirms `MFTLib.Tests.dll` is absent before running
 `./init.sh --build`, checks for `MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll`,
 and runs `AgentInstructionsTests` once with Release/x64 and `--no-build` to verify
 initialization produced the expected output. A pull request that skips this step
 still runs `AgentInstructionsTests` through the `docs` job, which runs
 `bash scripts/test-agent-instructions.sh` on every pull request except a pin-only one.
 
-The `windows` job also runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). It runs only on the push to `main`: the step is guarded by `github.event_name == 'push' && github.ref == 'refs/heads/main'` (plus the skip-build check), never by workflow-level `paths`, which leaves a required check pending on Gitea (issue 36895). The step stays in the same job and checkout, after the build and tests, because the first `git clean -ffxd` plus `git status --porcelain` assertion detects a build or test that modified a tracked file. A pull request therefore never proves the clean-tree invariant; the merge to `main` does.
+On merge-train pushes, the `windows` job checks for tracked changes in the original checkout after the build, tests and package smoke. On pushes to `main`, it runs `scripts/ci-post-clean-destructive.ps1`, the post-clean init verification (`git clean -ffxd`, `init.ps1` twice, `init.bat`, `init.ps1 -Build`, and a clean-tree check after each) described in [checkout maintenance](checkout-maintenance.md). Without reuse, the first check after `git clean -ffxd` detects tracked changes left by the build and tests in that checkout. With reuse, the merge-train run supplies the tracked-clean result for those steps; main still runs the destructive init sequence in its own checkout. Pull requests run neither check. These are step guards, not workflow-level `paths`, which leave a required check pending on Gitea (issue 36895).
 
 The `windows` job also runs `scripts/test-init-pester.ps1` (Pester 6, one process, mocks) for the branch logic of `init.ps1`, guarded by the `init-pester` [path scope](#path-scopes). Pester 6 is a checked, never installed, Windows prerequisite: a runner without it fails that step and is fixed at the service.
 
@@ -427,7 +439,7 @@ above decides whether build, coverage, and package gates may be skipped, and
 the [path scopes](#path-scopes) skip each tooling self-test gate
 (`preflight-tests`, `build-script`, `aislop-tests`, `coverage-child`,
 `coverage-status`, `generate-test-report`, `release-offline`, `init-windows`,
-`init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`, `added-lines`) whose inputs did not change,
+`init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`, `added-lines`, `verified-tree`, and the package build, check and smoke gates by the `linux-package-build` scope) whose inputs did not change,
 reported as `SKIP <gate>: changed paths exercise none of its inputs`. Empty
 input, inspection failure (including a failed untracked-file enumeration with
 partial output), and failure to load or run the classifier run all selected gates. `--all` and
@@ -451,6 +463,7 @@ unfiltered, subject to their existing host availability.
 | `linux` | Skip | Run | `scripts/run-tests-linux.sh` (Release native build, the pull request selection without coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only --release-native` |
 | `nightly-alert` | Run | Run | `scripts/nightly-alert-issue.tests.sh`, offline nightly alert issue decisions (needs `jq`) |
 | `added-lines` | Run | Run | `scripts/added-lines-report.tests.sh`, offline added-lines report decisions with a fake tool, plus one real-`diff-cover` integration check (a temporary git repository, asserting the Markdown line `- Benchmark/Program&#46;cs (N%): Missing lines 8`) that runs only when `diff-cover` is on PATH: runs in Linux CI when the `added-lines` fixture step is selected (runner-pinned 12.0.0), optional locally in a Linux shell with `diff-cover` on PATH, skipped silently without it |
+| `verified-tree` | Run (Python 3) | Run (Python 3) | `tools/test_verified_tree.py`, offline lookup of a merge-train run for the main push's exact tree |
 | `windows-coverage` (only with `--only`) | Run | Skip | `scripts/run-coverage.ps1 -NonInteractive`, the nightly Windows coverage run |
 | `linux-coverage` (only with `--only`) | Skip | Run | `scripts/coverage-linux.sh` (native and managed coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only` |
 | `linux-package` | Skip | Run | `check-linux-native.tests.sh`, `build-linux.sh` (builds, then runs the managed `TestCategory=Smoke` tier), `check-linux-native.sh`, `smoke-package-linux.sh` under `scripts/` |

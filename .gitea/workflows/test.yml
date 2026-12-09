@@ -43,12 +43,15 @@ jobs:
       - name: Determine changed files (docs-only or pin-only early exit)
         id: changed-files
         shell: pwsh
+        env:
+          VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
         run: |
           bash scripts/ci-changed-files.sh
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # A reused tree skips the build, but the main-only post-clean initialization below still builds natively.
       - name: Setup MSBuild
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != ''
         uses: microsoft/setup-msbuild@v2
 
       - name: Test the CI preflight dispatcher
@@ -166,10 +169,20 @@ jobs:
           name: pull-request-coverage
           path: TestResults/windows/coverage.cobertura.xml
 
+      - name: Verify Windows build leaves tracked files clean
+        if: steps.changed-files.outputs.skip_build != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')
+        shell: bash
+        run: |
+          tracked_status=$(git status --porcelain --untracked-files=no) || exit 1
+          if [[ -n "$tracked_status" ]]; then
+            printf '::error::Windows build or tests changed tracked files:\n%s\n' "$tracked_status" >&2
+            exit 1
+          fi
+
       # Run in this job's original checkout: tracked build/test dirt must survive
       # until the script's first post-clean status observation.
       - name: Verify post-clean initialization (destructive)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != '')
         shell: pwsh
         run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1
 
@@ -364,6 +377,9 @@ jobs:
       - name: Determine changed files (docs-only or pin-only early exit)
         id: changed-files
         shell: bash
+        env:
+          VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
+          TIMING_REPORT_SHA: ${{ vars.TIMING_REPORT_SHA }}
         run: bash scripts/ci-changed-files.sh
 
       # Needs only bash, git and jq, all present on ubuntu-latest, so it runs
@@ -405,6 +421,10 @@ jobs:
       - name: Test the nightly alert script
         if: steps.changed-files.outputs.run_nightly_alert != 'false'
         run: bash scripts/nightly-alert-issue.tests.sh
+
+      - name: Test the verified-tree lookup
+        if: steps.changed-files.outputs.run_verified_tree != 'false'
+        run: python3 -B tools/test_verified_tree.py
 
       - name: Test the added-lines report script
         if: steps.changed-files.outputs.run_added_lines != 'false'
@@ -555,13 +575,17 @@ jobs:
       - name: Determine changed files (pin-only early exit)
         id: changed-files
         shell: bash
+        env:
+          VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
         run: bash scripts/ci-changed-files.sh
 
       - name: Restore, build and run agent instruction tests (managed only)
-        if: steps.changed-files.outputs.pin_only != 'true'
+        if: steps.changed-files.outputs.pin_only != 'true' && steps.changed-files.outputs.verified_run == ''
         run: bash scripts/test-agent-instructions.sh
 
-  # Checks the Release linux-x64 library and packaged MFT dump loading on every pull request.
+  # Checks the Release linux-x64 library and packaged MFT dump loading. A pull request that changes none of the build's
+  # inputs (the linux-package-build path scope) skips the build and checks; the nightly run always runs them, as does
+  # a main push unless it reuses a verified merge-train result for the identical tree.
   # A release rebuilds in WSL from its validated release commit through scripts/build-linux-native.ps1.
   # See [Linux package](../../docs/linux-package.md); the coverage build is never shipped.
   linux-package:
@@ -576,6 +600,8 @@ jobs:
       - name: Determine changed files (docs-only or pin-only early exit)
         id: changed-files
         shell: bash
+        env:
+          VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
         run: bash scripts/ci-changed-files.sh
 
       - name: Test Linux native acceptance checks
@@ -586,7 +612,7 @@ jobs:
       - name: Compute the native build cache key
         id: native-key
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
         shell: bash
         env:
           CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
@@ -595,30 +621,30 @@ jobs:
       - name: Cache the native Release library
         id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
         uses: actions/cache@v4
         with:
           path: build/linux/libMFTLibNative.so
           key: ${{ steps.native-key.outputs.key }}
 
       - name: Build the Release library and run the managed Smoke tier
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
         run: bash scripts/build-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       # Explicit bash with pipefail: the container default is sh -e, which would return tee's status and let a failing check pass.
       - name: Check the library
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
         shell: bash
         run: |
           set -o pipefail
           bash scripts/check-linux-native.sh build/linux/libMFTLibNative.so | tee build/linux/native-check.txt
 
       - name: Smoke test the package
-        if: steps.changed-files.outputs.skip_build != 'true'
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
         run: bash scripts/smoke-package-linux.sh build/linux/libMFTLibNative.so
 
       - name: Upload library artifact
-        if: always() && steps.changed-files.outputs.skip_build != 'true'
+        if: always() && steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
         uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
         with:
           name: linux-native-${{ github.sha }}
