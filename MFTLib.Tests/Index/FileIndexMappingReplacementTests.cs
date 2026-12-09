@@ -135,7 +135,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
     }
 
     static FileEntry FindReadme(FileIndex index) =>
-        index.Search(new SearchQuery("readme.md", NameMatchMode.Exact)).Single();
+        index.Search(new SearchQuery("readme.md", NameMatchMode.Exact), CancellationToken.None).Single();
 
     /// <summary>
     ///     Stands in for a watch growth: copies the canonical block to a sibling, renames the canonical file aside and

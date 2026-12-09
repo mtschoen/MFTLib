@@ -256,7 +256,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
         var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
         await using var fixture = await OpenAsync();
         await FillDeltaAsync(fixture);
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var before = fixture.Block;
         var storedBefore = before.NameEntryCount;
         var stop = new TaskCompletionSource<Task<RootOperationResult>>(TaskCreationOptions.RunContinuationsAsynchronously);

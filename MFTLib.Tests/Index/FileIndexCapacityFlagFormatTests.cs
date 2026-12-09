@@ -69,7 +69,7 @@ public sealed class FileIndexCapacityFlagFormatTests : IndexTreeTestBase
         await using var fixture = await OpenAsync();
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, fixture.Index.Status.Block!.Origin);
         Assert.IsTrue(fixture.Index.Status.Block.IsCapacityExhausted);
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         await watch.PublishBatchAsync([CreateRecord(10, "stored.txt", 4100)], new SyntheticJournalCursor(JournalIdentifier, 5000));
 
         Assert.AreEqual("stored.txt", fixture.Changes.Single().Entry.Name);

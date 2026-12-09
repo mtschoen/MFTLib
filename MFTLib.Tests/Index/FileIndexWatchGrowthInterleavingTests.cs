@@ -34,7 +34,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     public async Task APumpedBatchThatGrows_RaisesEveryChangeOnceInOrder()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
 
         await watch.PublishBatchAsync([CreateRecord(10, "one.txt", 4100), CreateRecord(100, "far.txt", 4200),
             CreateRecord(11, "two.txt", 4300)], Cursor(5000));
@@ -129,7 +129,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             production.MarkEntered();
             await production.WaitForReleaseAsync(cancellationToken);
         });
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var before = fixture.RootBlock;
         var rescan = fixture.Index.RescanAsync(TestContext.CancellationToken);
         await production.Entered.WaitAsync(TestContext.CancellationToken);
@@ -160,7 +160,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             await production.WaitForReleaseAsync(cancellationToken);
             throw new IOException("the rescan failed");
         });
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var before = fixture.RootBlock;
         var rescan = fixture.Index.RescanAsync(TestContext.CancellationToken);
         await production.Entered.WaitAsync(TestContext.CancellationToken);
@@ -187,7 +187,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     public async Task AStopDuringTheCopy_DeletesTheReplacementAndKeepsTheOldBlockAtTheRefusedCursor()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         var before = fixture.Block;
         Task<RootOperationResult>? stop = null;
         var index = fixture.Index;
@@ -220,7 +220,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     public async Task AStopAfterTheRenames_WaitsForThePublicationAndTheBatch()
     {
         await using var fixture = await OpenAsync();
-        var watch = await fixture.StartWatchingAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
         Task<RootOperationResult>? stop = null;
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>

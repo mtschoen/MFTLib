@@ -96,14 +96,14 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
             Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(CancellationToken));
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         foreach (var watch in _watches.Values)
         {
             watch.ReleaseAll();
         }
 
-        await _broker.DisposeAsync();
+        return _broker.DisposeAsync();
     }
 
     sealed class ArmableControlCorruption
