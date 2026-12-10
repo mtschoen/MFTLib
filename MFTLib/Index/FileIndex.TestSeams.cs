@@ -50,4 +50,10 @@ public sealed partial class FileIndex
 
     /// <summary>A test observation: the background flush of the root's latest watch growth into its canonical slot.</summary>
     internal Task GrowthFlushForTest() => _view.Scan.LastGrowthFlush;
+
+    /// <summary>
+    ///     A test seam: the hooks of the volume scan this index's root currently reads, which are its creator's;
+    ///     an index attached to a sibling's shared scan reaches the sibling's hooks here, not its own.
+    /// </summary>
+    internal IndexHooks ScanHooksForTest => _view.Scan.Hooks;
 }

@@ -99,8 +99,10 @@ public sealed partial class FileIndex
         {
             void Deliver(IReadOnlyList<RoutedChanges> routed)
             {
+                Hooks.WatchPumpStep?.Invoke();
                 Hooks.BeforeWatchChanged?.Invoke();
                 DeliverChanges(routed, instance);
+                Hooks.WatchPumpStep?.Invoke();
             }
 
             JournalApplication application;
@@ -167,7 +169,9 @@ public sealed partial class FileIndex
                 }
             }
 
+            Hooks.WatchPumpStep?.Invoke();
             RaiseWatchStateChanged();
+            Hooks.WatchPumpStep?.Invoke();
         }
 
         /// <summary>
@@ -263,6 +267,7 @@ public sealed partial class FileIndex
             }
             finally
             {
+                Hooks.WatchPumpStep?.Invoke();
                 WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
 
                 // Delivers what the settlement noted even when the checkpoint check threw.
@@ -270,6 +275,7 @@ public sealed partial class FileIndex
             }
 
             RaiseWatchFaulted(reported, recipients);
+            Hooks.WatchPumpStep?.Invoke();
             if (recovery is not null)
             {
                 StartRecovery(recovery);

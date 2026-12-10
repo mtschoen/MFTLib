@@ -118,6 +118,14 @@ public sealed partial class FileIndex
         internal Action? BeforeWatchChanged { get; set; }
 
         /// <summary>
+        ///     Invoked by a watch pump twice for each item it handles: once the item's outcome is recorded (changes
+        ///     applied to the block, the caught-up marker, or a fault and any recovery it queued settled into
+        ///     <see cref="Status" />) and before its notifications are delivered, and again once they are delivered.
+        ///     No lifecycle/write/state lock held. Must not wait for the pump or for a delivery it makes.
+        /// </summary>
+        internal Action? WatchPumpStep { get; set; }
+
+        /// <summary>
         ///     Invoked at each step of a watch growth. Every step but <see cref="WatchGrowthStep.Flushed" /> runs with the
         ///     root's write gate held and no state lock; <see cref="WatchGrowthStep.Flushed" /> runs on the background
         ///     flush with no gate held. The token is the growth's: the pump's stop token linked with the scan's closing
