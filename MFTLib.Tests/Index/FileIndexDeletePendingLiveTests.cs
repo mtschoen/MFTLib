@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -31,7 +32,7 @@ public sealed class FileIndexDeletePendingLiveTests
             ? new VolumeKey(volumeRoot[0])
             : new VolumeKey('C');
 
-        await using var broker = new InProcessBroker(JournalBrokerHost.CreateDefault());
+        await using var broker = new InProcessBroker(JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
         var brokerProcess = broker.Process;
         var source = new BrokerMftBlockProducer(_ => Task.FromResult(brokerProcess)).CreateIndexSource();
         var options = new FileIndexOptions

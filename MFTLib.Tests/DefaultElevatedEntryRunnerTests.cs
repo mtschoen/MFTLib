@@ -70,7 +70,7 @@ public class DefaultElevatedEntryRunnerTests
     [OSCondition(OperatingSystems.Windows)]
     public async Task RunBroker_ClientDisconnectsDuringWatch_BrokenPipe_ExitsWithCode0(bool cancelBeforeFailure)
     {
-        // RunBroker serves through JournalBrokerHost.CreateDefault(), so fake the volume handle and
+        // RunBroker serves through JournalBrokerHost.CreateDefault(TimeProvider), so fake the volume handle and
         // serve the watch from an idle native pipe - the test process is not elevated (the same
         // technique as JournalBrokerHostRealSeamsTests).
         FileUtilities.Hooks._getVolumeHandle = _ => FakeVolumeHandle.Create();
@@ -166,7 +166,7 @@ public class DefaultElevatedEntryRunnerTests
     [TestMethod]
     public async Task RunBroker_ClientDisconnectsDuringArmAndScan_BrokenPipe_ExitsWithCode0()
     {
-        // RunBroker serves through JournalBrokerHost.CreateDefault(), so mock the native seams
+        // RunBroker serves through JournalBrokerHost.CreateDefault(TimeProvider), so mock the native seams
         // the scan's cursor arming uses - the test process is not elevated (the same technique
         // as the watch test above). The cursor query is where the host parks: it runs only
         // once the request frame has been read, and the armed-cursor reply is the next write.
