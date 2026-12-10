@@ -330,4 +330,197 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     {
         Assert.AreEqual(4096u, EnumerationProducer.EstimateFromCounts(3, 2));
     }
+
+    [TestMethod]
+    public async Task Produce_UnknownLastWriteTimeEntries_MarksUnknownAndIndexesSiblingsAndQueryFiltersExcludeThem()
+    {
+        var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+        var childTime = new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        var badFile = TreePath("unknown-time.txt");
+        var badDir = TreePath("unknown-dir");
+        var childInBadDir = TreePath("unknown-dir", "inside.txt");
+        var healthySibling = TreePath("healthy.txt");
+
+        MemoryTree.AddFileWithUnknownLastWriteTime(badFile, length: 12);
+        MemoryTree.AddDirectoryWithUnknownLastWriteTime(badDir);
+        MemoryTree.AddFile(childInBadDir, length: 7, lastWriteTimeUtc: childTime);
+        MemoryTree.AddFile(healthySibling, length: 9, lastWriteTimeUtc: healthyTime);
+
+        foreach (var maximumWorkers in new[] { 1, 2 })
+        {
+            var snapshot = Produce(out var block, maximumWorkers: maximumWorkers);
+            try
+            {
+                Assert.AreEqual(0u, block.Header.AccessDeniedSubtreeCount);
+                Assert.IsFalse(block.Header.IsCapacityExhausted);
+                // 7 baseline rows + badFile + badDir + childInBadDir + healthySibling = 11.
+                Assert.AreEqual(11u, block.Header.RowCount);
+                Assert.AreEqual(11u, block.Header.LiveRowCount);
+
+                var badFileEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badFile);
+                Assert.IsTrue(badFileEntry.HasValue);
+                var badFileVal = badFileEntry.GetValueOrDefault();
+                Assert.IsFalse(badFileVal.IsLastWriteTimeKnown);
+                Assert.AreEqual(DateTime.MinValue, badFileVal.LastWriteTime);
+                Assert.AreEqual(12L, badFileVal.Size);
+                ref readonly var badFileRow = ref block.Rows[(int)badFileVal.RowIndex];
+                Assert.AreNotEqual(RowFlags.None, badFileRow.Flags & RowFlags.LastWriteTimeUnknown);
+                Assert.AreEqual(0L, badFileRow.ModifiedTicks);
+
+                var badDirEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badDir);
+                Assert.IsTrue(badDirEntry.HasValue);
+                var badDirVal = badDirEntry.GetValueOrDefault();
+                Assert.IsTrue(badDirVal.IsDirectory);
+                Assert.IsFalse(badDirVal.IsLastWriteTimeKnown);
+                Assert.AreEqual(DateTime.MinValue, badDirVal.LastWriteTime);
+                ref readonly var badDirRow = ref block.Rows[(int)badDirVal.RowIndex];
+                Assert.AreNotEqual(RowFlags.None, badDirRow.Flags & RowFlags.LastWriteTimeUnknown);
+                Assert.AreEqual(0L, badDirRow.ModifiedTicks);
+
+                var siblingEntry = EnumerationLookupTestAccess.FindByPath(snapshot, healthySibling);
+                Assert.IsTrue(siblingEntry.HasValue);
+                var siblingVal = siblingEntry.GetValueOrDefault();
+                Assert.IsTrue(siblingVal.IsLastWriteTimeKnown);
+                Assert.AreEqual(healthyTime, siblingVal.LastWriteTime);
+
+                var childEntry = EnumerationLookupTestAccess.FindByPath(snapshot, childInBadDir);
+                Assert.IsTrue(childEntry.HasValue);
+                var childVal = childEntry.GetValueOrDefault();
+                Assert.IsTrue(childVal.IsLastWriteTimeKnown);
+                Assert.AreEqual(childTime, childVal.LastWriteTime);
+            }
+            finally
+            {
+                await snapshot.ReleaseNowAsync();
+            }
+        }
+
+        await using var index = await FileIndex.OpenAsync(
+            Fixture.Options(producer: ProducerSelection.WalkOnly), TestContext.CancellationToken);
+        Assert.AreEqual(RootState.Ready, index.Status.State);
+        Assert.AreEqual(11u, index.Status.Block!.LiveRowCount);
+
+        var allNames = index.Search(new SearchQuery(NamePattern: null)).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.AreEqual(11, allNames.Count);
+        Assert.Contains("unknown-time.txt", allNames);
+        Assert.Contains("unknown-dir", allNames);
+        Assert.Contains("inside.txt", allNames);
+        Assert.Contains("healthy.txt", allNames);
+
+        var minFiltered = index.Search(new SearchQuery(NamePattern: null)
+        {
+            LastWriteTimeMinimum = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("unknown-time.txt", minFiltered);
+        Assert.DoesNotContain("unknown-dir", minFiltered);
+        Assert.Contains("inside.txt", minFiltered);
+        Assert.Contains("healthy.txt", minFiltered);
+
+        var maxFiltered = index.Search(new SearchQuery(NamePattern: null)
+        {
+            LastWriteTimeMaximum = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("unknown-time.txt", maxFiltered);
+        Assert.DoesNotContain("unknown-dir", maxFiltered);
+        Assert.Contains("inside.txt", maxFiltered);
+        Assert.Contains("healthy.txt", maxFiltered);
+    }
+
+    [TestMethod]
+    public void DirectoryRead_UnexpectedPerEntryBufferFailure_WrapsWithEntryPathAndInnerException()
+    {
+        const string badName = "bad\0dir";
+        var source = new SingleEntryDirectorySource(_treeRoot, badName, isDirectory: true);
+        var options = new EnumerationProducerOptions
+        {
+            DirectorySource = source,
+            RootDirectory = _treeRoot,
+            Root = new VolumeKey('T'),
+            DirectoryWalk = DirectoryWalkOptions.Admit(new DirectoryWalkOptions
+            {
+                PrunedDirectoryPaths = [TreePath("Documents")]
+            })
+        };
+        var reader = new EnumerationDirectoryReader(options);
+
+        var thrown = Assert.ThrowsExactly<InvalidOperationException>(
+            () => reader.Read(new EnumerationDirectoryWork(_treeRoot, 0), CancellationToken.None));
+
+        var expectedPath = Path.Join(_treeRoot, badName);
+        Assert.Contains(expectedPath, thrown.Message);
+        Assert.IsInstanceOfType<ArgumentException>(thrown.InnerException);
+    }
+
+    [TestMethod]
+    public async Task OpenAsync_UnexpectedPerEntryBufferFailure_ReportsProducerFailedWithEntryPath()
+    {
+        const string badName = "bad\0dir";
+        var source = new SingleEntryDirectorySource(_treeRoot, badName, isDirectory: true);
+        var options = Fixture.Options(producer: ProducerSelection.WalkOnly) with
+        {
+            DirectorySource = source,
+            DirectoryWalk = new DirectoryWalkOptions
+            {
+                PrunedDirectoryPaths = [TreePath("Documents")]
+            }
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+
+        Assert.AreEqual(RootState.Failed, index.Status.State);
+        Assert.IsNotNull(index.Status.Failure);
+        Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure.Kind);
+        Assert.Contains(Path.Join(_treeRoot, badName), index.Status.Failure.Message);
+    }
+
+    [TestMethod]
+    public void ShouldWrapEntryFailure_ExcludesCancellationAndSkippedSubtreeExceptions()
+    {
+        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new OperationCanceledException()));
+        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new UnauthorizedAccessException()));
+        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new DirectoryNotFoundException()));
+        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new IOException()));
+
+        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new ArgumentException("bad")));
+        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new InvalidOperationException("bad")));
+        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new FormatException("bad")));
+    }
+
+    [TestMethod]
+    public void WrapEntryFailure_NamesEntryPathOrFallsBackToDirectoryPathWhenEntryNameIsEmpty()
+    {
+        var inner = new ArgumentException("bad entry");
+        var withName = EnumerationDirectoryReader.WrapEntryFailure(_treeRoot, "child.txt", inner);
+        Assert.Contains(Path.Join(_treeRoot, "child.txt"), withName.Message);
+        Assert.Contains("bad entry", withName.Message);
+        Assert.AreSame(inner, withName.InnerException);
+
+        var withoutName = EnumerationDirectoryReader.WrapEntryFailure(_treeRoot, ReadOnlySpan<char>.Empty, inner);
+        Assert.Contains(_treeRoot, withoutName.Message);
+        Assert.Contains("bad entry", withoutName.Message);
+        Assert.AreSame(inner, withoutName.InnerException);
+    }
+
+    sealed class SingleEntryDirectorySource(string rootDirectory, string entryName, bool isDirectory) : IDirectorySource
+    {
+        public void Read<TConsumer>(string path, TConsumer consumer) where TConsumer : struct, IDirectoryEntryConsumer
+        {
+            consumer.BeforeAdvance();
+            if (DirectoryWalkOptions.PathComparer.Equals(path, rootDirectory))
+            {
+                var attributes = isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
+                consumer.Accept(new DirectoryEntry(entryName, isDirectory, attributes, 0,
+                    new DateTimeOffset(MemoryDirectoryTree.DefaultLastWriteTimeUtc)));
+                consumer.BeforeAdvance();
+            }
+        }
+
+        public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime lastWriteTimeUtc)
+        {
+            attributes = FileAttributes.Directory;
+            lastWriteTimeUtc = MemoryDirectoryTree.DefaultLastWriteTimeUtc;
+            return true;
+        }
+    }
 }

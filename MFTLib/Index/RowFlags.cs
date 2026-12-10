@@ -26,7 +26,8 @@ enum RowFlags : ushort
 
     /// <summary>
     ///     The last-write time is not an observation of the file system: a journal event created the row or
-    ///     invalidated the scanned value. The last-write column holds zero.
+    ///     invalidated the scanned value, or enumeration could not read or represent the entry's last-write time.
+    ///     The last-write column holds zero.
     /// </summary>
     LastWriteTimeUnknown = 32,
 

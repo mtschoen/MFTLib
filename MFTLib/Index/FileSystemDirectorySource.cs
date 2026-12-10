@@ -39,19 +39,53 @@ sealed class FileSystemDirectorySource : IDirectorySource
         return true;
     }
 
-    sealed class Enumerator<TConsumer>(string path, TConsumer consumer)
-        : FileSystemEnumerator<bool>(path, Options)
+    sealed class Enumerator<TConsumer> : FileSystemEnumerator<bool>
         where TConsumer : struct, IDirectoryEntryConsumer
     {
-        TConsumer _consumer = consumer;
+        readonly string _path;
+        TConsumer _consumer;
+
+        public Enumerator(string path, TConsumer consumer) : base(path, Options)
+        {
+            _path = path;
+            _consumer = consumer;
+        }
 
         public void BeforeAdvance() => _consumer.BeforeAdvance();
 
         protected override bool TransformEntry(ref FileSystemEntry entry)
         {
-            _consumer.Accept(new DirectoryEntry(entry.FileName, entry.IsDirectory, entry.Attributes,
-                entry.Length, entry.LastWriteTimeUtc));
+            var name = entry.FileName;
+            bool isDirectory;
+            FileAttributes attributes;
+            long length;
+            DateTimeOffset? lastWriteTimeUtc;
+            try
+            {
+                isDirectory = entry.IsDirectory;
+                attributes = entry.Attributes;
+                length = entry.Length;
+                lastWriteTimeUtc = TryReadLastWriteTimeUtc(ref entry);
+            }
+            catch (Exception exception) when (EnumerationDirectoryReader.ShouldWrapEntryFailure(exception))
+            {
+                throw EnumerationDirectoryReader.WrapEntryFailure(_path, name, exception);
+            }
+
+            _consumer.Accept(new DirectoryEntry(name, isDirectory, attributes, length, lastWriteTimeUtc));
             return true;
+        }
+
+        static DateTimeOffset? TryReadLastWriteTimeUtc(ref FileSystemEntry entry)
+        {
+            try
+            {
+                return entry.LastWriteTimeUtc;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
         }
     }
 }

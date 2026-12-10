@@ -223,8 +223,9 @@ public readonly partial record struct FileEntry
     public DateTime LastWriteTime => Row.ModifiedUtc;
 
     /// <summary>
-    ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created, or
-    ///     whose content or basic information the journal reported changed, is unknown until a rescan observes it.
+    ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
+    ///     whose content or basic information the journal reported changed, or whose last-write time enumeration
+    ///     could not read or represent is unknown until a rescan observes a valid value.
     /// </summary>
     public bool IsLastWriteTimeKnown => Row.LastWriteTimeKnown;
 

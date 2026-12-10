@@ -44,6 +44,17 @@ sealed class EnumerationDirectoryReader
         return result;
     }
 
+    internal static bool ShouldWrapEntryFailure(Exception exception) =>
+        exception is not (OperationCanceledException or UnauthorizedAccessException
+            or DirectoryNotFoundException or IOException);
+
+    internal static InvalidOperationException WrapEntryFailure(
+        string directoryPath, ReadOnlySpan<char> entryName, Exception exception)
+    {
+        var entryPath = entryName.IsEmpty ? directoryPath : Path.Join(directoryPath, entryName);
+        return new InvalidOperationException($"Failed to read directory entry '{entryPath}': {exception.Message}", exception);
+    }
+
     /// <summary>Copies each entry into the directory's buffer; a struct, so the source calls it without dispatch.</summary>
     struct EntryBuffer(EnumerationDirectoryReader reader, EnumerationDirectoryWork directory,
         EnumerationDirectoryBuffer result, CancellationToken cancellationToken) : IDirectoryEntryConsumer
@@ -59,7 +70,14 @@ sealed class EnumerationDirectoryReader
         public void Accept(in DirectoryEntry entry)
         {
             _observed++;
-            reader.Buffer(in entry, directory, result);
+            try
+            {
+                reader.Buffer(in entry, directory, result);
+            }
+            catch (Exception exception) when (ShouldWrapEntryFailure(exception))
+            {
+                throw WrapEntryFailure(directory.Path, entry.Name, exception);
+            }
         }
     }
 
@@ -85,10 +103,21 @@ sealed class EnumerationDirectoryReader
         entry.Name.CopyTo(result.Names.GetSpan(entry.Name.Length));
         result.Names.Advance(entry.Name.Length);
 
-        var columns = new RowColumns(directory.RowIndex,
-            RowFlags.InUse | (isDirectory ? RowFlags.Directory : RowFlags.None),
+        var flags = RowFlags.InUse | (isDirectory ? RowFlags.Directory : RowFlags.None);
+        long modifiedTicks;
+        if (entry.LastWriteTimeUtc is { } lastWriteTimeUtc)
+        {
+            modifiedTicks = lastWriteTimeUtc.UtcDateTime.Ticks;
+        }
+        else
+        {
+            flags |= RowFlags.LastWriteTimeUnknown;
+            modifiedTicks = 0L;
+        }
+
+        var columns = new RowColumns(directory.RowIndex, flags,
             (uint)entry.Attributes, isDirectory ? 0 : entry.Length,
-            entry.LastWriteTimeUtc.UtcDateTime.Ticks, SequenceNumber: 0);
+            modifiedTicks, SequenceNumber: 0);
 
         result.Entries.Add(new EnumerationBufferedEntry(offset, entry.Name.Length, columns, canDescend));
     }

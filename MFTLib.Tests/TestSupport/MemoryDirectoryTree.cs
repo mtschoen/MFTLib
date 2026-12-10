@@ -36,7 +36,16 @@ sealed class MemoryDirectoryTree : IDirectorySource
     {
         lock (_gate)
         {
-            Add(path, FileAttributes.Directory | attributes, 0, lastWriteTimeUtc);
+            Add(path, FileAttributes.Directory | attributes, 0, lastWriteTimeUtc ?? DefaultLastWriteTimeUtc);
+        }
+    }
+
+    /// <summary>Adds the directory at <paramref name="path" /> with an unknown last-write time.</summary>
+    public void AddDirectoryWithUnknownLastWriteTime(string path, FileAttributes attributes = default)
+    {
+        lock (_gate)
+        {
+            Add(path, FileAttributes.Directory | attributes, 0, lastWriteTimeUtc: null);
         }
     }
 
@@ -46,7 +55,17 @@ sealed class MemoryDirectoryTree : IDirectorySource
     {
         lock (_gate)
         {
-            Add(path, attributes, length, lastWriteTimeUtc);
+            Add(path, attributes, length, lastWriteTimeUtc ?? DefaultLastWriteTimeUtc);
+        }
+    }
+
+    /// <summary>Adds the file at <paramref name="path" /> with an unknown last-write time.</summary>
+    public void AddFileWithUnknownLastWriteTime(string path, long length = 0,
+        FileAttributes attributes = FileAttributes.Normal)
+    {
+        lock (_gate)
+        {
+            Add(path, attributes, length, lastWriteTimeUtc: null);
         }
     }
 
@@ -104,8 +123,9 @@ sealed class MemoryDirectoryTree : IDirectorySource
             }
 
             var (name, node) = entries[next++];
+            DateTimeOffset? lastWriteTimeUtc = node.LastWriteTimeUtc is { } known ? new DateTimeOffset(known) : null;
             consumer.Accept(new DirectoryEntry(name, node.Children is not null, node.Attributes, node.Length,
-                new DateTimeOffset(node.LastWriteTimeUtc)));
+                lastWriteTimeUtc));
         }
     }
 
@@ -121,7 +141,8 @@ sealed class MemoryDirectoryTree : IDirectorySource
             if (TrySegments(path) is { } segments && Find(segments) is { Children: not null } directory)
             {
                 attributes = directory.Attributes;
-                lastWriteTimeUtc = directory.LastWriteTimeUtc;
+                lastWriteTimeUtc = directory.LastWriteTimeUtc
+                    ?? throw new ArgumentOutOfRangeException(nameof(lastWriteTimeUtc), "Not a valid Win32 FileTime.");
                 return true;
             }
         }
@@ -153,7 +174,7 @@ sealed class MemoryDirectoryTree : IDirectorySource
                 : next;
         }
 
-        directory.Children![segments[^1]] = new Node(attributes, length, lastWriteTimeUtc ?? DefaultLastWriteTimeUtc);
+        directory.Children![segments[^1]] = new Node(attributes, length, lastWriteTimeUtc);
     }
 
     Node? Find(string[] segments)
@@ -195,11 +216,11 @@ sealed class MemoryDirectoryTree : IDirectorySource
 
     static string Normalize(string path) => DirectoryWalkOptions.NormalizePath(path);
 
-    sealed class Node(FileAttributes attributes, long length, DateTime lastWriteTimeUtc)
+    sealed class Node(FileAttributes attributes, long length, DateTime? lastWriteTimeUtc)
     {
         public FileAttributes Attributes { get; } = attributes;
         public long Length { get; } = length;
-        public DateTime LastWriteTimeUtc { get; } = lastWriteTimeUtc;
+        public DateTime? LastWriteTimeUtc { get; } = lastWriteTimeUtc;
 
         /// <summary>The entries of a directory, by name; null for a file.</summary>
         public Dictionary<string, Node>? Children { get; } =

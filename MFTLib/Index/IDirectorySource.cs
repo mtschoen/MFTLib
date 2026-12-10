@@ -2,16 +2,23 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     One entry of a directory as the walk needs it. The name span is valid only during the
-///     <see cref="IDirectoryEntryConsumer.Accept" /> call that receives it.
+///     <see cref="IDirectoryEntryConsumer.Accept" /> call that receives it. A null <see cref="LastWriteTimeUtc" />
+///     means the source could not represent the entry's last-write time (for example, an out-of-range FILETIME),
+///     so the reader records the row with <see cref="RowFlags.LastWriteTimeUnknown" /> and zero ticks.
 /// </summary>
 readonly ref struct DirectoryEntry(ReadOnlySpan<char> name, bool isDirectory, FileAttributes attributes,
-    long length, DateTimeOffset lastWriteTimeUtc)
+    long length, DateTimeOffset? lastWriteTimeUtc)
 {
     public ReadOnlySpan<char> Name { get; } = name;
     public bool IsDirectory { get; } = isDirectory;
     public FileAttributes Attributes { get; } = attributes;
     public long Length { get; } = length;
-    public DateTimeOffset LastWriteTimeUtc { get; } = lastWriteTimeUtc;
+
+    /// <summary>
+    ///     The entry's last-write time in UTC, or null when the source could not represent it so the reader records
+    ///     the row with <see cref="RowFlags.LastWriteTimeUnknown" /> and zero ticks.
+    /// </summary>
+    public DateTimeOffset? LastWriteTimeUtc { get; } = lastWriteTimeUtc;
 }
 
 /// <summary>

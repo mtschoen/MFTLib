@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Tests.Index;
 
@@ -10,7 +12,7 @@ namespace MFTLib.Tests.Index;
 ///     an in-memory tree in <see cref="EnumerationProducerTests" />.
 /// </summary>
 [TestClass]
-public sealed class EnumerationProducerRealFileSystemTests : EnumerationProducerTestBase
+public sealed partial class EnumerationProducerRealFileSystemTests : EnumerationProducerTestBase
 {
     protected override bool UsesMemoryTree => false;
 
@@ -202,4 +204,111 @@ public sealed class EnumerationProducerRealFileSystemTests : EnumerationProducer
 
         await AssertProduced(new DirectoryWalkOptions(), present: [Path.Combine(gitDirectory, "HEAD")], absent: []);
     }
+
+    [TestMethod]
+    public async Task Produce_OutOfRangeWin32FileTime_MarksEntriesUnknownAndIndexesSiblings()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Win32 out-of-range FILETIME test requires Windows.");
+        }
+
+        const long outOfRangeFileTime = 0x3000000000000000L;
+        var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+        var childTime = new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        var walkRoot = Path.Combine(_treeRoot, "invalid-filetime-walk");
+        var badFile = Path.Combine(walkRoot, "bad-time.txt");
+        var badDirectory = Path.Combine(walkRoot, "bad-dir");
+        var childInBadDirectory = Path.Combine(badDirectory, "inside.txt");
+        var healthySibling = Path.Combine(walkRoot, "healthy.txt");
+
+        AddDirectory(badDirectory);
+        AddFile(badFile, 12);
+        AddFile(childInBadDirectory, 7);
+        AddFile(healthySibling, 9);
+        File.SetLastWriteTimeUtc(childInBadDirectory, childTime);
+        File.SetLastWriteTimeUtc(healthySibling, healthyTime);
+        SetRawLastWriteFileTime(badFile, outOfRangeFileTime);
+        SetRawLastWriteFileTime(badDirectory, outOfRangeFileTime);
+
+        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(walkRoot, FileSystemDirectorySource.Instance));
+
+        var snapshot = Produce(out var block, rootDirectory: walkRoot);
+        try
+        {
+            Assert.AreEqual(0u, block.Header.AccessDeniedSubtreeCount);
+            Assert.IsFalse(block.Header.IsCapacityExhausted);
+            // walkRoot, bad-time.txt, bad-dir, inside.txt, healthy.txt.
+            Assert.AreEqual(5u, block.Header.RowCount);
+            Assert.AreEqual(5u, block.Header.LiveRowCount);
+
+            var badFileEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badFile);
+            Assert.IsTrue(badFileEntry.HasValue);
+            var badFileVal = badFileEntry.GetValueOrDefault();
+            Assert.IsFalse(badFileVal.IsLastWriteTimeKnown);
+            Assert.AreEqual(DateTime.MinValue, badFileVal.LastWriteTime);
+            Assert.AreEqual(12L, badFileVal.Size);
+            ref readonly var badFileRow = ref block.Rows[(int)badFileVal.RowIndex];
+            Assert.AreNotEqual(RowFlags.None, badFileRow.Flags & RowFlags.LastWriteTimeUnknown);
+            Assert.AreEqual(0L, badFileRow.ModifiedTicks);
+
+            var badDirEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badDirectory);
+            Assert.IsTrue(badDirEntry.HasValue);
+            var badDirVal = badDirEntry.GetValueOrDefault();
+            Assert.IsTrue(badDirVal.IsDirectory);
+            Assert.IsFalse(badDirVal.IsLastWriteTimeKnown);
+            Assert.AreEqual(DateTime.MinValue, badDirVal.LastWriteTime);
+            ref readonly var badDirRow = ref block.Rows[(int)badDirVal.RowIndex];
+            Assert.AreNotEqual(RowFlags.None, badDirRow.Flags & RowFlags.LastWriteTimeUnknown);
+            Assert.AreEqual(0L, badDirRow.ModifiedTicks);
+
+            var siblingEntry = EnumerationLookupTestAccess.FindByPath(snapshot, healthySibling);
+            Assert.IsTrue(siblingEntry.HasValue);
+            var siblingVal = siblingEntry.GetValueOrDefault();
+            Assert.IsTrue(siblingVal.IsLastWriteTimeKnown);
+            Assert.AreEqual(healthyTime, siblingVal.LastWriteTime);
+            Assert.AreEqual(9L, siblingVal.Size);
+
+            var childEntry = EnumerationLookupTestAccess.FindByPath(snapshot, childInBadDirectory);
+            Assert.IsTrue(childEntry.HasValue);
+            var childVal = childEntry.GetValueOrDefault();
+            Assert.IsTrue(childVal.IsLastWriteTimeKnown);
+            Assert.AreEqual(childTime, childVal.LastWriteTime);
+            Assert.AreEqual(7L, childVal.Size);
+        }
+        finally
+        {
+            await snapshot.ReleaseNowAsync();
+        }
+    }
+
+    static unsafe void SetRawLastWriteFileTime(string path, long fileTime)
+    {
+        const uint fileWriteAttributes = 0x0100u;
+        const uint fileShareAll = 0x7u;
+        const uint openExisting = 3u;
+        const uint fileFlagBackupSemantics = 0x02000000u;
+
+        using var handle = CreateFileW(path, fileWriteAttributes, fileShareAll, nint.Zero,
+            openExisting, fileFlagBackupSemantics, nint.Zero);
+        if (handle.IsInvalid)
+        {
+            Assert.Fail($"CreateFileW failed for '{path}' with Win32 error {Marshal.GetLastPInvokeError()}.");
+        }
+
+        if (!SetFileTime(handle, null, null, &fileTime))
+        {
+            Assert.Fail($"SetFileTime failed for '{path}' with Win32 error {Marshal.GetLastPInvokeError()}.");
+        }
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFileW(string fileName, uint desiredAccess, uint shareMode,
+        nint securityAttributes, uint creationDisposition, uint flagsAndAttributes, nint templateFile);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool SetFileTime(SafeFileHandle fileHandle, long* creationTime,
+        long* lastAccessTime, long* lastWriteTime);
 }
