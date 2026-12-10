@@ -87,7 +87,7 @@ check_native_dependencies() (
     cd "$1" || return 1
     git ls-files -z -- 'MFTLibNative/*.cpp' > "$scratch/sources" || return 1
     while IFS= read -r -d '' source; do
-        rule=$(g++ -std=c++17 -DAISLOP_TU_FRAGMENT -DAISLOP_TU_FRAGMENT_SYNTHETIC -MM -MG \
+        rule=$(g++ -std=c++17 -DAISLOP_TU_FRAGMENT -DAISLOP_TU_FRAGMENT_INLINE_CLASSIFY -DAISLOP_TU_FRAGMENT_SYNTHETIC -MM -MG \
             -MT native -I MFTLibNative "$source") || return 1
         check_dependency_rule "$PWD/MFTLibNative" "$rule" || return 1
     done < "$scratch/sources"
