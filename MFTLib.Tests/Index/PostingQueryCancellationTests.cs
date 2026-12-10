@@ -147,13 +147,13 @@ public sealed class PostingQueryCancellationTests
         var cancelled = new CancellationToken(true);
         var query = new SearchQuery(Shared, NameMatchMode.Exact);
 
-        Assert.ThrowsExactly<OperationCanceledException>(() => SearchEngine.Search(PinnedRootBlock.Current(root), query, cancellationToken: cancelled));
+        Assert.ThrowsExactly<OperationCanceledException>(() => SearchEngine.Search(PinnedRootBlock.Current(root), query, admittedViewRow: null, cancellationToken: cancelled));
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            SearchEngine.Enumerate(PinnedRootBlock.Current(root), query, cancellationToken: cancelled).ToArray());
+            SearchEngine.Enumerate(PinnedRootBlock.Current(root), query, admittedViewRow: null, cancellationToken: cancelled).ToArray());
         Assert.ThrowsExactly<OperationCanceledException>(() => NamePool.EnumerateRows(root, query, cancelled));
         Assert.ThrowsExactly<OperationCanceledException>(() => LookupEngine.Find(PinnedRootBlock.Current(root), "T:/" + Shared, cancellationToken: cancelled));
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            SearchEngine.SearchExactNames(PinnedRootBlock.Current(root), [Shared], new SearchQuery(null), cancellationToken: cancelled));
+            SearchEngine.SearchExactNames(PinnedRootBlock.Current(root), [Shared], new SearchQuery(null), admittedViewRow: null, cancellationToken: cancelled));
     }
 
     [TestMethod]
@@ -163,7 +163,7 @@ public sealed class PostingQueryCancellationTests
         using var opened = new Support.OpenedRoot(builder);
 
         var results = SearchEngine.Search(PinnedRootBlock.Current(opened.Root), new SearchQuery(Shared, NameMatchMode.Exact),
-            cancellationToken: TestContext.CancellationToken);
+            admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
 
         Assert.AreSequenceEqual(Enumerable.Range(1, Postings).Select(row => (uint)row).ToArray(),
             results.Select(entry => entry.RowIndex).ToArray());

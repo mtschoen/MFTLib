@@ -37,7 +37,7 @@ sealed class MftDumpBlockProducer
     internal Task<MftBlockProduceResult> ProduceAsync(MftBlockProduceRequest request,
         CancellationToken cancellationToken) =>
         MftBlockProducerPipeline.RunAsync(request, MftBlockProducerPipeline.SharedAllocator,
-            (grown, allowance, token) => Produce(grown, allowance, token), cancellationToken);
+            Produce, cancellationToken);
 
     MftBlockProduceResult Produce(MftBlockProduceRequest request, ParseThreadAllowance allowance,
         CancellationToken cancellationToken)

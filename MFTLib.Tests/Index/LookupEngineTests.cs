@@ -86,15 +86,15 @@ public class LookupEngineTests
     [TestMethod]
     public void SearchExact_IsAnExactNameMatchNotASubstring()
     {
-        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("readme", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken));
-        Assert.HasCount(1, SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken));
-        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact, CaseSensitive: true), cancellationToken: TestContext.CancellationToken));
+        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("readme", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
+        Assert.HasCount(1, SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
+        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact, CaseSensitive: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
     }
 
     [TestMethod]
     public void Root_ReturnsTheRootRoot()
     {
-        Assert.AreEqual(TestRootDirectory.For('T'), LookupEngine.RootEntry(PinnedRootBlock.Current(_rootBlock), cancellationToken: TestContext.CancellationToken).Path);
+        Assert.AreEqual(TestRootDirectory.For('T'), LookupEngine.RootEntry(PinnedRootBlock.Current(_rootBlock), admittedViewRow: null, cancellationToken: TestContext.CancellationToken).Path);
     }
 
     [TestMethod]
@@ -118,7 +118,7 @@ public class LookupEngineTests
         var rootBlock = new RootBlock(new VolumeKey('V'), block, rootDirectoryPath: TestRootDirectory.For('V'));
         try
         {
-            Assert.AreEqual(rootRow, LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken).RowIndex);
+            Assert.AreEqual(rootRow, LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), admittedViewRow: null, cancellationToken: TestContext.CancellationToken).RowIndex);
             var entry = LookupEngine.Find(PinnedRootBlock.Current(rootBlock), Path.Combine(TestRootDirectory.For('V'), "Documents", "report.pdf"), cancellationToken: TestContext.CancellationToken);
             Assert.IsTrue(entry.HasValue);
             Assert.AreEqual("report.pdf", entry.GetValueOrDefault().Name);
@@ -137,7 +137,7 @@ public class LookupEngineTests
         Assert.IsNull(validation);
         var rootBlock = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'));
 
-        var root = LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), cancellationToken: TestContext.CancellationToken);
+        var root = LookupEngine.RootEntry(PinnedRootBlock.Current(rootBlock), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
 
         Assert.AreEqual(5u, root.RowIndex);
     }
@@ -200,7 +200,7 @@ public class LookupEngineTests
         var rootBlock = new RootBlock(new VolumeKey('T'), block);
         try
         {
-            var partitioned = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken);
+            var partitioned = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
             var reference = SequentialExactName(rootBlock, "needle.txt", caseSensitive: false);
 
             Assert.HasCount(3, partitioned);
@@ -237,7 +237,7 @@ public class LookupEngineTests
         try
         {
             var found = SearchEngine.Search(PinnedRootBlock.Current(rootBlock),
-                new SearchQuery("shared.dat", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken);
+                new SearchQuery("shared.dat", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
             var reference = SequentialExactName(rootBlock, "shared.dat", caseSensitive: false);
 
             Assert.IsGreaterThan(0, reference.Count);
@@ -261,7 +261,7 @@ public class LookupEngineTests
         var token = cancellation.Token;
 
         Assert.ThrowsExactly<OperationCanceledException>(
-            () => SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), cancellationToken: token));
+            () => SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: token));
     }
 
     [TestMethod]
@@ -272,7 +272,7 @@ public class LookupEngineTests
         try
         {
             Assert.AreEqual(0u, builder.OpenForWriting().Header.RowCount);
-            Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken));
+            Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
         }
         finally
         {

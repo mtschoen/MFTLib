@@ -40,14 +40,14 @@ public sealed class SearchExactNamesTests
         foreach (var filter in filters)
         {
             var results = SearchEngine.SearchExactNames(PinnedRootBlock.Current(root), Requested, filter,
-                cancellationToken: TestContext.CancellationToken);
+                admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
 
             Assert.HasCount(Requested.Length, results);
             for (var index = 0; index < Requested.Length; index++)
             {
                 var single = SearchEngine.Search(PinnedRootBlock.Current(root),
                     filter with { NamePattern = Requested[index], MatchMode = NameMatchMode.Exact },
-                    cancellationToken: TestContext.CancellationToken);
+                    admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
                 Assert.AreSequenceEqual(single.Select(entry => entry.RowIndex).ToArray(),
                     results[index].Select(entry => entry.RowIndex).ToArray(), $"{Requested[index]} with {filter}");
             }
@@ -61,9 +61,9 @@ public sealed class SearchExactNamesTests
         using var opened = new Support.OpenedRoot(corpus.Builder);
 
         Assert.IsEmpty(SearchEngine.SearchExactNames(PinnedRootBlock.Current(opened.Root), [], new SearchQuery(null),
-            cancellationToken: TestContext.CancellationToken));
+            admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
         var blockless = SearchEngine.SearchExactNames(null, ["a", "b"], new SearchQuery(null),
-            cancellationToken: TestContext.CancellationToken);
+            admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
 
         Assert.HasCount(2, blockless);
         Assert.IsTrue(blockless.All(list => list.Count == 0));

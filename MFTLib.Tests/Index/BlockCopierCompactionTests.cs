@@ -167,7 +167,7 @@ public sealed class BlockCopierCompactionTests
         using var source = CreateSourceWithUnusedNames();
         using var target = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 8192);
 
-        BlockCopier.Copy(source, target, buildPostings: false, complete: false);
+        BlockCopier.Copy(source, target, buildPostings: false, complete: false, CancellationToken.None);
 
         CollectionAssert.AreEqual(StoredNames(source), StoredNames(target));
         for (var row = 0; row < source.RowCount; row++)

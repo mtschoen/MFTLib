@@ -34,7 +34,7 @@ public sealed class DeletePendingPostingTests : MemoryBlockDirectoryTestBase
 
     int ExactHits(RootBlock root, string name) => SearchEngine.Search(PinnedRootBlock.Current(root),
         new SearchQuery(name, NameMatchMode.Exact, CaseSensitive: false, IncludeDeleted: true),
-        cancellationToken: TestContext.CancellationToken).Count;
+        admittedViewRow: null, cancellationToken: TestContext.CancellationToken).Count;
 
     public TestContext TestContext { get; set; } = null!;
 

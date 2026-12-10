@@ -128,7 +128,7 @@ static class IndexNavigation
     ///     <see cref="IsParentRow" /> has none: a child naming it is detached.
     /// </summary>
     internal static List<FileEntry> GetChildren(PinnedRootBlock pinned, uint rowIndex,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         var children = new List<FileEntry>();
         if (rowIndex >= pinned.Block.Header.RowCount || !IsParentRow(in pinned.Block.Rows[(int)rowIndex]))

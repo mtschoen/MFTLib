@@ -21,7 +21,7 @@ sealed class LocalMftBlockProducer(TimeProvider timeProvider, MftScanOptions? sc
 
     Task<MftBlockProduceResult> ProduceAsync(MftBlockProduceRequest request, CancellationToken cancellationToken) =>
         MftBlockProducerPipeline.RunAsync(request, _allocator,
-            (grown, allowance, token) => Produce(grown, allowance, token), cancellationToken);
+            Produce, cancellationToken);
 
     MftBlockProduceResult Produce(MftBlockProduceRequest request, ParseThreadAllowance allowance,
         CancellationToken cancellationToken)

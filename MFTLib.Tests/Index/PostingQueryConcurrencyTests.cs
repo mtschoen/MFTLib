@@ -71,7 +71,7 @@ public sealed class PostingQueryConcurrencyTests
             {
                 var name = QueriedNames[query % QueriedNames.Length];
                 var rows = SearchEngine.Search(PinnedRootBlock.Current(root), new SearchQuery(name, NameMatchMode.Exact),
-                    cancellationToken: TestContext.CancellationToken).Select(entry => entry.RowIndex).ToArray();
+                    admittedViewRow: null, cancellationToken: TestContext.CancellationToken).Select(entry => entry.RowIndex).ToArray();
                 Assert.AreEqual(rows.Length, rows.Distinct().Count(), $"duplicate rows for {name}");
                 Assert.IsTrue(rows.Zip(rows.Skip(1), (left, right) => left < right).All(ascending => ascending),
                     $"rows for {name} are not ascending");
@@ -95,7 +95,7 @@ public sealed class PostingQueryConcurrencyTests
 
         Assert.ThrowsExactly<ObjectDisposedException>(() =>
             SearchEngine.Search(PinnedRootBlock.Current(opened.Root), new SearchQuery("index.js", NameMatchMode.Exact),
-                cancellationToken: TestContext.CancellationToken));
+                admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
         Assert.ThrowsExactly<ObjectDisposedException>(() =>
             PostingCandidates.Gather(block, [1u], TestContext.CancellationToken));
     }

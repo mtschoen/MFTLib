@@ -88,13 +88,13 @@ public class JournalMutatorFreedRowTests
 
         var replacement = FileEntry.Create(fixture.Snapshot[0], FreedRow);
         var deletedSubtreeSearch = SearchEngine.Search(PinnedRootBlock.Current(fixture.Snapshot[0]),
-            new SearchQuery(null, Subtree: replacement, IncludeDeleted: true), cancellationToken: TestContext.CancellationToken)
+            new SearchQuery(null, Subtree: replacement, IncludeDeleted: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken)
             .Where(entry => entry.IsDeleted)
             .ToList();
         Assert.IsEmpty(deletedSubtreeSearch);
 
         var deletedSubtreeEnumerate = SearchEngine.Enumerate(PinnedRootBlock.Current(fixture.Snapshot[0]),
-            new SearchQuery(null, Subtree: replacement, IncludeDeleted: true), cancellationToken: TestContext.CancellationToken)
+            new SearchQuery(null, Subtree: replacement, IncludeDeleted: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken)
             .Where(entry => entry.IsDeleted)
             .ToList();
         Assert.IsEmpty(deletedSubtreeEnumerate);

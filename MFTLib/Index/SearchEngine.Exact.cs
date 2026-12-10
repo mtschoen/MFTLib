@@ -106,7 +106,7 @@ static partial class SearchEngine
     ///     ascending row order. <paramref name="filter" /> carries every predicate except the name.
     /// </summary>
     internal static List<FileEntry>[] SearchExactNames(PinnedRootBlock? pinned, IReadOnlyList<string> names,
-        SearchQuery filter, uint? admittedViewRow = null, CancellationToken cancellationToken = default)
+        SearchQuery filter, uint? admittedViewRow, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(filter);

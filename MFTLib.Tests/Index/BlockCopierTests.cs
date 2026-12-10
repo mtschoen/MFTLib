@@ -81,7 +81,7 @@ public sealed class BlockCopierTests
             nameEntryCapacity: changeEntryCapacity ? 40_000u : SourceSlots);
         Assert.AreEqual(!changeEntryCapacity, source.BucketCount == target.BucketCount);
 
-        BlockCopier.Copy(source, target, buildPostings: false, complete: false);
+        BlockCopier.Copy(source, target, buildPostings: false, complete: false, CancellationToken.None);
 
         AssertSameData(source, target);
         Assert.IsFalse(target.Header.IsComplete);
@@ -94,7 +94,7 @@ public sealed class BlockCopierTests
         using var source = CreateSource(complete: true);
         using var target = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
 
-        BlockCopier.Copy(source, target, buildPostings: true, complete: true);
+        BlockCopier.Copy(source, target, buildPostings: true, complete: true, CancellationToken.None);
 
         var expected = source.Header;
         var actual = target.Header;
@@ -128,7 +128,7 @@ public sealed class BlockCopierTests
         using var source = CreateSource(complete: false, exhausted);
         using var target = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
 
-        BlockCopier.Copy(source, target, buildPostings: false, complete: false);
+        BlockCopier.Copy(source, target, buildPostings: false, complete: false, CancellationToken.None);
 
         Assert.AreEqual(exhausted, target.Header.IsCapacityExhausted);
     }
@@ -140,7 +140,7 @@ public sealed class BlockCopierTests
         Assert.IsGreaterThan(0u, source.DeltaEntryCount);
         using var target = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
 
-        BlockCopier.Copy(source, target, buildPostings: true, complete: true);
+        BlockCopier.Copy(source, target, buildPostings: true, complete: true, CancellationToken.None);
 
         Assert.IsTrue(target.PostingsBuilt);
         Assert.AreEqual(0u, target.DeltaEntryCount);
@@ -157,7 +157,7 @@ public sealed class BlockCopierTests
         using var source = CreateSource(complete: false);
         using var target = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
 
-        BlockCopier.Copy(source, target, buildPostings: false, complete: false);
+        BlockCopier.Copy(source, target, buildPostings: false, complete: false, CancellationToken.None);
 
         Assert.AreEqual(RowFlags.None, target.Rows[10].Flags & RowFlags.InUse);
         Assert.AreEqual(source.Rows[9].Flags, target.Rows[9].Flags);
@@ -171,7 +171,7 @@ public sealed class BlockCopierTests
         using var source = CreateSource(complete: false);
         using var target = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
 
-        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, target, buildPostings: false, complete: true));
+        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, target, buildPostings: false, complete: true, CancellationToken.None));
     }
 
     [TestMethod]
@@ -182,9 +182,9 @@ public sealed class BlockCopierTests
         using var crowded = TestBlocks.Create(slotCapacity: 256, namePoolCapacity: 16384);
         Assert.AreEqual(WriteRefusal.None, new BlockWriter(crowded).TryWriteRow(0, "x", FileColumns));
 
-        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, small, buildPostings: false, complete: false));
-        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, crowded, buildPostings: false, complete: false));
-        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, source, buildPostings: false, complete: false));
+        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, small, buildPostings: false, complete: false, CancellationToken.None));
+        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, crowded, buildPostings: false, complete: false, CancellationToken.None));
+        Assert.Throws<ArgumentException>(() => BlockCopier.Copy(source, source, buildPostings: false, complete: false, CancellationToken.None));
     }
 
     [TestMethod]

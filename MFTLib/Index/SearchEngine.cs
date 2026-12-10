@@ -11,7 +11,7 @@ namespace MFTLib.Index;
 static partial class SearchEngine
 {
     internal static List<FileEntry> Search(PinnedRootBlock? pinned, SearchQuery query,
-        uint? admittedViewRow = null, CancellationToken cancellationToken = default)
+        uint? admittedViewRow, CancellationToken cancellationToken)
     {
         NameMatching.ThrowIfUndefined(query);
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,7 +37,7 @@ static partial class SearchEngine
     ///     pinned mapping mapped while it does.
     /// </summary>
     internal static IEnumerable<FileEntry> Enumerate(PinnedRootBlock? pinned, SearchQuery query,
-        uint? admittedViewRow = null, CancellationToken cancellationToken = default)
+        uint? admittedViewRow, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 

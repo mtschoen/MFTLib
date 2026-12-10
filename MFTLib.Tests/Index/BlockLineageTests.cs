@@ -75,10 +75,10 @@ public sealed class BlockLineageTests
         var pinned = borrow.Pinned!.Value;
         Assert.AreSame(retired.Block, pinned.Block);
         var found = SearchEngine.Search(pinned, new SearchQuery("readme.md", NameMatchMode.Exact),
-            cancellationToken: TestContext.CancellationToken);
+            admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreEqual(ReadmeRow, found.Single().RowIndex);
         Assert.IsEmpty(SearchEngine.Search(pinned, new SearchQuery("renamed.md", NameMatchMode.Exact),
-            cancellationToken: TestContext.CancellationToken));
+            admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
         Assert.AreEqual(1, retired.ReleaseState.Hooks.OutstandingBorrowCount);
         Assert.AreEqual(0, fixture.Mapped.Current.ReleaseState.Hooks.OutstandingBorrowCount);
     }
@@ -93,7 +93,7 @@ public sealed class BlockLineageTests
 
         Assert.AreSame(fixture.Replacement, borrow.Pinned!.Value.Block);
         Assert.AreEqual("renamed.md", SearchEngine.Search(borrow.Pinned,
-            new SearchQuery("renamed.md", NameMatchMode.Exact), cancellationToken: TestContext.CancellationToken)
+            new SearchQuery("renamed.md", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken)
             .Single().Name);
     }
 

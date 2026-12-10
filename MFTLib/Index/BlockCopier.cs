@@ -52,7 +52,7 @@ static class BlockCopier
     /// </exception>
     /// <exception cref="OperationCanceledException">Cancelled; the target is left incomplete for the caller to discard.</exception>
     internal static void Copy(BlockFile source, BlockFile target, bool buildPostings, bool complete,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken) =>
         Copy(source, target, null, buildPostings, complete, cancellationToken);
 
     static void Copy(BlockFile source, BlockFile target, NameReferences? compaction, bool buildPostings, bool complete,
