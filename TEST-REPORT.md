@@ -1,29 +1,29 @@
 # Test report: generated on main by CI; must not be edited in a pull request
 
-Source commit: 8b8dfee60b0b68378f5136ad44964f8695cf2554
-Workflow run: 68271
-Generated at: 2026-12-07T21:05:00Z (workflow run creation time).
+Source commit: 71724641d24cbc885dfb789f5b6f566d9debf80d
+Workflow run: 72538
+Generated at: 2026-12-10T10:16:49Z (workflow run creation time).
 
 ## Windows unelevated
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 4977 | 4957 | 0 | 20 |
+| mftlib.tests | 4996 | 4971 | 0 | 25 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.xml | 96.91% | 93.27% |
+| coverage.xml | 96.95% | 93.38% |
 
 ## Linux
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 4846 | 4712 | 0 | 134 |
+| mftlib.tests | 4865 | 4731 | 0 | 134 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.cobertura.xml | 92.10% | 90.10% |
+| coverage.cobertura.xml | 92.13% | 90.18% |
 
-Native coverage: lines: 95.1% (2224 out of 2338)
+Native coverage: lines: 95.3% (2227 out of 2338)
 
 Full TRX and coverage reports are retained as CI artifacts.
