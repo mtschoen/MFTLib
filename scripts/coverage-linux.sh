@@ -15,6 +15,9 @@ set -eu
 set -o pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/build-linux.sh
+source "$ROOT/scripts/build-linux.sh"
+# build-linux.sh points BUILD_DIR at the Release directory; this script builds into its own.
 BUILD_DIR="$ROOT/build/linux-coverage"
 REPORT_DIR="$ROOT/coverage-report"
 MANAGED_REPORT_DIR="$REPORT_DIR/managed"
@@ -57,15 +60,6 @@ coverage_linux_native() {
 
     echo "==> [native] clearing previous gcda data"
     find "$BUILD_DIR" -name '*.gcda' -delete
-}
-
-# The native parse demo links the library in $1 and lands beside it; it builds even when the library itself was
-# restored from the CI cache.
-build_native_parse_demo() {
-    local build_dir="$1" build_type="$2"
-    cmake -S "$ROOT/NativeParseDemo" -B "$build_dir/native-parse-demo" -G Ninja -DCMAKE_BUILD_TYPE="$build_type" \
-        "-DMFTLIB_NATIVE_LIBRARY=$build_dir/libMFTLibNative.so"
-    cmake --build "$build_dir/native-parse-demo"
 }
 
 coverage_linux_query_instrumentation() {

@@ -236,7 +236,7 @@ run_script() {
     local fixture="$1" script="$2"
     shift 2
     mkdir -p "$fixture/scripts"
-    cp "$root/scripts/$script" "$fixture/scripts/"
+    cp "$root/scripts/$script" "$root/scripts/build-linux.sh" "$fixture/scripts/"
     : > "$STUB_LOG"
     PATH="$stubs:$PATH" GCOVR="$stubs/gcovr" bash "$fixture/scripts/$script" "$@" > "$scratch/script-output" 2>&1 \
         || { cat "$scratch/script-output" >&2; fail "$script $* failed"; }
