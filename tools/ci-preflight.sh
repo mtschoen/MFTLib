@@ -44,7 +44,7 @@ preflight_execute() {
             bash scripts/coverage-linux.sh &&
                 bash scripts/coverage-linux.sh --query-instrumentation-only
             ;;
-        nightly-alert) bash scripts/nightly-alert-issue.tests.sh ;;
+        nightly-alert) python3 -B tools/test_nightly_alert_issue.py ;;
         added-lines) bash scripts/added-lines-report.tests.sh ;;
         verified-tree) python3 -B tools/test_verified_tree.py ;;
         sync) bash scripts/sync_consumers.tests.sh ;;

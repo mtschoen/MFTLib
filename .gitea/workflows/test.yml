@@ -415,7 +415,7 @@ jobs:
 
       - name: Test the nightly alert script
         if: steps.changed-files.outputs.run_nightly_alert != 'false'
-        run: bash scripts/nightly-alert-issue.tests.sh
+        run: python3 -B tools/test_nightly_alert_issue.py
 
       - name: Test the verified-tree lookup
         if: steps.changed-files.outputs.run_verified_tree != 'false'
@@ -766,7 +766,7 @@ jobs:
         run: |
           DECREASES=$(cat "$RUNNER_TEMP/coverage-decreases.txt")
           export DECREASES
-          bash scripts/nightly-alert-issue.sh decrease
+          python3 -B tools/nightly_alert_issue.py decrease
 
       - name: Commit the generated report as test-report-bot
         if: steps.summary.outputs.publish == 'true'
@@ -813,4 +813,4 @@ jobs:
             docs=${{ needs.docs.result }}
             linux-package=${{ needs.linux-package.result }}
             publish-report=${{ needs.publish-report.result }}
-        run: bash scripts/nightly-alert-issue.sh
+        run: python3 -B tools/nightly_alert_issue.py

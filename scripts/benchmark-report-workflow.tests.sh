@@ -108,9 +108,9 @@ count_containing "$publish_job" "github.event_name == 'schedule'" "github.event_
 expect 'publish-report runs on the nightly or a dispatch' test "$match_count" -ge 1
 count_containing "$publish_job" "github.event_name == 'push'"
 expect 'publish-report never runs for a push, so the bot commit publishes nothing' test "$match_count" -eq 0
-count_containing "$publish_job" 'bash scripts/nightly-alert-issue.sh decrease' 'git push origin HEAD:main'
+count_containing "$publish_job" 'python3 -B tools/nightly_alert_issue.py decrease' 'git push origin HEAD:main'
 expect 'notify before pushing a new nightly baseline' \
-    test "${matched%"$nl"}" = $'          bash scripts/nightly-alert-issue.sh decrease\n          git push origin HEAD:main'
+    test "${matched%"$nl"}" = $'          python3 -B tools/nightly_alert_issue.py decrease\n          git push origin HEAD:main'
 
 test_nightly_report_order() (
     set -eu

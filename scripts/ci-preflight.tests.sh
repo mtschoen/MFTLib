@@ -261,8 +261,6 @@ coverage-child coverage-status|scripts/coverage-status.ps1
 build-script coverage-child coverage-status|scripts/run-coverage.ps1
 build-script coverage-child|scripts/run-tests.ps1
 coverage-child|scripts/run-tests-linux.sh
-coverage-child nightly-alert|scripts/nightly-alert-issue.sh
-coverage-child nightly-alert|scripts/nightly-alert-issue.tests.sh
 coverage-child added-lines|scripts/added-lines-report.sh
 coverage-child added-lines|scripts/added-lines-report.tests.sh
 coverage-child coverage-status native-build-cache|scripts/coverage-linux.sh
@@ -270,6 +268,8 @@ generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
 generate-test-report|tools/coverage_decrease.py
 generate-test-report|tools/test_coverage_decrease.py
+nightly-alert|tools/nightly_alert_issue.py
+nightly-alert|tools/test_nightly_alert_issue.py
 coverage-child release-offline|scripts/test-release-notes.ps1
 coverage-child release-offline|scripts/test-release-package-validation.ps1
 release-offline linux-package-build|scripts/QueryInstrumentationMetadata.cs
@@ -1395,7 +1395,7 @@ job_condition nightly-alert
 assert_equal "always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'" "$job_condition_text"
 workflow_job nightly-alert
 assert_contains "$workflow_block" 'needs: [windows-coverage, linux-coverage, docs, linux-package, publish-report]'
-assert_contains "$workflow_block" 'run: bash scripts/nightly-alert-issue.sh'
+assert_contains "$workflow_block" 'run: python3 -B tools/nightly_alert_issue.py'
 assert_contains "$workflow_block" "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}"
 workflow_job publish-report
 block="$workflow_block"
