@@ -12,7 +12,7 @@
 #   ./init.sh --worktree-only --build       # review worktree: restore and build only
 #
 # --worktree-only restores (and with --build, builds) in place and does nothing
-# else: no aislop hook install, no optional provisioning, no git configuration.
+# else: no aislop hook install, no git configuration.
 # A missing dotnet SDK (or, with --build, cmake or ninja) exits non-zero at once.
 #
 # Safe to run at any time; every step is idempotent.
@@ -108,9 +108,6 @@ echo "Restoring NuGet packages..."
 dotnet restore "$ROOT/MFTLib/MFTLib.csproj" --locked-mode
 dotnet restore "$ROOT/MFTLibTestExtensions/MFTLibTestExtensions.csproj" --locked-mode
 dotnet restore "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" --locked-mode
-if [ "$WORKTREE_ONLY" -eq 0 ]; then
-    dotnet restore "$ROOT/scripts/optional-provisioning/OptionalProvisioning.csproj" --locked-mode
-fi
 completed+=("NuGet packages restored")
 
 if [ "$WORKTREE_ONLY" -eq 1 ]; then
@@ -124,23 +121,6 @@ else
     echo
     echo "Skipping agent instruction files: aislop is not installed."
     echo "Once installed, run: aislop hook install claude --project"
-fi
-
-# Optional provisioning policy and diagnostics belong to scripts/optional-provisioning.
-# It uses the already-required SDK; settings writes remain owned by the external tool.
-# Only a successful helper result contributes a completed-step message.
-if [ "$WORKTREE_ONLY" -eq 1 ]; then
-    :
-elif provisioning_message="$(dotnet run --project \
-    "$ROOT/scripts/optional-provisioning/OptionalProvisioning.csproj" \
-    -c Release -p:Platform=x64 --no-restore --no-launch-profile --verbosity quiet)"; then
-    if [ -n "$provisioning_message" ]; then completed+=("$provisioning_message"); fi
-else
-    provisioning_status=$?
-    if [ "$provisioning_status" -ne 10 ] && [ "$provisioning_status" -ne 20 ]; then
-        if [ -n "$provisioning_message" ]; then printf '%s\n' "$provisioning_message" >&2; fi
-        printf 'Optional provisioning launcher exited with %s; continuing.\n' "$provisioning_status" >&2
-    fi
 fi
 
 if [ "$BUILD" -eq 1 ]; then

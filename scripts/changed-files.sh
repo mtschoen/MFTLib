@@ -68,7 +68,7 @@ changed_files_path_scope_rules=(
     'scripts/build-windows.ps1' init
     'scripts/windows-tools.ps1' init
     'scripts/build-linux.sh' init
-    'scripts/optional-provisioning/*' init
+    'scripts/init.tests.sh' init
     'scripts/sync_consumers.sh' sync
     'scripts/sync_consumers.tests.sh' sync
     'scripts/mftlib_submodules.sh' sync
@@ -80,6 +80,7 @@ changed_files_path_scope_rules=(
     'scripts/check-linux-native.sh' linux-package-tests
     'scripts/check-linux-native.tests.sh' linux-package-tests
     'init.ps1' init-pester
+    'init.bat' init-pester
     'scripts/init.tests.ps1' init-pester
     'scripts/test-init-pester.ps1' init-pester
     'scripts/windows-tools.ps1' init-pester

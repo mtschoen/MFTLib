@@ -19,7 +19,7 @@ Also build the solution after restoring. Off by default to keep the script fast.
 
 .PARAMETER WorktreeOnly
 Restore (and with -Build, build) in place and do nothing else: no aislop hook
-install, no optional provisioning, no git configuration. Used to prepare a
+install, no git configuration. Used to prepare a
 review worktree. A missing prerequisite exits non-zero at once with one line.
 
 .EXAMPLE
@@ -169,31 +169,6 @@ function Install-AgentInstructionFiles {
     }
 }
 
-# Optional provisioning policy and diagnostics belong to scripts/optional-provisioning.
-# It uses the already-required SDK; settings writes remain owned by the external tool.
-# Only a successful helper result contributes a completed-step message.
-function Invoke-OptionalProvisioning {
-    param(
-        [Parameter(Mandatory)][string]$RepositoryRoot,
-        [Parameter(Mandatory)][System.Collections.Generic.List[string]]$CompletedSteps
-    )
-
-    $PSNativeCommandUseErrorActionPreference = $false
-    $provisioningMessage = @(& dotnet run --project `
-        (Join-Path $RepositoryRoot 'scripts/optional-provisioning/OptionalProvisioning.csproj') `
-        -c Release -p:Platform=x64 --no-launch-profile --verbosity quiet)
-    $provisioningStatus = $LASTEXITCODE
-    if ($provisioningStatus -eq 0) {
-        foreach ($line in $provisioningMessage) {
-            if ($line) { $CompletedSteps.Add([string]$line) }
-        }
-    }
-    elseif ($provisioningStatus -notin @(10, 20)) {
-        foreach ($line in $provisioningMessage) { Write-Host $line }
-        Write-Warning "Optional provisioning launcher exited with $provisioningStatus; continuing."
-    }
-}
-
 function Invoke-SolutionBuild {
     param(
         [Parameter(Mandatory)][string]$RepositoryRoot,
@@ -262,7 +237,7 @@ function Invoke-Init {
     $completedSteps.Add('NuGet packages restored')
 
     if ($WorktreeOnly) {
-        # Review worktree: no agent instruction files, no git writes and no optional provisioning.
+        # Review worktree: no agent instruction files, no git writes.
     }
     else {
         if ($report.AislopAvailable) {
@@ -275,7 +250,6 @@ function Invoke-Init {
             Write-Host 'Skipping agent instruction files: aislop is not installed.' -ForegroundColor Yellow
             Write-Host 'Once installed, run: aislop hook install claude --project'
         }
-        Invoke-OptionalProvisioning -RepositoryRoot $RepositoryRoot -CompletedSteps $completedSteps
     }
 
     if ($Build) {
@@ -287,7 +261,6 @@ function Invoke-Init {
 
     Write-InitSummary -CompletedSteps $completedSteps -Missing $report.Missing -Build:$Build
 
-    # Optional helper exit codes do not determine successful initialization's exit code.
     $Status.Value = 0
 }
 

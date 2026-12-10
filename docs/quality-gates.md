@@ -110,10 +110,10 @@ directory are not inputs.
 | `coverage-status` (`run_coverage_status`) | Windows Test coverage status guard | `scripts/coverage-status.ps1`, `test-coverage-status.ps1`, `run-coverage.ps1`, `coverage-linux.sh`; `MFTLib.Tests/MFTLib.Tests.csproj` |
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py`, `tools/coverage_decrease.py`, `tools/test_coverage_decrease.py` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
-| `init` (`run_init`) | Windows and Linux Test optional provisioning and platform init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh` (the files the harness copies into its fixture), `scripts/optional-provisioning/**` |
+| `init` (`run_init`) | Linux Test Linux init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh`, `scripts/init.tests.sh` |
 | `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh`, `consumer_inputs.sh`, `consumer_inputs.txt` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
-| `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
+| `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `init.bat`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `benchmark-report-workflow.tests.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |
 | `nightly-alert` (`run_nightly_alert`) | Linux Test the nightly alert script | `scripts/nightly-alert-issue.sh`, `nightly-alert-issue.tests.sh` |
 | `added-lines` (`run_added_lines`) | Linux Test the added-lines report script | `scripts/added-lines-report.sh`, `added-lines-report.tests.sh` |
@@ -162,7 +162,7 @@ On merge-train pushes, the `windows` job checks for tracked changes in the origi
 
 The `windows` job also runs `scripts/test-init-pester.ps1` (Pester 6, one process, mocks) for the branch logic of `init.ps1`, guarded by the `init-pester` [path scope](#path-scopes). Pester 6 is a checked, never installed, Windows prerequisite: a runner without it fails that step and is fixed at the service.
 
-Both platform test jobs also run the package-free init/provisioning regression harness before the tests, guarded by the `init` [path scope](#path-scopes). These offline checks exercise the actual entry points with command doubles, including absent and failed optional provisioning, and run on pull requests. They are separate from the Windows main-push-only post-clean verification and the Linux real-build initialization check.
+The Linux test job also runs `scripts/init.tests.sh` before the tests, guarded by the `init` [path scope](#path-scopes). These offline checks run `init.sh` against command doubles and run on pull requests. They are separate from the Windows main-push-only post-clean verification and the Linux real-build initialization check.
 
 The Windows job runs `bash scripts/test-release-offline.sh`, which runs
 `scripts/test-release-package-validation.ps1` and `scripts/test-release-notes.ps1`,
@@ -438,7 +438,7 @@ combined output to `changed_files_skip_build` and `changed_files_path_scopes`. T
 above decides whether build, coverage, and package gates may be skipped, and
 the [path scopes](#path-scopes) skip each tooling self-test gate
 (`preflight-tests`, `build-script`, `aislop-tests`, `coverage-child`,
-`coverage-status`, `generate-test-report`, `release-offline`, `init-windows`,
+`coverage-status`, `generate-test-report`, `release-offline`,
 `init-linux`, `init-pester`, `sync`, `linux-package-tests`, `nightly-alert`, `added-lines`, `verified-tree`, and the package build, check and smoke gates by the `linux-package-build` scope) whose inputs did not change,
 reported as `SKIP <gate>: changed paths exercise none of its inputs`. Empty
 input, inspection failure (including a failed untracked-file enumeration with
@@ -457,7 +457,7 @@ unfiltered, subject to their existing host availability.
 | `release-offline` | Run (pwsh) | Run (requires pwsh) | `scripts/test-release-offline.sh`, offline package-validation and release-note regressions |
 | `coverage-status` | Run (pwsh) | Run (requires pwsh) | `scripts/test-coverage-status.ps1`, offline publisher regression tests |
 | `generate-test-report` | Run (Python 3.11+) | Run (Python 3.11+) | `tools/test_generate_test_report.py`, offline summary-generator regressions |
-| `init` / `init-windows`, `init-linux` | Windows adapter matrix | Linux adapter matrix | `scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --adapters`; also selected by the matching platform scope |
+| `init` / `init-linux` | Skip | Run | `scripts/init.tests.sh`, `init.sh` against command doubles; also selected by the `linux` scope |
 | `init` / `init-pester` | Run | Skip | `scripts/test-init-pester.ps1`, in-process Pester 6 tests of `init.ps1` branch logic; selected by the `init-pester` path scope |
 | `windows` | Run | Skip | `scripts/run-tests.ps1` (native and managed build, the pull request selection with advisory managed coverage) plus `scripts/test-query-instrumentation.ps1 -Platform Windows`, followed by `scripts/smoke-package-windows.ps1` |
 | `linux` | Skip | Run | `scripts/run-tests-linux.sh` (Release native build, the pull request selection without coverage) plus `scripts/coverage-linux.sh --query-instrumentation-only --release-native` |

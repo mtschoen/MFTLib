@@ -97,13 +97,10 @@ public partial class AgentInstructionsTests
     {
         var workflow = RepositoryFiles.Read(".gitea/workflows/test.yml");
         Assert.IsFalse(workflow.Contains("MFTLIB_CI_IMAGE", StringComparison.Ordinal));
-        Assert.IsTrue(workflow.Contains("dotnet restore scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --locked-mode",
-            StringComparison.Ordinal));
 
         foreach (var path in new[]
         {
-            "Directory.Build.props", "scripts/optional-provisioning/Directory.Build.props",
-            "scripts/package-smoke/Directory.Build.props"
+            "Directory.Build.props", "scripts/package-smoke/Directory.Build.props"
         })
         {
             Assert.IsTrue(RepositoryFiles.Read(path).Contains("<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>",

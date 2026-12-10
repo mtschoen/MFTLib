@@ -57,11 +57,7 @@ preflight_execute() {
             pwsh -NoProfile -File scripts/build-windows.ps1 &&
                 pwsh -NoProfile -File scripts/ci-aislop.ps1
             ;;
-        init-windows|init-linux)
-            dotnet restore scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --locked-mode &&
-                dotnet run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj \
-                    -c Release -p:Platform=x64 --no-restore -- --adapters .
-            ;;
+        init-linux) bash scripts/init.tests.sh ;;
         *) printf 'Unknown gate: %s\n' "$1" >&2; return 2 ;;
     esac
 }
@@ -157,11 +153,6 @@ preflight_main() {
     preflight_gate nightly-alert nightly-alert any nightly-alert
     preflight_gate added-lines added-lines any added-lines
     preflight_gate linux verified-tree any verified-tree
-    if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
-        preflight_gate windows init-windows windows init
-    else
-        preflight_gate init init-windows windows init
-    fi
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate windows init-pester windows init-pester
     else

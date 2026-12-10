@@ -1,8 +1,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '6.0.0' }
 # In-process tests for the branch logic of init.ps1: one PowerShell process, Pester 6 mocks for every external
-# command and for the two helper functions that reach the machine. Real launches that prove entry-point behavior
-# (argument transport, exit codes through init.bat and pwsh, self-location) stay in
-# scripts/optional-provisioning/tests. Run through scripts/test-init-pester.ps1.
+# command and for the two helper functions that reach the machine. The last Describe launches real child shells
+# for what only a real launch proves: init.bat argument transport and exit codes, and restore output under
+# PSNativeCommandUseErrorActionPreference. Run through scripts/test-init-pester.ps1.
 
 BeforeAll {
     $script:repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -34,8 +34,6 @@ exit $buildExit
         $script:warnings = [System.Collections.Generic.List[string]]::new()
         $script:present = @{ dotnet = $true; aislop = $true; reportgenerator = $true }
         $script:restoreLines = @()
-        $script:provisioningExit = 0
-        $script:provisioningLines = @()
         $script:aislopInstallExit = 0
         $script:aislopInstallLines = @()
         $script:gitDiffExit = 0
@@ -60,7 +58,6 @@ exit $buildExit
             switch ($args[0]) {
                 '--version' { '10.0.100'; $global:LASTEXITCODE = 0 }
                 'restore' { $script:restoreLines; $global:LASTEXITCODE = 0 }
-                'run' { $script:events.Add('provision'); $script:provisioningLines; $global:LASTEXITCODE = $script:provisioningExit }
             }
         }
         Mock aislop {
@@ -172,19 +169,17 @@ exit $buildExit
             Should -Invoke dotnet -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'restore' }
         }
 
-        It 'returns 1 when the aislop hook install fails and skips provisioning' {
+        It 'returns 1 when the aislop hook install fails and does not build' {
             $script:aislopInstallExit = 5
-            Invoke-Init @initParameters
+            Invoke-Init @initParameters -Build
             $initParameters.Status.Value | Should -Be 1
             $script:output | Should -Contain 'aislop hook install failed.'
-            Should -Invoke dotnet -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'run' }
+            $script:events | Should -BeNullOrEmpty
         }
 
-        It 'fails after provisioning reports no changes and the build script <failure>' -ForEach @(
+        It 'fails when the build script <failure>' -ForEach @(
             @{ failure = 'throws' }, @{ failure = 'exits nonzero' }
         ) {
-            $script:provisioningExit = 20
-            $script:provisioningLines = @('Project-scope provisioned settings re-applied')
             if ($failure -eq 'throws') {
                 $script:buildFailure = 'fixture build failed'
                 { Invoke-Init @initParameters -Build } | Should -Throw -ExpectedMessage 'fixture build failed'
@@ -193,9 +188,8 @@ exit $buildExit
                 Invoke-Init @initParameters -Build
             }
             $initParameters.Status.Value | Should -Be 1
-            $script:events | Should -Be @('provision', 'build')
+            $script:events | Should -Be @('build')
             $script:warnings | Should -BeNullOrEmpty
-            $script:output | Should -Not -Contain '  Project-scope provisioned settings re-applied'
             $script:output | Should -Not -Contain '  Solution built (Release|x64)'
             $script:output | Should -Not -Contain 'Done.'
         }
@@ -250,40 +244,6 @@ exit $buildExit
             $script:output | Should -Contain 'Skipping agent instruction files: aislop is not installed.'
             $script:output | Should -Contain 'Once installed, run: aislop hook install claude --project'
             Should -Invoke aislop -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'hook' }
-            Should -Invoke dotnet -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'run' }
-        }
-    }
-
-    Context 'optional provisioning' {
-        It 'adds the helper messages as completed steps on exit 0' {
-            $script:provisioningLines = @('Project-scope provisioned settings re-applied', '')
-            Invoke-Init @initParameters
-            $initParameters.Status.Value | Should -Be 0
-            $script:output | Should -Contain '  Project-scope provisioned settings re-applied'
-            $script:warnings | Should -BeNullOrEmpty
-        }
-
-        It 'stays silent for helper status <status>' -ForEach @(
-            @{ status = 10 }, @{ status = 20 }
-        ) {
-            $script:provisioningExit = $status
-            $script:provisioningLines = @('helper output')
-            Invoke-Init @initParameters
-            $initParameters.Status.Value | Should -Be 0
-            $script:warnings | Should -BeNullOrEmpty
-            $script:output | Should -Not -Contain 'helper output'
-            $script:output | Should -Not -Contain '  helper output'
-        }
-
-        It 'prints the helper output and warns, then continues, on another status' {
-            $script:provisioningExit = 31
-            $script:provisioningLines = @('fixture launcher failure')
-            Invoke-Init @initParameters
-            $initParameters.Status.Value | Should -Be 0
-            $script:output | Should -Contain 'fixture launcher failure'
-            $script:warnings | Should -Be @('Optional provisioning launcher exited with 31; continuing.')
-            $script:output | Should -Not -Contain '  fixture launcher failure'
-            $script:output | Should -Not -Contain '  Project-scope provisioned settings re-applied'
         }
     }
 
@@ -298,7 +258,7 @@ exit $buildExit
         It 'lists the build and omits the hint after -Build' {
             Invoke-Init @initParameters -Build
             $initParameters.Status.Value | Should -Be 0
-            $script:events | Should -Be @('provision', 'build')
+            $script:events | Should -Be @('build')
             $script:output | Should -Contain '  Solution built (Release|x64)'
             $script:output | Should -Not -Contain 'Next: .\init.ps1 -Build (.\init.bat -Build from cmd.exe),'
         }
@@ -332,9 +292,6 @@ exit 0
         }
         function aislop { if ($args[0] -ne '--version') { throw "unexpected aislop $args" } }
         function git { throw "unexpected git $args" }
-        function schoen-lab-onboard { throw 'unexpected schoen-lab-onboard' }
-        function schoen-lab { throw 'unexpected schoen-lab' }
-        function onboard { throw 'unexpected onboard' }
     }
 
     BeforeEach {
@@ -342,7 +299,7 @@ exit 0
         $restoreExit = 0
     }
 
-    It 'restores the solution without provisioning (build: <build>)' -ForEach @(
+    It 'restores the solution and nothing else (build: <build>)' -ForEach @(
         @{ build = $false }, @{ build = $true }
     ) {
         $messages = & "$TestDrive/init.ps1" -WorktreeOnly -Build:$build 6>&1
@@ -365,5 +322,107 @@ exit 0
         $calls | Should -Be @("dotnet restore $(Join-Path $TestDrive 'MFTLib.sln')")
         [string[]]$messages | Should -Contain 'Restore failed.'
         [string[]]$messages | Should -Not -Contain 'Done.'
+    }
+}
+
+Describe 'init real launches' -Skip:(-not $IsWindows) {
+    BeforeAll {
+        $script:work = Join-Path $TestDrive 'launch work'
+        $script:commands = Join-Path $script:work 'commands'
+        $null = New-Item -ItemType Directory -Path $script:commands -Force
+        Copy-Item (Join-Path $repositoryRoot 'init.bat') $script:work
+        $script:cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        # Every double logs its name and arguments, then exits with FIXTURE_EXIT.
+        function New-CommandDouble([string]$Name) {
+            Set-Content (Join-Path $script:commands "$Name.cmd") "@echo off`r`necho $Name %* >> `"%FIXTURE_LOG%`"`r`nexit /b %FIXTURE_EXIT%"
+        }
+        function Invoke-InitBatch([string[]]$Arguments, [int]$ExitCode) {
+            $log = Join-Path $script:work 'calls.log'
+            Remove-Item $log -ErrorAction SilentlyContinue
+            $savedPath = $env:PATH
+            try {
+                $env:PATH = "$script:commands;$(Join-Path $env:SystemRoot 'System32')"
+                $env:FIXTURE_LOG = $log
+                $env:FIXTURE_EXIT = [string]$ExitCode
+                & $script:cmdExe /c (Join-Path $script:work 'init.bat') @Arguments | Out-Null
+                return @{ ExitCode = $LASTEXITCODE; Calls = @(if (Test-Path $log) { Get-Content $log | ForEach-Object { $_.TrimEnd() } }) }
+            }
+            finally {
+                $env:PATH = $savedPath
+                Remove-Item Env:FIXTURE_LOG, Env:FIXTURE_EXIT -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    It 'init.bat prefers pwsh, forwards every flag exactly and propagates the exit code' {
+        New-CommandDouble 'pwsh'
+        $result = Invoke-InitBatch -Arguments @('-Build', '-WorktreeOnly') -ExitCode 37
+        $result.ExitCode | Should -Be 37
+        $result.Calls | Should -Be @("pwsh -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $script:work 'init.ps1')`" -Build -WorktreeOnly")
+    }
+
+    It 'init.bat falls back to real Windows PowerShell without inventing -Build' {
+        $checkout = Join-Path $TestDrive 'desktop fallback checkout'
+        $null = New-Item -ItemType Directory -Path (Join-Path $checkout 'scripts') -Force
+        Copy-Item (Join-Path $repositoryRoot 'init.bat') $checkout
+        Copy-Item (Join-Path $repositoryRoot 'init.ps1') $checkout
+        Set-Content (Join-Path $checkout 'scripts/windows-tools.ps1') 'function Get-WindowsMSBuild { "fixture MSBuild" }'
+        $doubles = Join-Path $checkout 'doubles'
+        $null = New-Item -ItemType Directory -Path $doubles
+        $log = Join-Path $checkout 'calls.log'
+        Set-Content (Join-Path $doubles 'dotnet.cmd') "@echo off`r`necho dotnet %* >> `"%FIXTURE_LOG%`"`r`nif `"%1`"==`"--version`" (echo 10.0.100& exit /b 0)`r`nexit /b 0"
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = "$doubles;$(Join-Path $env:SystemRoot 'System32');$(Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0')"
+            $env:FIXTURE_LOG = $log
+            & $script:cmdExe /c (Join-Path $checkout 'init.bat') -WorktreeOnly | Out-Null
+            $exitCode = $LASTEXITCODE
+            $calls = @(if (Test-Path $log) { Get-Content $log | ForEach-Object { $_.TrimEnd() } })
+        }
+        finally {
+            $env:PATH = $savedPath
+            Remove-Item Env:FIXTURE_LOG -ErrorAction SilentlyContinue
+        }
+        $exitCode | Should -Be 0
+        $calls | Should -Be @('dotnet --version', "dotnet restore `"$(Join-Path $checkout 'MFTLib.sln')`"")
+    }
+
+    It 'passes restore output to the caller before Done. and still stops on a restore failure under native error preference' {
+        $checkout = Join-Path $TestDrive 'native preference checkout'
+        $null = New-Item -ItemType Directory -Path (Join-Path $checkout 'scripts') -Force
+        Copy-Item (Join-Path $repositoryRoot 'init.ps1') $checkout
+        Set-Content (Join-Path $checkout 'scripts/windows-tools.ps1') 'function Get-WindowsMSBuild { "fixture MSBuild" }'
+        $doubles = Join-Path $checkout 'doubles'
+        $null = New-Item -ItemType Directory -Path $doubles
+        Set-Content (Join-Path $doubles 'dotnet.cmd') "@echo off`r`nif `"%1`"==`"--version`" (echo 10.0.100& exit /b 0)`r`necho fixture dotnet restore output`r`nexit /b %FIXTURE_RESTORE_EXIT%"
+        $script = @'
+$PSNativeCommandUseErrorActionPreference = $true
+$env:FIXTURE_RESTORE_EXIT = '17'
+try {
+    & './init.ps1' -WorktreeOnly | ForEach-Object { "failure pipeline: $_" }
+    throw 'Expected restore to terminate init'
+} catch [System.Management.Automation.NativeCommandExitException] {
+    if ($_.Exception.ExitCode -ne 17) { throw }
+}
+$env:FIXTURE_RESTORE_EXIT = '0'
+& './init.ps1' -WorktreeOnly | ForEach-Object { "success pipeline: $_" }
+exit $LASTEXITCODE
+'@
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = "$doubles;$env:PATH"
+            Push-Location $checkout
+            $output = @(& (Get-Process -Id $PID).Path -NoProfile -Command $script)
+            $exitCode = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+            $env:PATH = $savedPath
+        }
+        $exitCode | Should -Be 0
+        $output | Should -Contain 'failure pipeline: fixture dotnet restore output'
+        $restore = $output.IndexOf('success pipeline: fixture dotnet restore output')
+        $restore | Should -BeGreaterThan -1
+        $restore | Should -BeLessThan $output.IndexOf('Done.')
     }
 }

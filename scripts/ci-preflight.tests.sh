@@ -122,17 +122,15 @@ run_case --only windows
 assert_equal 0 "$status"
 assert_contains "$output" 'PASS windows'
 assert_contains "$output" 'PASS windows-package-smoke'
-assert_contains "$output" 'PASS init-windows'
 assert_contains "$output" 'PASS init-pester'
 run_case --only init
 assert_equal 0 "$status"
-assert_contains "$output" 'PASS init-windows'
 assert_contains "$output" 'PASS init-pester'
 assert_contains "$output" 'SKIP init-linux: requires linux (host windows)'
-failing_gate=init-windows
+failing_gate=init-pester
 run_case --only windows
 assert_equal 1 "$status"
-assert_contains "$output" 'FAIL init-windows'
+assert_contains "$output" 'FAIL init-pester'
 assert_contains "$output" 'PASS windows-package-smoke'
 failing_gate=''
 
@@ -157,7 +155,7 @@ check_path_case() {
     assert_equal 0 "$status"
     if [[ "$expected" == true ]]; then
         assert_contains "$output" 'SKIP windows: workflow docs-only/pin-only filter'
-        assert_contains "$output" 'SKIP init-windows: changed paths exercise none of its inputs'
+        assert_contains "$output" 'SKIP init-pester: changed paths exercise none of its inputs'
         assert_contains "$output" 'SKIP generate-test-report: changed paths exercise none of its inputs'
     else
         assert_contains "$output" 'PASS windows'
@@ -276,9 +274,8 @@ coverage-child release-offline|scripts/test-release-package-validation.ps1
 release-offline linux-package-build|scripts/QueryInstrumentationMetadata.cs
 build-script coverage-child release-offline|scripts/release.ps1
 release-offline|CHANGELOG.md
-init|scripts/optional-provisioning/Program.cs
-init|scripts/optional-provisioning/tests/AdapterTests.cs
-init|init.bat
+coverage-child init|scripts/init.tests.sh
+init init-pester|init.bat
 build-script init|init.sh
 build-script init init-pester|init.ps1
 coverage-child init native-build-cache linux-package-build|scripts/build-linux.sh
@@ -313,7 +310,6 @@ all|scripts/ci-preflight.tests.sh
 all|newdir/file.txt
 all|scripts/new-tool.py
 coverage-child|scripts/package-smoke/Fixture.PS1
-coverage-child init|scripts/optional-provisioning/Fixture.PS1
 coverage-child|scripts/Tool.SH\nscripts/nested/Tool.Cmd
 all|scripts/package-smoke/Notes.txt
 all|.editorconfig
@@ -351,7 +347,7 @@ check_gate_selection() {
     assert_contains "$output" 'PASS windows'
     assert_contains "$output" 'PASS docs'
     assert_contains "$output" 'PASS aislop'
-    for gate in preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync; do
+    for gate in preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync; do
         if [[ " $* " == *" $gate "* ]]; then
             assert_contains "$output" "PASS $gate"
         else
@@ -362,15 +358,15 @@ check_gate_selection() {
 check_gate_selection 'MFTLib/Index/FileIndex.cs'
 check_gate_selection $'MFTLib/Index/FileIndex.cs\ndocs/page.md'
 check_gate_selection 'scripts/ci-aislop.ps1' aislop-tests coverage-child
-check_gate_selection 'init.bat' init-windows
+check_gate_selection 'init.bat' init-pester
 check_gate_selection 'scripts/sync_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/consumer_inputs.sh' coverage-child sync
 check_gate_selection 'scripts/consumer_inputs.txt' sync
 check_gate_selection 'scripts/expected_consumers.txt' sync
 check_gate_selection 'scripts/expected_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/test-release-offline.sh' coverage-child release-offline
-check_gate_selection 'tools/ci-preflight.sh' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync
-check_gate_selection 'unknown.txt' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-windows sync
+check_gate_selection 'tools/ci-preflight.sh' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
+check_gate_selection 'unknown.txt' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
 for case_paths in 'scripts/init.tests.ps1' 'init.ps1' 'scripts/windows-tools.ps1'; do
     changed_paths="$case_paths"
     inspection_status=0
@@ -413,7 +409,7 @@ run_case --changed-from missing-reference
 assert_contains "$output" 'changed-file inspection failed; running all gates'
 assert_contains "$output" 'PASS windows'
 assert_contains "$output" 'PASS build-script'
-assert_contains "$output" 'PASS init-windows'
+assert_contains "$output" 'PASS init-pester'
 
 preflight_platform() { printf 'linux'; }
 inspection_status=0
@@ -455,7 +451,7 @@ assert_contains "$output" 'PASS linux-package-smoke'
 run_case --only init
 assert_equal 0 "$status"
 assert_contains "$output" 'PASS init-linux'
-assert_contains "$output" 'SKIP init-windows: requires windows (host linux)'
+assert_contains "$output" 'SKIP init-pester: requires windows (host linux)'
 run_case --only linux
 assert_contains "$output" 'PASS init-linux'
 assert_contains "$output" 'PASS linux'
@@ -672,17 +668,16 @@ done
 
 use_real_executor
 preflight_platform() { printf 'linux'; }
-dotnet() {
-    printf 'INVOKED %s\n' "$*"
-    [[ "$1" != run ]]
+bash() {
+    printf 'INVOKED bash %s\n' "$*"
+    return 1
 }
 preflight_main --only init > "$capture"
 status=$?
 restore_harness_doubles
 read_capture output "$capture"
 assert_equal 1 "$status"
-assert_contains "$output" 'INVOKED restore scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj --locked-mode'
-assert_contains "$output" 'INVOKED run --project scripts/optional-provisioning/tests/OptionalProvisioning.Tests.csproj -c Release -p:Platform=x64 --no-restore'
+assert_contains "$output" 'INVOKED bash scripts/init.tests.sh'
 assert_contains "$output" 'FAIL init-linux: exit 1'
 
 git_log="$scratch/git calls.txt"
@@ -795,8 +790,8 @@ diff_paths=$'README.md\ntools/coverage_decrease.py\n'
 run_ci_case false 'generate-test-report linux-package-build'
 diff_paths='scripts/build-windows.tests.ps1'
 run_ci_case false 'build-script coverage-child'
-diff_paths=$'scripts/optional-provisioning/Program.cs\nMFTLib/Code.cs'
-run_ci_case false 'init linux-package-build'
+diff_paths=$'scripts/init.tests.sh\nMFTLib/Code.cs'
+run_ci_case false 'coverage-child init linux-package-build'
 diff_paths='CHANGELOG.md'
 run_ci_case true release-offline
 diff_paths='docs/Example.csproj'
@@ -1148,7 +1143,6 @@ assert_equal 'Setup MSBuild: skip_build
 Test the CI preflight dispatcher: run_preflight_tests
 Test Windows build script: run_build_script
 Test init.ps1 in process (Pester): run_init_pester
-Test optional provisioning and Windows init: run_init
 Test pinned aislop checkout gate: run_aislop_tests
 Test coverage status guard: run_coverage_status
 Test shared coverage child runner: run_coverage_child
@@ -1173,7 +1167,7 @@ Test the coverage decrease tool: run_generate_test_report
 Test the nightly alert script: run_nightly_alert
 Test the verified-tree lookup: run_verified_tree
 Test the added-lines report script: run_added_lines
-Test optional provisioning and Linux init: run_init
+Test Linux init: run_init
 Verify Linux init Release x64 output: run_init
 Compute the native build cache key: skip_build
 Cache the native Release library: skip_build
