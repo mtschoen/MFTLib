@@ -66,7 +66,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
 
         var options = new MftScanOptions { IncludeFreed = includeFreed };
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
-            new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None);
+            new BlockWriteReporting(null, new RecordingOperationReporter()), options, expectedVolumeSerial: 0, CancellationToken.None);
         MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source, options,
             new BlockWriteReporting(null, null), CancellationToken.None);
 
@@ -159,7 +159,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         using var block = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "freed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
-            new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions { IncludeFreed = true }, expectedVolumeSerial: 0, CancellationToken.None);
+            new BlockWriteReporting(null, new RecordingOperationReporter()), new MftScanOptions { IncludeFreed = true }, expectedVolumeSerial: 0, CancellationToken.None);
         MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions { IncludeFreed = true }, new BlockWriteReporting(null, null),
             CancellationToken.None);
@@ -185,7 +185,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         using var whole = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "whole.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using (var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
-                   new BlockWriteReporting(null, new QuietReporter()), options, expectedVolumeSerial: 0, CancellationToken.None))
+                   new BlockWriteReporting(null, new RecordingOperationReporter()), options, expectedVolumeSerial: 0, CancellationToken.None))
         {
             MftBlockScan.WriteToBlock(streamed, new BlockStamp(default, new FakeTimeProvider()), source, options,
                 new BlockWriteReporting(null, null), CancellationToken.None);
@@ -233,17 +233,6 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
         using var result = new MftResult(
             MFTLibNative.Hooks._parseMftRecordsWithProgress(image, false, 64, IntPtr.Zero, default));
         return [.. result.ToRecords().Where(record => record.InUse).Select(record => record.RecordNumber)];
-    }
-
-    sealed class QuietReporter : ISourceOperationReporter
-    {
-        public void WaitingOnVolume()
-        {
-        }
-
-        public void Processing(string stepName)
-        {
-        }
     }
 
     static void ServeImageAsVolume(string imagePath, ulong scanSerial = 0, ulong sizingSerial = 0)

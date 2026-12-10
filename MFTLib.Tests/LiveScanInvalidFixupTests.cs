@@ -79,7 +79,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
             volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(2),
-            new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
+            new BlockWriteReporting(null, new RecordingOperationReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
         var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, null), CancellationToken.None);
 
@@ -133,7 +133,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
             volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         using var source = LiveVolumeAccess.Instance.OpenVolumeScan('C', new ParseThreadAllowance(1),
-            new BlockWriteReporting(null, new QuietReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
+            new BlockWriteReporting(null, new RecordingOperationReporter()), new MftScanOptions(), expectedVolumeSerial: 0, CancellationToken.None);
         var written = MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
             new MftScanOptions(), new BlockWriteReporting(null, null), CancellationToken.None);
 
@@ -221,16 +221,5 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
             bytesReturned = (uint)Marshal.SizeOf<NtfsVolumeDataBufferNative>();
             return true;
         };
-    }
-
-    sealed class QuietReporter : ISourceOperationReporter
-    {
-        public void WaitingOnVolume()
-        {
-        }
-
-        public void Processing(string stepName)
-        {
-        }
     }
 }

@@ -38,7 +38,7 @@ sealed class IndexTreeFixture : IDisposable
         if (memoryTree)
         {
             // Named like a temp directory, never created: nothing may reach the disk under it.
-            _memoryTree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+            _memoryTree = MemoryDirectoryTree.CreateUnique();
         }
         else
         {
@@ -80,7 +80,7 @@ sealed class IndexTreeFixture : IDisposable
     /// </summary>
     internal MemoryDirectoryTree AddMemoryTree()
     {
-        var tree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        var tree = MemoryDirectoryTree.CreateUnique();
         _extraTrees.Add(tree);
         return tree;
     }

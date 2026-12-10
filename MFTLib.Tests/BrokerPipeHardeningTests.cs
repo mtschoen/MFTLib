@@ -173,7 +173,7 @@ public class BrokerPipeHardeningTests
         var connect = DefaultElevatedEntryRunner.ConnectVolumePipeAsync(pipeName, timeout, clock,
             TestContext.CancellationToken);
 
-        await clock.TimerCreated.WaitAsync(TestContext.CancellationToken);
+        await clock.TimerCreated(timeout).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(connect.IsCompleted, "The connect must keep waiting until the injected timeout elapses.");
         clock.Advance(timeout);
 
@@ -192,25 +192,11 @@ public class BrokerPipeHardeningTests
             () => new DefaultElevatedEntryRunner(clock, exitCodes.Add, timeout).RunBroker(pipeName),
             TestContext.CancellationToken);
 
-        await clock.TimerCreated.WaitAsync(TestContext.CancellationToken);
+        await clock.TimerCreated(timeout).WaitAsync(TestContext.CancellationToken);
         Assert.IsFalse(runTask.IsCompleted, "The runner must keep waiting until the injected timeout elapses.");
         clock.Advance(timeout);
         await runTask.WaitAsync(TestContext.CancellationToken);
 
         CollectionAssert.AreEqual(new[] { 1 }, exitCodes);
-    }
-
-    sealed class TimerSignalingClock : FakeTimeProvider
-    {
-        readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task TimerCreated => _timerCreated.Task;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            _timerCreated.TrySetResult();
-            return timer;
-        }
     }
 }

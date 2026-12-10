@@ -46,7 +46,7 @@ public sealed class BlockCompletionFlushTests : IDisposable
         using (block)
         using (lifetime)
         {
-            var steps = new StepRecorder();
+            var steps = new RecordingOperationReporter();
             using var source = RowWriting.Source([[new MftRecord(5, 5, new MftRecordFields(3), ".")]]);
 
             new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, deleteOnClose),
@@ -56,18 +56,5 @@ public sealed class BlockCompletionFlushTests : IDisposable
             Assert.IsTrue(block.Header.IsComplete);
             Assert.AreEqual(expectFlush, steps.Count(MftBlockScan.FlushStep) > 0);
         }
-    }
-
-    sealed class StepRecorder : ISourceOperationReporter
-    {
-        readonly List<string> _steps = [];
-
-        public void WaitingOnVolume()
-        {
-        }
-
-        public void Processing(string stepName) => _steps.Add(stepName);
-
-        public int Count(string stepName) => _steps.Count(step => step == stepName);
     }
 }

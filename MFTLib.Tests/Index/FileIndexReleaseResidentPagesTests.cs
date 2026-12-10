@@ -24,7 +24,7 @@ public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBa
 
     static MemoryDirectoryTree BuildSharedTree()
     {
-        var tree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        var tree = MemoryDirectoryTree.CreateUnique();
         tree.AddFile(Path.Combine(tree.RootPath, "Documents", "readme.md"), length: 5);
         for (var directory = 0; directory < 20; directory++)
         {

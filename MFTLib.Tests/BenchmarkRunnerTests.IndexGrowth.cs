@@ -1,4 +1,5 @@
 using Benchmark;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -14,7 +15,7 @@ public partial class BenchmarkRunnerTests
     public async Task Run_IndexGrowth_TimesEveryPhaseOfEachRunAndTheBurst()
     {
         using var output = new StringWriter();
-        var runner = new BenchmarkRunner(output, new SteppingTimeProvider(TimeSpan.FromMilliseconds(2)));
+        var runner = new BenchmarkRunner(output, new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(2) });
 
         Assert.AreEqual(0, await runner.RunAsync(["index-growth", "--synthetic", "200", "--iterations", "1"]), output.ToString());
 

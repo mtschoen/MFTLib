@@ -18,6 +18,10 @@ sealed class MemoryDirectoryTree : IDirectorySource
     readonly string _rootPath;
     readonly Dictionary<string, Exception> _faults = new(DirectoryWalkOptions.PathComparer);
 
+    /// <summary>A tree rooted at a unique temp-style path that is never created on the disk.</summary>
+    public static MemoryDirectoryTree CreateUnique() =>
+        new(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+
     public MemoryDirectoryTree(string rootPath)
     {
         ArgumentException.ThrowIfNullOrEmpty(rootPath);

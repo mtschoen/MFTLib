@@ -42,7 +42,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
     [ClassInitialize]
     public static void BuildCrowdedTree(TestContext context)
     {
-        _crowdedTree = new MemoryDirectoryTree(Path.Join(Path.GetTempPath(), $"mftlib-memory-tree-{Guid.NewGuid():N}"));
+        _crowdedTree = MemoryDirectoryTree.CreateUnique();
         var crowded1 = Path.Combine(CrowdedTreeRoot, "crowded1");
         var crowded2 = Path.Combine(CrowdedTreeRoot, "crowded2");
         _crowdedTree.AddDirectory(crowded1);

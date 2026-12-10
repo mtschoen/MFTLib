@@ -479,7 +479,8 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             AddDirectory(Path.Combine(_treeRoot, $"child-{child}", "deep"));
         }
         using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
-        var progress = new RecordingProgress();
+        var directories = new List<string?>();
+        var progress = new SynchronousProgress<IndexScanProgress>(report => directories.Add(report.CurrentDirectory));
         var producer = new EnumerationProducer(new EnumerationProducerOptions
         {
             DirectorySource = Source,
@@ -507,7 +508,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 Assert.AreEqual(0u, block.Header.AccessDeniedSubtreeCount);
                 Assert.AreEqual(0, observation.Active);
                 Assert.AreEqual(3u, created.Writer.RowCount);
-                Assert.HasCount(2, progress.Directories);
+                Assert.HasCount(2, directories);
                 Assert.DoesNotContain(path => Path.GetFileName(path) == "deep", observation.Visited,
                     "Descendants of unwritten rows must never be scheduled");
             }

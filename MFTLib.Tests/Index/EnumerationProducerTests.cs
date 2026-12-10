@@ -198,7 +198,8 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
-        var progress = new RecordingProgress();
+        var directories = new List<string?>();
+        var progress = new SynchronousProgress<IndexScanProgress>(report => directories.Add(report.CurrentDirectory));
 
         using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
         producer.Produce(created.Writer, progress, lease, CancellationToken.None, maximumWorkers: 1);
@@ -209,7 +210,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         // exactly one of Documents or Pictures fails to write its first entry and trips
         // capacity exhausted. The walk must stop there instead of also opening the other sibling
         // directory, so at most two directories are ever visited.
-        Assert.HasCount(2, progress.Directories);
+        Assert.HasCount(2, directories);
     }
 
     [TestMethod]
@@ -328,43 +329,5 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     public void EstimateFromCounts_SmallTree_IsTheMinimum()
     {
         Assert.AreEqual(4096u, EnumerationProducer.EstimateFromCounts(3, 2));
-    }
-}
-
-/// <summary>
-///     A synchronous <see cref="IProgress{T}" /> that records every report immediately, unlike
-///     <see cref="Progress{T}" />, which posts through a synchronization context and so cannot
-///     be asserted on deterministically right after the call that triggered it.
-/// </summary>
-sealed class RecordingProgress : IProgress<IndexScanProgress>
-{
-    public List<string?> Directories { get; } = [];
-
-    public void Report(IndexScanProgress value)
-    {
-        Directories.Add(value.CurrentDirectory);
-    }
-}
-
-/// <summary>
-///     Resolves an entry by full path without touching the lookup engine, which another task in
-///     this same wave creates. Path building comes from an earlier wave, so this test file
-///     depends only on committed work.
-/// </summary>
-static class EnumerationLookupTestAccess
-{
-    public static FileEntry? FindByPath(RootBlock[] snapshot, string fullPath)
-    {
-        var block = snapshot[0].Block;
-        for (var rowIndex = 0u; rowIndex < block.Header.RowCount; rowIndex++)
-        {
-            var entry = FileEntry.Create(snapshot[0], rowIndex);
-            if (string.Equals(entry.Path, fullPath, StringComparison.OrdinalIgnoreCase))
-            {
-                return entry;
-            }
-        }
-
-        return null;
     }
 }

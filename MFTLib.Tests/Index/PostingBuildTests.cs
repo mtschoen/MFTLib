@@ -319,7 +319,7 @@ public sealed class PostingBuildTests : IDisposable
         using var disk = new TempDirectory("mftlib-postings-flush");
         using var block = TestBlocks.Create(Path.Combine(disk.Path, "T-000000000BADF00D.mlix"), ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 16 * 1024,
             rootRow: 5);
-        var reporter = new RecordingReporter();
+        var reporter = new RecordingOperationReporter();
         using var source = RowWriting.Source([]);
 
         MftBlockScan.WriteToBlock(block, new BlockStamp(default, new FakeTimeProvider()), source,
@@ -336,7 +336,7 @@ public sealed class PostingBuildTests : IDisposable
     {
         using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 4096,
             nameEntryCapacity: 2, rootRow: 5);
-        var reporter = new RecordingReporter();
+        var reporter = new RecordingOperationReporter();
         MftRecord[] records =
         [
             new(5, 5, new MftRecordFields(3, FileAttributes.Directory), "a"),
@@ -351,7 +351,7 @@ public sealed class PostingBuildTests : IDisposable
             TestContext.CancellationToken);
 
         Assert.IsTrue(block.Header.IsCapacityExhausted);
-        CollectionAssert.DoesNotContain(reporter.Steps, MftBlockScan.PostingBuildStep);
+        Assert.DoesNotContain(MftBlockScan.PostingBuildStep, reporter.Steps);
     }
 
     [TestMethod]
@@ -387,16 +387,5 @@ public sealed class PostingBuildTests : IDisposable
         }
 
         public void Dispose() => _source.Dispose();
-    }
-
-    sealed class RecordingReporter : ISourceOperationReporter
-    {
-        public List<string> Steps { get; } = [];
-
-        public void WaitingOnVolume()
-        {
-        }
-
-        public void Processing(string stepName) => Steps.Add(stepName);
     }
 }

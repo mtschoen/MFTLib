@@ -107,16 +107,6 @@ public partial class BenchmarkRunnerTests
     }
 
     internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
-
-    /// <summary>A clock that moves one fixed step on every read, so an interval between two reads is exactly one step.</summary>
-    internal sealed class SteppingTimeProvider(TimeSpan step) : TimeProvider
-    {
-        long _ticks;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => Interlocked.Add(ref _ticks, step.Ticks);
-    }
 }
 
 [TestClass]
@@ -134,7 +124,7 @@ public sealed class BenchmarkRunnerMftEnumerationSyntheticTests
         var memoryInputs = new List<string>();
         using var directory = new TempDirectory("benchmark-host");
         await using var output = new StringWriter();
-        var runner = new BenchmarkRunner(output, new BenchmarkRunnerTests.SteppingTimeProvider(TimeSpan.FromMilliseconds(2)), request =>
+        var runner = new BenchmarkRunner(output, new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(2) }, request =>
         {
             Assert.IsTrue(File.Exists(request.InputPath), "Each memory worker reads the generated dump.");
             memoryInputs.Add(request.InputPath);

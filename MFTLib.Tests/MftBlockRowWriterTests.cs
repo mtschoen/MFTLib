@@ -221,7 +221,7 @@ public sealed class MftBlockRowWriterTests : IDisposable
     {
         using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft,
             slotCapacity: 32, namePoolCapacity: 256, volumeSerial: 123, rootRow: 5);
-        var steps = new List<string>();
+        var operation = new RecordingOperationReporter();
         var writer = new BlockWriter(block);
 
         IEnumerable<IReadOnlyList<MftRecord>> Batches()
@@ -232,9 +232,9 @@ public sealed class MftBlockRowWriterTests : IDisposable
         }
 
         RowWriting.WriteBatches(writer, Batches(), new MftScanOptions(), MftRowValidation.None,
-            new RecordingOperation(steps), CancellationToken.None);
+            operation, CancellationToken.None);
 
-        Assert.AreSequenceEqual([MftBlockRowWriter.WriteStep, MftBlockRowWriter.WriteStep], steps);
+        Assert.AreSequenceEqual([MftBlockRowWriter.WriteStep, MftBlockRowWriter.WriteStep], operation.Steps);
     }
 
     [TestMethod]
@@ -343,14 +343,5 @@ public sealed class MftBlockRowWriterTests : IDisposable
         public void Dispose()
         {
         }
-    }
-
-    sealed class RecordingOperation(List<string> steps) : ISourceOperationReporter
-    {
-        public void WaitingOnVolume()
-        {
-        }
-
-        public void Processing(string stepName) => steps.Add(stepName);
     }
 }
