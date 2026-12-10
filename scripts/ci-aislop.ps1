@@ -3,11 +3,17 @@
 Runs the prepared pinned aislop checkout for local preflight and CI.
 .PARAMETER ReportPath
 JSON destination; defaults to .aislop/preflight/report.json in the repository.
+.PARAMETER SkipSlowLintEngines
+Passes the scanner's --skip-engine option for the JetBrains and Roslynator lint passes. The workflow sets it only for
+pull requests whose changed files are docs-only or pin-only; every other run keeps all engines.
 #>
 [CmdletBinding()]
-param([string] $ReportPath = '')
+param([string] $ReportPath = '', [switch] $SkipSlowLintEngines)
 
 $ErrorActionPreference = 'Stop'
+
+# The config paths of the lint passes a docs-only or pin-only pull request cannot trip (owner ruling, issue 1278).
+$script:AislopSlowLintEngines = @('lint.csharp.jb', 'lint.cpp.jb', 'lint.csharp.roslynator')
 
 function Get-AislopUtcNow { [DateTime]::UtcNow }
 
@@ -29,11 +35,18 @@ function Wait-AislopProcess {
     return [int] $exitCode
 }
 
+function Get-AislopScanArguments {
+    param([string] $Cli, [string[]] $SkipEngine = @())
+    $arguments = "`"$Cli`" ci . --json"
+    if ($SkipEngine.Count -gt 0) { $arguments += " --skip-engine $($SkipEngine -join ',')" }
+    return $arguments
+}
+
 function Invoke-AislopScan {
-    param([string] $Cli, [string] $RepositoryRoot, [string] $ReportPath)
+    param([string] $Cli, [string] $RepositoryRoot, [string] $ReportPath, [string[]] $SkipEngine = @())
     $nodeExecutable = @(Get-Command node -CommandType Application)[0].Source
     $process = Start-Process -FilePath $nodeExecutable `
-        -ArgumentList "`"$Cli`" ci . --json" -WorkingDirectory $RepositoryRoot `
+        -ArgumentList (Get-AislopScanArguments -Cli $Cli -SkipEngine $SkipEngine) -WorkingDirectory $RepositoryRoot `
         -NoNewWindow -PassThru -RedirectStandardOutput $ReportPath
     try { return Wait-AislopProcess $process }
     finally { $process.Dispose() }
@@ -109,7 +122,7 @@ function Write-AislopExitReason {
 }
 
 function Invoke-AislopGate {
-    param([string] $RepositoryRoot, [string] $ReportPath = '')
+    param([string] $RepositoryRoot, [string] $ReportPath = '', [switch] $SkipSlowLintEngines)
     $PSNativeCommandUseErrorActionPreference = $false
     $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path
     Push-Location -LiteralPath $RepositoryRoot
@@ -140,7 +153,12 @@ function Invoke-AislopGate {
         }
         $ReportPath = [IO.Path]::GetFullPath($ReportPath)
         New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath -Parent) | Out-Null
-        $gateExit = Invoke-AislopScan -Cli $cli -RepositoryRoot $RepositoryRoot -ReportPath $ReportPath
+        $skipEngine = @()
+        if ($SkipSlowLintEngines) {
+            $skipEngine = $script:AislopSlowLintEngines
+            Write-Host "aislop engines skipped by request: $($skipEngine -join ', ')"
+        }
+        $gateExit = Invoke-AislopScan -Cli $cli -RepositoryRoot $RepositoryRoot -ReportPath $ReportPath -SkipEngine $skipEngine
         $rawReport = Get-Content -LiteralPath $ReportPath -Raw
         if ([string]::IsNullOrWhiteSpace($rawReport)) {
             throw "aislop report is empty at $ReportPath (scanner exit $gateExit)."
@@ -161,4 +179,4 @@ function Invoke-AislopGate {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
-exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath)
+exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines)

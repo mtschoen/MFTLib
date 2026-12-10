@@ -1337,7 +1337,7 @@ count_lines_containing "$block" 'skip_build'
 assert_equal 0 "$line_count"
 read_file "$root/.gitea/workflows/aislop.yml"
 count_lines_containing "$file_text" 'skip_build'
-assert_equal 0 "$line_count"
+assert_equal 1 "$line_count"
 read_file "$root/.gitea/workflows/test.yml"
 count_lines_matching "$file_text" '^[[:space:]]+paths(-ignore)?:'
 assert_equal 0 "$line_count"

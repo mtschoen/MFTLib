@@ -36,6 +36,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The same classification test.yml uses (docs/quality-gates.md). Only a pull request can be docs-only or
+      # pin-only: pushes to main, merge-train pushes and manual runs keep every engine.
+      - name: Determine changed files (docs-only or pin-only skips the slow lint passes)
+        id: changed-files
+        shell: pwsh
+        run: |
+          bash scripts/ci-changed-files.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Read aislop fork pin
         # Pinned by commit, not a published version - the registry publish
         # route is retired. The pin is bumped by the aislop fork's
@@ -111,9 +120,12 @@ jobs:
       - name: aislop quality gate
         # The prepared checkout feeds the same tested gate as local preflight.
         shell: pwsh
+        env:
+          SKIP_SLOW_LINT_ENGINES: ${{ github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build == 'true' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $env:AISLOP_HOME = (Resolve-Path -LiteralPath $env:AISLOP_FORK_DIRECTORY).Path
           $report = Join-Path $env:RUNNER_TEMP 'aislop-report.json'
-          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop.ps1" -ReportPath $report
+          $skipSlowLintEngines = $env:SKIP_SLOW_LINT_ENGINES -ceq 'true'
+          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop.ps1" -ReportPath $report -SkipSlowLintEngines:$skipSlowLintEngines
           exit $LASTEXITCODE

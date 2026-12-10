@@ -27,7 +27,7 @@ function Invoke-FixtureGit {
 }
 
 function Invoke-Gate {
-    param([string] $ReportPath = '', [switch] $EntryPoint)
+    param([string] $ReportPath = '', [switch] $EntryPoint, [switch] $SkipSlowLintEngines)
     $messages = [Collections.Generic.List[string]]::new()
     $exitCode = 0
     $errorMessage = ''
@@ -35,12 +35,13 @@ function Invoke-Gate {
         if ($EntryPoint) {
             $parameters = @('-NoProfile', '-File', $script:gate)
             if ($ReportPath) { $parameters += @('-ReportPath', $ReportPath) }
+            if ($SkipSlowLintEngines) { $parameters += '-SkipSlowLintEngines' }
             & (Join-Path $PSHOME 'pwsh.exe') @parameters |
                 ForEach-Object { $messages.Add([string] $_) }
             $exitCode = $LASTEXITCODE
         } else {
             & {
-                Invoke-AislopGate -RepositoryRoot $script:repository -ReportPath $ReportPath
+                Invoke-AislopGate -RepositoryRoot $script:repository -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines
             } 6>&1 | ForEach-Object {
                 if ($_ -is [Management.Automation.InformationRecord]) {
                     $messages.Add($_.ToString())
@@ -86,7 +87,7 @@ const state = JSON.parse(fs.readFileSync(process.env.MFTLIB_AISLOP_FIXTURE, 'utf
 if (process.argv[2] === '--version') {
     console.log('fixture-scanner-1.0');
     process.exitCode = state.versionExit;
-} else if (process.argv.slice(2).join(' ') === 'ci . --json') {
+} else if (['ci . --json', 'ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator'].includes(process.argv.slice(2).join(' '))) {
     if (path.resolve(process.cwd()) !== path.resolve(state.repository)) {
         throw new Error('Scanner must run in the target repository');
     }
@@ -111,7 +112,8 @@ if (process.argv[2] === '--version') {
     . $gate
     $savedScan = (Get-Item Function:Invoke-AislopScan).ScriptBlock
     Set-Item Function:Invoke-AislopScan {
-        param([string] $Cli, [string] $RepositoryRoot, [string] $ReportPath)
+        param([string] $Cli, [string] $RepositoryRoot, [string] $ReportPath, [string[]] $SkipEngine = @())
+        $script:recordedSkipEngine = $SkipEngine
         Assert-True ($Cli -eq $script:cli) 'Gate selects the validated built CLI'
         Assert-True ($RepositoryRoot -eq $script:repository) 'Gate selects its own repository'
         $state = Get-Content -LiteralPath $script:fixtureState -Raw | ConvertFrom-Json
@@ -126,6 +128,21 @@ if (process.argv[2] === '--version') {
     Assert-True ($result.Output.Contains($expectedCommit)) 'Provenance includes required commit'
     $report = Join-Path $repository '.aislop/preflight/report.json'
     Assert-True ([IO.File]::ReadAllText($report).TrimEnd([char[]] "`r`n") -ceq $goodReport) 'Default report preserves scanner JSON'
+    Assert-True ($script:recordedSkipEngine.Count -eq 0 -and -not $result.Output.Contains('skipped by request')) 'Default gate skips no engine'
+
+    # Docs-only and pin-only pull requests set the switch (the workflow decides); it names exactly the three slow passes.
+    $skipEngines = @('lint.csharp.jb', 'lint.cpp.jb', 'lint.csharp.roslynator')
+    $result = Invoke-Gate -SkipSlowLintEngines
+    Assert-True ($result.ExitCode -eq 0 -and -not $result.Error) 'Gate with the skip switch succeeds'
+    Assert-True (($script:recordedSkipEngine -join ',') -ceq ($skipEngines -join ',')) 'Skip switch names exactly the JetBrains and Roslynator passes'
+    Assert-True ($result.Output.Contains('aislop engines skipped by request: lint.csharp.jb, lint.cpp.jb, lint.csharp.roslynator')) 'Skip switch is announced'
+    $result = Invoke-Gate -EntryPoint -SkipSlowLintEngines
+    Assert-True ($result.ExitCode -eq 0 -and $result.Output.Contains('skipped by request')) 'Executable gate accepts the skip switch'
+    $result = Invoke-Gate
+    Assert-True ($script:recordedSkipEngine.Count -eq 0) 'A later gate without the switch skips nothing'
+
+    Assert-True ((Get-AislopScanArguments -Cli 'C:\a b\cli.js') -ceq '"C:\a b\cli.js" ci . --json') 'Scan arguments carry no skip option by default'
+    Assert-True ((Get-AislopScanArguments -Cli 'cli.js' -SkipEngine $skipEngines) -ceq '"cli.js" ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator') 'Scan arguments carry one comma-separated skip option'
 
     $explicitReport = Join-Path $temporaryDirectory 'runner temp/aislop-report.json'
     $result = Invoke-Gate -ReportPath $explicitReport
@@ -328,6 +345,12 @@ Assert-True ((Get-Content -LiteralPath (Join-Path $sourceRoot '.gitignore')) -co
 Assert-True ($gateStep.Contains('$report = Join-Path $env:RUNNER_TEMP ''aislop-report.json''')) 'Workflow retains runner report destination'
 Assert-True ($gateStep.Contains('exit $LASTEXITCODE')) 'Workflow propagates shared gate failure'
 Assert-True ($gateStep -notmatch 'Start-Process|ConvertFrom-Json|summary\.files|scoreImpact|ci \. --json') 'Workflow owns no duplicate execution or report recipe'
+$classifyStep = [regex]::Match($workflow, '(?ms)^      - name: Determine changed files.*?(?=^      - name:|\z)').Value
+Assert-True ($classifyStep.Contains('bash scripts/ci-changed-files.sh') -and $classifyStep.Contains('id: changed-files')) 'Workflow reuses the shared changed-file classifier'
+Assert-True ($gateStep.Contains("SKIP_SLOW_LINT_ENGINES: `${{ github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build == 'true' }}")) 'Only a docs-only or pin-only pull request sets the skip'
+Assert-True ($gateStep.Contains('-SkipSlowLintEngines:$skipSlowLintEngines')) 'Gate step passes the skip switch through'
+Assert-True ($workflow.IndexOf('id: changed-files') -lt $workflow.IndexOf('name: aislop quality gate')) 'Classification runs before the gate'
+Assert-True ($gateStep -notmatch '--skip-engine') 'Workflow leaves the scanner option to the tested gate'
 $testWorkflow = Get-Content -LiteralPath (Join-Path $sourceRoot '.gitea/workflows/test.yml') -Raw
 Assert-True ($testWorkflow.Contains('run: pwsh -NoProfile -File scripts/ci-aislop.tests.ps1')) 'Windows CI retains gate regression tests'
 
