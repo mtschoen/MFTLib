@@ -769,7 +769,7 @@ try {
     Assert-Equal $validCounts.Passed 23 'valid TRX passed count'
     Assert-Equal $validCounts.Total 23 'valid TRX total count'
 
-    # Orchestration and native SHA-256 verification across Windows and Linux companion vectors without spawning test hosts.
+    # Orchestration and native SHA-256 verification of the Windows companion vectors without spawning test hosts.
     $companionCalls = [Collections.Generic.List[string]]::new()
     $writeCompanionTrx = $true
     Set-Item Function:Invoke-QueryInstrumentationCommand {
@@ -818,23 +818,10 @@ try {
     Set-Content -LiteralPath (Join-Path $companionFixtureRoot 'artifacts/query-tests/MFTLib.Tests/bin/x64/Release/net10.0/MFTLibNative.dll') -Value 'tampered' -NoNewline
     Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Windows 6>$null } 'SHA-256 mismatch'
 
-    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Linux } 'Linux coverage native library was not found'
-    $linuxNativeDirectory = Join-Path $companionFixtureRoot 'build/linux-coverage'
-    New-Item -ItemType Directory -Path $linuxNativeDirectory -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $linuxNativeDirectory 'libMFTLibNative.so') -Value 'linux-coverage-so' -NoNewline
-    foreach ($projectName in @('MFTLib', 'MFTLib.Tests')) {
-        $projectOut = Join-Path $companionFixtureRoot "artifacts/query-tests/$projectName/bin/Debug/net10.0"
-        New-Item -ItemType Directory -Path $projectOut -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $projectOut 'libMFTLibNative.so') -Value 'linux-coverage-so' -NoNewline
-    }
-    $companionCalls.Clear()
-    $linuxResult = Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Linux 6>$null
-    Assert-Equal $linuxResult.Passed 23 'Linux companion passed count'
-    Assert-Equal $companionCalls[0] 'dotnet restore MFTLib.Tests/MFTLib.Tests.csproj --locked-mode -p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage' 'Linux companion restore vector'
-    Assert-Equal $companionCalls[1] 'dotnet test MFTLib.Tests/MFTLib.Tests.csproj --no-restore -p:QueryTestInstrumentation=true -p:Configuration=Debug -p:MFTLibNativeLinuxFlavor=Coverage -p:CollectCoverage=false --filter TestCategory=QueryInstrumentation --environment MFTLIB_EXPECT_QUERY_TESTS=1 --results-directory coverage-report --logger trx;LogFileName=query-instrumentation.trx' 'Linux companion test vector'
+    Set-Content -LiteralPath (Join-Path $companionFixtureRoot 'artifacts/query-tests/MFTLib.Tests/bin/x64/Release/net10.0/MFTLibNative.dll') -Value 'windows-native-dll' -NoNewline
 
     Rename-Item (Join-Path $companionFixtureRoot 'artifacts') 'private artifacts'
-    Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $companionFixtureRoot -Platform Linux -SmokeArtifactsDirectory 'private artifacts' -VerifyCopies
+    Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $companionFixtureRoot -Platform Windows -SmokeArtifactsDirectory 'private artifacts' -VerifyCopies
 
     # Evaluate all seven managed projects under QueryTestInstrumentation=false/true, with and without MFTLibSmokeArtifactsDirectory,
     # and check the pack, publish and non-boolean/host target guards in Directory.Build.targets.

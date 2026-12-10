@@ -2,13 +2,13 @@
 .SYNOPSIS
 Restores, builds and runs the instrumented query-test companion suite and validates its TRX counters and native copies.
 .PARAMETER Platform
-Target platform lane: Windows or Linux.
+Target platform lane: Windows.
 .PARAMETER RepositoryRoot
 Repository checkout root; defaults to GITHUB_WORKSPACE when set, otherwise the parent of scripts/.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Windows', 'Linux')]
+    [ValidateSet('Windows')]
     [string] $Platform,
     [string] $RepositoryRoot
 )
@@ -41,7 +41,7 @@ function Assert-NonEmptyFile {
 function Assert-QueryInstrumentationNativeOutputs {
     param(
         [Parameter(Mandatory)][string] $RepositoryRoot,
-        [Parameter(Mandatory)][ValidateSet('Windows', 'Linux')][string] $Platform,
+        [Parameter(Mandatory)][ValidateSet('Windows')][string] $Platform,
         [string] $SmokeArtifactsDirectory = $env:MFTLibSmokeArtifactsDirectory,
         [switch] $VerifyCopies
     )
@@ -52,51 +52,34 @@ function Assert-QueryInstrumentationNativeOutputs {
         Join-Path ([IO.Path]::GetFullPath($SmokeArtifactsDirectory, $RepositoryRoot)) 'query-tests'
     }
 
-    if ($Platform -ceq 'Windows') {
-        $sourceDll = Join-Path $RepositoryRoot 'x64/Release/MFTLibNative.dll'
-        $sourcePdb = Join-Path $RepositoryRoot 'x64/Release/MFTLibNative.pdb'
-        Assert-NonEmptyFile -Path $sourceDll -Label 'Windows native library'
-        Assert-NonEmptyFile -Path $sourcePdb -Label 'Windows native symbols'
-        if ($VerifyCopies) {
-            $expectedDllHash = (Get-FileHash -LiteralPath $sourceDll -Algorithm SHA256).Hash
-            $expectedPdbHash = (Get-FileHash -LiteralPath $sourcePdb -Algorithm SHA256).Hash
-            foreach ($project in @(
-                'MFTLib',
-                'MFTLibTestExtensions',
-                'SampleProgram.Direct',
-                'SampleProgram.Watch',
-                'Benchmark',
-                'VolumeAccuracy',
-                'MFTLib.Tests'
-            )) {
-                $outputDirectory = Join-Path $queryTestsRoot "$project/bin/x64/Release/net10.0"
-                $copiedDll = Join-Path $outputDirectory 'MFTLibNative.dll'
-                $copiedPdb = Join-Path $outputDirectory 'MFTLibNative.pdb'
-                Assert-NonEmptyFile -Path $copiedDll -Label "Copied native library for $project"
-                Assert-NonEmptyFile -Path $copiedPdb -Label "Copied native symbols for $project"
-                $actualDllHash = (Get-FileHash -LiteralPath $copiedDll -Algorithm SHA256).Hash
-                $actualPdbHash = (Get-FileHash -LiteralPath $copiedPdb -Algorithm SHA256).Hash
-                if ($actualDllHash -cne $expectedDllHash) {
-                    throw "SHA-256 mismatch for '$copiedDll': expected $expectedDllHash, got $actualDllHash."
-                }
-                if ($actualPdbHash -cne $expectedPdbHash) {
-                    throw "SHA-256 mismatch for '$copiedPdb': expected $expectedPdbHash, got $actualPdbHash."
-                }
+    $sourceDll = Join-Path $RepositoryRoot 'x64/Release/MFTLibNative.dll'
+    $sourcePdb = Join-Path $RepositoryRoot 'x64/Release/MFTLibNative.pdb'
+    Assert-NonEmptyFile -Path $sourceDll -Label 'Windows native library'
+    Assert-NonEmptyFile -Path $sourcePdb -Label 'Windows native symbols'
+    if ($VerifyCopies) {
+        $expectedDllHash = (Get-FileHash -LiteralPath $sourceDll -Algorithm SHA256).Hash
+        $expectedPdbHash = (Get-FileHash -LiteralPath $sourcePdb -Algorithm SHA256).Hash
+        foreach ($project in @(
+            'MFTLib',
+            'MFTLibTestExtensions',
+            'SampleProgram.Direct',
+            'SampleProgram.Watch',
+            'Benchmark',
+            'VolumeAccuracy',
+            'MFTLib.Tests'
+        )) {
+            $outputDirectory = Join-Path $queryTestsRoot "$project/bin/x64/Release/net10.0"
+            $copiedDll = Join-Path $outputDirectory 'MFTLibNative.dll'
+            $copiedPdb = Join-Path $outputDirectory 'MFTLibNative.pdb'
+            Assert-NonEmptyFile -Path $copiedDll -Label "Copied native library for $project"
+            Assert-NonEmptyFile -Path $copiedPdb -Label "Copied native symbols for $project"
+            $actualDllHash = (Get-FileHash -LiteralPath $copiedDll -Algorithm SHA256).Hash
+            $actualPdbHash = (Get-FileHash -LiteralPath $copiedPdb -Algorithm SHA256).Hash
+            if ($actualDllHash -cne $expectedDllHash) {
+                throw "SHA-256 mismatch for '$copiedDll': expected $expectedDllHash, got $actualDllHash."
             }
-        }
-    }
-    else {
-        $sourceLibrary = Join-Path $RepositoryRoot 'build/linux-coverage/libMFTLibNative.so'
-        Assert-NonEmptyFile -Path $sourceLibrary -Label 'Linux coverage native library'
-        if ($VerifyCopies) {
-            $expectedLibraryHash = (Get-FileHash -LiteralPath $sourceLibrary -Algorithm SHA256).Hash
-            foreach ($project in @('MFTLib', 'MFTLib.Tests')) {
-                $copiedLibrary = Join-Path $queryTestsRoot "$project/bin/Debug/net10.0/libMFTLibNative.so"
-                Assert-NonEmptyFile -Path $copiedLibrary -Label "Copied Linux native library for $project"
-                $actualLibraryHash = (Get-FileHash -LiteralPath $copiedLibrary -Algorithm SHA256).Hash
-                if ($actualLibraryHash -cne $expectedLibraryHash) {
-                    throw "SHA-256 mismatch for '$copiedLibrary': expected $expectedLibraryHash, got $actualLibraryHash."
-                }
+            if ($actualPdbHash -cne $expectedPdbHash) {
+                throw "SHA-256 mismatch for '$copiedPdb': expected $expectedPdbHash, got $actualPdbHash."
             }
         }
     }
@@ -164,21 +147,15 @@ function Assert-QueryInstrumentationTrx {
 function Invoke-QueryInstrumentationTests {
     param(
         [Parameter(Mandatory)][string] $RepositoryRoot,
-        [Parameter(Mandatory)][ValidateSet('Windows', 'Linux')][string] $Platform
+        [Parameter(Mandatory)][ValidateSet('Windows')][string] $Platform
     )
 
     $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\', '/')
     Push-Location -LiteralPath $resolvedRoot
     try {
         $testProject = 'MFTLib.Tests/MFTLib.Tests.csproj'
-        if ($Platform -ceq 'Windows') {
-            $properties = @('-p:QueryTestInstrumentation=true', '-p:Platform=x64', '-p:Configuration=Release')
-            $reportDirectory = 'MFTLib.Tests/coverage-report'
-        }
-        else {
-            $properties = @('-p:QueryTestInstrumentation=true', '-p:Configuration=Debug', '-p:MFTLibNativeLinuxFlavor=Coverage')
-            $reportDirectory = 'coverage-report'
-        }
+        $properties = @('-p:QueryTestInstrumentation=true', '-p:Platform=x64', '-p:Configuration=Release')
+        $reportDirectory = 'MFTLib.Tests/coverage-report'
 
         $trxPath = Join-Path $resolvedRoot (Join-Path $reportDirectory 'query-instrumentation.trx')
         if (Test-Path -LiteralPath $trxPath) {
@@ -209,7 +186,7 @@ function Invoke-QueryInstrumentationTests {
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 if ([string]::IsNullOrWhiteSpace($Platform)) {
-    throw 'Specify -Platform Windows or -Platform Linux.'
+    throw 'Specify -Platform Windows.'
 }
 $selectedRoot = if ($RepositoryRoot) {
     $RepositoryRoot

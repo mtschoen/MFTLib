@@ -90,7 +90,7 @@ have Syntax as their baseline coverage.
 | `scripts/test-agent-instructions.sh` | Restore, build and run managed instruction guards | agent, CI | Syntax; docs job |
 | `scripts/test-coverage-status.ps1` | Regress coverage validation and publication decisions offline | agent, CI | Syntax; Windows Test coverage status guard |
 | `scripts/test-native-coverage-elevated.ps1` | Regress child protocol, streaming and coverage callers | agent, CI | Syntax; Windows Test shared coverage child runner |
-| `scripts/test-query-instrumentation.ps1` | Restore, build and run the isolated `QueryTestInstrumentation=true` companion suite and verify native copies and TRX counts (Windows; optional Linux launcher) | agent, release, CI | Syntax; Windows `build-windows.tests.ps1`; Windows `Run query instrumentation tests` step |
+| `scripts/test-query-instrumentation.ps1` | Restore, build and run the isolated `QueryTestInstrumentation=true` companion suite and verify native copies and TRX counts (Windows only; Linux runs the companion through `scripts/coverage-linux.sh --query-instrumentation-only`) | agent, release, CI | Syntax; Windows `build-windows.tests.ps1`; Windows `Run query instrumentation tests` step |
 | `scripts/test-release-notes.ps1` | Regress release URL, notes and publication failure handling offline | agent, release, CI | Syntax; Windows test-release-offline.sh |
 | `scripts/test-release-offline.sh` | Run offline release validation suites | agent, release, CI | Syntax; Windows Test offline release guards |
 | `scripts/test-release-package-validation.ps1` | Regress package requirements and native rejection controls | agent, release, CI | Syntax; Windows offline release guards and Windows package smoke native integration |
