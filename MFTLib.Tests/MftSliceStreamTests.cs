@@ -161,7 +161,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     public void WriteToBlock_WhenTheNameEntriesRunOut_StopsTheStreamedDumpWithoutIndexing()
     {
         var path = WriteSynthetic(TwoChunkRecordCount);
-        using var block = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "small.mlix"), ProducerKind.Mft,
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft,
             slotCapacity: (uint)TwoChunkRecordCount, namePoolCapacity: 4096, nameEntryCapacity: 8, volumeSerial: 0, rootRow: 5,
             deleteOnClose: true);
         var phases = new List<BlockScanPhase>();

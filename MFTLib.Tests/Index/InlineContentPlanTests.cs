@@ -18,7 +18,7 @@ public sealed class InlineContentPlanTests : IDisposable
 
     static readonly DateTime Moment = new(2026, 9, 2, 6, 0, 0, DateTimeKind.Utc);
 
-    readonly TempDirectory _directory = new("mftlib-inline-plan");
+    readonly MemoryBlockDirectory _directory = new("mftlib-inline-plan");
 
     public void Dispose() => _directory.Dispose();
 

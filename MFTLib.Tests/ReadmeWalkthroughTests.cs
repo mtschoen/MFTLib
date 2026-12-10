@@ -150,6 +150,7 @@ public sealed class ReadmeWalkthroughTests : IDisposable
         var options = synthetic with
         {
             CacheDirectory = ignoredCachePath,
+            BlockStore = MemoryBlockDirectory.Anonymous,
             MftSource = SyntheticIndexSource.Create(syntheticProducer)
         };
 

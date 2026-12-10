@@ -17,13 +17,13 @@ public sealed partial class BlockWriterTests : IDisposable
         ModifiedTicks: Moment.Ticks,
         SequenceNumber: 0);
 
-    TempDirectory _directory = null!;
+    MemoryBlockDirectory _directory = null!;
     string _blockPath = null!;
 
     [TestInitialize]
     public void Initialize()
     {
-        _directory = new TempDirectory("mftlib-writer");
+        _directory = new MemoryBlockDirectory("mftlib-writer");
         _blockPath = Path.Combine(_directory.Path, "T-000000000BADF00D.mlix");
     }
 
@@ -269,7 +269,7 @@ public sealed partial class BlockWriterTests : IDisposable
             Assert.AreEqual(Moment, block.Header.ScanTimestampUtc);
         }
 
-        using var reopened = BlockFile.Open(_blockPath, 0x0BADF00D, out var validation);
+        using var reopened = BlockFile.Open(_directory.Store, _blockPath, 0x0BADF00D, out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(reopened);
     }

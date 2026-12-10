@@ -16,7 +16,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             QueryVolumeInformation = _ => VolumeInformation,
             ReadJournal = CatchUpSources.ToTip(AdvancedCursor, JournalEntries.Create(20, 12400, "file.txt"))
         }));
-        var request = Target();
+        var request = Target() with { Store = FileBlockStore.Instance };
 
         var (block, skippedRecordCount) = await ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken);
 

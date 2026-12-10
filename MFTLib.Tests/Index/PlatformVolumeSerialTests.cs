@@ -3,6 +3,8 @@ using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32.SafeHandles;
 
@@ -157,7 +159,7 @@ public class PlatformVolumeSerialTests
         ProducerSelection producer, MftUnavailableReason? expectedReason)
     {
         using var temp = new TempDirectory("mftlib-volume-serial-refusal");
-        using var cache = new TempDirectory("mftlib-volume-serial-refusal-cache");
+        using var cache = new MemoryCacheDirectory(new FakeTimeProvider());
         var volumeRoot = HandleBoundFile.VolumePathOf(temp.Path);
         if (new DriveInfo(volumeRoot).DriveFormat != "NTFS")
         {
@@ -165,13 +167,12 @@ public class PlatformVolumeSerialTests
         }
 
         var token = TestContext.CancellationToken;
-        var options = new FileIndexOptions
+        var options = cache.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(temp.Path),
-            CacheDirectory = cache.Path,
             CacheMode = CacheMode.Persistent,
             Producer = producer
-        };
+        });
         var oldPath = Path.Combine(temp.Path, "old.txt");
         var newPath = Path.Combine(temp.Path, "new.txt");
         await File.WriteAllTextAsync(oldPath, "marker", token);
@@ -186,12 +187,11 @@ public class PlatformVolumeSerialTests
             Assert.Fail("An NTFS serial refusal must not fall back to the 32-bit query.");
             return false;
         };
-        using var seededCache = new TempDirectory("mftlib-volume-serial-seeded-cache");
-        await using (var seed = await FileIndex.OpenAsync(options with
+        using var seededCache = new MemoryCacheDirectory(new FakeTimeProvider());
+        await using (var seed = await FileIndex.OpenAsync(seededCache.Apply(options with
         {
-            Producer = ProducerSelection.WalkOnly,
-            CacheDirectory = seededCache.Path
-        }, token))
+            Producer = ProducerSelection.WalkOnly
+        }), token))
         {
             Assert.AreEqual(CacheLocation.OwnedCanonical, seed.Status.Block?.CacheLocation);
             Assert.IsNotNull(seed.Find(oldPath, token));
@@ -212,17 +212,17 @@ public class PlatformVolumeSerialTests
             Assert.IsNotNull(index.Find(newPath, token));
             Assert.IsNull(index.Find(oldPath, token));
             Assert.AreEqual(CacheLocation.PrivateFallback, index.Status.Block.CacheLocation);
-            Assert.IsEmpty(Directory.GetFiles(cache.Path));
+            cache.Store.PrepareDirectory(cache.Path);
+            Assert.IsEmpty(cache.Store.EnumerateEntries(cache.Path, "*").ToArray());
         }
 
-        await using var cacheOnly = await FileIndex.OpenAsync(options with
+        await using var cacheOnly = await FileIndex.OpenAsync(seededCache.Apply(options with
         {
-            CacheDirectory = seededCache.Path,
             CacheMode = CacheMode.ExistingOnly
-        }, token);
+        }), token);
         Assert.AreEqual(RootState.Failed, cacheOnly.Status.State);
         Assert.AreEqual(RootFailureKind.CacheDeclined, cacheOnly.Status.Failure?.Kind);
-        Assert.HasCount(1, Directory.GetFiles(seededCache.Path, "*.mlix"));
+        Assert.HasCount(1, seededCache.Store.EnumerateEntries(seededCache.Path, "*.mlix").ToArray());
     }
 
     /// <summary>

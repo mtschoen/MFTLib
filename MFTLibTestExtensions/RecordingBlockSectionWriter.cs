@@ -7,22 +7,35 @@ namespace MFTLibTestExtensions;
 ///     Writes each scan through the production row writer into the section the client created, and
 ///     remembers the last section.
 /// </summary>
-sealed class RecordingBlockSectionWriter(TimeProvider timeProvider,
-    Func<string, BlockFile?>? resolveSection = null) : IBlockSectionWriter, IDisposable
+sealed class RecordingBlockSectionWriter : IBlockSectionWriter, IDisposable
 {
-    public BlockFile Block { get; } = BlockFile.Create(new BlockFileCreateOptions
+    readonly TimeProvider _timeProvider;
+    readonly Func<string, BlockFile?>? _resolveSection;
+    readonly MemoryBlockStore _store;
+
+    public RecordingBlockSectionWriter(TimeProvider timeProvider, Func<string, BlockFile?>? resolveSection = null)
     {
-        Path = Path.Combine(Path.GetTempPath(), $"mft-block-section-{Guid.NewGuid():N}.bin"),
-        Root = new VolumeKey('C'),
-        VolumeSerial = 123,
-        ProducerKind = ProducerKind.Mft,
-        RootRow = 5,
-        SlotCapacity = 256,
-        NameEntryCapacity = 256,
-        NamePoolCapacity = 4096,
-        DeltaCapacity = BlockLayout.ComputeDeltaCapacity(256),
-        DeleteOnClose = true
-    });
+        _timeProvider = timeProvider;
+        _resolveSection = resolveSection;
+        _store = new MemoryBlockStore(timeProvider);
+        _store.PrepareDirectory(Path.GetTempPath());
+        Block = BlockFile.Create(new BlockFileCreateOptions
+        {
+            Path = Path.Combine(Path.GetTempPath(), $"mft-block-section-{Guid.NewGuid():N}.bin"),
+            Store = _store,
+            Root = new VolumeKey('C'),
+            VolumeSerial = 123,
+            ProducerKind = ProducerKind.Mft,
+            RootRow = 5,
+            SlotCapacity = 256,
+            NameEntryCapacity = 256,
+            NamePoolCapacity = 4096,
+            DeltaCapacity = BlockLayout.ComputeDeltaCapacity(256),
+            DeleteOnClose = true
+        });
+    }
+
+    public BlockFile Block { get; }
 
     public string? LastSectionName { get; private set; }
 
@@ -30,9 +43,13 @@ sealed class RecordingBlockSectionWriter(TimeProvider timeProvider,
         MftScanOptions scanOptions, BlockWriteReporting reporting, CancellationToken cancellationToken)
     {
         LastSectionName = target.SectionName;
-        return MftBlockScan.WriteToBlock(resolveSection?.Invoke(target.SectionName) ?? Block,
-            new BlockStamp(cursor, timeProvider), source, scanOptions, reporting with { Operation = null }, cancellationToken);
+        return MftBlockScan.WriteToBlock(_resolveSection?.Invoke(target.SectionName) ?? Block,
+            new BlockStamp(cursor, _timeProvider), source, scanOptions, reporting with { Operation = null }, cancellationToken);
     }
 
-    public void Dispose() => Block.Dispose();
+    public void Dispose()
+    {
+        Block.Dispose();
+        _store.Dispose();
+    }
 }

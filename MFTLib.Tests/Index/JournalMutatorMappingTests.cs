@@ -15,7 +15,7 @@ public sealed class JournalMutatorMappingTests : IDisposable
     static readonly DateTime Moment = new(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc);
     static readonly RowColumns FileColumns = new(0, RowFlags.InUse, 32, 0, Moment.Ticks, 0);
 
-    readonly TempDirectory _directory = new("mftlib-mutator-mapping");
+    readonly MemoryBlockDirectory _directory = new("mftlib-mutator-mapping");
 
     public void Dispose() => _directory.Dispose();
 

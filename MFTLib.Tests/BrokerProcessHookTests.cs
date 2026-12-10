@@ -72,6 +72,7 @@ public sealed class BrokerProcessHookTests
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
             BlockPath = target.BlockPath,
+            Store = target.Store,
             DeleteOnClose = true
         }, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         using var block = produced.Block;

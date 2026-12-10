@@ -196,7 +196,8 @@ public class BrokerProcessLaunchTests
             token);
         try
         {
-            var result = await process.ScanVolumeAsync(TestBlockSections.Target(), new MftScanOptions(),
+            var result = await process.ScanVolumeAsync(
+                TestBlockSections.Target() with { Store = MFTLib.Index.FileBlockStore.Instance }, new MftScanOptions(),
                 null, token);
             // The real section factory built this block; a block returned from a scan is the caller's.
             using var block = result.Block;

@@ -112,6 +112,7 @@ public class MftIndexSourcesDumpTests
                 Volume = 'D',
                 VolumeSerial = 0,
                 BlockPath = Path.Combine(directoryPath, $"{Guid.NewGuid():N}.mlix"),
+                Store = MemoryBlockDirectory.Anonymous,
                 DeleteOnClose = true,
                 MinimumCapacities = minimum
             };

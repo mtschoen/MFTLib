@@ -16,7 +16,7 @@ public sealed unsafe class MftSliceRowWriteTests : IDisposable
     const ushort Directory = 2;
     const ushort SizeUnknown = 0x8000;
 
-    readonly TempDirectory _tempDirectory = new("mftlib-slice-rows");
+    readonly MemoryBlockDirectory _tempDirectory = new("mftlib-slice-rows");
 
     public void Dispose() => _tempDirectory.Dispose();
 

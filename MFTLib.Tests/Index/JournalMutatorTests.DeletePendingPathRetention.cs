@@ -174,7 +174,7 @@ public partial class JournalMutatorTests
     [TestMethod]
     public async Task DeletePending_BlockReopenedThenAncestorRenamedBeforeFileDelete_RetainsOriginalPathAndNameOnDeleted()
     {
-        using var directory = new TempDirectory("mftlib-delete-pending-reopen-rename");
+        using var directory = new MemoryBlockDirectory("mftlib-delete-pending-reopen-rename");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
         var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
         string pendingPath;
@@ -214,7 +214,7 @@ public partial class JournalMutatorTests
             }
         }
 
-        using var reopenedBlock = BlockFile.Open(blockPath, 0x0BADF00D, out var validation);
+        using var reopenedBlock = BlockFile.Open(directory.Store, blockPath, 0x0BADF00D, out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(reopenedBlock);
         var reopenedRootBlock = new RootBlock(new VolumeKey('T'), reopenedBlock,
@@ -264,7 +264,7 @@ public partial class JournalMutatorTests
     public async Task DeletePending_ExhaustedNameStorage_RefusesPendingTransitionAndCompletesDeletedWithFullPathInSameBatch(
         NameStorageExhaustion exhaustion)
     {
-        using var directory = new TempDirectory("mftlib-delete-pending-name-exhausted");
+        using var directory = new MemoryBlockDirectory("mftlib-delete-pending-name-exhausted");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
         var poolExhausted = exhaustion == NameStorageExhaustion.NamePool;
         using var block = poolExhausted

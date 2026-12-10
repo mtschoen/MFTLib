@@ -391,7 +391,7 @@ public sealed class MftDumpValidationTests : IDisposable
     [TestMethod]
     public void Validation_NullArguments_Throw()
     {
-        using var block = TestBlocks.Create(Path.Combine(TemporaryDirectoryPath, "validation.mlix"), ProducerKind.Mft, 64, 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 64, namePoolCapacity: 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
 
         Assert.ThrowsExactly<ArgumentNullException>(() => new MftDumpRecordValidation(null!));
     }

@@ -203,14 +203,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task ScriptedVolumes_WithoutScanVolumeRefuseAScanWithAClearError()
     {
-        using var directory = new TempDirectory("control-only");
-        var target = new MftBlockProduceRequest
-        {
-            Volume = 'C',
-            VolumeSerial = 1,
-            BlockPath = Path.Combine(directory.Path, "scan.mlix"),
-            DeleteOnClose = true
-        };
+        var target = TestBlockSections.Target(volumeSerial: 1);
         await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
 
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>

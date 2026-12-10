@@ -247,6 +247,7 @@ public partial class BrokerProcessTests
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
             BlockPath = target.BlockPath,
+            Store = target.Store,
             DeleteOnClose = true,
             Progress = new SynchronousProgress<IndexScanProgress>(indexReports.Add)
         }, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
@@ -334,10 +335,11 @@ public partial class BrokerProcessTests
     public async Task ScanVolume_SendsTheBlocksDeleteOnCloseMode(bool deleteOnClose)
     {
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
-        using var blockDirectory = new TempDirectory("broker-process-block");
+        using var blockDirectory = new MemoryBlockDirectory("broker-process-block");
         var target = TestBlockSections.Target() with
         {
             BlockPath = Path.Combine(blockDirectory.Path, "block.bin"),
+            Store = blockDirectory.Store,
             DeleteOnClose = deleteOnClose
         };
         var scan = broker.Process.ScanVolumeAsync(target,
@@ -371,6 +373,7 @@ public partial class BrokerProcessTests
             Volume = 'C',
             VolumeSerial = target.VolumeSerial,
             BlockPath = target.BlockPath,
+            Store = target.Store,
             DeleteOnClose = true
         }, CancellationToken.None).WaitAsync(TestContext.CancellationToken);
         produced.Block.Dispose();

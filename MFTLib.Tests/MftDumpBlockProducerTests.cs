@@ -37,6 +37,7 @@ public sealed class MftDumpBlockProducerTests : IDisposable
         Volume = 'T',
         VolumeSerial = 0,
         BlockPath = Path.Combine(TemporaryDirectoryPath, "block.mlix"),
+        Store = MemoryBlockDirectory.Anonymous,
         DeleteOnClose = true
     };
 

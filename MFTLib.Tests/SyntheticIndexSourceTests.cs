@@ -13,6 +13,7 @@ public class SyntheticIndexSourceTests
         Volume = 'T',
         VolumeSerial = 0x1234,
         BlockPath = blockPath,
+        Store = MemoryBlockDirectory.StoreFor(blockPath) ?? BlockStore.Files,
         DeleteOnClose = true
     };
 
@@ -26,7 +27,7 @@ public class SyntheticIndexSourceTests
         ]);
         var watches = new ScriptedWatchSource();
 
-        using var directory = new TempDirectory("synthetic-index-source");
+        using var directory = new MemoryBlockDirectory("synthetic-index-source");
         var source = SyntheticIndexSource.Create(producer, watches);
         var path = Path.Combine(directory.Path, "scan.mlix");
         var result = await source.Producer(Request(path), CancellationToken.None);

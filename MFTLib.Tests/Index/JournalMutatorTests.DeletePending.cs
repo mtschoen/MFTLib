@@ -14,10 +14,10 @@ public partial class JournalMutatorTests
     const uint UserDirectoryRow = 6;
     const uint NotesFileRow = 7;
 
-    static (TempDirectory Directory, BlockFile Block, BlockWriter Writer, RootBlock RootBlock, RootBlock[] Snapshot)
+    static (MemoryBlockDirectory Directory, BlockFile Block, BlockWriter Writer, RootBlock RootBlock, RootBlock[] Snapshot)
         CreateExtendDeletedFixture()
     {
-        var directory = new TempDirectory("mftlib-delete-pending");
+        var directory = new MemoryBlockDirectory("mftlib-delete-pending");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
         var block = TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32, namePoolCapacity: 4096,
             rootRow: VolumeRootRow);
@@ -351,7 +351,7 @@ public partial class JournalMutatorTests
     [TestMethod]
     public async Task DeletePending_PersistedAcrossBlockReopen_CompletesTombstoneAndReportsDeletedOnLaterFileDelete()
     {
-        using var directory = new TempDirectory("mftlib-delete-pending-persist");
+        using var directory = new MemoryBlockDirectory("mftlib-delete-pending-persist");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
         var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
 
@@ -386,7 +386,7 @@ public partial class JournalMutatorTests
             }
         }
 
-        using var reopenedBlock = BlockFile.Open(blockPath, 0x0BADF00D, out var validation);
+        using var reopenedBlock = BlockFile.Open(directory.Store, blockPath, 0x0BADF00D, out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(reopenedBlock);
         var reopenedRootBlock = new RootBlock(new VolumeKey('T'), reopenedBlock,

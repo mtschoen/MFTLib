@@ -3,9 +3,11 @@ using MFTLib.Index;
 
 namespace MFTLibTestExtensions;
 
-/// <summary>Client block sections over temporary delete-on-close files, each with a lifetime that records its disposal.</summary>
+/// <summary>Client block sections over in-memory blocks, each with a lifetime that records its disposal.</summary>
 sealed class TestBlockSections : IDisposable
 {
+    static readonly MemoryBlockStore AnonymousStore = CreateAnonymousStore();
+
     readonly ConcurrentDictionary<string, (BlockFile Block, RecordingLifetime Lifetime)> _sections =
         new(StringComparer.Ordinal);
 
@@ -48,14 +50,28 @@ sealed class TestBlockSections : IDisposable
         }
     }
 
-    /// <summary>Every call names a new file, so scans that overlap never share a block.</summary>
+    /// <summary>Every call names a new block in memory, so scans that overlap never share a block.</summary>
     public static MftBlockProduceRequest Target(ulong volumeSerial = 123) => new()
     {
         Volume = 'C',
         VolumeSerial = volumeSerial,
         BlockPath = Path.Combine(Path.GetTempPath(), $"broker-process-block-{Guid.NewGuid():N}.bin"),
+        Store = AnonymousStore,
         DeleteOnClose = true
     };
+
+    static MemoryBlockStore CreateAnonymousStore()
+    {
+        var store = new MemoryBlockStore(EpochTimeProvider.Instance);
+        store.PrepareDirectory(Path.GetTempPath());
+        return store;
+    }
+
+    sealed class EpochTimeProvider : TimeProvider
+    {
+        public static readonly EpochTimeProvider Instance = new();
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+    }
 }
 
 sealed class RecordingLifetime : IDisposable
