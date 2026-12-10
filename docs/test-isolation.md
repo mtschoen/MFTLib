@@ -463,7 +463,7 @@ The three counters use plain non-atomic increments on instance fields and are ex
 Run the companion lane from the repository root after building the native library:
 
 ```bash
-pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows  # Windows
+pwsh -NoProfile -File scripts/test-query-instrumentation.ps1  # Windows
 bash scripts/coverage-linux.sh --query-instrumentation-only --release-native # Linux Release
 bash scripts/coverage-linux.sh --query-instrumentation-only                  # Linux after coverage
 ```

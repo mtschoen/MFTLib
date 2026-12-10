@@ -517,7 +517,8 @@ for dispatch_gate in build-script generate-test-report; do
             assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-native-coverage-elevated.ps1'
         fi
         if [[ "$dispatch_selection" == all ]]; then
-            assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
+            count_exact_lines "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1'
+            assert_equal 1 "$line_count"
             assert_contains "$output" 'INVOKED -NoProfile -File scripts/smoke-package-windows.ps1'
         fi
     done
@@ -553,11 +554,13 @@ for scenario in success coverage-failure companion-failure; do
         fi
     elif [[ "$scenario" == companion-failure ]]; then
         assert_equal 1 "$status"
-        assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
+        count_exact_lines "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1'
+        assert_equal 1 "$line_count"
         assert_contains "$output" 'FAIL windows: exit 29'
     else
         assert_equal 0 "$status"
-        assert_contains "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows'
+        count_exact_lines "$output" 'INVOKED -NoProfile -File scripts/test-query-instrumentation.ps1'
+        assert_equal 1 "$line_count"
         assert_contains "$output" 'PASS windows'
     fi
 done

@@ -515,8 +515,8 @@ Invoke-WindowsBuild -RepositoryRoot (Split-Path $PSScriptRoot) -Configuration $C
 exit 0
 '@ | Set-Content -LiteralPath (Join-Path $releaseRoot 'scripts/run-coverage.ps1')
     @'
-param([string] $Platform)
-if ($Platform -cne 'Windows') { throw "Unexpected query instrumentation platform: $Platform" }
+[CmdletBinding()]
+param()
 $global:WindowsReleaseEvents.Add('query-instrumentation')
 exit 0
 '@ | Set-Content -LiteralPath (Join-Path $releaseRoot 'scripts/test-query-instrumentation.ps1')
@@ -790,7 +790,7 @@ try {
     $staleWindowsTrx = Join-Path $companionFixtureRoot 'MFTLib.Tests/coverage-report/query-instrumentation.trx'
     New-Item -ItemType Directory -Path (Split-Path $staleWindowsTrx) -Force | Out-Null
     Copy-Item -LiteralPath $trxFixturePath -Destination $staleWindowsTrx
-    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Windows } 'Windows native library was not found'
+    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot } 'Windows native library was not found'
     Assert-Equal (Test-Path -LiteralPath $staleWindowsTrx) $false 'missing native prerequisite clears stale TRX'
     $windowsNativeDirectory = Join-Path $companionFixtureRoot 'x64/Release'
     New-Item -ItemType Directory -Path $windowsNativeDirectory -Force | Out-Null
@@ -805,23 +805,23 @@ try {
     Copy-Item -LiteralPath $trxFixturePath -Destination $staleWindowsTrx
 
     $companionCalls.Clear()
-    $windowsResult = Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Windows 6>$null
+    $windowsResult = Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot 6>$null
     Assert-Equal $windowsResult.Passed 23 'Windows companion passed count'
     Assert-Equal $companionCalls.Count 2 'Windows companion command count'
     Assert-Equal $companionCalls[0] 'dotnet restore MFTLib.Tests/MFTLib.Tests.csproj --locked-mode -p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release' 'Windows companion restore vector'
     Assert-Equal $companionCalls[1] 'dotnet test MFTLib.Tests/MFTLib.Tests.csproj --no-restore -p:QueryTestInstrumentation=true -p:Platform=x64 -p:Configuration=Release -p:CollectCoverage=false --filter TestCategory=QueryInstrumentation --environment MFTLIB_EXPECT_QUERY_TESTS=1 --results-directory MFTLib.Tests/coverage-report --logger trx;LogFileName=query-instrumentation.trx' 'Windows companion test vector'
 
     $writeCompanionTrx = $false
-    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Windows 6>$null } 'TRX not found'
+    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot 6>$null } 'TRX not found'
     $writeCompanionTrx = $true
 
     Set-Content -LiteralPath (Join-Path $companionFixtureRoot 'artifacts/query-tests/MFTLib.Tests/bin/x64/Release/net10.0/MFTLibNative.dll') -Value 'tampered' -NoNewline
-    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot -Platform Windows 6>$null } 'SHA-256 mismatch'
+    Assert-Throws { Invoke-QueryInstrumentationTests -RepositoryRoot $companionFixtureRoot 6>$null } 'SHA-256 mismatch'
 
     Set-Content -LiteralPath (Join-Path $companionFixtureRoot 'artifacts/query-tests/MFTLib.Tests/bin/x64/Release/net10.0/MFTLibNative.dll') -Value 'windows-native-dll' -NoNewline
 
     Rename-Item (Join-Path $companionFixtureRoot 'artifacts') 'private artifacts'
-    Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $companionFixtureRoot -Platform Windows -SmokeArtifactsDirectory 'private artifacts' -VerifyCopies
+    Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $companionFixtureRoot -SmokeArtifactsDirectory 'private artifacts' -VerifyCopies
 
     # Evaluate all seven managed projects under QueryTestInstrumentation=false/true, with and without MFTLibSmokeArtifactsDirectory,
     # and check the pack, publish and non-boolean/host target guards in Directory.Build.targets.

@@ -26,7 +26,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    The [release script](../scripts/release.ps1) requires a clean tree, no existing
    release tag, and the release commit on both mirrors. It cleans the solution,
    runs `scripts/run-coverage.ps1 -Configuration Release` (which restores and builds),
-   then runs `scripts/test-query-instrumentation.ps1 -Platform Windows`. The coverage run
+   then runs `scripts/test-query-instrumentation.ps1`. The coverage run
    self-elevates through a UAC prompt and runs the admin tests, so run the dry run and the
    publish run attended from a session that can approve elevation.
    It builds the Release linux-x64 library in WSL through `scripts/build-linux.sh`

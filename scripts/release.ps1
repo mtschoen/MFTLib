@@ -197,7 +197,7 @@ Write-Host ""
 
 # --- Run query instrumentation tests ---
 Write-Host "Running query instrumentation tests..." -ForegroundColor Cyan
-& "$PSScriptRoot\test-query-instrumentation.ps1" -Platform Windows
+& "$PSScriptRoot\test-query-instrumentation.ps1"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Query instrumentation tests failed. Aborting release." -ForegroundColor Red
     exit 1

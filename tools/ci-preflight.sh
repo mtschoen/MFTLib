@@ -31,7 +31,7 @@ preflight_execute() {
         release-offline) bash scripts/test-release-offline.sh ;;
         windows)
             pwsh -NoProfile -File scripts/run-tests.ps1 &&
-                pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
+                pwsh -NoProfile -File scripts/test-query-instrumentation.ps1
             ;;
         windows-coverage) pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive ;;
         init-pester) pwsh -NoProfile -File scripts/test-init-pester.ps1 ;;

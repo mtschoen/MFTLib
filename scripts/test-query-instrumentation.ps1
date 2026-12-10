@@ -1,15 +1,11 @@
 <#
 .SYNOPSIS
 Restores, builds and runs the instrumented query-test companion suite and validates its TRX counters and native copies.
-.PARAMETER Platform
-Target platform lane: Windows.
 .PARAMETER RepositoryRoot
 Repository checkout root; defaults to GITHUB_WORKSPACE when set, otherwise the parent of scripts/.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Windows')]
-    [string] $Platform,
     [string] $RepositoryRoot
 )
 
@@ -41,7 +37,6 @@ function Assert-NonEmptyFile {
 function Assert-QueryInstrumentationNativeOutputs {
     param(
         [Parameter(Mandatory)][string] $RepositoryRoot,
-        [Parameter(Mandatory)][ValidateSet('Windows')][string] $Platform,
         [string] $SmokeArtifactsDirectory = $env:MFTLibSmokeArtifactsDirectory,
         [switch] $VerifyCopies
     )
@@ -146,8 +141,7 @@ function Assert-QueryInstrumentationTrx {
 
 function Invoke-QueryInstrumentationTests {
     param(
-        [Parameter(Mandatory)][string] $RepositoryRoot,
-        [Parameter(Mandatory)][ValidateSet('Windows')][string] $Platform
+        [Parameter(Mandatory)][string] $RepositoryRoot
     )
 
     $resolvedRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\', '/')
@@ -162,7 +156,7 @@ function Invoke-QueryInstrumentationTests {
             Remove-Item -LiteralPath $trxPath -Force
         }
 
-        Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $resolvedRoot -Platform $Platform
+        Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $resolvedRoot
         Invoke-QueryInstrumentationCommand 'dotnet' (@('restore', $testProject, '--locked-mode') + $properties)
         Invoke-QueryInstrumentationCommand 'dotnet' (
             @('test', $testProject, '--no-restore') + $properties + @(
@@ -174,9 +168,9 @@ function Invoke-QueryInstrumentationTests {
             )
         )
 
-        Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $resolvedRoot -Platform $Platform -VerifyCopies
+        Assert-QueryInstrumentationNativeOutputs -RepositoryRoot $resolvedRoot -VerifyCopies
         $counts = Assert-QueryInstrumentationTrx -TrxPath $trxPath
-        Write-Host "Query instrumentation tests passed ($Platform): $($counts.Passed)/$($counts.Total) passed, 0 failed, 0 skipped." -ForegroundColor Green
+        Write-Host "Query instrumentation tests passed: $($counts.Passed)/$($counts.Total) passed, 0 failed, 0 skipped." -ForegroundColor Green
         return $counts
     }
     finally {
@@ -185,9 +179,6 @@ function Invoke-QueryInstrumentationTests {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
-if ([string]::IsNullOrWhiteSpace($Platform)) {
-    throw 'Specify -Platform Windows.'
-}
 $selectedRoot = if ($RepositoryRoot) {
     $RepositoryRoot
 } elseif ($env:GITHUB_WORKSPACE) {
@@ -195,5 +186,5 @@ $selectedRoot = if ($RepositoryRoot) {
 } else {
     Split-Path -Parent $PSScriptRoot
 }
-$null = Invoke-QueryInstrumentationTests -RepositoryRoot $selectedRoot -Platform $Platform
+$null = Invoke-QueryInstrumentationTests -RepositoryRoot $selectedRoot
 exit 0

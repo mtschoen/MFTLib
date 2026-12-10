@@ -136,7 +136,7 @@ jobs:
       - name: Run query instrumentation tests
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
-        run: pwsh -NoProfile -File scripts/test-query-instrumentation.ps1 -Platform Windows
+        run: pwsh -NoProfile -File scripts/test-query-instrumentation.ps1
 
       - name: Smoke Windows NuGet native resolution
         if: steps.changed-files.outputs.skip_build != 'true'
