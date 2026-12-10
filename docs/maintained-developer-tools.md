@@ -78,7 +78,7 @@ have Syntax as their baseline coverage.
 | `scripts/nightly-alert-issue.sh` | File, comment on and close the "Nightly test run failed" issue from the nightly job results, or (`decrease`) file or comment on "Nightly coverage decreased" | CI nightly-alert | Syntax; Linux Test the nightly alert script (`nightly-alert` path scope, injected API seam) |
 | `scripts/nightly-alert-issue.tests.sh` | Regress the nightly alert issue decisions offline | agent, CI, local preflight | Syntax; Linux Test the nightly alert script (`nightly-alert` path scope) |
 | `scripts/post-coverage-status.ps1` | Publish the nightly coverage verdict to the forge, or with `-Advisory` the pull request selection's managed coverage (always success) | CI | Syntax; Windows test-coverage-status.ps1 tests delegated logic; Windows coverage (nightly) Post coverage status and Windows Post advisory coverage status (pull requests and merge-train pushes) run the adapter |
-| `scripts/release.ps1` | Build, validate, package and optionally publish a release | release | Syntax; Windows test-release-notes.ps1, test-release-package-validation.ps1 and build-windows.tests.ps1 |
+| `scripts/release.ps1` | Build, validate, package and smoke a release, then stop (`-DryRun`, the rehearsal) or publish (`-Publish`) | release, attended | Syntax; Windows test-release-notes.ps1, test-release-package-validation.ps1 and build-windows.tests.ps1 |
 | `scripts/run-coverage.ps1` | Collect managed coverage with optional elevated tests | attended, agent, release, CI | Syntax; Windows test-native-coverage-elevated.ps1; Windows coverage (nightly) Run coverage |
 | `scripts/script-syntax.tests.ps1` | Prove script discovery, rejection and non-execution | agent, CI | Syntax; Windows Test script syntax gate |
 | `scripts/run-tests-linux.sh` | Build the Release Linux native library and run the pull request selection (no coverage, no DumpFile tests) | agent, CI | Syntax; Linux Run tests |
@@ -94,7 +94,6 @@ have Syntax as their baseline coverage.
 | `scripts/test-release-notes.ps1` | Regress release URL, notes and publication failure handling offline | agent, release, CI | Syntax; Windows test-release-offline.sh |
 | `scripts/test-release-offline.sh` | Run offline release validation suites | agent, release, CI | Syntax; Windows Test offline release guards |
 | `scripts/test-release-package-validation.ps1` | Regress package requirements and native rejection controls | agent, release, CI | Syntax; Windows offline release guards and Windows package smoke native integration |
-| `scripts/test-release-packaging.ps1` | Validate full two-platform release packages and package smoke | release, attended | Syntax; full WSL packaging is hand-run |
 | `scripts/test-script-syntax.ps1` | Parse the discovered script set without running it | agent, CI | Syntax; Windows script-syntax.tests.ps1 |
 | `scripts/init.tests.ps1` | Pester 6 tests of `init.ps1` branch logic, exit paths and worktree-only mode with mocked commands | agent, CI | Syntax; Windows Test init.ps1 in process (Pester) (`init-pester` path scope) |
 | `scripts/test-init-pester.ps1` | Run `init.tests.ps1` in one process; fail clearly when Pester 6 is absent | agent, CI | Syntax; Windows Test init.ps1 in process (Pester) (`init-pester` path scope) |

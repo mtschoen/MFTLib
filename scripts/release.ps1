@@ -1,14 +1,21 @@
 # Release script for MFTLib.
-# Runs coverage, builds the linux-x64 library in WSL, packs the NuGet packages, tags the release, and publishes.
+# Runs coverage, builds the linux-x64 library in WSL, packs the NuGet packages, validates them, runs the Windows
+# package smoke against the packed MFTLib package, and then either stops (dry run) or tags and publishes.
 #
 # Usage:
-#   .\scripts\release.ps1          # dry run (build + test + pack only)
-#   .\scripts\release.ps1 -Publish # full release (publish + tag + push)
-# Set MFTLIB_GITEA_REPOSITORY_URL to the canonical repository URL for both modes.
+#   .\scripts\release.ps1 -DryRun  # everything except the NuGet push, the tag push and the GitHub release
+#   .\scripts\release.ps1 -Publish # the same, then publish + tag + push
+# Exactly one of the two switches is required. Set MFTLIB_GITEA_REPOSITORY_URL to the canonical repository URL for both modes.
 
 param(
+    [switch]$DryRun,
     [switch]$Publish
 )
+
+if ($DryRun -eq $Publish) {
+    Write-Host "Pass exactly one of -DryRun or -Publish." -ForegroundColor Red
+    exit 1
+}
 
 $nuGetKeyFile = if ($env:NUGET_KEY_FILE) { $env:NUGET_KEY_FILE } else { Join-Path $HOME "nugetkey" }
 
@@ -252,8 +259,18 @@ catch {
 
 Write-Host "Package validation passed." -ForegroundColor Green
 
+# --- Smoke the packed MFTLib package on Windows before anything publishes ---
+# A fresh pwsh process runs it: the smoke needs PowerShell 7 and sets process-wide NuGet environment.
+Write-Host ""
+Write-Host "Running the Windows package smoke on the packed MFTLib package..." -ForegroundColor Cyan
+& pwsh -NoProfile -File "$PSScriptRoot\smoke-package-windows.ps1" -PackagePath $mftLibNupkg
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Windows package smoke failed. Aborting release." -ForegroundColor Red
+    exit 1
+}
+
 # --- Dry run stops here ---
-if (-not $Publish) {
+if ($DryRun) {
     Write-Host ""
     Write-Host "Dry run complete. To publish, re-run with:" -ForegroundColor Yellow
     Write-Host "  .\scripts\release.ps1 -Publish" -ForegroundColor Yellow

@@ -81,6 +81,69 @@ finally {
     Remove-Item -LiteralPath $notesFile -Force
 }
 
+function Invoke-ChildScript {
+    param(
+        [string] $Source
+    )
+
+    $sourcePath = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N') + '.ps1')
+    $process = $null
+    try {
+        [IO.File]::WriteAllText($sourcePath, $Source, [Text.UTF8Encoding]::new($true))
+        $start = [Diagnostics.ProcessStartInfo]::new()
+        $start.FileName = @(Get-Command pwsh -CommandType Application)[0].Source
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        foreach ($argument in @('-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-File', $sourcePath)) {
+            $start.ArgumentList.Add($argument)
+        }
+        $process = [Diagnostics.Process]::Start($start)
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Output = $outputTask.GetAwaiter().GetResult()
+            ErrorOutput = $errorTask.GetAwaiter().GetResult()
+        }
+    }
+    finally {
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+        Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-SmokeAndDryRunGate {
+    param(
+        [bool] $DryRun,
+        [int] $SmokeExitCode,
+        [string] $Slice
+    )
+
+    $setup = @'
+$ErrorActionPreference = 'Stop'
+$mftLibNupkg = 'C:\fixture\MFTLib.0.3.0.nupkg'
+function pwsh {
+    $expected = @(
+        '-NoProfile', '-File', "$PSScriptRoot\smoke-package-windows.ps1",
+        '-PackagePath', $mftLibNupkg
+    )
+    if (($args -join '|') -cne ($expected -join '|')) {
+        throw "Unexpected pwsh invocation: $args"
+    }
+    Write-Output "TEST_SMOKE_PACKAGE:$mftLibNupkg"
+    $global:LASTEXITCODE = $script:smokeExitCode
+}
+'@
+    $dryRunLiteral = if ($DryRun) { '$true' } else { '$false' }
+    $source = $setup + "`n`$DryRun = $dryRunLiteral`n`$script:smokeExitCode = $SmokeExitCode`n" +
+        $Slice + "`nWrite-Output 'TEST_PUBLISH_BOUNDARY_REACHED'`nexit 0`n"
+    return Invoke-ChildScript $source
+}
+
 function Invoke-GitHubReleaseTail {
     param(
         [int] $PushExitCode,
@@ -123,33 +186,39 @@ function gh {
 '@
     $source = $setup + "`n`$script:pushExitCode = $PushExitCode`n" +
         $NotesWriterDefinition + "`n" + $Tail + "`nexit 0`n"
-    $sourcePath = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N') + '.ps1')
-    $process = $null
-    try {
-        [IO.File]::WriteAllText($sourcePath, $source, [Text.UTF8Encoding]::new($true))
-        $start = [Diagnostics.ProcessStartInfo]::new()
-        $start.FileName = @(Get-Command pwsh -CommandType Application)[0].Source
-        $start.UseShellExecute = $false
-        $start.RedirectStandardOutput = $true
-        $start.RedirectStandardError = $true
-        foreach ($argument in @('-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-File', $sourcePath)) {
-            $start.ArgumentList.Add($argument)
-        }
-        $process = [Diagnostics.Process]::Start($start)
-        $outputTask = $process.StandardOutput.ReadToEndAsync()
-        $errorTask = $process.StandardError.ReadToEndAsync()
-        $process.WaitForExit()
-        return [pscustomobject]@{
-            ExitCode = $process.ExitCode
-            Output = $outputTask.GetAwaiter().GetResult()
-            ErrorOutput = $errorTask.GetAwaiter().GetResult()
-        }
-    }
-    finally {
-        if ($null -ne $process) {
-            $process.Dispose()
-        }
-        Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+    return Invoke-ChildScript $source
+}
+
+$smokeCommands = @($releaseScript.FindAll({
+    param($node)
+    $node -is [Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -ceq 'pwsh' -and
+        $node.Extent.Text.Contains('smoke-package-windows.ps1')
+}, $false))
+Assert-Equal $smokeCommands.Count 1 'Windows package smoke command count'
+$publishBoundaryMarker = '# --- Read NuGet API key ---'
+$publishBoundaryOffset = $releaseScript.Extent.Text.IndexOf($publishBoundaryMarker, [StringComparison]::Ordinal)
+Assert-True ($publishBoundaryOffset -gt $smokeCommands[0].Extent.StartOffset) 'Publish boundary follows the Windows package smoke.'
+$smokeAndDryRunSlice = $releaseScript.Extent.Text.Substring(
+    $smokeCommands[0].Extent.StartOffset,
+    $publishBoundaryOffset - $smokeCommands[0].Extent.StartOffset
+)
+Assert-True ($smokeAndDryRunSlice.Contains('if ($DryRun)')) 'The tested slice includes the dry-run stop.'
+
+foreach ($case in @(
+    @{ Name = 'dry-run-smoke-success'; DryRun = $true; SmokeExitCode = 0; ExpectedExitCode = 0; ReachesPublish = $false; StopsDryRun = $true },
+    @{ Name = 'dry-run-smoke-failure'; DryRun = $true; SmokeExitCode = 19; ExpectedExitCode = 1; ReachesPublish = $false; StopsDryRun = $false },
+    @{ Name = 'publish-smoke-success'; DryRun = $false; SmokeExitCode = 0; ExpectedExitCode = 0; ReachesPublish = $true; StopsDryRun = $false },
+    @{ Name = 'publish-smoke-failure'; DryRun = $false; SmokeExitCode = 19; ExpectedExitCode = 1; ReachesPublish = $false; StopsDryRun = $false }
+)) {
+    $result = Invoke-SmokeAndDryRunGate $case.DryRun $case.SmokeExitCode $smokeAndDryRunSlice
+    Assert-Equal $result.ErrorOutput '' "$($case.Name): unexpected child error"
+    Assert-True ($result.Output.Contains('TEST_SMOKE_PACKAGE:C:\fixture\MFTLib.0.3.0.nupkg')) "$($case.Name): packed nupkg reached smoke"
+    Assert-Equal $result.ExitCode $case.ExpectedExitCode "$($case.Name): process exit"
+    Assert-Equal ($result.Output.Contains('TEST_PUBLISH_BOUNDARY_REACHED')) $case.ReachesPublish "$($case.Name): publish boundary"
+    Assert-Equal ($result.Output.Contains('Dry run complete.')) $case.StopsDryRun "$($case.Name): dry-run completion"
+    if ($case.SmokeExitCode -ne 0) {
+        Assert-True ($result.Output.Contains('Windows package smoke failed. Aborting release.')) "$($case.Name): smoke failure is diagnosed."
     }
 }
 

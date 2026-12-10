@@ -20,7 +20,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    literal HTTPS or SSH URL. Missing input and remote aliases fail before the pipeline starts.
 
    ```powershell
-   .\scripts\release.ps1
+   .\scripts\release.ps1 -DryRun
    ```
 
    The [release script](../scripts/release.ps1) requires a clean tree, no existing
@@ -32,7 +32,9 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    It builds the Release linux-x64 library in WSL through `scripts/build-linux.sh`
    and validates it with `scripts/check-linux-native.sh`. The library path is supplied
    to packaging as `-p:MFTLibLinuxNativeLibrary=<path>`; both managed projects are
-   packed and validated with `Assert-ReleasePackages` and `Assert-ReleaseSymbolPackages`.
+   packed and validated with `Assert-ReleasePackages` and `Assert-ReleaseSymbolPackages`,
+   and the packed MFTLib package then goes through `scripts/smoke-package-windows.ps1 -PackagePath`.
+   The dry run stops there; `-Publish` runs the same steps first.
 4. Read the printed glibc and libstdc++ symbol versions. Edit README, CHANGELOG and
    [Linux package](linux-package.md) only if the measured floors differ from glibc
    2.33 and GLIBCXX_3.4.22. Repeat validation at the resulting release commit.

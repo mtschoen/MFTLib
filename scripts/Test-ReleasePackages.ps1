@@ -1,4 +1,4 @@
-# Shared release-package validation, dot-sourced by release.ps1 and test-release-packaging.ps1.
+# Shared release-package validation, dot-sourced by release.ps1, smoke-package-windows.ps1 and the release regression scripts.
 # Assert-ReleasePackages checks package identity, version, the exact [version] MFTLib
 # dependency of MFTLib.TestExtensions, required assets, assembly separation, and the
 # packed Windows DLL's imports and plain-x64 instruction baseline using dumpbin, with matching
@@ -56,18 +56,6 @@ function Get-PackageSpecification {
     finally {
         $archive.Dispose()
     }
-}
-
-function Get-SinglePackage {
-    param(
-        [Parameter(Mandatory)] [string] $PackageOutputDirectory,
-        [Parameter(Mandatory)] [string] $Filter,
-        [Parameter(Mandatory)] [string] $Label
-    )
-
-    $packages = @(Get-ChildItem -LiteralPath $PackageOutputDirectory -Filter $Filter -File)
-    Assert-Equal $packages.Count 1 $Label
-    return $packages[0]
 }
 
 function Get-WindowsNativeDependencies {

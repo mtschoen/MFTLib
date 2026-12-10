@@ -27,7 +27,7 @@ Gitea artifacts API (`GET /actions/runs/{id}/artifacts`), but the release does n
 - `scripts/build-linux-native.ps1` builds the Release library in WSL (`wsl -d Ubuntu-24.04`, the
   same Ubuntu 24.04 floor) through `scripts/build-linux.sh`, runs `scripts/check-linux-native.sh`
   and returns the Windows path of the library. It deletes any previous library first.
-- `scripts/release.ps1` and `scripts/test-release-packaging.ps1` call it and pass the path to the
+- `scripts/release.ps1` calls it and passes the path to the
   pack as `-p:MFTLibLinuxNativeLibrary=<path>`. `MFTLib.csproj` packs the property's file at the
   `runtimes/linux-x64/native` entry. A plain `dotnet pack` without the property makes a package
   that `scripts/Test-ReleasePackages.ps1` rejects, because it requires that entry.
@@ -136,8 +136,8 @@ index the synthetic 11-byte Notes.txt entry, and check the loaded Windows module
 The package must contain neither custom MFTLib build-target entry. RID-specific publish
 is not subject to the no-flat assertion because the SDK flattens its selected native asset.
 
-`scripts/test-release-packaging.ps1` also invokes the smoke with `-PackagePath` to test the
-exact full release package it creates. The Windows CI job runs the standalone smoke after
+`scripts/release.ps1` (`-DryRun` and `-Publish`) also invokes the smoke with `-PackagePath` on the
+exact full release package it packed, before the dry run returns or anything publishes. The Windows CI job runs the standalone smoke after
 coverage has built Release/x64; the local `windows` preflight scope runs it at the same point.
 The smoke also validates the selected package's Windows imports and plain-x64
 instruction baseline, then runs the real AVX2 negative-control regression.

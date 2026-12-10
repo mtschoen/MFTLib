@@ -37,7 +37,7 @@ dotnet build SampleProgram.Watch\SampleProgram.Watch.csproj -c Release -p:Platfo
 ### NuGet packaging
 
 ```bash
-# Pack through .\scripts\release.ps1 (dry run first): it builds the linux-x64 library in WSL, which a bare
+# Pack through .\scripts\release.ps1 -DryRun (the rehearsal; -Publish releases): it builds the linux-x64 library in WSL, which a bare
 # dotnet pack lacks and Test-ReleasePackages.ps1 rejects ([Linux package](docs/linux-package.md))
 
 # Publish to nuget.org, with MFTLib before its exact-version test dependency
