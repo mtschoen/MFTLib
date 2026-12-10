@@ -5,7 +5,7 @@ namespace MFTLib.Index;
 public sealed partial class FileIndex
 {
     /// <summary>A test seam: takes the root's write gate, as a batch or a commit would.</summary>
-    internal Task WaitForRootWriteGateForTest(CancellationToken cancellationToken = default) =>
+    internal Task WaitForRootWriteGateForTest(CancellationToken cancellationToken) =>
         _view.Scan.WriteGate.WaitAsync(cancellationToken);
 
     /// <summary>A test seam: releases the write gate <see cref="WaitForRootWriteGateForTest" /> took.</summary>

@@ -1,6 +1,5 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static MFTLib.Tests.TestSupport.JournalMutatorDeduplicationTestSupport;
 
@@ -318,8 +317,8 @@ public partial class JournalMutatorTests
                 RowFlags.InUse | RowFlags.Directory, Attributes: 16, Size: 0, Moment.Ticks, SequenceNumber: 1));
 
             var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
-            var mutator = FileIndexTestAccess.CreateJournalMutator(writer,
-                (_, newParentRecordNumber, newName) =>
+            var mutator = new JournalMutator(writer,
+                isDeletePendingRename: (_, newParentRecordNumber, newName) =>
                     newParentRecordNumber == ordinaryStagingRow && newName == "staged.bin");
 
             var changes = mutator.ApplyWhole(rootBlock,
