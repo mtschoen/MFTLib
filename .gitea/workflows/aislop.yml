@@ -53,8 +53,8 @@ jobs:
             exit 1
           }
           "AISLOP_FORK_COMMIT=$commit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          # Must resolve to the same directory as the workspace-relative cache
-          # path in the restore step below.
+          # Job-private and gitignored (.aislop-fork/), so the scan never reads
+          # the fork's own source.
           "AISLOP_FORK_DIRECTORY=$env:GITHUB_WORKSPACE\.aislop-fork" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # No actions/setup-node: on host-mode act_runner its 7zr.exe Node extraction
@@ -76,50 +76,7 @@ jobs:
           & "$env:GITHUB_WORKSPACE/scripts/build-windows.ps1" -Configuration Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Restore the built aislop fork
-        id: aislop-cache
-        uses: actions/cache@v4
-        with:
-          # Keyed on the pinned sha, which is immutable, so a hit is always the
-          # build for exactly this pin and the clone + install below is skipped.
-          # The key is a literal sha: hashFiles() can evaluate empty on
-          # act_runner and freeze the cache.
-          # The cache version hash covers the raw path string, so it must be
-          # identical in every job, and actions/cache rejects `..` segments
-          # outright ("Relative pathing '.' and '..' is not allowed", nothing
-          # is saved). A workspace-relative path satisfies both: the string is
-          # constant, and it resolves inside the job's own act workspace
-          # (...\act\<hash>\hostexecutor), which is private to the job. No
-          # shared directory is ever deleted, rebuilt or extracted into while
-          # another job scans with it (concurrency is grouped per ref only).
-          # The restore runs after actions/checkout, so checkout's workspace
-          # clean cannot remove it. .aislop-fork is in .gitignore, which
-          # aislop honors (git ls-files --exclude-standard), so the scan never
-          # reads the fork's own source. Must match AISLOP_FORK_DIRECTORY.
-          path: .aislop-fork
-          key: aislop-fork-${{ env.AISLOP_FORK_COMMIT }}
-
-      - name: Repair restored aislop dependency links
-        id: aislop-link-repair
-        if: steps.aislop-cache.outputs.cache-hit == 'true'
-        # Restored absolute dependency links point into the producing job's deleted
-        # directory. scripts/ci-aislop-link-repair.ps1 retargets them into this job's
-        # checkout and verifies the CLI before scanning; see cache path note above.
-        # A failed repair must not fail the job: the cache key is the immutable pin
-        # sha, so a bad entry would otherwise fail every run. continue-on-error keeps
-        # steps.aislop-link-repair.outcome == 'failure' (recorded in the evidence)
-        # and the cold build below runs as the fallback.
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop-link-repair.ps1" `
-            -ForkDirectory $env:AISLOP_FORK_DIRECTORY `
-            -EvidenceLogPath (Join-Path $env:RUNNER_TEMP 'aislop-link-repair.txt')
-          exit $LASTEXITCODE
-
       - name: Build C#-capable aislop (pinned fork commit)
-        id: aislop-cold-build
-        if: steps.aislop-cache.outputs.cache-hit != 'true' || steps.aislop-link-repair.outcome == 'failure'
         env:
           AISLOP_REPOSITORY_URL: ${{ format('{0}/schoen/aislop.git', github.server_url) }}
         # Cloned into the job-private, gitignored workspace directory, so aislop does not scan the fork's own source.
@@ -152,40 +109,11 @@ jobs:
           if ($installExit -ne 0) { Write-Error "pnpm install failed"; exit 1 }
 
       - name: aislop quality gate
-        id: aislop-gate
         # The prepared checkout feeds the same tested gate as local preflight.
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $env:AISLOP_HOME = (Resolve-Path -LiteralPath $env:AISLOP_FORK_DIRECTORY).Path
           $report = Join-Path $env:RUNNER_TEMP 'aislop-report.json'
-          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop.ps1" -ReportPath $report -EvidenceLogPath (Join-Path $env:RUNNER_TEMP 'aislop-provenance.txt')
+          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop.ps1" -ReportPath $report
           exit $LASTEXITCODE
-
-      # pr-crew reads only uploaded, head-bound artifacts: this is the record of
-      # cache restore, link repair, cold build skip, provenance and result.
-      - name: Write aislop gate evidence
-        if: always()
-        shell: pwsh
-        env:
-          CACHE_HIT: ${{ steps.aislop-cache.outputs.cache-hit }}
-          LINK_REPAIR_OUTCOME: ${{ steps.aislop-link-repair.outcome }}
-          COLD_BUILD_OUTCOME: ${{ steps.aislop-cold-build.outcome }}
-          GATE_OUTCOME: ${{ steps.aislop-gate.outcome }}
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/ci-aislop-evidence.ps1" `
-            -OutputDirectory (Join-Path $env:RUNNER_TEMP 'aislop-gate-evidence') `
-            -ReportPath (Join-Path $env:RUNNER_TEMP 'aislop-report.json') `
-            -ProvenanceLogPath (Join-Path $env:RUNNER_TEMP 'aislop-provenance.txt') `
-            -LinkRepairLogPath (Join-Path $env:RUNNER_TEMP 'aislop-link-repair.txt') `
-            -CacheHit $env:CACHE_HIT -LinkRepairOutcome $env:LINK_REPAIR_OUTCOME `
-            -ColdBuildOutcome $env:COLD_BUILD_OUTCOME -GateOutcome $env:GATE_OUTCOME
-
-      - name: Upload aislop gate evidence
-        if: always()
-        # actions/upload-artifact@v3 uploads are not listed by the Gitea artifacts API
-        # that the review reads, so evidence needs the Gitea-native upload action.
-        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
-        with:
-          name: aislop-gate-evidence
-          path: ${{ runner.temp }}/aislop-gate-evidence

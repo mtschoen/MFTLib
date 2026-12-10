@@ -3,11 +3,9 @@
 Runs the prepared pinned aislop checkout for local preflight and CI.
 .PARAMETER ReportPath
 JSON destination; defaults to .aislop/preflight/report.json in the repository.
-.PARAMETER EvidenceLogPath
-Optional file that also receives the provenance and score lines, for the CI evidence artifact.
 #>
 [CmdletBinding()]
-param([string] $ReportPath = '', [string] $EvidenceLogPath = '')
+param([string] $ReportPath = '')
 
 $ErrorActionPreference = 'Stop'
 
@@ -58,12 +56,6 @@ function Write-AislopDiagnostics {
     Write-Host '::endgroup::'
 }
 
-function Write-AislopEvidence {
-    param([string] $Line, [string] $EvidenceLogPath)
-    Write-Host $Line
-    if ($EvidenceLogPath) { Add-Content -LiteralPath $EvidenceLogPath -Value $Line -Encoding utf8 }
-}
-
 function Get-AislopFailBelow {
     $configPath = '.aislop/config.yml'
     if (Test-Path -LiteralPath $configPath -PathType Leaf) {
@@ -107,17 +99,17 @@ function Get-AislopExitReason {
 }
 
 function Write-AislopExitReason {
-    param($Result, [string] $EvidenceLogPath)
+    param($Result)
     $parts = @(Get-AislopExitReason $Result)
     foreach ($part in $parts) { Write-Host "aislop $part" }
     $failBelow = Get-AislopFailBelow
     if ($Result.score -lt $failBelow) { return }
     $detail = if ($parts.Count -gt 0) { $parts -join '; ' } else { 'no missing tool or engine failure in the report, inspect it' }
-    Write-AislopEvidence "aislop gate: exited nonzero at score $($Result.score) (failBelow $failBelow); $detail" $EvidenceLogPath
+    Write-Host "aislop gate: exited nonzero at score $($Result.score) (failBelow $failBelow); $detail"
 }
 
 function Invoke-AislopGate {
-    param([string] $RepositoryRoot, [string] $ReportPath = '', [string] $EvidenceLogPath = '')
+    param([string] $RepositoryRoot, [string] $ReportPath = '')
     $PSNativeCommandUseErrorActionPreference = $false
     $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path
     Push-Location -LiteralPath $RepositoryRoot
@@ -141,7 +133,7 @@ function Invoke-AislopGate {
         $nodeExecutable = @(Get-Command node -CommandType Application)[0].Source
         $checkoutVersion = & $nodeExecutable $cli --version
         if ($LASTEXITCODE -ne 0) { throw 'Pinned aislop checkout could not report its version.' }
-        Write-AislopEvidence "aislop checkout version $checkoutVersion, checkout commit $actualCommit; CI pin $expectedCommit" $EvidenceLogPath
+        Write-Host "aislop checkout version $checkoutVersion, checkout commit $actualCommit; CI pin $expectedCommit"
         if (-not $ReportPath) { $ReportPath = '.aislop/preflight/report.json' }
         if (-not [IO.Path]::IsPathRooted($ReportPath)) {
             $ReportPath = Join-Path $RepositoryRoot $ReportPath
@@ -157,11 +149,11 @@ function Invoke-AislopGate {
         catch { throw "aislop report is invalid JSON at $ReportPath (scanner exit $gateExit): $($_.Exception.Message)" }
         if ($null -eq $result) { throw "aislop report is null JSON at $ReportPath (scanner exit $gateExit)." }
         $files = if ($result.summary.files) { $result.summary.files } else { 0 }
-        Write-AislopEvidence "aislop score $($result.score) over $files files" $EvidenceLogPath
+        Write-Host "aislop score $($result.score) over $files files"
         if ($files -lt 10) { throw "aislop only scanned $files files; the C# engine did not run." }
         if ($gateExit -ne 0) {
             Write-AislopDiagnostics $result
-            Write-AislopExitReason $result $EvidenceLogPath
+            Write-AislopExitReason $result
             Write-Host "aislop scanner failed with exit code $gateExit"
         }
         return [int] $gateExit
@@ -169,4 +161,4 @@ function Invoke-AislopGate {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
-exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath -EvidenceLogPath $EvidenceLogPath)
+exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath)

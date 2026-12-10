@@ -41,8 +41,6 @@ changed_files_path_scope_rules=(
     '*.vcxproj' build-script
     'scripts/ci-aislop.ps1' aislop-tests
     'scripts/ci-aislop.tests.ps1' aislop-tests
-    'scripts/ci-aislop-evidence.ps1' aislop-tests
-    'scripts/ci-aislop-link-repair.ps1' aislop-tests
     '.gitignore' aislop-tests
     'scripts/coverage-status.ps1' coverage-status
     'scripts/test-coverage-status.ps1' coverage-status

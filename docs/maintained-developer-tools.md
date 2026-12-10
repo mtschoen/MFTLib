@@ -45,8 +45,6 @@ have Syntax as their baseline coverage.
 | `scripts/changed-files.sh` | Classify docs and pin-only changes and tooling self-test path scopes | agent, CI via preflight | Syntax; Windows and Linux ci-preflight.tests.sh |
 | `scripts/check-linux-native.sh` | Validate ELF architecture, exports, paths and runtime floors | agent, release, CI | Syntax; Linux package check-linux-native.tests.sh and real library check |
 | `scripts/check-linux-native.tests.sh` | Exercise native acceptance rules with offline command doubles | agent, CI | Syntax; Linux package Test Linux native acceptance checks |
-| `scripts/ci-aislop-evidence.ps1` | Write uploaded scanner evidence summary | CI, agent | Syntax; Windows ci-aislop.tests.ps1 |
-| `scripts/ci-aislop-link-repair.ps1` | Repair restored scanner dependency links | CI, agent | Syntax; Windows ci-aislop.tests.ps1 |
 | `scripts/ci-aislop.ps1` | Run pinned scanner and retain diagnostic evidence | agent, CI | Syntax; Windows ci-aislop.tests.ps1; aislop quality-gate workflow |
 | `scripts/ci-aislop.tests.ps1` | Regress scanner execution and evidence | agent, CI | Syntax; Windows Test pinned aislop checkout gate |
 | `scripts/ci-changed-files.sh` | Adapt CI event revisions to the changed-path classifier | CI | Syntax; Windows and Linux ci-preflight.tests.sh |

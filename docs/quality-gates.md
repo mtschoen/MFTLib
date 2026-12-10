@@ -105,7 +105,7 @@ directory are not inputs.
 | --- | --- | --- |
 | `preflight-tests` (`run_preflight_tests`) | Windows and Linux Test the CI preflight dispatcher | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1` |
 | `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `run-tests.ps1`, `test-query-instrumentation.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
-| `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `ci-aislop-evidence.ps1`, `ci-aislop-link-repair.ps1`, `.gitignore` |
+| `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case: the test sources `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`, and scans every such script for the `runas` spelling |
 | `coverage-status` (`run_coverage_status`) | Windows Test coverage status guard | `scripts/coverage-status.ps1`, `test-coverage-status.ps1`, `run-coverage.ps1`, `coverage-linux.sh`; `MFTLib.Tests/MFTLib.Tests.csproj` |
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py`, `tools/coverage_decrease.py`, `tools/test_coverage_decrease.py` |
@@ -605,25 +605,15 @@ evaluation is trusted. At the `lint.cpp.jbSeverityFloor` of `SUGGESTION`, the ga
 warnings and errors, but not hints. The native tree is scored by cppcheck, clang-tidy, clang-format, ai-slop and jb inspectcode.
 
 The workflow prepares the `schoen/aislop` fork at the commit in
-`.aislop/fork-commit`, using a pin-keyed cache at the workspace-relative path `.aislop-fork`
-(the cache version hash covers the raw path string, so it must be the same in
-every job; actions/cache rejects `..` segments; and the act workspace is per-job,
-so no job shares a checkout with another job, which matters because concurrency
-is grouped per ref only). The directory is gitignored, which aislop honors, so
-the scan never reads the fork's source. The workflow runs scripts/ci-aislop-link-repair.ps1 to repair restored
-dependency links on cache hits (absolute links are retargeted; a relative directory link that tar restored as a file symlink is recreated as a directory symlink) and clones/builds with pnpm on misses.
-The repair step is `continue-on-error`: when it fails, the cold build step runs as the fallback, and the evidence summary records the failed repair outcome, the cold build outcome and a `fallback:` line.
+`.aislop/fork-commit` on every run: it clones it from the forge into the job-private, gitignored
+workspace directory `.aislop-fork` and installs with pnpm. The directory is gitignored, which aislop honors, so
+the scan never reads the fork's source. No cache is used: measured over 433 retained gate runs the cold
+clone and install took a median of 14 seconds, less than the 23 seconds the cache restore, link repair and
+evidence steps cost on a hit (issue 1368).
 After preparation it resolves that checkout into `AISLOP_HOME` and
 invokes `scripts/ci-aislop.ps1 -ReportPath` with
 `$env:RUNNER_TEMP/aislop-report.json`. The shared script owns scanner execution,
 heartbeats, report validation, diagnostic display, and the gate result.
-Every run, including a failed one, uploads the `aislop-gate-evidence` artifact
-(`if: always()`, `ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7`) because pr-crew
-reviews only uploaded, head-bound artifacts listed by the Gitea artifacts API.
-`scripts/ci-aislop-evidence.ps1` writes its
-`summary.txt` (cache-hit, link repair step outcome and counts, cold build step outcome,
-the checkout version/commit/CI pin provenance line, gate step outcome, score, file count)
-next to a copy of the JSON report; `scripts/ci-aislop.tests.ps1` covers each field.
 Workflow preparation and host provisioning remain separate responsibilities.
 It deliberately does NOT use `actions/setup-node`
 (its 7zr extraction dies with exit code 2 on the host-mode act_runner). The
