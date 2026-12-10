@@ -40,6 +40,7 @@ have Syntax as their baseline coverage.
 | `scripts/benchmark-report.tests.ps1` | Exercise the quiet gate, capture, skip decision, issue helper and orchestration offline | agent, CI | Syntax; Windows Test benchmark report tooling (`benchmark-report` path scope) |
 | `scripts/build-linux-native.ps1` | Build and validate Linux release native library through WSL | release | Syntax; WSL orchestration is hand-run |
 | `scripts/build-linux.sh` | Build Release Linux native library and the native parse demo beside it, then the managed Smoke tier | agent, release, CI | Syntax; Linux package build step; Linux native-build-cache.tests.sh supplied-output cases |
+| `scripts/build-windows.companion.tests.ps1` | Check the query-instrumentation companion's TRX counters, project wiring and define-constant guards; dot-sourced by `build-windows.tests.ps1` | agent, CI | Syntax; Windows Test Windows build script (through `build-windows.tests.ps1`) |
 | `scripts/build-windows.ps1` | Restore and build native, native parse demo and managed Windows projects | attended, agent, release, CI | Syntax; Windows build-windows.tests.ps1 (including supplied-output cases) and coverage build |
 | `scripts/build-windows.tests.ps1` | Check build discovery, callers and project outputs | agent, CI | Syntax; Windows Test Windows build script |
 | `scripts/changed-files.sh` | Classify docs and pin-only changes and tooling self-test path scopes | agent, CI via preflight | Syntax; Windows and Linux ci-preflight.tests.sh |

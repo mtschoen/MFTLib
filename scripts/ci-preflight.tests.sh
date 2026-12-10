@@ -248,6 +248,7 @@ build-script native-build-cache linux-package-build|Directory.Build.props\nDirec
 build-script coverage-status linux-package-build|MFTLib.Tests/MFTLib.Tests.csproj
 preflight-tests coverage-child|scripts/ci-post-clean-destructive.ps1
 build-script coverage-child|scripts/build-windows.tests.ps1
+build-script coverage-child|scripts/build-windows.companion.tests.ps1
 build-script coverage-child|scripts/test-query-instrumentation.ps1
 build-script coverage-child|scripts/coverage-log.ps1
 build-script coverage-child init native-build-cache|scripts/build-windows.ps1

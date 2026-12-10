@@ -21,6 +21,7 @@ changed_files_path_scope_rules=(
     'scripts/ci-post-clean-destructive.ps1' preflight-tests
     'scripts/build-windows.ps1' build-script
     'scripts/build-windows.tests.ps1' build-script
+    'scripts/build-windows.companion.tests.ps1' build-script
     'scripts/windows-tools.ps1' build-script
     'scripts/coverage-child.ps1' build-script
     'scripts/coverage-log.ps1' build-script
