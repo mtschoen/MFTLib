@@ -68,7 +68,7 @@ scenario that report lacks has no reference rather than a failed comparison.
 **Reason:** performance work was unmeasurable without an enumeration baseline. The owner could not tell whether a
 name-filtering refactor moved enumeration speed, because no current scenario measured it; the remembered figure of about
 3M records per second came from baselines of scenarios retired in PR 619 and deleted in PR 826, which `compare` cannot
-read (see the historical figures in [architecture](architecture.md)). A fixed retained file let the release
+read. A fixed retained file let the release
 checklist and the pull-request rule name different references.
 
 **Revisit only if:** the production scan path changes so that a dump-source `FileIndex` open no longer exercises the
@@ -942,6 +942,18 @@ pins the third rule, with a negative control over an internal interface.
 
 **Revisit only if:** a consumer test needs to change a currently init-only double
 property while the double runs; that property then keeps `set` with a summary saying why.
+
+## The four consumer-unused test doubles stay public in MFTLibTestExtensions
+
+**Decision (owner, 2026-12-09, [issue 1370](/schoen/MFTLib/issues/1370)):** `DefenderExclusionIsolation.ScriptPowerShell`,
+`ScriptedPowerShell`, `PowerShellLaunch` and `ScriptedVolumeWatch` stay public in `MFTLibTestExtensions`. Neither
+file-wizard nor git-wizard references them today, and they do not move into `MFTLib.Tests`.
+
+**Reason:** a consumer may want them. They are documented test-package doubles ([architecture](architecture.md),
+[broker testing](broker-testing.md)) that MFTLib's own tests use, and the shape rules above cover how they look, not
+whether they exist.
+
+**Revisit only if:** the package's public surface is narrowed for a reason that applies to every test double, not to these four.
 
 ## The broker session ends only when the broker ends
 

@@ -60,10 +60,28 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 
 ### Removed
 
-- The public `MftVolume`, `MftResult`, `MftRecord`, `MftParseTimings`, `MatchFlags` and `MftPathUtilities` types; scans run through index sources and are queried through `FileIndex`.
+Each removed API is listed with its replacement.
+
+- The public `MftVolume`, `MftResult`, `MftRecord`, `MftParseTimings`, `MatchFlags` and `MftPathUtilities` types: scans run through index sources and are queried through `FileIndex`.
+  - `MftVolume.Open` with `ReadAllRecords`, `FindByName` or `StreamRecords` -> `FileIndex.OpenAsync` over `MftIndexSources.FromLocalVolumes()` or `BrokerSession.CreateIndexSource()`, then `Search`, `Enumerate` or `EnumerateRows`
+  - `MftVolume.ParseMFTFromFile` -> `MftIndexSources.FromMftDumpFile(filePath, volume)`
+  - `MftVolume.FindDirectories`, `FindFiles` and `FindRecords` -> `SearchQuery` with `IsDirectory` true, false or null
+  - `MftVolume.GenerateSyntheticMFT` -> internal test support, used by MFTLib's own tests and Benchmark; `SyntheticBlock` and `SyntheticMftProducer` in `MFTLib.TestExtensions` build index cache blocks, not MFT dumps
+  - `MatchFlags.ExactMatch` and `MatchFlags.Contains` -> `NameMatchMode.Exact` and `NameMatchMode.Substring`
+  - `MatchFlags.ResolvePaths`, `MftRecord.FullPath` and `MftPathUtilities.ResolvePath` -> `FileEntry.Path`
+  - `MftRecord` -> `FileEntry`: `FileName` -> `Name`, `RecordNumber` -> `RecordKey.RecordNumber`, `ParentRecordNumber` -> `Parent`, `InUse` -> `!IsDeleted`
+  - `MftResult.ToArray` and `MftRecord.Materialize` -> `FileIndex.Search`
+  - `MftResult.Timings` and `MftParseTimings` -> none; `FileIndexOptions.ScanProgress` reports scan progress
+  - `bufferSizeRecords` parameters -> none
 - `ElevationUtilities.IsElevated`, `CanSelfElevate`, `TryRunElevated`, `GetProcessPath` and `DefaultElevatedTimeout`.
-- `FileIndexOptions.RetainedFileNames` and the Watch sample's `--keep-name` and `--directories-only` flags; every producer writes every eligible record.
-- Name filtering and path resolution in the native parser; queries filter names and `FileEntry.Path` renders paths.
+  - `ElevationUtilities.IsElevated()` and `CanSelfElevate()` -> `ElevationUtilities.DefaultProvider.IsElevated()` and `CanSelfElevate()`
+  - `ElevationUtilities.TryRunElevated(string arguments, int timeoutMs)` -> `ElevationUtilities.DefaultProvider.TryRunElevated(IReadOnlyList<string> arguments, TimeSpan timeout)`
+  - `ElevationUtilities.GetProcessPath()` -> `Environment.ProcessPath`
+  - `ElevationUtilities.DefaultElevatedTimeout` -> pass an explicit `TimeSpan` to `ElevationUtilities.DefaultProvider.TryRunElevated`, e.g. `TimeSpan.FromSeconds(60)` to retain the previous wait
+- `MftScanOptions.RetainedFileNames`, `FileIndexOptions.RetainedFileNames` and the Watch sample's `--keep-name` and `--directories-only` flags -> none; every producer writes every eligible record.
+- Name filtering and path resolution in the native parser -> queries filter names and `FileEntry.Path` renders paths.
+- `RootFailureKind.CacheTagMismatch` -> `RootFailureKind.CacheIdentityMismatch`, which also covers a scan-shape mismatch.
+- A `CacheTag` version bumped for freed-record inclusion -> no bump; the library compares `MftScanOptions.IncludeFreed` as the scan shape.
 
 ### Fixed
 
@@ -73,25 +91,6 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 - The parser validates each record's update sequence array before decoding it, so a record with an invalid fixup is never read as data.
 - Raw volume reads keep the sector alignment a noncached volume handle may require (destination address, offset and length), which Windows can impose on a volume handle even without `FILE_FLAG_NO_BUFFERING`.
 - `Microsoft.SourceLink.GitHub` 10.0.401 moves the transitive `Microsoft.Build.Tasks.Git` past CVE-2026-62900.
-
-### Migrating from 0.2
-
-- `MftVolume.Open` with `ReadAllRecords`, `FindByName` or `StreamRecords` -> `FileIndex.OpenAsync` over `MftIndexSources.FromLocalVolumes()` or `BrokerSession.CreateIndexSource()`, then `Search`, `Enumerate` or `EnumerateRows`
-- `MftVolume.ParseMFTFromFile` -> `MftIndexSources.FromMftDumpFile(filePath, volume)`
-- `MftVolume.FindDirectories`, `FindFiles` and `FindRecords` -> `SearchQuery` with `IsDirectory` true, false or null
-- `MatchFlags.ExactMatch` and `MatchFlags.Contains` -> `NameMatchMode.Exact` and `NameMatchMode.Substring`
-- `MatchFlags.ResolvePaths`, `MftRecord.FullPath` and `MftPathUtilities.ResolvePath` -> `FileEntry.Path`
-- `MftRecord` -> `FileEntry`: `FileName` -> `Name`, `RecordNumber` -> `RecordKey.RecordNumber`, `ParentRecordNumber` -> `Parent`, `InUse` -> `!IsDeleted`
-- `MftResult.ToArray` and `MftRecord.Materialize` -> `FileIndex.Search`
-- `MftResult.Timings` and `MftParseTimings` -> removed; `FileIndexOptions.ScanProgress` reports scan progress
-- `bufferSizeRecords` parameters -> removed
-- `MftScanOptions.RetainedFileNames` and `FileIndexOptions.RetainedFileNames` -> removed; every producer writes every eligible record
-- `RootFailureKind.CacheTagMismatch` -> `RootFailureKind.CacheIdentityMismatch`, which also covers a scan-shape mismatch
-- A `CacheTag` version bumped for freed-record inclusion -> no bump; the library compares `MftScanOptions.IncludeFreed` as the scan shape
-- `MftVolume.GenerateSyntheticMFT` -> internal test support, used by MFTLib's own tests and Benchmark; `SyntheticBlock` and `SyntheticMftProducer` in `MFTLib.TestExtensions` build index cache blocks, not MFT dumps
-- `ElevationUtilities.IsElevated()` and `CanSelfElevate()` -> `ElevationUtilities.DefaultProvider.IsElevated()` and `CanSelfElevate()`
-- `ElevationUtilities.TryRunElevated(string arguments, int timeoutMs)` -> `ElevationUtilities.DefaultProvider.TryRunElevated(IReadOnlyList<string> arguments, TimeSpan timeout)`
-- `ElevationUtilities.GetProcessPath()` -> `Environment.ProcessPath`
 
 ## 0.2.0
 

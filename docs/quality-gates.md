@@ -653,7 +653,7 @@ tests or agent lanes running) with the same inputs and iteration count as that r
 `enumeration-walk-sequential` and `enumeration-walk-parallel` for the directory walk. Paste the comparison lines and the
 reproduction command, not the raw report. A machine that cannot be made quiet makes the comparison unavailable: say so
 in the body instead of pasting noisy numbers. Timing is evidence for review, never a CI gate. See the
-[benchmark contract](architecture.md) and the [release benchmark checklist](handoff-release-0.3.0.md#benchmark-release-checklist).
+[benchmark contract](benchmark.md) and the [release benchmark checklist](handoff-release-0.3.0.md#benchmark-release-checklist).
 
 ## Public surface test
 
