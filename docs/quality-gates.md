@@ -599,6 +599,11 @@ Runner contention is a suspected cause, not a measured diagnosis. The workflow's
 allows one 20-minute pass plus 10 minutes for build and other work. The key needs the fork commit pinned
 in `.aislop/fork-commit` to include it.
 
+`lint.csharp.projectEvaluation` is true because jb and roslynator evaluate MSBuild projects, and aislop's trust gate
+silently skips them without the opt-in (required since aislop 0.14.1); the repository is first-party code, so
+evaluation is trusted. At the `lint.cpp.jbSeverityFloor` of `SUGGESTION`, the gate reports ReSharper C++ suggestions,
+warnings and errors, but not hints. The native tree is scored by cppcheck, clang-tidy, clang-format, ai-slop and jb inspectcode.
+
 The workflow prepares the `schoen/aislop` fork at the commit in
 `.aislop/fork-commit`, using a pin-keyed cache at the workspace-relative path `.aislop-fork`
 (the cache version hash covers the raw path string, so it must be the same in
