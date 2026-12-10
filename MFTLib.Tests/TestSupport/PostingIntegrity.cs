@@ -1,7 +1,9 @@
-namespace MFTLib.Index;
+using MFTLib.Index;
+
+namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     The full integrity pass over a block's posting regions. Production never calls it: open is constant-cost and
+///     The full integrity pass over a block's posting regions. Only tests call it: open is constant-cost and
 ///     reads validate lazily. Tests reach it through <c>SyntheticNamePool.CheckPostingIntegrity</c>.
 /// </summary>
 static class PostingIntegrity

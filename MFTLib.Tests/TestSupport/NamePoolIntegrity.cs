@@ -1,7 +1,9 @@
-namespace MFTLib.Index;
+using MFTLib.Index;
+
+namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     The full integrity pass over a block's name regions. Production never calls it: open is constant-cost and
+///     The full integrity pass over a block's name regions. Only tests call it: open is constant-cost and
 ///     reads validate lazily. Tests reach it through <c>SyntheticNamePool.CheckIntegrity</c>.
 /// </summary>
 static class NamePoolIntegrity
