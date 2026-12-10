@@ -608,6 +608,14 @@ Assert-Equal $demoReference.ReferenceOutputAssembly 'false' 'test project orders
 $sharedPropsName = 'MFTLibNative.Linux.props'
 $sharedPropsPath = Join-Path $sourceRoot $sharedPropsName
 Assert-Equal (Test-Path -LiteralPath $sharedPropsPath -PathType Leaf) $true 'shared Linux copy definition exists'
+
+$callerSmokeArtifactsDirectory = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib caller smoke ' + [guid]::NewGuid().ToString('N'))
+$hasOuterSmokeArtifactsDirectory = Test-Path Env:MFTLibSmokeArtifactsDirectory
+$outerSmokeArtifactsDirectory = $env:MFTLibSmokeArtifactsDirectory
+try {
+    New-Item -ItemType Directory -Path $callerSmokeArtifactsDirectory | Out-Null
+    $env:MFTLibSmokeArtifactsDirectory = $callerSmokeArtifactsDirectory
+
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib native items ' + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
@@ -641,7 +649,7 @@ try {
         foreach ($relativeProject in $projects) {
             $projectPath = Join-Path $fixtureRoot $relativeProject
             $msbuildArguments = @($projectPath, '-nologo', '-verbosity:quiet', '-getItem:None', "-p:MFTLibHostIsWindows=$($case.HostIsWindows)",
-                '-p:ImportDirectoryBuildTargets=false')
+                '-p:ImportDirectoryBuildTargets=false', '-p:MFTLibSmokeArtifactsDirectory=')
             if ($case.Flavor) { $msbuildArguments += "-p:MFTLibNativeLinuxFlavor=$($case.Flavor)" }
             $output = & dotnet msbuild @msbuildArguments
             if ($LASTEXITCODE -ne 0) { throw "MSBuild evaluation failed: $relativeProject / $($case.Name)" }
@@ -683,7 +691,7 @@ try {
             (Get-Item -LiteralPath $existing).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(1)
             $projectPath = Join-Path $fixtureRoot $relativeProject
             $copyOutput = & dotnet msbuild $projectPath -nologo -verbosity:quiet -restore '-p:MFTLibHostIsWindows=false' "-p:MFTLibNativeLinuxFlavor=$($switch.Flavor)" `
-                "-p:OutDir=$outputDirectory" '-p:ImportDirectoryBuildTargets=false' `
+                "-p:OutDir=$outputDirectory" '-p:ImportDirectoryBuildTargets=false' '-p:MFTLibSmokeArtifactsDirectory=' `
                 '-t:GetCopyToOutputDirectoryItems;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyOutOfDateSourceItemsToOutputDirectory' |
                 Out-String
             if ($LASTEXITCODE -ne 0) { throw "MSBuild copy failed: $relativeProject / $($switch.Name)`n$copyOutput" }
@@ -742,7 +750,10 @@ if (-not $linuxInit.Contains($managedBuild)) {
 . "$PSScriptRoot/test-query-instrumentation.ps1"
 $companionFixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib query companion ' + [guid]::NewGuid().ToString('N'))
 $savedCompanionCommand = (Get-Item Function:Invoke-QueryInstrumentationCommand).ScriptBlock
+$hasSavedSmokeArtifactsDirectory = Test-Path Env:MFTLibSmokeArtifactsDirectory
+$savedSmokeArtifactsDirectory = $env:MFTLibSmokeArtifactsDirectory
 try {
+    Remove-Item Env:MFTLibSmokeArtifactsDirectory -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Path $companionFixtureRoot | Out-Null
     $trxFixturePath = Join-Path $companionFixtureRoot 'fixture.trx'
     Assert-Throws { Assert-QueryInstrumentationTrx -TrxPath $trxFixturePath } 'TRX not found'
@@ -890,9 +901,30 @@ try {
     Assert-Equal $LASTEXITCODE 0 "similar nonmatching define tokens must pass: $similarTokenOutput"
 }
 finally {
+    if ($hasSavedSmokeArtifactsDirectory) {
+        $env:MFTLibSmokeArtifactsDirectory = $savedSmokeArtifactsDirectory
+    } else {
+        Remove-Item Env:MFTLibSmokeArtifactsDirectory -ErrorAction SilentlyContinue
+    }
     Set-Item Function:Invoke-QueryInstrumentationCommand $savedCompanionCommand
     if (Test-Path -LiteralPath $companionFixtureRoot) {
         Remove-Item -LiteralPath $companionFixtureRoot -Recurse -Force
+    }
+}
+
+Assert-Equal (Test-Path Env:MFTLibSmokeArtifactsDirectory) $true 'caller MFTLibSmokeArtifactsDirectory survives regression fixtures'
+Assert-Equal $env:MFTLibSmokeArtifactsDirectory $callerSmokeArtifactsDirectory 'caller MFTLibSmokeArtifactsDirectory value survives regression fixtures'
+$callerEntries = @(Get-ChildItem -LiteralPath $callerSmokeArtifactsDirectory -Force)
+Assert-Equal $callerEntries.Count 0 "caller MFTLibSmokeArtifactsDirectory stayed empty (found: $($callerEntries.Name -join ', '))"
+}
+finally {
+    if ($hasOuterSmokeArtifactsDirectory) {
+        $env:MFTLibSmokeArtifactsDirectory = $outerSmokeArtifactsDirectory
+    } else {
+        Remove-Item Env:MFTLibSmokeArtifactsDirectory -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $callerSmokeArtifactsDirectory) {
+        Remove-Item -LiteralPath $callerSmokeArtifactsDirectory -Recurse -Force
     }
 }
 
