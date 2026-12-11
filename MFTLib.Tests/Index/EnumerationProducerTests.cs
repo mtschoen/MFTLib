@@ -428,6 +428,71 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     }
 
     [TestMethod]
+    public async Task OpenAsync_RootDirectoryWithUnknownLastWriteTime_SettlesReadyAndMarksRowZeroUnknown()
+    {
+        var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+        var badRoot = TreePath("unknown-root");
+        var childFile = Path.Combine(badRoot, "child.txt");
+
+        MemoryTree.AddDirectoryWithUnknownLastWriteTime(badRoot, FileAttributes.Hidden);
+        MemoryTree.AddFile(childFile, length: 17, lastWriteTimeUtc: healthyTime);
+
+        Assert.IsTrue(MemoryTree.TryReadDirectory(badRoot, out var attributes, out var lastWriteTimeUtc));
+        Assert.AreEqual(FileAttributes.Hidden | FileAttributes.Directory, attributes);
+        Assert.IsNull(lastWriteTimeUtc);
+        Assert.IsTrue(ResolvedRoot.Exists(MemoryTree, badRoot));
+
+        var options = new FileIndexOptions
+        {
+            Root = RootKey.FromDirectory(badRoot),
+            Producer = ProducerSelection.WalkOnly,
+            DirectorySource = MemoryTree,
+            FinalPath = path => new FinalPathResolution(path, null),
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
+        };
+        var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
+        Assert.IsTrue(resolved.IsPresent);
+
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        Assert.AreEqual(RootState.Ready, index.Status.State);
+        Assert.AreEqual(2u, index.Status.Block!.LiveRowCount);
+
+        var block = index.CurrentBlock!.Block;
+        ref readonly var rootRow = ref block.Rows[0];
+        Assert.AreNotEqual(RowFlags.None, rootRow.Flags & RowFlags.LastWriteTimeUnknown);
+        Assert.IsFalse(rootRow.LastWriteTimeKnown);
+        Assert.AreEqual(0L, rootRow.ModifiedTicks);
+        Assert.AreEqual(DateTime.MinValue, rootRow.ModifiedUtc);
+        Assert.AreEqual((uint)(FileAttributes.Hidden | FileAttributes.Directory), rootRow.Attributes);
+
+        var all = index.Search(new SearchQuery(NamePattern: null)).ToArray();
+        Assert.HasCount(2, all);
+        var rootEntry = all.Single(entry => entry.IsDirectory);
+        Assert.IsFalse(rootEntry.IsLastWriteTimeKnown);
+        Assert.AreEqual(DateTime.MinValue, rootEntry.LastWriteTime);
+        var childEntry = all.Single(entry => !entry.IsDirectory);
+        Assert.AreEqual("child.txt", childEntry.Name);
+        Assert.IsTrue(childEntry.IsLastWriteTimeKnown);
+        Assert.AreEqual(healthyTime, childEntry.LastWriteTime);
+        Assert.AreEqual(17L, childEntry.Size);
+
+        var minFiltered = index.Search(new SearchQuery(NamePattern: null)
+        {
+            LastWriteTimeMinimum = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }).ToArray();
+        Assert.HasCount(1, minFiltered);
+        Assert.AreEqual("child.txt", minFiltered[0].Name);
+
+        var maxFiltered = index.Search(new SearchQuery(NamePattern: null)
+        {
+            LastWriteTimeMaximum = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }).ToArray();
+        Assert.HasCount(1, maxFiltered);
+        Assert.AreEqual("child.txt", maxFiltered[0].Name);
+    }
+
+    [TestMethod]
     public void DirectoryRead_UnexpectedPerEntryBufferFailure_WrapsWithEntryPathAndInnerException()
     {
         const string badName = "bad\0dir";
@@ -516,7 +581,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
             }
         }
 
-        public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime lastWriteTimeUtc)
+        public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc)
         {
             attributes = FileAttributes.Directory;
             lastWriteTimeUtc = MemoryDirectoryTree.DefaultLastWriteTimeUtc;

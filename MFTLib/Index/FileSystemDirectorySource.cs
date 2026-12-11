@@ -23,20 +23,32 @@ sealed class FileSystemDirectorySource : IDirectorySource
         while (enumerator.MoveNext());
     }
 
-    public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime lastWriteTimeUtc)
+    public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc)
     {
         // A missing directory reads as the 1601 epoch with no exception, which is not an observation.
         var information = new DirectoryInfo(path);
         if (!information.Exists)
         {
             attributes = default;
-            lastWriteTimeUtc = default;
+            lastWriteTimeUtc = null;
             return false;
         }
 
         attributes = information.Attributes;
-        lastWriteTimeUtc = information.LastWriteTimeUtc;
+        lastWriteTimeUtc = TryReadLastWriteTimeUtc(information);
         return true;
+    }
+
+    static DateTime? TryReadLastWriteTimeUtc(DirectoryInfo information)
+    {
+        try
+        {
+            return information.LastWriteTimeUtc;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
     }
 
     sealed class Enumerator<TConsumer> : FileSystemEnumerator<bool>

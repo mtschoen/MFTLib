@@ -283,6 +283,62 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         }
     }
 
+    [TestMethod]
+    public async Task OpenAsync_RootDirectoryWithOutOfRangeWin32FileTime_SettlesReadyAndMarksRowZeroUnknown()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Win32 out-of-range FILETIME test requires Windows.");
+        }
+
+        const long outOfRangeFileTime = 0x3000000000000000L;
+        var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+        var badRoot = Path.Combine(_treeRoot, "invalid-root-filetime");
+        var childFile = Path.Combine(badRoot, "healthy.txt");
+
+        AddDirectory(badRoot);
+        AddFile(childFile, 11);
+        File.SetLastWriteTimeUtc(childFile, healthyTime);
+        File.SetAttributes(badRoot, File.GetAttributes(badRoot) | FileAttributes.Hidden);
+        SetRawLastWriteFileTime(badRoot, outOfRangeFileTime);
+
+        const FileAttributes expectedRootAttributes = FileAttributes.Directory | FileAttributes.Hidden;
+        Assert.IsTrue(FileSystemDirectorySource.Instance.TryReadDirectory(badRoot, out var attributes, out var lastWriteTimeUtc));
+        Assert.IsNull(lastWriteTimeUtc);
+        Assert.AreEqual(expectedRootAttributes, attributes & expectedRootAttributes);
+        Assert.IsTrue(ResolvedRoot.Exists(null, badRoot));
+
+        var options = new FileIndexOptions
+        {
+            Root = RootKey.FromDirectory(badRoot),
+            Producer = ProducerSelection.WalkOnly,
+            CacheMode = CacheMode.Disabled,
+            BlockStore = MemoryBlockDirectory.Anonymous
+        };
+        var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
+        Assert.IsTrue(resolved.IsPresent);
+
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        Assert.AreEqual(RootState.Ready, index.Status.State);
+        Assert.AreEqual(2u, index.Status.Block!.LiveRowCount);
+
+        var block = index.CurrentBlock!.Block;
+        ref readonly var rootRow = ref block.Rows[0];
+        Assert.AreNotEqual(RowFlags.None, rootRow.Flags & RowFlags.LastWriteTimeUnknown);
+        Assert.IsFalse(rootRow.LastWriteTimeKnown);
+        Assert.AreEqual(0L, rootRow.ModifiedTicks);
+        Assert.AreEqual(DateTime.MinValue, rootRow.ModifiedUtc);
+        Assert.AreEqual(expectedRootAttributes, (FileAttributes)rootRow.Attributes & expectedRootAttributes);
+
+        var all = index.Search(new SearchQuery(NamePattern: null)).ToArray();
+        Assert.HasCount(2, all);
+        var childEntry = all.Single(entry => !entry.IsDirectory);
+        Assert.AreEqual("healthy.txt", childEntry.Name);
+        Assert.IsTrue(childEntry.IsLastWriteTimeKnown);
+        Assert.AreEqual(healthyTime, childEntry.LastWriteTime);
+        Assert.AreEqual(11L, childEntry.Size);
+    }
+
     static unsafe void SetRawLastWriteFileTime(string path, long fileTime)
     {
         const uint fileWriteAttributes = 0x0100u;

@@ -49,7 +49,9 @@ interface IDirectorySource
 
     /// <summary>
     ///     The attributes and last-write time of the directory itself, or false when it does not exist.
-    ///     Unreadable directories throw the file system's own exceptions.
+    ///     <paramref name="lastWriteTimeUtc" /> is null when the directory exists but its last-write time cannot be
+    ///     represented (for example, an out-of-range FILETIME). Unreadable directories throw the file system's own
+    ///     exceptions.
     /// </summary>
-    bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime lastWriteTimeUtc);
+    bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc);
 }

@@ -269,7 +269,14 @@ sealed class EnumerationProducer
             if (source.TryReadDirectory(rootDirectory, out var observedAttributes, out var lastWriteTimeUtc))
             {
                 attributes = observedAttributes | FileAttributes.Directory;
-                modifiedTicks = lastWriteTimeUtc.Ticks;
+                if (lastWriteTimeUtc is { } knownLastWriteTimeUtc)
+                {
+                    modifiedTicks = knownLastWriteTimeUtc.Ticks;
+                }
+                else
+                {
+                    flags |= RowFlags.LastWriteTimeUnknown;
+                }
             }
             else
             {

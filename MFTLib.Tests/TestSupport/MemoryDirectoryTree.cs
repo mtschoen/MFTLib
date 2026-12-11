@@ -129,7 +129,7 @@ sealed class MemoryDirectoryTree : IDirectorySource
         }
     }
 
-    public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime lastWriteTimeUtc)
+    public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc)
     {
         lock (_gate)
         {
@@ -141,14 +141,13 @@ sealed class MemoryDirectoryTree : IDirectorySource
             if (TrySegments(path) is { } segments && Find(segments) is { Children: not null } directory)
             {
                 attributes = directory.Attributes;
-                lastWriteTimeUtc = directory.LastWriteTimeUtc
-                    ?? throw new ArgumentOutOfRangeException(nameof(lastWriteTimeUtc), "Not a valid Win32 FileTime.");
+                lastWriteTimeUtc = directory.LastWriteTimeUtc;
                 return true;
             }
         }
 
         attributes = default;
-        lastWriteTimeUtc = default;
+        lastWriteTimeUtc = null;
         return false;
     }
 
