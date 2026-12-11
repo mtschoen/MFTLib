@@ -29,10 +29,19 @@ sealed class InMemoryDuplexStream(Stream read, Stream write) : DelegatingStream(
         write.Flush();
     }
 
-    public override Task FlushAsync(CancellationToken cancellationToken)
+    public override async Task FlushAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        return write.FlushAsync(cancellationToken);
+        try
+        {
+            await write.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        // Disposing completes the pipe's writer, and a flush cut off or overtaken by it then
+        // reports misuse; a closed pipe reports that as ObjectDisposedException.
+        catch (InvalidOperationException) when (_closed)
+        {
+            throw new ObjectDisposedException(nameof(InMemoryDuplexStream));
+        }
     }
 
     public override int Read(byte[] buffer, int offset, int count)
@@ -62,10 +71,19 @@ sealed class InMemoryDuplexStream(Stream read, Stream write) : DelegatingStream(
         write.Write(buffer, offset, count);
     }
 
-    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        return write.WriteAsync(buffer, cancellationToken);
+        try
+        {
+            await write.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        // Disposing completes the pipe's writer, and a write cut off or overtaken by it then
+        // reports misuse; a closed pipe reports that as ObjectDisposedException.
+        catch (InvalidOperationException) when (_closed)
+        {
+            throw new ObjectDisposedException(nameof(InMemoryDuplexStream));
+        }
     }
 
     protected override void Dispose(bool disposing)

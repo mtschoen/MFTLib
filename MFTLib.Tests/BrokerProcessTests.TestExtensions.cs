@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -11,6 +12,15 @@ public partial class BrokerProcessTests
     sealed class UnavailableHostClock(Exception failure) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => throw failure;
+    }
+
+    sealed class DisposeBeforeWriteStream(Stream inner, Action onWrite) : DelegatingStream(inner)
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            onWrite();
+            return base.WriteAsync(buffer, cancellationToken);
+        }
     }
 
     static SyntheticJournalCursor ArmedSynthetic => Armed.ToSynthetic();
@@ -181,6 +191,27 @@ public partial class BrokerProcessTests
         }
 
         BlockFileAssertions.IsDisposed(resources.Writer.Block);
+    }
+
+    [TestMethod]
+    public async Task ControlWriterCompletedDuringRequest_ThrowsBrokerChannelLostException()
+    {
+        var clientToHost = new Pipe();
+        var hostToClient = new Pipe();
+        Action[] closeClient = [null!];
+        await using var writeWrapper = new DisposeBeforeWriteStream(
+            clientToHost.Writer.AsStream(), () => closeClient[0]());
+        await using var clientControl = new InMemoryDuplexStream(hostToClient.Reader.AsStream(), writeWrapper);
+        closeClient[0] = clientControl.Dispose;
+        await using var hostControl = new InMemoryDuplexStream(
+            clientToHost.Reader.AsStream(), hostToClient.Writer.AsStream());
+        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = new FakeTimeProvider() }, null);
+        await using var process = new BrokerProcess(
+            clientControl, pipes, NoScanBlockSections.Factory, new FakeTimeProvider());
+
+        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
+            process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
+        await process.Ended.WaitAsync(TestContext.CancellationToken);
     }
 
     [TestMethod]

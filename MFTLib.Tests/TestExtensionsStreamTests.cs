@@ -20,6 +20,17 @@ public class TestExtensionsStreamTests
             CancellationToken cancellationToken = default) => new(Result.Task);
     }
 
+    sealed class ControlledWriteStream : MemoryStream
+    {
+        public TaskCompletionSource Result { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default) => new(Result.Task);
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Result.Task;
+    }
+
     [TestMethod]
     public async Task Forwarding_PreservesBytesAndNonSeekingContract()
     {
@@ -137,6 +148,46 @@ public class TestExtensionsStreamTests
             else
             {
                 Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => read));
+            }
+        }
+        finally
+        {
+            if (!close)
+            {
+                await stream.DisposeAsync();
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task PendingWriteOrFlush_TranslatesMisuseOnlyAfterClose(bool duringFlush, bool close)
+    {
+        await using var input = new MemoryStream();
+        await using var output = new ControlledWriteStream();
+        var stream = new InMemoryDuplexStream(input, output);
+        try
+        {
+            var operation = duringFlush
+                ? stream.FlushAsync(TestContext.CancellationToken)
+                : stream.WriteAsync(new byte[1].AsMemory(), TestContext.CancellationToken).AsTask();
+            if (close)
+            {
+                await stream.DisposeAsync();
+            }
+
+            var failure = new InvalidOperationException("writer completed");
+            output.Result.SetException(failure);
+            if (close)
+            {
+                await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => operation);
+            }
+            else
+            {
+                Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => operation));
             }
         }
         finally
