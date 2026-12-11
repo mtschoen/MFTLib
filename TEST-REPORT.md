@@ -1,28 +1,28 @@
 # Test report: generated on main by CI; must not be edited in a pull request
 
-Source commit: 71724641d24cbc885dfb789f5b6f566d9debf80d
-Workflow run: 72538
-Generated at: 2026-12-10T10:16:49Z (workflow run creation time).
+Source commit: d35480fead473417a8d1e0fbd2a35094e3bde7cd
+Workflow run: 72989
+Generated at: 2026-12-11T05:23:50Z (workflow run creation time).
 
 ## Windows unelevated
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 4996 | 4971 | 0 | 25 |
+| mftlib.tests | 5014 | 4989 | 0 | 25 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.xml | 96.95% | 93.38% |
+| coverage.xml | 96.97% | 93.48% |
 
 ## Linux
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 4865 | 4731 | 0 | 134 |
+| mftlib.tests | 4883 | 4747 | 0 | 136 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.cobertura.xml | 92.13% | 90.18% |
+| coverage.cobertura.xml | 92.14% | 90.24% |
 
 Native coverage: lines: 95.3% (2227 out of 2338)
 
