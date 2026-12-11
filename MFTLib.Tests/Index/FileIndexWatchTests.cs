@@ -134,7 +134,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     public async Task ApplyJournalEntries_OnEnumerationRoot_ThrowsInvalidOperation()
     {
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => _enumIndex!.ApplyJournalEntriesAsync('E', [Entry(20, 0, "injected.txt", UsnReason.FileCreate | UsnReason.Close)], 5, 100));
+            () => _enumIndex!.ApplyJournalEntriesAsync('E', [Entry(20, 0, "injected.txt", UsnReason.FileCreate | UsnReason.Close)], new UsnJournalCursor(5, 100)));
 
         Assert.Contains("enumeration producer", exception.Message);
     }
@@ -162,9 +162,8 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
             }
         ];
         var applied = throughTestExtensions
-            ? await FileIndexTestAccess.ApplyJournalEntriesAsync(_index!, 'T', synthetic,
-                new SyntheticJournalCursor(5, 100))
-            : await _index!.ApplyJournalEntriesAsync('T', entries, journalIdentifier: 5, nextUsn: 100);
+            ? await FileIndexTestAccess.ApplyJournalEntriesAsync(_index!, 'T', synthetic, new SyntheticJournalCursor(5, 100))
+            : await _index!.ApplyJournalEntriesAsync('T', entries, cursor: new UsnJournalCursor(5, 100));
 
         Assert.HasCount(1, applied);
         Assert.HasCount(1, observed);
@@ -189,7 +188,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     {
         await _index!.ApplyJournalEntriesAsync('T',
             [Entry(20, 0, "injected.txt", UsnReason.FileCreate | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 100);
+            cursor: new UsnJournalCursor(5, 100));
 
         Assert.HasCount(1, _index!.Search(new SearchQuery("injected"), TestContext.CancellationToken));
     }
@@ -202,7 +201,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 
         var applied = await _index!.ApplyJournalEntriesAsync('T',
             [Entry(recordNumber, 0, "readme.md", UsnReason.FileDelete | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 200);
+            cursor: new UsnJournalCursor(5, 200));
 
         Assert.AreEqual(FileChangeKind.Deleted, applied[0].Kind);
         Assert.IsTrue(target.IsDeleted);
@@ -261,7 +260,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
                     var name = iteration % 2 == 0 ? shortName : longName;
                     await _index!.ApplyJournalEntriesAsync('T',
                         [Entry(recordNumber, 1, name, UsnReason.RenameNewName | UsnReason.Close)],
-                        journalIdentifier: 5, nextUsn: iteration + 1);
+                        cursor: new UsnJournalCursor(5, iteration + 1));
                     Thread.Yield();
                 }
             }
@@ -294,7 +293,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     {
         await _index!.ApplyJournalEntriesAsync('T',
             [Entry((ulong)uint.MaxValue + 1, 0, "far.txt", UsnReason.FileCreate | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 300);
+            cursor: new UsnJournalCursor(5, 300));
 
         Assert.AreEqual(RootState.Ready, _index!.Status.State);
         Assert.IsTrue(_index!.Status.Block!.IsCapacityExhausted);
@@ -311,7 +310,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public async Task ApplyJournalEntries_UnknownRootThrows()
     {
-        var batch = _index!.ApplyJournalEntriesAsync('Q', [], 0, 0);
+        var batch = _index!.ApplyJournalEntriesAsync('Q', [], new UsnJournalCursor(0, 0));
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => batch);
 
         Assert.AreEqual("root", exception.ParamName);
@@ -321,7 +320,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     public async Task ApplyJournalEntries_ConfiguredButOfflineRootThrowsInvalidOperation()
     {
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => _offlineIndex!.ApplyJournalEntriesAsync('Z', [], 0, 0));
+            () => _offlineIndex!.ApplyJournalEntriesAsync('Z', [], new UsnJournalCursor(0, 0)));
 
         Assert.Contains("offline", exception.Message);
     }
@@ -347,7 +346,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
                 Entry(20, 0, "first.txt", UsnReason.FileCreate | UsnReason.Close),
                 Entry(21, 0, "second.txt", UsnReason.FileCreate | UsnReason.Close)
             ],
-            journalIdentifier: 5, nextUsn: 100));
+            cursor: new UsnJournalCursor(5, 100)));
 
         Assert.AreEqual("boom", thrown.Message);
         Assert.HasCount(2, secondSubscriberChanges);
@@ -362,7 +361,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 
         var thrown = await Assert.ThrowsExactlyAsync<AggregateException>(() => _index!.ApplyJournalEntriesAsync('T',
             [Entry(20, 0, "first.txt", UsnReason.FileCreate | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 100));
+            cursor: new UsnJournalCursor(5, 100)));
 
         Assert.HasCount(2, thrown.InnerExceptions);
         Assert.AreSequenceEqual(["first boom", "second boom"], [.. thrown.InnerExceptions.Select(exception => exception.Message)], SequenceOrder.InAnyOrder);
@@ -375,7 +374,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
 
         var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _index!.ApplyJournalEntriesAsync('T',
             [Entry(20, 0, "first.txt", UsnReason.FileCreate | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 100));
+            cursor: new UsnJournalCursor(5, 100)));
 
         // Rethrowing the caught instance directly would replace this frame with the throw site
         // inside MFTLib, leaving a consumer no way to find the handler that actually failed.
@@ -389,9 +388,9 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         _index!.Changed += observed.Add;
 
         var first = await _index!.ApplyJournalEntriesAsync('T',
-            [Entry(20, 0, "injected.txt", UsnReason.FileCreate)], journalIdentifier: 5, nextUsn: 100);
+            [Entry(20, 0, "injected.txt", UsnReason.FileCreate)], cursor: new UsnJournalCursor(5, 100));
         var second = await _index!.ApplyJournalEntriesAsync('T',
-            [Entry(20, 0, "injected.txt", UsnReason.FileCreate | UsnReason.Close)], journalIdentifier: 5, nextUsn: 101);
+            [Entry(20, 0, "injected.txt", UsnReason.FileCreate | UsnReason.Close)], cursor: new UsnJournalCursor(5, 101));
 
         Assert.HasCount(1, first);
         Assert.IsEmpty(second);
@@ -405,11 +404,11 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
         var target = _index!.Find(Path.Combine(TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken)!.Value;
         var recordNumber = target.RecordKey.RecordNumber;
         await _index!.ApplyJournalEntriesAsync('T',
-            [Entry(recordNumber, 1, "readme.md", UsnReason.DataExtend)], journalIdentifier: 5, nextUsn: 100);
+            [Entry(recordNumber, 1, "readme.md", UsnReason.DataExtend)], cursor: new UsnJournalCursor(5, 100));
 
         var second = await _index!.ApplyJournalEntriesAsync('T',
             [Entry(recordNumber, 1, "readme.md", UsnReason.DataExtend | UsnReason.DataTruncation | UsnReason.Close)],
-            journalIdentifier: 5, nextUsn: 101);
+            cursor: new UsnJournalCursor(5, 101));
 
         Assert.HasCount(1, second);
         Assert.AreEqual(FileChangeKind.Modified, second[0].Kind);

@@ -19,7 +19,7 @@ namespace MFTLib.Index;
 ///     lineage (<see cref="MappedBlock" />) that owns it, so a watch growth keeps it and a
 ///     rescan, which starts a new lineage, resets it. Not thread-safe: every journal mutation
 ///     of a volume's block is already serialized by that volume's write gate
-///     (<see cref="FileIndex.ApplyJournalEntriesAsync(VolumeKey, IReadOnlyList{UsnJournalEntry}, ulong, long)" />),
+///     (<see cref="FileIndex.ApplyJournalEntriesAsync(VolumeKey, IReadOnlyList{UsnJournalEntry}, UsnJournalCursor)" />),
 ///     and tests root it single-threaded.
 /// </summary>
 sealed class ReportedReasonCycles

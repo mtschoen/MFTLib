@@ -75,7 +75,7 @@ sealed class SharedScanFixture : IDisposable
         FileIndex.OpenAsync(Options(root), cancellationToken);
 
     internal static Task<IReadOnlyList<FileChange>> ApplyAsync(FileIndex index, params UsnJournalEntry[] entries) =>
-        Task.Run(() => index.ApplyJournalEntriesAsync(new VolumeKey('T'), entries, 7, 5001));
+        Task.Run(() => index.ApplyJournalEntriesAsync(new VolumeKey('T'), entries, new UsnJournalCursor(7, 5001)));
 
     internal static UsnJournalEntry Record(ulong row, ulong parent, string name, UsnReason reason,
         FileAttributes attributes = FileAttributes.Normal) =>

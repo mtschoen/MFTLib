@@ -176,7 +176,7 @@ public sealed class FileIndexMftRescanGrowthTests : IndexTreeTestBase
 
         static BlockFile Complete(BlockFile block, BlockWriter writer)
         {
-            writer.SetJournalCursor(7, 4096);
+            writer.SetJournalCursor(new UsnJournalCursor(7, 4096));
             writer.Complete(FixedMoment, null);
             return block;
         }

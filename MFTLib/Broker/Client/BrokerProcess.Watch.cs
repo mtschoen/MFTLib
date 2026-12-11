@@ -12,8 +12,7 @@ sealed partial class BrokerProcess
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var since = new UsnJournalCursor(target.JournalIdentifier, target.NextUsn);
-        var channel = await OpenChannelAsync(target.Volume, BrokerFrame.StartWatch(since),
+        var channel = await OpenChannelAsync(target.Volume, BrokerFrame.StartWatch(target.Cursor),
             cancellationToken).ConfigureAwait(false);
         return new BrokerWatchChannel(channel);
     }

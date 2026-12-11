@@ -38,8 +38,7 @@ public sealed partial class FileIndex
         {
             var volume = Volume;
             var rootBlock = instance.ArmedBlock;
-            ulong journalIdentifier;
-            long watchPositionUsn;
+            UsnJournalCursor cursor;
             lock (StateLock)
             {
                 if (!IsCurrentWatchOverItsBlockLocked(instance))
@@ -47,12 +46,10 @@ public sealed partial class FileIndex
                     return;
                 }
 
-                ref readonly var header = ref rootBlock.Block.Header;
-                journalIdentifier = header.UsnJournalIdentifier;
-                watchPositionUsn = header.UsnNextUsn;
+                cursor = rootBlock.Block.Header.JournalCursor;
             }
 
-            if (JournalCheckpointCheck.Check(volume, journalIdentifier, watchPositionUsn,
+            if (JournalCheckpointCheck.Check(volume, cursor,
                     JournalCheckpointLossDetection.LiveWatch) is not { } loss)
             {
                 return;
@@ -150,9 +147,6 @@ public sealed partial class FileIndex
 
         /// <summary>The watch target at the journal cursor persisted in the volume's block header.</summary>
         IndexWatchTarget BuildWatchTarget(RootBlock rootBlock)
-        {
-            ref readonly var header = ref rootBlock.Block.Header;
-            return new IndexWatchTarget(Volume, header.UsnJournalIdentifier, header.UsnNextUsn);
-        }
+            => new(Volume, rootBlock.Block.Header.JournalCursor);
     }
 }

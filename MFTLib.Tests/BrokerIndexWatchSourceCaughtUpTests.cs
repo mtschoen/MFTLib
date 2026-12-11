@@ -15,16 +15,16 @@ public class BrokerIndexWatchSourceCaughtUpTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 50), token);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 50)), token);
         var reader = handle.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = reader.ConfigureAwait(false);
         var run = await harness.Watch('C').RunAsync(1);
 
         run.Push(1, "backlog.txt", 80);
-        Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).NextUsn);
+        Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
         run.Push(2, "tip.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn);
 
-        Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).NextUsn);
+        Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
     }
 
@@ -34,7 +34,7 @@ public class BrokerIndexWatchSourceCaughtUpTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        var first = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        var first = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var firstReader = first.ReadAsync(token).GetAsyncEnumerator(token);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(firstReader, token));
 
@@ -46,7 +46,7 @@ public class BrokerIndexWatchSourceCaughtUpTests
 
         // The fresh watch starts behind the tip: no marker until its own backlog is delivered,
         // and the first watch's marker is not delivered again.
-        await using var restarted = await source.StartAsync(new IndexWatchTarget('C', 7, 50), token);
+        await using var restarted = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 50)), token);
         var reader = restarted.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = reader.ConfigureAwait(false);
         var run = await harness.Watch('C').RunAsync(2);
@@ -54,9 +54,9 @@ public class BrokerIndexWatchSourceCaughtUpTests
         run.Push(2, "tip.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn);
         run.Push(3, "live.txt", 200);
 
-        Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).NextUsn);
-        Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).NextUsn);
+        Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
+        Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
-        Assert.AreEqual(200L, (await WatchReads.NextBatchAsync(reader, token)).NextUsn);
+        Assert.AreEqual(200L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
     }
 }

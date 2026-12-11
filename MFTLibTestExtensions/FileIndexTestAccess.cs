@@ -19,8 +19,7 @@ public static class FileIndexTestAccess
         IReadOnlyList<SyntheticJournalRecord> entries, SyntheticJournalCursor cursor)
     {
         ArgumentNullException.ThrowIfNull(index);
-        return index.ApplyJournalEntriesAsync(volume, entries.ToProduction(), cursor.JournalIdentifier,
-            cursor.NextUsn);
+        return index.ApplyJournalEntriesAsync(volume, entries.ToProduction(), cursor.ToProduction());
     }
 
     /// <summary>

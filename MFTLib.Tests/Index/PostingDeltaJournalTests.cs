@@ -176,7 +176,7 @@ public sealed class PostingDeltaJournalTests : IAsyncDisposable
         var mutator = CreateMutator(deltaCapacity: 1);
 
         var result = mutator.ApplyUntilRefusal(_snapshot[0], [Create(5, "first.txt"), Create(6, "second.txt"),
-            Rename(2, "third.txt")], 0, journalIdentifier: 7, nextUsn: 2000);
+            Rename(2, "third.txt")], 0, cursor: new UsnJournalCursor(7, 2000));
 
         Assert.AreEqual(new JournalRefusal { Index = 1, Reason = WriteRefusal.Delta, Growable = true }, result.Refusal);
         Assert.IsFalse(_block.Header.IsCapacityExhausted);

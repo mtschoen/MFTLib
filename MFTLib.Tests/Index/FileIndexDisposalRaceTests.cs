@@ -174,7 +174,7 @@ public sealed class FileIndexDisposalRaceTests : IndexTreeTestBase
         await index.DisposeAsync();
 
         await Assert.ThrowsExactlyAsync<ObjectDisposedException>(
-            () => index.ApplyJournalEntriesAsync('T', [], journalIdentifier: 1, nextUsn: 1));
+            () => index.ApplyJournalEntriesAsync('T', [], cursor: new UsnJournalCursor(1, 1)));
     }
 
     public TestContext TestContext { get; set; } = null!;

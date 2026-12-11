@@ -19,11 +19,11 @@ sealed class UsnWatchSession(SafeHandle watchHandle) : IDisposable
     }
 
     /// <summary>Blocks on a thread-pool thread until the journal has entries at or after the position.</summary>
-    internal Task<IntPtr> ReadBatchAsync(long currentUsn, ulong journalIdentifier, CancellationToken cancellationToken)
+    internal Task<IntPtr> ReadBatchAsync(UsnJournalCursor cursor, CancellationToken cancellationToken)
     {
         return Task.Factory.StartNew(
             () => MFTLibNative.NativeWatchUsnJournalBatchCancelable(
-                watchHandle, currentUsn, journalIdentifier, _cancellationEvent.SafeWaitHandle),
+                watchHandle, cursor.NextUsn, cursor.JournalIdentifier, _cancellationEvent.SafeWaitHandle),
             cancellationToken,
             TaskCreationOptions.DenyChildAttach,
             TaskScheduler.Default);

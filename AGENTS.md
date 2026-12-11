@@ -106,7 +106,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 [API decisions](docs/api-decisions.md): owner rulings on the public surface, with reasons. Read it before proposing to remove, move or reshape a public member; "MFTLib never calls it" or "not an MFT primitive" does not reopen a ruling. Record each new ruling there in the same change.
 
-[Index namespace boundary](docs/architecture.md): `MFTLib.Index` may use `MFTLib.NativeInterop` for the shared native boundary; dependencies on flat `MFTLib` or `MFTLib.Interop` remain restricted to `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the compiled-IL boundary with a mandatory negative control and verifies the shared namespace permission. Growing the allowlist requires review.
+[Index namespace boundary](docs/architecture.md): `MFTLib.Index` may use `MFTLib.NativeInterop` for the shared native boundary; dependencies on flat `MFTLib` or `MFTLib.Interop` remain restricted to `UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the compiled-IL boundary with a mandatory negative control and verifies the shared namespace permission. Growing the allowlist requires review.
 
 [Cache identity](docs/architecture.md) and [block format](docs/index-format.md): CacheTag compares exactly, including zero; initialize before completion. The library compares row-shaping options as the scan shape; the tag carries consumer meaning only. Preserve the documented mismatch, cache-only failure and diagnostic contracts.
 

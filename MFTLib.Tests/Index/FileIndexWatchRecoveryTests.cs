@@ -29,7 +29,7 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var producedBefore = harness.ProductionCount('T');
 
-        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, WatchHarness.JournalIdentifier, 5000, []));
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, new UsnJournalCursor(WatchHarness.JournalIdentifier, 5000), []));
         await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
         await harness.WaitForRecoveryAsync('T');
 

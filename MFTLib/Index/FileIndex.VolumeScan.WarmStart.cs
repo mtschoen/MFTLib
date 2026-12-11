@@ -107,11 +107,11 @@ public sealed partial class FileIndex
             var accepted = false;
             try
             {
-                ref readonly var header = ref candidate.Header;
+                var cursor = candidate.Header.JournalCursor;
                 var checkpointLoss = WatchSourceOrNull is null
-                    ? JournalCheckpointCheck.CheckUnmoved(Volume, header.UsnJournalIdentifier, header.UsnNextUsn,
+                    ? JournalCheckpointCheck.CheckUnmoved(Volume, cursor,
                         JournalCheckpointLossDetection.RootOpening)
-                    : JournalCheckpointCheck.Check(Volume, header.UsnJournalIdentifier, header.UsnNextUsn,
+                    : JournalCheckpointCheck.Check(Volume, cursor,
                         JournalCheckpointLossDetection.RootOpening);
                 if (checkpointLoss is not { } loss)
                 {

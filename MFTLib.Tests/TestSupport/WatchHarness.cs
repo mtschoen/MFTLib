@@ -57,7 +57,7 @@ sealed partial class WatchHarness : IDisposable
         }
 
         _cursorsByDrive = driveLetters.Select(char.ToUpperInvariant)
-            .ToDictionary(letter => letter, letter => new IndexWatchTarget(letter, JournalIdentifier, NextUsn));
+            .ToDictionary(letter => letter, letter => new IndexWatchTarget(letter, new UsnJournalCursor(JournalIdentifier, NextUsn)));
         _blockBuilders = _cursorsByDrive.ToDictionary(pair => pair.Key, pair => CreateMftBlock(pair.Value));
         try
         {
@@ -175,7 +175,7 @@ sealed partial class WatchHarness : IDisposable
     public void SetNextProducedCursor(char driveLetter, ulong journalIdentifier, long nextUsn)
     {
         var normalizedLetter = char.ToUpperInvariant(driveLetter);
-        _cursorsByDrive[normalizedLetter] = new IndexWatchTarget(normalizedLetter, journalIdentifier, nextUsn);
+        _cursorsByDrive[normalizedLetter] = new IndexWatchTarget(normalizedLetter, new UsnJournalCursor(journalIdentifier, nextUsn));
         _blockBuilders[normalizedLetter].MutateHeader((ref header) =>
         {
             header.UsnJournalIdentifier = journalIdentifier;
@@ -250,7 +250,7 @@ sealed partial class WatchHarness : IDisposable
 
     public static JournalBatch Batch(uint recordNumber, string fileName, long nextUsn = NextUsn + 100)
     {
-        return new JournalBatch([Create(recordNumber, fileName)], JournalIdentifier, nextUsn, []);
+        return new JournalBatch([Create(recordNumber, fileName)], new UsnJournalCursor(JournalIdentifier, nextUsn), []);
     }
 
     public static UsnJournalEntry Create(uint recordNumber, string fileName, ulong parentRecordNumber = 5)
@@ -419,8 +419,8 @@ sealed partial class WatchHarness : IDisposable
         var builder = SyntheticBlockBuilder.MftShaped();
         builder.MutateHeader((ref header) =>
         {
-            header.UsnJournalIdentifier = cursor.JournalIdentifier;
-            header.UsnNextUsn = cursor.NextUsn;
+            header.UsnJournalIdentifier = cursor.Cursor.JournalIdentifier;
+            header.UsnNextUsn = cursor.Cursor.NextUsn;
         });
         return builder;
     }

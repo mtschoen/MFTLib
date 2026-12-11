@@ -68,7 +68,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(5, ".", new RowColumns(
                 ParentRow: 5, Flags: RowFlags.InUse | RowFlags.Directory,
                 Attributes: 0, Size: 0, ModifiedTicks: 0, SequenceNumber: 0)));
-            writer.SetJournalCursor(7, 1_000);
+            writer.SetJournalCursor(new UsnJournalCursor(7, 1_000));
             writer.Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
         }
 
@@ -166,7 +166,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
         index.WatchFaulted += _ => announced.TrySetResult();
         await index.StartWatchingAsync(Token);
         var handle = source.WatchFor('T');
-        await handle.Queue(new JournalBatch([], JournalIdentifier: 7, NextUsn: 2_000, []));
+        await handle.Queue(new JournalBatch([], Cursor: new UsnJournalCursor(7, 2_000), []));
         windows['T'] = observation switch
         {
             1 => new SyntheticJournalWindow(7, 2_500, 6_000, 64, 8_192),

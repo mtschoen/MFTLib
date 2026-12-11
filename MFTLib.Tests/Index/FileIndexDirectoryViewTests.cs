@@ -320,7 +320,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
 
         await index.ApplyJournalEntriesAsync(VolumeT,
             [Entry(SourceRow, 5, "src2", UsnReason.RenameNewName | UsnReason.Close, 5000, FileAttributes.Directory)],
-            JournalIdentifier, 5001);
+            new UsnJournalCursor(JournalIdentifier, 5001));
 
         Assert.AreEqual(RootState.Offline, index.Status.State);
     }

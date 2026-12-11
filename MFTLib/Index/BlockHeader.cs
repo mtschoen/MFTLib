@@ -118,6 +118,9 @@ struct BlockHeader
     /// <summary>Consumer cache identity reconstructed from its on-disk fields.</summary>
     public readonly CacheTag CacheTag => CacheTag.FromStorage(CacheTagFourCc, CacheTagVersion);
 
+    /// <summary>Journal cursor reconstructed from its on-disk identifier and next USN fields.</summary>
+    public readonly UsnJournalCursor JournalCursor => new(UsnJournalIdentifier, UsnNextUsn);
+
     /// <summary>Determines whether the producer marked the block complete.</summary>
     public readonly bool IsComplete => (Flags & BlockFlags.Complete) != 0;
 

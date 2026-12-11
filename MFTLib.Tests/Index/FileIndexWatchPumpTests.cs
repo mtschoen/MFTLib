@@ -25,7 +25,7 @@ public class FileIndexWatchPumpTests
         await harness.IndexFor('U').StartWatchingAsync(Token);
 
         Assert.AreSequenceEqual(
-            [new IndexWatchTarget(new VolumeKey('T'), 11, 4242), new IndexWatchTarget(new VolumeKey('U'), 22, 8484)], [.. harness.Source.Targets]);
+            [new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(11, 4242)), new IndexWatchTarget(new VolumeKey('U'), new UsnJournalCursor(22, 8484))], [.. harness.Source.Targets]);
         await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
     }

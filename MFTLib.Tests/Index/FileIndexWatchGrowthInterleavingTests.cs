@@ -145,7 +145,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 
         Assert.AreEqual("applied.txt", fixture.Changes.Single().Entry.Name);
         Assert.IsEmpty(fixture.GrowthLines, "the parked pump never grew the superseded block");
-        Assert.AreEqual(StartUsn, fixture.Watches.TargetsFor(Volume)[^1].NextUsn, "the new watch replays from the scan's cursor");
+        Assert.AreEqual(StartUsn, fixture.Watches.TargetsFor(Volume)[^1].Cursor.NextUsn, "the new watch replays from the scan's cursor");
         Assert.AreNotSame(before.Mapped, fixture.RootBlock.Mapped);
     }
 

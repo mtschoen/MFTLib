@@ -83,7 +83,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.AreEqual(WatchState.CatchingUp, healthy.Watch.State);
 
         await source.WatchFor('U').Queue(new JournalBatch(
-            [WatchHarness.Create(recordNumber: 9, "after.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 9_500, []));
+            [WatchHarness.Create(recordNumber: 9, "after.txt")], Cursor: new UsnJournalCursor(CachedJournalIdentifier, 9_500), []));
         Assert.AreEqual(9_500L, indexU.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
         await indexU.StopWatchingAsync(Token);
@@ -115,7 +115,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
 
         await indexT.RescanAsync(Token);
 
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), CachedJournalIdentifier, CachedNextUsn), source.TargetsFor('T').Single(),
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(CachedJournalIdentifier, CachedNextUsn)), source.TargetsFor('T').Single(),
             "the rescan starts the requested watch from the fresh cursor");
         var recovered = indexT.Status;
         Assert.AreEqual(BlockOrigin.ProducedByScan, recovered.Block!.Origin);
@@ -124,7 +124,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.IsTrue(recovered.Watch.IsRequested);
         Assert.AreEqual(WatchState.CatchingUp, indexT.Status.Watch.State);
         await source.WatchFor('T').Queue(new JournalBatch(
-            [WatchHarness.Create(recordNumber: 9, "after.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 5_000, []));
+            [WatchHarness.Create(recordNumber: 9, "after.txt")], Cursor: new UsnJournalCursor(CachedJournalIdentifier, 5_000), []));
         Assert.AreEqual(5_000L, indexT.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
         await indexT.StopWatchingAsync(Token);
@@ -185,7 +185,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
 
         // U is unaffected by T's failed rescan.
         await source.WatchFor('U').Queue(new JournalBatch(
-            [WatchHarness.Create(recordNumber: 9, "u.txt")], JournalIdentifier: CachedJournalIdentifier, NextUsn: 9_000, []));
+            [WatchHarness.Create(recordNumber: 9, "u.txt")], Cursor: new UsnJournalCursor(CachedJournalIdentifier, 9_000), []));
         Assert.AreEqual(9_000L, indexU.RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
 
         await indexU.StopWatchingAsync(Token);

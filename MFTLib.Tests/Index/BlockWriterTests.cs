@@ -280,7 +280,9 @@ public sealed partial class BlockWriterTests : IDisposable
         using var block = TestBlocks.Create(_blockPath);
         var writer = new BlockWriter(block);
 
-        writer.SetJournalCursor(0xABCD, 5000);
+        var expectedCursor = new UsnJournalCursor(0xABCD, 5000);
+        writer.SetJournalCursor(expectedCursor);
+        Assert.AreEqual(expectedCursor, block.Header.JournalCursor);
         Assert.AreEqual(0xABCDul, block.Header.UsnJournalIdentifier);
         Assert.AreEqual(5000L, block.Header.UsnNextUsn);
 

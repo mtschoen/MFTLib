@@ -47,8 +47,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
             UsnJournalEntry[] entries = [Create(1, "fits.txt", usn: 100), Create(400, "past-the-slots.txt", usn: 200),
                 Create(2, "never-reached.txt", usn: 300)];
 
-            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0], entries, 0, journalIdentifier: 9,
-                nextUsn: 400);
+            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0], entries, 0, cursor: new UsnJournalCursor(9, 400));
 
             Assert.AreEqual(new JournalRefusal { Index = 1, Reason = WriteRefusal.Slots, Growable = true }, result.Refusal);
             Assert.HasCount(1, result.Changes);
@@ -75,7 +74,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
             var generation = block.Header.Generation;
 
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(400, "past-the-slots.txt", usn: 200)], 0, journalIdentifier: 9, nextUsn: 400);
+                [Create(400, "past-the-slots.txt", usn: 200)], 0, cursor: new UsnJournalCursor(9, 400));
 
             Assert.IsEmpty(result.Changes);
             Assert.AreEqual(0, result.Refusal!.Value.Index);
@@ -95,7 +94,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
         try
         {
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(1, "one.txt", usn: 100), Create(2, "two.txt", usn: 200)], 0, journalIdentifier: 9, nextUsn: 400);
+                [Create(1, "one.txt", usn: 100), Create(2, "two.txt", usn: 200)], 0, cursor: new UsnJournalCursor(9, 400));
 
             Assert.IsNull(result.Refusal);
             Assert.HasCount(2, result.Changes);
@@ -116,7 +115,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
             var generation = block.Header.Generation;
 
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(1, "one.txt", usn: 100)], firstIndex: 1, journalIdentifier: 9, nextUsn: 400);
+                [Create(1, "one.txt", usn: 100)], firstIndex: 1, cursor: new UsnJournalCursor(9, 400));
 
             Assert.IsNull(result.Refusal);
             Assert.IsEmpty(result.Changes);
@@ -156,7 +155,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
                 var rows = block.RowCount;
 
                 var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                    [Create(1, "refused-everywhere.txt", usn: 100)], 0, journalIdentifier: 9, nextUsn: 400);
+                    [Create(1, "refused-everywhere.txt", usn: 100)], 0, cursor: new UsnJournalCursor(9, 400));
 
                 Assert.AreEqual(new JournalRefusal { Index = 0, Reason = reason, Growable = true }, result.Refusal, description);
                 Assert.AreEqual(entries, block.NameEntryCount, description);
@@ -191,8 +190,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
                 ? Create(uint.MaxValue + 1ul, "huge.txt", usn: 100)
                 : Create(3, "orphan.txt", usn: 100, parent: uint.MaxValue + 1ul, reason: UsnReason.DataExtend);
 
-            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0], [entry], 0, journalIdentifier: 9,
-                nextUsn: 400);
+            var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0], [entry], 0, cursor: new UsnJournalCursor(9, 400));
 
             Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, result.Refusal);
         }
@@ -211,8 +209,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
             var entries = block.NameEntryCount;
 
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Create(3, "truncated-parent.txt", usn: 100, parent: uint.MaxValue + 1ul)], 0, journalIdentifier: 9,
-                nextUsn: 400);
+                [Create(3, "truncated-parent.txt", usn: 100, parent: uint.MaxValue + 1ul)], 0, cursor: new UsnJournalCursor(9, 400));
 
             Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, result.Refusal);
             Assert.IsFalse(block.Rows[3].IsInUse);
@@ -235,7 +232,7 @@ public sealed class JournalMutatorStopTests : MemoryBlockDirectoryTestBase
 
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
                 [Create(3, "moved.txt", usn: 100, parent: uint.MaxValue + 1ul, reason: UsnReason.RenameNewName)], 0,
-                journalIdentifier: 9, nextUsn: 400);
+                cursor: new UsnJournalCursor(9, 400));
 
             Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, result.Refusal);
             Assert.AreEqual("stays.txt", NamePool.ReadRowName(block, 3).ToString());

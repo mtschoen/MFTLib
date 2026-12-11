@@ -239,7 +239,7 @@ sealed partial class JournalBrokerHost
     static async Task ReportFailedCatchUpAsync(VolumeChannel channel, UsnJournalCursor armed, Exception exception,
         CancellationToken cancellationToken)
     {
-        var loss = JournalCheckpointCheck.Check(channel.Volume, armed.JournalIdentifier, armed.NextUsn,
+        var loss = JournalCheckpointCheck.Check(channel.Volume, armed,
             JournalCheckpointLossDetection.ScanCatchUp);
         if (loss is null)
         {

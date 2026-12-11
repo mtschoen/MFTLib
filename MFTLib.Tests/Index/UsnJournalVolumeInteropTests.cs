@@ -139,7 +139,7 @@ public class UsnJournalVolumeInteropTests
         FailIoControl(UsnJournalVolumeInterop.FsctlQueryUsnJournal, ErrorJournalNotActive);
         using var live = JournalIsolation.OverrideJournalWindow(ReadLive);
 
-        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpointJournalIdentifier: 0xABCD, checkpointUsn: 10,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(0xABCD, 10),
             JournalCheckpointLossDetection.RootOpening));
     }
 
@@ -177,7 +177,7 @@ public class UsnJournalVolumeInteropTests
     public void CheckpointCheck_AgainstTheRealVolume_ReadsItsLiveJournal()
     {
         using var live = JournalIsolation.OverrideJournalWindow(ReadLive);
-        var loss = JournalCheckpointCheck.Check('C', checkpointJournalIdentifier: 0, checkpointUsn: 0,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(0, 0),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -202,12 +202,12 @@ public class UsnJournalVolumeInteropTests
     public void LiveJournalReadsAreForbiddenInThisTestProcess()
     {
         // C: really does have a journal, and really would answer, yet the check says nothing.
-        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpointJournalIdentifier: 0, checkpointUsn: 0,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(0, 0),
             JournalCheckpointLossDetection.RootOpening));
 
         // The real read is still reachable for a test that asks for it.
         using var live = JournalIsolation.OverrideJournalWindow(ReadLive);
-        Assert.IsNotNull(JournalCheckpointCheck.Check('C', checkpointJournalIdentifier: 0, checkpointUsn: 0,
+        Assert.IsNotNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(0, 0),
             JournalCheckpointLossDetection.RootOpening));
     }
 
@@ -231,7 +231,7 @@ public class UsnJournalVolumeInteropTests
             journalIdentifier: 0xFEED, firstUsn: 2_048, nextUsn: 9_216));
 
         JournalCheckpointLoss? Check() => JournalCheckpointCheck.Check(
-            'C', checkpointJournalIdentifier: 0, checkpointUsn: 0,
+            'C', checkpoint: new UsnJournalCursor(0, 0),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNull(Check());

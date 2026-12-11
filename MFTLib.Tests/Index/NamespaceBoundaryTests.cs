@@ -51,14 +51,13 @@ public class NamespaceBoundaryTests
             // The journal batch a JournalMutator applies is a value type, not a substrate. It
             // carries no volume handle and no native dependency.
             .And().DoNotHaveFullName("MFTLib.UsnJournalEntry")
+            // The journal cursor (identifier plus next USN) that crosses between the index,
+            // block header, watch targets, and journal batches; a plain value record with no handle.
+            .And().DoNotHaveFullName("MFTLib.UsnJournalCursor")
             // The journal sizing the index reports but does not own; a plain value record of two longs.
             .And().DoNotHaveFullName("MFTLib.UsnJournalSettings")
             // The reason flags on a journal entry. A plain [Flags] enum of uint.
             .And().DoNotHaveFullName("MFTLib.UsnReason");
-
-        // MFTLib#118's ruling also names UsnJournalIdentifier. There is no such type: the journal identifier
-        // crosses the boundary as a plain ulong (BlockHeader.UsnJournalIdentifier at BlockHeader.cs:32),
-        // so there is nothing to allow. Recorded here rather than silently dropped.
 
         var subjects = Types().That().ResideInNamespaceMatching(IndexNamespacePattern);
         return (productionOnly ? subjects.And().ResideInAssembly(ProductionAssembly) : subjects)

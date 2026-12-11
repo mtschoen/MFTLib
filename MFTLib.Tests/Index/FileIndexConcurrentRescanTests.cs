@@ -222,7 +222,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
             otherGatesFree = indexU.AreRootGatesFreeForTest();
         };
 
-        await indexT.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "direct.txt")], WatchHarness.JournalIdentifier, 600);
+        await indexT.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "direct.txt")], new UsnJournalCursor(WatchHarness.JournalIdentifier, 600));
 
         Assert.IsFalse(ownGateFree, "the apply holds T's write gate");
         Assert.IsTrue(otherGatesFree, "the apply holds none of U's gates");

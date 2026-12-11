@@ -46,7 +46,7 @@ public sealed class JournalMutatorMappingTests : IDisposable
 
             rootBlock.Mapped.Replace(other);
 
-            var result = new JournalMutator(writer).ApplyUntilRefusal(rootBlock, [Rename(1, "c.txt", 100)], 0, 9, 200);
+            var result = new JournalMutator(writer).ApplyUntilRefusal(rootBlock, [Rename(1, "c.txt", 100)], 0, new UsnJournalCursor(9, 200));
 
             var change = result.Changes.Single();
             Assert.AreEqual(FileChangeKind.Renamed, change.Kind);

@@ -17,8 +17,7 @@ sealed partial class UsnJournalVolume
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_volumeHandle.IsClosed, this);
-        var nextUsn = since.NextUsn;
-        var journalIdentifier = since.JournalIdentifier;
+        var current = since;
 
         using var session = new UsnWatchSession(FileUtilities.Hooks._getWatchVolumeHandle(_volumePath));
         await using var registration = cancellationToken.Register(session.Cancel);
@@ -27,8 +26,7 @@ sealed partial class UsnJournalVolume
         {
             ObjectDisposedException.ThrowIf(_volumeHandle.IsClosed, this);
 
-            var currentUsn = nextUsn;
-            var resultPtr = await session.ReadBatchAsync(currentUsn, journalIdentifier, cancellationToken)
+            var resultPtr = await session.ReadBatchAsync(current, cancellationToken)
                 .ConfigureAwait(false);
 
             if (resultPtr == IntPtr.Zero)
@@ -47,8 +45,8 @@ sealed partial class UsnJournalVolume
                 }
 
                 entries = MarshalUsnEntries(result);
-                nextUsn = result.NextUsn;
                 cursor = new UsnJournalCursor(result.JournalIdentifier, result.NextUsn);
+                current = cursor;
             }
             finally
             {

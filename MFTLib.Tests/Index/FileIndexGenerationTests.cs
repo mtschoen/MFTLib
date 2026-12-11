@@ -60,12 +60,12 @@ public sealed class FileIndexGenerationTests : IndexTreeTestBase
         var observed = new List<ulong> { GenerationOf(index) };
 
         await index.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "first.txt")],
-            WatchHarness.JournalIdentifier, 600);
+            new UsnJournalCursor(WatchHarness.JournalIdentifier, 600));
         observed.Add(GenerationOf(index));
         await index.RescanAsync(TestContext.CancellationToken);
         observed.Add(GenerationOf(index));
         await index.ApplyJournalEntriesAsync('T', [WatchHarness.Create(10, "second.txt")],
-            WatchHarness.JournalIdentifier, 700);
+            new UsnJournalCursor(WatchHarness.JournalIdentifier, 700));
         observed.Add(GenerationOf(index));
         await index.RescanAsync(TestContext.CancellationToken);
         observed.Add(GenerationOf(index));

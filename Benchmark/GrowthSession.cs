@@ -6,7 +6,7 @@ namespace Benchmark;
 
 /// <summary>
 ///     The synthetic block opened cache-only from a copy of its canonical file, with journal changes applied through
-///     the real apply path (<see cref="FileIndex.ApplyJournalEntriesAsync(VolumeKey, IReadOnlyList{UsnJournalEntry}, ulong, long)" />,
+///     the real apply path (<see cref="FileIndex.ApplyJournalEntriesAsync(VolumeKey, IReadOnlyList{UsnJournalEntry}, UsnJournalCursor)" />,
 ///     the core a watch's pump runs). Every growth is observed at its publication; its pause is the time its batch took
 ///     beyond the median batch that did not grow.
 /// </summary>
@@ -68,7 +68,7 @@ sealed class GrowthSession : IAsyncDisposable
             var before = _published.Count;
             var started = _clock.GetTimestamp();
             await _index.ApplyJournalEntriesAsync(GrowthSyntheticVolume.Volume, batch,
-                GrowthSyntheticVolume.JournalIdentifier, batch[^1].Usn + 1).ConfigureAwait(false);
+                new UsnJournalCursor(GrowthSyntheticVolume.JournalIdentifier, batch[^1].Usn + 1)).ConfigureAwait(false);
             batchTimes.Add((_clock.GetElapsedTime(started).TotalMilliseconds, _published.Count - before));
             changes += batch.Length;
         }

@@ -230,7 +230,7 @@ public sealed class BrokerHardLinkWatchTests
     {
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var reader = new DisposingReader(handle, handle.ReadAsync(token).GetAsyncEnumerator(token));
         var run = await harness.Watch('C').RunAsync(1);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));

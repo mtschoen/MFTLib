@@ -15,8 +15,7 @@ public sealed partial class FileIndex
 
             /// <summary>The source's answers for the files the batch reports a hard-link change for.</summary>
             public IReadOnlyList<FileNameResolution> FileNames { get; } = batch.FileNames;
-            public ulong JournalIdentifier { get; } = batch.JournalIdentifier;
-            public long NextUsn { get; } = batch.NextUsn;
+            public UsnJournalCursor Cursor { get; } = batch.Cursor;
 
             /// <summary>
             ///     The lineage the batch first skipped a record on, with that skip's cause; null before any. A watch
@@ -82,8 +81,7 @@ public sealed partial class FileIndex
             while (true)
             {
                 var mutator = new JournalMutator(new BlockWriter(rootBlock.Block), batch.FileNames);
-                var result = mutator.ApplyUntilRefusal(rootBlock, batch.Entries, batch.NextIndex, batch.JournalIdentifier,
-                    batch.NextUsn);
+                var result = mutator.ApplyUntilRefusal(rootBlock, batch.Entries, batch.NextIndex, batch.Cursor);
                 changes.AddRange(result.Changes);
                 if (result.Refusal is not { } refusal)
                 {

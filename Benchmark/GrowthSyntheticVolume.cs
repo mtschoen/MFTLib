@@ -84,7 +84,7 @@ sealed class GrowthSyntheticVolume
             Require(writer.TryWriteRow(row, names[(row - FirstFileRow) % DistinctNames], in file));
         }
 
-        writer.SetJournalCursor(JournalIdentifier, StartUsn);
+        writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, StartUsn));
         writer.Complete(Moment, null);
     }
 

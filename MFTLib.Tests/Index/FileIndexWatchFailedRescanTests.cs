@@ -148,7 +148,7 @@ public class FileIndexWatchFailedRescanTests
         Assert.AreEqual(0, firstHandle.DisposeCount, "the original watch is still running");
         var starts = harness.Source.TargetsFor('T');
         Assert.HasCount(1, starts);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), WatchHarness.JournalIdentifier, WatchHarness.NextUsn), starts[0]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(WatchHarness.JournalIdentifier, WatchHarness.NextUsn)), starts[0]);
         Assert.HasCount(1, harness.Source.TargetsFor('U'));
         await harness.Source.WatchFor('T').Queue(WatchHarness.Batch(9, "still-watching.txt", nextUsn: 4500));
         Assert.AreEqual(4500L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
@@ -176,7 +176,7 @@ public class FileIndexWatchFailedRescanTests
 
         var starts = harness.Source.TargetsFor('T');
         Assert.HasCount(2, starts);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), starts[1]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9000)), starts[1]);
         Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
         var root = harness.RootFor('T');
         Assert.IsNull(root.Failure);
@@ -184,7 +184,7 @@ public class FileIndexWatchFailedRescanTests
         Assert.IsNull(root.Watch.CheckpointLoss);
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
         var handle = harness.Source.WatchFor('T');
-        await handle.Queue(new JournalBatch([WatchHarness.Create(9, "recovered.txt")], 13, 9500, []));
+        await handle.Queue(new JournalBatch([WatchHarness.Create(9, "recovered.txt")], new UsnJournalCursor(13, 9500), []));
         var caughtUp = harness.IndexFor('T').WaitForCatchUpAsync(Token);
         await handle.Queue(new VolumeCaughtUp());
         await caughtUp.WaitAsync(TestContext.CancellationToken);

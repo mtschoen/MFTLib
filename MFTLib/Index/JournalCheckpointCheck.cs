@@ -41,34 +41,33 @@ static class JournalCheckpointCheck
     }
 
     /// <summary>
-    ///     Returns the loss when <paramref name="checkpointUsn" /> can no longer be resumed on
+    ///     Returns the loss when <paramref name="checkpoint" /> can no longer be resumed on
     ///     <paramref name="volume" />, and null when it can or when the volume cannot say.
     ///     A volume with no journal, a non-NTFS volume, or any other refusal of the query
     ///     yields null: MFTLib reports causes it can detect and invents none.
     /// </summary>
     /// <param name="volume">The volume to read the journal of.</param>
-    /// <param name="checkpointJournalIdentifier">The journal identifier the block's cursor was written against.</param>
-    /// <param name="checkpointUsn">The USN the volume would resume from.</param>
+    /// <param name="checkpoint">The journal cursor the volume would resume from.</param>
     /// <param name="detectedDuring">
     ///     Which caller is asking, stamped onto any loss returned. The two callers run at
     ///     different moments and their reports outlive those moments, so a report has to carry
     ///     which one produced it rather than leaving a reader to infer it from context that is
     ///     gone by the time the report is read.
     /// </param>
-    public static JournalCheckpointLoss? Check(VolumeKey volume, ulong checkpointJournalIdentifier, long checkpointUsn,
+    public static JournalCheckpointLoss? Check(VolumeKey volume, UsnJournalCursor checkpoint,
         JournalCheckpointLossDetection detectedDuring)
-        => CheckObservation(volume, checkpointJournalIdentifier, checkpointUsn, detectedDuring, requireUnmoved: false);
+        => CheckObservation(volume, checkpoint, detectedDuring, requireUnmoved: false);
 
     /// <summary>
     ///     Checks a scan-only cache against one journal observation: recreation and trimming take
     ///     precedence, then any unequal next USN requires a rescan. An unavailable or incoherent
     ///     observation reports nothing, just as the resumability check does.
     /// </summary>
-    internal static JournalCheckpointLoss? CheckUnmoved(VolumeKey volume, ulong checkpointJournalIdentifier,
-        long checkpointUsn, JournalCheckpointLossDetection detectedDuring)
-        => CheckObservation(volume, checkpointJournalIdentifier, checkpointUsn, detectedDuring, requireUnmoved: true);
+    internal static JournalCheckpointLoss? CheckUnmoved(VolumeKey volume, UsnJournalCursor checkpoint,
+        JournalCheckpointLossDetection detectedDuring)
+        => CheckObservation(volume, checkpoint, detectedDuring, requireUnmoved: true);
 
-    static JournalCheckpointLoss? CheckObservation(VolumeKey volume, ulong checkpointJournalIdentifier, long checkpointUsn,
+    static JournalCheckpointLoss? CheckObservation(VolumeKey volume, UsnJournalCursor checkpoint,
         JournalCheckpointLossDetection detectedDuring, bool requireUnmoved)
     {
         if (ReadJournal(volume) is not { } observation)
@@ -76,6 +75,7 @@ static class JournalCheckpointCheck
             return null;
         }
         var (journalIdentifier, firstUsn, nextUsn, allocationDelta, maximumSize) = observation;
+        var (checkpointJournalIdentifier, checkpointUsn) = checkpoint;
 
         if (firstUsn < 0 || nextUsn < firstUsn || checkpointUsn < 0 || allocationDelta <= 0)
         {

@@ -36,7 +36,7 @@ public sealed class FileIndexWatchRecoveryJournalTests
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9500), harness.Source.TargetsFor('T')[^1],
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9500)), harness.Source.TargetsFor('T')[^1],
             "the watch restarts from the recovered block's cursor");
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         var root = harness.RootFor('T');

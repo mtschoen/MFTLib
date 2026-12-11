@@ -99,7 +99,7 @@ public class BlockWriterDisposalRaceTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.MarkTombstone(1));
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.MarkSubtreeSkipped(1));
         Assert.ThrowsExactly<ObjectDisposedException>(writer.MarkCapacityExhausted);
-        Assert.ThrowsExactly<ObjectDisposedException>(() => writer.SetJournalCursor(1, 2));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => writer.SetJournalCursor(new UsnJournalCursor(1, 2)));
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.BumpGeneration());
         Assert.ThrowsExactly<ObjectDisposedException>(() => writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken));
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = writer.RowCount);

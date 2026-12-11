@@ -18,7 +18,7 @@ public class BrokerLiveWatchErrorTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var reader = handle.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = reader.ConfigureAwait(false);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
@@ -36,7 +36,7 @@ public class BrokerLiveWatchErrorTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var run = await harness.Watch('C').RunAsync(1);
 
         // The host's watch has failed and returned before anything reads the handle.
@@ -113,7 +113,7 @@ public class BrokerLiveWatchErrorTests
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: BrokerFrame.JournalBatch(new UsnJournalCursor(7, 110), [JournalEntries.Create(1, 105, "c.txt")], []));
 
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
-        Assert.AreEqual(110L, (await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken)).NextUsn);
+        Assert.AreEqual(110L, (await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken)).Cursor.NextUsn);
     }
 
     [TestMethod]
@@ -147,7 +147,7 @@ public class BrokerLiveWatchErrorTests
         ScriptedBroker broker, char drive)
     {
         var token = TestContext.CancellationToken;
-        var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), token);
+        var starting = source.StartAsync(new IndexWatchTarget(drive, new UsnJournalCursor(7, 100)), token);
         var host = await broker.AcceptChannelAsync();
         var request = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host);
         Assert.AreEqual(BrokerFrameKind.StartWatch, request?.Kind);

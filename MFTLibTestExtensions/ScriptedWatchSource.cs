@@ -36,7 +36,7 @@ public sealed class ScriptedWatchSource
             lock (_stateLock)
             {
                 return [.. _targets.Select(target =>
-                    new ScriptedWatchStart(target.Volume, new SyntheticJournalCursor(target.JournalIdentifier, target.NextUsn)))];
+                    new ScriptedWatchStart(target.Volume, target.Cursor.ToSynthetic()))];
             }
         }
     }

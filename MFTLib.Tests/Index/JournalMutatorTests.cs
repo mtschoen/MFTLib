@@ -91,10 +91,10 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
 
         // The index skips each record it could not grow for and resumes after it: the delete would hydrate the row
         // with the same name, so it is refused too.
-        Assert.AreEqual(0, mutator.ApplyUntilRefusal(_snapshot[0], entries, 0, 7, 2000).Refusal?.Index);
-        var deleted = mutator.ApplyUntilRefusal(_snapshot[0], entries, 1, journalIdentifier: 7, nextUsn: 2000);
+        Assert.AreEqual(0, mutator.ApplyUntilRefusal(_snapshot[0], entries, 0, new UsnJournalCursor(7, 2000)).Refusal?.Index);
+        var deleted = mutator.ApplyUntilRefusal(_snapshot[0], entries, 1, cursor: new UsnJournalCursor(7, 2000));
         Assert.AreEqual(1, deleted.Refusal?.Index);
-        var changes = mutator.ApplyUntilRefusal(_snapshot[0], entries, 2, journalIdentifier: 7, nextUsn: 2000).Changes;
+        var changes = mutator.ApplyUntilRefusal(_snapshot[0], entries, 2, cursor: new UsnJournalCursor(7, 2000)).Changes;
 
         Assert.IsEmpty(deleted.Changes);
         Assert.IsEmpty(changes);
@@ -282,7 +282,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
         var result = mutator.ApplyUntilRefusal(_snapshot[0],
             [CreateEntry(2, 1, hugeName, UsnReason.RenameNewName | UsnReason.RenameOldName | UsnReason.Close,
                 ChangeMoment)], 0,
-            journalIdentifier: 7, nextUsn: 2000);
+            cursor: new UsnJournalCursor(7, 2000));
 
         Assert.IsEmpty(result.Changes);
         Assert.AreEqual(WriteRefusal.NamePool, result.Refusal?.Reason);

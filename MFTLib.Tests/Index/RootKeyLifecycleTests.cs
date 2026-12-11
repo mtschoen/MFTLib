@@ -54,7 +54,7 @@ public class RootKeyLifecycleTests
         using var harness = new WatchHarness('t');
         harness.HoldEveryRecovery();
         var changes = await harness.Index.ApplyJournalEntriesAsync('t', [WatchHarness.Create(9, "created.txt")],
-            WatchHarness.JournalIdentifier, 200);
+            new UsnJournalCursor(WatchHarness.JournalIdentifier, 200));
         Assert.AreEqual(new VolumeKey('T'), changes.Single().Entry.RecordKey.Root);
         Assert.AreEqual(new VolumeKey('T'), harness.IndexFor('t').RootEntry(TestContext.CancellationToken).RecordKey.Root);
         await harness.IndexFor('t').StartWatchingAsync(CancellationToken.None);

@@ -31,7 +31,7 @@ public sealed class FileIndexSharedDisposalTests
             held.WaitForRelease(TestContext.CancellationToken);
         };
         var delivery = watches.Watches.Single().Queue(new JournalBatch(
-            [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], 7, 5001, []));
+            [SharedScanFixture.Record(40, 30, "new.txt", UsnReason.FileCreate)], new UsnJournalCursor(7, 5001), []));
         try
         {
             await held.Entered;

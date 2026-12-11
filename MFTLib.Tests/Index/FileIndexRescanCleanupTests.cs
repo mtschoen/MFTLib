@@ -358,6 +358,6 @@ public sealed class FileIndexRescanCleanupTests : IndexTreeTestBase
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State,
             "the rescan replaced the faulted watch with one started from the fresh cursor");
         Assert.IsNull(root.Watch.FailureMessage);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), harness.Source.TargetsFor('T')[^1]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9000)), harness.Source.TargetsFor('T')[^1]);
     }
 }

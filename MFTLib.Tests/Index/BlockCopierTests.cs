@@ -29,7 +29,7 @@ public sealed class BlockCopierTests
         writer.MarkTombstone(9);
         block.SequenceNumbers[6] = 3;
         block.SequenceNumbers[8] = 9;
-        writer.SetJournalCursor(0xABCDEF, 4242);
+        writer.SetJournalCursor(new UsnJournalCursor(0xABCDEF, 4242));
         writer.SetAccessDeniedSubtreeCount(2);
         if (complete)
         {

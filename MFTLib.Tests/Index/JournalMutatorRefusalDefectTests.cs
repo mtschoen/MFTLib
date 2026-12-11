@@ -50,7 +50,7 @@ public sealed class JournalMutatorRefusalDefectTests : MemoryBlockDirectoryTestB
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
                 [Entry(1, "much-longer-name.txt", UsnReason.RenameNewName,
                     attributes: FileAttributes.Archive | FileAttributes.ReadOnly)], 0,
-                journalIdentifier: 1, nextUsn: 10);
+                cursor: new UsnJournalCursor(1, 10));
 
             Assert.IsEmpty(result.Changes);
             Assert.AreEqual(WriteRefusal.NamePool, result.Refusal?.Reason);
@@ -70,7 +70,7 @@ public sealed class JournalMutatorRefusalDefectTests : MemoryBlockDirectoryTestB
         try
         {
             new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Entry(1, "much-longer-name.txt", UsnReason.RenameNewName)], 0, journalIdentifier: 1, nextUsn: 10);
+                [Entry(1, "much-longer-name.txt", UsnReason.RenameNewName)], 0, cursor: new UsnJournalCursor(1, 10));
 
             Assert.AreEqual(UsnReason.None, snapshot[0].ReportedCycles.GetReportedReasons(1, 0));
         }

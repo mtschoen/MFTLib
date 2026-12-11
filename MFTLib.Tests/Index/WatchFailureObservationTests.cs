@@ -119,7 +119,7 @@ public class WatchFailureObservationTests
         await using var broker = new ScriptedBroker(cancellationToken: token);
         var process = broker.Process;
         var source = new BrokerIndexWatchSource(_ => Task.FromResult(process));
-        var starting = source.StartAsync(new IndexWatchTarget('T', 7, 100), CancellationToken.None);
+        var starting = source.StartAsync(new IndexWatchTarget('T', new UsnJournalCursor(7, 100)), CancellationToken.None);
         await using var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: token, stream: host))?.Kind);
         await using var handle = await starting;

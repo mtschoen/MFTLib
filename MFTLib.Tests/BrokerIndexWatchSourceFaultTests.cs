@@ -17,8 +17,8 @@ public class BrokerIndexWatchSourceFaultTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
-        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', 7, 100), token);
+        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
+        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', new UsnJournalCursor(7, 100)), token);
         var readerC = handleC.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = readerC.ConfigureAwait(false);
         var readerD = handleD.ReadAsync(token).GetAsyncEnumerator(token);
@@ -35,8 +35,7 @@ public class BrokerIndexWatchSourceFaultTests
         Assert.AreEqual("journal wrapped", fault.Message);
         runC.Push(1, "c.txt", 110);
         var batch = await WatchReads.NextBatchAsync(readerC, token);
-        Assert.AreEqual(7ul, batch.JournalIdentifier);
-        Assert.AreEqual(110L, batch.NextUsn);
+        Assert.AreEqual(new UsnJournalCursor(7ul, 110L), batch.Cursor);
         Assert.AreEqual("c.txt", batch.Entries.Single().FileName);
     }
 
@@ -46,8 +45,8 @@ public class BrokerIndexWatchSourceFaultTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
-        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', 7, 100), token);
+        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
+        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', new UsnJournalCursor(7, 100)), token);
         var readerC = handleC.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = readerC.ConfigureAwait(false);
         var readerD = handleD.ReadAsync(token).GetAsyncEnumerator(token);
@@ -71,7 +70,7 @@ public class BrokerIndexWatchSourceFaultTests
         var source = new BrokerIndexWatchSource(_ => throw connectFailure);
 
         var thrown = await Assert.ThrowsAsync<IOException>(() =>
-            source.StartAsync(new IndexWatchTarget('C', 7, 100), CancellationToken.None));
+            source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), CancellationToken.None));
 
         Assert.AreSame(connectFailure, thrown);
     }

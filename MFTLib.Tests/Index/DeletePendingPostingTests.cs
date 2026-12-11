@@ -130,7 +130,7 @@ public sealed class DeletePendingPostingTests : MemoryBlockDirectoryTestBase
             var mutator = new JournalMutator(writer, isDeletePendingRename: (_, _, _) => true);
 
             var result = mutator.ApplyUntilRefusal(snapshot[0],
-                [Entry(1, "$deleted-name", UsnReason.RenameNewName, usn: 700)], 0, journalIdentifier: 9, nextUsn: 900);
+                [Entry(1, "$deleted-name", UsnReason.RenameNewName, usn: 700)], 0, cursor: new UsnJournalCursor(9, 900));
 
             Assert.AreEqual(WriteRefusal.Delta, result.Refusal!.Value.Reason);
             Assert.IsTrue(result.Refusal!.Value.Growable);
@@ -160,8 +160,7 @@ public sealed class DeletePendingPostingTests : MemoryBlockDirectoryTestBase
             var pool = block.NamePoolUsed;
 
             var result = new JournalMutator(writer).ApplyUntilRefusal(snapshot[0],
-                [Entry(1, "$deleted-name", UsnReason.FileDelete | UsnReason.Close, usn: 800)], 0, journalIdentifier: 9,
-                nextUsn: 900);
+                [Entry(1, "$deleted-name", UsnReason.FileDelete | UsnReason.Close, usn: 800)], 0, cursor: new UsnJournalCursor(9, 900));
 
             Assert.AreEqual(WriteRefusal.Delta, result.Refusal!.Value.Reason);
             Assert.AreEqual(800L, block.Header.UsnNextUsn);

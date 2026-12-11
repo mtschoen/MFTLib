@@ -31,7 +31,7 @@ public class JournalCheckpointCheckTests
             reads++;
             return new SyntheticJournalWindow(journalIdentifier, firstUsn, nextUsn, 64, 32768);
         });
-        var loss = JournalCheckpointCheck.CheckUnmoved('T', JournalIdentifier, 2000,
+        var loss = JournalCheckpointCheck.CheckUnmoved('T', new UsnJournalCursor(JournalIdentifier, 2000),
             JournalCheckpointLossDetection.RootOpening);
         Assert.AreEqual(1, reads);
         Assert.AreEqual(expectedCause, loss?.Cause);
@@ -57,7 +57,7 @@ public class JournalCheckpointCheckTests
     public void Unmoved_CannotSayAdoptsWithoutLoss()
     {
         using var journal = JournalIsolation.OverrideJournalWindow(_ => null);
-        Assert.IsNull(JournalCheckpointCheck.CheckUnmoved('T', JournalIdentifier, 2000,
+        Assert.IsNull(JournalCheckpointCheck.CheckUnmoved('T', new UsnJournalCursor(JournalIdentifier, 2000),
             JournalCheckpointLossDetection.RootOpening));
     }
 
@@ -65,7 +65,7 @@ public class JournalCheckpointCheckTests
     public void Unmoved_IncoherentObservationAdoptsWithoutLoss()
     {
         using var journal = Journal(firstUsn: 3000, nextUsn: 2000);
-        Assert.IsNull(JournalCheckpointCheck.CheckUnmoved('T', JournalIdentifier, 2000,
+        Assert.IsNull(JournalCheckpointCheck.CheckUnmoved('T', new UsnJournalCursor(JournalIdentifier, 2000),
             JournalCheckpointLossDetection.RootOpening));
     }
     /// <summary>
@@ -79,7 +79,7 @@ public class JournalCheckpointCheckTests
     {
         using (Journal(firstUsn: 1_000, nextUsn: 5_000))
         {
-            var trimmed = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 900, detectedDuring);
+            var trimmed = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 900), detectedDuring);
             Assert.IsNotNull(trimmed);
             Assert.AreEqual(JournalCheckpointLossCause.CheckpointTrimmed, trimmed.Cause);
             Assert.AreEqual(detectedDuring, trimmed.DetectedDuring);
@@ -87,7 +87,7 @@ public class JournalCheckpointCheckTests
 
         using (Journal(journalIdentifier: 0xFEED, firstUsn: 1_000, nextUsn: 5_000))
         {
-            var recreated = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 900, detectedDuring);
+            var recreated = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 900), detectedDuring);
             Assert.IsNotNull(recreated);
             Assert.AreEqual(JournalCheckpointLossCause.JournalRecreated, recreated.Cause);
             Assert.AreEqual(detectedDuring, recreated.DetectedDuring);
@@ -100,11 +100,11 @@ public class JournalCheckpointCheckTests
         using var journal = Journal(firstUsn: 1_000, nextUsn: 5_000);
 
         // At the oldest retained USN the checkpoint is still readable, and past it plainly so.
-        Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 1_000,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 1_000),
             JournalCheckpointLossDetection.RootOpening));
-        Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 4_000,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 4_000),
             JournalCheckpointLossDetection.RootOpening));
-        Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 5_000,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 5_000),
             JournalCheckpointLossDetection.RootOpening));
     }
 
@@ -113,7 +113,7 @@ public class JournalCheckpointCheckTests
     {
         using var journal = Journal(firstUsn: 1_000, nextUsn: 5_000, allocationDelta: 64);
 
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 900,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 900),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -139,7 +139,7 @@ public class JournalCheckpointCheckTests
 
         // The checkpoint names a record in a journal instance that no longer exists, so its
         // USN and this journal's USNs are not comparable at all.
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 900,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 900),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -159,7 +159,7 @@ public class JournalCheckpointCheckTests
     {
         using var journal = Journal(journalIdentifier: 0xFEED, firstUsn: 0, nextUsn: 5_000);
 
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 900,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 900),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -172,7 +172,7 @@ public class JournalCheckpointCheckTests
     {
         using var journal = JournalIsolation.OverrideJournalWindow(_ => null);
 
-        Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 0,
+        Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 0),
             JournalCheckpointLossDetection.RootOpening));
     }
 
@@ -185,28 +185,28 @@ public class JournalCheckpointCheckTests
     {
         using (Journal(firstUsn: -1))
         {
-            Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 10,
+            Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 10),
                 JournalCheckpointLossDetection.RootOpening));
         }
 
         // A window that runs backwards.
         using (Journal(firstUsn: 5_000, nextUsn: 1_000))
         {
-            Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 10,
+            Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 10),
                 JournalCheckpointLossDetection.RootOpening));
         }
 
         // No allocation unit to round a suggested size to.
         using (Journal(allocationDelta: 0))
         {
-            Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 10,
+            Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 10),
                 JournalCheckpointLossDetection.RootOpening));
         }
 
         // A negative checkpoint is a corrupt block header, not a very old checkpoint.
         using (Journal())
         {
-            Assert.IsNull(JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: -1,
+            Assert.IsNull(JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, -1),
                 JournalCheckpointLossDetection.RootOpening));
         }
     }
@@ -222,7 +222,7 @@ public class JournalCheckpointCheckTests
             allocationDelta: 64 * megabyte);
 
         // The 320 MB span plus one 64 MB trimming margin yields an at-least size of 384 MB.
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 1_000_000_000 - (20 * megabyte),
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 1_000_000_000 - (20 * megabyte)),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -237,7 +237,7 @@ public class JournalCheckpointCheckTests
     {
         using var journal = Journal(firstUsn: 1, nextUsn: long.MaxValue, allocationDelta: 64);
 
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 0,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 0),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);
@@ -261,7 +261,7 @@ public class JournalCheckpointCheckTests
         const long largestAlignedSize = long.MaxValue - 63;
         using var journal = Journal(firstUsn: 1, nextUsn: largestAlignedSize - 64, allocationDelta: 64);
 
-        var loss = JournalCheckpointCheck.Check('C', JournalIdentifier, checkpointUsn: 0,
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(JournalIdentifier, 0),
             JournalCheckpointLossDetection.RootOpening);
 
         Assert.IsNotNull(loss);

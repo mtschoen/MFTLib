@@ -35,7 +35,7 @@ sealed class MutatorFixture : IAsyncDisposable
     /// <summary>Applies <paramref name="entries" /> until the first record the block refuses.</summary>
     public JournalApplyResult ApplyUntilRefusal(IReadOnlyList<UsnJournalEntry> entries)
     {
-        return _mutator.ApplyUntilRefusal(Snapshot[0], entries, 0, journalIdentifier: 7, _nextUsn++);
+        return _mutator.ApplyUntilRefusal(Snapshot[0], entries, 0, cursor: new UsnJournalCursor(7, _nextUsn++));
     }
 
     public async ValueTask DisposeAsync()

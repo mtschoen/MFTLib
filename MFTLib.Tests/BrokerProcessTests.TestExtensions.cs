@@ -486,7 +486,7 @@ public partial class BrokerProcessTests
         };
         await using var handle = BrokerTestHarness.StartInProcess(volumes, new FakeTimeProvider());
 
-        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),
+        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 1000)),
             TestContext.CancellationToken);
         var reader = channel.ReadAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var readerLifetime = reader;
@@ -498,7 +498,7 @@ public partial class BrokerProcessTests
 
         Assert.IsNotNull(batch);
         Assert.HasCount(1, batch.Entries);
-        Assert.AreEqual(cursor.NextUsn, batch.NextUsn);
+        Assert.AreEqual(cursor.NextUsn, batch.Cursor.NextUsn);
     }
 
     [TestMethod]
@@ -519,7 +519,7 @@ public partial class BrokerProcessTests
         };
         await using var handle = BrokerTestHarness.StartInProcess(volumes, new FakeTimeProvider());
 
-        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),
+        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 1000)),
             TestContext.CancellationToken);
 
         await ended.Task.WaitAsync(TestContext.CancellationToken);
@@ -530,7 +530,7 @@ public partial class BrokerProcessTests
     {
         await using var handle = BrokerTestHarness.StartInProcess(ScriptedVolumes(), new FakeTimeProvider());
 
-        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', 7, 1000),
+        await using var channel = await handle.Process.OpenWatchChannelAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 1000)),
             TestContext.CancellationToken);
         var reader = channel.ReadAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var readerLifetime = reader;

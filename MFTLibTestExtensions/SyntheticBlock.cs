@@ -227,7 +227,7 @@ public static class SyntheticBlock
                 WriteRow(writer, row);
             }
 
-            writer.SetJournalCursor(options.JournalCursor.JournalIdentifier, options.JournalCursor.NextUsn);
+            writer.SetJournalCursor(options.JournalCursor.ToProduction());
             writer.Complete(options.ScanTimestamp, null);
             return block;
         }

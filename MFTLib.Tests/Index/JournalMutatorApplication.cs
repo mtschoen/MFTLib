@@ -14,7 +14,7 @@ static class JournalMutatorApplication
     public static IReadOnlyList<FileChange> ApplyWhole(this JournalMutator mutator, RootBlock rootBlock,
         IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
     {
-        var result = mutator.ApplyUntilRefusal(rootBlock, entries, 0, journalIdentifier, nextUsn);
+        var result = mutator.ApplyUntilRefusal(rootBlock, entries, 0, new UsnJournalCursor(journalIdentifier, nextUsn));
         Assert.IsNull(result.Refusal, "the test block was expected to have room for the whole batch");
         return result.Changes;
     }

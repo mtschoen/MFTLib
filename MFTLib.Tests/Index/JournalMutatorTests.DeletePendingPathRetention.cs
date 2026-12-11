@@ -316,7 +316,7 @@ public partial class JournalMutatorTests
             ];
 
             // The refused rename stops the batch with the row exactly as it was and the cursor on the refused record.
-            var stopped = mutator.ApplyUntilRefusal(rootBlock, entries, 0, journalIdentifier: 7, nextUsn: 2000);
+            var stopped = mutator.ApplyUntilRefusal(rootBlock, entries, 0, cursor: new UsnJournalCursor(7, 2000));
             Assert.AreEqual(1, stopped.Refusal!.Value.Index);
             Assert.AreEqual(entries[1].Usn, block.Header.UsnNextUsn);
             Assert.AreEqual(RowFlags.InUse, block.Rows[(int)NotesFileRow].Flags);
@@ -328,7 +328,7 @@ public partial class JournalMutatorTests
             // The index flags and skips a record it could not grow for and resumes after it; the delete then
             // completes the row with its full path.
             writer.MarkCapacityExhausted();
-            var resumed = mutator.ApplyUntilRefusal(rootBlock, entries, 2, journalIdentifier: 7, nextUsn: 2000);
+            var resumed = mutator.ApplyUntilRefusal(rootBlock, entries, 2, cursor: new UsnJournalCursor(7, 2000));
             Assert.IsNull(resumed.Refusal);
             var changes = resumed.Changes;
 

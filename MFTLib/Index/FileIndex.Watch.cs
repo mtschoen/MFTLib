@@ -158,7 +158,7 @@ public sealed partial class FileIndex
     // ObjectDisposedException a disposed index reports.
 #pragma warning disable AsyncFixer01 // Validation failures must fault the returned task, not throw at invocation.
     internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(VolumeKey root,
-        IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
+        IReadOnlyList<UsnJournalEntry> entries, UsnJournalCursor cursor)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(entries);
@@ -167,12 +167,12 @@ public sealed partial class FileIndex
             throw new ArgumentException($"Root {root} is not part of this index.", nameof(root));
         }
 
-        return await ApplyJournalEntriesAsync(entries, journalIdentifier, nextUsn).ConfigureAwait(false);
+        return await ApplyJournalEntriesAsync(entries, cursor).ConfigureAwait(false);
     }
 #pragma warning restore AsyncFixer01
 
     internal async Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(
-        IReadOnlyList<UsnJournalEntry> entries, ulong journalIdentifier, long nextUsn)
+        IReadOnlyList<UsnJournalEntry> entries, UsnJournalCursor cursor)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(entries);
@@ -187,7 +187,7 @@ public sealed partial class FileIndex
         // A direct apply has no pump, so a skipped record flags the block without a notification. It has no source to
         // look up a hard-link change's surviving name either, so it carries no file names.
         DeliverRouted((await runtime.ApplyJournalEntriesCoreAsync(null,
-            new JournalBatch(entries, journalIdentifier, nextUsn, []), DeliverRouted,
+            new JournalBatch(entries, cursor, []), DeliverRouted,
             CancellationToken.None).ConfigureAwait(false)).Routed);
         return delivered;
     }

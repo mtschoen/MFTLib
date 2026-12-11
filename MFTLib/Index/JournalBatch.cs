@@ -8,7 +8,6 @@ namespace MFTLib.Index;
 /// </summary>
 sealed record JournalBatch(
     IReadOnlyList<UsnJournalEntry> Entries,
-    ulong JournalIdentifier,
-    long NextUsn,
+    UsnJournalCursor Cursor,
     IReadOnlyList<FileNameResolution> FileNames)
     : WatchStreamItem;

@@ -11,7 +11,7 @@ public class JournalWindowOverrideTests
     static SyntheticJournalWindow Trimmed => new(7, 1_500, 5_000, 64, 8_192);
 
     static JournalCheckpointLoss? Check(char drive = 'T') =>
-        JournalCheckpointCheck.Check(drive, 7, 1_000,
+        JournalCheckpointCheck.Check(drive, new UsnJournalCursor(7, 1_000),
             JournalCheckpointLossDetection.RootOpening);
 
     [TestMethod]

@@ -130,7 +130,8 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
     {
         await using var index = await OpenViewAsync();
         await index.ApplyJournalEntriesAsync(
-            [Entry(SourceRow, RootRow, "src2", UsnReason.RenameNewName | UsnReason.Close, 5000)], JournalIdentifier, 5001);
+            [Entry(SourceRow, RootRow, "src2", UsnReason.RenameNewName | UsnReason.Close, 5000)],
+            new UsnJournalCursor(JournalIdentifier, 5001));
         Assert.IsFalse(index.CurrentBlock!.View.IsPresent);
         Replace(index, (SourceRow, "src"));
 

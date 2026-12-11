@@ -190,7 +190,7 @@ public sealed class FileIndexEnumerateTests : IndexTreeTestBase
                 new RowColumns(ParentRow: parent, Flags: RowFlags.InUse, Attributes: 0, Size: 2,
                     ModifiedTicks: FixedMoment.Ticks, SequenceNumber: 0));
 
-            writer.SetJournalCursor(7, 4096);
+            writer.SetJournalCursor(new UsnJournalCursor(7, 4096));
             writer.Complete(FixedMoment, null);
         }
 

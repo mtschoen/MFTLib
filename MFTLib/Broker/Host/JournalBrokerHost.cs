@@ -134,7 +134,7 @@ sealed partial class JournalBrokerHost
     static string DescribeWatchFailure(VolumeKey volume, UsnJournalCursor since, bool yieldedAny, Exception exception)
     {
         if (yieldedAny || since.JournalIdentifier == 0 ||
-            JournalCheckpointCheck.Check(volume, since.JournalIdentifier, since.NextUsn,
+            JournalCheckpointCheck.Check(volume, since,
                 JournalCheckpointLossDetection.LiveWatch) is null)
         {
             return exception.Message;

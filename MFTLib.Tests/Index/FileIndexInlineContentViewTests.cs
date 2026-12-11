@@ -103,7 +103,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
                 TimestampUtc = Moment,
                 FileAttributes = FileAttributes.Directory
             })
-        ], JournalIdentifier, 5001);
+        ], new UsnJournalCursor(JournalIdentifier, 5001));
         Assert.AreEqual(RootState.Offline, index.Status.State);
         Assert.IsNull(index.Status.Block);
 

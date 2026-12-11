@@ -69,7 +69,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(StandardCatchUpLoss('T'), root.Watch.CheckpointLoss, "the retry keeps the report the loss produced");
         Assert.AreEqual(WatchState.CatchingUp, root.Watch.State);
         Assert.AreSame(harness.BlockFor('T'), index.RootEntry(TestContext.CancellationToken).RootBlock.Block, "the second block is published");
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9500), harness.Source.TargetsFor('T')[^1],
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9500)), harness.Source.TargetsFor('T')[^1],
             "the watch starts from the second block's cursor");
     }
 

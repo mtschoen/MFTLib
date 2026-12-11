@@ -68,5 +68,5 @@ public abstract class FileIndexDirectoryViewTestBase : IndexTreeTestBase
         JournalEntries.Create(record, usn, name, reason, attributes, parent, timestampUtc: Moment);
 
     private protected static Task<IReadOnlyList<FileChange>> ApplyAsync(FileIndex index, params UsnJournalEntry[] entries) =>
-        index.ApplyJournalEntriesAsync(entries, JournalIdentifier, entries[^1].Usn + 1);
+        index.ApplyJournalEntriesAsync(entries, new UsnJournalCursor(JournalIdentifier, entries[^1].Usn + 1));
 }

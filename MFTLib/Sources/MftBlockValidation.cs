@@ -19,7 +19,7 @@ static class MftBlockValidation
             throw new InvalidOperationException($"Block validation failed: {BlockValidationResult.InconsistentRegions}.");
         }
 
-        if (header.UsnJournalIdentifier != armed.JournalIdentifier || header.UsnNextUsn != armed.NextUsn)
+        if (header.JournalCursor != armed)
         {
             throw new InvalidOperationException("Block journal cursor does not match the armed cursor.");
         }

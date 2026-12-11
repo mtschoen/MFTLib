@@ -55,7 +55,7 @@ public partial class FileIndexPerRootWatchTests
         Assert.AreEqual(generationBefore, header.Generation, "the retiring pump's batch never reached the block");
         Assert.AreEqual(WatchHarness.NextUsn, header.UsnNextUsn);
         Assert.IsEmpty(harness.Changes);
-        Assert.AreEqual(WatchHarness.NextUsn, harness.Source.TargetsFor('T')[1].NextUsn,
+        Assert.AreEqual(WatchHarness.NextUsn, harness.Source.TargetsFor('T')[1].Cursor.NextUsn,
             "the successor was armed from the cursor the dropped batch would have moved");
     }
 
@@ -112,7 +112,7 @@ public partial class FileIndexPerRootWatchTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => rescan.WaitAsync(TestContext.CancellationToken));
         var starts = harness.Source.TargetsFor('T');
         Assert.HasCount(2, starts, "cancellation after commit does not abandon the replacement watch");
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), WatchHarness.JournalIdentifier, WatchHarness.NextUsn), starts[1]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(WatchHarness.JournalIdentifier, WatchHarness.NextUsn)), starts[1]);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
     }
 
@@ -219,7 +219,7 @@ public partial class FileIndexPerRootWatchTests
         await rescan.WaitAsync(TestContext.CancellationToken);
         await start.WaitAsync(TestContext.CancellationToken);
 
-        Assert.AreSequenceEqual([new IndexWatchTarget(new VolumeKey('T'), 13, 9000)], [.. harness.Source.Targets]);
+        Assert.AreSequenceEqual([new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9000))], [.. harness.Source.Targets]);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         await harness.IndexFor('T').StopWatchingAsync(Token);
@@ -254,7 +254,7 @@ public partial class FileIndexPerRootWatchTests
 
         var starts = harness.Source.TargetsFor('T');
         Assert.HasCount(2, starts);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), starts[1]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9000)), starts[1]);
         Assert.AreEqual(1, firstHandle.DisposeCount);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
     }

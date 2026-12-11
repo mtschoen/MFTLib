@@ -511,7 +511,7 @@ public class FileIndexCallbackReentrancyTests
         OnChanged(outer, "t.txt", () =>
         {
             if (BlockOn(() => innerIndex.ApplyJournalEntriesAsync('T', [WatchHarness.Create(20, "inner.txt")],
-                    WatchHarness.JournalIdentifier, 500)) is { } failure)
+                    new UsnJournalCursor(WatchHarness.JournalIdentifier, 500))) is { } failure)
             {
                 outcome.TrySetException(failure);
             }

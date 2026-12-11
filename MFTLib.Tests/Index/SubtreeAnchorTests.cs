@@ -210,7 +210,7 @@ public class SubtreeAnchorTests
 
         await harness.Index.ApplyJournalEntriesAsync('T',
             [Journal(UsnReason.FileDelete, "documents", 0), Journal(UsnReason.FileCreate, "replacement", 5)],
-            WatchHarness.JournalIdentifier, 200);
+            new UsnJournalCursor(WatchHarness.JournalIdentifier, 200));
 
         Assert.IsTrue(anchor.IsDeleted);
         Rejected<ArgumentException>(harness.Index, form, Under(anchor));

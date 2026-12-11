@@ -68,7 +68,7 @@ public class FileIndexDisposalOrderTests
         };
         var index = harness.Index;
         var apply = Task.Run(() => index.ApplyJournalEntriesAsync('T', [WatchHarness.Create(9, "last.txt")],
-            WatchHarness.JournalIdentifier, 600), TestContext.CancellationToken);
+            new UsnJournalCursor(WatchHarness.JournalIdentifier, 600)), TestContext.CancellationToken);
         await batch.Entered.WaitAsync(TestContext.CancellationToken);
         var lifecycleGatesTaken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.LifecycleGatesTakenForDisposal = () => lifecycleGatesTaken.TrySetResult();

@@ -50,7 +50,7 @@ public class BrokerDeathTests
         var late = await WatchReads.ThrowsNextAsync<BrokerChannelLostException>(reader, TestContext.CancellationToken);
         Assert.AreEqual('C', late.Volume);
         var restart = await Assert.ThrowsAsync<BrokerChannelLostException>(() =>
-            source.StartAsync(new IndexWatchTarget('D', 7, 100), CancellationToken.None));
+            source.StartAsync(new IndexWatchTarget('D', new UsnJournalCursor(7, 100)), CancellationToken.None));
         Assert.AreEqual('D', restart.Volume);
     }
 
@@ -92,7 +92,7 @@ public class BrokerDeathTests
         ScriptedBroker broker, char drive)
     {
         var token = TestContext.CancellationToken;
-        var starting = source.StartAsync(new IndexWatchTarget(drive, 7, 100), token);
+        var starting = source.StartAsync(new IndexWatchTarget(drive, new UsnJournalCursor(7, 100)), token);
         var host = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host))?.Kind);
         return (await starting.WaitAsync(token), host);

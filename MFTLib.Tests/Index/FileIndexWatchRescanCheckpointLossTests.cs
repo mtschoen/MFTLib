@@ -50,7 +50,7 @@ public class FileIndexWatchRescanCheckpointLossTests
         harness.SetNextProducedCursor('T', journalIdentifier: 13, nextUsn: 9000);
         await harness.IndexFor('T').RescanAsync(Token);
 
-        Assert.AreEqual(new IndexWatchTarget('T', 13, 9000), harness.Source.TargetsFor('T')[^1]);
+        Assert.AreEqual(new IndexWatchTarget('T', new UsnJournalCursor(13, 9000)), harness.Source.TargetsFor('T')[^1]);
         Assert.HasCount(2, harness.Source.TargetsFor('T'));
         Assert.HasCount(1, harness.Source.TargetsFor('U'), "U's condemned cursor is never started again");
 

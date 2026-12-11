@@ -35,7 +35,7 @@
       follow the contract in `docs/query-lifetime.md`.
     - **Index namespace boundary**: `MFTLib.Index` may use `MFTLib.NativeInterop` for the shared
       native boundary. Its dependencies on the flat `MFTLib` namespace and `MFTLib.Interop` remain restricted
-      to `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the
+      to `UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the
       compiled-IL rule, retains its deliberate `MftRecord` violation, and verifies the exact shared
       namespace permission. Not an aislop rule: the forbidden folders share the flat `MFTLib` namespace, so
       there is no `using` for an import rule to match. Growing the allowlist is a review decision.
@@ -495,7 +495,7 @@ never writes an approved file.
 
 The managed source is organized by responsibility:
 
-- `MFTLib/Index` - the substrate-neutral packed index: block format, `FileIndex`, snapshots, queries, mutation, and the enumeration producer. It depends on the shared native boundary in `MFTLib/NativeInterop` and on three journal value types (`UsnJournalEntry`, `UsnJournalSettings`, `UsnReason`), a boundary `NamespaceBoundaryTests` enforces.
+- `MFTLib/Index` - the substrate-neutral packed index: block format, `FileIndex`, snapshots, queries, mutation, and the enumeration producer. It depends on the shared native boundary in `MFTLib/NativeInterop` and on four journal value types (`UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, `UsnReason`), a boundary `NamespaceBoundaryTests` enforces.
 - `MFTLib/Mft` - scans, records, results and timings
 - `MFTLib/Journal` - journal values and journal-volume read, watch, and growth operations
 - `MFTLib/Sources` - direct producers, shared producer pipeline, capacity, validation, parse admission, row writing and neutral progress/operation contracts.

@@ -74,7 +74,7 @@ public sealed class ScriptedVolumeWatch
         Queue(ToBatch(entries, cursor));
 
     static JournalBatch ToBatch(IReadOnlyList<SyntheticJournalRecord> entries, SyntheticJournalCursor cursor) =>
-        new(entries.ToProduction(), cursor.JournalIdentifier, cursor.NextUsn, []);
+        new(entries.ToProduction(), cursor.ToProduction(), []);
 
     /// <summary>Delivers the caught-up marker and completes once the index's pump has taken the item after it.</summary>
     /// <param name="cancellationToken">Stops the wait for the pump.</param>
@@ -108,7 +108,7 @@ public sealed class ScriptedVolumeWatch
     public void FailApply(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        Queue(new JournalBatch(new FailingEntryList(exception), 0, 0, []));
+        Queue(new JournalBatch(new FailingEntryList(exception), default, []));
     }
 
     /// <summary>The channel is lost: the index reports <see cref="WatchFaultKind.Channel" />.</summary>

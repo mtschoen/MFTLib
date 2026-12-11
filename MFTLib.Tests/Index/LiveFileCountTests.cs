@@ -208,7 +208,7 @@ public sealed class LiveFileCountTests
                 var createEntries = new MidpointPausingEntries(creates, midpoint,
                     () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + midpoint,
                         initial.LiveFileCount + midpoint));
-                await watch.Queue(new JournalBatch(createEntries, WatchHarness.JournalIdentifier, nextUsn, []));
+                await watch.Queue(new JournalBatch(createEntries, new UsnJournalCursor(WatchHarness.JournalIdentifier, nextUsn), []));
 
                 var deletes = Enumerable.Range(0, filesPerBatch)
                     .Select(offset => Entry((uint)(40 + offset), UsnReason.FileDelete | UsnReason.Close,
@@ -218,7 +218,7 @@ public sealed class LiveFileCountTests
                 var deleteEntries = new MidpointPausingEntries(deletes, midpoint,
                     () => RequestSample(sampleRequests.Writer, initial.LiveRowCount + filesPerBatch - midpoint,
                         initial.LiveFileCount + filesPerBatch - midpoint));
-                await watch.Queue(new JournalBatch(deleteEntries, WatchHarness.JournalIdentifier, nextUsn, []));
+                await watch.Queue(new JournalBatch(deleteEntries, new UsnJournalCursor(WatchHarness.JournalIdentifier, nextUsn), []));
                 sequence++;
             }
         }

@@ -320,14 +320,13 @@ sealed partial class BlockWriter
     }
 
     /// <summary>Stores the journal checkpoint from which this completed block can be watched.</summary>
-    /// <param name="journalIdentifier">Current USN journal identifier.</param>
-    /// <param name="nextUsn">Next unread USN cursor.</param>
-    public void SetJournalCursor(ulong journalIdentifier, long nextUsn)
+    /// <param name="cursor">Current USN journal cursor.</param>
+    public void SetJournalCursor(UsnJournalCursor cursor)
     {
         using var access = Block.TakeAccess();
         ref var header = ref Block.Header;
-        header.UsnJournalIdentifier = journalIdentifier;
-        header.UsnNextUsn = nextUsn;
+        header.UsnJournalIdentifier = cursor.JournalIdentifier;
+        header.UsnNextUsn = cursor.NextUsn;
     }
 
     /// <summary>Stores the enumeration producer's count of subtrees it could not enter, so a warm start reports it.</summary>

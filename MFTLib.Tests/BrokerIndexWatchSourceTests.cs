@@ -14,8 +14,8 @@ public class BrokerIndexWatchSourceTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
-        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', 7, 200), token);
+        await using var handleC = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
+        await using var handleD = await source.StartAsync(new IndexWatchTarget('D', new UsnJournalCursor(7, 200)), token);
         var readerC = handleC.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = readerC.ConfigureAwait(false);
         var readerD = handleD.ReadAsync(token).GetAsyncEnumerator(token);
@@ -32,11 +32,9 @@ public class BrokerIndexWatchSourceTests
 
         var batchC = await WatchReads.NextBatchAsync(readerC, token);
         var batchD = await WatchReads.NextBatchAsync(readerD, token);
-        Assert.AreEqual(7ul, batchC.JournalIdentifier);
-        Assert.AreEqual(110L, batchC.NextUsn);
+        Assert.AreEqual(new UsnJournalCursor(7ul, 110L), batchC.Cursor);
         Assert.AreEqual("c.txt", batchC.Entries.Single().FileName);
-        Assert.AreEqual(7ul, batchD.JournalIdentifier);
-        Assert.AreEqual(210L, batchD.NextUsn);
+        Assert.AreEqual(new UsnJournalCursor(7ul, 210L), batchD.Cursor);
         Assert.AreEqual("d.txt", batchD.Entries.Single().FileName);
         Assert.AreEqual(2, harness.ConnectionCount, "each start connects once and shares the process");
     }
@@ -47,7 +45,7 @@ public class BrokerIndexWatchSourceTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        var first = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        var first = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var firstReader = first.ReadAsync(token).GetAsyncEnumerator(token);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(firstReader, token));
         var firstRun = await harness.Watch('C').RunAsync(1);
@@ -59,7 +57,7 @@ public class BrokerIndexWatchSourceTests
         await firstRun.Cancelled.WaitAsync(TestContext.CancellationToken);
 
         // The process is the caller's: closing one volume's watch leaves it serving the next.
-        await using var second = await source.StartAsync(new IndexWatchTarget('C', 7, 110), token);
+        await using var second = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 110)), token);
         var secondReader = second.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = secondReader.ConfigureAwait(false);
         var secondRun = await harness.Watch('C').RunAsync(2);
@@ -74,7 +72,7 @@ public class BrokerIndexWatchSourceTests
     {
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), harness.CancellationToken);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), harness.CancellationToken);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(harness.CancellationToken);
         var reader = handle.ReadAsync(cancellation.Token).GetAsyncEnumerator(cancellation.Token);
         await using var _ = reader.ConfigureAwait(false);
@@ -92,7 +90,7 @@ public class BrokerIndexWatchSourceTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        var cancelled = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        var cancelled = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         var cancelledReader = cancelled.ReadAsync(cancellation.Token).GetAsyncEnumerator(cancellation.Token);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(cancelledReader, token));
@@ -102,7 +100,7 @@ public class BrokerIndexWatchSourceTests
         await cancelledReader.DisposeAsync();
         await cancelled.DisposeAsync();
 
-        await using var restarted = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        await using var restarted = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var reader = restarted.ReadAsync(token).GetAsyncEnumerator(token);
         await using var _ = reader.ConfigureAwait(false);
         var run = await harness.Watch('C').RunAsync(2);
@@ -111,7 +109,7 @@ public class BrokerIndexWatchSourceTests
 
         var batch = await WatchReads.NextBatchAsync(reader, token);
         Assert.AreEqual("after-restart.txt", batch.Entries.Single().FileName);
-        Assert.AreEqual(110L, batch.NextUsn);
+        Assert.AreEqual(110L, batch.Cursor.NextUsn);
     }
 
     [TestMethod]
@@ -119,7 +117,7 @@ public class BrokerIndexWatchSourceTests
     {
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), harness.CancellationToken);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), harness.CancellationToken);
         var reader = handle.ReadAsync(harness.CancellationToken).GetAsyncEnumerator(harness.CancellationToken);
         await using var _ = reader.ConfigureAwait(false);
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
@@ -139,7 +137,7 @@ public class BrokerIndexWatchSourceTests
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            source.StartAsync(new IndexWatchTarget('C', 7, 100), cancellation.Token));
+            source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), cancellation.Token));
 
         Assert.AreEqual(0, harness.ConnectionCount);
         Assert.AreEqual(0, harness.Watch('C').StartedCount);
@@ -163,7 +161,7 @@ public class BrokerIndexWatchSourceTests
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken);
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
-        await using var handle = await source.StartAsync(new IndexWatchTarget('C', 7, 100), token);
+        await using var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var run = await harness.Watch('C').RunAsync(1);
         using var pumpStop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var reader = handle.ReadAsync(pumpStop.Token).GetAsyncEnumerator(pumpStop.Token);

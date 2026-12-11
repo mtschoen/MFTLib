@@ -90,7 +90,7 @@ public partial class FileIndexCatchUpLossTests
 
         await rescan.WaitAsync(TestContext.CancellationToken);
         await start.WaitAsync(TestContext.CancellationToken);
-        Assert.AreEqual(new IndexWatchTarget('T', 21, 7700), harness.Source.TargetsFor('T').Single());
+        Assert.AreEqual(new IndexWatchTarget('T', new UsnJournalCursor(21, 7700)), harness.Source.TargetsFor('T').Single());
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
     }
 

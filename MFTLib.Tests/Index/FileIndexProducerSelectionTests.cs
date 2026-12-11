@@ -391,17 +391,17 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
         });
 
         // Prove coalescing works within an unreplaced block's open cycle.
-        Assert.HasCount(1, await index.ApplyJournalEntriesAsync('T', [controlCreated], 7, 5002));
-        Assert.IsEmpty(await index.ApplyJournalEntriesAsync('T', [controlClosed], 7, 5003));
+        Assert.HasCount(1, await index.ApplyJournalEntriesAsync('T', [controlCreated], new UsnJournalCursor(7, 5002)));
+        Assert.IsEmpty(await index.ApplyJournalEntriesAsync('T', [controlClosed], new UsnJournalCursor(7, 5003)));
 
         // Record 20's create leaves its cycle open in ReportedReasonCycles leading up to rescan.
-        Assert.HasCount(1, await index.ApplyJournalEntriesAsync('T', [created], 7, 5004));
+        Assert.HasCount(1, await index.ApplyJournalEntriesAsync('T', [created], new UsnJournalCursor(7, 5004)));
 
         await index.RescanAsync(TestContext.CancellationToken);
 
         // On the replaced block, the open cycle was discarded with the old RootBlock;
         // the close record is treated as a first-sighted create rather than coalesced.
-        var afterRescan = await index.ApplyJournalEntriesAsync('T', [closed], 7, 8193);
+        var afterRescan = await index.ApplyJournalEntriesAsync('T', [closed], new UsnJournalCursor(7, 8193));
         Assert.HasCount(1, afterRescan);
         Assert.AreEqual(FileChangeKind.Created, afterRescan[0].Kind);
     }

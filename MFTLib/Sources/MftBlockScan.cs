@@ -38,7 +38,7 @@ static class MftBlockScan
         var writer = new BlockWriter(block);
         var operation = reporting.Operation;
         var result = MftBlockRowWriter.Write(writer, source, scanOptions, operation, cancellationToken);
-        writer.SetJournalCursor(stamp.Cursor.JournalIdentifier, stamp.Cursor.NextUsn);
+        writer.SetJournalCursor(stamp.Cursor);
         // An attempt skips posting construction and the Indexing report only when it will be retried with a larger name
         // region and discarded; a clamped attempt cannot grow, so it builds postings and reports Indexing.
         var buildPostings = !writer.NameRegionsNeedGrowth;

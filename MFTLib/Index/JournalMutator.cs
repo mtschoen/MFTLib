@@ -72,17 +72,16 @@ sealed partial class JournalMutator
     ///     the block cannot store. Entries are applied sequentially rather than grouped, because a create and a delete
     ///     for one record can share a batch. A refusal writes nothing of its record and leaves its cycle unmarked, so
     ///     the block is exactly consistent: rows reflect the records before the refused index, and the cursor is
-    ///     written as <c>(journalIdentifier, entries[i].Usn)</c> for the refused index <c>i</c>. Without a refusal the
-    ///     cursor is <paramref name="nextUsn" />. The generation is bumped once if the applied prefix changed anything.
+    ///     written as <c>cursor with { NextUsn = entries[i].Usn }</c> for the refused index <c>i</c>. Without a refusal the
+    ///     cursor is <paramref name="cursor" />. The generation is bumped once if the applied prefix changed anything.
     /// </summary>
     /// <param name="rootBlock">The root block the changes are minted against.</param>
     /// <param name="entries">The batch.</param>
     /// <param name="firstIndex">Index of the first record to apply, from 0 to the entry count.</param>
-    /// <param name="journalIdentifier">Identifier of the journal the cursor belongs to.</param>
-    /// <param name="nextUsn">Cursor to store when the whole range applies.</param>
+    /// <param name="cursor">Journal cursor to store when the whole range applies.</param>
     /// <returns>The applied prefix's changes and the refusal it stopped at, if any.</returns>
     public JournalApplyResult ApplyUntilRefusal(RootBlock rootBlock,
-        IReadOnlyList<UsnJournalEntry> entries, int firstIndex, ulong journalIdentifier, long nextUsn)
+        IReadOnlyList<UsnJournalEntry> entries, int firstIndex, UsnJournalCursor cursor)
     {
         ArgumentNullException.ThrowIfNull(rootBlock);
         ArgumentNullException.ThrowIfNull(entries);
@@ -110,7 +109,7 @@ sealed partial class JournalMutator
             }
         }
 
-        Writer.SetJournalCursor(journalIdentifier, refusal is { } stopped ? entries[stopped.Index].Usn : nextUsn);
+        Writer.SetJournalCursor(refusal is { } stopped ? cursor with { NextUsn = entries[stopped.Index].Usn } : cursor);
         if (changes.Count > 0 || rowMutated)
         {
             Writer.BumpGeneration();

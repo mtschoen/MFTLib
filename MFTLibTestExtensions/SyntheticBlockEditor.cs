@@ -108,7 +108,7 @@ public sealed class SyntheticBlockEditor
     internal void SetJournalCursor(SyntheticJournalCursor cursor)
     {
         EnsureOpen();
-        _writer.SetJournalCursor(cursor.JournalIdentifier, cursor.NextUsn);
+        _writer.SetJournalCursor(cursor.ToProduction());
     }
 
     /// <summary>Replaces the scan timestamp and flushes the block.</summary>

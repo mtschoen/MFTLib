@@ -17,7 +17,7 @@ public class ScriptedWatchSourceTests
     CancellationToken Token => TestContext.CancellationToken;
 
     static IndexWatchTarget Target(char driveLetter, ulong journalIdentifier = 7, long nextUsn = 100) =>
-        new(driveLetter, journalIdentifier, nextUsn);
+        new(driveLetter, new UsnJournalCursor(journalIdentifier, nextUsn));
 
     Task<ScriptedVolumeWatch> StartAsync(ScriptedWatchSource source, IndexWatchTarget target) =>
         source.StartAsync(target, Token);
@@ -258,8 +258,7 @@ public class ScriptedWatchSourceTests
 
         var batch = (JournalBatch)enumerator.Current;
         Assert.AreSame(entry.FileName, batch.Entries.Single().FileName);
-        Assert.AreEqual(7UL, batch.JournalIdentifier);
-        Assert.AreEqual(200L, batch.NextUsn);
+        Assert.AreEqual(new UsnJournalCursor(7UL, 200L), batch.Cursor);
         Assert.IsFalse(published.IsCompleted, "the pump has not finished with the batch yet");
 
         var next = enumerator.MoveNextAsync().AsTask();

@@ -134,7 +134,7 @@ public class FileIndexWatchRescanHandoffTests
         await rescan.WaitAsync(TestContext.CancellationToken);
         await queued.WaitAsync(TestContext.CancellationToken);
         Assert.IsEmpty(harness.Changes);
-        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), 13, 9000), harness.Source.TargetsFor('T')[1]);
+        Assert.AreEqual(new IndexWatchTarget(new VolumeKey('T'), new UsnJournalCursor(13, 9000)), harness.Source.TargetsFor('T')[1]);
         await index.StopWatchingAsync(Token);
     }
 
