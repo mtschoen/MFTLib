@@ -46,7 +46,7 @@ sealed partial class BrokerProcess
                 "Connect timeout must be non-negative or Timeout.InfiniteTimeSpan.");
         }
 
-        var pipeName = BrokerFrame.PipeNamePrefix + Guid.NewGuid().ToString("N");
+        var pipeName = BrokerFrame.CreatePipeName();
         NamedPipeServerStream? server = BrokerPipeAccess.CreateServer(pipeName);
         try
         {

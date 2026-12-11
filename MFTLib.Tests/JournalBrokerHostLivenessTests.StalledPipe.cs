@@ -156,6 +156,6 @@ public partial class JournalBrokerHostLivenessTests
         }
     }
 
-    [GeneratedRegex(@":mftlib-broker-43000000000000000000000000000001\]  frame write kind=(?<kind>\d+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@":mft-43000001\]  frame write kind=(?<kind>\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex StartWatchFrameWriteRegex();
 }

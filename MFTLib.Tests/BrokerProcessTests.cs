@@ -237,7 +237,7 @@ public partial class BrokerProcessTests
     [TestMethod]
     public async Task LaunchAsync_LaunchDeclined_Throws()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         var exception = await Assert.ThrowsExactlyAsync<BrokerLaunchDeclinedException>(() =>
             BrokerProcess.LaunchAsync(_ => false, null, NoScanBlockSections.Factory, CancellationToken.None));
 
@@ -245,7 +245,7 @@ public partial class BrokerProcessTests
     }
 
     [TestMethod]
-    public async Task OpenChannelAsync_TwoSameVolumeChannels_ProduceDistinctValidHexPipeNames()
+    public async Task OpenChannelAsync_TwoSameVolumeChannels_ProduceDistinctValidPipeNames()
     {
         var connectedPipes = new List<string>();
         await using var broker = new InProcessBroker(

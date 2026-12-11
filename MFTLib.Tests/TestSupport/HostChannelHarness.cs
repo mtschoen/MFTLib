@@ -61,7 +61,7 @@ sealed class HostChannelHarness : IAsyncDisposable
         $"{BrokerFrame.PipeNamePrefix}{(byte)volume.Validated().Letter:x2}";
 
     public string NextPipeName(char drive) =>
-        $"{PipePrefix(drive)}{Interlocked.Increment(ref _nextPipe):x30}";
+        $"{PipePrefix(drive)}{Interlocked.Increment(ref _nextPipe):x6}";
 
     /// <summary>The connector the host uses by default: the host end of the named in-memory pipe.</summary>
     public async Task<Stream> ConnectInMemoryAsync(string pipeName, CancellationToken cancellationToken)

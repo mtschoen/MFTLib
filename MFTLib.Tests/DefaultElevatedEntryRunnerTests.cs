@@ -295,10 +295,8 @@ public class DefaultElevatedEntryRunnerTests
     // real volume pipe, both created here the way the caller creates them.
     (NamedPipeServerStream Control, NamedPipeServerStream Volume, Task RunTask) StartRunnerWithVolumePipe(Action<int> exitProcess)
     {
-        // The broker frame carries the volume pipe name the runner connects as given, so it cannot be shortened.
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
         var controlName = PipeNames.UniqueLocal("mftlib-runner-test");
-        _drivePipeName = PipeNames.Unique("mftlib-broker");
+        _drivePipeName = PipeNames.UniqueBrokerFrame();
         var control = BrokerPipeAccess.CreateServer(controlName);
         var volume = BrokerPipeAccess.CreateServer(_drivePipeName);
         var runTask = Task.Run(() => new DefaultElevatedEntryRunner(new FakeTimeProvider(), exitProcess, BrokerLiveness.ElevatedConnectTimeout).RunBroker(controlName), TestContext.CancellationToken);

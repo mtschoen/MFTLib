@@ -47,21 +47,29 @@ public sealed class PipeNamesTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
-    public void BrokerFrameName_OverBudgetTempRoot_IsInconclusiveWithTheMeasuredBudget()
+    public void BrokerFrameName_OverBudgetTempRoot_ThrowsWithTheMeasuredBudget()
     {
-        var root = "/" + new string('x', 79);
-        var inconclusive = Assert.ThrowsExactly<AssertInconclusiveException>(
-            () => PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget(root));
-        Assert.Contains("is 138 bytes against the 107-byte budget", inconclusive.Message);
-        Assert.Contains("temp root is 80 bytes and may be at most 49", inconclusive.Message);
+        var root = "/" + new string('x', 83);
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(
+            () => PipeNames.RequireBrokerFrameWithinBudget(root));
+        Assert.Contains("is 108 bytes against the 107-byte budget", failure.Message);
+        Assert.Contains("temp root is 84 bytes and may be at most 83", failure.Message);
+        Assert.Contains("Shorten TMPDIR.", failure.Message);
     }
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
-    public void BrokerFrameName_TempRootAtTheLimit_IsConclusive()
+    public void BrokerFrameName_TempRootAtTheLimit_PassesBudgetCheck()
     {
-        var root = "/" + new string('x', 48);
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget(root);
+        var root = "/" + new string('x', 82);
+        PipeNames.RequireBrokerFrameWithinBudget(root);
+    }
+
+    [TestMethod]
+    public void UniqueBrokerFrame_ProducesValidBrokerFramePipeName()
+    {
+        var name = PipeNames.UniqueBrokerFrame(OperatingSystem.IsLinux() ? "/tmp" : null);
+        Assert.AreEqual(name, BrokerFrame.OpenChannel(1, 'C', name).RequirePipeName());
     }
 
     static async Task WithTempRootAsync(int length, Func<string, Task> body)

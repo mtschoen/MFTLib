@@ -125,11 +125,7 @@ public partial class JournalBrokerHostChannelTests
     [TestMethod]
     public async Task OpenChannel_ConnectsNamedPipeAndReplies()
     {
-        // The frame carries a valid broker pipe name (root + 58 bytes on Linux, which only fits temp roots up to
-        // 49 UTF-8 bytes); the real pipe lives under a local name (root + 23 bytes), so the real connect, reply
-        // and CaughtUp assertions fit typical Linux temp roots up to 84 UTF-8 bytes (80 bytes verified).
-        var frameName = BrokerFrame.PipeNamePrefix + Guid.NewGuid().ToString("N");
-        var pipeName = PipeNames.UniqueLocal("mftlib-broker");
+        var pipeName = PipeNames.UniqueBrokerFrame();
         await using var server = BrokerPipeAccess.CreateServer(pipeName);
         var host = BrokerHostFactory.Create(new()
         {
@@ -138,14 +134,10 @@ public partial class JournalBrokerHostChannelTests
             WatchVolume = IdleWatch
         });
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
-            connectChannel: (requestedName, volumeToken) =>
-            {
-                Assert.AreEqual(frameName, requestedName);
-                return DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
-                    pipeName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken);
-            });
+            connectChannel: (requestedName, volumeToken) => DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
+                requestedName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken));
 
-        await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', frameName));
+        await harness.SendControlAsync(BrokerFrame.OpenChannel(5, 'C', pipeName));
         await server.WaitForConnectionAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var reply = await harness.ReadControlAsync();
 
@@ -323,15 +315,19 @@ public partial class JournalBrokerHostChannelTests
 
     [TestMethod]
     [DataRow("")]
-    [DataRow("other-broker-0123456789abcdef0123456789abcdef")]
-    [DataRow("MFTLIB-BROKER-0123456789abcdef0123456789abcdef")]
-    [DataRow(@"mftlib-broker-0123456789abcdef\123456789abcdef")]
-    [DataRow(@"Global\mftlib-broker-0123456789abcdef0123456789abcdef")]
-    [DataRow(@"Local\mftlib-broker-0123456789abcdef0123456789abcdef")]
-    [DataRow("mftlib-broker-0123456789abcdef0123456789abcde")]
-    [DataRow("mftlib-broker-0123456789abcdef0123456789abcdef0")]
-    [DataRow("mftlib-broker-0123456789abcdef0123456789abcdeg")]
-    [DataRow("mftlib-broker-0123456789abcdef0123456789abcdef-C-1")]
+    [DataRow("other-01234567")]
+    [DataRow("mftlib-broker-0123456789abcdef0123456789abcdef")]
+    [DataRow("MFT-01234567")]
+    [DataRow(@"mft-0123\567")]
+    [DataRow("mft-0123/567")]
+    [DataRow(@"Global\mft-01234567")]
+    [DataRow(@"Local\mft-01234567")]
+    [DataRow("mft-0123456")]
+    [DataRow("mft-012345678")]
+    [DataRow("mft-0123456+")]
+    [DataRow("mft-0123456=")]
+    [DataRow("mft-0123456.")]
+    [DataRow("mft-01234567-C-1")]
     public async Task OpenChannel_InvalidPipeName_RepliesErrorWithoutConnectingAndControlContinues(string invalidPipeName)
     {
         var connectorCalls = 0;
@@ -361,10 +357,10 @@ public partial class JournalBrokerHostChannelTests
     }
 
     [TestMethod]
-    [DataRow("mftlib-broker-0123456789abcdef0123456789abcdef")]
-    [DataRow("mftlib-broker-ABCDEF0123456789ABCDEF0123456789")]
-    [DataRow("mftlib-broker-0123456789abcdefABCDEF0123456789")]
-    public async Task OpenChannel_ValidHexPipeNames_ConnectAndReplyChannelOpened(string validPipeName)
+    [DataRow("mft-01234567")]
+    [DataRow("mft-ABCDabcd")]
+    [DataRow("mft-09AZaz-_")]
+    public async Task OpenChannel_ValidPipeNames_ConnectAndReplyChannelOpened(string validPipeName)
     {
         var connectedNames = new List<string>();
         var host = BrokerHostFactory.Create(new()

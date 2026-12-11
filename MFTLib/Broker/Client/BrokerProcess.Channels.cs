@@ -14,7 +14,7 @@ sealed partial class BrokerProcess
         BrokerFrame firstRequest, CancellationToken cancellationToken)
     {
         volume = volume.Validated();
-        var pipe = _pipes.Listen(BrokerFrame.PipeNamePrefix + Guid.NewGuid().ToString("N"));
+        var pipe = _pipes.Listen(BrokerFrame.CreatePipeName());
         using var connectCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
             _lifetime.Token);
         var connection = pipe.WaitForConnectionAsync(connectCancellation.Token);

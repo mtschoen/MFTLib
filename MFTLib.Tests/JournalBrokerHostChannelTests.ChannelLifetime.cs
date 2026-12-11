@@ -241,7 +241,7 @@ breakableControl: true);
                 CancellationToken.None);
 
             // The ChannelOpened reply passed the session's end check and is held mid-write.
-            var pipeName = $"{BrokerFrame.PipeNamePrefix}{Guid.NewGuid():N}";
+            var pipeName = BrokerFrame.CreatePipeName();
             await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: client, frame: BrokerFrame.OpenChannel(3, 'C', pipeName));
             await heldReply.Started.WaitAsync(TestContext.CancellationToken);
 

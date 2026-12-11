@@ -1410,7 +1410,7 @@ it returns `UsnJournalGrowthOutcome.Unchanged` and `JournalSettings` holds what 
 `GrewAsRequested`, `GrewClampedToMaximumRecommended`, or `GrewAboveMaximumRecommendedByOverride` classification and
 `JournalSettings` carries the stored (possibly NTFS-rounded) size. Nonpositive sizes and Windows errors throw.
 `JournalCheckpointLoss.TryGetGrowthTarget` continues to report the uncapped retention size that would have kept the
-checkpoint. Broker channel pipe names must match `mftlib-broker-` plus 32 ASCII hex digits, and scan section names must
+checkpoint. Broker channel pipe names must match `mft-` plus 8 ASCII Base64Url characters, and scan section names must
 match `mftlib-block-<volume>-` plus 32 ASCII hex digits for the channel's volume.
 
 **Update (owner ruling 2026-11-10, issue 936):** elevated runs on a throwaway VHDX (Windows 11 build 26300) showed that
@@ -1683,7 +1683,7 @@ connects to them). Each server pipe is created
 by `BrokerPipeAccess.CreateServer` (`MFTLib/Broker/Client/BrokerPipeAccess.cs`) with one instance and a security
 descriptor whose only rule allows the library process's own user SID, and `PipeOptions.CurrentUserOnly` on other
 platforms; the broker checks that descriptor after it connects (`VerifyServerRestrictedToCurrentUser`). Each pipe name
-is `mftlib-broker-` plus a fresh random GUID, which the broker's command line shows to any same-user process. What a
+is `mft-` plus 8 Base64Url characters from 6 random bytes, which the broker's command line shows to any same-user process. What a
 session does not do is authenticate which same-user process connects: the library accepts the first client of the single
 instance and does not compare the client's process or integrity level, so a same-user process that connects before
 the real broker would play the broker and the real broker would fail to connect. That process receives the requests (volume
@@ -1825,3 +1825,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** git-wizard's last four `SpinWait.SpinUntil` polls ([git-wizard issue 841](/schoen/git-wizard/issues/841)) run inside its own synchronous test hooks while that hook holds a lock the library's next delivery needs, so no public event can reach them: they wait for state the pump records before it delivers. The member is synchronous and evaluates the condition on the calling thread because every caller is such a hook, and a condition evaluated on another thread could block on a lock the hook holds. The consumer supplies the condition, so the package does not grow a predicate per kind of state; the existing `BeforeWatchChanged` and `PumpFaultSettlementWrapper` hooks do not serve, because the first fires only for batches and the second runs before a fault's recovery makes the root read `Recovering`.
 
 **Revisit only if:** a consumer needs to wait for state that a rescan or recovery records outside the pump; that needs its own step, not a wider meaning for this one.
+
+## Broker pipe names use `mft-` plus 8 Base64Url characters
+
+**Decision (owner ruling 2026-12-10, [issue 1315](/schoen/MFTLib/issues/1315)):** production broker control and channel pipe names are `mft-` followed by 8 ASCII Base64Url characters encoded from 6 cryptographically random bytes (12 UTF-16 units total), replacing `mftlib-broker-` plus 32 hex digits (46 UTF-16 units).
+
+**Reason:** on Linux, .NET maps a bare pipe name to `<TMPDIR>/CoreFxPipe_<name>` against the 107-byte `sun_path` limit. The 46-byte name left only 49 bytes for `TMPDIR`, causing live-pipe fixtures under nested isolated temp roots (50-80 bytes) to end `Inconclusive`. Shortening the name to 12 bytes raises the `TMPDIR` budget to 83 UTF-8 bytes so live-pipe fixtures run their real connect and broker assertions; roots above 83 bytes still fail clearly in setup with the measured arithmetic instead of returning `Inconclusive`.
+
+**Revisit only if:** isolated Linux test roots exceed 83 UTF-8 bytes or broker pipe names need a different format.

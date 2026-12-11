@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Text;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -13,9 +12,9 @@ static class PipeNames
     const string UnixPipePrefix = "CoreFxPipe_";
 
     /// <summary>
-    ///     A pipe name no other test, run or process shares: the prefix, a dash and a fresh GUID. Use it for names that
-    ///     travel in broker frames, which only accept this shape. On Linux the socket path must fit the budget, so an
-    ///     over-budget temp root fails here with the arithmetic instead of inside the broker test.
+    ///     A pipe name no other test, run or process shares: the prefix, a dash and a fresh GUID. Use
+    ///     <see cref="UniqueBrokerFrame" /> for names that travel in broker frames. On Linux the socket path must fit
+    ///     the budget, so an over-budget temp root fails here with the arithmetic instead of inside the test.
     ///     <paramref name="temporaryRoot" /> overrides the process temp path for the budget check.
     /// </summary>
     public static string Unique(string prefix, string? temporaryRoot = null)
@@ -48,13 +47,11 @@ static class PipeNames
     }
 
     /// <summary>
-    ///     For fixtures whose subject is production code that names its own pipe in the broker frame shape
-    ///     (<c>mftlib-broker-</c> plus 32 hex digits): the name cannot be shortened and .NET fixes the Unix pipe root
-    ///     (the temp path) once per process, so the fixture cannot move it. On Linux, when that socket path exceeds the
-    ///     budget, ends the test as inconclusive with the measured lengths instead of failing inside the broker code.
-    ///     <paramref name="temporaryRoot" /> overrides the process temp path for the measurement.
+    ///     Verifies on Linux that a production broker-frame pipe name (<c>mft-</c> plus 8 Base64Url characters) fits
+    ///     inside the Unix socket path budget under <paramref name="temporaryRoot" /> (or the process temp path),
+    ///     throwing <see cref="InvalidOperationException" /> with the measured arithmetic when it does not.
     /// </summary>
-    public static void InconclusiveWhenBrokerFrameNameExceedsBudget(string? temporaryRoot = null)
+    public static void RequireBrokerFrameWithinBudget(string? temporaryRoot = null)
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -62,15 +59,25 @@ static class PipeNames
         }
 
         var root = temporaryRoot ?? Path.GetTempPath();
-        var socketPath = Path.Combine(root, UnixPipePrefix + BrokerFrame.PipeNamePrefix + new string('0', 32));
+        var socketPath = Path.Combine(root,
+            UnixPipePrefix + BrokerFrame.PipeNamePrefix + new string('0', BrokerFrame.PipeNameSuffixLength));
         var length = Encoding.UTF8.GetByteCount(socketPath);
         if (length > UnixSocketPathBudget)
         {
             var rootBytes = Encoding.UTF8.GetByteCount(Path.TrimEndingDirectorySeparator(root));
-            Assert.Inconclusive(
+            throw new InvalidOperationException(
                 $"The broker frame fixes this pipe name, so its Unix socket path is {length} bytes against the {UnixSocketPathBudget}-byte budget; " +
-                $"the temp root is {rootBytes} bytes and may be at most {rootBytes - (length - UnixSocketPathBudget)}. Shorten TMPDIR to run this fixture.");
+                $"the temp root is {rootBytes} bytes and may be at most {rootBytes - (length - UnixSocketPathBudget)}. Shorten TMPDIR.");
         }
+    }
+
+    /// <summary>
+    ///     Creates a unique production broker-frame pipe name after verifying the Linux Unix socket path budget.
+    /// </summary>
+    public static string UniqueBrokerFrame(string? temporaryRoot = null)
+    {
+        RequireBrokerFrameWithinBudget(temporaryRoot);
+        return BrokerFrame.CreatePipeName();
     }
 
     static void RequireWithinBudget(string socketPath)

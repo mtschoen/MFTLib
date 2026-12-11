@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
 using MFTLib.Index;
 
 namespace MFTLib;
@@ -109,8 +111,16 @@ readonly record struct BrokerFrame
     /// <summary>The content the answers of an <see cref="BrokerFrameKind.InlineContentBatch" /> frame index into.</summary>
     internal ReadOnlyMemory<byte> InlineContent { get; private init; }
 
-    internal const string PipeNamePrefix = "mftlib-broker-";
-    const int PipeNameLength = 14 + 32;
+    internal const string PipeNamePrefix = "mft-";
+    internal const int PipeNameSuffixLength = 8;
+    const int PipeNameLength = 4 + PipeNameSuffixLength;
+
+    internal static string CreatePipeName()
+    {
+        Span<byte> random = stackalloc byte[6];
+        RandomNumberGenerator.Fill(random);
+        return PipeNamePrefix + Base64Url.EncodeToString(random);
+    }
 
     public VolumeKey RequireVolume() =>
         Volume ?? throw new InvalidDataException($"{Kind} frame is missing its volume field");
@@ -121,7 +131,7 @@ readonly record struct BrokerFrame
         if (!IsValidPipeName(pipeName))
         {
             throw new InvalidDataException(
-                $"{Kind} frame carries an invalid pipe name '{pipeName}'; expected '{PipeNamePrefix}<32 hex digits>'.");
+                $"{Kind} frame carries an invalid pipe name '{pipeName}'; expected '{PipeNamePrefix}<8 Base64Url characters>'.");
         }
 
         return pipeName;
@@ -150,7 +160,7 @@ readonly record struct BrokerFrame
 
         foreach (var character in pipeName.AsSpan(PipeNamePrefix.Length))
         {
-            if (!char.IsAsciiHexDigit(character))
+            if (!(char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
             {
                 return false;
             }

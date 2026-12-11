@@ -21,7 +21,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_DiagEnvVarSet_AppendsDiagFlag()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         Environment.SetEnvironmentVariable("MFTLIB_BROKER_DIAG", "1");
         try
         {
@@ -47,7 +47,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_BrokerDiagnosticsEnabledProgrammatically_AppendsDiagFlag()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         // Programmatic enablement activates diagnostics without setting
         // MFTLIB_BROKER_DIAG; LaunchAsync must forward --diag and --diag-log for it as well.
         using var diagnosticsDirectory = new TempDirectory("client logs", create: false);
@@ -76,7 +76,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_RelativeLogDirectory_ForwardsResolvedFullPath()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         BrokerDiagnostics.Enable("client", "relative-logs");
         try
         {
@@ -102,7 +102,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_IncludeSelfEnvVarSet_AppendsIncludeSelfFlag()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         Environment.SetEnvironmentVariable("MFTLIB_BROKER_DIAG", "1");
         Environment.SetEnvironmentVariable("MFTLIB_BROKER_DIAG_INCLUDE_SELF", "1");
         try
@@ -126,7 +126,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_IncludeSelfSetProgrammatically_AppendsIncludeSelfFlag()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         using var diagnosticsDirectory = new TempDirectory("broker-diagnostics");
         BrokerDiagnostics.Enable("client", diagnosticsDirectory.Path);
         BrokerDiagnostics.IncludeSelfEntries = true;
@@ -150,7 +150,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_DiagEnvVarUnset_OmitsAllDiagnosticsFlags()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         Environment.SetEnvironmentVariable("MFTLIB_BROKER_DIAG", null);
         Environment.SetEnvironmentVariable("MFTLIB_BROKER_DIAG_INCLUDE_SELF", null);
 
@@ -163,7 +163,6 @@ public class BrokerProcessLaunchTests
     [SupportedOSPlatform("windows")]
     public async Task LaunchAsync_EndToEnd_UsesRealPipeAndRealBlockSeams()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
         Task? brokerTask = null;
         var token = TestContext.CancellationToken;
         var launchBroker = new Func<string, bool>(arguments =>
@@ -233,7 +232,7 @@ public class BrokerProcessLaunchTests
     [DataRow(true)]
     public async Task LaunchAsync_NeverConnects_TimesOut(bool explicitTimeout)
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         var clock = new TimerSignalingClock();
         var duration = TimeSpan.FromMilliseconds(50);
         using var cancellation = new CancellationTokenSource();
@@ -262,7 +261,7 @@ public class BrokerProcessLaunchTests
             var exception = await Assert.ThrowsExactlyAsync<TimeoutException>(() => launch);
 
             Assert.Contains("Timed out waiting 50ms", exception.Message);
-            Assert.Contains("mftlib-broker-", exception.Message);
+            Assert.Contains(BrokerFrame.PipeNamePrefix, exception.Message);
             Assert.Contains("launched, but never connected", exception.Message);
         }
         finally
@@ -275,7 +274,7 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     public async Task LaunchAsync_CallerCancellationRequested_ThrowsOperationCanceled()
     {
-        PipeNames.InconclusiveWhenBrokerFrameNameExceedsBudget();
+        PipeNames.RequireBrokerFrameWithinBudget();
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
