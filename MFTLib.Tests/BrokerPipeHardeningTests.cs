@@ -80,7 +80,8 @@ public class BrokerPipeHardeningTests
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var token = cancellation.Token;
-        Task? checkTask = null;
+        var releaseClient = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool>? checkTask = null;
         var launchBroker = new Func<string, bool>(arguments =>
         {
             var pipeName = arguments.Split(' ')[2];
@@ -89,14 +90,30 @@ public class BrokerPipeHardeningTests
                 await using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
                     BrokerPipeAccess.ClientOptions);
                 await client.ConnectAsync(token);
-                Assert.IsTrue(BrokerPipeAccess.IsRestrictedToUser(client.GetAccessControl(), CurrentUser()));
-            }, TestContext.CancellationToken);
+                var isRestricted = BrokerPipeAccess.IsRestrictedToUser(client.GetAccessControl(), CurrentUser());
+                await releaseClient.Task.WaitAsync(token);
+                return isRestricted;
+            }, token);
             return true;
         });
 
-        await using var process = await BrokerProcess.LaunchAsync(launchBroker, null,
-            BrokerProcess.CreateRealVolumeBlockSection, cancellation.Token);
-        await checkTask!.WaitAsync(cancellation.Token);
+        try
+        {
+            var process = await BrokerProcess.LaunchAsync(launchBroker, null,
+                BrokerProcess.CreateRealVolumeBlockSection, token);
+            await process.DisposeAsync();
+        }
+        catch
+        {
+            await cancellation.CancelAsync();
+            throw;
+        }
+        finally
+        {
+            releaseClient.TrySetResult();
+        }
+
+        Assert.IsTrue(await checkTask!.WaitAsync(token));
     }
 
     [TestMethod]
