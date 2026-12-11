@@ -35,7 +35,7 @@ public partial class JournalBrokerHostLivenessTests
         await AdvanceAsync(liveness, 5);
         afterFirst.Release();
         var first = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-        Assert.AreEqual(BrokerFrameKind.InlineContentBatch, first!.Value.Kind);
+        Assert.AreEqual(BrokerFrameKind.InlineContentBatch, first!.Kind);
         await afterSecond.Entered.WaitAsync(TestContext.CancellationToken);
         await AdvanceAsync(liveness, 5);
         afterSecond.Release();
@@ -82,11 +82,12 @@ public partial class JournalBrokerHostLivenessTests
 
         Assert.AreSequenceEqual([BrokerFrameKind.InlineContentBatch, BrokerFrameKind.InlineContentCompleted],
             frames.Select(frame => frame.Kind));
+        var batch = (InlineContentBatchFrame)frames[0];
         Assert.AreSequenceEqual(
             [new BrokerInlineContentAnswer(0, InlineContentOutcome.Returned, 0, 1),
              new BrokerInlineContentAnswer(1, InlineContentOutcome.Returned, 1, 1),
-             new BrokerInlineContentAnswer(2, InlineContentOutcome.Returned, 2, 1)], frames[0].InlineContentAnswers);
-        Assert.AreSequenceEqual(InlineSmallContent, frames[0].InlineContent.ToArray());
+             new BrokerInlineContentAnswer(2, InlineContentOutcome.Returned, 2, 1)], batch.Answers);
+        Assert.AreSequenceEqual(InlineSmallContent, batch.Content.ToArray());
     }
 
     [TestMethod]
@@ -161,9 +162,9 @@ public partial class JournalBrokerHostLivenessTests
             Assert.AreSequenceEqual(fragmented ? new ulong[] { 1, 1 } : [1, 1, 1], groupReads,
                 "each native call returns after its one group read");
             Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frames[^1].Kind);
-            var answers = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch)
-                .SelectMany(frame => frame.InlineContentAnswers.Select(answer =>
-                    (answer.RequestIndex, answer.Outcome, Content: frame.InlineContent.Slice(answer.Offset, answer.Length).ToArray())))
+            var answers = frames.OfType<InlineContentBatchFrame>()
+                .SelectMany(frame => frame.Answers.Select(answer =>
+                    (answer.RequestIndex, answer.Outcome, Content: frame.Content.Slice(answer.Offset, answer.Length).ToArray())))
                 .ToArray();
             Assert.AreSequenceEqual(Enumerable.Range(0, numbers.Length), answers.Select(answer => answer.RequestIndex));
             Assert.IsTrue(answers.All(answer => answer.Outcome == InlineContentOutcome.Returned));

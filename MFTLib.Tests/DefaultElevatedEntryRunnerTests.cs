@@ -110,7 +110,7 @@ public class DefaultElevatedEntryRunnerTests
                 // Arm the live watch with a cursor at the journal tip: the host reports CaughtUp
                 // over the still-healthy pipe, then parks in the mocked kernel wait above.
                 await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume,
-                    frame: BrokerFrame.StartWatch(new UsnJournalCursor(7, 200)));
+                    frame: new StartWatchFrame(new UsnJournalCursor(7, 200)));
                 var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume);
                 Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
 
@@ -190,7 +190,7 @@ public class DefaultElevatedEntryRunnerTests
         {
             await AcceptVolumeChannelAsync(control, volume, testToken);
             await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: volume,
-                frame: BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+                frame: new ArmAndScanFrame(NamedBlockSection.BuildSectionName('C'), IncludeFreed: false, DeleteOnClose: false, ExpectedVolumeSerial: 0));
 
             // Reach the cursor query before taking the client ends away, so the reply that
             // follows is written to a pipe that is already broken for certain. A scan that has
@@ -310,7 +310,7 @@ public class DefaultElevatedEntryRunnerTests
     {
         await control.WaitForConnectionAsync(cancellationToken);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: control,
-            frame: BrokerFrame.OpenChannel(1, 'C', _drivePipeName));
+            frame: new OpenChannelFrame(1, 'C', _drivePipeName));
         await volume.WaitForConnectionAsync(cancellationToken);
         var opened = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: control);
         Assert.AreEqual(BrokerFrameKind.ChannelOpened, opened?.Kind);

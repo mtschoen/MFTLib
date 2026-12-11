@@ -243,7 +243,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
         foreach (var drive in new[] { 'C', 'D', 'C' })
         {
             await using var channel = await broker.Process.OpenChannelAsync(drive,
-                BrokerFrame.StartWatch(default), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
+                new StartWatchFrame(default), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(BrokerFrameKind.Error,
                 (await channel.ReadAsync(CancellationToken.None).AsTask().WaitAsync(TestContext.CancellationToken))?.Kind);
             await BrokerDiagnostics.FlushAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);

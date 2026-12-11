@@ -82,8 +82,6 @@ public partial class JournalBrokerHostLivenessTests
             }
             var rest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
             Assert.AreSequenceEqual([BrokerFrameKind.ScanCompleted], [.. rest.Select(frame => frame.Kind)]);
-            Assert.IsEmpty(rest[0].Entries);
-            Assert.AreEqual(default(UsnJournalCursor), rest[0].Cursor);
             Assert.AreSequenceEqual([.. Enumerable.Range(0, 4).Select(index => Tip with { NextUsn = Tip.NextUsn + (index * 100) })], [.. observed.Select(read => read.Cursor)]);
             Assert.AreSequenceEqual([256, 256, 256, 256], [.. observed.Select(read => read.Limit)]);
         }
@@ -119,11 +117,9 @@ public partial class JournalBrokerHostLivenessTests
             includeHeartbeats: true);
 
         Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind);
-        Assert.AreEqual(BrokerFrameKind.CatchUpLost, frames[^1].Kind, "CatchUpLost is the last frame, then EOF.");
-        Assert.IsNull(frames[^1].Message, "The failure text stays on the host.");
+        Assert.IsInstanceOfType<CatchUpLostFrame>(frames[^1], "CatchUpLost is the last frame, then EOF.");
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.ScanCompleted, frames);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.JournalBatch, frames);
-        Assert.IsNotNull(frames[^1].CatchUpLoss);
         Assert.AreEqual(2, calls, "A failed bounded read is not retried.");
         Assert.AreEqual(startTime, liveness.Clock.GetUtcNow(), "The host never waited on its clock.");
     }

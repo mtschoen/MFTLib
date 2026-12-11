@@ -41,6 +41,19 @@ sealed class ScriptedBroker : IAsyncDisposable
                ?? throw new AssertFailedException("The client closed its control pipe.");
     }
 
+    public async Task<TFrame> ReadRequestAsync<TFrame>()
+        where TFrame : BrokerFrame
+    {
+        var frame = await ReadRequestAsync();
+        if (frame is TFrame typed)
+        {
+            return typed;
+        }
+
+        var detail = frame is ErrorFrame error ? $": {error.Message}" : string.Empty;
+        throw new AssertFailedException($"Expected {typeof(TFrame).Name} request, got {frame.Kind}{detail}.");
+    }
+
     public Task WriteControlAsync(BrokerFrame frame) =>
         HostChannelHarness.WriteFrameAsync(_hostControl, frame, CancellationToken);
 
@@ -50,19 +63,17 @@ sealed class ScriptedBroker : IAsyncDisposable
     /// <summary>Reads the next request, which must be a volume query, and answers it.</summary>
     public async Task AnswerQueryVolumeAsync(NtfsVolumeInformation volume)
     {
-        var request = await ReadRequestAsync();
-        Assert.AreEqual(BrokerFrameKind.QueryVolume, request.Kind);
-        await WriteControlAsync(BrokerFrame.VolumeInfo(request.RequestId,
+        var request = await ReadRequestAsync<QueryVolumeFrame>();
+        await WriteControlAsync(new VolumeInfoFrame(request.RequestId,
             volume.BytesPerFileRecordSegment, volume.MftValidDataLength));
     }
 
     /// <summary>Reads the next request, which must open a channel, connects it, and acknowledges it.</summary>
     public async Task<Stream> AcceptChannelAsync()
     {
-        var request = await ReadRequestAsync();
-        Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
+        var request = await ReadRequestAsync<OpenChannelFrame>();
         var pipe = await Pipes.ConnectAsync(request.RequirePipeName(), CancellationToken);
-        await WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
+        await WriteControlAsync(new ChannelOpenedFrame(request.RequestId));
         return pipe;
     }
 

@@ -64,7 +64,7 @@ public class BrokerProcessLivenessTests
         for (var heartbeat = 0; heartbeat < 4; heartbeat++)
         {
             clock.Advance(SendInterval);
-            await session.SendControlAsync(BrokerFrame.Heartbeat());
+            await session.SendControlAsync(new HeartbeatFrame());
             await session.ControlSettledAsync();
         }
 
@@ -85,8 +85,8 @@ public class BrokerProcessLivenessTests
         await session.ControlSettledAsync();
 
         clock.Advance(SendInterval);
-        await healthy.SendAsync(BrokerFrame.Heartbeat());
-        await session.SendControlAsync(BrokerFrame.Heartbeat());
+        await healthy.SendAsync(new HeartbeatFrame());
+        await session.SendControlAsync(new HeartbeatFrame());
         await healthy.SettledAsync();
         await session.ControlSettledAsync();
         clock.Advance(HalfWindow - OneTick);
@@ -119,8 +119,8 @@ public class BrokerProcessLivenessTests
         {
             clock.Advance(SendInterval);
             var sample = BlockWriteProgress.Scanning(report, 100);
-            await scan.SendAsync(BrokerFrame.ScanProgress(sample));
-            await session.SendControlAsync(BrokerFrame.Heartbeat());
+            await scan.SendAsync(new ScanProgressFrame(sample));
+            await session.SendControlAsync(new HeartbeatFrame());
             await scan.SettledAsync();
             await session.ControlSettledAsync();
         }
@@ -137,13 +137,13 @@ public class BrokerProcessLivenessTests
         var clock = new FakeTimeProvider();
         await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var scan = await session.StartScanAsync('C');
-        await scan.SendAsync(BrokerFrame.ScanReady(0));
-        await scan.SendAsync(BrokerFrame.ScanCompleted());
+        await scan.SendAsync(new ScanReadyFrame(0));
+        await scan.SendAsync(new ScanCompletedFrame());
         await scan.SettledAsync();
         await session.ControlSettledAsync();
 
         clock.Advance(SendInterval);
-        await session.SendControlAsync(BrokerFrame.Heartbeat());
+        await session.SendControlAsync(new HeartbeatFrame());
         await session.ControlSettledAsync();
         clock.Advance(HalfWindow);
 
@@ -163,7 +163,7 @@ public class BrokerProcessLivenessTests
         var other = await session.StartScanAsync('D');
         const string hostMessage = "Volume C stalled in step Parsing MFT records for 30 seconds";
 
-        await stalled.SendAsync(BrokerFrame.Stalled(hostMessage));
+        await stalled.SendAsync(new StalledFrame(hostMessage));
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
             stalled.Scan.WaitAsync(TestContext.CancellationToken));
@@ -184,13 +184,13 @@ public class BrokerProcessLivenessTests
         await clock.TimerCreated(StallLimit).WaitAsync(TestContext.CancellationToken);
 
         var slow = session.Process.QueryVolumeAsync('C', CancellationToken.None);
-        var slowRequest = await session.Broker.ReadRequestAsync();
+        var slowRequest = await session.Broker.ReadRequestAsync<QueryVolumeFrame>();
         // The 30 second timers so far are the control reader's stall limit, the request's write
         // bound (created before the write) and its reply timeout (created after it).
         var replyTimeout = await clock.TimerCreated(BrokerLiveness.ControlReplyTimeout, occurrence: 3)
             .WaitAsync(TestContext.CancellationToken);
         clock.Advance(HalfWindow);
-        await session.SendControlAsync(BrokerFrame.Heartbeat());
+        await session.SendControlAsync(new HeartbeatFrame());
         await session.ControlSettledAsync();
 
         clock.Advance(StallLimit - HalfWindow - OneTick);
@@ -205,14 +205,14 @@ public class BrokerProcessLivenessTests
         Assert.IsFalse(session.Process.Ended.IsCompleted, "Only the request timed out.");
         Assert.AreEqual(1, session.Process.Hooks.PendingRequestCount, "The id stays until its reply arrives.");
 
-        await session.SendControlAsync(BrokerFrame.VolumeInfo(slowRequest.RequestId, 1, 111));
+        await session.SendControlAsync(new VolumeInfoFrame(slowRequest.RequestId, 1, 111));
         await session.ControlSettledAsync();
         Assert.AreEqual(0, session.Process.Hooks.PendingRequestCount, "The late reply is dropped with its id.");
 
         var next = session.Process.QueryVolumeAsync('C', CancellationToken.None);
-        var nextRequest = await session.Broker.ReadRequestAsync();
+        var nextRequest = await session.Broker.ReadRequestAsync<QueryVolumeFrame>();
         Assert.AreNotEqual(slowRequest.RequestId, nextRequest.RequestId);
-        await session.SendControlAsync(BrokerFrame.VolumeInfo(nextRequest.RequestId, Volume.BytesPerFileRecordSegment, 222));
+        await session.SendControlAsync(new VolumeInfoFrame(nextRequest.RequestId, Volume.BytesPerFileRecordSegment, 222));
 
         Assert.AreEqual(222L, (await next.WaitAsync(TestContext.CancellationToken)).MftValidDataLength);
     }
@@ -249,7 +249,7 @@ public class BrokerProcessLivenessTests
         await using var reader = new BrokerFrameReader(client, 'C', "test", clock);
         var first = reader.ReadAsync(CancellationToken.None).AsTask();
         clock.Advance(SendInterval);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: new HeartbeatFrame()).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(BrokerFrameKind.Heartbeat, (await first.WaitAsync(TestContext.CancellationToken))?.Kind);
 
         var second = reader.ReadAsync(CancellationToken.None).AsTask();
@@ -269,7 +269,7 @@ public class BrokerProcessLivenessTests
         await using var hostPipe = host;
         var gate = new TestGate();
         await using var reader = new BrokerFrameReader(new IgnoreCancellationStream(client, gate), 'C', "test", clock);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: BrokerFrame.Heartbeat()).WaitAsync(TestContext.CancellationToken);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: new HeartbeatFrame()).WaitAsync(TestContext.CancellationToken);
         var read = reader.ReadAsync(CancellationToken.None).AsTask();
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
 
@@ -364,9 +364,8 @@ public class BrokerProcessLivenessTests
 
         public async Task AnswerQueryVolumeAsync(NtfsVolumeInformation volume)
         {
-            var request = await Broker.ReadRequestAsync();
-            Assert.AreEqual(BrokerFrameKind.QueryVolume, request.Kind);
-            await SendControlAsync(BrokerFrame.VolumeInfo(request.RequestId, volume.BytesPerFileRecordSegment, volume.MftValidDataLength));
+            var request = await Broker.ReadRequestAsync<QueryVolumeFrame>();
+            await SendControlAsync(new VolumeInfoFrame(request.RequestId, volume.BytesPerFileRecordSegment, volume.MftValidDataLength));
 
         }
 
@@ -376,14 +375,13 @@ public class BrokerProcessLivenessTests
             var scan = Broker.Process.ScanVolumeAsync(TestBlockSections.Target() with { Volume = letter },
                 new MftScanOptions(), progress, CancellationToken.None);
             await AnswerQueryVolumeAsync(Volume);
-            var open = await Broker.ReadRequestAsync();
-            Assert.AreEqual(BrokerFrameKind.OpenChannel, open.Kind);
+            var open = await Broker.ReadRequestAsync<OpenChannelFrame>();
             var pipeName = open.RequirePipeName();
             var pipe = await Broker.Pipes.ConnectAsync(pipeName, CancellationToken.None);
-            await SendControlAsync(BrokerFrame.ChannelOpened(open.RequestId));
+            await SendControlAsync(new ChannelOpenedFrame(open.RequestId));
             Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(pipe, Broker.CancellationToken))?.Kind);
             var scripted = new StubbedScan(pipe, VolumeReads(pipeName), scan, Broker.CancellationToken);
-            await scripted.SendAsync(BrokerFrame.ArmedCursor(new UsnJournalCursor(7, 1000)));
+            await scripted.SendAsync(new CursorFrame(new UsnJournalCursor(7, 1000)));
             await scripted.SettledAsync();
             return scripted;
         }
@@ -411,8 +409,8 @@ public class BrokerProcessLivenessTests
         // The rest of a scan: ScanReady, the terminal ScanCompleted, then the host closing the channel.
         public async Task FinishAsync()
         {
-            await SendAsync(BrokerFrame.ScanReady(0));
-            await SendAsync(BrokerFrame.ScanCompleted());
+            await SendAsync(new ScanReadyFrame(0));
+            await SendAsync(new ScanCompletedFrame());
             await hostPipe.DisposeAsync().AsTask();
         }
     }

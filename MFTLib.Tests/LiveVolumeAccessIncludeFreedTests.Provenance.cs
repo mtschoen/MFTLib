@@ -119,13 +119,13 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         if (accepted)
         {
-            Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind, frames[^1].Message);
+            Assert.IsInstanceOfType<ScanCompletedFrame>(frames[^1], frames[^1] is ErrorFrame err ? err.Message : null);
             Assert.IsGreaterThan(0u, blockWriter.Block.Header.RowCount);
             return;
         }
 
-        Assert.AreEqual(BrokerFrameKind.Error, frames[^1].Kind);
-        Assert.AreEqual("Volume C does not have the expected serial.", frames[^1].Message);
+        var error = (ErrorFrame)frames[^1];
+        Assert.AreEqual("Volume C does not have the expected serial.", error.Message);
         Assert.IsFalse(frames.Any(frame => frame.Kind is BrokerFrameKind.ScanReady or BrokerFrameKind.ScanCompleted));
         Assert.IsNull(blockWriter.LastSectionName, "no row reached the block writer");
         Assert.AreEqual(0u, blockWriter.Block.Header.RowCount);

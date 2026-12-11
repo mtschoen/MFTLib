@@ -37,13 +37,12 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
-        await harness.SendControlAsync(BrokerFrame.CaughtUp());
-        var reply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new CaughtUpFrame());
+        var reply = await harness.ReadControlAsync<ErrorFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.Error, reply.Kind);
-        Assert.Contains("CaughtUp is not a control request", reply.Message!);
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(4, 'C'));
-        Assert.AreEqual(4u, (await harness.ReadControlAsync()).RequestId, "The session keeps serving.");
+        Assert.Contains("CaughtUp is not a control request", reply.Message);
+        await harness.SendControlAsync(new QueryVolumeFrame(4, 'C'));
+        Assert.AreEqual(4u, (await harness.ReadControlAsync<ErrorFrame>()).RequestId, "The session keeps serving.");
     }
 
     [TestMethod]
@@ -56,10 +55,9 @@ public partial class JournalBrokerHostChannelTests
         });
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(6, 'C'));
-        var reply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(6, 'C'));
+        var reply = await harness.ReadControlAsync<ErrorFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.Error, reply.Kind);
         Assert.AreEqual(6u, reply.RequestId);
         Assert.AreEqual("the source gave up", reply.Message);
         Assert.IsFalse(harness.Serve.IsCompleted, "One request's own cancellation does not end the session.");
@@ -81,7 +79,7 @@ breakableControl: true);
         // frame to land on the dead control pipe, after the host connected the volume pipe.
         harness.BreakableControl!.BreakPipe();
 
-        await harness.SendControlAsync(BrokerFrame.OpenChannel(8, 'C', harness.NextPipeName('C')));
+        await harness.SendControlAsync(new OpenChannelFrame(8, 'C', harness.NextPipeName('C')));
 
         await connected.Disposed.WaitAsync(TestContext.CancellationToken);
         await harness.Serve.WaitAsync(TestContext.CancellationToken);
@@ -107,7 +105,7 @@ breakableControl: true);
 
         try
         {
-            await harness.SendControlAsync(BrokerFrame.OpenChannel(9, 'C', harness.NextPipeName('C')));
+            await harness.SendControlAsync(new OpenChannelFrame(9, 'C', harness.NextPipeName('C')));
             await connecting.Entered.WaitAsync(TestContext.CancellationToken);
             await harness.CloseControlAsync();
             await harness.Serve.WaitAsync(TestContext.CancellationToken);
@@ -152,8 +150,8 @@ breakableControl: true);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.Contains("received no request within", frames[0].Message!);
+        var error = (ErrorFrame)frames[0];
+        Assert.Contains("received no request within", error.Message);
     }
 
     [TestMethod]
@@ -242,7 +240,7 @@ breakableControl: true);
 
             // The ChannelOpened reply passed the session's end check and is held mid-write.
             var pipeName = BrokerFrame.CreatePipeName();
-            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: client, frame: BrokerFrame.OpenChannel(3, 'C', pipeName));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: client, frame: new OpenChannelFrame(3, 'C', pipeName));
             await heldReply.Started.WaitAsync(TestContext.CancellationToken);
 
             // The client goes away: the session ends and its drain starts (the drain's grace timer is

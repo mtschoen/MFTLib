@@ -290,7 +290,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         var settled = scenario.TrackedBytesRead('T');
         Assert.IsGreaterThan(0L, settled);
         var heartbeat = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(heartbeat, BrokerFrame.Heartbeat());
+        BrokerProtocol.Write(heartbeat, new HeartbeatFrame());
         using var guard = new CancellationTokenSource();
 
         var failure = await Assert.ThrowsExactlyAsync<AssertFailedException>(

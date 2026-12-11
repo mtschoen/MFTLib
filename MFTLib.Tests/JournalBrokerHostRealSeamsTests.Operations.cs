@@ -25,16 +25,14 @@ public partial class JournalBrokerHostRealSeamsTests
         using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var frames = await ServeDefaultScanAsync(writer, 5000);
 
-        var cursor = frames.Single(frame => frame.Kind == BrokerFrameKind.Cursor).Cursor;
+        var cursor = frames.OfType<CursorFrame>().Single().Cursor;
         Assert.AreEqual(0xABCDUL, cursor.JournalIdentifier);
         Assert.AreEqual(5000L, cursor.NextUsn);
         Assert.AreEqual(RowFlags.InUse, writer.Block.Rows[100].Flags);
         Assert.AreEqual(RowFlags.None, writer.Block.Rows[101].Flags);
         Assert.AreEqual(RowFlags.None, writer.Block.Rows[102].Flags);
         Assert.AreEqual("file0.txt", NamePool.ReadRowName(writer.Block, 100).ToString());
-        var catchUp = frames.Single(frame => frame.Kind == BrokerFrameKind.ScanCompleted);
-        Assert.IsEmpty(catchUp.Entries);
-        Assert.AreEqual(default(UsnJournalCursor), catchUp.Cursor);
+        _ = frames.OfType<ScanCompletedFrame>().Single();
         Assert.AreEqual(cursor.JournalIdentifier, writer.Block.Header.UsnJournalIdentifier);
         Assert.AreEqual(cursor.NextUsn, writer.Block.Header.UsnNextUsn);
     }
@@ -59,20 +57,20 @@ public partial class JournalBrokerHostRealSeamsTests
         MockFreeMftResult();
 
         using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
-        BrokerFrame? scanningFrame = null;
+        ScanProgressFrame? scanningFrame = null;
         var frames = await ServeDefaultScanAsync(writer, 100, async pipe =>
         {
             Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
-            scanningFrame = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
+            scanningFrame = await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipe, TestContext.CancellationToken);
             parsingReported.Release();
         });
-        var reports = frames.Where(frame => frame.Kind == BrokerFrameKind.ScanProgress)
-            .Select(frame => frame.Progress!.Value).ToArray();
+        var reports = frames.OfType<ScanProgressFrame>()
+            .Select(frame => frame.Progress).ToArray();
 
         // The native totals reach the client, independent of the three written rows, and the one Indexing
         // sample follows as the last progress frame before ScanReady.
-        Assert.AreEqual(BrokerFrameKind.ScanProgress, scanningFrame?.Kind);
-        Assert.AreEqual(BlockWriteProgress.Scanning(200, 300), scanningFrame!.Value.Progress);
+        Assert.IsNotNull(scanningFrame);
+        Assert.AreEqual(BlockWriteProgress.Scanning(200, 300), scanningFrame.Progress);
         Assert.AreSequenceEqual([BlockWriteProgress.Indexing], reports);
         Assert.IsTrue(writer.Block.Header.IsComplete);
         Assert.AreSequenceEqual([false], freedRequests, "The default scan asks for no freed rows.");
@@ -95,9 +93,8 @@ public partial class JournalBrokerHostRealSeamsTests
         // The cached cursor precedes the queried tip, so the batch must precede CaughtUp.
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7, 100));
 
-        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
-        Assert.AreEqual("watched.txt", batch!.Value.Entries[0].FileName);
+        var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipe, TestContext.CancellationToken);
+        Assert.AreEqual("watched.txt", batch.Entries[0].FileName);
         var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
 
@@ -247,16 +244,15 @@ public partial class JournalBrokerHostRealSeamsTests
         Kernel32.Hooks._deviceIoControl = FakeDeviceIoControl;
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(6, 'C', 0x400000, 0x200000, false));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(6, 'C', 0x400000, 0x200000, false));
+        var frame = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, frame.Kind);
         Assert.AreEqual(6u, frame.RequestId);
-        Assert.AreEqual(expectedOutcome, frame.JournalGrowthOutcome);
-        Assert.AreEqual(0x400000L, frame.JournalRequestedMaximumSize);
-        Assert.AreEqual(5L * 1024 * 1024 * 1024, frame.JournalMaximumRecommendedSize);
-        Assert.AreEqual(postChangeMaximumBytes, frame.JournalMaximumSize);
-        Assert.AreEqual(0x200000L, frame.JournalAllocationDelta);
+        Assert.AreEqual(expectedOutcome, frame.Growth.Outcome);
+        Assert.AreEqual(0x400000L, frame.Growth.RequestedMaximumSize);
+        Assert.AreEqual(5L * 1024 * 1024 * 1024, frame.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(postChangeMaximumBytes, frame.Growth.JournalSettings.MaximumSize);
+        Assert.AreEqual(0x200000L, frame.Growth.JournalSettings.AllocationDelta);
         Assert.AreEqual(0x000900E7u, capturedIoctl, "FSCTL_CREATE_USN_JOURNAL");
         Assert.AreEqual(0x400000L, capturedMaximum);
         Assert.AreEqual(0x200000L, capturedDelta);
@@ -303,39 +299,36 @@ public partial class JournalBrokerHostRealSeamsTests
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
         // 1. Over cap without override: clamps to 5 GiB and reports GrewClampedToMaximumRecommended.
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(15, 'C', clampedRequest, 0x100000, false));
-        var clampedReply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(15, 'C', clampedRequest, 0x100000, false));
+        var clampedReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, clampedReply.Kind);
         Assert.AreEqual(15u, clampedReply.RequestId);
-        Assert.AreEqual(UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, clampedReply.JournalGrowthOutcome);
-        Assert.AreEqual(clampedRequest, clampedReply.JournalRequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, clampedReply.JournalMaximumRecommendedSize);
-        Assert.AreEqual(fiveGiB, clampedReply.JournalMaximumSize);
+        Assert.AreEqual(UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, clampedReply.Growth.Outcome);
+        Assert.AreEqual(clampedRequest, clampedReply.Growth.RequestedMaximumSize);
+        Assert.AreEqual(fiveGiB, clampedReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(fiveGiB, clampedReply.Growth.JournalSettings.MaximumSize);
         Assert.AreSequenceEqual([fiveGiB], createMaxima);
 
         // 2. Over cap again without override when already at the 5 GiB cap: no create IOCTL and AlreadyAtOrAboveTarget.
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(16, 'C', overrideRequest, 0x100000, false));
-        var alreadyAtCapReply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(16, 'C', overrideRequest, 0x100000, false));
+        var alreadyAtCapReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, alreadyAtCapReply.Kind);
         Assert.AreEqual(16u, alreadyAtCapReply.RequestId);
-        Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, alreadyAtCapReply.JournalGrowthOutcome);
-        Assert.AreEqual(overrideRequest, alreadyAtCapReply.JournalRequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, alreadyAtCapReply.JournalMaximumRecommendedSize);
-        Assert.AreEqual(fiveGiB, alreadyAtCapReply.JournalMaximumSize);
+        Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, alreadyAtCapReply.Growth.Outcome);
+        Assert.AreEqual(overrideRequest, alreadyAtCapReply.Growth.RequestedMaximumSize);
+        Assert.AreEqual(fiveGiB, alreadyAtCapReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(fiveGiB, alreadyAtCapReply.Growth.JournalSettings.MaximumSize);
         Assert.AreSequenceEqual([fiveGiB], createMaxima, "Already-at-cap clamped request must not issue FSCTL_CREATE_USN_JOURNAL.");
 
         // 3. Over cap with explicit override: applies the full requested size above 5 GiB.
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(17, 'C', overrideRequest, 0x100000, allowAboveMaximumRecommendedSize: true));
-        var overrideReply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(17, 'C', overrideRequest, 0x100000, AllowAboveMaximumRecommendedSize: true));
+        var overrideReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, overrideReply.Kind);
         Assert.AreEqual(17u, overrideReply.RequestId);
-        Assert.AreEqual(UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, overrideReply.JournalGrowthOutcome);
-        Assert.AreEqual(overrideRequest, overrideReply.JournalRequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, overrideReply.JournalMaximumRecommendedSize);
-        Assert.AreEqual(overrideRequest, overrideReply.JournalMaximumSize);
+        Assert.AreEqual(UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, overrideReply.Growth.Outcome);
+        Assert.AreEqual(overrideRequest, overrideReply.Growth.RequestedMaximumSize);
+        Assert.AreEqual(fiveGiB, overrideReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(overrideRequest, overrideReply.Growth.JournalSettings.MaximumSize);
         Assert.AreSequenceEqual([fiveGiB, overrideRequest], createMaxima);
     }
 
@@ -358,10 +351,9 @@ public partial class JournalBrokerHostRealSeamsTests
         };
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(3, 'C'));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(3, 'C'));
+        var frame = await harness.ReadControlAsync<VolumeInfoFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.VolumeInfo, frame.Kind);
         Assert.AreEqual(3u, frame.RequestId);
         Assert.AreEqual(409_600L, frame.MftValidDataLength);
         Assert.AreEqual(1024u, frame.BytesPerFileRecordSegment);
@@ -433,7 +425,7 @@ public partial class JournalBrokerHostRealSeamsTests
             {
                 var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
                 var errorPayloads = string.Join("; ",
-                    frames.Where(frame => frame.Kind == BrokerFrameKind.Error).Select(frame => frame.Message));
+                    frames.OfType<ErrorFrame>().Select(frame => frame.Message));
                 Assert.IsEmpty(frames,
                     $"Expected the channel to end without a frame after its watch was stopped. Errors: {errorPayloads}");
             }

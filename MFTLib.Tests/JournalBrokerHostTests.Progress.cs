@@ -30,13 +30,13 @@ public partial class JournalBrokerHostTests
             foreach (var pipe in new[] { immediatePipe, throttledPipe })
             {
                 Assert.AreEqual(BrokerFrameKind.Cursor, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Kind);
-                Assert.AreEqual(5L, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))?.Progress?.RecordsProcessed);
+                Assert.AreEqual(5L, (await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipe, TestContext.CancellationToken)).Progress.RecordsProcessed);
             }
 
             immediateClock.Advance(TimeSpan.FromMilliseconds(250));
             immediateFirst.Release();
             Assert.AreEqual(10L,
-                (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: immediatePipe))?.Progress?.RecordsProcessed);
+                (await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(immediatePipe, TestContext.CancellationToken)).Progress.RecordsProcessed);
             throttledFirst.Release();
             await throttledSecond.Entered.WaitAsync(TestContext.CancellationToken);
             immediateSecond.Release();
@@ -46,10 +46,9 @@ public partial class JournalBrokerHostTests
             var throttledRest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: throttledPipe);
             foreach (var frames in new[] { immediateRest, throttledRest })
             {
-                Assert.AreSequenceEqual([19], [.. frames
-                    .Where(frame => frame.Kind == BrokerFrameKind.ScanProgress &&
-                        frame.Progress!.Value.Phase == BlockScanPhase.Scanning)
-                    .Select(frame => frame.Progress!.Value.RecordsProcessed)]);
+                Assert.AreSequenceEqual([19], [.. frames.OfType<ScanProgressFrame>()
+                    .Where(frame => frame.Progress.Phase == BlockScanPhase.Scanning)
+                    .Select(frame => frame.Progress.RecordsProcessed)]);
                 Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind);
             }
         }
@@ -95,10 +94,10 @@ public partial class JournalBrokerHostTests
 
             // The first report is on the wire before the second is made, so the second lands
             // inside the throttle window deterministically.
-            var cursor = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-            var first = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-            Assert.AreEqual(BrokerFrameKind.Cursor, cursor?.Kind);
-            Assert.AreEqual(5L, first?.Progress?.RecordsProcessed, "The first report in the window is emitted immediately.");
+            var cursor = await HostChannelHarness.ReadFrameAsync<CursorFrame>(pipe, TestContext.CancellationToken);
+            var first = await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipe, TestContext.CancellationToken);
+            Assert.AreEqual(BrokerFrameKind.Cursor, cursor.Kind);
+            Assert.AreEqual(5L, first.Progress.RecordsProcessed, "The first report in the window is emitted immediately.");
             afterFirstReport.Release();
             rest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         }
@@ -107,8 +106,8 @@ public partial class JournalBrokerHostTests
             afterFirstReport.Release();
         }
 
-        var progressFrames = rest.Where(f => f.Kind == BrokerFrameKind.ScanProgress).ToList();
-        Assert.Contains(f => f.Progress!.Value.RecordsProcessed == 19, progressFrames,
+        var progressFrames = rest.OfType<ScanProgressFrame>().ToList();
+        Assert.Contains(f => f.Progress.RecordsProcessed == 19, progressFrames,
             "The newest throttled report is flushed when the progress stream completes.");
     }
 
@@ -137,15 +136,15 @@ public partial class JournalBrokerHostTests
         try
         {
             var pipe = await harness.OpenScanChannelAsync('C');
-            var cursor = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-            var scanning = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-            Assert.AreEqual(BrokerFrameKind.Cursor, cursor?.Kind);
-            Assert.AreEqual(BlockScanPhase.Scanning, scanning?.Progress?.Phase);
-            Assert.AreEqual(100L, scanning?.Progress?.RecordsProcessed);
-            Assert.AreEqual(1000L, scanning?.Progress?.TotalRecords);
+            var cursor = await HostChannelHarness.ReadFrameAsync<CursorFrame>(pipe, TestContext.CancellationToken);
+            var scanning = await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipe, TestContext.CancellationToken);
+            Assert.AreEqual(BrokerFrameKind.Cursor, cursor.Kind);
+            Assert.AreEqual(BlockScanPhase.Scanning, scanning.Progress.Phase);
+            Assert.AreEqual(100L, scanning.Progress.RecordsProcessed);
+            Assert.AreEqual(1000L, scanning.Progress.TotalRecords);
             clock.Advance(TimeSpan.FromMilliseconds(250));
             parsingReported.Release();
-            frames = [cursor!.Value, scanning!.Value, .. await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe)];
+            frames = [cursor, scanning, .. await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe)];
         }
         finally
         {
@@ -163,9 +162,9 @@ public partial class JournalBrokerHostTests
 
         var scanReadyIndex = frames.FindIndex(frame => frame.Kind == BrokerFrameKind.ScanReady);
         Assert.IsGreaterThan(0, scanReadyIndex, "ScanReady frame must be present.");
-        Assert.AreEqual(BlockWriteProgress.Indexing, frames[scanReadyIndex - 1].Progress,
+        Assert.AreEqual(BlockWriteProgress.Indexing, ((ScanProgressFrame)frames[scanReadyIndex - 1]).Progress,
             "The Indexing sample is the last frame before ScanReady.");
-        Assert.ContainsSingle(frame => frame.Progress?.Phase == BlockScanPhase.Indexing, frames);
+        Assert.ContainsSingle(frame => frame is ScanProgressFrame { Progress.Phase: BlockScanPhase.Indexing }, frames);
     }
 
     [TestMethod]
@@ -191,7 +190,7 @@ public partial class JournalBrokerHostTests
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
         var frames = await ScanFramesAsync(harness);
-        var samples = frames.Where(f => f.Kind == BrokerFrameKind.ScanProgress).Select(f => f.Progress!.Value).ToList();
+        var samples = frames.OfType<ScanProgressFrame>().Select(f => f.Progress).ToList();
 
         // Intermediate frames flow through a bounded(1) DropOldest channel, so the pump silently loses
         // any value it has not read before the next write. The invariants hold for whatever arrives.
@@ -264,7 +263,7 @@ public partial class JournalBrokerHostTests
         Assert.AreEqual(BrokerFrameKind.ScanProgress, frames[finalProgressIndex].Kind,
             "The Indexing frame immediately precedes ScanReady.");
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[scanReadyIndex + 1].Kind);
-        Assert.AreEqual(BlockWriteProgress.Indexing, frames[finalProgressIndex].Progress);
+        Assert.AreEqual(BlockWriteProgress.Indexing, ((ScanProgressFrame)frames[finalProgressIndex]).Progress);
     }
 
     [TestMethod]
@@ -289,7 +288,7 @@ public partial class JournalBrokerHostTests
 
         var frames = await ScanFramesAsync(harness);
 
-        var samples = frames.Where(f => f.Kind == BrokerFrameKind.ScanProgress).Select(f => f.Progress!.Value).ToList();
+        var samples = frames.OfType<ScanProgressFrame>().Select(f => f.Progress).ToList();
         // Frozen time admits at most the first Scanning sample and the newest held sample before Indexing.
         Assert.IsLessThanOrEqualTo(2, samples.Count(sample => sample.Phase == BlockScanPhase.Scanning),
             "Frozen time admits at most the first and newest held Scanning frames.");

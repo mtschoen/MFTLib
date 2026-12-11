@@ -20,8 +20,8 @@ public partial class BrokerProcessTests
         var channelC = pipeC;
         var sectionC = broker.Sections.ForVolume('C');
         broker.WriteSection(sectionC.SectionName, armedC);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: BrokerFrame.ArmedCursor(armedC));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: BrokerFrame.ScanReady(0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: new CursorFrame(armedC));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: new ScanReadyFrame(0));
         await sectionC.Lifetime.Disposed.WaitAsync(TestContext.CancellationToken);
 
         // C's section is released after its ScanReady while its scan still waits for catch-up.
@@ -34,15 +34,15 @@ public partial class BrokerProcessTests
         Assert.AreEqual(0, sectionD.Lifetime.DisposeCount, "Volume D's section must stay live while its scan is unread");
         Assert.IsFalse(scanC.IsCompleted);
 
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: BrokerFrame.ScanCompleted());
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: new ScanCompletedFrame());
         await channelC.DisposeAsync();
         var resultC = await scanC.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(0, sectionD.Lifetime.DisposeCount, "Volume C completing must not release volume D's section");
 
         broker.WriteSection(sectionD.SectionName, armedD);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: BrokerFrame.ArmedCursor(armedD));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: BrokerFrame.ScanReady(0));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: BrokerFrame.ScanCompleted());
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new CursorFrame(armedD));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new ScanReadyFrame(0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new ScanCompletedFrame());
         await channelD.DisposeAsync();
         var resultD = await scanD.WaitAsync(TestContext.CancellationToken);
         using var blockC = resultC.Block;
@@ -86,13 +86,13 @@ public partial class BrokerProcessTests
         var (pipe, _) = await broker.AcceptScanAsync(Volume);
         var channel = pipe;
         broker.WriteSection(broker.Sections.Single().SectionName, Armed);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ArmedCursor(Armed));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanProgress(
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new CursorFrame(Armed));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanProgressFrame(
             BlockWriteProgress.Scanning(50, 100)));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanProgress(
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanProgressFrame(
             BlockWriteProgress.Scanning(100, 100)));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanReady(0));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanCompleted());
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanReadyFrame(0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanCompletedFrame());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
@@ -120,8 +120,8 @@ public partial class BrokerProcessTests
         var (pipe, _) = await broker.AcceptScanAsync(Volume);
         var channel = pipe;
         var section = broker.Sections.Single();
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ArmedCursor(Armed));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanProgress(
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new CursorFrame(Armed));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanProgressFrame(
             BlockWriteProgress.Scanning(10, 100)));
         await progressReceived.Task.WaitAsync(TestContext.CancellationToken);
 
@@ -129,8 +129,8 @@ public partial class BrokerProcessTests
         Assert.AreEqual(0, section.Lifetime.DisposeCount, "the section is released by ScanReady, not by progress");
 
         broker.WriteSection(section.SectionName, Armed);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanReady(0));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: BrokerFrame.ScanCompleted());
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanReadyFrame(0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanCompletedFrame());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();

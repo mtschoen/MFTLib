@@ -31,7 +31,7 @@ public partial class BrokerProcessTests
         }
         else if (ending == "unroutable")
         {
-            await broker.WriteControlAsync(BrokerFrame.CaughtUp());
+            await broker.WriteControlAsync(new CaughtUpFrame());
         }
         else if (ending == "truncated")
         {

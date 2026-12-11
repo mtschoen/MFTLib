@@ -50,7 +50,7 @@ sealed partial class BrokerProcess
     {
         try
         {
-            await RequestAsync(requestId => BrokerFrame.OpenChannel(requestId, volume, pipeName),
+            await RequestAsync<ChannelOpenedFrame>(requestId => new OpenChannelFrame(requestId, volume, pipeName),
                 BrokerFrameKind.ChannelOpened, cancellationToken).ConfigureAwait(false);
         }
         catch (BrokerChannelLostException exception) when (exception.Volume is null)

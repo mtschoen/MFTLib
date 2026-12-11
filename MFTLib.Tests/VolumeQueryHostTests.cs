@@ -29,16 +29,16 @@ public class VolumeQueryHostTests
         });
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
 
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(2, 'G'));
+        await harness.SendControlAsync(new QueryVolumeFrame(1, 'C'));
+        await harness.SendControlAsync(new QueryVolumeFrame(2, 'G'));
         var replies = new[] { await harness.ReadControlAsync(), await harness.ReadControlAsync() };
 
-        var volumeInfo = replies.Single(f => f.Kind == BrokerFrameKind.VolumeInfo);
+        var volumeInfo = replies.OfType<VolumeInfoFrame>().Single();
         Assert.AreEqual(1u, volumeInfo.RequestId);
         Assert.AreEqual(1024U, volumeInfo.BytesPerFileRecordSegment);
         Assert.AreEqual(8_192_000_000L, volumeInfo.MftValidDataLength);
 
-        var error = replies.Single(f => f.Kind == BrokerFrameKind.Error);
+        var error = replies.OfType<ErrorFrame>().Single();
         Assert.AreEqual(2u, error.RequestId);
         Assert.AreEqual("access denied", error.Message);
     }
@@ -54,8 +54,8 @@ public class VolumeQueryHostTests
             ProcessorCount = null
         }));
 
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(14, 'C'));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(14, 'C'));
+        var frame = await harness.ReadControlAsync<ErrorFrame>();
 
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);
         Assert.AreEqual(14u, frame.RequestId);
@@ -75,11 +75,10 @@ public class VolumeQueryHostTests
         using var blockWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
 
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(5, 'C'));
-        var volumeInfo = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(5, 'C'));
+        var volumeInfo = await harness.ReadControlAsync<VolumeInfoFrame>();
         var scanFrames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: await harness.OpenScanChannelAsync('C'));
 
-        Assert.AreEqual(BrokerFrameKind.VolumeInfo, volumeInfo.Kind, "Expected a VolumeInfo frame from the query");
         Assert.AreEqual(5u, volumeInfo.RequestId);
         Assert.Contains(f => f.Kind == BrokerFrameKind.ScanReady, scanFrames,
             "Expected the scan that followed to still complete");

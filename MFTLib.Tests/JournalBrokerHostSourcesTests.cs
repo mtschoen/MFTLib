@@ -61,8 +61,9 @@ public class JournalBrokerHostSourcesTests
             Assert.AreEqual(stalls, owner.IsCancellationRequested);
             if (stalls)
             {
-                Assert.Contains("MFT parse", frame.Message!);
-                Assert.Contains("30 seconds", frame.Message!);
+                var stalled = (StalledFrame)frame;
+                Assert.Contains("MFT parse", stalled.Message);
+                Assert.Contains("30 seconds", stalled.Message);
             }
         }
         finally

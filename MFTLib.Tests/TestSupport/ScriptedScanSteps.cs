@@ -9,12 +9,11 @@ static class ScriptedScanSteps
     extension(ScriptedBroker broker)
     {
         /// <summary>Answers a scan's volume query, accepts its volume channel, and reads its ArmAndScan order.</summary>
-        public async Task<(Stream Pipe, BrokerFrame Order)> AcceptScanAsync(NtfsVolumeInformation volume)
+        public async Task<(Stream Pipe, ArmAndScanFrame Order)> AcceptScanAsync(NtfsVolumeInformation volume)
         {
             await broker.AnswerQueryVolumeAsync(volume);
             var pipe = await broker.AcceptChannelAsync();
-            var order = await HostChannelHarness.ReadFrameAsync(pipe, broker.CancellationToken)
-                        ?? throw new InvalidOperationException("The scan channel closed before its ArmAndScan order.");
+            var order = await HostChannelHarness.ReadFrameAsync<ArmAndScanFrame>(pipe, broker.CancellationToken);
             return (pipe, order);
         }
 

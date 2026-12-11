@@ -45,17 +45,17 @@ public class GrowUsnJournalHostTests
             }
         }));
 
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(31, 'C', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(31, 'C', 0x08000000, 0x01000000, allowAboveMaximumRecommendedSize));
+        var frame = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
         Assert.AreEqual(allowAboveMaximumRecommendedSize, capturedOverride);
         Assert.AreEqual(BrokerFrameKind.UsnJournalGrowthResult, frame.Kind);
         Assert.AreEqual(31u, frame.RequestId);
-        Assert.AreEqual(expectedOutcome, frame.JournalGrowthOutcome);
-        Assert.AreEqual(0x08000000L, frame.JournalRequestedMaximumSize);
-        Assert.AreEqual(0x10000000L, frame.JournalMaximumRecommendedSize);
-        Assert.AreEqual(0x08000000L, frame.JournalMaximumSize);
-        Assert.AreEqual(0x01000000L, frame.JournalAllocationDelta);
+        Assert.AreEqual(expectedOutcome, frame.Growth.Outcome);
+        Assert.AreEqual(0x08000000L, frame.Growth.RequestedMaximumSize);
+        Assert.AreEqual(0x10000000L, frame.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(0x08000000L, frame.Growth.JournalSettings.MaximumSize);
+        Assert.AreEqual(0x01000000L, frame.Growth.JournalSettings.AllocationDelta);
     }
 
     [TestMethod]
@@ -71,8 +71,8 @@ public class GrowUsnJournalHostTests
                 throw new InvalidOperationException("Refusing to resize: invalid geometry.")
         }));
 
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(32, 'C', 0x08000000, 0x01000000, false));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(32, 'C', 0x08000000, 0x01000000, false));
+        var frame = await harness.ReadControlAsync<ErrorFrame>();
 
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);
         Assert.AreEqual(32u, frame.RequestId);
@@ -90,8 +90,8 @@ public class GrowUsnJournalHostTests
             ProcessorCount = null
         }));
 
-        await harness.SendControlAsync(BrokerFrame.GrowUsnJournal(33, 'C', 0x08000000, 0x01000000, false));
-        var frame = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new GrowUsnJournalFrame(33, 'C', 0x08000000, 0x01000000, false));
+        var frame = await harness.ReadControlAsync<ErrorFrame>();
 
         Assert.AreEqual(BrokerFrameKind.Error, frame.Kind);
         Assert.AreEqual(33u, frame.RequestId);

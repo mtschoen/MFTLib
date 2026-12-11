@@ -16,11 +16,11 @@ public partial class BrokerProtocolTests
             new(0, 0), new(5, 3), new(long.MaxValue, ushort.MaxValue)
         ];
 
-        var frame = RoundTrip(BrokerFrame.ReadInlineContent(requests, 0x1111111122222222));
+        var frame = RoundTrip(new ReadInlineContentFrame(requests, 0x1111111122222222));
 
         Assert.AreEqual(BrokerFrameKind.ReadInlineContent, frame.Kind);
         Assert.AreEqual(0x1111111122222222UL, frame.ExpectedVolumeSerial);
-        Assert.AreSequenceEqual(requests, frame.InlineContentRequests.ToArray());
+        Assert.AreSequenceEqual(requests, frame.Requests.ToArray());
     }
 
     [TestMethod]
@@ -28,25 +28,25 @@ public partial class BrokerProtocolTests
     {
         MftRecordReadRequest[] requests = [new(9, 2), new(9, 2), new(9, 3)];
 
-        var frame = RoundTrip(BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
+        var frame = RoundTrip(new ReadInlineContentFrame(requests, 0xA1B2C3D4));
 
-        Assert.AreSequenceEqual(requests, frame.InlineContentRequests.ToArray(),
+        Assert.AreSequenceEqual(requests, frame.Requests.ToArray(),
             "duplicate requests stay separate requests, in their array order");
     }
 
     [TestMethod]
     public void ReadInlineContent_ZeroRequests_RoundTrip()
     {
-        var frame = RoundTrip(BrokerFrame.ReadInlineContent(ReadOnlyMemory<MftRecordReadRequest>.Empty, 0xA1B2C3D4));
+        var frame = RoundTrip(new ReadInlineContentFrame(ReadOnlyMemory<MftRecordReadRequest>.Empty, 0xA1B2C3D4));
 
-        Assert.AreEqual(0, frame.InlineContentRequests.Length);
+        Assert.AreEqual(0, frame.Requests.Length);
     }
 
     [TestMethod]
     public void ReadInlineContent_GoldenBytesPinTheLayout()
     {
         AssertWireBytes(
-            BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(0x0102, 0x0A0B) }, 0x11223344A1B2C3D4),
+            new ReadInlineContentFrame(new[] { new MftRecordReadRequest(0x0102, 0x0A0B) }, 0x11223344A1B2C3D4),
             [
                 23, 0, 0, 0, // length: kind, volume serial, count and one 10-byte request
                 19, // ReadInlineContent
@@ -63,7 +63,7 @@ public partial class BrokerProtocolTests
         var requests = new MftRecordReadRequest[BrokerProtocol.MaximumInlineContentRequestsPerFrame];
         var buffer = new ArrayBufferWriter<byte>();
 
-        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, new ReadInlineContentFrame(requests, 0xA1B2C3D4));
 
         Assert.IsLessThanOrEqualTo(BrokerFrameStream.MaximumFrameLength + 4, buffer.WrittenCount);
         Assert.IsGreaterThan(BrokerFrameStream.MaximumFrameLength + 4 - BrokerProtocol.InlineContentRequestBytes,
@@ -74,12 +74,12 @@ public partial class BrokerProtocolTests
         Assert.AreEqual(16_777_217, buffer.WrittenCount);
         Assert.AreEqual(16_777_213, BitConverter.ToInt32(buffer.WrittenSpan[..4]));
         Assert.AreEqual(1_677_720, BitConverter.ToInt32(buffer.WrittenSpan[13..17]));
-        var frame = BrokerProtocol.ReadFrame(buffer.WrittenSpan, out var consumed);
+        var frame = (ReadInlineContentFrame)BrokerProtocol.ReadFrame(buffer.WrittenSpan, out var consumed);
         Assert.AreEqual(buffer.WrittenCount, consumed, "the frame at the exact boundary decodes whole");
-        Assert.AreEqual(requests.Length, frame.InlineContentRequests.Length);
+        Assert.AreEqual(requests.Length, frame.Requests.Length);
         var oneMore = Assert.ThrowsExactly<InvalidOperationException>(() => BrokerProtocol.Write(
             new ArrayBufferWriter<byte>(),
-            BrokerFrame.ReadInlineContent(new MftRecordReadRequest[requests.Length + 1], 0xA1B2C3D4)));
+            new ReadInlineContentFrame(new MftRecordReadRequest[requests.Length + 1], 0xA1B2C3D4)));
         Assert.Contains("16777223 bytes", oneMore.Message, "one more request would declare 16,777,223 bytes");
     }
 
@@ -94,7 +94,7 @@ public partial class BrokerProtocolTests
                  })
         {
             var buffer = new ArrayBufferWriter<byte>();
-            BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4));
+            BrokerProtocol.Write(buffer, new ReadInlineContentFrame(requests, 0xA1B2C3D4));
 
             var exception = Assert.ThrowsExactly<InvalidDataException>(() =>
                 BrokerProtocol.ReadFrame(buffer.WrittenSpan, out _));
@@ -109,7 +109,7 @@ public partial class BrokerProtocolTests
         foreach (var count in new byte[][] { [2, 0, 0, 0], [0xFF, 0xFF, 0xFF, 0xFF] })
         {
             var buffer = new ArrayBufferWriter<byte>();
-            BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(1, 1) }, 0xA1B2C3D4));
+            BrokerProtocol.Write(buffer, new ReadInlineContentFrame(new[] { new MftRecordReadRequest(1, 1) }, 0xA1B2C3D4));
             var bytes = buffer.WrittenSpan.ToArray();
 
             count.CopyTo(bytes, 13);
@@ -133,18 +133,18 @@ public partial class BrokerProtocolTests
             new(6, InlineContentOutcome.Unreadable, 5, 0)
         ];
 
-        var frame = RoundTrip(BrokerFrame.InlineContentBatch(answers, content));
+        var frame = RoundTrip(new InlineContentBatchFrame(answers, content));
 
         Assert.AreEqual(BrokerFrameKind.InlineContentBatch, frame.Kind);
-        Assert.AreSequenceEqual(answers, frame.InlineContentAnswers);
-        Assert.AreSequenceEqual(content, frame.InlineContent.ToArray());
+        Assert.AreSequenceEqual(answers, frame.Answers);
+        Assert.AreSequenceEqual(content, frame.Content.ToArray());
     }
 
     [TestMethod]
     public void InlineContentBatch_GoldenBytesPinTheLayout()
     {
         AssertWireBytes(
-            BrokerFrame.InlineContentBatch(
+            new InlineContentBatchFrame(
                 [new BrokerInlineContentAnswer(3, InlineContentOutcome.Returned, 0, 2)], new byte[] { 0xAA, 0xBB }),
             [
                 16, 0, 0, 0, // length: kind, count and one answer of 9 fixed bytes and 2 content bytes
@@ -161,7 +161,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_InlineContentBatch_UnknownOutcome_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.InlineContentBatch(
+        BrokerProtocol.Write(buffer, new InlineContentBatchFrame(
             [new BrokerInlineContentAnswer(0, InlineContentOutcome.NotInline, 0, 0)], ReadOnlyMemory<byte>.Empty));
         var bytes = buffer.WrittenSpan.ToArray();
 
@@ -176,7 +176,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_InlineContentBatch_ContentOnAnAnswerThatIsNotReturned_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.InlineContentBatch(
+        BrokerProtocol.Write(buffer, new InlineContentBatchFrame(
             [new BrokerInlineContentAnswer(0, InlineContentOutcome.NotInline, 0, 2)], new byte[] { 1, 2 }));
 
         var exception = Assert.ThrowsExactly<InvalidDataException>(() =>
@@ -189,7 +189,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_InlineContentBatch_ContentLengthBeyondThePayload_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.InlineContentBatch(
+        BrokerProtocol.Write(buffer, new InlineContentBatchFrame(
             [new BrokerInlineContentAnswer(0, InlineContentOutcome.Returned, 0, 2)], new byte[] { 1, 2 }));
         var bytes = buffer.WrittenSpan.ToArray();
 
@@ -202,10 +202,10 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void InlineContentCompleted_RoundTripsWithoutAPayload()
     {
-        var frame = RoundTrip(BrokerFrame.InlineContentCompleted());
+        var frame = RoundTrip(new InlineContentCompletedFrame());
 
         Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frame.Kind);
-        AssertWireBytes(BrokerFrame.InlineContentCompleted(),
+        AssertWireBytes(new InlineContentCompletedFrame(),
             [1, 0, 0, 0, 21]);
     }
 

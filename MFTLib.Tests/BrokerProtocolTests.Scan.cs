@@ -20,21 +20,19 @@ public partial class BrokerProtocolTests
     [DataRow(true, true)]
     public void ArmAndScan_RoundTripsSectionAndFlags(bool includeFreed, bool deleteOnClose)
     {
-        var frame = RoundTrip(BrokerFrame.ArmAndScan("mftlib-scan-C", includeFreed, deleteOnClose, expectedVolumeSerial: 0));
+        var frame = RoundTrip(new ArmAndScanFrame("mftlib-scan-C", includeFreed, deleteOnClose, ExpectedVolumeSerial: 0));
 
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, frame.Kind);
         Assert.AreEqual("mftlib-scan-C", frame.SectionName);
         Assert.AreEqual(includeFreed, frame.IncludeFreed);
         Assert.AreEqual(deleteOnClose, frame.DeleteOnClose);
-        Assert.IsNull(frame.Volume, "The volume pipe names no volume.");
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
     public void ReadFrame_ArmAndScan_UnknownIncludeFreedValue_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("s", includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
+        BrokerProtocol.Write(buffer, new ArmAndScanFrame("s", IncludeFreed: true, DeleteOnClose: false, ExpectedVolumeSerial: 0));
         var bytes = buffer.WrittenSpan.ToArray();
 
         // length prefix 4 + kind 1 + section (4 + 2) = the flag's offset.
@@ -48,35 +46,31 @@ public partial class BrokerProtocolTests
     public void StartWatchFrame_RoundTrips_Cursor()
     {
         var cursor = new UsnJournalCursor(1UL, 100L);
-        var frame = RoundTrip(BrokerFrame.StartWatch(cursor));
+        var frame = RoundTrip(new StartWatchFrame(cursor));
 
         Assert.AreEqual(BrokerFrameKind.StartWatch, frame.Kind);
         Assert.AreEqual(cursor, frame.Cursor);
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
     public void CursorFrame_RoundTrips_Cursor()
     {
         var cursor = new UsnJournalCursor(12345UL, 67890L);
-        var frame = RoundTrip(BrokerFrame.ArmedCursor(cursor));
+        var frame = RoundTrip(new CursorFrame(cursor));
 
         Assert.AreEqual(BrokerFrameKind.Cursor, frame.Kind);
         Assert.AreEqual(cursor, frame.Cursor);
-        Assert.IsNull(frame.Volume);
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
     public void ScanProgressFrame_RoundTrips_AllFields()
     {
         var progress = BlockWriteProgress.Scanning(1000, 5000);
-        var frame = RoundTrip(BrokerFrame.ScanProgress(progress));
+        var frame = RoundTrip(new ScanProgressFrame(progress));
 
         Assert.AreEqual(BrokerFrameKind.ScanProgress, frame.Kind);
-        Assert.IsNotNull(frame.Progress);
-        Assert.AreEqual(progress, frame.Progress.Value);
-        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress.Value.Phase);
+        Assert.AreEqual(progress, frame.Progress);
+        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress.Phase);
     }
 
     [TestMethod]
@@ -87,19 +81,19 @@ public partial class BrokerProtocolTests
     public void ScanProgressFrame_RoundTrips_NullableTotal(long? totalRecords)
     {
         var progress = BlockWriteProgress.Scanning(500, totalRecords);
-        var frame = RoundTrip(BrokerFrame.ScanProgress(progress));
+        var frame = RoundTrip(new ScanProgressFrame(progress));
 
-        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress!.Value.Phase);
-        Assert.AreEqual(totalRecords, frame.Progress.Value.TotalRecords);
-        Assert.AreEqual(500L, frame.Progress.Value.RecordsProcessed);
+        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress.Phase);
+        Assert.AreEqual(totalRecords, frame.Progress.TotalRecords);
+        Assert.AreEqual(500L, frame.Progress.RecordsProcessed);
     }
 
     [TestMethod]
     public void ScanProgressFrame_RoundTrips_IndexingSample()
     {
-        var frame = RoundTrip(BrokerFrame.ScanProgress(BlockWriteProgress.Indexing));
+        var frame = RoundTrip(new ScanProgressFrame(BlockWriteProgress.Indexing));
 
-        Assert.AreEqual(BlockWriteProgress.Indexing, frame.Progress!.Value);
+        Assert.AreEqual(BlockWriteProgress.Indexing, frame.Progress);
     }
 
     [TestMethod]
@@ -123,11 +117,10 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void CatchUpLostFrame_RoundTrips_EveryLossField()
     {
-        var frame = RoundTrip(BrokerFrame.CatchUpLost(FullLoss));
+        var frame = RoundTrip(new CatchUpLostFrame(FullLoss));
 
         Assert.AreEqual(BrokerFrameKind.CatchUpLost, frame.Kind);
-        Assert.IsNull(frame.Message);
-        var loss = frame.RequireCatchUpLoss('C');
+        var loss = frame.ToCheckpointLoss('C');
         Assert.AreEqual('C', loss.Volume);
         Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, loss.DetectedDuring);
         Assert.AreEqual(JournalCheckpointLossCause.CheckpointTrimmed, loss.Cause);
@@ -149,9 +142,9 @@ public partial class BrokerProtocolTests
             BytesBehind = null,
             SizeThatWouldHaveRetained = null
         };
-        var frame = RoundTrip(BrokerFrame.CatchUpLost(recreated));
+        var frame = RoundTrip(new CatchUpLostFrame(recreated));
 
-        var loss = frame.RequireCatchUpLoss('D');
+        var loss = frame.ToCheckpointLoss('D');
         Assert.AreEqual('D', loss.Volume, "The volume is the channel's, not the wire's.");
         Assert.AreEqual(JournalCheckpointLossCause.JournalRecreated, loss.Cause);
         Assert.IsNull(loss.BytesBehind);
@@ -162,16 +155,16 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void CatchUpLostFrame_RoundTrips_NegativeBytesBehind()
     {
-        var frame = RoundTrip(BrokerFrame.CatchUpLost(FullLoss with { BytesBehind = -1 }));
+        var frame = RoundTrip(new CatchUpLostFrame(FullLoss with { BytesBehind = -1 }));
 
-        Assert.AreEqual(-1L, frame.RequireCatchUpLoss('C').BytesBehind, "A present value of -1 is not the absent marker.");
+        Assert.AreEqual(-1L, frame.ToCheckpointLoss('C').BytesBehind, "A present value of -1 is not the absent marker.");
     }
 
     [TestMethod]
     public void ReadFrame_CatchUpLost_UnknownCause_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.CatchUpLost(FullLoss with { Cause = (JournalCheckpointLossCause)42 }));
+        BrokerProtocol.Write(buffer, new CatchUpLostFrame(FullLoss with { Cause = (JournalCheckpointLossCause)42 }));
 
         var exception = Assert.ThrowsExactly<InvalidDataException>(() =>
             BrokerProtocol.ReadFrame(buffer.WrittenSpan, out _));
@@ -181,21 +174,18 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void ScanReadyFrame_RoundTrips_SkippedRecordCount()
     {
-        var frame = RoundTrip(BrokerFrame.ScanReady(3));
+        var frame = RoundTrip(new ScanReadyFrame(3));
 
         Assert.AreEqual(BrokerFrameKind.ScanReady, frame.Kind);
         Assert.AreEqual(3L, frame.SkippedRecordCount);
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
     public void ScanCompletedFrame_RoundTrips_NoPayload()
     {
-        var frame = RoundTrip(BrokerFrame.ScanCompleted());
+        var frame = RoundTrip(new ScanCompletedFrame());
 
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frame.Kind);
-        Assert.AreEqual(default(UsnJournalCursor), frame.Cursor);
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
@@ -208,19 +198,18 @@ public partial class BrokerProtocolTests
         };
         var cursor = new UsnJournalCursor(99UL, 20L);
 
-        var frame = RoundTrip(BrokerFrame.JournalBatch(cursor, entries, []));
+        var frame = RoundTrip(new JournalBatchFrame(cursor, entries, []));
 
         Assert.AreEqual(BrokerFrameKind.JournalBatch, frame.Kind);
         Assert.AreEqual(cursor, frame.Cursor);
         Assert.HasCount(2, frame.Entries);
         Assert.AreEqual("b", frame.Entries[1].FileName);
-        Assert.IsNull(frame.Volume);
     }
 
     [TestMethod]
     public void JournalBatchFrame_EmptyEntries_RoundTrips()
     {
-        var frame = RoundTrip(BrokerFrame.JournalBatch(
+        var frame = RoundTrip(new JournalBatchFrame(
             new UsnJournalCursor(1UL, 0L), [], []));
 
         Assert.AreEqual(BrokerFrameKind.JournalBatch, frame.Kind);
@@ -230,10 +219,9 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void CaughtUpFrame_RoundTrips_NoPayload()
     {
-        var frame = RoundTrip(BrokerFrame.CaughtUp());
+        var frame = RoundTrip(new CaughtUpFrame());
 
         Assert.AreEqual(BrokerFrameKind.CaughtUp, frame.Kind);
-        Assert.IsEmpty(frame.Entries);
     }
 
     [TestMethod]
@@ -242,7 +230,7 @@ public partial class BrokerProtocolTests
     [DataRow(false, true, (byte)0, (byte)1)]
     public void WireBytes_Golden_ArmAndScanFrame(bool includeFreed, bool deleteOnClose, byte expectedFreedByte, byte expectedDeleteByte)
     {
-        AssertWireBytes(BrokerFrame.ArmAndScan("C", includeFreed, deleteOnClose, expectedVolumeSerial: 0),
+        AssertWireBytes(new ArmAndScanFrame("C", includeFreed, deleteOnClose, ExpectedVolumeSerial: 0),
         [
             0x11, 0x00, 0x00, 0x00, // totalLength = 17
             0x0A, // kind = ArmAndScan
@@ -256,7 +244,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_ArmAndScanFrame_CarriesTheExpectedVolumeSerialLittleEndian()
     {
-        AssertWireBytes(BrokerFrame.ArmAndScan("C", false, false, 0x11223344A1B2C3D4UL),
+        AssertWireBytes(new ArmAndScanFrame("C", false, false, 0x11223344A1B2C3D4UL),
         [
             0x11, 0x00, 0x00, 0x00, 0x0A, 0x02, 0x00, 0x00, 0x00, 0x43, 0x00, 0x00, 0x00,
             0xD4, 0xC3, 0xB2, 0xA1, 0x44, 0x33, 0x22, 0x11
@@ -271,7 +259,7 @@ public partial class BrokerProtocolTests
     [DataRow(ulong.MaxValue)]
     public void ArmAndScan_RoundTripsTheExpectedVolumeSerial(ulong serial)
     {
-        var frame = RoundTrip(BrokerFrame.ArmAndScan("mftlib-scan-C", false, true, serial));
+        var frame = RoundTrip(new ArmAndScanFrame("mftlib-scan-C", false, true, serial));
 
         Assert.AreEqual(frame.ExpectedVolumeSerial, serial);
     }
@@ -280,7 +268,7 @@ public partial class BrokerProtocolTests
     public void ReadFrame_ArmAndScan_MissingSerial_ThrowsInvalidDataException()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("s", true, false, 7));
+        BrokerProtocol.Write(buffer, new ArmAndScanFrame("s", true, false, 7));
         var bytes = buffer.WrittenSpan[..^8].ToArray();
         bytes[0] -= 8;
 
@@ -290,7 +278,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_CursorFrame()
     {
-        AssertWireBytes(BrokerFrame.ArmedCursor(new UsnJournalCursor(1UL, 2L)),
+        AssertWireBytes(new CursorFrame(new UsnJournalCursor(1UL, 2L)),
         [
             0x11, 0x00, 0x00, 0x00, // totalLength = 17
             0x0B, // kind = Cursor
@@ -302,7 +290,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_ScanProgressFrame()
     {
-        AssertWireBytes(BrokerFrame.ScanProgress(
+        AssertWireBytes(new ScanProgressFrame(
                 BlockWriteProgress.Scanning(100, 300)),
         [
             0x16, 0x00, 0x00, 0x00, // totalLength = 22
@@ -316,7 +304,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_ScanProgressFrame_IndexingSample()
     {
-        AssertWireBytes(BrokerFrame.ScanProgress(
+        AssertWireBytes(new ScanProgressFrame(
                 BlockWriteProgress.Indexing),
         [
             0x16, 0x00, 0x00, 0x00, // totalLength = 22
@@ -330,7 +318,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_ScanReadyFrame()
     {
-        AssertWireBytes(BrokerFrame.ScanReady(3),
+        AssertWireBytes(new ScanReadyFrame(3),
         [
             0x09, 0x00, 0x00, 0x00, // totalLength = 9
             0x0E, // kind = ScanReady
@@ -341,7 +329,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_ScanCompletedFrame()
     {
-        AssertWireBytes(BrokerFrame.ScanCompleted(),
+        AssertWireBytes(new ScanCompletedFrame(),
         [
             0x01, 0x00, 0x00, 0x00, // totalLength = 1
             0x12 // kind = ScanCompleted
@@ -361,7 +349,7 @@ public partial class BrokerProtocolTests
             BytesBehind = 6,
             SizeThatWouldHaveRetained = null
         };
-        AssertWireBytes(BrokerFrame.CatchUpLost(loss),
+        AssertWireBytes(new CatchUpLostFrame(loss),
         [
             0x3F, 0x00, 0x00, 0x00, // totalLength = 63
             0x0D, // kind = CatchUpLost
@@ -380,7 +368,7 @@ public partial class BrokerProtocolTests
     public void WireBytes_Golden_JournalBatchFrame()
     {
         AssertWireBytes(
-            BrokerFrame.JournalBatch(new UsnJournalCursor(1UL, 2L), [], []),
+            new JournalBatchFrame(new UsnJournalCursor(1UL, 2L), [], []),
             [
                 0x19, 0x00, 0x00, 0x00, // totalLength = 25
                 0x0F, // kind = JournalBatch
@@ -395,7 +383,7 @@ public partial class BrokerProtocolTests
     public void WireBytes_Golden_JournalBatchFrameWithAFileName()
     {
         AssertWireBytes(
-            BrokerFrame.JournalBatch(new UsnJournalCursor(1UL, 2L), [],
+            new JournalBatchFrame(new UsnJournalCursor(1UL, 2L), [],
                 [new FileNameResolution(30, 6, FileNameLookupOutcome.Resolved, 21, "a")]),
             [
                 0x32, 0x00, 0x00, 0x00, // totalLength = 50
@@ -423,7 +411,7 @@ public partial class BrokerProtocolTests
             FileNameResolution.Unreadable(32, 1)
         ];
 
-        var frame = RoundTrip(BrokerFrame.JournalBatch(new UsnJournalCursor(7UL, 110L), [], fileNames));
+        var frame = RoundTrip(new JournalBatchFrame(new UsnJournalCursor(7UL, 110L), [], fileNames));
 
         CollectionAssert.AreEqual(fileNames, frame.FileNames);
     }
@@ -437,7 +425,7 @@ public partial class BrokerProtocolTests
         ulong parentRecordNumber, string name, string expectedMessage)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.JournalBatch(new UsnJournalCursor(1UL, 2L), [],
+        BrokerProtocol.Write(buffer, new JournalBatchFrame(new UsnJournalCursor(1UL, 2L), [],
             [new FileNameResolution(30, 6, (FileNameLookupOutcome)outcome, parentRecordNumber, name)]));
 
         var exception = Assert.ThrowsExactly<InvalidDataException>(() =>
@@ -449,7 +437,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void WireBytes_Golden_StartWatchFrame()
     {
-        AssertWireBytes(BrokerFrame.StartWatch(new UsnJournalCursor(1UL, 2L)),
+        AssertWireBytes(new StartWatchFrame(new UsnJournalCursor(1UL, 2L)),
         [
             0x11, 0x00, 0x00, 0x00, // totalLength = 17
             0x10, // kind = StartWatch
@@ -464,7 +452,7 @@ public partial class BrokerProtocolTests
         var cursor = new UsnJournalCursor(7UL, 110L);
         var entries = new[] { JournalEntries.Create(1, 10, "a") };
 
-        var frame = BrokerFrame.JournalBatch(cursor, entries, []);
+        var frame = new JournalBatchFrame(cursor, entries, []);
 
         Assert.AreEqual(BrokerFrameKind.JournalBatch, frame.Kind);
         Assert.AreEqual(cursor, frame.Cursor);
@@ -476,11 +464,10 @@ public partial class BrokerProtocolTests
     {
         var progress = BlockWriteProgress.Scanning(10, 30);
 
-        var frame = BrokerFrame.ScanProgress(progress);
+        var frame = new ScanProgressFrame(progress);
 
         Assert.AreEqual(BrokerFrameKind.ScanProgress, frame.Kind);
         Assert.AreEqual(progress, frame.Progress);
-        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress!.Value.Phase);
-        Assert.IsEmpty(frame.Entries);
+        Assert.AreEqual(BlockScanPhase.Scanning, frame.Progress.Phase);
     }
 }

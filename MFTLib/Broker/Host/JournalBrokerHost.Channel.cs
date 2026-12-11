@@ -18,7 +18,7 @@ sealed partial class JournalBrokerHost
 
     static Task WriteChannelErrorAsync(VolumeChannel channel, string message, CancellationToken cancellationToken)
     {
-        return channel.Pipe.WriteFrameAsync(BrokerFrame.Error(0, message),
+        return channel.Pipe.WriteFrameAsync(new ErrorFrame(0, message),
             cancellationToken);
     }
 
@@ -26,10 +26,10 @@ sealed partial class JournalBrokerHost
     // On success the reply is ChannelOpened and the channel is served on its own tracked task; on
     // failure or timeout the reply is Error with the request id, and a connection that arrives
     // after the host stopped waiting for it is disposed.
-    async Task OpenChannelAsync(ControlSession session, BrokerFrame request)
+    async Task OpenChannelAsync(ControlSession session, OpenChannelFrame request)
     {
         var requestId = request.RequestId;
-        var volume = request.RequireVolume();
+        var volume = request.Volume;
         string pipeName;
         try
         {
@@ -48,7 +48,7 @@ sealed partial class JournalBrokerHost
 
         try
         {
-            await WriteControlFrameAsync(session, BrokerFrame.ChannelOpened(requestId))
+            await WriteControlFrameAsync(session, new ChannelOpenedFrame(requestId))
                 .ConfigureAwait(false);
         }
         catch
@@ -166,11 +166,11 @@ sealed partial class JournalBrokerHost
     Task RunChannelOperationAsync(VolumeChannel channel, BrokerFrame request, IBlockSectionWriter? blockSectionWriter,
         CancellationToken cancellationToken)
     {
-        return request.Kind switch
+        return request switch
         {
-            BrokerFrameKind.ArmAndScan => RunScanAsync(channel, request, blockSectionWriter, cancellationToken),
-            BrokerFrameKind.StartWatch => StreamWatchAsync(channel, request.Cursor, cancellationToken),
-            BrokerFrameKind.ReadInlineContent => RunInlineContentAsync(channel, request, cancellationToken),
+            ArmAndScanFrame armAndScan => RunScanAsync(channel, armAndScan, blockSectionWriter, cancellationToken),
+            StartWatchFrame startWatch => StreamWatchAsync(channel, startWatch.Cursor, cancellationToken),
+            ReadInlineContentFrame readInlineContent => RunInlineContentAsync(channel, readInlineContent, cancellationToken),
             _ => WriteChannelErrorAsync(channel,
                 $"{request.Kind} is not a volume channel request; expected ArmAndScan, StartWatch or ReadInlineContent",
                 cancellationToken)

@@ -69,7 +69,7 @@ public sealed class PipeNamesTests
     public void UniqueBrokerFrame_ProducesValidBrokerFramePipeName()
     {
         var name = PipeNames.UniqueBrokerFrame(OperatingSystem.IsLinux() ? "/tmp" : null);
-        Assert.AreEqual(name, BrokerFrame.OpenChannel(1, 'C', name).RequirePipeName());
+        Assert.AreEqual(name, new OpenChannelFrame(1, 'C', name).RequirePipeName());
     }
 
     static async Task WithTempRootAsync(int length, Func<string, Task> body)

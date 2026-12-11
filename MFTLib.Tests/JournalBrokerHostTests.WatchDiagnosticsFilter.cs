@@ -64,8 +64,9 @@ public partial class JournalBrokerHostTests
             // No JournalBatch for the filtered-empty first batch, but the CaughtUp marker still
             // fires because its cursor (7,150) passed the arm-time tip (7,140).
             Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)]);
-            Assert.HasCount(1, frames[1].Entries);
-            Assert.AreEqual("real.txt", frames[1].Entries[0].FileName);
+            var batch = (JournalBatchFrame)frames[1];
+            Assert.HasCount(1, batch.Entries);
+            Assert.AreEqual("real.txt", batch.Entries[0].FileName);
         }
         finally
         {
@@ -101,8 +102,8 @@ public partial class JournalBrokerHostTests
             var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.HasCount(1, frames);
-            Assert.AreEqual(BrokerFrameKind.JournalBatch, frames[0].Kind);
-            Assert.HasCount(3, frames[0].Entries);
+            var batch = (JournalBatchFrame)frames[0];
+            Assert.HasCount(3, batch.Entries);
         }
         finally
         {
@@ -129,8 +130,8 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, frames[0].Kind);
-        Assert.HasCount(2, frames[0].Entries);
+        var batch = (JournalBatchFrame)frames[0];
+        Assert.HasCount(2, batch.Entries);
     }
 
     [TestMethod]
@@ -150,9 +151,7 @@ public partial class JournalBrokerHostTests
             var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
             Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.JournalBatch, frames);
-            var completed = frames.Single(frame => frame.Kind == BrokerFrameKind.ScanCompleted);
-            Assert.AreEqual(default(UsnJournalCursor), completed.Cursor);
-            Assert.IsEmpty(completed.Entries);
+            _ = frames.OfType<ScanCompletedFrame>().Single();
         }
         finally
         {

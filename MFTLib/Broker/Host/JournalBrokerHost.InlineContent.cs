@@ -24,7 +24,7 @@ sealed partial class JournalBrokerHost
     // only this read. The pipe publishes Processing when the read starts and for every answer, and every frame write
     // restarts the progress clock too, so a read that keeps answering keeps its channel alive even before a batch fills.
     // A read is not admitted to the parse-thread budget: it parses nothing and reads only the requested records.
-    async Task RunInlineContentAsync(VolumeChannel channel, BrokerFrame request, CancellationToken cancellationToken)
+    async Task RunInlineContentAsync(VolumeChannel channel, ReadInlineContentFrame request, CancellationToken cancellationToken)
     {
         try
         {
@@ -35,7 +35,7 @@ sealed partial class JournalBrokerHost
             Exception? readFailure = null;
             try
             {
-                await read.ReadAsync(_volumeAccess, request.ExpectedVolumeSerial, request.InlineContentRequests)
+                await read.ReadAsync(_volumeAccess, request.ExpectedVolumeSerial, request.Requests)
                     .ConfigureAwait(false);
             }
             catch (Exception exception)
@@ -55,7 +55,7 @@ sealed partial class JournalBrokerHost
             }
 
             await channel.Pipe.WriteFrameAsync(
-                BrokerFrame.InlineContentCompleted(),
+                new InlineContentCompletedFrame(),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException
@@ -73,7 +73,7 @@ sealed partial class JournalBrokerHost
         readonly VolumeChannel _channel;
         readonly CancellationToken _channelToken;
         readonly CancellationTokenSource _cancellation;
-        readonly Channel<BrokerFrame> _batches = Channel.CreateUnbounded<BrokerFrame>(
+        readonly Channel<InlineContentBatchFrame> _batches = Channel.CreateUnbounded<InlineContentBatchFrame>(
             new UnboundedChannelOptions { SingleReader = true });
         readonly SemaphoreSlim _credits = new(InlineContentBatchesInFlight);
         readonly List<BrokerInlineContentAnswer> _answers = [];
@@ -148,7 +148,7 @@ sealed partial class JournalBrokerHost
 
             _credits.Wait(Token);
             _channel.Pipe.Processing(InlineContentStep);
-            _batches.Writer.TryWrite(BrokerFrame.InlineContentBatch([.. _answers], _content.WrittenMemory.ToArray()));
+            _batches.Writer.TryWrite(new InlineContentBatchFrame([.. _answers], _content.WrittenMemory.ToArray()));
             _answers.Clear();
             _content.ResetWrittenCount();
             _payloadBytes = 0;

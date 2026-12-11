@@ -251,8 +251,7 @@ public partial class JournalBrokerHostLivenessTests
 
         var rest = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, includeHeartbeats: true);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Stalled, rest, "60 seconds of progress never stalls.");
-        Assert.AreEqual(BrokerFrameKind.ScanCompleted, rest[^1].Kind);
-        Assert.IsEmpty(rest[^1].Entries, "The chunks the catch-up read stay on the host.");
+        Assert.IsInstanceOfType<ScanCompletedFrame>(rest[^1]);
     }
 
     [TestMethod]
@@ -308,7 +307,7 @@ public partial class JournalBrokerHostLivenessTests
         try
         {
             pipe.Processing("scan");
-            var write = pipe.WriteFrameAsync(BrokerFrame.Heartbeat(), CancellationToken.None);
+            var write = pipe.WriteFrameAsync(new HeartbeatFrame(), CancellationToken.None);
             await gate.Entered.WaitAsync(TestContext.CancellationToken);
 
             clock.Advance(BrokerLiveness.ProcessingLimit + BrokerLiveness.HeartbeatInterval);

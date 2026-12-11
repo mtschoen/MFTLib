@@ -221,7 +221,7 @@ public partial class BrokerProcessTests
         try
         {
             await using var channel = await broker.Process.OpenChannelAsync('C',
-                    BrokerFrame.StartWatch(Armed), CancellationToken.None)
+                    new StartWatchFrame(Armed), CancellationToken.None)
                 .WaitAsync(TestContext.CancellationToken);
             await watching.Entered.WaitAsync(TestContext.CancellationToken);
         }
@@ -264,17 +264,17 @@ public partial class BrokerProcessTests
             });
 
         await using var first = await broker.Process.OpenChannelAsync('C',
-                BrokerFrame.StartWatch(Armed), CancellationToken.None)
+                new StartWatchFrame(Armed), CancellationToken.None)
             .WaitAsync(TestContext.CancellationToken);
         await using var second = await broker.Process.OpenChannelAsync('C',
-                BrokerFrame.StartWatch(Armed), CancellationToken.None)
+                new StartWatchFrame(Armed), CancellationToken.None)
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.HasCount(2, connectedPipes);
         Assert.AreNotEqual(connectedPipes[0], connectedPipes[1]);
         foreach (var pipeName in connectedPipes)
         {
-            Assert.AreEqual(pipeName, BrokerFrame.OpenChannel(1, 'C', pipeName).RequirePipeName());
+            Assert.AreEqual(pipeName, new OpenChannelFrame(1, 'C', pipeName).RequirePipeName());
         }
     }
 

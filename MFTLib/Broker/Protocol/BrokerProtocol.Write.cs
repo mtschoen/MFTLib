@@ -9,124 +9,114 @@ static partial class BrokerProtocol
     // The one encode entry beside ReadFrame: writes the frame's length prefix, kind byte and payload.
     public static void Write(IBufferWriter<byte> writer, BrokerFrame frame)
     {
-        switch (frame.Kind)
+        switch (frame)
         {
-            case BrokerFrameKind.OpenChannel:
-                WriteOpenChannel(writer, frame);
+            case OpenChannelFrame typed:
+                WriteOpenChannel(writer, typed);
                 break;
-            case BrokerFrameKind.ChannelOpened:
-                WriteChannelOpened(writer, frame);
+            case ChannelOpenedFrame typed:
+                WriteChannelOpened(writer, typed);
                 break;
-            case BrokerFrameKind.QueryVolume:
-                WriteQueryVolume(writer, frame);
+            case QueryVolumeFrame typed:
+                WriteQueryVolume(writer, typed);
                 break;
-            case BrokerFrameKind.VolumeInfo:
-                WriteVolumeInfo(writer, frame);
+            case VolumeInfoFrame typed:
+                WriteVolumeInfo(writer, typed);
                 break;
-            case BrokerFrameKind.GrowUsnJournal:
-                WriteGrowUsnJournal(writer, frame);
+            case GrowUsnJournalFrame typed:
+                WriteGrowUsnJournal(writer, typed);
                 break;
-            case BrokerFrameKind.UsnJournalGrowthResult:
-                WriteUsnJournalGrowthResult(writer, frame);
+            case UsnJournalGrowthResultFrame typed:
+                WriteUsnJournalGrowthResult(writer, typed);
                 break;
-            case BrokerFrameKind.Error:
-                WriteError(writer, frame);
+            case ErrorFrame typed:
+                WriteError(writer, typed);
                 break;
-            case BrokerFrameKind.Heartbeat:
-                WriteHeartbeat(writer, frame);
+            case StalledFrame typed:
+                WriteStalled(writer, typed);
                 break;
-            case BrokerFrameKind.Stalled:
-                WriteStalled(writer, frame);
+            case ArmAndScanFrame typed:
+                WriteArmAndScan(writer, typed);
                 break;
-            case BrokerFrameKind.ArmAndScan:
-                WriteArmAndScan(writer, frame);
+            case CursorFrame typed:
+                WriteCursor(writer, typed);
                 break;
-            case BrokerFrameKind.Cursor:
-                WriteCursor(writer, frame);
+            case ScanProgressFrame typed:
+                WriteScanProgress(writer, typed);
                 break;
-            case BrokerFrameKind.ScanProgress:
-                WriteScanProgress(writer, frame);
+            case CatchUpLostFrame typed:
+                WriteCatchUpLost(writer, typed);
                 break;
-            case BrokerFrameKind.CatchUpLost:
-                WriteCatchUpLost(writer, frame);
+            case ScanReadyFrame typed:
+                WriteScanReady(writer, typed);
                 break;
-            case BrokerFrameKind.ScanReady:
-                WriteScanReady(writer, frame);
+            case JournalBatchFrame typed:
+                WriteJournalBatch(writer, typed);
                 break;
-            case BrokerFrameKind.JournalBatch:
-                WriteJournalBatch(writer, frame);
+            case StartWatchFrame typed:
+                WriteStartWatch(writer, typed);
                 break;
-            case BrokerFrameKind.StartWatch:
-                WriteStartWatch(writer, frame);
+            case ReadInlineContentFrame typed:
+                WriteReadInlineContent(writer, typed);
                 break;
-            case BrokerFrameKind.CaughtUp:
-                WriteCaughtUp(writer, frame);
+            case InlineContentBatchFrame typed:
+                WriteInlineContentBatch(writer, typed);
                 break;
-            case BrokerFrameKind.ScanCompleted:
-                WriteScanCompleted(writer, frame);
+            case HeartbeatFrame or CaughtUpFrame or ScanCompletedFrame or InlineContentCompletedFrame:
+                new PayloadWriter().WriteTo(writer, frame.Kind);
                 break;
-            case BrokerFrameKind.ReadInlineContent:
-                WriteReadInlineContent(writer, frame);
-                break;
-            case BrokerFrameKind.InlineContentBatch:
-                WriteInlineContentBatch(writer, frame);
-                break;
-            case BrokerFrameKind.InlineContentCompleted:
-                WriteInlineContentCompleted(writer, frame);
-                break;
-            default:
-                throw new InvalidDataException($"Unknown frame kind: {frame.Kind}");
         }
     }
 
     // Control pipe
 
     // payload: [requestId u32][volume UTF-16 character][pipeName string]
-    static void WriteOpenChannel(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteOpenChannel(IBufferWriter<byte> writer, OpenChannelFrame frame)
     {
-        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.RequireVolume()).String(frame.PipeName)
+        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.Volume).String(frame.PipeName)
             .WriteTo(writer, BrokerFrameKind.OpenChannel);
     }
 
     // payload: [requestId u32]
-    static void WriteChannelOpened(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteChannelOpened(IBufferWriter<byte> writer, ChannelOpenedFrame frame)
     {
         new PayloadWriter().UInt32(frame.RequestId).WriteTo(writer, BrokerFrameKind.ChannelOpened);
     }
 
     // payload: [requestId u32][volume UTF-16 character]
-    static void WriteQueryVolume(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteQueryVolume(IBufferWriter<byte> writer, QueryVolumeFrame frame)
     {
-        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.RequireVolume()).WriteTo(writer, BrokerFrameKind.QueryVolume);
+        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.Volume).WriteTo(writer, BrokerFrameKind.QueryVolume);
     }
 
     // payload: [requestId u32][bytesPerFileRecordSegment u32][mftValidDataLength i64]
-    static void WriteVolumeInfo(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteVolumeInfo(IBufferWriter<byte> writer, VolumeInfoFrame frame)
     {
         new PayloadWriter().UInt32(frame.RequestId).UInt32(frame.BytesPerFileRecordSegment)
             .Int64(frame.MftValidDataLength).WriteTo(writer, BrokerFrameKind.VolumeInfo);
     }
 
     // payload: [requestId u32][volume UTF-16 character][maximumSize i64][allocationDelta i64][allowAboveMaximumRecommendedSize byte, 0 or 1]
-    static void WriteGrowUsnJournal(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteGrowUsnJournal(IBufferWriter<byte> writer, GrowUsnJournalFrame frame)
     {
-        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.RequireVolume()).Int64(frame.JournalMaximumSize)
-            .Int64(frame.JournalAllocationDelta).Boolean(frame.JournalAllowAboveMaximumRecommendedSize)
+        new PayloadWriter().UInt32(frame.RequestId).Volume(frame.Volume).Int64(frame.MaximumSize)
+            .Int64(frame.AllocationDelta).Boolean(frame.AllowAboveMaximumRecommendedSize)
             .WriteTo(writer, BrokerFrameKind.GrowUsnJournal);
     }
 
     // payload: [requestId u32][outcome byte][requestedMaximumSize i64][maximumRecommendedSize i64][maximumSize i64][allocationDelta i64]
-    static void WriteUsnJournalGrowthResult(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteUsnJournalGrowthResult(IBufferWriter<byte> writer, UsnJournalGrowthResultFrame frame)
     {
-        if ((byte)frame.JournalGrowthOutcome > (byte)UsnJournalGrowthOutcome.Unchanged)
+        var growth = frame.Growth;
+        if ((byte)growth.Outcome > (byte)UsnJournalGrowthOutcome.Unchanged)
         {
-            throw new ArgumentOutOfRangeException(nameof(frame), frame.JournalGrowthOutcome,
-                $"Unknown journal growth outcome: {frame.JournalGrowthOutcome}");
+            throw new ArgumentOutOfRangeException(nameof(frame), growth.Outcome,
+                $"Unknown journal growth outcome: {growth.Outcome}");
         }
 
-        new PayloadWriter().UInt32(frame.RequestId).Byte((byte)frame.JournalGrowthOutcome)
-            .Int64(frame.JournalRequestedMaximumSize).Int64(frame.JournalMaximumRecommendedSize)
-            .Int64(frame.JournalMaximumSize).Int64(frame.JournalAllocationDelta)
+        new PayloadWriter().UInt32(frame.RequestId).Byte((byte)growth.Outcome)
+            .Int64(growth.RequestedMaximumSize).Int64(growth.MaximumRecommendedSize)
+            .Int64(growth.JournalSettings.MaximumSize).Int64(growth.JournalSettings.AllocationDelta)
             .WriteTo(writer, BrokerFrameKind.UsnJournalGrowthResult);
     }
 
@@ -145,28 +135,22 @@ static partial class BrokerProtocol
     }
 
     // payload: [requestId u32 (0 on a volume pipe)][message string]
-    static void WriteError(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteError(IBufferWriter<byte> writer, ErrorFrame frame)
     {
-        new PayloadWriter().UInt32(frame.RequestId).String(FitMessage(frame.RequireMessage()))
+        new PayloadWriter().UInt32(frame.RequestId).String(FitMessage(frame.Message))
             .WriteTo(writer, BrokerFrameKind.Error);
     }
 
-    static void WriteHeartbeat(IBufferWriter<byte> writer, BrokerFrame frame)
-    {
-        _ = frame;
-        new PayloadWriter().WriteTo(writer, BrokerFrameKind.Heartbeat);
-    }
-
     // payload: [message string]
-    static void WriteStalled(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteStalled(IBufferWriter<byte> writer, StalledFrame frame)
     {
-        new PayloadWriter().String(FitMessage(frame.RequireMessage())).WriteTo(writer, BrokerFrameKind.Stalled);
+        new PayloadWriter().String(FitMessage(frame.Message)).WriteTo(writer, BrokerFrameKind.Stalled);
     }
 
     // Volume pipe
 
     // payload: [sectionName string][includeFreed byte, 0 or 1][deleteOnClose byte, 0 or 1][expectedVolumeSerial u64]
-    static void WriteArmAndScan(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteArmAndScan(IBufferWriter<byte> writer, ArmAndScanFrame frame)
     {
         new PayloadWriter().String(frame.SectionName).Boolean(frame.IncludeFreed)
             .Boolean(frame.DeleteOnClose).UInt64(frame.ExpectedVolumeSerial)
@@ -174,25 +158,25 @@ static partial class BrokerProtocol
     }
 
     // payload: [journalIdentifier u64][nextUsn i64]
-    static void WriteCursor(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteCursor(IBufferWriter<byte> writer, CursorFrame frame)
     {
         new PayloadWriter().Cursor(frame.Cursor).WriteTo(writer, BrokerFrameKind.Cursor);
     }
 
     // payload: [phase i32][recordsProcessed i64][totalRecords nullable i64]
     // The volume is the channel's, so the progress sample's drive letter is not written.
-    static void WriteScanProgress(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteScanProgress(IBufferWriter<byte> writer, ScanProgressFrame frame)
     {
-        var progress = frame.Progress.GetValueOrDefault();
+        var progress = frame.Progress;
         new PayloadWriter().Int32((int)progress.Phase).Int64(progress.RecordsProcessed)
             .NullableInt64(progress.TotalRecords).WriteTo(writer, BrokerFrameKind.ScanProgress);
     }
 
     // payload: [cause i32][checkpointUsn i64][firstUsn i64][nextUsn i64][allocationDelta i64]
     //          [maximumSize i64][bytesBehind nullable i64][sizeThatWouldHaveRetained nullable i64]
-    static void WriteCatchUpLost(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteCatchUpLost(IBufferWriter<byte> writer, CatchUpLostFrame frame)
     {
-        var loss = frame.CatchUpLoss.GetValueOrDefault();
+        var loss = frame.Loss;
         new PayloadWriter().Int32((int)loss.Cause).Int64(loss.CheckpointUsn).Int64(loss.FirstUsn)
             .Int64(loss.NextUsn).Int64(loss.AllocationDelta).Int64(loss.MaximumSize)
             .NullableInt64(loss.BytesBehind).NullableInt64(loss.SizeThatWouldHaveRetained)
@@ -200,13 +184,13 @@ static partial class BrokerProtocol
     }
 
     // payload: [skippedRecordCount i64]
-    static void WriteScanReady(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteScanReady(IBufferWriter<byte> writer, ScanReadyFrame frame)
     {
         new PayloadWriter().Int64(frame.SkippedRecordCount).WriteTo(writer, BrokerFrameKind.ScanReady);
     }
 
     // payload: [journalIdentifier u64][nextUsn i64][entryCount i32][entries][fileNameCount i32][file names]
-    static void WriteJournalBatch(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteJournalBatch(IBufferWriter<byte> writer, JournalBatchFrame frame)
     {
         var payload = new PayloadWriter().Cursor(frame.Cursor).Int32(frame.Entries.Length);
         foreach (var entry in frame.Entries)
@@ -224,30 +208,17 @@ static partial class BrokerProtocol
     }
 
     // payload: [journalIdentifier u64][nextUsn i64]
-    static void WriteStartWatch(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteStartWatch(IBufferWriter<byte> writer, StartWatchFrame frame)
     {
         new PayloadWriter().Cursor(frame.Cursor).WriteTo(writer, BrokerFrameKind.StartWatch);
     }
 
-    static void WriteCaughtUp(IBufferWriter<byte> writer, BrokerFrame frame)
-    {
-        _ = frame;
-        new PayloadWriter().WriteTo(writer, BrokerFrameKind.CaughtUp);
-    }
-
-    // No payload: successful completion of scan catch-up.
-    static void WriteScanCompleted(IBufferWriter<byte> writer, BrokerFrame frame)
-    {
-        _ = frame;
-        new PayloadWriter().WriteTo(writer, BrokerFrameKind.ScanCompleted);
-    }
-
     // payload: [expectedVolumeSerial u64][count i32][count x ([recordNumber i64][sequenceNumber u16])]
     // A request's zero-based place in the array is its request index, the one its answer names.
-    static void WriteReadInlineContent(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteReadInlineContent(IBufferWriter<byte> writer, ReadInlineContentFrame frame)
     {
-        var payload = new PayloadWriter().UInt64(frame.ExpectedVolumeSerial).Int32(frame.InlineContentRequests.Length);
-        foreach (var request in frame.InlineContentRequests.Span)
+        var payload = new PayloadWriter().UInt64(frame.ExpectedVolumeSerial).Int32(frame.Requests.Length);
+        foreach (var request in frame.Requests.Span)
         {
             payload.InlineRequest(request);
         }
@@ -258,21 +229,14 @@ static partial class BrokerProtocol
     // payload: [count i32][count x ([requestIndex i32][outcome byte][length i32][content bytes])]
     // A request index is the answered request's place in the channel's ReadInlineContent frame. A length is zero
     // unless the outcome is Returned.
-    static void WriteInlineContentBatch(IBufferWriter<byte> writer, BrokerFrame frame)
+    static void WriteInlineContentBatch(IBufferWriter<byte> writer, InlineContentBatchFrame frame)
     {
-        var payload = new PayloadWriter().Int32(frame.InlineContentAnswers.Length);
-        foreach (var answer in frame.InlineContentAnswers)
+        var payload = new PayloadWriter().Int32(frame.Answers.Length);
+        foreach (var answer in frame.Answers)
         {
-            payload.InlineAnswer(answer, frame.InlineContent.Span.Slice(answer.Offset, answer.Length));
+            payload.InlineAnswer(answer, frame.Content.Span.Slice(answer.Offset, answer.Length));
         }
 
         payload.WriteTo(writer, BrokerFrameKind.InlineContentBatch);
-    }
-
-    // No payload: every request of the channel was answered.
-    static void WriteInlineContentCompleted(IBufferWriter<byte> writer, BrokerFrame frame)
-    {
-        _ = frame;
-        new PayloadWriter().WriteTo(writer, BrokerFrameKind.InlineContentCompleted);
     }
 }

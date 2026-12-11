@@ -32,10 +32,11 @@ public partial class JournalBrokerHostChannelTests
         Assert.AreEqual(since, watchedSince);
         Assert.AreSequenceEqual(
             [BrokerFrameKind.JournalBatch, BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)]);
-        Assert.AreEqual(200L, frames[0].Cursor.NextUsn);
-        Assert.AreEqual("a.txt", frames[0].Entries.Single().FileName);
-        Assert.AreEqual(Tip, frames[1].Cursor);
-        Assert.IsTrue(frames.All(frame => frame.Volume == null && frame.RequestId == 0));
+        var firstBatch = (JournalBatchFrame)frames[0];
+        var secondBatch = (JournalBatchFrame)frames[1];
+        Assert.AreEqual(200L, firstBatch.Cursor.NextUsn);
+        Assert.AreEqual("a.txt", firstBatch.Entries.Single().FileName);
+        Assert.AreEqual(Tip, secondBatch.Cursor);
         return;
 
         async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> Watch(VolumeKey volume,
@@ -67,7 +68,7 @@ public partial class JournalBrokerHostChannelTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
-        Assert.AreEqual("journal read failed", frames[1].Message);
+        Assert.AreEqual("journal read failed", ((ErrorFrame)frames[1]).Message);
         return;
 
         static async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> FailingWatch(
@@ -110,9 +111,8 @@ public partial class JournalBrokerHostChannelTests
         await sources['C'].Cancelled.WaitAsync(TestContext.CancellationToken);
         sources['D'].Push(new UsnJournalCursor(7, 400));
 
-        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeD);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
-        Assert.AreEqual(400L, batch?.Cursor.NextUsn);
+        var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipeD, TestContext.CancellationToken);
+        Assert.AreEqual(400L, batch.Cursor.NextUsn);
         Assert.IsFalse(sources['D'].Cancelled.IsCompleted);
         await pipeD.DisposeAsync();
     }
@@ -178,7 +178,7 @@ public partial class JournalBrokerHostChannelTests
             await Task.WhenAll(stubborn.Entered, cooperative.Entered).WaitAsync(TestContext.CancellationToken);
 
             hostControl.BreakPipe();
-            await harness.SendControlAsync(BrokerFrame.QueryVolume(1, 'C'));
+            await harness.SendControlAsync(new QueryVolumeFrame(1, 'C'));
             await hostControl.WriteFailureObserved.WaitAsync(TestContext.CancellationToken);
             await Task.WhenAll(stubborn.Cancelled, cooperative.Cancelled).WaitAsync(TestContext.CancellationToken);
 

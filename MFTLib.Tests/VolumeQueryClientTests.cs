@@ -42,9 +42,9 @@ public class VolumeQueryClientTests : BrokerBlockTestBase
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var first = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         var second = broker.Process.QueryVolumeAsync('G', CancellationToken.None);
-        var firstRequest = await broker.ReadRequestAsync();
+        var firstRequest = await broker.ReadRequestAsync<QueryVolumeFrame>();
         await broker.ReadRequestAsync();
-        await broker.WriteControlAsync(BrokerFrame.VolumeInfo(firstRequest.RequestId,
+        await broker.WriteControlAsync(new VolumeInfoFrame(firstRequest.RequestId,
             1024, 8_192_000_000));
         await broker.CloseControlAsync();
 

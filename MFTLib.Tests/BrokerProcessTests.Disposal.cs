@@ -78,7 +78,7 @@ public partial class BrokerProcessTests
     {
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, wrapClientControl: stream => new ThrowOnAsyncDisposeStream(stream));
         var ended = broker.Process.Ended;
-        var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
+        var open = broker.Process.OpenChannelAsync('C', new StartWatchFrame(Armed),
             CancellationToken.None);
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.StartWatch, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
@@ -119,7 +119,7 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var cursor = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(cursor, BrokerFrame.ArmedCursor(Armed));
+        BrokerProtocol.Write(cursor, new CursorFrame(Armed));
         await hostEnd.WriteAsync(cursor.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
         await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         await clientReads.WhenReadPendingAfter(cursor.WrittenCount).WaitAsync(TestContext.CancellationToken);
@@ -144,9 +144,9 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
-        BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
-        BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
+        BrokerProtocol.Write(frames, new CursorFrame(Armed));
+        BrokerProtocol.Write(frames, new ScanReadyFrame(0));
+        BrokerProtocol.Write(frames, new ScanCompletedFrame());
         await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
         await hostEnd.FlushAsync(TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         await clientReads.WhenRead(frames.WrittenCount).WaitAsync(TestContext.CancellationToken);
@@ -173,9 +173,9 @@ public partial class BrokerProcessTests
         await using var hostEnd = await broker.AcceptChannelAsync();
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(frames, BrokerFrame.ArmedCursor(Armed));
-        BrokerProtocol.Write(frames, BrokerFrame.ScanReady(0));
-        BrokerProtocol.Write(frames, BrokerFrame.ScanCompleted());
+        BrokerProtocol.Write(frames, new CursorFrame(Armed));
+        BrokerProtocol.Write(frames, new ScanReadyFrame(0));
+        BrokerProtocol.Write(frames, new ScanCompletedFrame());
         var partialLengthPrefix = BitConverter.GetBytes(10)[..2];
         frames.Write(partialLengthPrefix);
         await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
@@ -199,19 +199,18 @@ public partial class BrokerProcessTests
             wrapClientControl: controlReads.Wrap,
             wrapClientVolumePipe: (_, stream) => RecordClientPipe(stream, pipe => clientPipe = pipe),
             wrapPipeFactory: pipes => new ConnectedPipeGate(pipes, connectionGate));
-        var open = broker.Process.OpenChannelAsync('C', default, CancellationToken.None);
+        var open = broker.Process.OpenChannelAsync('C', new HeartbeatFrame(), CancellationToken.None);
         try
         {
-            var request = await broker.ReadRequestAsync();
-            Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
+            var request = await broker.ReadRequestAsync<OpenChannelFrame>();
             await using var hostPipe = await broker.Pipes.ConnectAsync(
                 request.RequirePipeName(), CancellationToken.None).WaitAsync(TestContext.CancellationToken);
             await connectionGate.Entered.WaitAsync(TestContext.CancellationToken);
             Assert.IsNotNull(clientPipe);
 
             var reply = new ArrayBufferWriter<byte>();
-            BrokerProtocol.Write(reply, BrokerFrame.ChannelOpened(request.RequestId));
-            await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
+            BrokerProtocol.Write(reply, new ChannelOpenedFrame(request.RequestId));
+            await broker.WriteControlAsync(new ChannelOpenedFrame(request.RequestId));
             await controlReads.WhenReadPendingAfter(reply.WrittenCount).WaitAsync(TestContext.CancellationToken);
             Assert.AreEqual(0, broker.Process.Hooks.PendingRequestCount,
                 "ChannelOpened has been routed before disposal.");

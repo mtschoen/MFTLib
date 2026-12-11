@@ -90,14 +90,26 @@ sealed class HostChannelHarness : IAsyncDisposable
                throw new AssertFailedException("The control pipe ended.");
     }
 
+    public async Task<TFrame> ReadControlAsync<TFrame>(bool includeHeartbeats = false)
+        where TFrame : BrokerFrame
+    {
+        var frame = await ReadControlAsync(includeHeartbeats);
+        if (frame is TFrame typed)
+        {
+            return typed;
+        }
+
+        var detail = frame is ErrorFrame error ? $": {error.Message}" : string.Empty;
+        throw new AssertFailedException($"Expected {typeof(TFrame).Name} on control pipe, got {frame.Kind}{detail}.");
+    }
+
     /// <summary>Opens a volume channel and returns the client end of its pipe once ChannelOpened arrives.</summary>
     public async Task<Stream> OpenChannelAsync(VolumeKey volume)
     {
         var requestId = NextRequestId();
         var pipeName = NextPipeName(volume.Letter);
-        await SendControlAsync(BrokerFrame.OpenChannel(requestId, volume, pipeName));
-        var reply = await ReadControlAsync();
-        Assert.AreEqual(BrokerFrameKind.ChannelOpened, reply.Kind, reply.Message);
+        await SendControlAsync(new OpenChannelFrame(requestId, volume, pipeName));
+        var reply = await ReadControlAsync<ChannelOpenedFrame>();
         Assert.AreEqual(requestId, reply.RequestId);
         return VolumePipe(pipeName);
     }
@@ -108,7 +120,7 @@ sealed class HostChannelHarness : IAsyncDisposable
         var targetSectionName = sectionName ?? NamedBlockSection.BuildSectionName(volume);
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
-            BrokerFrame.ArmAndScan(targetSectionName, includeFreed: false, deleteOnClose: false,
+            new ArmAndScanFrame(targetSectionName, IncludeFreed: false, DeleteOnClose: false,
                 expectedVolumeSerial), _cancellationToken);
         return pipe;
     }
@@ -116,7 +128,7 @@ sealed class HostChannelHarness : IAsyncDisposable
     public async Task<Stream> OpenWatchChannelAsync(VolumeKey volume, UsnJournalCursor since)
     {
         var pipe = await OpenChannelAsync(volume);
-        await WriteFrameAsync(pipe, BrokerFrame.StartWatch(since), _cancellationToken);
+        await WriteFrameAsync(pipe, new StartWatchFrame(since), _cancellationToken);
         return pipe;
     }
 
@@ -124,7 +136,7 @@ sealed class HostChannelHarness : IAsyncDisposable
     {
         var pipe = await OpenChannelAsync(volume);
         await WriteFrameAsync(pipe,
-            BrokerFrame.ReadInlineContent(requests, 0xA1B2C3D4), _cancellationToken);
+            new ReadInlineContentFrame(requests, 0xA1B2C3D4), _cancellationToken);
         return pipe;
     }
 
@@ -148,12 +160,32 @@ sealed class HostChannelHarness : IAsyncDisposable
         ReadFrameAsync(stream, includeHeartbeats: false, cancellationToken);
 
     /// <summary>The next frame, or null once the host has closed its end.</summary>
+    public static Task<TFrame> ReadFrameAsync<TFrame>(Stream stream, CancellationToken cancellationToken)
+        where TFrame : BrokerFrame =>
+        ReadFrameAsync<TFrame>(stream, includeHeartbeats: false, cancellationToken);
+
+    /// <summary>The next frame, asserting its concrete type.</summary>
+    public static async Task<TFrame> ReadFrameAsync<TFrame>(Stream stream, bool includeHeartbeats, CancellationToken cancellationToken)
+        where TFrame : BrokerFrame
+    {
+        var frame = await ReadFrameAsync(stream, includeHeartbeats, cancellationToken)
+                    ?? throw new AssertFailedException($"Expected {typeof(TFrame).Name}, but the pipe ended.");
+        if (frame is TFrame typed)
+        {
+            return typed;
+        }
+
+        var detail = frame is ErrorFrame error ? $": {error.Message}" : string.Empty;
+        throw new AssertFailedException($"Expected {typeof(TFrame).Name}, got {frame.Kind}{detail}.");
+    }
+
+    /// <summary>The next frame, or null once the host has closed its end.</summary>
     public static async Task<BrokerFrame?> ReadFrameAsync(Stream stream, bool includeHeartbeats, CancellationToken cancellationToken)
     {
         while (true)
         {
             var frame = await ReadAnyFrameAsync(stream, cancellationToken);
-            if (includeHeartbeats || frame is not { Kind: BrokerFrameKind.Heartbeat })
+            if (includeHeartbeats || frame is not HeartbeatFrame)
             {
                 return frame;
             }

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using MFTLib.Index;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -24,7 +25,7 @@ public partial class BrokerProtocolTests
     static byte[] BatchFrameWithOneEntry(string fileName)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.JournalBatch(new UsnJournalCursor(7, 100),
+        BrokerProtocol.Write(buffer, new JournalBatchFrame(new UsnJournalCursor(7, 100),
         [
             UsnJournalEntry.Create(new UsnJournalEntryOptions
             {
@@ -51,22 +52,22 @@ public partial class BrokerProtocolTests
         switch (kind)
         {
             case BrokerFrameKind.OpenChannel:
-                BrokerProtocol.Write(buffer, BrokerFrame.OpenChannel(1, 'C', "p"));
+                BrokerProtocol.Write(buffer, new OpenChannelFrame(1, 'C', "p"));
                 break;
             case BrokerFrameKind.ChannelOpened:
-                BrokerProtocol.Write(buffer, BrokerFrame.ChannelOpened(1));
+                BrokerProtocol.Write(buffer, new ChannelOpenedFrame(1));
                 break;
             case BrokerFrameKind.QueryVolume:
-                BrokerProtocol.Write(buffer, BrokerFrame.QueryVolume(1, 'C'));
+                BrokerProtocol.Write(buffer, new QueryVolumeFrame(1, 'C'));
                 break;
             case BrokerFrameKind.VolumeInfo:
-                BrokerProtocol.Write(buffer, BrokerFrame.VolumeInfo(1, 1024, 4096));
+                BrokerProtocol.Write(buffer, new VolumeInfoFrame(1, 1024, 4096));
                 break;
             case BrokerFrameKind.GrowUsnJournal:
-                BrokerProtocol.Write(buffer, BrokerFrame.GrowUsnJournal(1, 'C', 0x08000000, 0x01000000, false));
+                BrokerProtocol.Write(buffer, new GrowUsnJournalFrame(1, 'C', 0x08000000, 0x01000000, false));
                 break;
             case BrokerFrameKind.UsnJournalGrowthResult:
-                BrokerProtocol.Write(buffer, BrokerFrame.UsnJournalGrowthResult(1, new UsnJournalGrowthResult
+                BrokerProtocol.Write(buffer, new UsnJournalGrowthResultFrame(1, new UsnJournalGrowthResult
                 {
                     Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
                     RequestedMaximumSize = 0x08000000,
@@ -79,37 +80,49 @@ public partial class BrokerProtocolTests
                 }));
                 break;
             case BrokerFrameKind.Error:
-                BrokerProtocol.Write(buffer, BrokerFrame.Error(1, "e"));
+                BrokerProtocol.Write(buffer, new ErrorFrame(1, "e"));
                 break;
             case BrokerFrameKind.Heartbeat:
-                BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat());
+                BrokerProtocol.Write(buffer, new HeartbeatFrame());
                 break;
             case BrokerFrameKind.Stalled:
-                BrokerProtocol.Write(buffer, BrokerFrame.Stalled("s"));
+                BrokerProtocol.Write(buffer, new StalledFrame("s"));
                 break;
             case BrokerFrameKind.ArmAndScan:
-                BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("s", includeFreed: true, deleteOnClose: false, expectedVolumeSerial: 0));
+                BrokerProtocol.Write(buffer, new ArmAndScanFrame("s", IncludeFreed: true, DeleteOnClose: false, ExpectedVolumeSerial: 0));
                 break;
             case BrokerFrameKind.Cursor:
-                BrokerProtocol.Write(buffer, BrokerFrame.ArmedCursor(new UsnJournalCursor(1, 2)));
+                BrokerProtocol.Write(buffer, new CursorFrame(new UsnJournalCursor(1, 2)));
                 break;
             case BrokerFrameKind.ScanProgress:
-                BrokerProtocol.Write(buffer, BrokerFrame.ScanProgress(BlockWriteProgress.Scanning(1, 3)));
+                BrokerProtocol.Write(buffer, new ScanProgressFrame(BlockWriteProgress.Scanning(1, 3)));
                 break;
             case BrokerFrameKind.CatchUpLost:
-                BrokerProtocol.Write(buffer, BrokerFrame.CatchUpLost(FullLoss));
+                BrokerProtocol.Write(buffer, new CatchUpLostFrame(FullLoss));
                 break;
             case BrokerFrameKind.ScanReady:
-                BrokerProtocol.Write(buffer, BrokerFrame.ScanReady(1));
+                BrokerProtocol.Write(buffer, new ScanReadyFrame(1));
                 break;
             case BrokerFrameKind.StartWatch:
-                BrokerProtocol.Write(buffer, BrokerFrame.StartWatch(new UsnJournalCursor(1, 2)));
+                BrokerProtocol.Write(buffer, new StartWatchFrame(new UsnJournalCursor(1, 2)));
                 break;
             case BrokerFrameKind.CaughtUp:
-                BrokerProtocol.Write(buffer, BrokerFrame.CaughtUp());
+                BrokerProtocol.Write(buffer, new CaughtUpFrame());
                 break;
             case BrokerFrameKind.ScanCompleted:
-                BrokerProtocol.Write(buffer, BrokerFrame.ScanCompleted());
+                BrokerProtocol.Write(buffer, new ScanCompletedFrame());
+                break;
+            case BrokerFrameKind.ReadInlineContent:
+                BrokerProtocol.Write(buffer, new ReadInlineContentFrame(
+                    new[] { new MftRecordReadRequest(0x0102, 0x0A0B) }, 0x11223344A1B2C3D4UL));
+                break;
+            case BrokerFrameKind.InlineContentBatch:
+                BrokerProtocol.Write(buffer, new InlineContentBatchFrame(
+                    [new BrokerInlineContentAnswer(3, InlineContentOutcome.Returned, 0, 2)],
+                    new byte[] { 0xAA, 0xBB }));
+                break;
+            case BrokerFrameKind.InlineContentCompleted:
+                BrokerProtocol.Write(buffer, new InlineContentCompletedFrame());
                 break;
         }
 
@@ -136,6 +149,9 @@ public partial class BrokerProtocolTests
     [DataRow((int)BrokerFrameKind.StartWatch)]
     [DataRow((int)BrokerFrameKind.CaughtUp)]
     [DataRow((int)BrokerFrameKind.ScanCompleted)]
+    [DataRow((int)BrokerFrameKind.ReadInlineContent)]
+    [DataRow((int)BrokerFrameKind.InlineContentBatch)]
+    [DataRow((int)BrokerFrameKind.InlineContentCompleted)]
     public void ReadFrame_TrailingPayloadByte_ThrowsInvalidDataException(int kindValue, byte[]? trailingBytes = null)
     {
         var kind = (BrokerFrameKind)kindValue;

@@ -87,8 +87,8 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         // A sentinel start reports CaughtUp before its source fails; the Error is always last.
-        Assert.AreEqual(BrokerFrameKind.Error, frames[^1].Kind);
+        var error = (ErrorFrame)frames[^1];
         Assert.IsTrue(frames.SkipLast(1).All(frame => frame.Kind == BrokerFrameKind.CaughtUp));
-        return frames[^1].RequireMessage();
+        return error.Message;
     }
 }

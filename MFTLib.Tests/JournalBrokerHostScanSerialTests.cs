@@ -55,8 +55,7 @@ public sealed class JournalBrokerHostScanSerialTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(BrokerFrameKind.Cursor, frames[0].Kind);
-        var error = frames[^1];
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
+        var error = (ErrorFrame)frames[^1];
         Assert.AreEqual("Volume C does not have the expected serial.", error.Message);
         Assert.IsFalse(frames.Any(frame => frame.Kind is BrokerFrameKind.ScanReady or BrokerFrameKind.ScanCompleted));
     }

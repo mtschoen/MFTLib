@@ -20,9 +20,9 @@ public partial class BrokerProcessTests
     {
         clock.Advance(HeartbeatAfter);
         var heartbeat = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(heartbeat, BrokerFrame.Heartbeat());
+        BrokerProtocol.Write(heartbeat, new HeartbeatFrame());
         var sent = controlReads.BytesRead + heartbeat.WrittenCount;
-        await broker.WriteControlAsync(BrokerFrame.Heartbeat());
+        await broker.WriteControlAsync(new HeartbeatFrame());
         await controlReads.WhenReadPendingAfter(sent);
     }
 
@@ -63,13 +63,13 @@ public partial class BrokerProcessTests
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken, clock: clock, wrapClientControl: controlReads.Wrap);
         await clock.TimerCreated(BrokerLiveness.StallLimit).WaitAsync(TestContext.CancellationToken);
 
-        var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
+        var open = broker.Process.OpenChannelAsync('C', new StartWatchFrame(Armed),
             CancellationToken.None);
-        var request = await broker.ReadRequestAsync();
+        var request = await broker.ReadRequestAsync<OpenChannelFrame>();
         // The 30 second timers so far: the control reader's stall limit, the request's write bound,
         // and its reply timeout (created after the write). The connection bound follows the reply.
         await clock.TimerCreated(BrokerLiveness.ControlReplyTimeout, occurrence: 3).WaitAsync(TestContext.CancellationToken);
-        await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
+        await broker.WriteControlAsync(new ChannelOpenedFrame(request.RequestId));
         var connectionBound = await clock.TimerCreated(BrokerLiveness.ControlReplyTimeout, occurrence: 4)
             .WaitAsync(TestContext.CancellationToken);
         await KeepControlAliveAsync(broker, clock, controlReads);

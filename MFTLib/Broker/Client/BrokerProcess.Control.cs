@@ -33,7 +33,7 @@ sealed partial class BrokerProcess
     internal async Task<NtfsVolumeInformation> QueryVolumeAsync(VolumeKey volume, CancellationToken cancellationToken)
     {
         volume = volume.Validated();
-        var reply = await RequestAsync(requestId => BrokerFrame.QueryVolume(requestId, volume),
+        var reply = await RequestAsync<VolumeInfoFrame>(requestId => new QueryVolumeFrame(requestId, volume),
             BrokerFrameKind.VolumeInfo, cancellationToken).ConfigureAwait(false);
         return new NtfsVolumeInformation(reply.MftValidDataLength, reply.BytesPerFileRecordSegment);
     }
@@ -58,19 +58,20 @@ sealed partial class BrokerProcess
         CancellationToken cancellationToken)
     {
         volume = volume.Validated();
-        var reply = await RequestAsync(requestId =>
-                BrokerFrame.GrowUsnJournal(requestId, volume, target.MaximumSize, target.AllocationDelta,
+        var reply = await RequestAsync<UsnJournalGrowthResultFrame>(requestId =>
+                new GrowUsnJournalFrame(requestId, volume, target.MaximumSize, target.AllocationDelta,
                     allowAboveMaximumRecommendedSize),
             BrokerFrameKind.UsnJournalGrowthResult, cancellationToken).ConfigureAwait(false);
-        return reply.ToJournalGrowthResult();
+        return reply.Growth;
     }
 
     // Sends one control request and returns its reply. An Error reply throws
     // InvalidOperationException with the host's message; a reply that takes longer than
     // ControlReplyTimeout throws TimeoutException and leaves the request's entry to be dropped
     // when the late reply arrives.
-    async Task<BrokerFrame> RequestAsync(Func<uint, BrokerFrame> createRequest, BrokerFrameKind expectedReply,
+    async Task<TReply> RequestAsync<TReply>(Func<uint, BrokerFrame> createRequest, BrokerFrameKind expectedReply,
         CancellationToken cancellationToken)
+        where TReply : BrokerFrame
     {
         var (requestId, reply) = RegisterRequest();
         var request = createRequest(requestId);
@@ -95,14 +96,14 @@ sealed partial class BrokerProcess
                 exception);
         }
 
-        if (frame.Kind == BrokerFrameKind.Error)
+        if (frame is ErrorFrame error)
         {
-            throw new InvalidOperationException(frame.RequireMessage());
+            throw new InvalidOperationException(error.Message);
         }
 
-        if (frame.Kind == expectedReply)
+        if (frame is TReply expected)
         {
-            return frame;
+            return expected;
         }
 
         // A known reply of the wrong kind means the control session is out of step with the host,
@@ -252,18 +253,29 @@ sealed partial class BrokerProcess
     {
         while (await reader.ReadAsync(_lifetime.Token).ConfigureAwait(false) is { } frame)
         {
-            switch (frame.Kind)
+            switch (frame)
             {
-                case BrokerFrameKind.ChannelOpened or BrokerFrameKind.VolumeInfo or BrokerFrameKind.UsnJournalGrowthResult
-                    or BrokerFrameKind.Error:
-                    CompleteRequest(frame);
+                case ChannelOpenedFrame reply:
+                    CompleteRequest(reply.RequestId, reply);
                     break;
 
-                case BrokerFrameKind.Heartbeat:
+                case VolumeInfoFrame reply:
+                    CompleteRequest(reply.RequestId, reply);
                     break;
 
-                case BrokerFrameKind.Stalled:
-                    return frame.RequireMessage();
+                case UsnJournalGrowthResultFrame reply:
+                    CompleteRequest(reply.RequestId, reply);
+                    break;
+
+                case ErrorFrame reply:
+                    CompleteRequest(reply.RequestId, reply);
+                    break;
+
+                case HeartbeatFrame:
+                    break;
+
+                case StalledFrame stalled:
+                    return stalled.Message;
 
                 default:
                     return $"The broker sent {frame.Kind} on the control pipe.";
@@ -274,12 +286,12 @@ sealed partial class BrokerProcess
     }
 
     // A reply with no pending entry answers nothing still tracked, so it is dropped.
-    void CompleteRequest(BrokerFrame frame)
+    void CompleteRequest(uint requestId, BrokerFrame frame)
     {
         TaskCompletionSource<BrokerFrame>? reply;
         lock (_gate)
         {
-            _pending.Remove(frame.RequestId, out reply);
+            _pending.Remove(requestId, out reply);
         }
 
         reply?.TrySetResult(frame);

@@ -74,16 +74,16 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     {
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var request = broker.Process.GrowUsnJournalAsync('C', new UsnJournalSettings { MaximumSize = 0x08000000, AllocationDelta = 0x01000000 }, false, CancellationToken.None);
-        var sent = await broker.ReadRequestAsync();
+        var sent = await broker.ReadRequestAsync<GrowUsnJournalFrame>();
         await broker.CloseControlAsync();
 
         var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => request.WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(BrokerFrameKind.GrowUsnJournal, sent.Kind);
-        Assert.AreEqual(new VolumeKey('C'), sent.RequireVolume());
-        Assert.AreEqual(0x08000000L, sent.JournalMaximumSize);
-        Assert.AreEqual(0x01000000L, sent.JournalAllocationDelta);
-        Assert.IsFalse(sent.JournalAllowAboveMaximumRecommendedSize);
+        Assert.AreEqual(new VolumeKey('C'), sent.Volume);
+        Assert.AreEqual(0x08000000L, sent.MaximumSize);
+        Assert.AreEqual(0x01000000L, sent.AllocationDelta);
+        Assert.IsFalse(sent.AllowAboveMaximumRecommendedSize);
         Assert.IsNull(exception.Volume);
         Assert.IsFalse(string.IsNullOrEmpty(exception.Message));
     }

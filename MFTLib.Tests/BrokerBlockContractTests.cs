@@ -48,9 +48,9 @@ public class BrokerBlockContractTests : BrokerBlockTestBase
     public void ScanReady_RoundTripsSkippedRecordCountBeyondInt32()
     {
         var writer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(writer, BrokerFrame.ScanReady(3_000_000_000L));
+        BrokerProtocol.Write(writer, new ScanReadyFrame(3_000_000_000L));
 
-        var actual = BrokerProtocol.ReadFrame(writer.WrittenSpan, out var consumed);
+        var actual = (ScanReadyFrame)BrokerProtocol.ReadFrame(writer.WrittenSpan, out var consumed);
 
         Assert.AreEqual(BrokerFrameKind.ScanReady, actual.Kind);
         Assert.AreEqual(3_000_000_000L, actual.SkippedRecordCount);

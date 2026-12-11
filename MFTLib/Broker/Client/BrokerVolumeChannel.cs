@@ -64,8 +64,8 @@ sealed class BrokerVolumeChannel : IAsyncDisposable
         try
         {
             var frame = await _reader.ReadAsync(read.Token).ConfigureAwait(false);
-            return frame is { Kind: BrokerFrameKind.Stalled } stalled
-                ? throw new BrokerChannelLostException(Volume, stalled.RequireMessage())
+            return frame is StalledFrame stalled
+                ? throw new BrokerChannelLostException(Volume, stalled.Message)
                 : frame;
         }
         catch (OperationCanceledException exception) when (_closing.IsCancellationRequested &&

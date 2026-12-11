@@ -107,10 +107,9 @@ public partial class JournalBrokerHostTests
     static async Task AssertControlStillServesAsync(HostChannelHarness harness)
     {
         var requestId = harness.NextRequestId();
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(requestId, 'C'));
-        var reply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(requestId, 'C'));
+        var reply = await harness.ReadControlAsync<VolumeInfoFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.VolumeInfo, reply.Kind);
         Assert.AreEqual(requestId, reply.RequestId);
         Assert.IsFalse(harness.Serve.IsCompleted, "The session must outlive one channel's failure.");
     }

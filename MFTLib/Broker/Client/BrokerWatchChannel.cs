@@ -27,21 +27,21 @@ sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
             var frame = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
                         ?? throw new BrokerChannelLostException(Volume.Letter,
                             $"Volume {Volume} watch channel was closed by the broker.");
-            switch (frame.Kind)
+            switch (frame)
             {
-                case BrokerFrameKind.Heartbeat:
+                case HeartbeatFrame:
                     break;
 
-                case BrokerFrameKind.JournalBatch:
-                    yield return new JournalBatch(frame.Entries, frame.Cursor, frame.FileNames);
+                case JournalBatchFrame batch:
+                    yield return new JournalBatch(batch.Entries, batch.Cursor, batch.FileNames);
                     break;
 
-                case BrokerFrameKind.CaughtUp:
+                case CaughtUpFrame:
                     yield return new VolumeCaughtUp();
                     break;
 
-                case BrokerFrameKind.Error:
-                    throw new VolumeWatchFaultException(frame.RequireMessage());
+                case ErrorFrame error:
+                    throw new VolumeWatchFaultException(error.Message);
 
                 default:
                     throw new BrokerChannelLostException(Volume.Letter,

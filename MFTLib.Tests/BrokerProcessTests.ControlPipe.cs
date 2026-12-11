@@ -57,7 +57,7 @@ public partial class BrokerProcessTests
         var pending = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
         await broker.ReadRequestAsync();
 
-        await broker.WriteControlAsync(BrokerFrame.Stalled("the broker stopped answering"));
+        await broker.WriteControlAsync(new StalledFrame("the broker stopped answering"));
 
         Assert.AreEqual("the broker stopped answering", await ended.WaitAsync(TestContext.CancellationToken));
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
@@ -71,11 +71,11 @@ public partial class BrokerProcessTests
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
         var ended = broker.Process.Ended;
         var answered = broker.Process.QueryVolumeAsync('C', CancellationToken.None);
-        var request = await broker.ReadRequestAsync();
+        var request = await broker.ReadRequestAsync<QueryVolumeFrame>();
         var pending = broker.Process.QueryVolumeAsync('D', CancellationToken.None);
         await broker.ReadRequestAsync();
 
-        await broker.WriteControlAsync(BrokerFrame.UsnJournalGrowthResult(request.RequestId,
+        await broker.WriteControlAsync(new UsnJournalGrowthResultFrame(request.RequestId,
                 new UsnJournalGrowthResult
                 {
                     Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
@@ -102,13 +102,12 @@ public partial class BrokerProcessTests
     public async Task OpenChannel_AcknowledgedThenProcessEnds_FailsWithChannelLostNamingTheProcess()
     {
         await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
-        var open = broker.Process.OpenChannelAsync('C', BrokerFrame.StartWatch(Armed),
+        var open = broker.Process.OpenChannelAsync('C', new StartWatchFrame(Armed),
             CancellationToken.None);
-        var request = await broker.ReadRequestAsync();
-        Assert.AreEqual(BrokerFrameKind.OpenChannel, request.Kind);
+        var request = await broker.ReadRequestAsync<OpenChannelFrame>();
 
         // The host acknowledged and never connected; then the process ends while the client waits.
-        await broker.WriteControlAsync(BrokerFrame.ChannelOpened(request.RequestId));
+        await broker.WriteControlAsync(new ChannelOpenedFrame(request.RequestId));
         await broker.CloseControlAsync();
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => open.WaitAsync(TestContext.CancellationToken));

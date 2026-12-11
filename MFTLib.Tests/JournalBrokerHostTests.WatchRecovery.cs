@@ -41,15 +41,13 @@ public partial class JournalBrokerHostTests
         var pipeD = await harness.OpenWatchChannelAsync('D', new UsnJournalCursor(2UL, 200L));
         var framesC = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipeC);
 
-        var error = framesC.Single();
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
-        Assert.Contains("7:100", error.RequireMessage());
-        Assert.Contains("USN journal entries have been deleted; full rescan needed", error.RequireMessage());
-        Assert.Contains("rescan", error.RequireMessage());
+        var error = (ErrorFrame)framesC.Single();
+        Assert.Contains("7:100", error.Message);
+        Assert.Contains("USN journal entries have been deleted; full rescan needed", error.Message);
+        Assert.Contains("rescan", error.Message);
 
-        var batch = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipeD);
-        Assert.AreEqual(BrokerFrameKind.JournalBatch, batch?.Kind);
-        Assert.AreEqual(new UsnJournalCursor(2UL, 210L), batch?.Cursor);
+        var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipeD, TestContext.CancellationToken);
+        Assert.AreEqual(new UsnJournalCursor(2UL, 210L), batch.Cursor);
         Assert.AreEqual(2, queryCallCount);
         await AssertControlStillServesAsync(harness);
     }
@@ -72,7 +70,7 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch, BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
-        Assert.AreEqual("journal wrapped mid-stream", frames[1].Message);
+        Assert.AreEqual("journal wrapped mid-stream", ((ErrorFrame)frames[1]).Message);
         await AssertControlStillServesAsync(harness);
         Assert.AreEqual(0, queryCount);
     }
@@ -89,8 +87,7 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.AreEqual("Access is denied", frames[0].Message);
+        Assert.AreEqual("Access is denied", ((ErrorFrame)frames[0]).Message);
     }
 
     [TestMethod]
@@ -120,8 +117,7 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.Contains("USN journal wrapped before the cached cursor", frames[0].RequireMessage());
+        Assert.Contains("USN journal wrapped before the cached cursor", ((ErrorFrame)frames[0]).Message);
         Assert.AreEqual(1, watchCallCount);
         Assert.AreEqual(1, queryCallCount);
     }
@@ -139,7 +135,7 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreSequenceEqual([BrokerFrameKind.Error], [.. frames.Select(frame => frame.Kind)]);
-        Assert.AreEqual(failureMessage, frames[0].Message);
+        Assert.AreEqual(failureMessage, ((ErrorFrame)frames[0]).Message);
     }
 
     [TestMethod]
@@ -164,11 +160,10 @@ public partial class JournalBrokerHostTests
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var error = frames.Single();
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
-        Assert.Contains("7:100", error.RequireMessage());
-        Assert.Contains("Journal ID mismatch", error.RequireMessage());
-        Assert.Contains("rescan", error.RequireMessage());
+        var error = (ErrorFrame)frames.Single();
+        Assert.Contains("7:100", error.Message);
+        Assert.Contains("Journal ID mismatch", error.Message);
+        Assert.Contains("rescan", error.Message);
         Assert.AreEqual(1, queryCallCount);
     }
 }

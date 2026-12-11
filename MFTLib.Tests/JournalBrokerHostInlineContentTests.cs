@@ -42,13 +42,14 @@ public sealed class JournalBrokerHostInlineContentTests
         Assert.AreSequenceEqual(sent, readRequests!);
         Assert.AreSequenceEqual([BrokerFrameKind.InlineContentBatch, BrokerFrameKind.InlineContentCompleted],
             [.. frames.Select(frame => frame.Kind)]);
+        var batch = (InlineContentBatchFrame)frames[0];
         Assert.AreSequenceEqual(
             [
                 new BrokerInlineContentAnswer(2, InlineContentOutcome.Unreadable, 0, 0),
                 new BrokerInlineContentAnswer(0, InlineContentOutcome.Returned, 0, 3),
                 new BrokerInlineContentAnswer(1, InlineContentOutcome.NotInline, 3, 0)
-            ], frames[0].InlineContentAnswers);
-        Assert.AreSequenceEqual(SmallContent, frames[0].InlineContent.ToArray());
+            ], batch.Answers);
+        Assert.AreSequenceEqual(SmallContent, batch.Content.ToArray());
     }
 
     [TestMethod]
@@ -66,13 +67,12 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenChannelAsync('C');
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
-            frame: BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(5, 1) }, 0xA1B2C3D4));
+            frame: new ReadInlineContentFrame(new[] { new MftRecordReadRequest(5, 1) }, 0xA1B2C3D4));
 
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(0xA1B2C3D4u, readSerial);
-        var error = Assert.ContainsSingle(frames);
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
+        var error = (ErrorFrame)Assert.ContainsSingle(frames);
         Assert.AreEqual("volume serial mismatch", error.Message);
     }
 
@@ -98,11 +98,11 @@ public sealed class JournalBrokerHostInlineContentTests
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var batches = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch).ToArray();
-        Assert.AreSequenceEqual([2, 2, 1], [.. batches.Select(batch => batch.InlineContentAnswers.Length)]);
-        Assert.IsTrue(batches.All(batch => batch.InlineContent.Length <= JournalBrokerHost.InlineContentBatchBytes));
+        var batches = frames.OfType<InlineContentBatchFrame>().ToArray();
+        Assert.AreSequenceEqual([2, 2, 1], [.. batches.Select(batch => batch.Answers.Length)]);
+        Assert.IsTrue(batches.All(batch => batch.Content.Length <= JournalBrokerHost.InlineContentBatchBytes));
         Assert.AreSequenceEqual(Enumerable.Range(0, answerCount),
-            batches.SelectMany(batch => batch.InlineContentAnswers).Select(answer => answer.RequestIndex).Order());
+            batches.SelectMany(batch => batch.Answers).Select(answer => answer.RequestIndex).Order());
         Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frames[^1].Kind);
     }
 
@@ -127,15 +127,15 @@ public sealed class JournalBrokerHostInlineContentTests
         var pipe = await harness.OpenInlineContentChannelAsync('C', requests);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var batches = frames.Where(frame => frame.Kind == BrokerFrameKind.InlineContentBatch).ToArray();
-        var encodedSizes = batches.Select(batch => batch.InlineContentAnswers
+        var batches = frames.OfType<InlineContentBatchFrame>().ToArray();
+        var encodedSizes = batches.Select(batch => batch.Answers
             .Sum(answer => BrokerProtocol.InlineContentAnswerBytes(answer.Length))).ToArray();
         var perBatchAnswers = JournalBrokerHost.InlineContentBatchBytes / BrokerProtocol.InlineContentAnswerBytes(0);
         Assert.AreSequenceEqual([perBatchAnswers, answerCount - perBatchAnswers],
-            batches.Select(batch => batch.InlineContentAnswers.Length), "no content at all, yet two batches");
+            batches.Select(batch => batch.Answers.Length), "no content at all, yet two batches");
         Assert.IsTrue(encodedSizes.All(size => size <= JournalBrokerHost.InlineContentBatchBytes),
             "every batch's encoded answers fit the batch size");
-        Assert.IsTrue(batches.All(batch => batch.InlineContent.IsEmpty), "the size came from metadata, not content");
+        Assert.IsTrue(batches.All(batch => batch.Content.IsEmpty), "the size came from metadata, not content");
         Assert.AreEqual(BrokerFrameKind.InlineContentCompleted, frames[^1].Kind);
     }
 
@@ -155,11 +155,10 @@ public sealed class JournalBrokerHostInlineContentTests
         var pipe = await harness.OpenInlineContentChannelAsync('C', [new MftRecordReadRequest(5, 1)]);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var error = Assert.ContainsSingle(frames);
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
+        var error = (ErrorFrame)Assert.ContainsSingle(frames);
         Assert.AreEqual("volume vanished", error.Message);
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(90, 'C'));
-        Assert.AreEqual(90u, (await harness.ReadControlAsync()).RequestId, "The session keeps serving after one channel's failure.");
+        await harness.SendControlAsync(new QueryVolumeFrame(90, 'C'));
+        Assert.AreEqual(90u, (await harness.ReadControlAsync<VolumeInfoFrame>()).RequestId, "The session keeps serving after one channel's failure.");
     }
 
     [TestMethod]
@@ -170,15 +169,14 @@ public sealed class JournalBrokerHostInlineContentTests
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
         var pipe = await harness.OpenChannelAsync('C');
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.ReadInlineContent(new[] { new MftRecordReadRequest(9, 1), new MftRecordReadRequest(8, 1) }, 0xA1B2C3D4));
+        BrokerProtocol.Write(buffer, new ReadInlineContentFrame(new[] { new MftRecordReadRequest(9, 1), new MftRecordReadRequest(8, 1) }, 0xA1B2C3D4));
         var ascending = buffer.WrittenSpan.ToArray();
 
         await HostChannelHarness.WriteRawAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, write: writer => writer.Write(ascending));
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var error = Assert.ContainsSingle(frames);
-        Assert.AreEqual(BrokerFrameKind.Error, error.Kind);
-        Assert.Contains("malformed", error.Message!);
+        var error = (ErrorFrame)Assert.ContainsSingle(frames);
+        Assert.Contains("malformed", error.Message);
         Assert.AreEqual(0, reads);
     }
 

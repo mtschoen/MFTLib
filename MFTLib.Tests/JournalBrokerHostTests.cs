@@ -52,10 +52,9 @@ public partial class JournalBrokerHostTests
     internal static async Task AssertControlStillAnswersAsync(HostChannelHarness harness)
     {
         var requestId = harness.NextRequestId();
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(requestId, 'C'));
-        var reply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(requestId, 'C'));
+        var reply = await harness.ReadControlAsync<VolumeInfoFrame>();
 
-        Assert.AreEqual(BrokerFrameKind.VolumeInfo, reply.Kind);
         Assert.AreEqual(requestId, reply.RequestId);
     }
 }

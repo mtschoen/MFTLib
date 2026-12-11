@@ -62,14 +62,14 @@ public class JournalBrokerHostScanTests
         var pipe = await harness.OpenScanChannelAsync('C', sectionName);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        Assert.AreEqual(BrokerFrameKind.Cursor, frames[0].Kind);
-        Assert.AreEqual(Armed, frames[0].Cursor);
+        var cursorFrame = (CursorFrame)frames[0];
+        Assert.AreEqual(Armed, cursorFrame.Cursor);
         Assert.IsTrue(frames.Skip(1).Take(frames.Count - 3).All(frame => frame.Kind == BrokerFrameKind.ScanProgress));
         Assert.IsGreaterThan(3, frames.Count, "At least the Indexing sample precedes ScanReady.");
-        var finalProgress = frames[^3].Progress!.Value;
+        var finalProgress = ((ScanProgressFrame)frames[^3]).Progress;
         Assert.AreEqual(BlockWriteProgress.Indexing, finalProgress);
-        Assert.ContainsSingle(frame => frame.Kind == BrokerFrameKind.ScanReady, frames);
-        Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind);
+        var scanReady = frames.OfType<ScanReadyFrame>().Single();
+        Assert.AreSame(scanReady, frames[^2]);
         Assert.AreEqual(21u, sectionWriter.Block.Header.RowCount);
         Assert.AreEqual(2, InUseRowCount(sectionWriter));
         Assert.AreEqual(9u, sectionWriter.Block.Header.NamePoolUsed);
@@ -79,16 +79,12 @@ public class JournalBrokerHostScanTests
         Assert.AreEqual(Armed.JournalIdentifier, sectionWriter.Block.Header.UsnJournalIdentifier);
         Assert.AreEqual(Armed.NextUsn, sectionWriter.Block.Header.UsnNextUsn);
         Assert.AreEqual("file.txt", NamePool.ReadRowName(sectionWriter.Block, 20).ToString());
-        Assert.AreEqual(0L, frames[^2].SkippedRecordCount);
+        Assert.AreEqual(0L, scanReady.SkippedRecordCount);
         Assert.ContainsSingle(frame => frame.Kind == BrokerFrameKind.ScanCompleted, frames);
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind);
-        Assert.AreEqual(default(UsnJournalCursor), frames[^1].Cursor);
-        Assert.IsEmpty(frames[^1].Entries, "Catch-up entries stay on the host.");
         Assert.AreEqual(Armed, caughtUpFrom);
         Assert.AreEqual(sectionName, sectionWriter.LastSectionName);
         Assert.StartsWith("mftlib-block-C-", sectionWriter.LastSectionName!);
-        Assert.IsTrue(frames.All(frame => frame.Volume == null && frame.RequestId == 0),
-            "A volume pipe carries no volume and no request id.");
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames);
     }
 
@@ -101,7 +97,7 @@ public class JournalBrokerHostScanTests
             () => Interlocked.Increment(ref cursorQueries));
 
         AssertScanReadyThen(frames, BrokerFrameKind.CatchUpLost);
-        var loss = frames[^1].RequireCatchUpLoss('C');
+        var loss = ((CatchUpLostFrame)frames[^1]).ToCheckpointLoss('C');
         Assert.AreEqual('C', loss.Volume);
         Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, loss.DetectedDuring);
         Assert.AreEqual(JournalCheckpointLossCause.CheckpointTrimmed, loss.Cause);
@@ -112,7 +108,6 @@ public class JournalBrokerHostScanTests
         Assert.AreEqual(32768L, loss.JournalSettings.MaximumSize);
         Assert.AreEqual(4000L, loss.BytesBehind);
         Assert.AreEqual(12288L, loss.SizeThatWouldHaveRetained);
-        Assert.IsNull(frames[^1].Message, "The failure text stays on the host.");
         Assert.AreEqual(1, cursorQueries, "The host must not query a fresh cursor after a failed catch-up.");
     }
 
@@ -123,7 +118,7 @@ public class JournalBrokerHostScanTests
         var frames = await ScanWithFailedCatchUpAsync(new IOException("catch-up read failed"));
 
         AssertScanReadyThen(frames, BrokerFrameKind.Error);
-        Assert.AreEqual("catch-up read failed", frames[^1].Message);
+        Assert.AreEqual("catch-up read failed", ((ErrorFrame)frames[^1]).Message);
     }
 
     [TestMethod]
@@ -133,7 +128,7 @@ public class JournalBrokerHostScanTests
         var frames = await ScanWithFailedCatchUpAsync(new IOException("catch-up read failed"));
 
         AssertScanReadyThen(frames, BrokerFrameKind.Error);
-        Assert.AreEqual("catch-up read failed", frames[^1].Message);
+        Assert.AreEqual("catch-up read failed", ((ErrorFrame)frames[^1]).Message);
     }
 
     [TestMethod]
@@ -143,7 +138,7 @@ public class JournalBrokerHostScanTests
         var frames = await ScanWithFailedCatchUpAsync(new IOException("catch-up read failed"));
 
         AssertScanReadyThen(frames, BrokerFrameKind.CatchUpLost);
-        var loss = frames[^1].RequireCatchUpLoss('C');
+        var loss = ((CatchUpLostFrame)frames[^1]).ToCheckpointLoss('C');
         Assert.AreEqual(JournalCheckpointLossCause.JournalRecreated, loss.Cause);
         Assert.IsNull(loss.BytesBehind);
         Assert.IsNull(loss.SizeThatWouldHaveRetained);
@@ -200,7 +195,7 @@ public class JournalBrokerHostScanTests
         // The source broke its contract: a read from the tip returned entries again. Shipping them
         // would duplicate the first read's entries, so the scan fails loudly instead.
         AssertScanReadyThen(frames, BrokerFrameKind.Error);
-        Assert.Contains("without advancing", frames[^1].Message!);
+        Assert.Contains("without advancing", ((ErrorFrame)frames[^1]).Message);
     }
 
     [TestMethod]
@@ -247,7 +242,7 @@ public class JournalBrokerHostScanTests
             write: writer =>
             {
                 var buffer = new ArrayBufferWriter<byte>();
-                BrokerProtocol.Write(buffer, BrokerFrame.ArmAndScan("section", includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+                BrokerProtocol.Write(buffer, new ArmAndScanFrame("section", IncludeFreed: false, DeleteOnClose: false, ExpectedVolumeSerial: 0));
                 var bytes = buffer.WrittenSpan.ToArray();
                 bytes[23] = 99;
                 var destination = writer.GetSpan(bytes.Length);
@@ -257,9 +252,9 @@ public class JournalBrokerHostScanTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.Contains("malformed", frames[0].Message!);
-        Assert.Contains("99", frames[0].Message!);
+        var error = (ErrorFrame)frames[0];
+        Assert.Contains("malformed", error.Message);
+        Assert.Contains("99", error.Message);
         Assert.IsNull(blockWriter.LastSectionName, "No scan runs for a request the host could not decode.");
         await JournalBrokerHostTests.AssertControlStillAnswersAsync(harness);
     }
@@ -279,9 +274,9 @@ public class JournalBrokerHostScanTests
         var frames = await ScanFramesAsync(harness, 'D');
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.AreEqual(0u, frames[0].RequestId);
-        Assert.AreEqual("journal wrapped", frames[0].Message);
+        var error = (ErrorFrame)frames[0];
+        Assert.AreEqual(0u, error.RequestId);
+        Assert.AreEqual("journal wrapped", error.Message);
         await JournalBrokerHostTests.AssertControlStillAnswersAsync(harness);
     }
 
@@ -307,13 +302,12 @@ public class JournalBrokerHostScanTests
 
         Assert.AreEqual(BrokerFrameKind.Cursor, failingFrames[0].Kind);
         Assert.AreEqual(BrokerFrameKind.ScanReady, failingFrames[^2].Kind);
-        Assert.AreEqual(BrokerFrameKind.Error, failingFrames[^1].Kind);
-        Assert.AreEqual("journal wrapped", failingFrames[^1].Message);
+        Assert.AreEqual("journal wrapped", ((ErrorFrame)failingFrames[^1]).Message);
         Assert.DoesNotContain(f => f.Kind == BrokerFrameKind.ScanCompleted, failingFrames,
             "A failed catch-up ships no batch that would let the client treat the scan as caught up.");
 
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, healthyFrames[^1].Kind);
-        Assert.AreEqual(new UsnJournalCursor(2UL, 200L), healthyFrames[0].Cursor);
+        Assert.AreEqual(new UsnJournalCursor(2UL, 200L), ((CursorFrame)healthyFrames[0]).Cursor);
         Assert.DoesNotContain(f => f.Kind == BrokerFrameKind.Error, healthyFrames);
     }
 
@@ -377,8 +371,8 @@ public class JournalBrokerHostScanTests
 
             var frames = await ScanFramesAsync(harness, 'C', sectionName);
 
-            Assert.AreEqual(BrokerFrameKind.Error, frames[^1].Kind);
-            Assert.Contains(nameof(BlockValidationResult.InconsistentRegions), frames[^1].Message!);
+            var error = (ErrorFrame)frames[^1];
+            Assert.Contains(nameof(BlockValidationResult.InconsistentRegions), error.Message);
             Assert.AreEqual(0u, block.Header.RowCount, "a refused section receives no rows");
         }
     }
@@ -422,7 +416,7 @@ public class JournalBrokerHostScanTests
 
         var frames = await ScanAsync(host, blockSectionWriter: blockWriter);
 
-        Assert.AreEqual(4L, frames.Single(frame => frame.Kind == BrokerFrameKind.ScanReady).SkippedRecordCount,
+        Assert.AreEqual(4L, frames.OfType<ScanReadyFrame>().Single().SkippedRecordCount,
             "three left out by the source and one the writer could not place");
     }
 
@@ -440,7 +434,7 @@ public class JournalBrokerHostScanTests
         var frames = await ScanAsync(host, null);
 
         Assert.Contains("blockSectionWriter",
-            frames.Single(frame => frame.Kind == BrokerFrameKind.Error).Message!);
+            frames.OfType<ErrorFrame>().Single().Message);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.ScanReady, frames);
     }
 
@@ -466,7 +460,7 @@ public class JournalBrokerHostScanTests
         Assert.AreEqual(6u, blockWriter.Block.Header.RowCount);
         Assert.IsFalse(blockWriter.Block.Header.IsComplete);
         Assert.AreEqual(0UL, blockWriter.Block.Header.UsnJournalIdentifier);
-        Assert.AreEqual("record batch failed", frames.Single(frame => frame.Kind == BrokerFrameKind.Error).Message);
+        Assert.AreEqual("record batch failed", frames.OfType<ErrorFrame>().Single().Message);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.ScanReady, frames);
     }
 
@@ -492,15 +486,15 @@ public class JournalBrokerHostScanTests
         var pipe = await harness.OpenScanChannelAsync('C');
 
         await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe); // Cursor
-        var firstProgress = (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe))!.Value;
-        Assert.AreEqual(BlockScanPhase.Scanning, firstProgress.Progress?.Phase);
-        Assert.AreEqual(500L, firstProgress.Progress?.RecordsProcessed);
-        Assert.AreEqual(1000L, firstProgress.Progress?.TotalRecords);
+        var firstProgress = await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipe, TestContext.CancellationToken);
+        Assert.AreEqual(BlockScanPhase.Scanning, firstProgress.Progress.Phase);
+        Assert.AreEqual(500L, firstProgress.Progress.RecordsProcessed);
+        Assert.AreEqual(1000L, firstProgress.Progress.TotalRecords);
         parsingReported.Release();
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        var remaining = frames.Where(frame => frame.Kind == BrokerFrameKind.ScanProgress)
-            .Select(frame => frame.Progress!.Value).ToArray();
+        var remaining = frames.OfType<ScanProgressFrame>()
+            .Select(frame => frame.Progress).ToArray();
         Assert.AreSequenceEqual([BlockWriteProgress.Indexing], remaining);
     }
 
@@ -515,7 +509,7 @@ public class JournalBrokerHostScanTests
         var pump = BrokerTestHarness.RunProgressPumpAsync(pipeWriter, progress.Reader, timeProvider, CancellationToken.None);
 
         progress.Writer.TryWrite(BlockWriteProgress.Scanning(500, 1000));
-        var firstSample = (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipes.Client))!.Value;
+        var firstSample = await HostChannelHarness.ReadFrameAsync<ScanProgressFrame>(pipes.Client, TestContext.CancellationToken);
         Assert.AreEqual(BlockWriteProgress.Scanning(500, 1000), firstSample.Progress);
 
         progress.Writer.TryWrite(BlockWriteProgress.Scanning(750, 1000));
@@ -526,8 +520,8 @@ public class JournalBrokerHostScanTests
         await pipes.Host.DisposeAsync();
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipes.Client);
 
-        var remaining = frames.Where(frame => frame.Kind == BrokerFrameKind.ScanProgress)
-            .Select(frame => frame.Progress!.Value).ToArray();
+        var remaining = frames.OfType<ScanProgressFrame>()
+            .Select(frame => frame.Progress).ToArray();
         Assert.AreSequenceEqual([BlockWriteProgress.Scanning(1000, 1000), BlockWriteProgress.Indexing], remaining);
     }
 
@@ -611,17 +605,16 @@ public class JournalBrokerHostScanTests
 
         var pipe = await harness.OpenScanChannelAsync('C', invalidSectionName);
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
-        await harness.SendControlAsync(BrokerFrame.QueryVolume(51, 'C'));
-        var controlReply = await harness.ReadControlAsync();
+        await harness.SendControlAsync(new QueryVolumeFrame(51, 'C'));
+        var controlReply = await harness.ReadControlAsync<VolumeInfoFrame>();
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.AreEqual(0u, frames[0].RequestId);
-        Assert.Contains("invalid section name", frames[0].Message!);
+        var error = (ErrorFrame)frames[0];
+        Assert.AreEqual(0u, error.RequestId);
+        Assert.Contains("invalid section name", error.Message);
         Assert.IsNull(writer.LastSectionName);
         Assert.AreEqual(0, cursorQueries);
         Assert.AreEqual(0, scanCalls);
-        Assert.AreEqual(BrokerFrameKind.VolumeInfo, controlReply.Kind);
         Assert.AreEqual(51u, controlReply.RequestId);
     }
 
@@ -666,7 +659,7 @@ public class JournalBrokerHostScanTests
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
             ProcessorCount = null
         }), hostWriter);
-        var skippedByHost = hostFrames.Single(frame => frame.Kind == BrokerFrameKind.ScanReady).SkippedRecordCount;
+        var skippedByHost = hostFrames.OfType<ScanReadyFrame>().Single().SkippedRecordCount;
 
         using var blockDirectory = new TempDirectory("mftlib-broker-block");
         using var directBlock = TestBlocks.Create(Path.Combine(blockDirectory.Path, "block.bin"),
@@ -732,7 +725,7 @@ public class JournalBrokerHostScanTests
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: blockWriter);
         var pipe = await harness.OpenChannelAsync('C');
 
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmAndScan(NamedBlockSection.BuildSectionName('C'), includeFreed: false, deleteOnClose, expectedVolumeSerial: 0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ArmAndScanFrame(NamedBlockSection.BuildSectionName('C'), IncludeFreed: false, deleteOnClose, ExpectedVolumeSerial: 0));
         await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(deleteOnClose, blockWriter.DeleteOnClose);

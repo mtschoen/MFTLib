@@ -184,12 +184,12 @@ sealed class HostPipeWriter : ISourceOperationReporter
             case ChannelOperationKind.WaitingOnVolume:
             case ChannelOperationKind.Queued:
             case ChannelOperationKind.Processing when now - state.Since < BrokerLiveness.ProcessingLimit:
-                return (BrokerFrame.Heartbeat(), false);
+                return (new HeartbeatFrame(), false);
 
             case ChannelOperationKind.Processing:
                 var seconds = BrokerLiveness.FormatSeconds(now - state.Since, "0");
                 var message = $"Broker step '{state.Step}' on pipe {Tag} made no progress for {seconds} seconds.";
-                return (BrokerFrame.Stalled(message), true);
+                return (new StalledFrame(message), true);
 
             default:
                 return (null, false);

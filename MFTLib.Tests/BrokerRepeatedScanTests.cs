@@ -39,13 +39,14 @@ public sealed class BrokerRepeatedScanTests
             using (lifetime)
             {
                 var pipe = await harness.OpenChannelAsync('T');
-                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: BrokerFrame.ArmAndScan(sectionName, includeFreed: false, deleteOnClose: false, expectedVolumeSerial: 0));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ArmAndScanFrame(sectionName, IncludeFreed: false, DeleteOnClose: false, ExpectedVolumeSerial: 0));
                 var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-                Assert.AreEqual(BrokerFrameKind.Cursor, frames[0].Kind);
-                Assert.AreEqual(armed, frames[0].Cursor);
-                Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind, $"Scan {iteration}: {frames[^1].Message}");
-                Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind, $"Scan {iteration}: {frames[^1].Message}");
+                var cursorFrame = (CursorFrame)frames[0];
+                Assert.AreEqual(armed, cursorFrame.Cursor);
+                var lastDetail = frames[^1] is ErrorFrame err ? err.Message : frames[^1].Kind.ToString();
+                Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind, $"Scan {iteration}: {lastDetail}");
+                Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind, $"Scan {iteration}: {lastDetail}");
                 Assert.IsTrue(block.Header.IsComplete);
                 var published = block.Header;
                 Assert.IsNull(BlockHeader.ValidateSection(in published, block.Length));

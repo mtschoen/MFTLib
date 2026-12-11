@@ -335,10 +335,10 @@ sealed class CrossRootScenario : IAsyncDisposable
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer,
             CancellationToken cancellationToken = default)
         {
-            if (buffer.Length >= 5 && buffer.Span[4] == (byte)BrokerFrameKind.OpenChannel)
+            if (buffer.Length >= 5 && buffer.Span[4] == (byte)BrokerFrameKind.OpenChannel &&
+                BrokerProtocol.ReadFrame(buffer.Span, out _) is OpenChannelFrame openChannel)
             {
-                var frame = BrokerProtocol.ReadFrame(buffer.Span, out _);
-                pipeDrives[frame.RequirePipeName()] = frame.RequireVolume().Letter;
+                pipeDrives[openChannel.RequirePipeName()] = openChannel.Volume.Letter;
             }
 
             return base.WriteAsync(buffer, cancellationToken);
@@ -350,7 +350,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     static int MeasureHeartbeat()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        BrokerProtocol.Write(buffer, BrokerFrame.Heartbeat());
+        BrokerProtocol.Write(buffer, new HeartbeatFrame());
         return buffer.WrittenCount;
     }
 

@@ -18,8 +18,8 @@ sealed class BrokerChannelFrames(BrokerVolumeChannel channel, string operation)
         var frame = await ReadSkippingHeartbeatsAsync(cancellationToken).ConfigureAwait(false)
                     ?? throw new BrokerChannelLostException(channel.Volume,
                         $"Volume {channel.Volume} {operation} channel closed where {expected} was expected.");
-        return frame.Kind == BrokerFrameKind.Error
-            ? throw new InvalidOperationException(frame.RequireMessage())
+        return frame is ErrorFrame error
+            ? throw new InvalidOperationException(error.Message)
             : frame;
     }
 
@@ -58,7 +58,7 @@ sealed class BrokerChannelFrames(BrokerVolumeChannel channel, string operation)
         while (true)
         {
             var frame = await channel.ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (frame is not { Kind: BrokerFrameKind.Heartbeat })
+            if (frame is not HeartbeatFrame)
             {
                 return frame;
             }

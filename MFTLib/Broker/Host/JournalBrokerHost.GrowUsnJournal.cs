@@ -6,17 +6,17 @@ sealed partial class JournalBrokerHost
 {
     // Exactly one reply per request, carrying its id: UsnJournalGrowthResult with the classified
     // growth result on success, Error carrying the argument or OS failure otherwise.
-    async Task HandleGrowUsnJournalAsync(ControlSession session, BrokerFrame request)
+    async Task HandleGrowUsnJournalAsync(ControlSession session, GrowUsnJournalFrame request)
     {
         var requestId = request.RequestId;
         UsnJournalGrowthResult growth;
         try
         {
             growth = _volumeAccess.GrowUsnJournal(
-                request.RequireVolume(),
-                request.JournalMaximumSize,
-                request.JournalAllocationDelta,
-                request.JournalAllowAboveMaximumRecommendedSize);
+                request.Volume,
+                request.MaximumSize,
+                request.AllocationDelta,
+                request.AllowAboveMaximumRecommendedSize);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -25,7 +25,7 @@ sealed partial class JournalBrokerHost
         }
 
         await WriteControlFrameAsync(session,
-                BrokerFrame.UsnJournalGrowthResult(requestId, growth))
+                new UsnJournalGrowthResultFrame(requestId, growth))
             .ConfigureAwait(false);
     }
 }

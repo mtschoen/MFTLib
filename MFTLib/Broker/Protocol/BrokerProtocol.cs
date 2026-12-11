@@ -86,32 +86,32 @@ static partial class BrokerProtocol
         var kind = (BrokerFrameKind)span[4];
         var payload = new PayloadReader(span.Slice(5, totalLength - 1)); // skip 4-byte prefix + 1 kind byte
 
-        var frame = kind switch
+        BrokerFrame frame = kind switch
         {
-            BrokerFrameKind.OpenChannel => BrokerFrame.OpenChannel(
+            BrokerFrameKind.OpenChannel => new OpenChannelFrame(
                 payload.UInt32(), payload.Volume(), payload.String()),
-            BrokerFrameKind.ChannelOpened => BrokerFrame.ChannelOpened(payload.UInt32()),
-            BrokerFrameKind.QueryVolume => BrokerFrame.QueryVolume(payload.UInt32(), payload.Volume()),
-            BrokerFrameKind.VolumeInfo => BrokerFrame.VolumeInfo(
+            BrokerFrameKind.ChannelOpened => new ChannelOpenedFrame(payload.UInt32()),
+            BrokerFrameKind.QueryVolume => new QueryVolumeFrame(payload.UInt32(), payload.Volume()),
+            BrokerFrameKind.VolumeInfo => new VolumeInfoFrame(
                 payload.UInt32(), payload.UInt32(), payload.Int64()),
-            BrokerFrameKind.GrowUsnJournal => BrokerFrame.GrowUsnJournal(
+            BrokerFrameKind.GrowUsnJournal => new GrowUsnJournalFrame(
                 payload.UInt32(), payload.Volume(), payload.Int64(), payload.Int64(), payload.Boolean()),
             BrokerFrameKind.UsnJournalGrowthResult => ReadUsnJournalGrowthResultFrame(ref payload),
-            BrokerFrameKind.Error => BrokerFrame.Error(payload.UInt32(), payload.String()),
-            BrokerFrameKind.Heartbeat => BrokerFrame.Heartbeat(),
-            BrokerFrameKind.Stalled => BrokerFrame.Stalled(payload.String()),
+            BrokerFrameKind.Error => new ErrorFrame(payload.UInt32(), payload.String()),
+            BrokerFrameKind.Heartbeat => new HeartbeatFrame(),
+            BrokerFrameKind.Stalled => new StalledFrame(payload.String()),
             BrokerFrameKind.ArmAndScan => ReadArmAndScanFrame(ref payload),
-            BrokerFrameKind.Cursor => BrokerFrame.ArmedCursor(ReadCursor(ref payload)),
-            BrokerFrameKind.ScanProgress => BrokerFrame.ScanProgress(ReadScanProgress(ref payload)),
+            BrokerFrameKind.Cursor => new CursorFrame(ReadCursor(ref payload)),
+            BrokerFrameKind.ScanProgress => new ScanProgressFrame(ReadScanProgress(ref payload)),
             BrokerFrameKind.CatchUpLost => ReadCatchUpLostFrame(ref payload),
-            BrokerFrameKind.ScanReady => BrokerFrame.ScanReady(payload.Int64()),
+            BrokerFrameKind.ScanReady => new ScanReadyFrame(payload.Int64()),
             BrokerFrameKind.JournalBatch => ReadJournalBatchFrame(ref payload),
-            BrokerFrameKind.StartWatch => BrokerFrame.StartWatch(ReadCursor(ref payload)),
-            BrokerFrameKind.CaughtUp => BrokerFrame.CaughtUp(),
-            BrokerFrameKind.ScanCompleted => BrokerFrame.ScanCompleted(),
+            BrokerFrameKind.StartWatch => new StartWatchFrame(ReadCursor(ref payload)),
+            BrokerFrameKind.CaughtUp => new CaughtUpFrame(),
+            BrokerFrameKind.ScanCompleted => new ScanCompletedFrame(),
             BrokerFrameKind.ReadInlineContent => ReadReadInlineContentFrame(ref payload),
             BrokerFrameKind.InlineContentBatch => ReadInlineContentBatchFrame(ref payload),
-            BrokerFrameKind.InlineContentCompleted => BrokerFrame.InlineContentCompleted(),
+            BrokerFrameKind.InlineContentCompleted => new InlineContentCompletedFrame(),
             _ => throw new InvalidDataException($"Unknown frame kind: {kind}")
         };
 
@@ -121,7 +121,7 @@ static partial class BrokerProtocol
 
     // Private read helpers
 
-    static BrokerFrame ReadUsnJournalGrowthResultFrame(ref PayloadReader payload)
+    static UsnJournalGrowthResultFrame ReadUsnJournalGrowthResultFrame(ref PayloadReader payload)
     {
         var requestId = payload.UInt32();
         var outcome = ReadJournalGrowthOutcome(ref payload);
@@ -129,7 +129,7 @@ static partial class BrokerProtocol
         var maximumRecommendedSize = payload.Int64();
         var maximumSize = payload.Int64();
         var allocationDelta = payload.Int64();
-        return BrokerFrame.UsnJournalGrowthResult(requestId, new UsnJournalGrowthResult
+        return new UsnJournalGrowthResultFrame(requestId, new UsnJournalGrowthResult
         {
             Outcome = outcome,
             RequestedMaximumSize = requestedMaximumSize,
@@ -159,15 +159,15 @@ static partial class BrokerProtocol
         return new UsnJournalCursor(journalIdentifier, payload.Int64());
     }
 
-    static BrokerFrame ReadArmAndScanFrame(ref PayloadReader payload)
+    static ArmAndScanFrame ReadArmAndScanFrame(ref PayloadReader payload)
     {
         var sectionName = payload.String();
         var includeFreed = payload.Boolean();
         var deleteOnClose = payload.Boolean();
-        return BrokerFrame.ArmAndScan(sectionName, includeFreed, deleteOnClose, payload.UInt64());
+        return new ArmAndScanFrame(sectionName, includeFreed, deleteOnClose, payload.UInt64());
     }
 
-    static BrokerFrame ReadJournalBatchFrame(ref PayloadReader payload)
+    static JournalBatchFrame ReadJournalBatchFrame(ref PayloadReader payload)
     {
         var cursor = ReadCursor(ref payload);
         var entryCount = payload.EntryCount();
@@ -184,11 +184,11 @@ static partial class BrokerProtocol
             fileNames.Add(payload.FileName());
         }
 
-        return BrokerFrame.JournalBatch(cursor, [.. entries], [.. fileNames]);
+        return new JournalBatchFrame(cursor, [.. entries], [.. fileNames]);
     }
 
     // Requests must ascend by record number, the order the native reader coalesces in, and name no negative record.
-    static BrokerFrame ReadReadInlineContentFrame(ref PayloadReader payload)
+    static ReadInlineContentFrame ReadReadInlineContentFrame(ref PayloadReader payload)
     {
         var expectedVolumeSerial = payload.UInt64();
         var requests = new MftRecordReadRequest[payload.InlineContentRequestCount()];
@@ -202,10 +202,10 @@ static partial class BrokerProtocol
             }
         }
 
-        return BrokerFrame.ReadInlineContent(requests, expectedVolumeSerial);
+        return new ReadInlineContentFrame(requests, expectedVolumeSerial);
     }
 
-    static BrokerFrame ReadInlineContentBatchFrame(ref PayloadReader payload)
+    static InlineContentBatchFrame ReadInlineContentBatchFrame(ref PayloadReader payload)
     {
         var answerCount = payload.InlineContentAnswerCount();
         var answers = new List<BrokerInlineContentAnswer>(answerCount);
@@ -215,10 +215,10 @@ static partial class BrokerProtocol
             answers.Add(payload.InlineAnswer(content));
         }
 
-        return BrokerFrame.InlineContentBatch([.. answers], content.WrittenMemory);
+        return new InlineContentBatchFrame([.. answers], content.WrittenMemory);
     }
 
-    static BrokerFrame ReadCatchUpLostFrame(ref PayloadReader payload)
+    static CatchUpLostFrame ReadCatchUpLostFrame(ref PayloadReader payload)
     {
         var cause = (JournalCheckpointLossCause)payload.Int32();
         if (!Enum.IsDefined(cause))
@@ -228,7 +228,7 @@ static partial class BrokerProtocol
 
         var loss = new BrokerCatchUpLoss(cause, payload.Int64(), payload.Int64(), payload.Int64(),
             payload.Int64(), payload.Int64(), payload.NullableInt64(), payload.NullableInt64());
-        return BrokerFrame.CatchUpLost(loss);
+        return new CatchUpLostFrame(loss);
     }
 
     static BlockWriteProgress ReadScanProgress(ref PayloadReader payload)

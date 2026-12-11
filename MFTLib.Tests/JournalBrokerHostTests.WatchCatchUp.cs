@@ -36,8 +36,8 @@ public partial class JournalBrokerHostTests
 
         Assert.AreSequenceEqual(
             [BrokerFrameKind.JournalBatch, BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)]);
-        Assert.AreEqual(new UsnJournalCursor(7UL, 140L), frames[0].Cursor);
-        Assert.AreEqual(new UsnJournalCursor(7UL, 160L), frames[1].Cursor);
+        Assert.AreEqual(new UsnJournalCursor(7UL, 140L), ((JournalBatchFrame)frames[0]).Cursor);
+        Assert.AreEqual(new UsnJournalCursor(7UL, 160L), ((JournalBatchFrame)frames[1]).Cursor);
     }
 
     [TestMethod]
@@ -100,7 +100,6 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.HasCount(1, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[0].Kind);
-        Assert.AreEqual("Access is denied", frames[0].Message);
+        Assert.AreEqual("Access is denied", ((ErrorFrame)frames[0]).Message);
     }
 }

@@ -75,24 +75,25 @@ sealed partial class JournalBrokerHost
 
     async Task AnswerControlRequestAsync(ControlSession session, BrokerFrame request)
     {
+        var requestId = GetRequestId(request);
         try
         {
-            switch (request.Kind)
+            switch (request)
             {
-                case BrokerFrameKind.OpenChannel:
-                    await OpenChannelAsync(session, request).ConfigureAwait(false);
+                case OpenChannelFrame openChannel:
+                    await OpenChannelAsync(session, openChannel).ConfigureAwait(false);
                     break;
 
-                case BrokerFrameKind.QueryVolume:
-                    await HandleQueryVolumeAsync(session, request).ConfigureAwait(false);
+                case QueryVolumeFrame queryVolume:
+                    await HandleQueryVolumeAsync(session, queryVolume).ConfigureAwait(false);
                     break;
 
-                case BrokerFrameKind.GrowUsnJournal:
-                    await HandleGrowUsnJournalAsync(session, request).ConfigureAwait(false);
+                case GrowUsnJournalFrame growUsnJournal:
+                    await HandleGrowUsnJournalAsync(session, growUsnJournal).ConfigureAwait(false);
                     break;
 
                 default:
-                    await WriteControlErrorAsync(session, request.RequestId,
+                    await WriteControlErrorAsync(session, requestId,
                         $"{request.Kind} is not a control request").ConfigureAwait(false);
                     break;
             }
@@ -101,9 +102,21 @@ sealed partial class JournalBrokerHost
         {
             // A source cancelled on its own while the session is alive: the request failed, and
             // it still gets its one reply.
-            await WriteControlErrorAsync(session, request.RequestId, exception.Message).ConfigureAwait(false);
+            await WriteControlErrorAsync(session, requestId, exception.Message).ConfigureAwait(false);
         }
     }
+
+    static uint GetRequestId(BrokerFrame frame) => frame switch
+    {
+        OpenChannelFrame openChannel => openChannel.RequestId,
+        QueryVolumeFrame queryVolume => queryVolume.RequestId,
+        GrowUsnJournalFrame growUsnJournal => growUsnJournal.RequestId,
+        ChannelOpenedFrame channelOpened => channelOpened.RequestId,
+        VolumeInfoFrame volumeInfo => volumeInfo.RequestId,
+        UsnJournalGrowthResultFrame growthResult => growthResult.RequestId,
+        ErrorFrame error => error.RequestId,
+        _ => 0
+    };
 
     static Task WriteControlFrameAsync(ControlSession session, BrokerFrame frame)
     {
@@ -115,7 +128,7 @@ sealed partial class JournalBrokerHost
 
     static Task WriteControlErrorAsync(ControlSession session, uint requestId, string message)
     {
-        return WriteControlFrameAsync(session, BrokerFrame.Error(requestId, message));
+        return WriteControlFrameAsync(session, new ErrorFrame(requestId, message));
     }
 
     // Waits for every tracked task, including tasks tracked while waiting, until all have ended

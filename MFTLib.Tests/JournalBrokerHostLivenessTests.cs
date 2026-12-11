@@ -74,10 +74,10 @@ public partial class JournalBrokerHostLivenessTests
 
         // Within the limit the processing pipe heartbeats; past it, Stalled is the last frame and the
         // host closes the pipe.
-        Assert.AreEqual(BrokerFrameKind.Stalled, frames[^1].Kind, "Stalled is the last frame, then EOF.");
+        var stalled = (StalledFrame)frames[^1];
         Assert.AreSequenceEqual([BrokerFrameKind.Cursor, BrokerFrameKind.Stalled], [.. frames.Where(frame => frame.Kind != BrokerFrameKind.Heartbeat).Select(frame => frame.Kind)]);
-        Assert.Contains("wedged step", frames[^1].Message!);
-        Assert.Contains("30 seconds", frames[^1].Message!);
+        Assert.Contains("wedged step", stalled.Message);
+        Assert.Contains("30 seconds", stalled.Message);
     }
 
     [TestMethod]

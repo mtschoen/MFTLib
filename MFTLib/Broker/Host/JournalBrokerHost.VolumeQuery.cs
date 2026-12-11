@@ -6,13 +6,13 @@ sealed partial class JournalBrokerHost
     // Exactly one reply per request, carrying its id: VolumeInfo on success, Error carrying the
     // failure (access denied, volume closed) otherwise. A reply that cannot reach the client
     // throws ClientDisconnectedException, which ends the session.
-    async Task HandleQueryVolumeAsync(ControlSession session, BrokerFrame request)
+    async Task HandleQueryVolumeAsync(ControlSession session, QueryVolumeFrame request)
     {
         var requestId = request.RequestId;
         NtfsVolumeInformation info;
         try
         {
-            info = _volumeAccess.QueryVolumeInformation(request.RequireVolume());
+            info = _volumeAccess.QueryVolumeInformation(request.Volume);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -20,7 +20,7 @@ sealed partial class JournalBrokerHost
             return;
         }
 
-        await WriteControlFrameAsync(session, BrokerFrame.VolumeInfo(requestId, info.BytesPerFileRecordSegment, info.MftValidDataLength)).ConfigureAwait(false);
+        await WriteControlFrameAsync(session, new VolumeInfoFrame(requestId, info.BytesPerFileRecordSegment, info.MftValidDataLength)).ConfigureAwait(false);
 
     }
 }

@@ -73,12 +73,12 @@ public class WatchFailureObservationTests
             await starting;
             if (caughtUpFirst)
             {
-                await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.CaughtUp());
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: new CaughtUpFrame());
                 await index.WaitForCatchUpAsync(token);
                 Assert.AreEqual(WatchState.CaughtUp, index.Status.Watch.State);
             }
 
-            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.Stalled(marker));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: new StalledFrame(marker));
             var fault = await announced.Task.WaitAsync(token);
             Assert.AreEqual(WatchFaultKind.Channel, fault.Kind);
             Assert.AreEqual('T', fault.Volume);
@@ -126,7 +126,7 @@ public class WatchFailureObservationTests
         var reader = handle.ReadAsync(CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
         await using var _ = reader.ConfigureAwait(false);
         var first = reader.MoveNextAsync().AsTask();
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: BrokerFrame.Error(0, marker));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: new ErrorFrame(0, marker));
 
         var failure = await Assert.ThrowsAsync<VolumeWatchFaultException>(
             () => first);

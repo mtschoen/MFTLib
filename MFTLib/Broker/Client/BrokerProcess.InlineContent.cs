@@ -46,7 +46,7 @@ sealed partial class BrokerProcess
         CancellationToken cancellationToken)
     {
         var channel = await OpenChannelAsync(volume,
-            BrokerFrame.ReadInlineContent(chunk, expectedVolumeSerial),
+            new ReadInlineContentFrame(chunk, expectedVolumeSerial),
             cancellationToken).ConfigureAwait(false);
         await using var ownedChannel = channel.ConfigureAwait(false);
         var frames = new BrokerChannelFrames(channel, "inline content");
@@ -56,13 +56,13 @@ sealed partial class BrokerProcess
         {
             var frame = await frames.ReadAsync("InlineContentBatch or InlineContentCompleted", cancellationToken)
                 .ConfigureAwait(false);
-            switch (frame.Kind)
+            switch (frame)
             {
-                case BrokerFrameKind.InlineContentBatch:
-                    DeliverInlineContentBatch(channel, frame, unanswered, chunkStart, sink, cancellationToken);
+                case InlineContentBatchFrame batch:
+                    DeliverInlineContentBatch(channel, batch, unanswered, chunkStart, sink, cancellationToken);
                     break;
 
-                case BrokerFrameKind.InlineContentCompleted:
+                case InlineContentCompletedFrame:
                     if (unanswered.Remaining != 0)
                     {
                         throw new BrokerChannelLostException(volume,
@@ -80,12 +80,12 @@ sealed partial class BrokerProcess
 
     // Hands one batch's answers to the sink, serially. An index outside the chunk, or one already answered, is a
     // channel that answered inconsistently; it fails before reaching the sink, after the batch's earlier answers did.
-    static void DeliverInlineContentBatch(BrokerVolumeChannel channel, BrokerFrame frame,
+    static void DeliverInlineContentBatch(BrokerVolumeChannel channel, InlineContentBatchFrame frame,
         UnansweredRequests unanswered, int chunkStart, MftRecordReadSink sink, CancellationToken cancellationToken)
     {
-        var content = frame.InlineContent.Span;
+        var content = frame.Content.Span;
         var delivered = 0;
-        foreach (var answer in frame.InlineContentAnswers)
+        foreach (var answer in frame.Answers)
         {
             if (delivered++ % QueryCancellation.Interval == 0)
             {

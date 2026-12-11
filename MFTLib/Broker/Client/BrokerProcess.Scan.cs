@@ -67,7 +67,7 @@ sealed partial class BrokerProcess
     async Task<BrokerScanResult> ScanOnChannelAsync(VolumeKey volume, VolumeBlockSection section,
         MftScanOptions options, IProgress<BlockWriteProgress>? progress, CancellationToken cancellationToken)
     {
-        var channel = await OpenChannelAsync(volume, BrokerFrame.ArmAndScan(section.SectionName, options.IncludeFreed, section.Block.DeletesOnClose, section.Block.Header.VolumeSerial), cancellationToken).ConfigureAwait(false);
+        var channel = await OpenChannelAsync(volume, new ArmAndScanFrame(section.SectionName, options.IncludeFreed, section.Block.DeletesOnClose, section.Block.Header.VolumeSerial), cancellationToken).ConfigureAwait(false);
 
         await using var ownedChannel = channel.ConfigureAwait(false);
         var collector = new ScanFrames(channel, progress);
@@ -77,7 +77,7 @@ sealed partial class BrokerProcess
         // The section is written: unpublish its name. The block's own view keeps it mapped.
         section.Lifetime.Release();
         var terminal = await collector.ReadTerminalAsync(cancellationToken).ConfigureAwait(false);
-        var loss = terminal.Kind == BrokerFrameKind.ScanCompleted ? null : terminal.RequireCatchUpLoss(volume);
+        var loss = terminal is CatchUpLostFrame catchUpLost ? catchUpLost.ToCheckpointLoss(volume) : null;
         return new BrokerScanResult(section.Block, ready.SkippedRecordCount, armed, loss);
     }
 
@@ -111,26 +111,22 @@ sealed partial class BrokerProcess
         public async Task<UsnJournalCursor> ReadArmedCursorAsync(CancellationToken cancellationToken)
         {
             var frame = await _frames.ReadAsync("Cursor", cancellationToken).ConfigureAwait(false);
-            return frame.Kind == BrokerFrameKind.Cursor ? frame.Cursor : throw _frames.OutOfOrder(frame, "Cursor");
+            return frame is CursorFrame cursor ? cursor.Cursor : throw _frames.OutOfOrder(frame, "Cursor");
         }
 
-        public async Task<BrokerFrame> ReadToScanReadyAsync(CancellationToken cancellationToken)
+        public async Task<ScanReadyFrame> ReadToScanReadyAsync(CancellationToken cancellationToken)
         {
             while (true)
             {
                 var frame = await _frames.ReadAsync("ScanReady", cancellationToken).ConfigureAwait(false);
-                switch (frame.Kind)
+                switch (frame)
                 {
-                    case BrokerFrameKind.ScanProgress:
-                        if (frame.Progress is { } sample)
-                        {
-                            progress?.Report(sample);
-                        }
-
+                    case ScanProgressFrame scanProgress:
+                        progress?.Report(scanProgress.Progress);
                         break;
 
-                    case BrokerFrameKind.ScanReady:
-                        return frame;
+                    case ScanReadyFrame ready:
+                        return ready;
 
                     default:
                         throw _frames.OutOfOrder(frame, "ScanProgress or ScanReady");
@@ -142,7 +138,7 @@ sealed partial class BrokerProcess
         {
             var terminal = await _frames.ReadAsync("ScanCompleted or CatchUpLost", cancellationToken)
                 .ConfigureAwait(false);
-            if (terminal.Kind is not (BrokerFrameKind.ScanCompleted or BrokerFrameKind.CatchUpLost))
+            if (terminal is not (ScanCompletedFrame or CatchUpLostFrame))
             {
                 throw _frames.OutOfOrder(terminal, "ScanCompleted or CatchUpLost");
             }

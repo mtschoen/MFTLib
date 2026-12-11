@@ -20,7 +20,7 @@ public partial class JournalBrokerHostTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.JournalBatch, frames);
-        Assert.AreEqual(BrokerFrameKind.Error, frames[^1].Kind);
-        Assert.Contains("frame limit", frames[^1].RequireMessage());
+        var error = (ErrorFrame)frames[^1];
+        Assert.Contains("frame limit", error.Message);
     }
 }

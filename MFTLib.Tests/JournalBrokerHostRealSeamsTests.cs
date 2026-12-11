@@ -162,7 +162,7 @@ public partial class JournalBrokerHostRealSeamsTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames,
-            string.Join("; ", frames.Where(frame => frame.Kind == BrokerFrameKind.Error).Select(frame => frame.Message)));
+            string.Join("; ", frames.OfType<ErrorFrame>().Select(frame => frame.Message)));
         return frames;
     }
 
