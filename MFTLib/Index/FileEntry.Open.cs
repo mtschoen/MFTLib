@@ -28,7 +28,14 @@ public readonly partial record struct FileEntry
     /// <exception cref="PlatformNotSupportedException">The entry is an MFT entry and the host is not Windows.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value.</exception>
     /// <exception cref="InvalidOperationException">The entry is default, belongs to an MFT dump, or its MFT volume has no configured root directory. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
-    public FileStream Open(FileAccess access)
+    public FileStream Open(FileAccess access) => Open(access, FileOptions.None);
+
+    /// <summary>
+    ///     Opens the underlying file like <see cref="Open(FileAccess)" /> with extra file options. Passing
+    ///     <c>(FileOptions)0x20000000</c> (<c>FILE_FLAG_NO_BUFFERING</c>) requests unbuffered reads: the stream does
+    ///     no buffering of its own and every read must use a sector-aligned buffer address, length and file offset.
+    /// </summary>
+    public FileStream Open(FileAccess access, FileOptions options)
     {
         var rootBlock = RootBlock;
         var pinned = PinnedRootBlock.Current(rootBlock);
@@ -44,13 +51,26 @@ public readonly partial record struct FileEntry
 
         if (rootBlock.ProducerKind == ProducerKind.Enumeration)
         {
-            return new FileStream(Path, FileMode.Open, access, FileShare.ReadWrite | FileShare.Delete);
+            return new FileStream(Path, new FileStreamOptions
+            {
+                Mode = FileMode.Open,
+                Access = access,
+                Share = FileShare.ReadWrite | FileShare.Delete,
+                Options = options,
+                BufferSize = (options & WindowsFileById.NoBuffering) != 0 ? 0 : 4096,
+            });
         }
 
         if (rootBlock.RootDirectoryPath is not { } anyPathOnVolume)
         {
             throw new InvalidOperationException(
                 $"{this}: Root block {rootBlock.Root} has no configured root directory to open by file id.");
+        }
+
+        if (options != FileOptions.None)
+        {
+            return OpenById(OperatingSystem.IsWindows(), anyPathOnVolume, RowIndex, _sequenceNumber,
+                pinned.Block.Header.VolumeSerial, access, options);
         }
 
         return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access);
@@ -66,7 +86,7 @@ public readonly partial record struct FileEntry
     ///     refusal off Windows is tested on every platform.
     /// </summary>
     internal static FileStream OpenById(bool isWindows, string anyPathOnVolume, uint recordNumber,
-        ushort sequenceNumber, ulong expectedVolumeSerial, FileAccess access)
+        ushort sequenceNumber, ulong expectedVolumeSerial, FileAccess access, FileOptions options = FileOptions.None)
     {
         if (!isWindows || !OperatingSystem.IsWindows())
         {
@@ -74,6 +94,6 @@ public readonly partial record struct FileEntry
                 "Opening an MFT entry by file id is only supported on Windows.");
         }
 
-        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, access);
+        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, access, options);
     }
 }

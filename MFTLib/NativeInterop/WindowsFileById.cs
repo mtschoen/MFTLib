@@ -15,9 +15,12 @@ static partial class WindowsFileById
     const uint GenericRead = 0x80000000;
     const uint GenericWrite = 0x40000000;
 
+    /// <summary>FILE_FLAG_NO_BUFFERING as a <see cref="FileOptions" /> value.</summary>
+    internal const FileOptions NoBuffering = (FileOptions)0x20000000;
+
     [SupportedOSPlatform("windows")]
     internal static FileStream Open(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access)
+        ulong expectedVolumeSerial, FileAccess access, FileOptions options = FileOptions.None)
     {
         if (expectedVolumeSerial == 0)
         {
@@ -41,7 +44,7 @@ static partial class WindowsFileById
         };
 
         var fileHandle = OpenFileById(volumeHandle, ref descriptor, ToDesiredAccess(access), Kernel32.ShareAll,
-            IntPtr.Zero, 0);
+            IntPtr.Zero, (uint)options);
         if (fileHandle.IsInvalid)
         {
             // Read before the handle is released, because disposing it can overwrite the last
@@ -63,7 +66,8 @@ static partial class WindowsFileById
                 $"The volume holding '{anyPathOnVolume}' does not have the expected serial; record {recordNumber} was not opened.");
         }
 
-        return new FileStream(fileHandle, access);
+        var bufferSize = (options & NoBuffering) != 0 ? 0 : 4096;
+        return new FileStream(fileHandle, access, bufferSize);
     }
 
     static uint ToDesiredAccess(FileAccess access)
