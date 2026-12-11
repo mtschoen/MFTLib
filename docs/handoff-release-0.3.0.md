@@ -38,7 +38,42 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
 4. Read the printed glibc and libstdc++ symbol versions. Edit README, CHANGELOG and
    [Linux package](linux-package.md) only if the measured floors differ from glibc
    2.33 and GLIBCXX_3.4.22. Repeat validation at the resulting release commit.
-5. **Owner only:** publish from the validated release commit:
+5. Run and verify both full (untiered) CI checks on the exact `<release commit>`
+   before publishing so the release never rests on tiered runs alone:
+   - **(a) Full InspectCode (`aislop` workflow):** Manually dispatch
+     `.gitea/workflows/aislop.yml` (`workflow_dispatch`) on `<release commit>` and
+     confirm it succeeds with `aislop score 100` and no skipped engines (only pull
+     requests skip engines; see
+     [aislop gate skipped lint passes](quality-gates.md#aislop-gate-skipped-lint-passes)).
+     In the scanner JSON report, top-level `skippedByRequest` must be absent
+     (neither `lint.csharp.jb`, `lint.cpp.jb`, nor `lint.csharp.roslynator` skipped)
+     and the shared `jb inspectcode` execution covering both C# and C++ scopes
+     (`MFTLib.sln`) must have status `ran` (there is no separate C++ JetBrains
+     execution record). Because `.gitea/workflows/aislop.yml` currently does not
+     upload `aislop-report.json` or print `engines.lint.executions` on passing runs,
+     verify the dispatched job log has no skip flags or `aislop engines skipped`
+     line and ends with `aislop score 100`, and inspect those JSON report fields
+     directly by running `pwsh -NoProfile -File scripts/ci-aislop.ps1` on Windows
+     (`.aislop/preflight/report.json`) alongside the
+     [independent InspectCode release verification](quality-gates.md#independent-inspectcode-release-verification)
+     check.
+   - **(b) Full test run (no fast-tier filtering):** Manually dispatch
+     (`workflow_dispatch`) -- or verify a completed nightly (`schedule`) run -- of
+     `.gitea/workflows/test.yml` on `<release commit>` so `windows-coverage`
+     (`scripts/run-coverage.ps1 -NonInteractive` plus `scripts/native-coverage.ps1`),
+     `linux-coverage` (`scripts/coverage-linux.sh` plus
+     `--query-instrumentation-only`), `docs`, and `linux-package` all pass with no
+     `DumpFile` fast-tier filtering (see
+     [nightly coverage and dump-file tests](quality-gates.md#nightly-coverage-and-dump-file-tests)).
+     Step 3's dry run already covers the full Windows suite including `DumpFile`,
+     elevated `RequiresAdmin`, and query-instrumentation tests, while its WSL build
+     runs only the Linux `Smoke` tier; the dispatched or nightly `test` workflow
+     supplies the full Linux run and the CI coverage artifacts checked under
+     [Release measurement evidence](#release-measurement-evidence).
+   - Record both workflow run links and results -- along with the attended
+     `RequiresAdmin` result from step 3 and the local/independent InspectCode check
+     result -- in the attended checklist before step 6 (publish).
+6. **Owner only:** publish from the validated release commit:
 
    ```powershell
    .\scripts\release.ps1 -Publish
@@ -53,7 +88,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    attaches both packages and symbol packages, using only the extracted `## 0.3.0`
    CHANGELOG section as its notes. A missing version heading fails before publishing;
    the temporary notes file is deleted after release creation.
-6. **Owner only:** after the NuGet integrations of file-wizard and git-wizard are
+7. **Owner only:** after the NuGet integrations of file-wizard and git-wizard are
    verified, remove file-wizard and git-wizard from `scripts/expected_consumers.txt` in
    a pull request. `schoen-lab` stays listed permanently: it keeps MFTLib as its
    `satellites/mftlib` submodule, which keeps MFTLib testable there, so the
