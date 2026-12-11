@@ -565,24 +565,34 @@ things to keep in rough sync. Call the installed binary directly - do NOT use
 
 ### aislop gate skipped lint passes
 
-The JetBrains and Roslynator passes take about five minutes of Windows runner time and cannot find anything in a
-docs-only or pin-only change (owner ruling, issue 1278). `aislop.yml` runs `scripts/ci-changed-files.sh`, the same
-classifier as `test.yml`, and passes `-SkipSlowLintEngines` to `scripts/ci-aislop.ps1` when the event is a pull request
-and `skip_build` is `true`: every changed path is a docs path, or the only change is `.aislop/fork-commit`. "Pin-only"
-is read narrowly, as exactly that one path; a pin change together with any other path is mixed and runs everything.
-The switch adds `--skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator` to `aislop ci`; the scanner lists
-all three names under top-level `skippedByRequest` in its JSON report (with `skipped-by-request` status on the two C#
-lint execution records; there is no separate C++ JetBrains execution record), and the gate prints
-`aislop engines skipped by request`. The other engines still run and can fail the gate. Pushes to `main` and
-merge-train branches, manual runs, and any pull request that touches a path outside the shared classifier's docs-only
-and pin-only rules (`scripts/changed-files.sh`) keep the full engine set; classification is path-based rather than by
-file type (for example, a path under `docs/` classifies as docs regardless of extension). A failed or unavailable
-changed-file inspection also selects the full set. `scripts/ci-aislop.tests.ps1` covers the default, the skipped run,
-the scanner arguments and the workflow wiring; `scripts/ci-preflight.tests.sh` covers the classification.
+`aislop.yml` supports two pull-request skip tiers through `scripts/ci-aislop.ps1`:
+
+- **Pull-request InspectCode tier (owner ruling, issue 1439):** Every `pull_request` run sets `SKIP_INSPECT_CODE` and
+  passes `-SkipInspectCode` to `scripts/ci-aislop.ps1`, which adds `--skip-engine lint.csharp.jb,lint.cpp.jb` to
+  `aislop ci`. The scanner lists both names under top-level `skippedByRequest` in its JSON report while keeping
+  `lint.csharp.roslynator` and all other engines active, and the gate prints
+  `aislop engines skipped by tier: lint.csharp.jb, lint.cpp.jb`.
+- **Docs-only and pin-only pull requests (owner ruling, issue 1278):** `aislop.yml` runs `scripts/ci-changed-files.sh`,
+  the same classifier as `test.yml`, and passes `-SkipSlowLintEngines` when the event is a pull request and
+  `skip_build` is `true`: every changed path is a docs path, or the only change is `.aislop/fork-commit`. "Pin-only"
+  is read narrowly, as exactly that one path; a pin change together with any other path is mixed and keeps the
+  pull-request InspectCode tier. `-SkipSlowLintEngines` takes precedence over `-SkipInspectCode`, adding
+  `--skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator` once with no duplicates; the scanner lists all
+  three names under top-level `skippedByRequest` (with `skipped-by-request` status on the two C# lint execution
+  records; there is no separate C++ JetBrains execution record), and the gate prints
+  `aislop engines skipped by request: lint.csharp.jb, lint.cpp.jb, lint.csharp.roslynator`. The other engines still run
+  and can fail the gate. Classification is path-based rather than by file type (for example, a path under `docs/`
+  classifies as docs regardless of extension), and a failed or unavailable changed-file inspection clears
+  `skip_build`.
+
+Pushes to `main`, `pr-crew/merge-train/**` pushes, manual `workflow_dispatch` runs, and local `scripts/ci-aislop.ps1` /
+`tools/ci-preflight.sh --only aislop` runs set neither switch and keep the full engine set, InspectCode included.
+`scripts/ci-aislop.tests.ps1` covers the default run, both switches, combined precedence, scanner arguments and
+workflow wiring; `scripts/ci-preflight.tests.sh` covers the classification.
 
 ### Local scans versus the pinned Windows gate
 
-A local `aislop scan .` or `aislop scan --staged` is advisory. It runs whichever fork revision is installed (check `git -C "${AISLOP_HOME:-$HOME/aislop}" rev-parse HEAD` against `.aislop/fork-commit`; `aislop --version` is only supplementary metadata because different commits can share a version string), which can differ from the CI pin, and it runs on the local platform. Only the Windows `aislop / quality-gate` job, or its local equivalent `scripts/ci-aislop.ps1` on Windows (see [local CI preflight](#local-ci-preflight)), is the gate: it checks the pinned fork commit and the full engine set (except on docs-only and pin-only pull requests, which skip the slow JetBrains and Roslynator passes as described above).
+A local `aislop scan .` or `aislop scan --staged` is advisory. It runs whichever fork revision is installed (check `git -C "${AISLOP_HOME:-$HOME/aislop}" rev-parse HEAD` against `.aislop/fork-commit`; `aislop --version` is only supplementary metadata because different commits can share a version string), which can differ from the CI pin, and it runs on the local platform. Only the Windows `aislop / quality-gate` job, or its local equivalent `scripts/ci-aislop.ps1` on Windows (see [local CI preflight](#local-ci-preflight)), is the gate: it checks the pinned fork commit and the full engine set (except on pull requests, which skip JetBrains InspectCode by tier and also skip Roslynator when docs-only or pin-only as described above).
 
 On Linux the scan is partial. JetBrains InspectCode cannot load `MFTLibNative.vcxproj` without the Visual Studio C++ targets and reports `MSB4278`, Roslynator solution analysis can fail on the installed SDK, and the scan then falls back to per-project analysis that can report warnings on lines the change never touched (AsyncFixer01 in `Benchmark/BenchmarkRunner.MftEnumeration.cs` and `MFTLib/Index/FileIndex.Watch.cs`, IDISP001 in test and in-memory store sources). When a Linux scan reports an engine failure, treat its findings as unverified, record the scanner revision and platform next to the result, and run the full check on Windows. To tell whether a Linux finding is new rather than pre-existing, compare it against the base branch under the same scanner revision and platform or reproduce it independently; a Linux scan is never evidence that the pinned Windows gate passes or fails. Do not suppress rules or edit `.aislop/config.yml` to quiet a partial scan.
 

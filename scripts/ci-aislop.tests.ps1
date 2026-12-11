@@ -27,7 +27,7 @@ function Invoke-FixtureGit {
 }
 
 function Invoke-Gate {
-    param([string] $ReportPath = '', [switch] $EntryPoint, [switch] $SkipSlowLintEngines)
+    param([string] $ReportPath = '', [switch] $EntryPoint, [switch] $SkipSlowLintEngines, [switch] $SkipInspectCode)
     $messages = [Collections.Generic.List[string]]::new()
     $exitCode = 0
     $errorMessage = ''
@@ -36,12 +36,13 @@ function Invoke-Gate {
             $parameters = @('-NoProfile', '-File', $script:gate)
             if ($ReportPath) { $parameters += @('-ReportPath', $ReportPath) }
             if ($SkipSlowLintEngines) { $parameters += '-SkipSlowLintEngines' }
+            if ($SkipInspectCode) { $parameters += '-SkipInspectCode' }
             & (Join-Path $PSHOME 'pwsh.exe') @parameters |
                 ForEach-Object { $messages.Add([string] $_) }
             $exitCode = $LASTEXITCODE
         } else {
             & {
-                Invoke-AislopGate -RepositoryRoot $script:repository -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines
+                Invoke-AislopGate -RepositoryRoot $script:repository -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines -SkipInspectCode:$SkipInspectCode
             } 6>&1 | ForEach-Object {
                 if ($_ -is [Management.Automation.InformationRecord]) {
                     $messages.Add($_.ToString())
@@ -87,7 +88,7 @@ const state = JSON.parse(fs.readFileSync(process.env.MFTLIB_AISLOP_FIXTURE, 'utf
 if (process.argv[2] === '--version') {
     console.log('fixture-scanner-1.0');
     process.exitCode = state.versionExit;
-} else if (['ci . --json', 'ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator'].includes(process.argv.slice(2).join(' '))) {
+} else if (['ci . --json', 'ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb', 'ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator'].includes(process.argv.slice(2).join(' '))) {
     if (path.resolve(process.cwd()) !== path.resolve(state.repository)) {
         throw new Error('Scanner must run in the target repository');
     }
@@ -128,20 +129,36 @@ if (process.argv[2] === '--version') {
     Assert-True ($result.Output.Contains($expectedCommit)) 'Provenance includes required commit'
     $report = Join-Path $repository '.aislop/preflight/report.json'
     Assert-True ([IO.File]::ReadAllText($report).TrimEnd([char[]] "`r`n") -ceq $goodReport) 'Default report preserves scanner JSON'
-    Assert-True ($script:recordedSkipEngine.Count -eq 0 -and -not $result.Output.Contains('skipped by request')) 'Default gate skips no engine'
+    Assert-True ($script:recordedSkipEngine.Count -eq 0 -and -not $result.Output.Contains('skipped by request') -and -not $result.Output.Contains('skipped by tier')) 'Default gate skips no engine'
 
-    # Docs-only and pin-only pull requests set the switch (the workflow decides); it names exactly the three slow passes.
+    # Pull-request tier skips JetBrains InspectCode only while keeping Roslynator active (issue 1439).
+    $inspectCodeEngines = @('lint.csharp.jb', 'lint.cpp.jb')
+    $result = Invoke-Gate -SkipInspectCode
+    Assert-True ($result.ExitCode -eq 0 -and -not $result.Error) 'Gate with the InspectCode tier switch succeeds'
+    Assert-True (($script:recordedSkipEngine -join ',') -ceq ($inspectCodeEngines -join ',')) 'Tier switch skips only the JetBrains InspectCode passes'
+    Assert-True (-not ($script:recordedSkipEngine -contains 'lint.csharp.roslynator')) 'Tier switch keeps Roslynator active'
+    Assert-True ($result.Output.Contains('aislop engines skipped by tier: lint.csharp.jb, lint.cpp.jb') -and -not $result.Output.Contains('skipped by request')) 'Tier switch is announced by tier only'
+    $result = Invoke-Gate -EntryPoint -SkipInspectCode
+    Assert-True ($result.ExitCode -eq 0 -and $result.Output.Contains('aislop engines skipped by tier: lint.csharp.jb, lint.cpp.jb')) 'Executable gate accepts the InspectCode tier switch'
+
+    # Docs-only and pin-only pull requests set both switches; -SkipSlowLintEngines takes precedence with one de-duplicated list.
     $skipEngines = @('lint.csharp.jb', 'lint.cpp.jb', 'lint.csharp.roslynator')
     $result = Invoke-Gate -SkipSlowLintEngines
     Assert-True ($result.ExitCode -eq 0 -and -not $result.Error) 'Gate with the skip switch succeeds'
     Assert-True (($script:recordedSkipEngine -join ',') -ceq ($skipEngines -join ',')) 'Skip switch names exactly the JetBrains and Roslynator passes'
     Assert-True ($result.Output.Contains('aislop engines skipped by request: lint.csharp.jb, lint.cpp.jb, lint.csharp.roslynator')) 'Skip switch is announced'
+    $result = Invoke-Gate -SkipSlowLintEngines -SkipInspectCode
+    Assert-True ($result.ExitCode -eq 0 -and -not $result.Error) 'Gate with both switches succeeds'
+    Assert-True (($script:recordedSkipEngine -join ',') -ceq ($skipEngines -join ',')) 'Docs-only skip takes precedence over tier switch with no duplicates'
+    Assert-True ($result.Output.Contains('aislop engines skipped by request: lint.csharp.jb, lint.cpp.jb, lint.csharp.roslynator') -and -not $result.Output.Contains('skipped by tier')) 'Combined switches announce skipped by request only'
     $result = Invoke-Gate -EntryPoint -SkipSlowLintEngines
     Assert-True ($result.ExitCode -eq 0 -and $result.Output.Contains('skipped by request')) 'Executable gate accepts the skip switch'
     $result = Invoke-Gate
-    Assert-True ($script:recordedSkipEngine.Count -eq 0) 'A later gate without the switch skips nothing'
+    Assert-True ($script:recordedSkipEngine.Count -eq 0) 'A later gate without switches skips nothing'
 
     Assert-True ((Get-AislopScanArguments -Cli 'C:\a b\cli.js') -ceq '"C:\a b\cli.js" ci . --json') 'Scan arguments carry no skip option by default'
+    $tierArgs = Get-AislopScanArguments -Cli 'cli.js' -SkipEngine $inspectCodeEngines
+    Assert-True ($tierArgs -ceq '"cli.js" ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb' -and -not $tierArgs.Contains('lint.csharp.roslynator')) 'Tier scan arguments skip InspectCode only and keep Roslynator'
     Assert-True ((Get-AislopScanArguments -Cli 'cli.js' -SkipEngine $skipEngines) -ceq '"cli.js" ci . --json --skip-engine lint.csharp.jb,lint.cpp.jb,lint.csharp.roslynator') 'Scan arguments carry one comma-separated skip option'
 
     $explicitReport = Join-Path $temporaryDirectory 'runner temp/aislop-report.json'
@@ -348,7 +365,11 @@ Assert-True ($gateStep -notmatch 'Start-Process|ConvertFrom-Json|summary\.files|
 $classifyStep = [regex]::Match($workflow, '(?ms)^      - name: Determine changed files.*?(?=^      - name:|\z)').Value
 Assert-True ($classifyStep.Contains('bash scripts/ci-changed-files.sh') -and $classifyStep.Contains('id: changed-files')) 'Workflow reuses the shared changed-file classifier'
 Assert-True ($gateStep.Contains("SKIP_SLOW_LINT_ENGINES: `${{ github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build == 'true' }}")) 'Only a docs-only or pin-only pull request sets the skip'
+Assert-True ($gateStep.Contains("SKIP_INSPECT_CODE: `${{ github.event_name == 'pull_request' }}")) 'Only pull_request events set the InspectCode tier skip'
+$skipInspectLine = [regex]::Match($gateStep, '(?m)^\s*SKIP_INSPECT_CODE:.*$').Value
+Assert-True ($skipInspectLine -notmatch 'push|workflow_dispatch') 'InspectCode tier skip never matches push or manual dispatch events'
 Assert-True ($gateStep.Contains('-SkipSlowLintEngines:$skipSlowLintEngines')) 'Gate step passes the skip switch through'
+Assert-True ($gateStep.Contains('-SkipInspectCode:$skipInspectCode')) 'Gate step passes the InspectCode tier switch through'
 Assert-True ($workflow.IndexOf('id: changed-files') -lt $workflow.IndexOf('name: aislop quality gate')) 'Classification runs before the gate'
 Assert-True ($gateStep -notmatch '--skip-engine') 'Workflow leaves the scanner option to the tested gate'
 $testWorkflow = Get-Content -LiteralPath (Join-Path $sourceRoot '.gitea/workflows/test.yml') -Raw

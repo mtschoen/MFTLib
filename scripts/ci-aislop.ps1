@@ -5,15 +5,21 @@ Runs the prepared pinned aislop checkout for local preflight and CI.
 JSON destination; defaults to .aislop/preflight/report.json in the repository.
 .PARAMETER SkipSlowLintEngines
 Passes the scanner's --skip-engine option for the JetBrains and Roslynator lint passes. The workflow sets it only for
-pull requests whose changed files are docs-only or pin-only; every other run keeps all engines.
+pull requests whose changed files are docs-only or pin-only; it takes precedence over -SkipInspectCode.
+.PARAMETER SkipInspectCode
+Passes the scanner's --skip-engine option for JetBrains InspectCode (lint.csharp.jb and lint.cpp.jb) while keeping
+Roslynator and all other engines active. The workflow sets it on pull requests; pushes to main, merge-train pushes,
+and manual dispatches keep every engine.
 #>
 [CmdletBinding()]
-param([string] $ReportPath = '', [switch] $SkipSlowLintEngines)
+param([string] $ReportPath = '', [switch] $SkipSlowLintEngines, [switch] $SkipInspectCode)
 
 $ErrorActionPreference = 'Stop'
 
 # The config paths of the lint passes a docs-only or pin-only pull request cannot trip (owner ruling, issue 1278).
 $script:AislopSlowLintEngines = @('lint.csharp.jb', 'lint.cpp.jb', 'lint.csharp.roslynator')
+# Pull-request tier skips JetBrains InspectCode only; merge-train, main and manual runs keep the full gate (issue 1439).
+$script:AislopInspectCodeEngines = @('lint.csharp.jb', 'lint.cpp.jb')
 
 function Get-AislopUtcNow { [DateTime]::UtcNow }
 
@@ -122,7 +128,7 @@ function Write-AislopExitReason {
 }
 
 function Invoke-AislopGate {
-    param([string] $RepositoryRoot, [string] $ReportPath = '', [switch] $SkipSlowLintEngines)
+    param([string] $RepositoryRoot, [string] $ReportPath = '', [switch] $SkipSlowLintEngines, [switch] $SkipInspectCode)
     $PSNativeCommandUseErrorActionPreference = $false
     $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path
     Push-Location -LiteralPath $RepositoryRoot
@@ -157,6 +163,9 @@ function Invoke-AislopGate {
         if ($SkipSlowLintEngines) {
             $skipEngine = $script:AislopSlowLintEngines
             Write-Host "aislop engines skipped by request: $($skipEngine -join ', ')"
+        } elseif ($SkipInspectCode) {
+            $skipEngine = $script:AislopInspectCodeEngines
+            Write-Host "aislop engines skipped by tier: $($skipEngine -join ', ')"
         }
         $gateExit = Invoke-AislopScan -Cli $cli -RepositoryRoot $RepositoryRoot -ReportPath $ReportPath -SkipEngine $skipEngine
         $rawReport = Get-Content -LiteralPath $ReportPath -Raw
@@ -179,4 +188,4 @@ function Invoke-AislopGate {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
-exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines)
+exit (Invoke-AislopGate -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -ReportPath $ReportPath -SkipSlowLintEngines:$SkipSlowLintEngines -SkipInspectCode:$SkipInspectCode)
