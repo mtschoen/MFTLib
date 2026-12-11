@@ -29,8 +29,7 @@ TESTS_RUN=0
 FAILURES=0
 CURRENT_TEST=""
 
-cleanup() { rm -rf "$FIXTURE_ROOT"; }
-trap cleanup EXIT
+trap 'rm -rf "$FIXTURE_ROOT"' EXIT
 
 # Fixture Git isolation. Every git command below must touch only the owned
 # local remotes and commit as the fixture identity, whatever the caller exported:
@@ -82,6 +81,14 @@ assert_contains() {
 	*"$2"*) printf 'ok   %s\n' "$3" ;;
 	*) fail_assertion "$3: '$2' not found in output" ;;
 	esac
+}
+
+assert_contains_block() {
+	# assert_contains_block <haystack> <label> <<'EOF'
+	local haystack="$1" label="$2" needle=""
+	IFS= read -r -d '' needle || :
+	needle="${needle%$'\n'}"
+	assert_contains "$haystack" "$needle" "$label"
 }
 
 assert_not_contains() {
@@ -380,13 +387,17 @@ bump_branch_refs_of() {
 }
 
 # --- unit tests: pure helpers ----------------------------------------------
+run_missing_server_test() {
+	local BRANCH SELF_REPO_URL NEW_SHA SHORT_SHA GITEA_URL
+	unset GITEA_URL
+	# shellcheck source=scripts/sync_consumers.sh
+	source "$SCRIPT_PATH"
+	resolve_owner_uid() { printf 'UNEXPECTED_TRANSPORT' >&2; return 1; }
+	main "$1"
+}
+
 start_test "missing server fails before transport"
-(
-    unset GITEA_URL
-    source "$SCRIPT_PATH"
-    resolve_owner_uid() { printf 'UNEXPECTED_TRANSPORT' >&2; return 1; }
-    main "$NEW_SHA"
-) >"$RUN_STDOUT" 2>"$RUN_STDERR"
+( run_missing_server_test "$NEW_SHA" ) >"$RUN_STDOUT" 2>"$RUN_STDERR"
 RUN_STATUS=$?
 assert_equals 1 "$RUN_STATUS" "missing server exits nonzero"
 assert_file_contains "$RUN_STDERR" 'GITEA_URL env var is required' "actionable input error"
@@ -474,7 +485,7 @@ assert_contains "$UPDATE_PR_CALLS" \
 assert_contains "$UPDATE_PR_CALLS" \
 	"Automated update of the external/MFTLib submodule gitlink to $NEW_SHA by sync-consumers." \
 	"the refreshed body names the new sha"
-assert_contains "$UPDATE_PR_CALLS" 'The pin follows MFTLib `main`.' \
+assert_contains "$UPDATE_PR_CALLS" "The pin follows MFTLib \`main\`." \
 	"the refreshed body states only that the pin follows MFTLib main"
 assert_not_contains "$UPDATE_PR_CALLS" "consumer CI exercises" \
 	"the refreshed body makes no claim about consumer CI coverage"
@@ -728,6 +739,10 @@ run_auto_bump_test() {
 			printf '{}' >"$output_file"
 			printf '%s' "$FAKE_MERGE_STATUS"
 			;;
+		"POST "*"/schoen/consumer-a/pulls")
+			printf '{"number": 31, "html_url": "https://fixture.invalid/schoen/consumer-a/pulls/31"}' >"$output_file"
+			printf '201'
+			;;
 		*)
 			printf '{}' >"$output_file"
 			printf '404'
@@ -742,7 +757,15 @@ run_auto_bump_test() {
 	SCRATCH="$(mktemp -d "$FIXTURE_ROOT/tmp.XXXXXXXXXX")" || return 1
 	SUMMARY=()
 	: >"$AUTO_BUMP_CURL_LOG"
-	"$@"
+	local target="$1"
+	shift
+	case "$target" in
+	finalize_pull_request) finalize_pull_request "$@" ;;
+	finalize_two_consumers) finalize_two_consumers "$@" ;;
+	refresh_with_new_head) refresh_with_new_head "$@" ;;
+	open_with_new_head) open_with_new_head "$@" ;;
+	*) printf 'unknown auto-bump target: %s\n' "$target" >&2; return 1 ;;
+	esac
 	printf 'STATUS=%s\n' "$?"
 	printf 'SUMMARY=%s\n' "${SUMMARY[*]}"
 }
@@ -878,25 +901,6 @@ start_test "a newly opened pull request is labeled and auto-merged using the num
 open_with_new_head() {
 	PUSHED_HEAD_SHA="$HEAD_ONE"
 	SHORT_SHA="aaaaaaaaaaaa"
-	# Wrap the fake curl so the pulls POST answers 201 with a number.
-	eval "$(declare -f curl | sed '1s/curl/fake_label_curl/')"
-	curl() {
-		local arg previous="" method="GET" output_file="" body=""
-		for arg in "$@"; do
-			[ "$previous" = "-o" ] && output_file="$arg"
-			[ "$previous" = "-X" ] && method="$arg"
-			[ "$previous" = "--data-binary" ] && body="$arg"
-			previous="$arg"
-		done
-		case "${method} ${*: -1}" in
-		"POST "*"/schoen/consumer-a/pulls")
-			printf '%s %s %s\n' "$method" "${*: -1}" "$body" >>"$AUTO_BUMP_CURL_LOG"
-			printf '{"number": 31, "html_url": "https://fixture.invalid/schoen/consumer-a/pulls/31"}' >"$output_file"
-			printf '201'
-			;;
-		*) fake_label_curl "$@" ;;
-		esac
-	}
 	open_pull_request consumer-a main external/MFTLib
 }
 AUTO_BUMP_OUTPUT="$(run_auto_bump_test open_with_new_head)"
@@ -1520,7 +1524,7 @@ assert_equals "1" "$?" "dry run exits 1 on a list mismatch, never 0 or 3"
 
 start_test "a consumer is not bumped for a commit that changes no consumer input, and the next real change carries it"
 INPUT_PIN="$(append_mftlib_commit input-pin)"
-TESTS_ONLY="$(append_mftlib_commit tests-only MFTLib.Tests/Only.cs)"
+append_mftlib_commit tests-only MFTLib.Tests/Only.cs >/dev/null
 SCRIPTS_ONLY="$(append_mftlib_commit scripts-only scripts/only.sh)"
 FIXTURE_REPOS="consumer-scope"
 make_consumer consumer-scope "$INPUT_PIN" "../MFTLib.git"
@@ -1614,17 +1618,24 @@ assert_not_contains "$WORKFLOW_EXECUTABLE" "  push:" "no push trigger"
 assert_not_contains "$WORKFLOW_EXECUTABLE" "sleep" "no job waits on a runner"
 assert_not_contains "$WORKFLOW_EXECUTABLE" "$(printf '\nconcurrency:\n')" "no workflow-level concurrency group"
 assert_contains "$WORKFLOW_EXECUTABLE" "    if: github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off'" "scheduled runs follow the NIGHTLY_CI switch"
-assert_contains "$WORKFLOW_EXECUTABLE" '    concurrency:
+assert_contains_block "$WORKFLOW_EXECUTABLE" "the writer job serializes and never cancels an active writer" <<'EOF'
+    concurrency:
       group: sync-consumers-fan-out-${{ github.ref }}
-      cancel-in-progress: false' "the writer job serializes and never cancels an active writer"
+      cancel-in-progress: false
+EOF
 assert_equals "  fan-out:" "$(printf '%s\n' "$WORKFLOW_EXECUTABLE" | sed -n '/^jobs:$/,$p' | grep '^  [a-z-]*:$')" "fan-out is the only job"
-assert_contains "$WORKFLOW_EXECUTABLE" '          SYNC_REF: ${{ github.ref }}
+assert_contains_block "$WORKFLOW_EXECUTABLE" "only exact main is eligible, compared case-sensitively" <<'EOF'
+          SYNC_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [ "$SYNC_REF" = refs/heads/main ]; then
-            printf '\''eligible=true\n'\'' >> "$GITHUB_OUTPUT"' "only exact main is eligible, compared case-sensitively"
-assert_contains "$WORKFLOW_EXECUTABLE" '          tip="$(git ls-remote --exit-code origin refs/heads/main)"' "the pin is main's tip read after writer admission"
-assert_contains "$WORKFLOW_EXECUTABLE" '          SYNC_EVENT_NAME: ${{ github.event_name }}
+            printf 'eligible=true\n' >> "$GITHUB_OUTPUT"
+EOF
+assert_contains_block "$WORKFLOW_EXECUTABLE" "the pin is main's tip read after writer admission" <<'EOF'
+          tip="$(git ls-remote --exit-code origin refs/heads/main)"
+EOF
+assert_contains_block "$WORKFLOW_EXECUTABLE" "the dry run decides whether the tick writes and skips same-pin refresh on schedule" <<'EOF'
+          SYNC_EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e -uo pipefail
           extra_args=()
@@ -1633,13 +1644,15 @@ assert_contains "$WORKFLOW_EXECUTABLE" '          SYNC_EVENT_NAME: ${{ github.ev
           fi
           bash scripts/sync_consumers.sh --dry-run "${extra_args[@]}" "$PIN_SHA"
           case $? in
-          0) printf '\''write=false\n'\'' >> "$GITHUB_OUTPUT" ;;
-          3) printf '\''write=true\n'\'' >> "$GITHUB_OUTPUT" ;;
-          *) exit 1 ;;' "the dry run decides whether the tick writes and skips same-pin refresh on schedule"
+          0) printf 'write=false\n' >> "$GITHUB_OUTPUT" ;;
+          3) printf 'write=true\n' >> "$GITHUB_OUTPUT" ;;
+          *) exit 1 ;;
+EOF
 assert_contains "$WORKFLOW_EXECUTABLE" "      - name: Test the sync script
         if: steps.decide.outputs.write == 'true'
         run: bash scripts/sync_consumers.tests.sh" "the sync tests run before any write"
-assert_contains "$WORKFLOW_EXECUTABLE" '        if: steps.decide.outputs.write == '\''true'\''
+assert_contains_block "$WORKFLOW_EXECUTABLE" "the write step runs only after the dry run and the tests, skipping same-pin refresh on schedule" <<'EOF'
+        if: steps.decide.outputs.write == 'true'
         env:
           GITEA_TOKEN: ${{ secrets.MFTLIB_SYNC_TOKEN }}
           GITEA_URL: ${{ github.server_url }}
@@ -1651,7 +1664,8 @@ assert_contains "$WORKFLOW_EXECUTABLE" '        if: steps.decide.outputs.write =
           if [ "$SYNC_EVENT_NAME" = schedule ]; then
             extra_args+=(--skip-unchanged-open-bumps)
           fi
-          bash scripts/sync_consumers.sh "${extra_args[@]}" "$PIN_SHA"' "the write step runs only after the dry run and the tests, skipping same-pin refresh on schedule"
+          bash scripts/sync_consumers.sh "${extra_args[@]}" "$PIN_SHA"
+EOF
 assert_equals "2" "$(printf '%s\n' "$WORKFLOW_EXECUTABLE" | grep -c 'MFTLIB_SYNC_TOKEN')" "MFTLIB_SYNC_TOKEN stays confined to the dry-run and write steps"
 
 # --- report -----------------------------------------------------------------

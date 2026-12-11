@@ -77,13 +77,13 @@ set -u
 set -o pipefail
 
 SCRIPT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=./mftlib_submodules.sh
+# shellcheck source=scripts/mftlib_submodules.sh
 source "$SCRIPT_DIRECTORY/mftlib_submodules.sh"
-# shellcheck source=./expected_consumers.sh
+# shellcheck source=scripts/expected_consumers.sh
 source "$SCRIPT_DIRECTORY/expected_consumers.sh"
-# shellcheck source=./auto_bump_pull_request.sh
+# shellcheck source=scripts/auto_bump_pull_request.sh
 source "$SCRIPT_DIRECTORY/auto_bump_pull_request.sh"
-# shellcheck source=./consumer_inputs.sh
+# shellcheck source=scripts/consumer_inputs.sh
 source "$SCRIPT_DIRECTORY/consumer_inputs.sh"
 
 GITEA_URL="${GITEA_URL:-}"
@@ -338,7 +338,7 @@ pull_request_body() {
 	# pull request that links no issue; without it the reviewer holds an
 	# otherwise A-graded bump at Grade B (git-wizard#272, file-wizard#520).
 	local detail="$1"
-	printf '## Problem\n\nMFTLib `main` moved to %s and this consumer still pinned the previous commit. The pin follows MFTLib `main`.\n\n## Summary\n\nAutomated update of the %s submodule gitlink to %s by sync-consumers.' \
+	printf "## Problem\n\nMFTLib \`main\` moved to %s and this consumer still pinned the previous commit. The pin follows MFTLib \`main\`.\n\n## Summary\n\nAutomated update of the %s submodule gitlink to %s by sync-consumers." \
 		"$NEW_SHA" "$detail" "$NEW_SHA"
 }
 
