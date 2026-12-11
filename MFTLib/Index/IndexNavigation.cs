@@ -136,17 +136,8 @@ static class IndexNavigation
             return children;
         }
 
-        var scanner = new RowScanner(pinned.Block, cancellationToken);
-        while (scanner.MoveNext())
-        {
-            ref readonly var row = ref scanner.Current;
-            var candidate = scanner.CurrentRowIndex;
-            if (row.IsLive && row.ParentRow == rowIndex && candidate != rowIndex)
-            {
-                children.Add(FileEntry.Create(pinned, candidate));
-            }
-        }
-
+        using var scan = RootRowScan.ForChildren(pinned, cancellationToken);
+        RowScanCore.RunPush(scan, new ChildRowFilter(rowIndex), children);
         return children;
     }
 

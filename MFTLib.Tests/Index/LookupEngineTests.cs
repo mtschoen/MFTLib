@@ -162,14 +162,16 @@ public class LookupEngineTests
     static List<FileEntry> SequentialExactName(RootBlock rootBlock, string name, bool caseSensitive)
     {
         var reference = new List<FileEntry>();
-        var scanner = new RowScanner(rootBlock.Block);
-        while (scanner.MoveNext())
+        var block = rootBlock.Block;
+        var rows = block.Rows;
+        var rowCount = block.Header.RowCount;
+        for (var rowIndex = 0u; rowIndex < rowCount; rowIndex++)
         {
-            ref readonly var row = ref scanner.Current;
+            ref readonly var row = ref rows[(int)rowIndex];
             if (row.IsInUse && !row.IsDeleted &&
-                NameMatching.EqualsName(scanner.CurrentName.ToString(), name, caseSensitive))
+                NameMatching.EqualsName(NamePool.ReadRowName(block, rowIndex).ToString(), name, caseSensitive))
             {
-                reference.Add(FileEntry.Create(rootBlock, scanner.CurrentRowIndex));
+                reference.Add(FileEntry.Create(rootBlock, rowIndex));
             }
         }
 

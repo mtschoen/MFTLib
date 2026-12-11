@@ -61,7 +61,7 @@ sealed class PostingCandidates : IDisposable
     internal ArraySegment<uint> Rows => new(_rows, 0, _count);
 
     /// <summary>A cadence for the caller's verification loop, observing the token this pass was built with.</summary>
-    internal CandidateCheckpoint BeginVerification() => new(_cancellationToken
+    internal ScanCheckpoint BeginVerification() => new(_cancellationToken
 #if QUERY_TEST_INSTRUMENTATION
         , _checkpointObserver
 #endif
@@ -122,7 +122,7 @@ sealed class PostingCandidates : IDisposable
 
     void Collect(ReadOnlySpan<uint> nameIds)
     {
-        var checkpoint = new CandidateCheckpoint(_cancellationToken
+        var checkpoint = new ScanCheckpoint(_cancellationToken
 #if QUERY_TEST_INSTRUMENTATION
             , _checkpointObserver
 #endif
@@ -176,7 +176,7 @@ sealed class PostingCandidates : IDisposable
         return (start, end);
     }
 
-    void AddBaseRows(ReadOnlySpan<uint> list, ref CandidateCheckpoint checkpoint)
+    void AddBaseRows(ReadOnlySpan<uint> list, ref ScanCheckpoint checkpoint)
     {
         var slotCapacity = _block.SlotCapacity;
         while (!list.IsEmpty)
@@ -196,7 +196,7 @@ sealed class PostingCandidates : IDisposable
         }
     }
 
-    bool AddDeltaRows(uint nameId, ref CandidateCheckpoint checkpoint)
+    bool AddDeltaRows(uint nameId, ref ScanCheckpoint checkpoint)
     {
         var heads = _block.DeltaHeads;
         var entries = _block.DeltaEntries;
@@ -231,7 +231,7 @@ sealed class PostingCandidates : IDisposable
         return added;
     }
 
-    void AddUnnamedRows(ref CandidateCheckpoint checkpoint)
+    void AddUnnamedRows(ref ScanCheckpoint checkpoint)
     {
         var rows = _block.Rows;
         for (var rowIndex = 0u; rowIndex < RowCount; rowIndex++)
@@ -297,51 +297,5 @@ sealed class PostingCandidates : IDisposable
         }
 
         _count = 0;
-    }
-}
-
-/// <summary>
-///     The cancellation cadence of a posting pass: the first step is a checkpoint, then one every
-///     <see cref="QueryCancellation.Interval" /> steps, rejected rows and stale postings included.
-/// </summary>
-struct CandidateCheckpoint
-{
-    readonly CancellationToken _cancellationToken;
-#if QUERY_TEST_INSTRUMENTATION
-    readonly Action? _checkpointObserver;
-#endif
-    uint _stepsUntilCheck;
-
-    internal CandidateCheckpoint(CancellationToken cancellationToken
-#if QUERY_TEST_INSTRUMENTATION
-        , Action? checkpointObserver = null
-#endif
-    )
-    {
-        _cancellationToken = cancellationToken;
-#if QUERY_TEST_INSTRUMENTATION
-        _checkpointObserver = checkpointObserver;
-#endif
-        _stepsUntilCheck = 1;
-    }
-
-    /// <summary>Counts one visited entry or verified row, checking the token when the interval is due.</summary>
-    internal void Step()
-    {
-        _stepsUntilCheck--;
-        if (_stepsUntilCheck == 0)
-        {
-            Check();
-            _stepsUntilCheck = QueryCancellation.Interval;
-        }
-    }
-
-    /// <summary>Checks the token now.</summary>
-    internal void Check()
-    {
-#if QUERY_TEST_INSTRUMENTATION
-        _checkpointObserver?.Invoke();
-#endif
-        _cancellationToken.ThrowIfCancellationRequested();
     }
 }

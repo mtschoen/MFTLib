@@ -1833,3 +1833,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** on Linux, .NET maps a bare pipe name to `<TMPDIR>/CoreFxPipe_<name>` against the 107-byte `sun_path` limit. The 46-byte name left only 49 bytes for `TMPDIR`, causing live-pipe fixtures under nested isolated temp roots (50-80 bytes) to end `Inconclusive`. Shortening the name to 12 bytes raises the `TMPDIR` budget to 83 UTF-8 bytes so live-pipe fixtures run their real connect and broker assertions; roots above 83 bytes still fail clearly in setup with the measured arithmetic instead of returning `Inconclusive`.
 
 **Revisit only if:** isolated Linux test roots exceed 83 UTF-8 bytes or broker pipe names need a different format.
+
+## One internal shared row-scan core and cadence counter; public query shape waits for the pilot
+
+**Decision (owner ruling 2026-12-05, [issue 1130](/schoen/MFTLib/issues/1130), [issue 1435](/schoen/MFTLib/issues/1435)):** the nine internal row-scan loops behind `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and `Children` share one internal scan core (`RowScanCore`, `RootRowScan`) and one cancellation cadence counter (`ScanCheckpoint`), deleting `RowScanner`, `CandidateCheckpoint`, `SearchEngine.RootScan` and `RowEnumerationSegments` outright with no compatibility adapters. `EnumerateRows` stays serial, and the table (`< 32768`) and candidate (`<= 65536`) parallel-partitioning thresholds stay unchanged as the control scheduler. Every public change (adding `VisitRows<TVisitor>` / `IRowVisitor`, deleting `Enumerate`, and changing partition/chunk sizes to 65,536) is deferred to a file-wizard pilot with paired measurements and a separate owner decision.
+
+**Reason:** the query path carried nine copies of row acceptance and four copies of the 4,096-unit cancellation counter, so every change to acceptance, borrow handling or cancellation had to be repeated across nine loops. Struct-constrained filter and sink type arguments let Tier 1 RyuJIT specialize each loop without interface dispatch, boxing or per-row delegates, unifying the internals without changing the public API before consumer measurements settle the public shape.
+
+**Revisit only if:** the file-wizard pilot produces paired measurements that justify a public `VisitRows<TVisitor>` API, deleting `Enumerate`, or changing the parallel partition/chunk size.

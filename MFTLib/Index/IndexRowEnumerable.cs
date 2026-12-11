@@ -58,80 +58,36 @@ public readonly ref struct IndexRowEnumerable
 /// </summary>
 public ref struct IndexRowEnumerator
 {
-    readonly FileIndex.QueryScope _scope;
-    readonly RowEnumerationSegments? _segments;
-    readonly SearchQuery _query;
-    readonly PinnedRootBlock? _singleBlock;
-    bool _flagsOnly;
-    readonly bool _includeDeleted;
-    readonly bool _filterDirectories;
-    readonly bool _wantDirectories;
-    readonly ResolvedSubtree? _subtree;
-    readonly uint? _admittedViewRow;
-    CancellationToken _cancellationToken;
-    RowScanner _scanner;
-    CandidateCheckpoint _candidateCheckpoint;
-    int _candidateCursor;
-    PinnedRootBlock? _rootBlock;
     readonly RowEnumerationResources _resources;
-    int _advanceVersion;
+    readonly SearchQuery _query;
+    VisibleRowFilter _visibleFilter;
+    RootRowScan? _activeScan;
+    PinnedRootBlock _pinned;
+    ReadOnlySpan<FileRow> _rows;
+    ScanCheckpoint _checkpoint;
+    uint _cursor;
+    uint _currentRowIndex;
     uint _currentNameId;
-    int _nextRoot;
-    int _segment;
+    int _advanceVersion;
+    bool _flagsOnly;
+    bool _hasCurrent;
 
-    /// <summary>
-    ///     Takes ownership of <paramref name="scope" />: it is returned if the query's subtree anchor is refused,
-    ///     so a failed <c>GetEnumerator</c> leaves no borrow behind.
-    /// </summary>
-    internal IndexRowEnumerator(FileIndex.QueryScope scope, SearchQuery query)
+    internal IndexRowEnumerator(RowEnumerationResources resources, SearchQuery query)
     {
-        _scope = scope;
-        _segments = null;
+        _resources = resources;
         _query = query;
-        _cancellationToken = scope.CancellationToken;
-        _singleBlock = scope.Pinned;
-        _admittedViewRow = scope.ViewRow;
-        _includeDeleted = query.IncludeDeleted;
-        _filterDirectories = query.IsDirectory.HasValue;
-        _wantDirectories = query.IsDirectory.GetValueOrDefault();
-        try
-        {
-            _subtree = SubtreeAnchor.Resolve(_singleBlock, query);
-        }
-        catch
-        {
-            scope.Dispose();
-            throw;
-        }
-
-        _scanner = default;
-        _rootBlock = null;
-        _resources = new RowEnumerationResources();
-        _advanceVersion = 0;
+        _visibleFilter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
+            query.IsDirectory.GetValueOrDefault());
+        _activeScan = null;
+        _pinned = default;
+        _rows = default;
+        _checkpoint = default;
+        _cursor = 0;
+        _currentRowIndex = 0;
         _currentNameId = 0;
-        _nextRoot = 0;
-        _segment = 0;
-    }
-
-    internal IndexRowEnumerator(RowEnumerationSegments segments, SearchQuery query)
-    {
-        _scope = default;
-        _segments = segments;
-        _query = query;
-        _cancellationToken = default;
-        _singleBlock = null;
-        _admittedViewRow = null;
-        _includeDeleted = query.IncludeDeleted;
-        _filterDirectories = query.IsDirectory.HasValue;
-        _wantDirectories = query.IsDirectory.GetValueOrDefault();
-        _subtree = null;
-        _scanner = default;
-        _rootBlock = null;
-        _resources = new RowEnumerationResources();
         _advanceVersion = 0;
-        _currentNameId = 0;
-        _nextRoot = 0;
-        _segment = 0;
+        _flagsOnly = false;
+        _hasCurrent = false;
     }
 
     /// <summary>The current row, valid until the next <see cref="MoveNext" /> or <see cref="Dispose" />.</summary>
@@ -144,8 +100,13 @@ public ref struct IndexRowEnumerator
         {
             ThrowIfDisposed();
             _resources.ValidateVersion(_advanceVersion);
-            var rootBlock = _rootBlock ?? throw new InvalidOperationException("The enumerator has no current row.");
-            return new IndexRow(rootBlock, _scanner.CurrentRowIndex, in _scanner.Current, _currentNameId, _resources, _advanceVersion);
+            if (!_hasCurrent)
+            {
+                throw new InvalidOperationException("The enumerator has no current row.");
+            }
+
+            return new IndexRow(_pinned, _currentRowIndex, in _rows[(int)_currentRowIndex],
+                _currentNameId, _resources, _advanceVersion);
         }
     }
 
@@ -160,18 +121,19 @@ public ref struct IndexRowEnumerator
         _advanceVersion = _resources.Advance(_advanceVersion);
         while (true)
         {
-            if (_rootBlock is not null)
+            if (_activeScan is { } scan)
             {
-                if (_resources.Candidates is { } candidates ? MoveToNextCandidateMatch(candidates) :
-                    _flagsOnly ? MoveToNextFlagsMatch() : MoveToNextGeneralMatch())
+                if (_flagsOnly ? MoveNextFlags() : MoveNextQuery(scan))
                 {
-                    // Capture identity now, not at first Name access: a rename must not change this row's captured text.
-                    _currentNameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in _scanner.Current));
+                    _hasCurrent = true;
                     return true;
                 }
 
                 _resources.EndRoot();
-                _rootBlock = null;
+                _activeScan = null;
+                _pinned = default;
+                _rows = default;
+                _hasCurrent = false;
             }
 
             if (!AdvanceRoot())
@@ -181,120 +143,54 @@ public ref struct IndexRowEnumerator
         }
     }
 
-    bool MoveToNextFlagsMatch()
+    bool MoveNextFlags()
     {
-        while (_scanner.MoveNext())
+        var sink = new FirstRowSink();
+        _cursor = RowScanCore.RunTable<VisibleRowFilter, FirstRowSink, EmptyMatch>(
+            _rows, _cursor, (uint)_rows.Length, ref _visibleFilter, ref sink, ref _checkpoint);
+        if (!sink.Found)
         {
-            ref readonly var row = ref _scanner.Current;
-            if (!SearchEngine.RowIsVisible(in row, _includeDeleted) || (_filterDirectories && row.IsDirectory != _wantDirectories))
-            {
-                continue;
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    bool MoveToNextGeneralMatch()
-    {
-        var names = _resources.Names;
-        while (_scanner.MoveNext())
-        {
-            ref readonly var row = ref _scanner.Current;
-            if (!SearchEngine.RowMatches(in row, names, _query))
-            {
-                continue;
-            }
-
-            if (_resources.Membership is { } membership && !membership.Contains(_scanner.CurrentRowIndex))
-            {
-                continue;
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    ///     The exact-name form of the match loop: the candidate rows the postings named, ascending, each verified by one
-    ///     read of the live row. The cadence counts every candidate, rejected ones included.
-    /// </summary>
-    bool MoveToNextCandidateMatch(PostingCandidates candidates)
-    {
-        var names = _resources.Names;
-        var rows = candidates.Rows;
-        while (_candidateCursor < rows.Count)
-        {
-            _candidateCheckpoint.Step();
-            var rowIndex = rows[_candidateCursor++];
-            if (rowIndex >= candidates.RowCount)
-            {
-                continue;
-            }
-
-            _scanner.MoveTo(rowIndex);
-            ref readonly var row = ref _scanner.Current;
-            if (!SearchEngine.RowMatches(in row, names, _query))
-            {
-                continue;
-            }
-
-            if (_resources.Membership is { } membership && !membership.Contains(rowIndex))
-            {
-                continue;
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    void BeginCandidates()
-    {
-        _candidateCursor = 0;
-        _candidateCheckpoint = _resources.Candidates?.BeginVerification() ?? default;
-    }
-
-    bool AdvanceRoot()
-    {
-        if (_segments is not null)
-        {
-            if (_segments.TryMoveNextSegment(out var nextBlock, out var segmentViewRow, out _cancellationToken, ref _segment))
-            {
-                _rootBlock = nextBlock;
-                _scanner = new RowScanner(nextBlock.Block, _cancellationToken);
-                _flagsOnly = SearchEngine.QueryNeedsOnlyFlags(_query) && !nextBlock.RootBlock.View.IsDirectoryView;
-                _resources.BeginRoot(nextBlock, _query, null, segmentViewRow, _cancellationToken);
-                BeginCandidates();
-                return true;
-            }
-
-            _rootBlock = null;
             return false;
         }
 
-        if (_nextRoot == 0)
+        _currentRowIndex = sink._rowIndex;
+        _currentNameId = sink._nameId;
+        return true;
+    }
+
+    bool MoveNextQuery(RootRowScan scan)
+    {
+        var filter = new QueryRowFilter(_query, scan.Names, scan.Membership);
+        var sink = new FirstRowSink();
+        if (!RowScanCore.PullNext(scan, _rows, ref _cursor, ref filter, ref sink, ref _checkpoint))
         {
-            _nextRoot = 1;
-            _cancellationToken.ThrowIfCancellationRequested();
-            if (_singleBlock is { } rootBlock)
-            {
-                _rootBlock = rootBlock;
-                _scanner = new RowScanner(rootBlock.Block, _cancellationToken);
-                _flagsOnly = SearchEngine.QueryNeedsOnlyFlags(_query) && !rootBlock.RootBlock.View.IsDirectoryView;
-                _resources.BeginRoot(rootBlock, _query, _subtree, _admittedViewRow, _cancellationToken);
-                BeginCandidates();
-                return true;
-            }
+            return false;
         }
 
-        _nextRoot = int.MaxValue;
-        _cancellationToken.ThrowIfCancellationRequested();
+        _currentRowIndex = sink._rowIndex;
+        _currentNameId = sink._nameId;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool AdvanceRoot()
+    {
+        if (_resources.TryMoveNextRoot(_query, out var scan) && scan is not null)
+        {
+            _activeScan = scan;
+            _pinned = scan.Pinned;
+            var allRows = scan.Pinned.Block.Rows;
+            _rows = allRows[..(int)Math.Min(scan.RowCount, (uint)allRows.Length)];
+            _checkpoint = scan.CreateCheckpoint();
+            _cursor = 0;
+            _flagsOnly = !scan.HasCandidates && SearchEngine.QueryNeedsOnlyFlags(_query) && scan.Membership is null;
+            return true;
+        }
+
+        _activeScan = null;
+        _pinned = default;
+        _rows = default;
+        _hasCurrent = false;
         return false;
     }
 
@@ -308,34 +204,12 @@ public ref struct IndexRowEnumerator
         }
 
         _resources.Dispose();
-        if (_segments is not null)
-        {
-            _segments.Dispose();
-            return;
-        }
-
-        if (_scope.IsDisposed)
-        {
-            return;
-        }
-
-        _scope.Dispose();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     readonly void ThrowIfDisposed()
     {
-        if (_segments is not null)
-        {
-            if (_segments.IsDisposed || _segments.ActiveSegment != _segment)
-            {
-                throw new ObjectDisposedException(nameof(IndexRowEnumerator));
-            }
-
-            return;
-        }
-
-        if (_scope.IsDisposed)
+        if (_resources is null || _resources.IsDisposed)
         {
             throw new ObjectDisposedException(nameof(IndexRowEnumerator));
         }

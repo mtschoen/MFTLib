@@ -261,9 +261,9 @@ namespace MFTLib.Index
         PostingCandidates(BlockFile block, CancellationToken cancellationToken) { }
         internal static PostingCandidates Gather(BlockFile block, ReadOnlySpan<uint> nameIds, CancellationToken cancellationToken) => new PostingCandidates(block, cancellationToken);
     }
-    struct CandidateCheckpoint
+    struct ScanCheckpoint
     {
-        internal CandidateCheckpoint(CancellationToken cancellationToken) { }
+        internal ScanCheckpoint(CancellationToken cancellationToken) { }
     }
 }
 '@

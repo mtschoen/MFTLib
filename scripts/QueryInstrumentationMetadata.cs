@@ -27,7 +27,7 @@ public static class QueryInstrumentationMetadata
         "MFTLib.Index.NamePool+ChainWalker",
         "MFTLib.Index.NameQueryMatches",
         "MFTLib.Index.PostingCandidates",
-        "MFTLib.Index.CandidateCheckpoint"
+        "MFTLib.Index.ScanCheckpoint"
     ];
 
     static readonly string[] ForbiddenFieldNames = ["_nameRegionAccessCount", "_chainLinkVisitCount", "_parentReads"];
@@ -44,7 +44,7 @@ public static class QueryInstrumentationMetadata
         "MFTLib.Index.NamePool+ChainWalker",
         "MFTLib.Index.NameQueryMatches",
         "MFTLib.Index.PostingCandidates",
-        "MFTLib.Index.CandidateCheckpoint"
+        "MFTLib.Index.ScanCheckpoint"
     ];
 
     static readonly (string OwnerType, string MethodName, string[] ExpectedSignatures)[] ExpectedMethodGroups =
@@ -64,7 +64,7 @@ public static class QueryInstrumentationMetadata
             ["static MFTLib.Index.PostingCandidates (MFTLib.Index.BlockFile, System.ReadOnlySpan`1<System.UInt32>, System.Threading.CancellationToken)"]),
         ("MFTLib.Index.PostingCandidates", ".ctor",
             ["instance System.Void (MFTLib.Index.BlockFile, System.Threading.CancellationToken)"]),
-        ("MFTLib.Index.CandidateCheckpoint", ".ctor",
+        ("MFTLib.Index.ScanCheckpoint", ".ctor",
             ["instance System.Void (System.Threading.CancellationToken)"])
     ];
 

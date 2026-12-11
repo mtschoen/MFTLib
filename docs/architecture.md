@@ -31,7 +31,7 @@
       distinct-root `FileIndex` instances exposed through `Indices`, borrowing one member's block at a time and owning no lifecycle or disposal of its members.
       `FileIndexSet.SearchExactNames(names, filter)` answers several exact names in one call: result `i` belongs to `names[i]` and equals `Search` with that name and `NameMatchMode.Exact`, borrowing each member once for all names; a filter carrying a name pattern is rejected. It exists on the set only ([ruling](api-decisions.md#one-exact-multi-name-search-returns-per-name-lists-aligned-with-the-request)).
       `IndexRow.ToEntry()` creates a handle for a retained row; `IndexRow` exposes
-      no block layout, row index or mapped columns. `RowScanner` stays internal. Snapshot borrows and cancellation
+      no block layout, row index or mapped columns. `RowScanCore` stays internal. Snapshot borrows and cancellation
       follow the contract in `docs/query-lifetime.md`.
     - **Index namespace boundary**: `MFTLib.Index` may use `MFTLib.NativeInterop` for the shared
       native boundary. Its dependencies on the flat `MFTLib` namespace and `MFTLib.Interop` remain restricted

@@ -380,7 +380,7 @@ public sealed class RowScanningContractTests
         Assert.AreEqual(0, index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
     }
 
-    // RowScanner has no per-yield check, so the rows yielded before the exception bound its checkpoint cadence.
+    // RowScanCore has no per-yield check, so the rows yielded before the exception bound its checkpoint cadence.
     [TestMethod]
     public async Task EnumerateRows_CancelledMidScan_StopsWithinTheDocumentedRowBound()
     {

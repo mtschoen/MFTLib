@@ -16,9 +16,9 @@
       borrows only; another view's query can keep their shared mapping alive until last-detach teardown.
       Children borrows its handle's view and mapping. All of them observe cancellation before the first row and scans
       check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries,
-      posting entries and candidate rows for exact queries. Root resolves one row directly. RowScanner supplies the
-      cadence for the row scans of Search, EnumerateRows and Children; Enumerate supplies it in its streaming loop; exact
-      queries (and each path segment of Find) take it from the posting gather and candidate verification. Children uses
+      posting entries and candidate rows for exact queries. Root resolves one row directly. `ScanCheckpoint` and
+      `RowScanCore` supply the shared cadence for `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and
+      `Children`, and `PostingCandidates` shares `ScanCheckpoint` for posting gathers and each path segment of `Find`. Children uses
       only its caller's token because a handle holds no index reference, so disposal waits for that listing.
       Row-backed `FileEntry` reads take no borrow and retain the per-access `IsReleased`
       check; `Root` and `RecordKey` are also release-checked. Each such read loads the lineage's current mapping

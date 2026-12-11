@@ -289,7 +289,7 @@ public sealed class FileIndexSet
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new IndexRowEnumerator(new RowEnumerationSegments(SelectOutermostAvailable(), cancellationToken), query);
+        return new IndexRowEnumerator(RowEnumerationResources.ForSet(SelectOutermostAvailable(), cancellationToken), query);
     }
 
     IEnumerable<FileEntry> EnumerateCore(SearchQuery query, CancellationToken cancellationToken)

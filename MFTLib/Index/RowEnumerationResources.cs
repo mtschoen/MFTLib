@@ -1,27 +1,74 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     One resource owner shared by every struct copy of a row enumerator: the active name pass, its exact-name candidate rows, the subtree membership cache and the reusable
-///     ASCII capture buffer. Advancing any copy bumps the version and invalidates older copies, which is what keeps a
-///     row and its captured name from mismatching.
+///     One resource owner shared by every struct copy of a row enumerator: the unified single-root or
+///     multi-index borrow source, the active <see cref="RootRowScan" />, copy-invalidation version, disposal
+///     state, and the reusable ASCII capture buffer. Advancing any copy bumps the version and invalidates older
+///     copies, which keeps a row and its captured name from mismatching.
 /// </summary>
 sealed class RowEnumerationResources : IDisposable
 {
-    NameQueryMatches? _names;
-    PostingCandidates? _candidates;
-    SubtreeMembership? _membership;
     char[] _nameCharacters = [];
     int _capturedAsciiLength = -1;
     int _version;
+    int _disposed;
+    readonly IReadOnlyList<FileIndex>? _indices;
+    readonly CancellationToken _callerCancellationToken;
+    readonly ResolvedSubtree? _explicitSubtree;
+    FileIndex.QueryScope _activeScope;
+    bool _hasActiveScope;
+    bool _initialConsumed;
+    int _nextIndex;
+    RootRowScan? _activeScan;
 
-    internal NameQueryMatches Names => _names ??
-        throw new InvalidOperationException("Name matching requires an active root.");
+    RowEnumerationResources(FileIndex.QueryScope scope, ResolvedSubtree? explicitSubtree)
+    {
+        _explicitSubtree = explicitSubtree;
+        _activeScope = scope;
+        _hasActiveScope = true;
+    }
 
-    /// <summary>The active root's posting-driven candidate rows when its query is an exact name; null for a row scan.</summary>
-    internal PostingCandidates? Candidates => _candidates;
+    RowEnumerationResources(IReadOnlyList<FileIndex> indices, CancellationToken callerCancellationToken)
+    {
+        _indices = indices;
+        _callerCancellationToken = callerCancellationToken;
+        if (indices.Count > 0)
+        {
+            _activeScope = indices[0].BeginQuery(callerCancellationToken);
+            _hasActiveScope = true;
+            _nextIndex = 1;
+        }
+    }
 
-    /// <summary>The active root's subtree membership test, or null when the root's scan excludes no row.</summary>
-    internal SubtreeMembership? Membership => _membership;
+    /// <summary>
+    ///     Takes ownership of <paramref name="scope" />: it is returned if the query's subtree anchor is refused,
+    ///     so a failed <c>GetEnumerator</c> leaves no borrow behind.
+    /// </summary>
+    internal static RowEnumerationResources ForSingle(FileIndex.QueryScope scope, SearchQuery query)
+    {
+        ResolvedSubtree? subtree;
+        try
+        {
+            subtree = SubtreeAnchor.Resolve(scope.Pinned, query);
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+
+        return new RowEnumerationResources(scope, subtree);
+    }
+
+    /// <summary>
+    ///     Creates a multi-index source over <paramref name="indices" />, borrowing at most one member at a time
+    ///     and releasing each member's borrow before borrowing the next.
+    /// </summary>
+    internal static RowEnumerationResources ForSet(IReadOnlyList<FileIndex> indices,
+        CancellationToken callerCancellationToken) =>
+        new(indices, callerCancellationToken);
+
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     internal void ValidateVersion(int version)
     {
@@ -38,28 +85,88 @@ sealed class RowEnumerationResources : IDisposable
         return ++_version;
     }
 
-    internal void BeginRoot(PinnedRootBlock pinned, SearchQuery query, ResolvedSubtree? explicitAnchor,
-        uint? admittedViewRow, CancellationToken cancellationToken)
+    internal bool TryMoveNextRoot(SearchQuery query, out RootRowScan? scan)
     {
         EndRoot();
-        _names = new NameQueryMatches(pinned.Block, query, cancellationToken);
-        if (_names.IsExactCandidates)
+        if (_indices is { } indices)
         {
-            _candidates = PostingCandidates.Gather(pinned.Block, PostingCandidates.IdentifiersOf(_names),
-                cancellationToken);
+            return TryMoveNextSetRoot(indices, query, out scan);
         }
 
-        _membership = SubtreeAnchor.CreateMembership(pinned, explicitAnchor, admittedViewRow);
+        return TryMoveNextSingleRoot(query, out scan);
+    }
+
+    bool TryMoveNextSingleRoot(SearchQuery query, out RootRowScan? scan)
+    {
+        if (!_initialConsumed)
+        {
+            _initialConsumed = true;
+            _activeScope.CancellationToken.ThrowIfCancellationRequested();
+            if (_activeScope.Pinned is { } rootBlock)
+            {
+                _activeScan = RootRowScan.ForQuery(rootBlock, query, _explicitSubtree, _activeScope.ViewRow,
+                    _activeScope.CancellationToken);
+                scan = _activeScan;
+                return true;
+            }
+        }
+
+        _activeScope.CancellationToken.ThrowIfCancellationRequested();
+        scan = null;
+        return false;
+    }
+
+    bool TryMoveNextSetRoot(IReadOnlyList<FileIndex> indices, SearchQuery query, out RootRowScan? scan)
+    {
+        while (true)
+        {
+            if (!_initialConsumed)
+            {
+                _initialConsumed = true;
+                if (!_hasActiveScope)
+                {
+                    _callerCancellationToken.ThrowIfCancellationRequested();
+                    scan = null;
+                    return false;
+                }
+            }
+            else
+            {
+                var wasCancelled = _hasActiveScope && _activeScope.CancellationToken.IsCancellationRequested;
+                var cancelledToken = wasCancelled ? _activeScope.CancellationToken : default;
+                ReleaseActiveScope();
+                if (wasCancelled)
+                {
+                    throw new OperationCanceledException(cancelledToken);
+                }
+
+                if (_nextIndex >= indices.Count)
+                {
+                    _callerCancellationToken.ThrowIfCancellationRequested();
+                    scan = null;
+                    return false;
+                }
+
+                _callerCancellationToken.ThrowIfCancellationRequested();
+                _activeScope = indices[_nextIndex++].BeginQuery(_callerCancellationToken);
+                _hasActiveScope = true;
+            }
+
+            _activeScope.CancellationToken.ThrowIfCancellationRequested();
+            if (_activeScope.Pinned is { } block)
+            {
+                _activeScan = RootRowScan.ForQuery(block, query, explicitAnchor: null, _activeScope.ViewRow,
+                    _activeScope.CancellationToken);
+                scan = _activeScan;
+                return true;
+            }
+        }
     }
 
     internal void EndRoot()
     {
-        _candidates?.Dispose();
-        _candidates = null;
-        _names?.Dispose();
-        _names = null;
-        _membership?.Dispose();
-        _membership = null;
+        _activeScan?.Dispose();
+        _activeScan = null;
     }
 
     /// <summary>Exposes a name as characters: mapped UTF-16 text directly, ASCII through the shared buffer.</summary>
@@ -86,9 +193,22 @@ sealed class RowEnumerationResources : IDisposable
         return _nameCharacters.AsSpan(0, name.Length);
     }
 
+    void ReleaseActiveScope()
+    {
+        if (_hasActiveScope)
+        {
+            _hasActiveScope = false;
+            _activeScope.Dispose();
+        }
+    }
+
     public void Dispose()
     {
-        ++_version;
-        EndRoot();
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            ++_version;
+            EndRoot();
+            ReleaseActiveScope();
+        }
     }
 }

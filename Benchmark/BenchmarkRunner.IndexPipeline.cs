@@ -106,7 +106,9 @@ public partial class BenchmarkRunner
     static long ReadPipelineRows(RootBlock root, bool readNames)
     {
         using var borrow = new SnapshotBorrow(root);
-        using var enumerator = new IndexRowEnumerator(new FileIndex.QueryScope(borrow, CancellationToken.None), new SearchQuery(null));
+        var query = new SearchQuery(null);
+        using var enumerator = new IndexRowEnumerator(
+            RowEnumerationResources.ForSingle(new FileIndex.QueryScope(borrow, CancellationToken.None), query), query);
         long checksum = 0;
         while (enumerator.MoveNext())
         {
