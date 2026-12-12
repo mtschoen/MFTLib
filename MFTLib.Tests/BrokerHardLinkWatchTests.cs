@@ -248,7 +248,7 @@ public sealed class BrokerHardLinkWatchTests
 
     static UsnJournalEntry Entry(ulong recordNumber, ulong parentRecordNumber, string fileName, UsnReason reason,
         ushort sequence = ChildSequence, FileAttributes attributes = FileAttributes.Archive) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
+        new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
             ParentRecordNumber = parentRecordNumber,

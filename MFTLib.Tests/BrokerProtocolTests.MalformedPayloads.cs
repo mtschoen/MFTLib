@@ -27,7 +27,7 @@ public partial class BrokerProtocolTests
         var buffer = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(buffer, new JournalBatchFrame(new UsnJournalCursor(7, 100),
         [
-            UsnJournalEntry.Create(new UsnJournalEntryOptions
+            new UsnJournalEntry(new UsnJournalEntryOptions
             {
                 RecordNumber = 1,
                 ParentRecordNumber = 5,

@@ -8,7 +8,7 @@ public class UsnJournalEntryTests
     [TestMethod]
     public void SequenceNumber_RoundTripsThroughCreate()
     {
-        var entry = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var entry = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 1197729,
             ParentRecordNumber = 5,

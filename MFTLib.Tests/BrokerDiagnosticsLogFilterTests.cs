@@ -25,7 +25,7 @@ public class BrokerDiagnosticsLogFilterTests
         path == ClientLogPath ? ClientLogReference : null;
 
     static UsnJournalEntry Entry(ulong reference, string fileName) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
+        new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = reference & 0xFFFFFFFFFFFF,
             SequenceNumber = (ushort)(reference >> 48),
@@ -267,7 +267,7 @@ public class BrokerDiagnosticsLogFilterTests
 
         var filter = new BrokerDiagnosticsLogFilter(logPath, null);
         var refVal = reference.GetValueOrDefault();
-        var matching = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var matching = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = refVal & 0xFFFFFFFFFFFF,
             SequenceNumber = (ushort)(refVal >> 48),

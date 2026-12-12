@@ -122,7 +122,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     public async Task Rename_CarriesBothTheOldAndTheNewFullPath()
     {
         await using var fixture = new MutatorFixture();
-        var moved = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var moved = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 7,
             ParentRecordNumber = 5,
@@ -145,7 +145,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     public async Task EachChange_KeepsThePathItHadWhenItWasApplied()
     {
         await using var fixture = new MutatorFixture();
-        var created = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var created = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 9,
             ParentRecordNumber = 6,
@@ -156,7 +156,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
             FileAttributes = FileAttributes.Archive,
             TimestampUtc = fixture.Timestamp
         });
-        var renamed = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var renamed = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 9,
             ParentRecordNumber = 5,
@@ -179,7 +179,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     public async Task Delete_CarriesThePathOfTheRowItTombstoned()
     {
         await using var fixture = new MutatorFixture();
-        var deleted = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var deleted = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 7,
             ParentRecordNumber = 6,

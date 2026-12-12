@@ -15,7 +15,7 @@ public class JournalMutatorSequenceNumberTests
     public async Task Create_StampsTheEntrysSequenceNumberOnTheRowItWrites()
     {
         await using var fixture = new MutatorFixture();
-        var created = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var created = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 30,
             ParentRecordNumber = 6,

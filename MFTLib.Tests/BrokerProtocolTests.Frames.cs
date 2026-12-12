@@ -11,7 +11,7 @@ public partial class BrokerProtocolTests
     [TestMethod]
     public void JournalEntry_RoundTrips_AllFields()
     {
-        var entry = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var entry = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 42,
             ParentRecordNumber = 7,

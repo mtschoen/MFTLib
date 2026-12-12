@@ -17,7 +17,7 @@ static class JournalEntries
         ushort sequenceNumber = 0,
         DateTime? timestampUtc = null)
     {
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
+        return new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
             ParentRecordNumber = parentRecordNumber,

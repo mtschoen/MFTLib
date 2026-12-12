@@ -37,7 +37,7 @@ static class SyntheticConversions
     public static UsnJournalEntry ToProduction(this SyntheticJournalRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return UsnJournalEntry.Create(new UsnJournalEntryOptions
+        return new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = record.RecordNumber,
             ParentRecordNumber = record.ParentRecordNumber,

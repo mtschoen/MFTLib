@@ -93,7 +93,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
         var entry = index.Find(Path.Combine(SourcePath, "a.txt"), TestContext.CancellationToken)!.Value;
         await index.ApplyJournalEntriesAsync(
         [
-            UsnJournalEntry.Create(new UsnJournalEntryOptions
+            new UsnJournalEntry(new UsnJournalEntryOptions
             {
                 RecordNumber = SourceRow,
                 ParentRecordNumber = 5,

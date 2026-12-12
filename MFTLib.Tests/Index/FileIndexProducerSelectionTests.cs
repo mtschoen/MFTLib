@@ -348,7 +348,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
 
         await using var index = await FileIndex.OpenAsync(Options(ProducerKind.Mft, Produce),
             TestContext.CancellationToken);
-        var created = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var created = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 20,
             ParentRecordNumber = 5,
@@ -358,7 +358,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             TimestampUtc = FixedMoment,
             FileAttributes = FileAttributes.Archive
         });
-        var closed = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var closed = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 20,
             ParentRecordNumber = 5,
@@ -369,7 +369,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             FileAttributes = FileAttributes.Archive
         });
 
-        var controlCreated = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var controlCreated = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 21,
             ParentRecordNumber = 5,
@@ -379,7 +379,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             TimestampUtc = FixedMoment,
             FileAttributes = FileAttributes.Archive
         });
-        var controlClosed = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var controlClosed = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 21,
             ParentRecordNumber = 5,

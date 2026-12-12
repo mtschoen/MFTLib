@@ -68,7 +68,12 @@ readonly struct UsnJournalEntry
         FileName = data.FileName;
     }
 
-    UsnJournalEntry(UsnJournalEntryOptions options)
+    /// <summary>
+    ///     Construct a USN journal entry from already-decoded values, for callers that
+    ///     produce entries outside the native marshaling path.
+    /// </summary>
+    /// <param name="options">Already-decoded journal values to copy into the entry.</param>
+    internal UsnJournalEntry(UsnJournalEntryOptions options)
     {
         RecordNumber = options.RecordNumber;
         ParentRecordNumber = options.ParentRecordNumber;
@@ -78,18 +83,6 @@ readonly struct UsnJournalEntry
         Reason = options.Reason;
         FileAttributes = options.FileAttributes;
         FileName = options.FileName;
-    }
-
-    /// <summary>
-    ///     Construct a USN journal entry from already-decoded values. For callers that
-    ///     produce entries outside the native marshaling path (e.g. a tool that
-    ///     serializes journal data to disk and reconstructs it in another process).
-    /// </summary>
-    /// <param name="options">Already-decoded journal values to copy into the entry.</param>
-    /// <returns>A journal entry containing the supplied values.</returns>
-    internal static UsnJournalEntry Create(UsnJournalEntryOptions options)
-    {
-        return new UsnJournalEntry(options);
     }
 
     /// <summary>Formats the journal reasons, name, and record number for diagnostics.</summary>

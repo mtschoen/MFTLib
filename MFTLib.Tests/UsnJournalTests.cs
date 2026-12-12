@@ -145,7 +145,7 @@ public class UsnJournalTests
     public void UsnJournalEntry_Create_RoundTripsDecodedValues()
     {
         var timestamp = new DateTime(2021, 6, 15, 12, 30, 0, DateTimeKind.Utc);
-        var entry = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var entry = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 77,
             ParentRecordNumber = 5,

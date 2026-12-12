@@ -10,7 +10,7 @@ public class JournalMutatorHydrationTests
     public async Task Modification_HydratesAnUnwrittenRowAndStillReportsModified()
     {
         await using var fixture = new MutatorFixture();          // row 20 was never written by the producer
-        var edited = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var edited = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 20,
             ParentRecordNumber = 6,
@@ -34,7 +34,7 @@ public class JournalMutatorHydrationTests
     public async Task Delete_HydratesAnUnwrittenRowSoTheTombstoneKeepsItsPath()
     {
         await using var fixture = new MutatorFixture();
-        var deleted = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var deleted = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 21,
             ParentRecordNumber = 6,
@@ -56,7 +56,7 @@ public class JournalMutatorHydrationTests
     public async Task Rename_HydratesAnUnwrittenRowAndReportsCreatedWithNoPreviousPath()
     {
         await using var fixture = new MutatorFixture();
-        var renamed = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var renamed = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 23,
             ParentRecordNumber = 6,
@@ -83,7 +83,7 @@ public class JournalMutatorHydrationTests
     {
         var reason = (UsnReason)reasonValue;
         await using var fixture = new MutatorFixture();
-        var bad = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var bad = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
             ParentRecordNumber = (ulong)uint.MaxValue + 1,
@@ -106,7 +106,7 @@ public class JournalMutatorHydrationTests
     public async Task Hydration_OfADirectoryRow_SetsTheDirectoryFlagAndLeavesSizeUnknown()
     {
         await using var fixture = new MutatorFixture();
-        var edited = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var edited = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 24,
             ParentRecordNumber = 6,
@@ -128,7 +128,7 @@ public class JournalMutatorHydrationTests
     public async Task Modification_OfALiveRowDoesNotRewriteItsName()
     {
         await using var fixture = new MutatorFixture();
-        var edited = UsnJournalEntry.Create(new UsnJournalEntryOptions
+        var edited = new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = 7,
             ParentRecordNumber = 6,

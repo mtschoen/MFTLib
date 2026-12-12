@@ -207,7 +207,7 @@ public class JournalCloseCoalescingLiveTests
         {
             var replayed = batch
                 .Where(e => IsTrackedFile(e, fileReference))
-                .Select(e => UsnJournalEntry.Create(new UsnJournalEntryOptions
+                .Select(e => new UsnJournalEntry(new UsnJournalEntryOptions
                 {
                     RecordNumber = ReplayedFileRow,
                     ParentRecordNumber = e.ParentRecordNumber == fileReference.ParentRecordNumber
@@ -281,7 +281,7 @@ public class JournalCloseCoalescingLiveTests
         var timestamp = new DateTime(2026, 11, 14, 1, 38, 1, DateTimeKind.Utc);
         return [.. cycles.Concat(delete).Select((record, index) => new[]
         {
-            UsnJournalEntry.Create(new UsnJournalEntryOptions
+            new UsnJournalEntry(new UsnJournalEntryOptions
             {
                 RecordNumber = SyntheticFileReference.RecordNumber,
                 ParentRecordNumber = record.ParentRecord,

@@ -154,7 +154,7 @@ sealed class GrowthSyntheticVolume
     }
 
     static UsnJournalEntry Entry(uint record, ushort sequence, string name, UsnReason reason, long usn) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
+        new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = record,
             ParentRecordNumber = RootRow,

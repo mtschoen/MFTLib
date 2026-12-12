@@ -277,7 +277,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
     ];
 
     static UsnJournalEntry JournalEntry(ulong recordNumber, string name, UsnReason reason, long journalPosition) =>
-        UsnJournalEntry.Create(new UsnJournalEntryOptions
+        new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
             ParentRecordNumber = 10,
