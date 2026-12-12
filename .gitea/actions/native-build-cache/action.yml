@@ -1,0 +1,49 @@
+name: Native build cache
+description: >-
+  Computes the exact native build cache key and restores or saves the native build output with actions/cache.
+  Both steps fail open: a key failure, a miss or a failed restore leaves cache-hit empty and the caller builds as before.
+inputs:
+  flavor:
+    description: The key flavor passed to scripts/native-build-cache-key.sh.
+    required: true
+  path:
+    description: The cached native output paths, one per line.
+    required: true
+  epoch:
+    description: The manual invalidation epoch (vars.CACHE_EPOCH).
+    required: false
+    default: ''
+outputs:
+  key:
+    description: The computed key, empty when the key step failed or produced none.
+    value: ${{ steps.native-key.outputs.key }}
+  cache-hit:
+    description: The string 'true' on an exact hit; empty or 'false' otherwise, so compare with == 'true'.
+    value: ${{ steps.native-cache.outputs.cache-hit }}
+  outcome:
+    description: The outcome of the cache step ('success', 'failure' or 'skipped').
+    value: ${{ steps.native-cache.outcome }}
+runs:
+  using: composite
+  steps:
+    # The key is computed in the shell because hashFiles() can evaluate to an empty string on act_runner. The key is
+    # exact (no restore-keys), so a hit is the binary built from identical native inputs.
+    - name: Compute the native build cache key
+      id: native-key
+      continue-on-error: true
+      shell: bash
+      env:
+        CACHE_EPOCH: ${{ inputs.epoch }}
+        NATIVE_CACHE_FLAVOR: ${{ inputs.flavor }}
+      run: bash scripts/native-build-cache-key.sh "$NATIVE_CACHE_FLAVOR"
+
+    # Every native restore relies on closed Gitea sign-up and owner-only writers (including the owner's bots).
+    # Revisit before accepting outside pull requests.
+    - name: Cache the native build output
+      id: native-cache
+      continue-on-error: true
+      if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ steps.native-key.outputs.key }}

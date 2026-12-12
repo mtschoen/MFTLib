@@ -1052,13 +1052,12 @@ for job in windows linux linux-package; do
     block="$workflow_block"
     count_lines_containing "$block" 'id: changed-files'
     assert_equal 1 "$line_count"
-    assert_contains "$block" 'id: native-key
-        continue-on-error: true'
     package_scope=''
     [[ "$job" == linux-package ]] && package_scope=" && steps.changed-files.outputs.run_linux_package_build != 'false'"
     assert_contains "$block" "id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true'$package_scope && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
+        if: steps.changed-files.outputs.skip_build != 'true'$package_scope
+        uses: ./.gitea/actions/native-build-cache"
     count_lines_containing "$block" 'bash scripts/ci-changed-files.sh'
     assert_equal 1 "$line_count"
     for obsolete in 'check_files()' 'git fetch' 'git diff' '-notmatch'; do
@@ -1073,7 +1072,7 @@ for job in windows-coverage linux-coverage; do
     assert_equal 0 "$line_count"
     assert_contains "$workflow_block" "id: native-cache
         continue-on-error: true
-        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''"
+        uses: ./.gitea/actions/native-build-cache"
 done
 workflow_job windows-coverage
 assert_contains "$workflow_block" "\$coverageArguments = @('-NoProfile', '-File', 'scripts/run-coverage.ps1', '-NonInteractive')"
@@ -1091,6 +1090,23 @@ assert_contains "$workflow_block" "run: bash scripts/run-tests-linux.sh \${{"
 assert_contains "$workflow_block" 'run: bash scripts/coverage-linux.sh --query-instrumentation-only --release-native'
 count_lines_containing "$workflow_block" 'run: bash scripts/coverage-linux.sh'
 assert_equal 1 "$line_count"
+# The five native cache steps share one composite action; both inner steps fail open and the restore needs a key.
+read_file "$root/.gitea/actions/native-build-cache/action.yml"
+assert_contains "$file_text" 'id: native-key
+      continue-on-error: true
+      shell: bash'
+assert_contains "$file_text" 'run: bash scripts/native-build-cache-key.sh "$NATIVE_CACHE_FLAVOR"'
+assert_contains "$file_text" "id: native-cache
+      continue-on-error: true
+      if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
+      uses: actions/cache@v4"
+count_lines_containing "$file_text" 'restore-keys:'
+assert_equal 0 "$line_count"
+read_file "$root/.gitea/workflows/test.yml"
+count_lines_containing "$file_text" 'uses: ./.gitea/actions/native-build-cache'
+assert_equal 5 "$line_count"
+count_lines_containing "$file_text" 'actions/cache@'
+assert_equal 0 "$line_count"
 read_file "$root/.gitea/workflows/test.yml"
 count_lines_containing "$file_text" 'path: ~/.nuget/packages'
 assert_equal 0 "$line_count"
@@ -1152,7 +1168,6 @@ Test coverage status guard: run_coverage_status
 Test shared coverage child runner: run_coverage_child
 Test offline release guards: run_release_offline
 Test benchmark report tooling: run_benchmark_report
-Compute the native build cache key: skip_build
 Cache the native build output: skip_build
 Run tests: skip_build
 Run query instrumentation tests: skip_build
@@ -1173,7 +1188,6 @@ Test the verified-tree lookup: run_verified_tree
 Test the added-lines report script: run_added_lines
 Test Linux init: run_init
 Verify Linux init Release x64 output: run_init
-Compute the native build cache key: skip_build
 Cache the native Release library: skip_build
 Fetch pinned timing reporter: skip_build
 Stamp job start: skip_build
@@ -1202,7 +1216,6 @@ assert_contains "$block" "if: always() && steps.timing_report.outcome == 'succes
           name: ci-timings-linux"
 step_guards linux-package
 assert_equal 'Test Linux native acceptance checks: run_linux_package_tests
-Compute the native build cache key: skip_build
 Cache the native Release library: skip_build
 Build the Release library and run the managed Smoke tier: skip_build
 Check the library: skip_build
@@ -1229,9 +1242,9 @@ assert_contains "$block" "if: github.event_name == 'push' && github.ref == 'refs
 workflow_job linux-package
 block="$workflow_block"
 count_lines_containing "$block" "steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'"
-assert_equal 6 "$line_count"
+assert_equal 5 "$line_count"
 count_lines_containing "$block" 'steps.changed-files.outputs.skip_build'
-assert_equal 6 "$line_count"
+assert_equal 5 "$line_count"
 for job in windows linux linux-package docs; do
     unemitted_guards "$job"
     assert_equal '' "$unemitted_guard_lines"
@@ -1305,7 +1318,7 @@ assert_contains "$block" "- name: Run tests
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         env:
-          NATIVE_CACHE_HIT: \${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+          NATIVE_CACHE_HIT: \${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
           NO_COVERAGE: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           \$testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')

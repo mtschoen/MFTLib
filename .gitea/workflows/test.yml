@@ -94,37 +94,25 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/benchmark-report.tests.ps1
 
-      # The native build cache key is computed in the shell because hashFiles() can evaluate to an empty string on
-      # act_runner. The key is exact (no restore-keys), so a hit is the binary built from identical native inputs.
-      - name: Compute the native build cache key
-        id: native-key
-        continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true'
-        shell: bash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh windows-release
-
-      # All three native restores rely on closed Gitea sign-up and owner-only writers
-      # (including the owner's bots). Revisit before accepting outside pull requests.
       - name: Cache the native build output
         id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
-        uses: actions/cache@v4
+        if: steps.changed-files.outputs.skip_build != 'true'
+        uses: ./.gitea/actions/native-build-cache
         with:
+          flavor: windows-release
           path: |
             x64/Release/MFTLibNative.dll
             x64/Release/MFTLibNative.pdb
             x64/Release/MFTLibNative.lib
-          key: ${{ steps.native-key.outputs.key }}
+          epoch: ${{ vars.CACHE_EPOCH }}
 
       - name: Run tests
         id: run-tests
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         env:
-          NATIVE_CACHE_HIT: ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+          NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
           NO_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           $testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')
@@ -229,32 +217,24 @@ jobs:
           & pwsh -NoProfile -File $resolver reportgenerator --add-to-path
           if ($LASTEXITCODE -ne 0) { throw "ReportGenerator is not provisioned; run runner-converge" }
 
-      - name: Compute the native build cache key
-        id: native-key
-        continue-on-error: true
-        shell: bash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh windows-release
-
       - name: Cache the native build output
         id: native-cache
         continue-on-error: true
-        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
-        uses: actions/cache@v4
+        uses: ./.gitea/actions/native-build-cache
         with:
+          flavor: windows-release
           path: |
             x64/Release/MFTLibNative.dll
             x64/Release/MFTLibNative.pdb
             x64/Release/MFTLibNative.lib
-          key: ${{ steps.native-key.outputs.key }}
+          epoch: ${{ vars.CACHE_EPOCH }}
 
       - name: Run coverage
         id: coverage
         shell: pwsh
         working-directory: ${{ github.workspace }}
         env:
-          NATIVE_CACHE_HIT: ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
+          NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $stdout = 'MFTLib.Tests/coverage-run.stdout.log'
@@ -440,23 +420,15 @@ jobs:
           test -f MFTLib.Tests/bin/x64/Release/net10.0/MFTLib.Tests.dll
           dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --no-build --filter 'FullyQualifiedName~AgentInstructionsTests'
 
-      - name: Compute the native build cache key
-        id: native-key
-        continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true'
-        shell: bash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh linux-release
-
       - name: Cache the native Release library
         id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
-        uses: actions/cache@v4
+        if: steps.changed-files.outputs.skip_build != 'true'
+        uses: ./.gitea/actions/native-build-cache
         with:
+          flavor: linux-release
           path: build/linux/libMFTLibNative.so
-          key: ${{ steps.native-key.outputs.key }}
+          epoch: ${{ vars.CACHE_EPOCH }}
 
       - name: Fetch pinned timing reporter
         id: timing_fetch
@@ -484,7 +456,7 @@ jobs:
 
       - name: Run tests
         if: steps.changed-files.outputs.skip_build != 'true'
-        run: bash scripts/run-tests-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+        run: bash scripts/run-tests-linux.sh ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       - name: Write test timings even if tests failed
         id: timing_report
@@ -521,27 +493,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute the native build cache key
-        id: native-key
-        continue-on-error: true
-        shell: bash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh linux-coverage
-
       # The coverage build directory restores at this same workspace path (CMake and gcov record absolute paths; the
       # key includes the path). Restored .gcda counters are discarded before testing.
       - name: Cache the native coverage build
         id: native-cache
         continue-on-error: true
-        if: steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
-        uses: actions/cache@v4
+        uses: ./.gitea/actions/native-build-cache
         with:
+          flavor: linux-coverage
           path: build/linux-coverage
-          key: ${{ steps.native-key.outputs.key }}
+          epoch: ${{ vars.CACHE_EPOCH }}
 
       - name: Run coverage
-        run: bash scripts/coverage-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+        run: bash scripts/coverage-linux.sh ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       - name: Run query instrumentation tests
         run: bash scripts/coverage-linux.sh --query-instrumentation-only
@@ -602,27 +566,19 @@ jobs:
         shell: bash
         run: bash scripts/check-linux-native.tests.sh
 
-      - name: Compute the native build cache key
-        id: native-key
-        continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
-        shell: bash
-        env:
-          CACHE_EPOCH: ${{ vars.CACHE_EPOCH }}
-        run: bash scripts/native-build-cache-key.sh linux-release
-
       - name: Cache the native Release library
         id: native-cache
         continue-on-error: true
-        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false' && steps.native-key.outcome == 'success' && steps.native-key.outputs.key != ''
-        uses: actions/cache@v4
+        if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
+        uses: ./.gitea/actions/native-build-cache
         with:
+          flavor: linux-release
           path: build/linux/libMFTLibNative.so
-          key: ${{ steps.native-key.outputs.key }}
+          epoch: ${{ vars.CACHE_EPOCH }}
 
       - name: Build the Release library and run the managed Smoke tier
         if: steps.changed-files.outputs.skip_build != 'true' && steps.changed-files.outputs.run_linux_package_build != 'false'
-        run: bash scripts/build-linux.sh ${{ steps.native-cache.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
+        run: bash scripts/build-linux.sh ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       # Explicit bash with pipefail: the container default is sh -e, which would return tee's status and let a failing check pass.
       - name: Check the library

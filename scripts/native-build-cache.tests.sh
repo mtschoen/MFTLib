@@ -58,10 +58,10 @@ linux-release' "$actual_flavors" 'key flavors'
 mapfile -t key_files <<< "$actual_files"
 git -C "$root" ls-files --error-unmatch -- "${key_files[@]}" > /dev/null || fail 'a key input is not tracked'
 
-# 2. Every workflow use of the key script names a known flavor.
+# 2. Every workflow use of the native cache action names a known flavor.
 while IFS= read -r flavor; do
     [[ $'\n'"$actual_flavors"$'\n' == *$'\n'"$flavor"$'\n'* ]] || fail "workflow names unknown flavor $flavor"
-done < <(tr -d '\r' < "$root/.gitea/workflows/test.yml" | sed -n 's/.*native-build-cache-key\.sh \([a-z-]*\)$/\1/p')
+done < <(tr -d '\r' < "$root/.gitea/workflows/test.yml" | sed -n 's/^ *flavor: \([a-z-]*\)$/\1/p')
 
 # 3. On Linux, the preprocessor's dependency list shows no source reads a file outside MFTLibNative/. Headers that do
 #    not exist on this host (windows.h) are ignored; this does not inspect Windows-only includes.
