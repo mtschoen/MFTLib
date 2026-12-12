@@ -32,9 +32,6 @@ sealed unsafe partial class BlockFile
         }
     }
 
-    /// <summary>The whole byte pool, ASCII and UTF-16LE names packed back to back.</summary>
-    internal Span<byte> NamePoolBytes => GetNamePoolBytes(0, checked((int)NamePoolCapacity));
-
     /// <summary>Returns a bounded slice of the byte pool without narrowing the whole pool capacity.</summary>
     internal Span<byte> GetNamePoolBytes(uint offset, int length)
     {

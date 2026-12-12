@@ -192,7 +192,7 @@ public class NamePoolValidationTests
                     block.Buckets[(bucket + 1) % block.Buckets.Length] = nameId;
                     break;
                 case "unreachable": block.Buckets[bucket] = 0; break;
-                case "ascii": block.NamePoolBytes[0] = 0xff; break;
+                case "ascii": block.GetNamePoolBytes(0, 1)[0] = 0xff; break;
                 case "rowId": builder.MutateNameDescriptor(row, nameId + 3); break;
                 case "reservedBits": block.Rows[(int)row].Reserved = 1; break;
                 case "chain": block.NameEntries[(int)nameId].Next = nameId; break;

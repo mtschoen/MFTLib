@@ -798,7 +798,7 @@ public class JournalBrokerHostScanTests
             .. MemoryMarshal.AsBytes(block.SequenceNumbers),
             .. MemoryMarshal.AsBytes(block.NameEntries),
             .. MemoryMarshal.AsBytes(block.Buckets),
-            .. block.NamePoolBytes
+            .. block.GetNamePoolBytes(0, checked((int)block.NamePoolCapacity))
         ];
     }
 }
