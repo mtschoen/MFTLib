@@ -349,7 +349,7 @@ public class RowScanCoreTests
             Assert.AreSequenceEqual(singleA.Select(e => e.RowIndex), multi[2].Select(e => e.RowIndex));
 
             using var cancelled = new CancellationTokenSource();
-            cancelled.Cancel();
+            await cancelled.CancelAsync();
             Assert.ThrowsExactly<OperationCanceledException>(() =>
                 SearchEngine.SearchExactNames(pinned, requested, filter, admittedViewRow: null, cancelled.Token));
         }
@@ -398,7 +398,7 @@ public class RowScanCoreTests
 
             // Cancelled token stops parallel Children.
             using var cancelled = new CancellationTokenSource();
-            cancelled.Cancel();
+            await cancelled.CancelAsync();
             Assert.ThrowsExactly<OperationCanceledException>(() =>
                 IndexNavigation.GetChildren(pinned, root, cancelled.Token));
         }
@@ -416,57 +416,62 @@ public class RowScanCoreTests
         await using var second = await fixture.OpenSecondAsync();
 
         var set = new FileIndexSet([first, second]);
-        IndexRowEnumerator staleCopy;
-        using (var enumerator = set.EnumerateRows(new SearchQuery(null), TestContext.CancellationToken).GetEnumerator())
+        var staleCopy = set.EnumerateRows(new SearchQuery(null), TestContext.CancellationToken).GetEnumerator();
+        try
         {
-            staleCopy = enumerator;
-
-            // Advance through all rows across both members until exhausted.
-            var count = 0;
-            while (enumerator.MoveNext())
+            using (var enumerator = staleCopy)
             {
-                count++;
+                // Advance through all rows across both members until exhausted.
+                var count = 0;
+                while (enumerator.MoveNext())
+                {
+                    count++;
+                }
+
+                Assert.IsGreaterThan(0, count);
+
+                // Stale copy after exhaustion (before Dispose) must throw InvalidOperationException, not ObjectDisposedException.
+                try
+                {
+                    _ = staleCopy.MoveNext();
+                    Assert.Fail("Expected InvalidOperationException from stale copy MoveNext after exhaustion.");
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
+                try
+                {
+                    _ = staleCopy.Current;
+                    Assert.Fail("Expected InvalidOperationException from stale copy Current after exhaustion.");
+                }
+                catch (InvalidOperationException)
+                {
+                }
             }
 
-            Assert.IsGreaterThan(0, count);
-
-            // Stale copy after exhaustion (before Dispose) must throw InvalidOperationException, not ObjectDisposedException.
+            // After Dispose, every copy throws ObjectDisposedException.
             try
             {
                 _ = staleCopy.MoveNext();
-                Assert.Fail("Expected InvalidOperationException from stale copy MoveNext after exhaustion.");
+                Assert.Fail("Expected ObjectDisposedException from stale copy MoveNext after Dispose.");
             }
-            catch (InvalidOperationException)
+            catch (ObjectDisposedException)
             {
             }
 
             try
             {
                 _ = staleCopy.Current;
-                Assert.Fail("Expected InvalidOperationException from stale copy Current after exhaustion.");
+                Assert.Fail("Expected ObjectDisposedException from stale copy Current after Dispose.");
             }
-            catch (InvalidOperationException)
+            catch (ObjectDisposedException)
             {
             }
         }
-
-        // After Dispose, every copy throws ObjectDisposedException.
-        try
+        finally
         {
-            _ = staleCopy.MoveNext();
-            Assert.Fail("Expected ObjectDisposedException from stale copy MoveNext after Dispose.");
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-
-        try
-        {
-            _ = staleCopy.Current;
-            Assert.Fail("Expected ObjectDisposedException from stale copy Current after Dispose.");
-        }
-        catch (ObjectDisposedException)
-        {
+            staleCopy.Dispose();
         }
     }
 }

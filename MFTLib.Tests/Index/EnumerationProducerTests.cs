@@ -401,7 +401,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         Assert.AreEqual(RootState.Ready, index.Status.State);
         Assert.AreEqual(11u, index.Status.Block!.LiveRowCount);
 
-        var allNames = index.Search(new SearchQuery(NamePattern: null)).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        var allNames = index.Search(new SearchQuery(NamePattern: null), TestContext.CancellationToken).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
         Assert.AreEqual(11, allNames.Count);
         Assert.Contains("unknown-time.txt", allNames);
         Assert.Contains("unknown-dir", allNames);
@@ -411,7 +411,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var minFiltered = index.Search(new SearchQuery(NamePattern: null)
         {
             LastWriteTimeMinimum = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-        }).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        }, TestContext.CancellationToken).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain("unknown-time.txt", minFiltered);
         Assert.DoesNotContain("unknown-dir", minFiltered);
         Assert.Contains("inside.txt", minFiltered);
@@ -420,7 +420,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var maxFiltered = index.Search(new SearchQuery(NamePattern: null)
         {
             LastWriteTimeMaximum = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-        }).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        }, TestContext.CancellationToken).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain("unknown-time.txt", maxFiltered);
         Assert.DoesNotContain("unknown-dir", maxFiltered);
         Assert.Contains("inside.txt", maxFiltered);
@@ -466,7 +466,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         Assert.AreEqual(DateTime.MinValue, rootRow.ModifiedUtc);
         Assert.AreEqual((uint)(FileAttributes.Hidden | FileAttributes.Directory), rootRow.Attributes);
 
-        var all = index.Search(new SearchQuery(NamePattern: null)).ToArray();
+        var all = index.Search(new SearchQuery(NamePattern: null), TestContext.CancellationToken).ToArray();
         Assert.HasCount(2, all);
         var rootEntry = all.Single(entry => entry.IsDirectory);
         Assert.IsFalse(rootEntry.IsLastWriteTimeKnown);
@@ -480,14 +480,14 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var minFiltered = index.Search(new SearchQuery(NamePattern: null)
         {
             LastWriteTimeMinimum = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-        }).ToArray();
+        }, TestContext.CancellationToken).ToArray();
         Assert.HasCount(1, minFiltered);
         Assert.AreEqual("child.txt", minFiltered[0].Name);
 
         var maxFiltered = index.Search(new SearchQuery(NamePattern: null)
         {
             LastWriteTimeMaximum = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-        }).ToArray();
+        }, TestContext.CancellationToken).ToArray();
         Assert.HasCount(1, maxFiltered);
         Assert.AreEqual("child.txt", maxFiltered[0].Name);
     }

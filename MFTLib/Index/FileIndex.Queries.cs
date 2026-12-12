@@ -157,8 +157,10 @@ public sealed partial class FileIndex
 
     internal IndexRowEnumerator BeginRowEnumeration(SearchQuery query, CancellationToken cancellationToken)
     {
-        var scope = BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query));
-        return new IndexRowEnumerator(RowEnumerationResources.ForSingle(scope, query), query);
+        return new IndexRowEnumerator(
+            RowEnumerationResources.ForSingle(
+                BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query)), query),
+            query);
     }
 
     /// <summary>

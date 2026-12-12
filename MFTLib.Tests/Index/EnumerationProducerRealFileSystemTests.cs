@@ -330,7 +330,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         Assert.AreEqual(DateTime.MinValue, rootRow.ModifiedUtc);
         Assert.AreEqual(expectedRootAttributes, (FileAttributes)rootRow.Attributes & expectedRootAttributes);
 
-        var all = index.Search(new SearchQuery(NamePattern: null)).ToArray();
+        var all = index.Search(new SearchQuery(NamePattern: null), TestContext.CancellationToken).ToArray();
         Assert.HasCount(2, all);
         var childEntry = all.Single(entry => !entry.IsDirectory);
         Assert.AreEqual("healthy.txt", childEntry.Name);
