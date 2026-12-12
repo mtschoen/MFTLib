@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -172,8 +173,93 @@ public class WindowsFileByIdTests
         Assert.Contains("records no volume serial", failure.Message);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
-    static ulong RealSerial(string volumeRoot) => MFTLib.Index.PlatformVolumeFacts.ReadSerial(volumeRoot, "NTFS");
+    public void Open_WithNoBuffering_ReachesTheHandleAndAcceptsOnlyAlignedReads()
+    {
+        using var temporaryFile = new TempFile("mftlib-openbyid", create: false);
+        var path = temporaryFile.Path;
+        File.WriteAllText(path, "unbuffered");
+        var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
+
+        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+            FileAccess.Read, FileEntry.NoBuffering);
+
+        using var aligned = AlignedBuffer.Allocate(4096);
+        Assert.AreEqual("unbuffered".Length, stream.Read(aligned.Span));
+        stream.Seek(0, SeekOrigin.Begin);
+        Assert.ThrowsExactly<IOException>(() => stream.Read(aligned.Span[..1]),
+            "a one-byte read is not sector-sized, so only a handle opened with FILE_FLAG_NO_BUFFERING refuses it");
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void Open_WithAsynchronous_ReturnsAnAsynchronousStreamOverAnOverlappedHandle()
+    {
+        using var temporaryFile = new TempFile("mftlib-openbyid", create: false);
+        var path = temporaryFile.Path;
+        File.WriteAllText(path, "overlapped");
+        var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
+
+        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+            FileAccess.Read, FileOptions.Asynchronous);
+
+        Assert.IsTrue(stream.IsAsync);
+        Assert.AreEqual("overlapped", new StreamReader(stream).ReadToEnd());
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void Open_WithoutAsynchronous_ReturnsASynchronousStream()
+    {
+        using var temporaryFile = new TempFile("mftlib-openbyid", create: false);
+        var path = temporaryFile.Path;
+        File.WriteAllText(path, "x");
+        var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
+
+        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+            FileAccess.Read, FileOptions.SequentialScan);
+
+        Assert.IsFalse(stream.IsAsync);
+    }
+
+    [TestMethod]
+    public void BufferSizeFor_NoBuffering_IsZeroAndEveryOtherOptionKeepsTheDefault()
+    {
+        Assert.AreEqual(0, WindowsFileById.BufferSizeFor(FileEntry.NoBuffering));
+        Assert.AreEqual(0, WindowsFileById.BufferSizeFor(FileEntry.NoBuffering | FileOptions.Asynchronous));
+        Assert.AreEqual(4096, WindowsFileById.BufferSizeFor(FileOptions.None));
+        Assert.AreEqual(4096, WindowsFileById.BufferSizeFor(FileOptions.Asynchronous | FileOptions.SequentialScan));
+    }
+
+    [SupportedOSPlatform("windows")]
+    static ulong RealSerial(string volumeRoot) => PlatformVolumeFacts.ReadSerial(volumeRoot, "NTFS");
+}
+
+/// <summary>Native memory aligned to a sector boundary, the buffer shape an unbuffered read requires.</summary>
+sealed unsafe class AlignedBuffer : IDisposable
+{
+    readonly void* _pointer;
+    readonly int _length;
+
+    AlignedBuffer(void* pointer, int length)
+    {
+        _pointer = pointer;
+        _length = length;
+    }
+
+    public Span<byte> Span => new(_pointer, _length);
+
+    public static AlignedBuffer Allocate(int length) =>
+        new(NativeMemory.AlignedAlloc((nuint)length, 4096), length);
+
+    public void Dispose() => NativeMemory.AlignedFree(_pointer);
 }
 
 /// <summary>

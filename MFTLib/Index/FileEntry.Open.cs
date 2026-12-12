@@ -9,7 +9,7 @@ public readonly partial record struct FileEntry
     /// <summary>Process-global test dependencies for opening MFT entries by file id.</summary>
     internal sealed class OpenDependencies
     {
-        internal Func<string, uint, ushort, ulong, FileAccess, FileStream> _openById = DefaultOpenById;
+        internal Func<string, uint, ushort, ulong, FileAccess, FileOptions, FileStream> _openById = DefaultOpenById;
 
         internal void ResetToDefaults() => _openById = DefaultOpenById;
     }
@@ -28,7 +28,24 @@ public readonly partial record struct FileEntry
     /// <exception cref="PlatformNotSupportedException">The entry is an MFT entry and the host is not Windows.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value.</exception>
     /// <exception cref="InvalidOperationException">The entry is default, belongs to an MFT dump, or its MFT volume has no configured root directory. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
-    public FileStream Open(FileAccess access)
+    public FileStream Open(FileAccess access) => Open(access, FileOptions.None);
+
+    /// <summary>
+    ///     <c>FILE_FLAG_NO_BUFFERING</c>, as a <see cref="FileOptions" /> value for <see cref="Open(FileAccess, FileOptions)" />.
+    ///     With it the returned stream does no buffering of its own and the operating system bypasses its file cache,
+    ///     so every read must use a sector-aligned buffer address, length and file offset; a read that does not fails.
+    /// </summary>
+    public const FileOptions NoBuffering = (FileOptions)0x20000000;
+
+    /// <summary>
+    ///     Opens the underlying file like <see cref="Open(FileAccess)" />, with <paramref name="options" /> applied to the
+    ///     handle by id or by path alike. <see cref="NoBuffering" /> requests unbuffered reads and opens the stream with
+    ///     buffer size 0; the caller then owns sector alignment of buffer address, length and file offset.
+    ///     <see cref="FileOptions.Asynchronous" /> opens the handle overlapped and returns an asynchronous stream.
+    ///     Other values, such as <see cref="FileOptions.SequentialScan" />, pass through to the handle unchanged.
+    ///     Every exception <see cref="Open(FileAccess)" /> documents applies here too.
+    /// </summary>
+    public FileStream Open(FileAccess access, FileOptions options)
     {
         var rootBlock = RootBlock;
         var pinned = PinnedRootBlock.Current(rootBlock);
@@ -44,7 +61,14 @@ public readonly partial record struct FileEntry
 
         if (rootBlock.ProducerKind == ProducerKind.Enumeration)
         {
-            return new FileStream(Path, FileMode.Open, access, FileShare.ReadWrite | FileShare.Delete);
+            return new FileStream(Path, new FileStreamOptions
+            {
+                Mode = FileMode.Open,
+                Access = access,
+                Share = FileShare.ReadWrite | FileShare.Delete,
+                Options = options,
+                BufferSize = WindowsFileById.BufferSizeFor(options),
+            });
         }
 
         if (rootBlock.RootDirectoryPath is not { } anyPathOnVolume)
@@ -53,20 +77,20 @@ public readonly partial record struct FileEntry
                 $"{this}: Root block {rootBlock.Root} has no configured root directory to open by file id.");
         }
 
-        return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access);
+        return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access, options);
     }
 
     static FileStream DefaultOpenById(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access) =>
+        ulong expectedVolumeSerial, FileAccess access, FileOptions options) =>
         OpenById(OperatingSystem.IsWindows(), anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial,
-            access);
+            new ByIdOpenMode(access, options));
 
     /// <summary>
     ///     The route behind <see cref="DefaultOpenById" />, given whether the host is Windows, so the
     ///     refusal off Windows is tested on every platform.
     /// </summary>
     internal static FileStream OpenById(bool isWindows, string anyPathOnVolume, uint recordNumber,
-        ushort sequenceNumber, ulong expectedVolumeSerial, FileAccess access)
+        ushort sequenceNumber, ulong expectedVolumeSerial, ByIdOpenMode mode)
     {
         if (!isWindows || !OperatingSystem.IsWindows())
         {
@@ -74,6 +98,9 @@ public readonly partial record struct FileEntry
                 "Opening an MFT entry by file id is only supported on Windows.");
         }
 
-        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, access);
+        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, mode.Access, mode.Options);
     }
+
+    /// <summary>The access and file options a by-id open applies to the handle.</summary>
+    internal readonly record struct ByIdOpenMode(FileAccess Access, FileOptions Options = FileOptions.None);
 }

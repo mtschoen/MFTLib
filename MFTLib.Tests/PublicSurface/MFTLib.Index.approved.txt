@@ -119,9 +119,11 @@ MFTLib.Index.FileChangeKind :: field public const Deleted : MFTLib.Index.FileCha
 MFTLib.Index.FileChangeKind :: field public const Modified : MFTLib.Index.FileChangeKind = 3
 MFTLib.Index.FileChangeKind :: field public const Renamed : MFTLib.Index.FileChangeKind = 2
 MFTLib.Index.FileChangeKind :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+MFTLib.Index.FileEntry :: field public const NoBuffering : System.IO.FileOptions = 536870912
 MFTLib.Index.FileEntry :: method public Children(System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry>
 MFTLib.Index.FileEntry :: method public Equals(MFTLib.Index.FileEntry other) : bool
 MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access) : System.IO.FileStream
+MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options) : System.IO.FileStream
 MFTLib.Index.FileEntry :: method public override Equals(object obj) : bool
 MFTLib.Index.FileEntry :: method public override GetHashCode() : int
 MFTLib.Index.FileEntry :: method public override ToString() : string

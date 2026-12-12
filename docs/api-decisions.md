@@ -1841,3 +1841,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** the query path carried nine copies of row acceptance and four copies of the 4,096-unit cancellation counter, so every change to acceptance, borrow handling or cancellation had to be repeated across nine loops. Struct-constrained filter and sink type arguments let Tier 1 RyuJIT specialize each loop without interface dispatch, boxing or per-row delegates, unifying the internals without changing the public API before consumer measurements settle the public shape.
 
 **Revisit only if:** the file-wizard pilot produces paired measurements that justify a public `VisitRows<TVisitor>` API, deleting `Enumerate`, or changing the parallel partition/chunk size.
+
+## `FileEntry.Open(FileAccess, FileOptions)` plus a public `FileEntry.NoBuffering` constant
+
+**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry` has `Open(FileAccess access, FileOptions options)`, and `Open(FileAccess)` forwards `FileOptions.None`. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
+
+**Reason:** one member carries `Asynchronous`, `SequentialScan` and the unbuffered flag together, where a dedicated unbuffered overload would need a sibling for each combination, and no consumer writes a magic `(FileOptions)0x20000000` cast. `FileOptions` has no public member for `FILE_FLAG_NO_BUFFERING`, so the constant lives on the type that accepts it.
+
+**Revisit only if:** a consumer needs open flags that `FileOptions` cannot express.

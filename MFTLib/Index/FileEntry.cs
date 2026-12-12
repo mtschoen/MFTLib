@@ -18,7 +18,7 @@ namespace MFTLib.Index;
 ///     journal create reuses the slot the handle is superseded: it never reports the new file's
 ///     values and never compares equal to a handle for it. A superseded handle reads
 ///     <see cref="IsDeleted" />, throws <see cref="InvalidOperationException" /> from every row
-///     column, returns no <see cref="Children" />, refuses <see cref="Open" /> with
+///     column, returns no <see cref="Children" />, refuses <see cref="Open(FileAccess)" /> with
 ///     <see cref="FileNotFoundException" /> and is rejected as a <see cref="SearchQuery.Subtree" />
 ///     anchor. <see cref="Root" /> and <see cref="RecordKey" /> stay readable. A rename or move of
 ///     the same file keeps its sequence number, so the handle keeps tracking it.

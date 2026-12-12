@@ -169,7 +169,7 @@ $script:baselineDisassembly = @(
     '  0000000180001015: C3                 ret',
     '  0000000180001016: C5',
     # dumpbin renders a lone padding byte before the next symbol as a glyph, not as int 3.
-    ('  0000000180001017: CC' + (' ' * 47) + [char] 0x00CC)
+    ('  0000000180001017: CC' + (' ' * 47) + [char] 0x00CC + "`r")
 )
 $script:disassemblyOutput = $script:baselineDisassembly
 $script:disassemblyExitCode = 0

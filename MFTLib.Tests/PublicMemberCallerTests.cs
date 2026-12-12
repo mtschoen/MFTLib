@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
@@ -50,6 +51,8 @@ public class PublicMemberCallerTests
             "file-wizard FileWizard/FileIndexHost.cs DriveFor and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the key of a walked folder to select its root",
         ["property MFTLib.Index.RootKey.IsVolume : System.Boolean"] =
             "git-wizard GitWizard/Watch/IndexVolumeChangeSource.Journals.cs checks drive.Root.IsVolume before caching the indexed volume root path for live change path rewriting",
+        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions) : System.IO.FileStream"] =
+            "file-wizard FileWizard/ContentFileReader.cs opens each hashed file with file.Open(FileAccess.Read, options) (lands in file-wizard's 0.3.0 pin-bump pull request)",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =
@@ -83,7 +86,11 @@ public class PublicMemberCallerTests
     ///     caller, so no IL names it; the reason says why the constant is public.
     /// </summary>
     static readonly IReadOnlyDictionary<string, string> InlinedConstants =
-        System.Collections.Frozen.FrozenDictionary<string, string>.Empty;
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["MFTLib.Index.FileEntry.NoBuffering"] =
+                "file-wizard FileWizard/UnbufferedContentReader.cs keeps a private copy of this flag, used from FileWizard/ContentFileReader.cs, which the file-wizard 0.3.0 pin-bump pull request replaces with FileEntry.NoBuffering"
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // Coverlet rewrites the copy of MFTLib.dll next to the tests during a coverage run, which changes the IL the gate
     // reads, so the gate reads the library project's own build output, whose path the build recorded. There is no

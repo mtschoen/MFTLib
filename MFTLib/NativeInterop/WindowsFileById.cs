@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using MFTLib.Index;
 using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.NativeInterop;
@@ -15,9 +16,15 @@ static partial class WindowsFileById
     const uint GenericRead = 0x80000000;
     const uint GenericWrite = 0x40000000;
 
+    const int DefaultBufferSize = 4096;
+
+    /// <summary>The <see cref="FileStream" /> buffer size for <paramref name="options" />: 0 when unbuffered, else the default.</summary>
+    internal static int BufferSizeFor(FileOptions options) =>
+        (options & FileEntry.NoBuffering) != 0 ? 0 : DefaultBufferSize;
+
     [SupportedOSPlatform("windows")]
     internal static FileStream Open(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access)
+        ulong expectedVolumeSerial, FileAccess access, FileOptions options = FileOptions.None)
     {
         if (expectedVolumeSerial == 0)
         {
@@ -41,7 +48,7 @@ static partial class WindowsFileById
         };
 
         var fileHandle = OpenFileById(volumeHandle, ref descriptor, ToDesiredAccess(access), Kernel32.ShareAll,
-            IntPtr.Zero, 0);
+            IntPtr.Zero, (uint)options);
         if (fileHandle.IsInvalid)
         {
             // Read before the handle is released, because disposing it can overwrite the last
@@ -63,7 +70,8 @@ static partial class WindowsFileById
                 $"The volume holding '{anyPathOnVolume}' does not have the expected serial; record {recordNumber} was not opened.");
         }
 
-        return new FileStream(fileHandle, access);
+        var isAsynchronous = (options & FileOptions.Asynchronous) != 0;
+        return new FileStream(fileHandle, access, BufferSizeFor(options), isAsynchronous);
     }
 
     static uint ToDesiredAccess(FileAccess access)

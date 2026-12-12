@@ -15,7 +15,7 @@ public enum InlineContentOutcome
     ///     The content is not in the base record: nonresident data, data described through an attribute list or held
     ///     in an extension record, a directory, no unnamed <c>$DATA</c> or more than one, a compressed, encrypted or
     ///     sparse data attribute, or a reparse point (a reparse attribute or the reparse file attribute). The consumer
-    ///     falls back to <see cref="FileEntry.Open" />.
+    ///     falls back to <see cref="FileEntry.Open(FileAccess)" />.
     /// </summary>
     NotInline,
 

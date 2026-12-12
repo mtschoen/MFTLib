@@ -5,7 +5,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     The NTFS record sequence number a journal entry carries has to reach the row, because
-///     <see cref="FileEntry.Open" /> composes the NTFS file reference from it and a zero there
+///     <see cref="FileEntry.Open(FileAccess)" /> composes the NTFS file reference from it and a zero there
 ///     names a reference the operating system rejects.
 /// </summary>
 [TestClass]
