@@ -67,7 +67,8 @@ static partial class WindowsFileById
         }
 
         var bufferSize = (options & NoBuffering) != 0 ? 0 : 4096;
-        return new FileStream(fileHandle, access, bufferSize);
+        var isAsync = (options & FileOptions.Asynchronous) != 0;
+        return new FileStream(fileHandle, access, bufferSize, isAsync);
     }
 
     static uint ToDesiredAccess(FileAccess access)
