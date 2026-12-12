@@ -168,8 +168,16 @@ $script:baselineDisassembly = @(
     '  0000000180001010: B8 08 00 00 00     mov         eax,8',
     '  0000000180001015: C3                 ret',
     '  0000000180001016: C5',
-    # dumpbin renders a lone padding byte before the next symbol as a glyph, not as int 3.
-    ('  0000000180001017: CC' + (' ' * 47) + [char] 0x00CC + "`r")
+    # dumpbin renders padding bytes before the next symbol as code-page-dependent glyphs, not as int 3.
+    ('  0000000180001017: CC' + (' ' * 47) + [char] 0x00CC),
+    ('  0000000180001018: CC' + (' ' * 47) + [char] 0x00CC + ' '),
+    ('  0000000180001019: CC' + (' ' * 47) + [char] 0x00CC + "`r"),
+    ('  000000018000101A: CC CC' + (' ' * 44) + [char] 0x00CC + [char] 0x00CC),
+    ('  000000018000101C: CC' + (' ' * 47) + [char] 0x00C3 + [char] 0x0152),
+    ('  000000018000101D: CC' + (' ' * 47) + [char] 0xFFFD),
+    ('  000000018000101E: CC' + (' ' * 47) + 'I'),
+    ('  000000018000101F: CC' + (' ' * 47) + '?'),
+    ('  0000000180001020: CC' + (' ' * 47) + [char] 0x00CC + [char] 0)
 )
 $script:disassemblyOutput = $script:baselineDisassembly
 $script:disassemblyExitCode = 0
@@ -332,6 +340,9 @@ namespace MFTLib.Index
         @{ Lines = @('unrecognized output'); ExitCode = 0; Message = 'no instructions' },
         @{ Lines = @('  0000000180001000: 33 C0              xor eax,eax'); ExitCode = 0; Message = 'matching native PDB' },
         @{ Lines = @('__isa_available_init:', '  0000000180001000: ???'); ExitCode = 0; Message = 'Unrecognized instruction row' },
+        @{ Lines = @('__isa_available_init:', '  0000000180001000: 90                 ???'); ExitCode = 0; Message = 'Unrecognized instruction row' },
+        @{ Lines = @('__isa_available_init:', ('  0000000180001017: CC' + (' ' * 47) + 'I')); ExitCode = 0; Message = 'no instructions' },
+        @{ Lines = @('__isa_available_init:', ('  000000018000101A: CC CC CC' + (' ' * 41) + [char] 0x70EB + '?')); ExitCode = 0; Message = 'no instructions' },
         @{ Lines = $script:baselineDisassembly; ExitCode = 7; Message = 'dumpbin /disasm:bytes failed with exit code 7' },
         @{ Lines = @('  0000000180001000: C5 F8 77           vzeroupper') + $script:baselineDisassembly; ExitCode = 0; Message = 'outside reviewed runtime' },
         @{ Lines = $script:baselineDisassembly + @('memcpy_project:', '  0000000180001040: C5 F8 77           vzeroupper'); ExitCode = 0; Message = 'outside reviewed runtime' }
@@ -341,6 +352,13 @@ namespace MFTLib.Index
         Assert-Rejected { Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0' } $case.Message
         $passed++
     }
+    $script:disassemblyOutput = @(
+        '__isa_available_init:',
+        '  0000000180001017: CC                 int         3'
+    )
+    $script:disassemblyExitCode = 0
+    Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0'
+    $passed++
     $script:disassemblyOutput = $script:baselineDisassembly
     $script:disassemblyExitCode = 0
 
