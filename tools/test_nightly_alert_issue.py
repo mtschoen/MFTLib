@@ -81,6 +81,13 @@ class ResultsTests(unittest.TestCase):
         self.assertIn("failed jobs: windows-coverage linux-coverage", body["body"])
         self.assertTrue(body["body"].startswith("Failed again.\n\n"))
 
+    def test_a_windows_debug_failure_files_the_issue_and_a_skip_does_not(self):
+        forge = FakeForge()
+        outcome = results(forge, "windows-coverage=success windows-debug=failure linux-coverage=success")
+        self.assertEqual("created 77", outcome)
+        self.assertIn("failed jobs: windows-debug", forge.calls[1][2]["body"])
+        self.assertEqual("none", results(FakeForge(), "windows-coverage=success windows-debug=skipped"))
+
     def test_a_near_miss_title_is_not_the_marker(self):
         forge = FakeForge(NEAR_MISS)
         self.assertEqual("created 77", results(forge, "linux-coverage=failure"))

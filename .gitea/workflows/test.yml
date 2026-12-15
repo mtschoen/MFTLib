@@ -338,6 +338,84 @@ jobs:
           COVERAGE_OUTCOME: ${{ steps.coverage.outcome }}
         run: pwsh -NoProfile -File scripts/post-coverage-status.ps1
 
+  # Nightly (and manual dispatch): every non-admin test, DumpFile included, against the Debug build, then the JetBrains
+  # inspection under the Debug configuration (issue 1301). Debug-only asserts, crashes and code surface here.
+  # A Debug abort() or assert() in the native library cannot block the runner: it runs as a non-interactive service
+  # session where the static Debug CRT exits with code 3 and no dialog (docs/quality-gates.md).
+  windows-debug:
+    if: vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Debug (native and managed)
+        id: debug-build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:GITHUB_WORKSPACE/scripts/build-windows.ps1" -Configuration Debug
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # The hang backstop is the one run-coverage.ps1 uses; the job limit bounds everything else.
+      - name: Run the Debug tests
+        id: debug-tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Debug -p:Platform=x64 --no-build `
+            --filter 'TestCategory!=RequiresAdmin' --blame-hang-timeout 15m -p:CollectCoverage=false `
+            --results-directory artifacts/windows-debug/test-results --logger 'trx;LogFileName=windows-debug.trx' `
+            --logger 'console;verbosity=minimal'
+          exit $LASTEXITCODE
+
+      # One mixed-language InspectCode pass over the Debug output, scoped to the project lists in .aislop/config.yml
+      # (lint.csharp.jbProjects and lint.cpp.jbProjects) with --swea as the aislop gate passes it. It reads the Debug build
+      # above (--no-build) and a private cache, and runs even when the tests failed so one night shows both results. The
+      # exit code alone proves nothing: the report must exist, parse as XML and hold no C# WARNING (or worse) and no C++
+      # SUGGESTION (or worse) finding. This is not an aislop scan and feeds no aislop gate.
+      - name: Inspect the Debug build (JetBrains InspectCode)
+        if: always() && steps.debug-build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $report = 'artifacts/windows-debug/inspectcode-report.xml'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $report) | Out-Null
+          $cachesHome = Join-Path $env:RUNNER_TEMP 'windows-debug-inspectcode-caches'
+          if (Test-Path -LiteralPath $cachesHome) { Remove-Item -Recurse -Force -LiteralPath $cachesHome }
+          New-Item -ItemType Directory -Path $cachesHome | Out-Null
+          $projects = 'MFTLib;MFTLib.Tests;SampleProgram.Direct;SampleProgram.Watch;Benchmark;MFTLibTestExtensions;VolumeAccuracy;MFTLibNative;NativeParseDemo'
+          jb inspectcode MFTLib.sln --format=Xml "--output=$report" "--caches-home=$cachesHome" --severity=SUGGESTION `
+            --swea --no-build --no-updates '--properties=Configuration=Debug;Platform=x64' "--project=$projects"
+          if ($LASTEXITCODE -ne 0) { throw "jb inspectcode exited with $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'jb inspectcode wrote no report' }
+          $document = [xml] (Get-Content -Raw -LiteralPath $report)
+          $severityById = @{}
+          foreach ($type in $document.Report.IssueTypes.IssueType) { $severityById[$type.Id] = $type.Severity }
+          $rank = @{ HINT = 0; SUGGESTION = 1; WARNING = 2; ERROR = 3 }
+          $findings = @()
+          foreach ($project in $document.Report.Issues.Project) {
+            foreach ($issue in $project.Issue) {
+              $severity = $severityById[$issue.TypeId]
+              if ($null -eq $severity) { throw "Finding $($issue.TypeId) has no declared severity" }
+              $floor = if ([IO.Path]::GetExtension($issue.File) -eq '.cs') { $rank['WARNING'] } else { $rank['SUGGESTION'] }
+              if ($rank[$severity] -ge $floor) { $findings += "$($issue.File):$($issue.Line) [$severity] $($issue.TypeId) $($issue.Message)" }
+            }
+          }
+          $findings | ForEach-Object { Write-Host "::error::$_" }
+          Write-Host "InspectCode Debug: $($findings.Count) in-scope findings"
+          if ($findings.Count -gt 0) { exit 1 }
+
+      - name: Upload the Debug results
+        if: always()
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: windows-debug
+          path: artifacts/windows-debug/**
+
   # Pull requests, main pushes and merge-train pushes: the suite against the Release native library, without coverlet,
   # gcov or DumpFile tests.
   linux:
@@ -750,7 +828,7 @@ jobs:
 
   # A failed nightly files (or comments on) the "Nightly test run failed" issue; a green one closes it.
   nightly-alert:
-    needs: [windows-coverage, linux-coverage, docs, linux-package, publish-report]
+    needs: [windows-coverage, windows-debug, linux-coverage, docs, linux-package, publish-report]
     if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -765,6 +843,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULTS: >-
             windows-coverage=${{ needs.windows-coverage.result }}
+            windows-debug=${{ needs.windows-debug.result }}
             linux-coverage=${{ needs.linux-coverage.result }}
             docs=${{ needs.docs.result }}
             linux-package=${{ needs.linux-package.result }}

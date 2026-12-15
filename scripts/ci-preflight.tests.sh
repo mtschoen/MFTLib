@@ -1076,6 +1076,29 @@ for job in windows-coverage linux-coverage; do
 done
 workflow_job windows-coverage
 assert_contains "$workflow_block" "\$coverageArguments = @('-NoProfile', '-File', 'scripts/run-coverage.ps1', '-NonInteractive')"
+# The nightly Debug job: one native and managed Debug build, the full non-admin selection (DumpFile included, no
+# Smoke, class or category exclusion beyond RequiresAdmin), no coverage instrumentation and no changed-files detector.
+workflow_job windows-debug
+count_lines_containing "$workflow_block" 'changed-files'
+assert_equal 0 "$line_count"
+assert_contains "$workflow_block" 'runs-on: windows-latest'
+assert_contains "$workflow_block" '& "$env:GITHUB_WORKSPACE/scripts/build-windows.ps1" -Configuration Debug'
+count_lines_containing "$workflow_block" 'build-windows.ps1'
+assert_equal 1 "$line_count"
+assert_contains "$workflow_block" "dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Debug -p:Platform=x64 --no-build \`
+            --filter 'TestCategory!=RequiresAdmin' --blame-hang-timeout 15m -p:CollectCoverage=false"
+for forbidden in 'TestCategory=Smoke' 'TestCategory!=DumpFile' 'FullyQualifiedName' 'CollectCoverage=true'; do
+    count_lines_containing "$workflow_block" "$forbidden"
+    assert_equal 0 "$line_count"
+done
+# The Debug InspectCode pass reads the Debug build, scopes to the aislop project lists and fails on in-scope findings.
+assert_contains "$workflow_block" "--swea --no-build --no-updates '--properties=Configuration=Debug;Platform=x64' \"--project=\$projects\""
+assert_contains "$workflow_block" "if: always() && steps.debug-build.outcome == 'success'"
+assert_contains "$workflow_block" "\$document = [xml] (Get-Content -Raw -LiteralPath \$report)"
+read_file "$root/.aislop/config.yml"
+assert_contains "$file_text" 'jbProjects: "MFTLib;MFTLib.Tests;SampleProgram.Direct;SampleProgram.Watch;Benchmark;MFTLibTestExtensions;VolumeAccuracy"'
+assert_contains "$file_text" 'jbProjects: "MFTLibNative;NativeParseDemo"'
+assert_contains "$workflow_block" "\$projects = 'MFTLib;MFTLib.Tests;SampleProgram.Direct;SampleProgram.Watch;Benchmark;MFTLibTestExtensions;VolumeAccuracy;MFTLibNative;NativeParseDemo'"
 workflow_job linux-coverage
 assert_contains "$workflow_block" "run: bash scripts/coverage-linux.sh \${{"
 assert_contains "$workflow_block" 'run: bash scripts/coverage-linux.sh --query-instrumentation-only'
@@ -1389,6 +1412,8 @@ job_condition linux
 assert_equal "github.event_name == 'pull_request' || github.event_name == 'push'" "$job_condition_text"
 job_condition windows-coverage
 assert_equal "vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
+job_condition windows-debug
+assert_equal "vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
 job_condition linux-coverage
 assert_equal "(github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch'" "$job_condition_text"
 for job in docs linux-package; do
@@ -1407,7 +1432,8 @@ assert_equal "always() && !cancelled() && needs.linux-coverage.result == 'succes
 job_condition nightly-alert
 assert_equal "always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'" "$job_condition_text"
 workflow_job nightly-alert
-assert_contains "$workflow_block" 'needs: [windows-coverage, linux-coverage, docs, linux-package, publish-report]'
+assert_contains "$workflow_block" 'needs: [windows-coverage, windows-debug, linux-coverage, docs, linux-package, publish-report]'
+assert_contains "$workflow_block" 'windows-debug=${{ needs.windows-debug.result }}'
 assert_contains "$workflow_block" 'run: python3 -B tools/nightly_alert_issue.py'
 assert_contains "$workflow_block" "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}"
 workflow_job publish-report
