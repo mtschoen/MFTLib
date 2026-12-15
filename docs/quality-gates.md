@@ -632,6 +632,13 @@ silently skips them without the opt-in (required since aislop 0.14.1); the repos
 evaluation is trusted. At the `lint.cpp.jbSeverityFloor` of `SUGGESTION`, the gate reports ReSharper C++ suggestions,
 warnings and errors, but not hints. The native tree is scored by cppcheck, clang-tidy, clang-format, ai-slop and jb inspectcode.
 
+`security.audit` is true so the security engine audits the seven solution `.csproj` files using the `obj/project.assets.json`
+files produced by `scripts/build-windows.ps1` (making at most one advisory index lookup to `api.nuget.org` per cold run,
+per the 2026-12-14 owner ruling). `exclude` in `.aislop/config.yml` excludes `scripts/package-smoke/**` because
+`PackageSmoke.csproj` is outside `MFTLib.sln` and is restored only with `-p:MFTLibPackageVersion` by the package-smoke
+scripts. `engines.architecture` is true and enforces the boundary rules in tracked `.aislop/rules.yml` (un-ignored in
+`.gitignore`), complementing `NamespaceBoundaryTests`'s IL checks with P/Invoke placement and `.csproj` reference rules.
+
 The workflow prepares the `schoen/aislop` fork at the commit in
 `.aislop/fork-commit` on every run: it clones it from the forge into the job-private, gitignored
 workspace directory `.aislop-fork` and installs with pnpm. The directory is gitignored, which aislop honors, so

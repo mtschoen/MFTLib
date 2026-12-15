@@ -1,0 +1,49 @@
+rules:
+  - name: pinvoke-only-in-native-interop
+    type: forbid_pattern
+    where: "MFTLib/**/*.cs"
+    except: "MFTLib/NativeInterop/**"
+    pattern:
+      - "[LibraryImport("
+      - "[DllImport("
+    severity: error
+    message: "Declare P/Invoke methods only under MFTLib/NativeInterop/."
+
+  - name: samples-benchmark-and-test-support-declare-no-pinvoke
+    type: forbid_pattern
+    where:
+      - "SampleProgram.Direct/**/*.cs"
+      - "SampleProgram.Watch/**/*.cs"
+      - "Benchmark/**/*.cs"
+      - "MFTLibTestExtensions/**/*.cs"
+    pattern:
+      - "[LibraryImport("
+      - "[DllImport("
+    severity: error
+    message: "Samples, benchmarks, and test extensions must not declare P/Invoke methods; use MFTLib APIs."
+
+  - name: production-never-references-test-support
+    type: forbid_pattern
+    where: "MFTLib/**/*.cs"
+    pattern:
+      - "using MFTLibTestExtensions"
+      - "Microsoft.VisualStudio.TestTools"
+    severity: error
+    message: "Production library code must not reference MFTLibTestExtensions or MSTest."
+
+  - name: library-project-references-only-the-native-project
+    type: forbid_pattern
+    where: "MFTLib/MFTLib.csproj"
+    pattern:
+      - 'ProjectReference Include="..\MFTLib.Tests'
+      - 'ProjectReference Include="../MFTLib.Tests'
+      - 'ProjectReference Include="..\MFTLibTestExtensions'
+      - 'ProjectReference Include="../MFTLibTestExtensions'
+      - 'ProjectReference Include="..\SampleProgram'
+      - 'ProjectReference Include="../SampleProgram'
+      - 'ProjectReference Include="..\Benchmark'
+      - 'ProjectReference Include="../Benchmark'
+      - 'ProjectReference Include="..\VolumeAccuracy'
+      - 'ProjectReference Include="../VolumeAccuracy'
+    severity: error
+    message: "MFTLib.csproj may reference only MFTLibNative.vcxproj, not tests, test support, samples, benchmarks, or probes."

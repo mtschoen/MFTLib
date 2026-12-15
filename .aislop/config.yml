@@ -5,7 +5,7 @@ engines:
   lint: true
   code-quality: true
   ai-slop: true
-  architecture: false
+  architecture: true
   security: true
 
 lint:
@@ -32,7 +32,7 @@ quality:
   maxParams: 6
 
 security:
-  audit: false
+  audit: true
   auditTimeout: 30000
 
 scoring:
@@ -58,3 +58,5 @@ exclude:
   - "**/Debug/**"
   - "**/Release/**"
   - "x64/**"
+  # PackageSmoke.csproj is outside MFTLib.sln and restored only with -p:MFTLibPackageVersion by package-smoke scripts.
+  - "scripts/package-smoke/**"

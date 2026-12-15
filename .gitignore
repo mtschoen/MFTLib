@@ -402,11 +402,12 @@ native-coverage.cobertura.xml
 .superpowers/
 
 # aislop runtime artifacts (session/history logs, caches, baselines).
-# Ignore directory contents rather than the directory itself so config.yml and
-# the CI fork-pin file can be un-ignored.
+# Ignore directory contents rather than the directory itself so config.yml,
+# rules.yml, and the CI fork-pin file can be un-ignored.
 **/.aislop/*
 !**/.aislop/config.yml
 !**/.aislop/fork-commit
+!**/.aislop/rules.yml
 
 # Built aislop fork restored by the aislop workflow (job-private cache)
 .aislop-fork/
