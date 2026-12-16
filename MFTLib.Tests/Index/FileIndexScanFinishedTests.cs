@@ -107,6 +107,40 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
         Assert.Contains(sample => sample.Phase == IndexScanPhase.Scanning, samples);
     }
 
+    /// <summary>
+    ///     A producer that restarts its count, as a growth retry does, or reports an earlier phase, never moves the
+    ///     scan's progress backwards: those samples are dropped until the count passes what was already reported.
+    /// </summary>
+    [TestMethod]
+    public async Task OpenAsync_MftProducerRestartsItsCount_ReportsOnlyOrderedSamples()
+    {
+        var samples = new ConcurrentQueue<IndexScanProgress>();
+        var root = SyntheticRoot.Create(new VolumeKey('T'), CreateRoot("first"), 1);
+
+        await using var index = await FileIndex.OpenAsync(
+            Options(root, samples, ProducerKind.Mft, (request, _) =>
+            {
+                foreach (var (phase, count) in new[]
+                         {
+                             (IndexScanPhase.Scanning, 40u), (IndexScanPhase.Scanning, 5u),
+                             (IndexScanPhase.Enumerating, 60u), (IndexScanPhase.Scanning, 50u)
+                         })
+                {
+                    request.Progress!.Report(new IndexScanProgress(request.Volume, phase, count));
+                }
+
+                // Its own Scanning sample of 1 is below 50 as well.
+                return ProduceBlock(request);
+            }),
+            TestContext.CancellationToken);
+
+        Assert.AreSequenceEqual(
+            [(IndexScanPhase.Scanning, 40u), (IndexScanPhase.Scanning, 50u)],
+            samples.Where(sample => sample.Phase != IndexScanPhase.Finished)
+                .Select(sample => (sample.Phase, sample.WrittenRowCount)).ToArray());
+        Assert.AreEqual(IndexScanOutcome.Succeeded, FinishedOf(samples, 'T').Outcome);
+    }
+
     [TestMethod]
     public async Task OpenAsync_MftProducerFails_FinishesFailedWithZeroRows()
     {

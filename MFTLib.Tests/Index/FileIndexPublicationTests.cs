@@ -154,6 +154,37 @@ public sealed class FileIndexPublicationTests
     }
 
     /// <summary>
+    ///     A rescan whose only caller's index is disposed while it produces does not publish, even though the caller's
+    ///     token was never cancelled: abandonment is read from the caller's view, marked disposed before its disposal
+    ///     cancels anything. The sibling index sharing the scan keeps the block it had.
+    /// </summary>
+    [TestMethod]
+    public async Task Rescan_WhoseOnlyCallersIndexIsDisposedDuringProduction_DoesNotPublish()
+    {
+        using var fixture = new SharedScanFixture();
+        await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
+        var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
+        var before = volume.CurrentBlock;
+        var production = fixture.HoldProduction();
+        var rescan = source.RescanAsync(Token);
+        await production.Entered.WaitAsync(Token);
+        // Runs on the disposing call once the view is marked disposed and before its disposal token is cancelled.
+        source.Hooks.DisposedFlagSet = () =>
+        {
+            production.Release();
+            rescan.Wait(Token);
+        };
+
+        await source.DisposeAsync();
+
+        var result = await rescan.WaitAsync(Token);
+        Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
+        Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
+        Assert.AreSame(before, volume.CurrentBlock, "the abandoned rescan published nothing");
+        Assert.AreEqual(2, fixture.ProductionCount, "the rescan produced before it was refused");
+    }
+
+    /// <summary>
     ///     The publish hook the creating index installs runs on every publish attempt of its scan: a cold open,
     ///     each attempt of a lost-catch-up retry, a warm adoption and a rescan. A sibling that attaches to the
     ///     published block publishes nothing.

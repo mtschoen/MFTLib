@@ -288,6 +288,36 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
             "the superseded lineage's skip is not reported against the replacement");
     }
 
+    /// <summary>
+    ///     A stop or a disposal that begins after the batch applied, but before its changes are delivered, ends the
+    ///     watch the skip belonged to: the pump no longer claims the lineage's notification, so none is raised.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "stopped before delivery")]
+    [DataRow(true, DisplayName = "disposed before delivery")]
+    public async Task AStopOrDisposalBeforeTheBatchsDelivery_SuppressesTheNotification(bool dispose)
+    {
+        await using var fixture = await OpenAsync();
+        var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);
+        var index = fixture.Index;
+        var ending = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Hooks.BeforeWatchChanged = () => ending.TrySetResult(dispose
+            ? index.DisposeAsync().AsTask()
+            : index.StopWatchingAsync(TestContext.CancellationToken));
+
+        var batch = watch.QueueBatchAsync([CreateRecord(10, "applied.txt", 4100), CreateRecord(OutOfRangeRecord, "huge.txt", 4200)],
+            Cursor(5000));
+        await (await ending.Task.WaitAsync(TestContext.CancellationToken)).WaitAsync(TestContext.CancellationToken);
+        await batch.WaitAsync(TestContext.CancellationToken);
+
+        Assert.IsFalse(fixture.Faults.Any(fault => fault.Kind == WatchFaultKind.CapacityExhausted),
+            "the ended watch's skip is not reported");
+        if (!dispose)
+        {
+            Assert.IsTrue(index.Status.Block!.IsCapacityExhausted, "the skip still flagged the block");
+        }
+    }
+
     /// <summary>A growth keeps the lineage, so a record skipped after a growth in the same batch still notifies.</summary>
     [TestMethod]
     public async Task ASkipAfterASameLineageGrowth_StillNotifies()

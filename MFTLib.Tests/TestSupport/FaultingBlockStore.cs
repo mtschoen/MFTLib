@@ -15,6 +15,12 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     /// <summary>Decides whether deleting the path fails, and with what.</summary>
     public Func<string, Exception?>? FailDelete { get; set; }
 
+    /// <summary>
+    ///     Decides whether reading the path's length fails, and with what. It runs on the caller's thread before the
+    ///     read, so a test can also hold the caller there.
+    /// </summary>
+    public Func<string, Exception?>? FailTryGetLength { get; set; }
+
     internal override bool PersistsBlocks => inner.PersistsBlocks;
 
     internal override void PrepareDirectory(string directory) => inner.PrepareDirectory(directory);
@@ -25,7 +31,8 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
 
     internal override void RequireExists(string path) => inner.RequireExists(path);
 
-    internal override long? TryGetLength(string path) => inner.TryGetLength(path);
+    internal override long? TryGetLength(string path) =>
+        FailTryGetLength?.Invoke(path) is { } failure ? throw failure : inner.TryGetLength(path);
 
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose) =>
         inner.CreateMapping(path, length, deleteOnClose);

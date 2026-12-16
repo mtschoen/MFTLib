@@ -1,4 +1,5 @@
 // Over 500 lines on purpose: one class pins one guard, and every case is a self-contained handler scenario.
+using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -198,13 +199,19 @@ public class FileIndexCallbackReentrancyTests
         using var harness = new WatchHarness('T', 'U');
         var index = harness.Index;
         var token = CancellationToken.None;
+        // The scan's own start and stop reject a handler's call too, for a caller that reaches them past the index.
+        var view = (FileIndex.IndexView)typeof(FileIndex)
+            .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(index)!;
+        var scan = view.Scan;
         var calls = new (string Operation, Func<Task> Call)[]
         {
             ("StartWatchingAsync", () => index.StartWatchingAsync(token)),
             ("StopWatchingAsync", () => index.StopWatchingAsync(token)),
             ("RescanAsync", () => index.RescanAsync(token)),
             ("WaitForCatchUpAsync", () => index.WaitForCatchUpAsync(token)),
-            ("DisposeAsync", () => index.DisposeAsync().AsTask())
+            ("DisposeAsync", () => index.DisposeAsync().AsTask()),
+            ("StartWatchingAsync", () => scan.StartRootWatchingAsync(view, token)),
+            ("StopWatchingAsync", () => scan.StopRootWatchingAsync(view, token))
         };
         var outcome = NewSignal<Exception?[]>();
         OnChanged(harness, "t.txt", () => outcome.TrySetResult([.. calls.Select(call => BlockOn(call.Call))]));
@@ -217,6 +224,9 @@ public class FileIndexCallbackReentrancyTests
         {
             AssertRejected(failures[position], calls[position].Operation);
         }
+
+        Assert.IsTrue(index.Status.Watch.IsRequested, "no rejected call withdrew the watch");
+        Assert.AreEqual(1, harness.Source.TargetsFor('T').Count, "no rejected call started another watch");
     }
 
     [TestMethod]

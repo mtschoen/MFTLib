@@ -149,6 +149,39 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         Assert.AreNotSame(before.Mapped, fixture.RootBlock.Mapped);
     }
 
+    /// <summary>
+    ///     A direct apply (no watch) refused while a rescan produces delivers what it applied and parks; once the rescan
+    ///     publishes, it resumes on a lineage that is no longer published and ends without applying the parked records,
+    ///     which the replacement's own scan accounts for.
+    /// </summary>
+    [TestMethod]
+    public async Task ADirectApplyParkedBehindAProducingRescan_EndsWhenTheRescanPublishes()
+    {
+        var production = new TestGate();
+        await using var fixture = await OpenAsync(async cancellationToken =>
+        {
+            production.MarkEntered();
+            await production.WaitForReleaseAsync(cancellationToken);
+        });
+        var before = fixture.RootBlock;
+        var rescan = fixture.Index.RescanAsync(TestContext.CancellationToken);
+        await production.Entered.WaitAsync(TestContext.CancellationToken);
+
+        var applying = fixture.ApplyAsync(5000, Create(10, "applied.txt", 4100), Create(100, "parked.txt", 4200));
+        await fixture.WaitForChangeCountAsync(1);
+        Assert.IsFalse(applying.IsCompleted, "the apply parked behind the production");
+        production.Release();
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await rescan.WaitAsync(TestContext.CancellationToken)).Outcome);
+        var changes = await applying.WaitAsync(TestContext.CancellationToken);
+
+        Assert.AreEqual("applied.txt", changes.Single().Entry.Name, "only the change delivered before parking");
+        Assert.AreNotSame(before.Mapped, fixture.RootBlock.Mapped);
+        Assert.IsEmpty(fixture.GrowthLines, "the parked apply never grew the superseded block");
+        Assert.IsNull(fixture.Index.Find(Path.Combine(TreeRoot, "parked.txt"), TestContext.CancellationToken));
+        Assert.AreEqual(StartUsn, fixture.Block.Header.UsnNextUsn, "the replacement keeps its own scan's cursor");
+    }
+
     /// <summary>A refusal while a rescan produces, and the rescan fails: the parked pump grows and resumes.</summary>
     [TestMethod]
     public async Task ARefusalDuringProduction_TheRescanFails_AndThePumpGrowsAndResumes()
