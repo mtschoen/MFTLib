@@ -35,8 +35,6 @@ sealed class RootRowScan : IDisposable
 
     internal CancellationToken CancellationToken { get; }
 
-    internal uint UnitCount => _candidates is { } candidates ? (uint)candidates.Count : RowCount;
-
     internal bool HasCandidates => _candidates is not null;
 
     internal ScanCheckpoint CreateCheckpoint() =>

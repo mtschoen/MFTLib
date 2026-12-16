@@ -46,6 +46,39 @@ public partial class JournalBrokerHostChannelTests
     }
 
     [TestMethod]
+    public async Task ControlPipe_HostToClientFrame_RepliesErrorCarryingTheRequestId()
+    {
+        var host = BrokerHostFactory.Create(new()
+        {
+            ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
+            QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
+        });
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
+        (BrokerFrame Frame, uint RequestId)[] hostToClient =
+        [
+            (new ChannelOpenedFrame(21), 21),
+            (new VolumeInfoFrame(22, 1024, 4096), 22),
+            (new UsnJournalGrowthResultFrame(23, new UsnJournalGrowthResult
+            {
+                Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
+                RequestedMaximumSize = 65536,
+                MaximumRecommendedSize = 65536,
+                JournalSettings = new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 }
+            }), 23),
+            (new ErrorFrame(24, "sent by a confused client"), 24)
+        ];
+
+        foreach (var (frame, requestId) in hostToClient)
+        {
+            await harness.SendControlAsync(frame);
+            var reply = await harness.ReadControlAsync<ErrorFrame>();
+
+            Assert.AreEqual(requestId, reply.RequestId, $"{frame.Kind} is answered under its own request id.");
+            Assert.Contains($"{frame.Kind} is not a control request", reply.Message);
+        }
+    }
+
+    [TestMethod]
     public async Task ControlRequest_SourceCancelsItselfWhileSessionLives_RepliesError()
     {
         var host = BrokerHostFactory.Create(new()

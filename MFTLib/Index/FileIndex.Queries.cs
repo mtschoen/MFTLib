@@ -328,8 +328,6 @@ public sealed partial class FileIndex
         /// <summary>The row an admitted directory view was bound to; null when the root is not a view.</summary>
         internal uint? ViewRow => _borrow.ViewRow;
 
-        internal bool IsDisposed => _borrow.IsReturned;
-
         /// <summary>
         ///     The token the engines observe: cancelled by the caller's own token or by the
         ///     index's disposal, whichever comes first.

@@ -19,11 +19,6 @@ static class ScanPartitioning
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitionCount);
         var partitions = new List<(uint StartRow, uint EndRowExclusive)>(partitionCount);
-        if (rowCount == 0)
-        {
-            return partitions;
-        }
-
         var effectiveCount = Math.Min((uint)partitionCount, rowCount);
         var baseSize = rowCount / effectiveCount;
         var remainder = rowCount % effectiveCount;

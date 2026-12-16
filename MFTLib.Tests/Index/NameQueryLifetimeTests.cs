@@ -116,6 +116,16 @@ public sealed class NameQueryLifetimeTests
 #endif
 
     [TestMethod]
+    public void EntryPass_QueryWithoutANamePattern_IsRejected()
+    {
+        using var builder = BuildBlock();
+        var block = builder.OpenForWriting();
+
+        Assert.ThrowsExactly<ArgumentNullException>(() =>
+            new NameQueryMatches(block, new SearchQuery(null), TestContext.CancellationToken));
+    }
+
+    [TestMethod]
     public void DisposingTheDefaultEnumerator_IsHarmless()
     {
         var enumerator = default(IndexRowEnumerator);

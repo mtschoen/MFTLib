@@ -10,7 +10,6 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class NameQueryMatches : IDisposable
 {
-    readonly bool _allNames;
     readonly uint _entryCount;
     readonly bool _usesBitset;
 #if QUERY_TEST_INSTRUMENTATION
@@ -28,6 +27,7 @@ sealed class NameQueryMatches : IDisposable
     {
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(query.NamePattern);
 #if QUERY_TEST_INSTRUMENTATION
         _checkpointObserver = checkpointObserver;
 #endif
@@ -36,12 +36,6 @@ sealed class NameQueryMatches : IDisposable
         // Observed again once the count is fixed, before any chain is set up: the window in which a live writer can
         // publish a name this pass must ignore.
         Checkpoint(cancellationToken);
-        if (query.NamePattern is null)
-        {
-            _allNames = true;
-            return;
-        }
-
         var pattern = new NamePattern(query.NamePattern, query.MatchMode, query.CaseSensitive);
         try
         {
@@ -62,8 +56,8 @@ sealed class NameQueryMatches : IDisposable
         }
     }
 
-    /// <summary>Whether the pass resolved a set of exact-match identifiers, which postings can enumerate, rather than a bitset or every name.</summary>
-    internal bool IsExactCandidates => !_allNames && !_usesBitset;
+    /// <summary>Whether the pass resolved a set of exact-match identifiers, which postings can enumerate, rather than a bitset.</summary>
+    internal bool IsExactCandidates => !_usesBitset;
 
     /// <summary>The published entry count this pass captured; identifiers above it are outside the pass.</summary>
     internal uint EntryCount => _entryCount;
@@ -84,11 +78,6 @@ sealed class NameQueryMatches : IDisposable
         Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]
     internal bool Matches(in FileRow row)
     {
-        if (_allNames)
-        {
-            return true;
-        }
-
         var nameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in row));
         if (_usesBitset)
         {

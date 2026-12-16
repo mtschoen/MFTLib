@@ -45,9 +45,6 @@ sealed class SnapshotBorrow : IDisposable
     internal PinnedRootBlock? Pinned =>
         RootBlock is { } rootBlock && Mapping is { } mapping ? new PinnedRootBlock(rootBlock, mapping.Block) : null;
 
-    /// <summary>Shared by value-type scope copies; independent of a block's release starting.</summary>
-    internal bool IsReturned => _acquired == 0;
-
     /// <summary>
     ///     Returns the borrow, once. A second call is a caller mistake that must not decrement
     ///     the counts past the borrows that are genuinely outstanding, so the guard is part of the
