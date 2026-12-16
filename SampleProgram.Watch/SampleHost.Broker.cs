@@ -55,11 +55,6 @@ partial class SampleHost
         WatchArguments parsed,
         CancellationToken cancellationToken)
     {
-        if (parsed.Roots.Count == 0)
-        {
-            return 0;
-        }
-
         IReadOnlyList<FileIndex> indices;
         try
         {

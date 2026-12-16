@@ -124,7 +124,7 @@ public partial class BenchmarkRunner
             }
             else
             {
-                checksum += row.IsDirectory ? 0 : row.Size;
+                checksum += row.Size;
             }
         }
         return checksum;

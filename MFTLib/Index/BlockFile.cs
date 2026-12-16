@@ -359,7 +359,6 @@ sealed unsafe partial class BlockFile : IDisposable
     static BlockFile? OpenMapped(BlockStore store, string path, ulong expectedVolumeSerial, long length,
         out BlockValidationResult? validation)
     {
-        BlockFile? block = null;
         IDisposable? mappingOwner = null;
         MemoryMappedViewAccessor? view = null;
         try
@@ -375,22 +374,16 @@ sealed unsafe partial class BlockFile : IDisposable
 
             if (validation is null)
             {
-                block = new BlockFile(path, length, mappingOwner, view, header, storedRoot) { Store = store };
+                var block = new BlockFile(path, length, mappingOwner, view, header, storedRoot) { Store = store };
                 view = null;
                 mappingOwner = null;
-            }
-
-            if (validation is null)
-            {
                 return block;
             }
 
-            block?.Dispose();
             return null;
         }
         catch (IOException)
         {
-            block?.Dispose();
             validation = BlockValidationResult.WrongMagic;
             return null;
         }
@@ -399,7 +392,6 @@ sealed unsafe partial class BlockFile : IDisposable
             // The FileStream inside OpenMapping throws this for a block file the process may not
             // open for read and write: a permission-denied cache file, or one another user owns.
             // Same outcome as a corrupt block, so the caller discards it and cold-scans.
-            block?.Dispose();
             validation = BlockValidationResult.WrongMagic;
             return null;
         }

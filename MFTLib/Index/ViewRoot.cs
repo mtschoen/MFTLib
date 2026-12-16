@@ -295,7 +295,7 @@ sealed class ViewRoot
             return true;
         }
 
-        absence = trace.Levels.Count == 0 ? null : new Absence([.. trace.Levels]);
+        absence = new Absence([.. trace.Levels]);
         return false;
     }
 }

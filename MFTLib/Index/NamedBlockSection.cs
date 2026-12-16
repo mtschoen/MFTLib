@@ -34,18 +34,7 @@ static class NamedBlockSection
             options.NamePoolCapacity);
         var (owner, view) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
             sectionName, options.Diagnostics);
-        try
-        {
-            return (BlockFile.BuildAndInitialize(options, length, owner, view), owner);
-        }
-        catch
-        {
-            view.Dispose();
-            owner.Dispose();
-            options.Store.TryDeleteFailedCreate(options.Path, options.Diagnostics,
-                "block creation or section initialization failed");
-            throw;
-        }
+        return (BlockFile.BuildAndInitialize(options, length, owner, view), owner);
     }
 
     /// <summary>
@@ -67,11 +56,6 @@ static class NamedBlockSection
         {
             view = mappedFile.CreateViewAccessor(0, 0, MemoryMappedFileAccess.ReadWrite);
             var length = view.Capacity;
-            if (length < BlockLayout.HeaderRegionBytes)
-            {
-                throw RejectedSection(sectionName, BlockValidationResult.WrongMagic);
-            }
-
             view.Read(0, out BlockHeader layout);
             if (BlockHeader.ValidateSection(in layout, length) is { } validation)
             {

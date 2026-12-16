@@ -62,7 +62,8 @@ internal sealed class VolumeArrivalSignal(Func<Action, IDisposable> register)
         IDisposable? released = null;
         lock (_gate)
         {
-            if (_subscribers.Remove(subscription) && _subscribers.Count == 0)
+            _subscribers.Remove(subscription);
+            if (_subscribers.Count == 0)
             {
                 released = _registration;
                 _registration = null;

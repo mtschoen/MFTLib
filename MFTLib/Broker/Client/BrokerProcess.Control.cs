@@ -131,11 +131,6 @@ sealed partial class BrokerProcess
 
     uint AllocateRequestIdLocked()
     {
-        if ((uint)_pending.Count >= uint.MaxValue)
-        {
-            throw new InvalidOperationException("No broker request id is free");
-        }
-
         _lastRequestId = NextRequestId(_lastRequestId, _pending);
         return _lastRequestId;
     }

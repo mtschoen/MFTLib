@@ -83,11 +83,6 @@ partial class SampleHost
     async Task<string> WaitWhileWatchingAsync(WatchArguments parsed, WatchRun run, CancellationToken cancellationToken)
     {
         var drives = string.Join(", ", run.Ready.Select(index => index.Status.Root.ToString()));
-        if (drives.Length == 0)
-        {
-            return "with no drive watched";
-        }
-
         var seconds = parsed.Seconds ?? (IsUnattended() || !IsInteractive ? WatchArguments.DefaultSeconds : null);
         if (seconds is { } length)
         {
