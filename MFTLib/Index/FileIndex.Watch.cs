@@ -20,7 +20,11 @@ public sealed partial class FileIndex
         }
 
         return RunLifecycleOperationAsync(HasWatchableBlock,
-            () => _view.Scan.StartRootWatchingAsync(_view, cancellationToken), cancellationToken);
+            async () =>
+            {
+                await _view.Scan.StartRootWatchingAsync(_view, cancellationToken).ConfigureAwait(false);
+                return true;
+            }, cancellationToken);
     }
 
     /// <summary>
@@ -39,7 +43,7 @@ public sealed partial class FileIndex
             return rejected;
         }
 
-        return RunLifecycleOperationAsync(IsWatching,
+        return RunLifecycleOperationAsync(applicable: null,
             () => _view.Scan.StopRootWatchingAsync(_view, cancellationToken), cancellationToken);
     }
 
@@ -69,6 +73,8 @@ public sealed partial class FileIndex
                 {
                     _view.OpenFailure = null;
                 }
+
+                return true;
             }, cancellationToken);
     }
 
@@ -118,16 +124,8 @@ public sealed partial class FileIndex
         }
     }
 
-    bool IsWatching()
-    {
-        lock (StateLock)
-        {
-            return _view.Scan.IsWatchingLocked(_view);
-        }
-    }
-
     async Task<RootOperationResult> RunLifecycleOperationAsync(Func<bool>? applicable,
-        Func<Task> operation, CancellationToken cancellationToken)
+        Func<Task<bool>> operation, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         RootOperationResult result;
@@ -139,8 +137,9 @@ public sealed partial class FileIndex
             }
             else
             {
-                await operation().ConfigureAwait(false);
-                result = new RootOperationResult(_view.Root, RootOperationOutcome.Succeeded, null);
+                var performed = await operation().ConfigureAwait(false);
+                result = new RootOperationResult(_view.Root,
+                    performed ? RootOperationOutcome.Succeeded : RootOperationOutcome.NotApplicable, null);
             }
         }
         catch (Exception failure)

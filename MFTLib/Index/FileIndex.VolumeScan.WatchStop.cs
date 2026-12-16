@@ -6,15 +6,18 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan
     {
-        /// <summary>Withdraws this root's request and drains its watch without taking the lifecycle gate.</summary>
-        public async Task StopRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
+        /// <summary>
+        ///     Withdraws this root's request and drains its watch without taking the lifecycle gate. Returns false,
+        ///     with nothing stopped, when the root has no request, current or retiring watch at the decision under
+        ///     <see cref="StateLock" />.
+        /// </summary>
+        public async Task<bool> StopRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
         {
             if (FileIndex.RejectInsideHandler(nameof(StopWatchingAsync)) is { } rejection)
             {
                 throw rejection;
             }
 
-            ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
             WatchInstance? retired;
             Task? previousDrain;
             Task? drain;
@@ -23,10 +26,10 @@ public sealed partial class FileIndex
             {
                 if (!IsWatchingLocked(view))
                 {
-                    throw new InvalidOperationException(
-                        $"Root {Root} is not watching, so there is no watch to stop.");
+                    return false;
                 }
 
+                ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
                 _requests.Remove(view);
                 outstandingFault = TakeOutstandingFaultLocked(view);
                 if (AnyRequestLocked)
@@ -36,7 +39,7 @@ public sealed partial class FileIndex
                     {
                         ExceptionDispatchInfo.Capture(outstandingFault).Throw();
                     }
-                    return;
+                    return true;
                 }
                 AbandonConsumerStartLocked();
                 _refusedStartFault = null;
@@ -71,6 +74,8 @@ public sealed partial class FileIndex
             {
                 ExceptionDispatchInfo.Capture(outstandingFault).Throw();
             }
+
+            return true;
         }
 
         static Exception? TakeOutstandingFaultLocked(IndexView view)

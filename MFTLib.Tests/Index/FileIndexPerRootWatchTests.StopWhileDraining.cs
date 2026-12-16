@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
@@ -45,6 +46,28 @@ public partial class FileIndexPerRootWatchTests
         Assert.AreEqual(1, handle.DisposeCount);
         Assert.AreEqual(RootOperationOutcome.NotApplicable,
             (await harness.IndexFor('T').StopWatchingAsync(Token)).Outcome, "nothing is left to stop once it drained");
+    }
+
+    /// <summary>
+    ///     The loser of two racing stops passed the public admission check while the winner still had a watch to stop,
+    ///     then reached the locked decision after the winner's drain finished. No seam can force that interleaving, so
+    ///     the decision is called directly on a root whose watch is already gone: it reports that nothing was stopped
+    ///     instead of failing.
+    /// </summary>
+    [TestMethod]
+    public async Task Stop_TheLockedDecisionFindsNoWatch_ReportsNothingStopped()
+    {
+        using var harness = new WatchHarness();
+        var index = harness.IndexFor('T');
+        await index.StartWatchingAsync(Token);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
+        var view = (FileIndex.IndexView)typeof(FileIndex)
+            .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(index)!;
+
+        var stopped = await view.Scan.StopRootWatchingAsync(view, Token);
+
+        Assert.IsFalse(stopped);
     }
 
     /// <summary>
