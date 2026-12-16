@@ -19,7 +19,6 @@ public sealed partial class FileIndex
             }
 
             WatchInstance? retired;
-            Task? previousDrain;
             Task? drain;
             Exception? outstandingFault;
             lock (StateLock)
@@ -45,11 +44,8 @@ public sealed partial class FileIndex
                 _refusedStartFault = null;
                 CancelRestartPendingWaiterLocked();
                 ClearRecoveryLocked();
-                previousDrain = _retiring?.Drained;
                 retired = RetireCurrentLocked();
-                drain = retired?.Drained is { } retiredDrain && previousDrain is not null
-                    ? Task.WhenAll(retiredDrain, previousDrain)
-                    : retired?.Drained ?? previousDrain;
+                drain = retired?.Drained ?? _retiring?.Drained;
                 view.WithdrawalDrain = drain;
                 NoteWatchStateLocked();
             }

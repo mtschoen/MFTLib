@@ -254,9 +254,7 @@ public sealed partial class FileIndex
             {
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                     instance.StartCancellation.Token, cancellationToken);
-                handle = await source.StartAsync(registration.Target, linked.Token).ConfigureAwait(false) ??
-                         throw new InvalidOperationException(
-                             $"The watch source returned no handle for root {Root}.");
+                handle = await source.StartAsync(registration.Target, linked.Token).ConfigureAwait(false);
             }
             catch (Exception exception)
             {

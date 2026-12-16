@@ -137,8 +137,7 @@ public sealed partial class FileIndex
             lock (StateLock)
             {
                 first = !instance.SubscriberFaultAnnounced.Contains(view) &&
-                        (ReferenceEquals(Current, instance) || ReferenceEquals(_retiring, instance) ||
-                         instance.State == WatchInstanceState.Retiring);
+                        (ReferenceEquals(Current, instance) || instance.State == WatchInstanceState.Retiring);
                 if (first)
                 {
                     instance.SubscriberFaultAnnounced.Add(view);
@@ -181,14 +180,9 @@ public sealed partial class FileIndex
         /// </summary>
         void ResolveRecoveredFaultLocked(WatchInstance instance)
         {
-            if (instance.RecoveredFault is not { } recovered)
-            {
-                return;
-            }
-
             foreach (var view in _views)
             {
-                if (ReferenceEquals(view.OutstandingFault, recovered))
+                if (ReferenceEquals(view.OutstandingFault, instance.RecoveredFault))
                 {
                     view.OutstandingFault = null;
                     view.OutstandingFaultGeneration = null;

@@ -29,7 +29,7 @@ public sealed partial class FileIndex
             ///     view's disposed flag rather than from cancellation callbacks, which can run late. The
             ///     caller holds the scan's state lock, under which views are marked disposed.
             /// </summary>
-            internal bool IsAbandonedByEveryCallerLocked() => IsAbandoned ||
+            internal bool IsAbandonedByEveryCallerLocked() =>
                 _callers.TrueForAll(caller => caller.Token.IsCancellationRequested || caller.View.IsDisposed);
 
             public void Dispose() => Abandoned.Dispose();

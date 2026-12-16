@@ -201,11 +201,9 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     True when the volume under the root reads as not ready now, which is what a rescan
-        ///     that produced no block is retried for. Reads the facts the open read; a dump has no
-        ///     volume to lose.
+        ///     that produced no block is retried for. Reads the facts the open read.
         /// </summary>
-        bool IsVolumeAbsent() =>
-            !Resolved.Kind.IsDump && !RootResolution.ReadVolumeFacts(Options, Root, Resolved.RootDirectory).IsReady;
+        bool IsVolumeAbsent() => !RootResolution.ReadVolumeFacts(Options, Root, Resolved.RootDirectory).IsReady;
 
         /// <summary>
         ///     Waits out one retry pause on the index's clock. A volume arrival probes the volume and

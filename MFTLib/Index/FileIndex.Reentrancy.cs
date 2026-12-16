@@ -116,10 +116,6 @@ public sealed partial class FileIndex
         {
             completion.TrySetException(failure.InnerExceptions);
         }
-        else if (antecedent.IsCanceled)
-        {
-            completion.TrySetCanceled();
-        }
         else
         {
             completion.TrySetResult();

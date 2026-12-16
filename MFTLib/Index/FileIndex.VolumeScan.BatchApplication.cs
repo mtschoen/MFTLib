@@ -130,18 +130,7 @@ public sealed partial class FileIndex
         {
             var entry = batch.Entries[refusal.Index];
             var source = rootBlock.Block;
-            NameReferences references;
-            try
-            {
-                references = NameReferences.Count(source);
-            }
-            catch (ObjectDisposedException)
-            {
-                batch.Stopped = true;
-                return null;
-            }
-
-            using (references)
+            using (var references = NameReferences.Count(source))
             {
                 PlannedGrowth plan;
                 try

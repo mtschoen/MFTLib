@@ -125,8 +125,7 @@ public sealed partial class FileIndex
                 }
             }
 
-            return Options.CacheMode != CacheMode.Disabled && !block.DeletesOnClose &&
-                   string.Equals(block.Path, CanonicalBlockPath(), StringComparison.Ordinal);
+            return !block.DeletesOnClose && string.Equals(block.Path, CanonicalBlockPath(), StringComparison.Ordinal);
         }
 
         BlockFile CreateGrowthReplacement(BlockFile source, string path, bool deleteOnClose, BlockCapacities capacities)

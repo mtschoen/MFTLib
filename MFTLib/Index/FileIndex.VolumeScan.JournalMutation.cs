@@ -28,15 +28,6 @@ public sealed partial class FileIndex
             ArgumentNullException.ThrowIfNull(deliverBeforePark);
             var entries = journalBatch.Entries;
 
-            lock (StateLock)
-            {
-                if (Block is null)
-                {
-                    throw new InvalidOperationException(
-                        $"Volume {Root} is offline and has no block to apply journal entries to.");
-                }
-            }
-
             if (instance is not null)
             {
                 Hooks.ApplyJournalEntriesEntered?.Invoke();
@@ -60,8 +51,8 @@ public sealed partial class FileIndex
                     RootBlock rootBlock;
                     lock (StateLock)
                     {
-                        rootBlock = Block ?? throw new ObjectDisposedException(nameof(FileIndex),
-                            "The index is being disposed.");
+                        rootBlock = Block ?? throw new InvalidOperationException(
+                            $"Volume {Root} is offline and has no block to apply journal entries to.");
                     }
 
                     // A parked batch resumes only on the lineage it parked on: a published rescan replays from its own cursor.

@@ -47,8 +47,8 @@ public sealed partial class FileIndex
             IndexView[] recipients;
             lock (StateLock)
             {
-                if (IsClosing || !ReferenceEquals(Current, instance) || !instance.IsHealthyRunning ||
-                    !ReferenceEquals(Block?.Mapped, skip.Lineage) || !skip.Lineage.Capacity.TryClaimNotification())
+                if (IsClosing || !instance.IsHealthyRunning || !ReferenceEquals(Block?.Mapped, skip.Lineage) ||
+                    !skip.Lineage.Capacity.TryClaimNotification())
                 {
                     return;
                 }
