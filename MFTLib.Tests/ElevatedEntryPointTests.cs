@@ -214,10 +214,46 @@ public class ElevatedEntryPointTests
                 yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, reservedName, BrokerDiagnostics.LogFileName) }];
             }
 
+            foreach (var root in new[]
+                     {
+                         @"\\.\NUL", @"\\.\CON", @"\\.\pipe\x", @"\\.\PhysicalDrive0",
+                         @"\\.\GLOBALROOT\Device\HarddiskVolume1", @"\\server\share", @"\\?\UNC\server\share",
+                         @"\\?\GLOBALROOT\Device\HarddiskVolume1", @"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}",
+                         @"\??\C:", "//./NUL", "//server/share", "//?/UNC/server/share", "//?/C:"
+                     })
+            {
+                yield return [new[] { "--broker", "--diag", "--diag-log", root + @"\" + BrokerDiagnostics.LogFileName }];
+            }
+
             yield return [new[] { "--broker", "--diag", "--diag-log", "C:relative.log" }];
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad|name.log") }];
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad?directory", "broker-diagnostics.ui.log") }];
         }
+    }
+
+    [TestMethod]
+    [DataRow(@"C:\logs\x.log", true, true)]
+    [DataRow(@"c:\logs\x.log", true, true)]
+    [DataRow(@"\\?\C:\logs\x.log", true, true)]
+    [DataRow(@"\\?\z:\logs\x.log", true, true)]
+    [DataRow(@"\\.\NUL\x.log", true, false)]
+    [DataRow(@"\\.\pipe\x.log", true, false)]
+    [DataRow(@"\\.\PhysicalDrive0\x.log", true, false)]
+    [DataRow(@"\\.\GLOBALROOT\Device\HarddiskVolume1\x.log", true, false)]
+    [DataRow(@"\\server\share\x.log", true, false)]
+    [DataRow(@"\\?\UNC\server\share\x.log", true, false)]
+    [DataRow(@"\\?\GLOBALROOT\Device\x.log", true, false)]
+    [DataRow(@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\x.log", true, false)]
+    [DataRow(@"\??\C:\x.log", true, false)]
+    [DataRow("//./NUL/x.log", true, false)]
+    [DataRow("//server/share/x.log", true, false)]
+    [DataRow("//?/C:/x.log", true, false)]
+    [DataRow(@"1:\x.log", true, false)]
+    [DataRow(@"C:", true, false)]
+    [DataRow(@"\\server\share\x.log", false, true)]
+    public void HasAcceptedRoot_AppliesTheWindowsDriveLetterRuleOnlyOnWindows(string path, bool windows, bool expected)
+    {
+        Assert.AreEqual(expected, ElevatedEntryPoint.HasAcceptedRoot(path, windows));
     }
 
     [TestMethod]

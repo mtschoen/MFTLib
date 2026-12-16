@@ -124,6 +124,45 @@ public class BrokerProcessLaunchTests
     }
 
     [TestMethod]
+    [DataRow(@"\\server\share\logs")]
+    [DataRow(@"\\.\NUL\logs")]
+    [DataRow(@"\\?\UNC\server\share\logs")]
+    public async Task LaunchAsync_DiagnosticsLogOnNonLocalRoot_ThrowsBeforeLaunchingAnything(string logDirectory)
+    {
+        PipeNames.RequireBrokerFrameWithinBudget();
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("The drive-letter rule applies on Windows only.");
+        }
+
+        BrokerDiagnostics.Enable("client", logDirectory);
+        try
+        {
+            var launches = 0;
+            var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                BrokerProcess.LaunchAsync(_ =>
+                {
+                    launches++;
+                    return true;
+                }, null, NoScanBlockSections.Factory, CancellationToken.None));
+
+            Assert.AreEqual(0, launches);
+            Assert.Contains("local drive", exception.Message);
+        }
+        finally
+        {
+            BrokerDiagnostics.Dependencies.ResetToDefaults();
+        }
+    }
+
+    [TestMethod]
+    public async Task LaunchAsync_DiagnosticsOff_IsUnaffectedByTheRootRule()
+    {
+        PipeNames.RequireBrokerFrameWithinBudget();
+        Assert.DoesNotContain("--diag", await CaptureDeclinedLaunchArgumentsAsync());
+    }
+
+    [TestMethod]
     public async Task LaunchAsync_IncludeSelfSetProgrammatically_AppendsIncludeSelfFlag()
     {
         PipeNames.RequireBrokerFrameWithinBudget();

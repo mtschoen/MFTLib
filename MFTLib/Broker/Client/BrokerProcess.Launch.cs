@@ -33,7 +33,9 @@ sealed partial class BrokerProcess
     /// </param>
     /// <param name="createBlockSection">Creates the block section each scan writes into.</param>
     /// <param name="cancellationToken">Stops waiting for the connection.</param>
-    /// <exception cref="InvalidOperationException">The launch did not start.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The launch did not start, or diagnostics are on with a log path the elevated broker would refuse; nothing is launched then.
+    /// </exception>
     /// <exception cref="TimeoutException">The broker launched but never connected.</exception>
     internal static async Task<BrokerProcess> LaunchAsync(Func<string, bool> launchBroker, TimeSpan? connectTimeout,
         BrokerBlockSectionFactory createBlockSection, CancellationToken cancellationToken)
@@ -46,11 +48,12 @@ sealed partial class BrokerProcess
                 "Connect timeout must be non-negative or Timeout.InfiniteTimeSpan.");
         }
 
+        var diagnosticsArguments = DiagnosticsArguments();
         var pipeName = BrokerFrame.CreatePipeName();
         NamedPipeServerStream? server = BrokerPipeAccess.CreateServer(pipeName);
         try
         {
-            if (!launchBroker(FormattableString.Invariant($"--broker --pipe {pipeName}{DiagnosticsArguments()}")))
+            if (!launchBroker(FormattableString.Invariant($"--broker --pipe {pipeName}{diagnosticsArguments}")))
             {
                 throw new BrokerLaunchDeclinedException(
                     "Failed to launch the elevated broker (the UAC prompt was declined?)");
@@ -81,6 +84,13 @@ sealed partial class BrokerProcess
         if (!BrokerDiagnostics.Enabled)
         {
             return string.Empty;
+        }
+
+        if (!ElevatedEntryPoint.HasAcceptedRoot(BrokerDiagnostics.LogPath, OperatingSystem.IsWindows()))
+        {
+            throw new InvalidOperationException(
+                $"Broker diagnostics need a log folder on a local drive, but '{BrokerDiagnostics.LogPath}' is not. " +
+                "Point the diagnostics log directory at a local drive (for example by moving TEMP), or turn broker diagnostics off.");
         }
 
         var arguments = FormattableString.Invariant($" --diag --diag-log \"{BrokerDiagnostics.LogPath}\"");

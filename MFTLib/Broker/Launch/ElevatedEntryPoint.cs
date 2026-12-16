@@ -15,6 +15,7 @@ public static class ElevatedEntryPoint
     ///     <see cref="System.Environment.GetCommandLineArgs" />) is simply skipped because it matches
     ///     no flag.
     ///     With <c>--diag</c>, <c>--diag-log</c> must be a normalized, fully qualified path
+    ///     (on Windows rooted on a drive letter, as <c>X:\</c> or <c>\\?\X:\</c>; device, UNC and every other root is refused)
     ///     named <c>broker-diagnostics.&lt;role&gt;.log</c>, with a nonempty role containing only
     ///     ASCII letters, digits, dash and underscore, that does not name an existing directory, without
     ///     invalid characters or reserved directory names in the ordinary Windows namespace.
@@ -78,7 +79,10 @@ public static class ElevatedEntryPoint
     // identifying the client's file for journal self-filtering. Never resolve a relative path here.
     static string? DiagnosticsDirectory(string? path)
     {
+        // The root is judged on the text alone, before anything touches the file system,
+        // so a UNC or device path never reaches Directory.Exists or the network.
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+            !HasAcceptedRoot(path, OperatingSystem.IsWindows()) ||
             path.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
             !BrokerDiagnostics.IsValidLogFileName(Path.GetFileName(path)) || Directory.Exists(path))
         {
@@ -108,6 +112,22 @@ public static class ElevatedEntryPoint
         {
             return null;
         }
+    }
+
+    // On Windows only a drive-letter root is accepted: X:\ or the extended \\?\X:\. Every other
+    // root (device namespace, UNC, GLOBALROOT, volume GUID, NT object path) names something other
+    // than a local file, and in those forms the component checks never see the device or share.
+    internal static bool HasAcceptedRoot(string path, bool windows)
+    {
+        if (!windows)
+        {
+            return true;
+        }
+
+        var extended = path.StartsWith(@"\\?\", StringComparison.Ordinal);
+        var drive = extended ? path.AsSpan(4) : path.AsSpan();
+        return drive.Length >= 3 && char.IsAsciiLetter(drive[0]) && drive[1] == ':' &&
+               (drive[2] == '\\' || (!extended && drive[2] == '/'));
     }
 
     static bool IsReservedDirectoryName(string component)

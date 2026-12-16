@@ -281,6 +281,10 @@ absolute log path as quoted `--diag-log` alongside `--diag`. Child dispatch deri
 directory from that path, enables the broker role, and supplies the client path to
 journal self-filtering before invoking the runner. The path must already be normalized,
 fully qualified, and named `broker-diagnostics.<role>.log` with the same role validation.
+On Windows the path must be rooted on a drive letter, as `X:\` or `\\?\X:\`; the device namespace (`\\.\`),
+UNC, `\\?\UNC`, `\\?\GLOBALROOT`, `\\?\Volume{guid}`, `\??\` and forward-slash spellings are refused,
+and that root check runs before any file-system call. The client applies the same root check
+before creating the control pipe or launching, and throws an `InvalidOperationException` that names the fix, so no prompt appears.
 The dispatched broker exclusively creates `broker-diagnostics.broker.log` in that directory on its first queued write and retains the handle through the diagnostic drain. It refuses any pre-existing output file, hardlink, symbolic link or directory, without changing that object. A reparse-point check precedes atomic exclusive creation; exclusivity is what prevents a check/open race. Creation and write failures drop diagnostics through the existing append-failure accounting and do not stop the broker session. The elevated process never deletes or rotates an occupied log. To capture another session, stop the previous broker and archive or remove its log from the unelevated application or shell before launching again. Concurrent sessions need separate capture directories if both broker logs are required. The forwarded client log may already exist. Missing or valueless paths,
 directory-only arguments (including an existing directory named `broker-diagnostics.ui.log`),
 different file names, `.` or `..` components, invalid characters,
