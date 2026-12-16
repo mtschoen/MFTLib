@@ -126,6 +126,23 @@ public sealed partial class InlineContentReaderStateTests
     }
 
     [TestMethod]
+    public void Read_VolumeRejectsAReadUnderTheReadersOriginalAlignment_AnswersUnreadable()
+    {
+        var records = SalvageFiles();
+        var image = SyntheticNtfsImage.Build(MftDumpFixture.Build(SalvageRecordSize, 32, records));
+        NativeTestHooks.NativeSetVolumeAlignmentOverride(512, 512);
+        using var volume = NativeTestHooks.OpenMemoryVolume(image);
+        using var reader = NativeMftRecordReader.Open(volume.Handle);
+        // Simulate a device rejecting the single-record read under stricter alignment than it reported at open.
+        NativeTestHooks.NativeSetVolumeAlignmentOverride(4096, 4096);
+
+        var answer = ReadOpen(reader, 7).Single();
+
+        Assert.AreEqual(InlineContentOutcome.Unreadable, answer.Outcome);
+        Assert.IsEmpty(answer.Content);
+    }
+
+    [TestMethod]
     public void Read_RecordBesideAMalformedOne_ReturnsTheSameBytesAsAlone()
     {
         var records = SalvageFiles();

@@ -136,15 +136,19 @@ public sealed class NativeInterruptedIoTests : IDisposable
     // The volume read is a plain pread, not the dump's hooked one, so the genuine error is the descriptor's own:
     // a pipe cannot be read at an offset.
     [TestMethod]
-    public void ParseVolume_DescriptorThatCannotBeReadAtAnOffset_RefusesTheVolumeBeforeItsMft()
+    [DataRow(0u, "Failed to query volume record size or unsupported record size",
+        DisplayName = "record sizing reads the boot sector")]
+    [DataRow(1024u, "Failed to read boot sector. Error: 29", DisplayName = "layout read reports ESPIPE")]
+    public void ParseVolume_DescriptorThatCannotBeReadAtAnOffset_RefusesTheVolumeBeforeItsMft(
+        uint recordSizeOverride, string message)
     {
         using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In);
+        NativeTestHooks.NativeSetVolumeRecordSizeOverride(recordSizeOverride);
 
         var result = NativeTestHooks.ParseHandle(pipe.SafePipeHandle.DangerousGetHandle());
 
         Assert.IsNotNull(result);
-        Assert.AreEqual("Failed to query volume record size or unsupported record size", result.Value.ErrorMessage,
-            "the boot sector that sizes the records cannot be read, so the volume is refused before its MFT");
+        Assert.AreEqual(message, result.Value.ErrorMessage);
         Assert.AreEqual(0UL, result.Value.UsedRecords);
     }
 }

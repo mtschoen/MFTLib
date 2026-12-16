@@ -97,6 +97,29 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    public void VolumeStream_ResultAllocationFails_FinishReportsTheNativeFailure()
+    {
+        var path = Path.Combine(TemporaryDirectoryPath, "volume.img");
+        SyntheticNtfsImage.Write(path, MftDumpFixture.Standard());
+        NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
+        FileUtilities.Hooks._getVolumeHandle = _ => File.OpenHandle(path);
+        using var volume = MftVolume.Open(new VolumeKey('C'), bufferSizeRecords: 4);
+        NativeTestHooks.NativeSetAllocFailCountdown(1);
+        using var stream = volume.OpenSliceStream(null, null, new MftScanOptions(), TestContext.CancellationToken);
+        var sliceCount = 0;
+        foreach (var slice in stream.Slices())
+        {
+            slice.Return();
+            sliceCount++;
+        }
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => stream.Finish());
+
+        Assert.AreEqual("ParseMftRecordsStreaming returned null", failure.Message);
+        Assert.AreEqual(0, sliceCount);
+    }
+
+    [TestMethod]
     [DataRow(true, DisplayName = "slice callback")]
     [DataRow(false, DisplayName = "extension callback")]
     public void Finish_AfterACallbackFailure_ThrowsThatFailureRatherThanTheCancellationItCaused(bool failSlice)

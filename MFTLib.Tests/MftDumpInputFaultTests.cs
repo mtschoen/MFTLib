@@ -141,19 +141,24 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
-    public void OpenSliceStream_SetupThrowsOutOfMemory_FinishPreservesTheBarrierMessage()
+    [DataRow(1, "ParseMftDumpInputStreaming returned null", DisplayName = "result allocation fails")]
+    [DataRow(-7, "Out of memory in native operation", DisplayName = "dump setup throws")]
+    public void OpenSliceStream_AllocationFails_FinishReportsTheNativeFailure(int allocationFault, string message)
     {
         using var input = MftDumpInput.Open(_path);
-        NativeTestHooks.NativeSetAllocFailCountdown(-7);
+        NativeTestHooks.NativeSetAllocFailCountdown(allocationFault);
         using var stream = input.OpenSliceStream(null, null, CancellationToken.None);
+        var sliceCount = 0;
         foreach (var slice in stream.Slices())
         {
             slice.Return();
+            sliceCount++;
         }
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() => stream.Finish());
 
-        Assert.AreEqual("Out of memory in native operation", failure.Message);
+        Assert.AreEqual(message, failure.Message);
+        Assert.AreEqual(0, sliceCount);
     }
 
     [TestMethod]

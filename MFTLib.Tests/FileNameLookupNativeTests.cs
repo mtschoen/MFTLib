@@ -86,6 +86,7 @@ public sealed class FileNameLookupNativeTests : IDisposable
     [DataRow("sequence", DisplayName = "extension names an earlier base incarnation")]
     [DataRow("freed", DisplayName = "extension is free")]
     [DataRow("placeholder", DisplayName = "attribute list has no entries")]
+    [DataRow("past-end", DisplayName = "extension slot is past the end of the dump")]
     public void Lookup_NoEligibleExtensionName_IsUnreadable(string scenario)
     {
         var options = scenario switch
@@ -93,6 +94,11 @@ public sealed class FileNameLookupNativeTests : IDisposable
             "sequence" => new ExtensionNameFixture.Options { ReferencedSequenceNumber = 4, ListsExtensions = true },
             "freed" => new ExtensionNameFixture.Options { ExtensionInUse = false, ListsExtensions = true },
             "placeholder" => new ExtensionNameFixture.Options(),
+            "past-end" => new ExtensionNameFixture.Options
+            {
+                RawAttributeList = ExtensionNameFixture.ListEntry(0x30, 0x20,
+                    ExtensionNameFixture.Reference(32, ExtensionNameFixture.ExtensionSequenceNumber))
+            },
             _ => throw new ArgumentOutOfRangeException(nameof(scenario))
         };
         var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(options));
@@ -100,6 +106,28 @@ public sealed class FileNameLookupNativeTests : IDisposable
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
+    }
+
+    [TestMethod]
+    public void Lookup_ResidentAttributeListValueExtendsPastTheAttribute_IsUnreadable()
+    {
+        const int recordSize = 1024;
+        var dump = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
+        {
+            BaseOmitsStandardInformation = true,
+            RawAttributeList = ExtensionNameFixture.ListEntry(0x30, 0x20,
+                ExtensionNameFixture.Reference(24, ExtensionNameFixture.ExtensionSequenceNumber))
+        });
+        var record = dump.AsSpan(ExtensionNameFixture.BaseRecordNumber * recordSize, recordSize);
+        var list = record[MftDumpFixture.FirstAttributeOffset(record)..];
+        // The extension entry fits, but the declared value includes one byte of the following end marker.
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(list[0x10..], 0x21);
+        var path = MftDumpFixture.WriteFile(_directory.Path, dump);
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
+        Assert.AreEqual(string.Empty, answer.Name);
     }
 
     [TestMethod]
