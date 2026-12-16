@@ -635,8 +635,9 @@ C# projects, and `lint.cpp.jbProjects` scopes the native ReSharper C++ inspectio
 `lint.jbTimeout` in `.aislop/config.yml` (aislop key, positive integer milliseconds, default 600000) is the
 time limit of the shared C#/C++ jb inspectcode pass for `MFTLib.sln`. It is 1200000 (20 minutes) because CI
 exceeded the 10-minute default (`Command timed out after 600000ms: jb`) at score 100 with no finding.
-Runner contention is a suspected cause, not a measured diagnosis. The workflow's `timeout-minutes: 30`
-allows one 20-minute pass plus 10 minutes for build and other work. The key needs the fork commit pinned
+Runner contention is a suspected cause, not a measured diagnosis. The workflow's `timeout-minutes: 60`
+allows one 20-minute pass plus 40 minutes for checkout, the native build, the scanner build and other work; on the
+slowest Windows runner those steps alone have used about 1000 seconds before the scan began. The key needs the fork commit pinned
 in `.aislop/fork-commit` to include it.
 
 `lint.csharp.projectEvaluation` is true because jb and roslynator evaluate MSBuild projects, and aislop's trust gate
