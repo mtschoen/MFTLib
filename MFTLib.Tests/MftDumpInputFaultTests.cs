@@ -241,6 +241,49 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "null input")]
+    [DataRow(true, DisplayName = "null sink")]
+    public void NativeStreamingParse_WithoutInputAndSink_ReturnsAnErrorResult(bool openInput)
+    {
+        var inputHandle = openInput
+            ? MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(_path), out _)
+            : new MftDumpInputHandle();
+        using (inputHandle)
+        {
+            var resultPointer = NativeTestHooks.NativeParseMftDumpInputStreamingRaw(inputHandle.DangerousGetHandle(),
+                4, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            try
+            {
+                var result = Marshal.PtrToStructure<MftParseResult>(resultPointer);
+                Assert.AreEqual("Dump input or sink is invalid", result.ErrorMessage);
+                Assert.AreEqual(0UL, result.UsedRecords);
+            }
+            finally
+            {
+                MFTLibNative.Hooks._freeMftResult(resultPointer);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void NativeOpenInlineReader_WithoutAnInfoBlock_ReturnsNoReader()
+    {
+        using var input = MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(_path), out _);
+
+        Assert.AreEqual(IntPtr.Zero,
+            NativeTestHooks.NativeOpenMftDumpInlineReaderRaw(input.DangerousGetHandle(), IntPtr.Zero));
+        Assert.AreEqual(IntPtr.Zero, NativeTestHooks.NativeOpenMftInlineReaderRaw(IntPtr.Zero, IntPtr.Zero));
+        NativeTestHooks.NativeReadMftInlineContentRaw(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        Assert.IsFalse(input.IsInvalid);
+    }
+
+    [TestMethod]
+    public void NativeGenerateFixture_WithoutAPath_WritesNothing()
+    {
+        Assert.IsFalse(NativeTestHooks.NativeGenerateFixtureMftUtf8(null!));
+    }
+
+    [TestMethod]
     public unsafe void NativeParse_ZeroBufferSize_ReadsOneRecordPerChunk()
     {
         var info = Marshal.AllocHGlobal(Marshal.SizeOf<MftDumpInputInfo>());

@@ -13,11 +13,16 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [TestCategory("DumpFile")]
+[DoNotParallelize]
 public sealed class FileNameLookupNativeTests : IDisposable
 {
     readonly TempDirectory _directory = new("mftlib-file-names");
 
-    public void Dispose() => _directory.Dispose();
+    public void Dispose()
+    {
+        NativeTestHooks.NativeResetTestState();
+        _directory.Dispose();
+    }
 
     [TestMethod]
     [TestCategory("Smoke")]
@@ -95,6 +100,36 @@ public sealed class FileNameLookupNativeTests : IDisposable
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
+    }
+
+    [TestMethod]
+    public void Lookup_ExtensionReadFails_IsUnreadable()
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(
+            new ExtensionNameFixture.Options { SecondExtensionRecordNumber = 28, ListsExtensions = true }));
+        NativeTestHooks.NativeSetReadFailCountdown(2);
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
+        Assert.AreEqual(string.Empty, answer.Name);
+    }
+
+    [TestMethod]
+    public void Lookup_LowerExtensionHasOnlyADosName_UsesTheNextExtension()
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(
+            new ExtensionNameFixture.Options
+            {
+                ExtensionNamespace = 2,
+                SecondExtensionRecordNumber = 28,
+                ListsExtensions = true
+            }));
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual("Second", answer.Name);
+        Assert.AreEqual(FileNameLookupOutcome.Resolved, answer.Outcome);
     }
 
     [TestMethod]

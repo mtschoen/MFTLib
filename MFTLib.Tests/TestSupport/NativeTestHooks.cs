@@ -133,6 +133,19 @@ static partial class NativeTestHooks
     internal static extern IntPtr NativeParseMftDumpInputRaw(IntPtr input, uint bufferSizeRecords, IntPtr control,
         IntPtr callback, IntPtr callbackContext);
 
+    [DllImport(LibraryName, EntryPoint = "ParseMftDumpInputStreaming", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr NativeParseMftDumpInputStreamingRaw(IntPtr input, uint bufferSizeRecords,
+        IntPtr control, IntPtr callback, IntPtr callbackContext, IntPtr sink);
+
+    [DllImport(LibraryName, EntryPoint = "OpenMftDumpInlineReader", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr NativeOpenMftDumpInlineReaderRaw(IntPtr input, IntPtr info);
+
+    [DllImport(LibraryName, EntryPoint = "OpenMftInlineReader", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr NativeOpenMftInlineReaderRaw(IntPtr volumeHandle, IntPtr info);
+
+    [DllImport(LibraryName, EntryPoint = "ReadMftInlineContent", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void NativeReadMftInlineContentRaw(IntPtr reader, IntPtr request, IntPtr result);
+
     // Parse entry that takes a raw IntPtr handle and no progress control (for testing with invalid handles)
     static IntPtr NativeParseMFTRecordsRaw(IntPtr volumeHandle, uint bufferSizeRecords)
     {
