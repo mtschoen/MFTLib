@@ -102,49 +102,34 @@ struct VolumeReadContext {
     RawVolume volume{};
     std::vector<DataRun>* mftRuns = nullptr;
     uint32_t bytesPerCluster = 0;
-    size_t runIndex = 0;
-    uint64_t filesRemaining = 0;
-    uint64_t positionInBlock = 0;
+    uint64_t logicalPosition = 0;
+    uint64_t recordsRemaining = 0;
     uint32_t bufferSizeRecords = 0;
     uint32_t recordSize = 0;
     bool readFailed = false;
 };
 
-// Loads the next batch of whole records. A failed or short read ends the input and is
-// remembered, so the parse reports it instead of taking it for the end of the MFT.
+// Loads the next batch of whole records from one logical position, across as many runs as it spans.
+// A failed or short read ends the input and is remembered, so the parse reports it instead of taking
+// it for the end of the MFT.
 uint64_t VolumeReadChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
     auto* readContext = static_cast<VolumeReadContext*>(context);
-    if (readContext->readFailed) {
+    if (readContext->readFailed || readContext->recordsRemaining == 0) {
         return 0;
     }
-    while (readContext->filesRemaining == 0) {
-        readContext->runIndex++;
-        if (readContext->runIndex >= readContext->mftRuns->size()) {
-            return 0;
-        }
-        auto& run = (*readContext->mftRuns)[readContext->runIndex];
-        readContext->filesRemaining = run.clusterCount * readContext->bytesPerCluster / readContext->recordSize;
-        readContext->positionInBlock = 0;
-    }
-
-    const auto& run = (*readContext->mftRuns)[readContext->runIndex];
-    uint64_t filesToLoad =
-        (std::min)(readContext->filesRemaining, static_cast<uint64_t>(readContext->bufferSizeRecords));
-    const auto requestedBytes = static_cast<DWORD>(filesToLoad * readContext->recordSize);
-    DWORD readBytes = 0;
+    const uint64_t recordsToLoad =
+        (std::min)(readContext->recordsRemaining, static_cast<uint64_t>(readContext->bufferSizeRecords));
+    const uint64_t requestedBytes = recordsToLoad * readContext->recordSize;
     auto ioStart = SteadyClock::now();
-    if (Read(readContext->volume, targetBuffer,
-             VolumeOffset{(static_cast<uint64_t>(run.clusterOffset) * readContext->bytesPerCluster) +
-                          readContext->positionInBlock},
-             requestedBytes, &readBytes) == 0 ||
-        readBytes != requestedBytes) {
+    if (!ReadRunList(readContext->volume, *readContext->mftRuns, readContext->bytesPerCluster,
+                     readContext->logicalPosition, targetBuffer, requestedBytes)) {
         readContext->readFailed = true;
         return 0;
     }
     ioMs += ElapsedMs(ioStart, SteadyClock::now());
-    readContext->positionInBlock += filesToLoad * readContext->recordSize;
-    readContext->filesRemaining -= filesToLoad;
-    return filesToLoad;
+    readContext->logicalPosition += requestedBytes;
+    readContext->recordsRemaining -= recordsToLoad;
+    return recordsToLoad;
 }
 
 bool VolumeReadIncomplete(const void* context) { return static_cast<const VolumeReadContext*>(context)->readFailed; }
@@ -412,7 +397,7 @@ MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseR
     readContext.volume = layout.volume;
     readContext.mftRuns = &layout.mftRuns;
     readContext.bytesPerCluster = layout.bytesPerCluster;
-    readContext.filesRemaining = layout.mftRuns[0].clusterCount * layout.bytesPerCluster / layout.recordSize;
+    readContext.recordsRemaining = totalRecords;
     readContext.bufferSizeRecords = ClampChunkRecords(request.bufferSizeRecords, totalRecords, layout.recordSize);
     readContext.recordSize = layout.recordSize;
 

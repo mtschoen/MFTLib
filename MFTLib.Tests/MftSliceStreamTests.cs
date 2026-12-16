@@ -32,6 +32,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
 
     public void Dispose()
     {
+        NativeTestHooks.NativeResetTestState();
         MFTLibNative.Hooks.ResetToDefaults();
         FileUtilities.Hooks.ResetToDefaults();
         _tempDirectory.Dispose();
@@ -258,6 +259,44 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
         Assert.IsGreaterThan(1, expected.Length);
         Assert.AreSequenceEqual(expected, collected.Rows.ToArray());
         Assert.AreEqual(1, collected.ExtensionCalls, "the extension data sizes arrive once, after every slice");
+    }
+
+    [TestMethod]
+    public void VolumeParse_RecordsAcrossRuns_StreamsEveryRecordAndCompletesProgressOnce()
+    {
+        var path = Path.Combine(TemporaryDirectoryPath, "straddled.img");
+        NativeMftProcessingTests.WriteStraddledImage(path, [(3, 0), (9, 1)]);
+        NativeTestHooks.NativeSetVolumeRecordSizeOverride(NativeMftProcessingTests.StraddledRecordSize);
+        using var volume = NativeTestHooks.OpenMemoryVolume(File.ReadAllBytes(path));
+        var progress = new List<MftScanProgress>();
+        using var registration = new NativeProgressRegistration(new SynchronousProgress<MftScanProgress>(progress.Add));
+        var collected = new CollectingSink();
+        var context = GCHandle.Alloc(collected);
+        try
+        {
+            delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &CollectingSink.OnSlice;
+            delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &CollectingSink.OnExtensions;
+            var sink = new MftParseSink
+            {
+                Slice = (IntPtr)slice,
+                Extensions = (IntPtr)extensions,
+                Context = GCHandle.ToIntPtr(context)
+            };
+
+            using var streamed = new MftResult(MFTLibNative.Hooks._parseMftRecordsStreaming(volume.Handle, false, 2,
+                IntPtr.Zero, registration.Callback, (IntPtr)(&sink)));
+            Assert.AreEqual(0UL, streamed.UsedRecords);
+        }
+        finally
+        {
+            context.Free();
+        }
+
+        Assert.AreSequenceEqual(Enumerable.Range(1, 5).Select(number => $"f{number}.bin").ToArray(),
+            collected.Rows.Select(row => row.Split('|')[^1]).Where(name => name.StartsWith('f')).ToArray());
+        Assert.AreEqual(6L, progress[^1].RecordsScanned);
+        Assert.AreEqual(6L, progress[^1].TotalRecords);
+        Assert.AreEqual(1, progress.Count(sample => sample.RecordsScanned == 6));
     }
 
     [TestMethod]

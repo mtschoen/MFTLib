@@ -115,6 +115,11 @@ RawVolume OpenRawVolume(HANDLE handle);
 // offset alone and leaves no file position behind.
 BOOL Read(const RawVolume& volume, void* buffer, VolumeOffset from, DWORD count, PDWORD bytesRead);
 
+// Reads byteCount at the logical byte offset of a validated run list, one Read per run piece, directly into buffer.
+// False when a read fails or comes up short, or the runs end before byteCount bytes have arrived.
+bool ReadRunList(const RawVolume& volume, const std::vector<DataRun>& runs, uint32_t bytesPerCluster,
+                 uint64_t logicalOffset, uint8_t* buffer, uint64_t byteCount);
+
 // Reads the first fileSize bytes of a non-resident attribute, in whole clusters, into *data and sets
 // *outSize to fileSize. False when the attribute is malformed, its runs are out of range or shorter
 // than fileSize, the buffer cannot be allocated, or a read fails.
