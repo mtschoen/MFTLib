@@ -97,8 +97,8 @@ if ($NonInteractive) {
         --filter "TestCategory!=RequiresAdmin" `
         --blame-hang-timeout 15m `
         -p:CollectCoverage=true `
-        -p:CoverletOutputFormat=cobertura `
-        "-p:CoverletOutput=$coberturaFile" `
+        -p:CoverletOutputFormat=json%2Ccobertura `
+        "-p:CoverletOutput=$(Join-Path $coverageDir 'coverage')" `
         --results-directory "$testResultsDirectory" `
         --logger 'trx;LogFileName=non-admin.trx' `
         --verbosity quiet `
@@ -108,6 +108,14 @@ if ($NonInteractive) {
         Write-Host "Tests failed." -ForegroundColor Red
         exit 1
     }
+    # An output name without an extension makes coverlet write coverage.json (read by tools/combine_coverage.py) and
+    # coverage.cobertura.xml; the Cobertura file keeps the name the report steps read.
+    $writtenCobertura = Join-Path $coverageDir 'coverage.cobertura.xml'
+    if (-not (Test-Path -LiteralPath $jsonFile) -or -not (Test-Path -LiteralPath $writtenCobertura)) {
+        Write-Host 'Coverlet did not write both coverage.json and coverage.cobertura.xml.' -ForegroundColor Red
+        exit 1
+    }
+    Move-Item -LiteralPath $writtenCobertura -Destination $coberturaFile -Force
 } else {
     Write-Host "`nRunning non-admin tests with coverage..." -ForegroundColor Cyan
     dotnet test "$testProject" --no-build -c $Configuration -p:Platform=x64 `
@@ -143,6 +151,8 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 Set-Content -LiteralPath $commitFile -Value $commitSha -Encoding utf8 -ErrorAction Stop
+# The checkout root the coverlet documents are under (tools/combine_coverage.py reads it beside commit.txt).
+Set-Content -LiteralPath (Join-Path $reportDir 'checkout-root.txt') -Value $repoRoot -Encoding utf8 -ErrorAction Stop
 
 & reportgenerator "-reports:$coberturaFile" "-targetdir:$reportDir" '-reporttypes:TextSummary'
 if ($LASTEXITCODE -ne 0) {
@@ -161,6 +171,6 @@ Get-Content -LiteralPath $summaryPath
 if (-not $NonInteractive) {
     Remove-Item $coberturaFile -ErrorAction SilentlyContinue
     Get-ChildItem -LiteralPath $reportDir -Force |
-        Where-Object { $_.FullName -notin @($copiedTrx, $commitFile) } |
+        Where-Object { $_.FullName -notin @($copiedTrx, $commitFile, (Join-Path $reportDir 'checkout-root.txt')) } |
         Remove-Item -Recurse -ErrorAction SilentlyContinue
 }

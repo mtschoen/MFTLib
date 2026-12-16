@@ -430,7 +430,14 @@ function dotnet {
     $arguments | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $FixtureRoot 'dotnet-arguments.json')
     $outputArgument = @($arguments | Where-Object { $_.StartsWith('-p:CoverletOutput=') })
     if ($outputArgument.Count -ne 1) { throw 'Expected one coverlet output argument' }
-    [IO.File]::WriteAllText($outputArgument[0].Substring('-p:CoverletOutput='.Length), '<coverage />')
+    $outputPath = $outputArgument[0].Substring('-p:CoverletOutput='.Length)
+    if ($arguments -contains '-p:CoverletOutputFormat=json%2Ccobertura') {
+        # An extensionless output name makes coverlet write one file per format.
+        [IO.File]::WriteAllText("$outputPath.json", '{}')
+        [IO.File]::WriteAllText("$outputPath.cobertura.xml", '<coverage />')
+    } else {
+        [IO.File]::WriteAllText($outputPath, '<coverage />')
+    }
     $resultsDirectory = $arguments[[array]::IndexOf($arguments, '--results-directory') + 1]
     [IO.Directory]::CreateDirectory($resultsDirectory) | Out-Null
     [IO.File]::WriteAllText((Join-Path $resultsDirectory 'non-admin.trx'), '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary><Counters total="2" passed="1" failed="0" notExecuted="1" /></ResultSummary></TestRun>')
@@ -462,7 +469,9 @@ function Invoke-CoverageChild { throw 'Unexpected elevated child' }
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'report-called')) $true 'noninteractive reports'
     $arguments = Get-Content -LiteralPath (Join-Path $managedFixture 'dotnet-arguments.json') -Raw | ConvertFrom-Json
     Assert-Equal ($arguments -contains 'TestCategory!=RequiresAdmin') $true 'noninteractive skips admin tests'
-    Assert-Equal ($arguments -contains '-p:CoverletOutputFormat=cobertura') $true 'noninteractive Cobertura'
+    Assert-Equal ($arguments -contains '-p:CoverletOutputFormat=json%2Ccobertura') $true 'noninteractive JSON and Cobertura'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.json')) $true 'noninteractive keeps coverage.json'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.xml')) $true 'noninteractive Cobertura keeps its name'
 
     # Task 2: Non-elevated operation smokes
     # 1. Native non-elevated CLI smoke

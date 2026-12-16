@@ -5,8 +5,8 @@ nightly's), and with the figures recorded by hand in tools/nightly-coverage-floo
 points or more is printed one per line; nothing is printed when none did. A drop under 0.1 points is ignored in one
 comparison, but the recorded figures do not move with the nights, so ten successive drops of 0.09 add up to 0.9 against
 them and are reported. The comparison is exact decimal arithmetic: a drop of exactly 0.10 is reported, 0.09 is not.
-Measurements are the managed line and branch figures per platform (printed to two decimals) and the native figures the
-report carries. A native line that carries its "(covered out of total)" counts is compared from the counts, not from the
+Measurements are the combined managed line and branch figures (printed to two decimals; the per-platform managed rows
+are published, not compared) and the native figures the report carries. A native line that carries its "(covered out of total)" counts is compared from the counts, not from the
 percentage printed to one decimal, so one line flipping is never a 0.1 point drop; a native figure without counts (a
 recorded figure) is compared as printed. The rule
 follows schoen-lab's ci/test_delta.py apart from that tolerance, and it is advice, never a failure. A measurement
@@ -41,7 +41,12 @@ def measurements(text):
             continue
         if platform is None:
             continue
-        if line.startswith("| Managed coverage |") and index + 2 < len(lines):
+        # Only the combined managed figures are compared; the per-platform rows are published, not alerted on.
+        if (
+            platform == "Combined"
+            and line.startswith("| Managed coverage |")
+            and index + 2 < len(lines)
+        ):
             row = re.fullmatch(
                 rf"\| [^|]+ \| {PERCENT} \| {PERCENT} \|", lines[index + 2]
             )
@@ -124,7 +129,14 @@ def main(argv=None):
         recorded_text = read(arguments.recorded)
         current_text = read(arguments.current)
         found = decreases(previous_text, current_text, recorded_text)
-    except (OSError, ValueError, KeyError, AttributeError) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        ArithmeticError,
+    ) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     for line in found:
         sys.stdout.write(line + "\n")

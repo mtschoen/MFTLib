@@ -270,6 +270,8 @@ generate-test-report|tools/coverage_decrease.py
 generate-test-report|tools/test_coverage_decrease.py
 generate-test-report|tools/coverage_floor.py
 generate-test-report|tools/test_coverage_floor.py
+generate-test-report|tools/combine_coverage.py
+generate-test-report|tools/test_combine_coverage.py
 generate-test-report|tools/nightly-coverage-floors.json
 nightly-alert|tools/nightly_alert_issue.py
 nightly-alert|tools/test_nightly_alert_issue.py
@@ -1215,6 +1217,7 @@ Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test the coverage decrease tool: run_generate_test_report
 Test the coverage floor tool: run_generate_test_report
+Test the coverage combiner: run_generate_test_report
 Test the nightly alert script: run_nightly_alert
 Test the verified-tree lookup: run_verified_tree
 Test the added-lines report script: run_added_lines

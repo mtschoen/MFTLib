@@ -54,6 +54,8 @@ changed_files_path_scope_rules=(
     'tools/test_coverage_decrease.py' generate-test-report
     'tools/coverage_floor.py' generate-test-report
     'tools/test_coverage_floor.py' generate-test-report
+    'tools/combine_coverage.py' generate-test-report
+    'tools/test_combine_coverage.py' generate-test-report
     'tools/nightly-coverage-floors.json' generate-test-report
     'scripts/test-release-offline.sh' release-offline
     'scripts/test-release-package-validation.ps1' release-offline

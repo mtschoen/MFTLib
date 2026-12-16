@@ -327,6 +327,7 @@ jobs:
           name: windows-coverage
           path: |
             MFTLib.Tests/coverage.xml
+            MFTLib.Tests/coverage.json
             MFTLib.Tests/coverage-report/**
             MFTLib.Tests/coverage-run.stdout.log
             MFTLib.Tests/coverage-run.stderr.log
@@ -478,6 +479,10 @@ jobs:
       - name: Test the coverage floor tool
         if: steps.changed-files.outputs.run_generate_test_report != 'false'
         run: python3 -B tools/test_coverage_floor.py
+
+      - name: Test the coverage combiner
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        run: python3 -B tools/test_combine_coverage.py
 
       - name: Test the nightly alert script
         if: steps.changed-files.outputs.run_nightly_alert != 'false'

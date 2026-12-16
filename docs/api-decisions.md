@@ -58,13 +58,19 @@ replaces the quiet gate.
 
 **Decision (owner rulings 2026-12-07 and 2026-12-15, [issue 1316](/schoen/MFTLib/issues/1316)):** the nightly run
 fails when any gated coverage figure is below its own tracked threshold, each starting at 80 percent and raised alone:
-Windows managed line and branch, Linux managed line and branch, Windows native line, and Linux native line, function and
-branch. Windows native branch is not gated, because the collector records no native branch data. The thresholds are one
+the combined managed line and branch, Windows native line, and Linux native line, function and branch. Windows native
+branch is not gated, because the collector records no native branch data. The thresholds are one
 file, `tools/nightly-coverage-floors.json`. A figure that is missing, unreadable or not a number fails closed. The
 failure and the nightly alert name the figure, its value and its threshold. Pull requests and merge-train runs never
 fail on these thresholds. The Windows native step collects every non-admin test (`TestCategory!=RequiresAdmin`), and the
 Linux native figures come from `gcovr --exclude-throw-branches`. The decrease alert stays beside the floor and ignores
 drops under 0.1 points; the figures recorded in the same file catch slow erosion.
+
+**Combined managed coverage (owner ruling 2026-12-15, [issue 1475](/schoen/MFTLib/issues/1475)):** the managed line and
+branch figures that are gated are the Windows and Linux coverage combined: a line or branch counts as covered when either
+platform's tests run it. The combination is exact (coverlet JSON, per-branch identity), generated sources are included,
+the Linux managed coverage run is a Release build, a skipped Windows run leaves the combined figures not measured, and
+the per-platform managed figures are published but neither gated nor alerted on.
 
 **Reason:** a floor that fails the run keeps coverage from sliding unnoticed, and one threshold per figure lets each be
 ratcheted toward 100 percent where that is reachable. The smoke selection measured Windows native line coverage at 42

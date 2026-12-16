@@ -28,7 +28,8 @@ preflight_execute() {
         aislop-tests) pwsh -NoProfile -File scripts/ci-aislop.tests.ps1 ;;
         coverage-status) pwsh -NoProfile -File scripts/test-coverage-status.ps1 ;;
         generate-test-report) python3 -B tools/test_generate_test_report.py && python3 -B tools/test_coverage_decrease.py &&
-            python3 -B tools/test_coverage_floor.py ;;
+            python3 -B tools/test_coverage_floor.py &&
+            python3 -B tools/test_combine_coverage.py ;;
         release-offline) bash scripts/test-release-offline.sh ;;
         windows)
             pwsh -NoProfile -File scripts/run-tests.ps1 &&

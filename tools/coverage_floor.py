@@ -1,9 +1,13 @@
 """Fail when a nightly coverage figure is below its tracked threshold (tools/nightly-coverage-floors.json).
 
 The nightly coverage floor reads the figures straight from the coverage artifacts of the `windows-coverage` and
-`linux-coverage` jobs and compares each with its own threshold. Eight figures are gated: Windows managed line and
-branch, Linux managed line and branch, Windows native line, and Linux native line, function and branch. Windows native
-branch is not gated because Microsoft.CodeCoverage.Console records no native branch data.
+`linux-coverage` jobs and compares each with its own threshold. Six figures are gated: the combined managed line
+and branch (a line or branch counts as covered when either platform's tests ran it; tools/combine_coverage.py), Windows
+native line, and Linux native line, function and branch. Windows native branch is not gated because
+Microsoft.CodeCoverage.Console records no native branch data. The per-platform managed figures are published but not
+gated. A deliberately skipped Windows run (--windows-skipped) leaves the combined figures not measured: nothing is
+gated in their place and no single-platform figure is substituted. A Windows run that ran but left a missing,
+unreadable or wrong report fails closed, as does any Linux defect.
 
 A figure that is missing, unreadable or not a number counts as below its threshold. Every violation is printed on
 standard output, one per line, naming the figure, its value and its threshold; the exit status is 1 when there is
@@ -21,12 +25,12 @@ from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from xml.etree import ElementTree
 
+from combine_coverage import CombineError, combine
+
 FIGURES = (
-    "Windows managed line",
-    "Windows managed branch",
+    "Combined managed line",
+    "Combined managed branch",
     "Windows native line",
-    "Linux managed line",
-    "Linux managed branch",
     "Linux native line",
     "Linux native function",
     "Linux native branch",
@@ -66,13 +70,21 @@ def cobertura_root(path):
     return root
 
 
-def managed_figures(path, platform):
-    root = cobertura_root(path)
+def combined_figures(windows, linux, notes):
+    """The combined managed figures, or the CombineError that stopped them; mismatch statistics go to `notes`."""
+    result = combine(windows, linux)
+    notes.extend(result.summary())
+
+    def figure(kind):
+        try:
+            covered, total = result.percent(kind)
+        except CombineError as error:
+            raise FigureError(str(error)) from error
+        return percentage(Decimal(covered) * HUNDRED / Decimal(total))
+
     return {
-        f"{platform} managed {measure}": lambda name=name: rate_percentage(
-            root.get(name)
-        )
-        for measure, name in (("line", "line-rate"), ("branch", "branch-rate"))
+        "Combined managed line": lambda: figure("line"),
+        "Combined managed branch": lambda: figure("branch"),
     }
 
 
@@ -91,7 +103,7 @@ def windows_native_figures(path):
 def linux_native_figures(path):
     try:
         lines = path.read_text(encoding="utf-8-sig").splitlines()
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise FigureError(f"unreadable {path.name}: {error}") from error
     found = {}
     for line in lines:
@@ -128,39 +140,39 @@ def single_file(directory, name):
     return matches[0]
 
 
-def collect(arguments):
-    """Map each applicable figure to a zero-argument reader, or to the FigureError that stopped its source."""
+def collect(arguments, notes):
+    """Map each applicable figure to a zero-argument reader, or to the error that stopped its source."""
     sources = {}
 
     def load(reader, names):
         try:
             readers = reader()
-        except FigureError as error:
-            sources.update(dict.fromkeys(names, error))
+        except (FigureError, CombineError, OSError, ValueError) as error:
+            sources.update(dict.fromkeys(names, FigureError(str(error))))
         else:
             sources.update({name: readers[name] for name in names})
 
     linux = arguments.linux_artifact
     load(
-        lambda: managed_figures(single_file(linux, "coverage.cobertura.xml"), "Linux"),
-        ("Linux managed line", "Linux managed branch"),
-    )
-    load(
         lambda: linux_native_figures(single_file(linux, "summary.txt")),
         ("Linux native line", "Linux native function", "Linux native branch"),
     )
-    if not arguments.windows_skipped:
-        windows = arguments.windows_artifact
-        load(
-            lambda: managed_figures(single_file(windows, "coverage.xml"), "Windows"),
-            ("Windows managed line", "Windows managed branch"),
+    if arguments.windows_skipped:
+        notes.append(
+            "Combined managed figures: not measured, the Windows run was skipped"
         )
-        load(
-            lambda: windows_native_figures(
-                single_file(windows, "native-coverage.cobertura.xml")
-            ),
-            ("Windows native line",),
-        )
+        return sources
+    windows = arguments.windows_artifact
+    load(
+        lambda: combined_figures(windows, linux, notes),
+        ("Combined managed line", "Combined managed branch"),
+    )
+    load(
+        lambda: windows_native_figures(
+            single_file(windows, "native-coverage.cobertura.xml")
+        ),
+        ("Windows native line",),
+    )
     return sources
 
 
@@ -232,8 +244,9 @@ def main(argv=None):
     except ValueError as error:
         sys.stdout.write(f"coverage floors: {error}\n")
         return 1
-    problems, table = violations(floors, collect(arguments))
-    sys.stderr.write("\n".join(table) + "\n")
+    notes = []
+    problems, table = violations(floors, collect(arguments, notes))
+    sys.stderr.write("\n".join([*notes, *table]) + "\n")
     for problem in problems:
         sys.stdout.write(problem + "\n")
     return 1 if problems else 0

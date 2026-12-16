@@ -117,7 +117,7 @@ test_nightly_report_order() (
     local fixture="$scratch/nightly" measured line summary=false body=false output_text
     mkdir -p "$fixture/tools" "$fixture/artifacts/test-report-linux/managed" "$fixture/bin"
     cd "$fixture"
-    cp "$root"/tools/{generate_test_report,coverage_decrease}.py tools/
+    cp "$root"/tools/{generate_test_report,coverage_decrease,combine_coverage}.py tools/
     cp "$root"/tools/nightly-coverage-floors.json tools/
     git init -q -b main
     git config user.name 'Report fixture'
@@ -133,6 +133,7 @@ test_nightly_report_order() (
         '<Results><UnitTestResult outcome="Passed"/></Results>' \
         '<TestDefinitions><UnitTest storage="mftlib.tests.dll"/></TestDefinitions></TestRun>' > "$linux/managed.trx"
     printf '<coverage line-rate="0.95" branch-rate="0.95"/>\n' > "$linux/managed/coverage.cobertura.xml"
+    printf 'lines: 95.0%% (950 out of 1000)\n' > "$linux/summary.txt"
     python3 -B tools/generate_test_report.py --windows-skipped --linux-artifact "$linux" \
         --commit "$measured" --run-id 20 --generated-at 2026-12-07T12:00:00Z --output-path TEST-REPORT.md
     git add TEST-REPORT.md
@@ -166,6 +167,7 @@ CURL
     chmod +x "$fixture/bin/curl"
     export PATH="$fixture/bin:$PATH"
     printf '<coverage line-rate="0.94" branch-rate="0.95"/>\n' > "$linux/managed/coverage.cobertura.xml"
+    printf 'lines: 94.0%% (940 out of 1000)\n' > "$linux/summary.txt"
 
     export WORKFLOW_RUN=10
     export CREATED_AT=2026-12-07T12:30:00+01:00
@@ -189,7 +191,7 @@ CURL
     [[ "$nl$output_text" == *"${nl}Workflow run: 30$nl"* ]]
     slurp output_text "$RUNNER_TEMP/coverage-decreases.txt"
     output_text="${output_text//$'\r'$'\n'/$nl}"
-    [[ "$nl$output_text$nl" == *"${nl}Linux managed line: 95.00% -> 94.00% (-1.00)$nl"* ]]
+    [[ "$nl$output_text$nl" == *"${nl}Linux native line: 95% -> 94% (-1)$nl"* ]]
 )
 checks=$((checks + 1))
 test_nightly_report_order

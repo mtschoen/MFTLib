@@ -9,6 +9,8 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from xml.etree import ElementTree
 
+from combine_coverage import CombineError, combine
+
 
 def test_counts(root):
     counters = root.findall("{*}ResultSummary/{*}Counters")
@@ -155,6 +157,47 @@ def windows_native_lines(path):
     ]
 
 
+def percent_text(covered, total):
+    with localcontext() as context:
+        context.rounding = ROUND_HALF_UP
+        return f"{Decimal(covered) * 100 / Decimal(total):.2f}%"
+
+
+def combined_lines(windows_artifact, linux_artifact):
+    """The combined managed section: a line or branch counts as covered when either platform's tests ran it."""
+    if windows_artifact is None:
+        return [
+            "## Combined",
+            "",
+            "Combined managed figures: not measured, the Windows run was skipped.",
+            "",
+        ]
+    try:
+        result = combine(windows_artifact, linux_artifact)
+        line_covered, line_total = result.percent("line")
+        branch_covered, branch_total = result.percent("branch")
+    except CombineError as error:
+        raise ValueError(f"Combined managed coverage: {error}") from error
+    counts = (
+        f"Combined counts: lines {line_covered} out of {line_total}; "
+        f"branches {branch_covered} out of {branch_total}."
+    )
+    return [
+        "## Combined",
+        "",
+        "| Managed coverage | Line | Branch |",
+        "| --- | ---: | ---: |",
+        markdown_row(
+            "coverage.json",
+            percent_text(line_covered, line_total),
+            percent_text(branch_covered, branch_total),
+        ),
+        "",
+        counts,
+        "",
+    ]
+
+
 def utc_timestamp(text):
     if not re.fullmatch(
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
@@ -205,6 +248,10 @@ def generate_report(arguments):
             "Linux", linux / "managed.trx", linux / "managed/coverage.cobertura.xml"
         ),
         *native_lines(linux / "summary.txt"),
+        *combined_lines(
+            None if arguments.windows_skipped else arguments.windows_artifact,
+            arguments.linux_artifact,
+        ),
         "Full TRX and coverage reports are retained as CI artifacts.",
         "",
     ]

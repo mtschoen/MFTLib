@@ -4,6 +4,7 @@
 # Outputs:
 #   coverage-report/managed.trx             -  managed test results (Counters element has the totals)
 #   coverage-report/commit.txt              -  tested commit SHA
+#   coverage-report/checkout-root.txt       -  checkout directory the coverage documents are under
 #   coverage-report/index.html              -  native (gcovr) HTML
 #   coverage-report/summary.txt             -  native text summary
 #   coverage-report/managed/coverage.cobertura.xml   -  managed (coverlet) cobertura
@@ -151,7 +152,7 @@ if [[ "${1:-}" == "--query-instrumentation-only" ]]; then
 fi
 
 # Any failure, including a missing prerequisite or a failed build, must not leave stale evidence behind.
-rm -f "$REPORT_DIR/managed.trx" "$REPORT_DIR/query-instrumentation.trx" "$REPORT_DIR/commit.txt" "$MANAGED_REPORT_DIR/test-results/managed.trx"
+rm -f "$REPORT_DIR/managed.trx" "$REPORT_DIR/query-instrumentation.trx" "$REPORT_DIR/commit.txt" "$REPORT_DIR/checkout-root.txt" "$MANAGED_REPORT_DIR/test-results/managed.trx"
 
 NATIVE_OUTPUT_SUPPLIED=false
 if [ "${1:-}" = "--native-output-supplied" ]; then
@@ -203,6 +204,7 @@ echo "==> [managed] dotnet test with coverlet"
 export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=120000
 export MFTLIB_EXPECT_QUERY_TESTS=0
 dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
+    -c Release \
     -p:MFTLibNativeLinuxFlavor=Coverage \
     --no-restore \
     --filter "$FILTER" \
@@ -211,8 +213,8 @@ dotnet test "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" \
     --logger 'trx;LogFileName=managed.trx' \
     --logger "console;verbosity=minimal" \
     /p:CollectCoverage=true \
-    /p:CoverletOutput="$MANAGED_REPORT_DIR/coverage.cobertura.xml" \
-    /p:CoverletOutputFormat=cobertura
+    /p:CoverletOutput="$MANAGED_REPORT_DIR/coverage" \
+    /p:CoverletOutputFormat=json%2Ccobertura
 
 # Summary evidence for the CI artifact: the TRX file (its Counters element carries the totals) and the commit.
 cp "$MANAGED_REPORT_DIR/test-results/managed.trx" "$REPORT_DIR/managed.trx"
@@ -221,6 +223,8 @@ if ! commit_sha=$(git -C "$ROOT" rev-parse HEAD); then
     exit 1
 fi
 printf '%s\n' "$commit_sha" > "$REPORT_DIR/commit.txt"
+# The checkout root the coverlet documents are under (tools/combine_coverage.py reads it beside commit.txt).
+printf '%s\n' "$ROOT" > "$REPORT_DIR/checkout-root.txt"
 
 # --- Native coverage report ---------------------------------------------------
 
