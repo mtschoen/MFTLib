@@ -200,6 +200,43 @@ public sealed class BlockFileRangedFlushTests : IDisposable
     }
 
     [TestMethod]
+    public void FlushRange_WindowsHostInput_UsesTheWindowsFlushArm()
+    {
+        using var block = TestBlocks.Create(_blockPath);
+        var ranges = new List<(long Start, long End)>();
+        block.Hooks._flushViewRange = (start, end) =>
+        {
+            ranges.Add((start, end));
+            return 0;
+        };
+        block.Hooks._synchronizeViewRange = (_, _, _) => throw new InvalidOperationException("wrong flush arm");
+
+        block.FlushRange(3, 17, isWindows: true, OSPlatform.Create("UNRECOGNIZED"));
+
+        Assert.AreSequenceEqual([(3L, 17L)], ranges);
+    }
+
+    [TestMethod]
+    [DataRow("LINUX", 6)]
+    [DataRow("OSX", 0x12)]
+    public void FlushRange_UnixHostInput_UsesTheSynchronizeArm(string platform, int expectedFlag)
+    {
+        using var block = TestBlocks.Create(_blockPath);
+        var calls = new List<(long Start, long End, int Flag)>();
+        block.Hooks._flushViewRange = (_, _) => throw new InvalidOperationException("wrong flush arm");
+        block.Hooks._synchronizeViewRange = (start, end, flag) =>
+        {
+            calls.Add((start, end, flag));
+            return 0;
+        };
+        var pageBytes = (long)Environment.SystemPageSize;
+
+        block.FlushRange(pageBytes + 7, pageBytes + 100, isWindows: false, OSPlatform.Create(platform));
+
+        Assert.AreSequenceEqual([(pageBytes, pageBytes + 100, expectedFlag)], calls);
+    }
+
+    [TestMethod]
     public void ClassifyPlatform_OnlyLinuxAndMacOsAreRecognized()
     {
         Assert.AreEqual(OSPlatform.Linux, BlockFile.ClassifyPlatform(isLinux: true, isMacOs: false));

@@ -21,9 +21,10 @@ sealed unsafe partial class BlockFile
     ///     True when the operating system accepted the trim or the view holds no whole page; false when the block
     ///     is being disposed or the native call failed. The trim is advisory.
     /// </returns>
-    internal bool TryReleaseResidentPages()
+    internal bool TryReleaseResidentPages() => TryReleaseResidentPages(Environment.SystemPageSize);
+
+    internal bool TryReleaseResidentPages(long pageBytes)
     {
-        var pageBytes = (long)Environment.SystemPageSize;
         var start = 0L;
         var end = AlignDown(Length, pageBytes);
         if (end <= start)
@@ -61,5 +62,5 @@ sealed unsafe partial class BlockFile
         return Libc.MemoryAdvise(pointer + start, length, Libc.AdviseDontNeed) == 0 ? 0 : Marshal.GetLastWin32Error();
     }
 
-    static int ExpectedTrimError(int error) => error == ErrorNotLocked ? 0 : error;
+    internal static int ExpectedTrimError(int error) => error == ErrorNotLocked ? 0 : error;
 }

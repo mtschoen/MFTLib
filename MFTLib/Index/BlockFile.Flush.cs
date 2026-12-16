@@ -54,15 +54,19 @@ sealed unsafe partial class BlockFile
         return Kernel32.FlushViewOfFile(pointer + start, (nuint)(end - start)) ? 0 : Marshal.GetLastWin32Error();
     }
 
-    void FlushRange(long start, long end)
+    void FlushRange(long start, long end) =>
+        FlushRange(start, end, OperatingSystem.IsWindows(),
+            ClassifyPlatform(OperatingSystem.IsLinux(), OperatingSystem.IsMacOS()));
+
+    internal void FlushRange(long start, long end, bool isWindows, OSPlatform unixPlatform)
     {
-        if (OperatingSystem.IsWindows())
+        if (isWindows)
         {
             FlushViewWithRetry(start, end);
             return;
         }
 
-        SynchronizeRange(start, end, ClassifyPlatform(OperatingSystem.IsLinux(), OperatingSystem.IsMacOS()));
+        SynchronizeRange(start, end, unixPlatform);
     }
 
     /// <summary>

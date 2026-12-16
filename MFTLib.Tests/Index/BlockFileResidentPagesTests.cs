@@ -30,6 +30,29 @@ public class BlockFileResidentPagesTests
     }
 
     [TestMethod]
+    public void TryReleaseResidentPages_ViewSmallerThan64KPage_SucceedsWithoutTrimming()
+    {
+        using var directory = new TempDirectory("mftlib-trim-small-page");
+        using var block = TestBlocks.Create(Path.Combine(directory.Path, "T-000000000BADF00D.mlix"),
+            slotCapacity: 1, namePoolCapacity: 64, deltaCapacity: 1);
+        Assert.IsLessThan(65536, block.Length);
+        var calls = 0;
+        block.Hooks._trimViewRange = (_, _) => ++calls;
+
+        Assert.IsTrue(block.TryReleaseResidentPages(65536));
+
+        Assert.AreEqual(0, calls);
+    }
+
+    [TestMethod]
+    [DataRow(158, 0)]
+    [DataRow(87, 87)]
+    public void ExpectedTrimError_OnlyNotLockedIsSuccess(int error, int expected)
+    {
+        Assert.AreEqual(expected, BlockFile.ExpectedTrimError(error));
+    }
+
+    [TestMethod]
     public void TryReleaseResidentPages_DisposedBlock_DoesNotTrim()
     {
         using var directory = new TempDirectory("mftlib-trim-disposed");
