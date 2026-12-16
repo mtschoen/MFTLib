@@ -213,7 +213,7 @@ sealed class EnumerationWalkScheduler : IDisposable
             _stopSource.Cancel();
         }
 
-        _channel.Writer.TryComplete();
+        // The channel stays open: the token releases blocked writers, and a write into a closed channel would fault.
 
         foreach (var job in _outstandingJobs)
         {
