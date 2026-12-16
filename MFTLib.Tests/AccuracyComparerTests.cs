@@ -249,7 +249,7 @@ public sealed class AccuracyComparerTests
                 [linkTwo] = Unchanged(4, links: 2, record: 20),
                 [phantom] = null,
                 [unopened] = null,
-                [misattributed] = Unchanged(4, links: 1, record: 99),
+                [misattributed] = null,
                 [unverifiedAlias] = Unchanged(4, links: 2, record: 30)
             });
 

@@ -340,6 +340,7 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(1000L, result.PeakWorkingSetBytes);
         Assert.AreEqual(expectedMethod, result.Method);
         Assert.AreEqual(Environment.ProcessId, result.ProcessId);
+        await capture.DisposeAsync();
     }
 
     [TestMethod]

@@ -334,6 +334,58 @@ public class WatchArgumentsTests
     }
 
     [TestMethod]
+    [DataRow(null, null)]
+    [DataRow("2147483647", int.MaxValue)]
+    [DataRow("3", 3)]
+    public void ArgumentReader_Integer_ReturnsTheParsedValue(string? text, int? expected)
+    {
+        string[] arguments = text is null ? [] : ["--count", text];
+        var reader = new ArgumentReader(arguments);
+
+        Assert.AreEqual(expected, reader.Integer("--count"));
+        Assert.IsNull(reader.Error);
+    }
+
+    [TestMethod]
+    [DataRow("2147483648", "Option --count must be at most 2147483647.")]
+    [DataRow("-3", "Option --count needs a whole number, not '-3'.")]
+    [DataRow("abc", "Option --count needs a whole number, not 'abc'.")]
+    [DataRow("--other", "Option --count needs a value.")]
+    public void ArgumentReader_Integer_RejectsInvalidInput(string text, string expectedError)
+    {
+        var reader = new ArgumentReader(["--count", text]);
+
+        Assert.IsNull(reader.Integer("--count"));
+        Assert.AreEqual(expectedError, reader.Error);
+    }
+
+    [TestMethod]
+    [DataRow("", false)]
+    [DataRow("C", true)]
+    [DataRow("c:", true)]
+    [DataRow("1", false)]
+    [DataRow("CC", false)]
+    [DataRow("C:x", false)]
+    [DataRow("C;", false)]
+    [DataRow("é", false)]
+    public void ArgumentReader_IsRoot_AcceptsOnlyOneDriveLetterAndOptionalColon(string text, bool expected)
+    {
+        Assert.AreEqual(expected, ArgumentReader.IsRoot(text));
+    }
+
+    [TestMethod]
+    public void ArgumentReader_TextAndSupplied_ReportTheOptionsActuallyRead()
+    {
+        var reader = new ArgumentReader(["--name", "value", "--other"]);
+
+        Assert.AreEqual("value", reader.Text("--name"));
+        Assert.IsNull(reader.Text("--missing"));
+        Assert.IsNull(reader.Text("--other"));
+        Assert.AreEqual("Option --other needs a value.", reader.Error);
+        Assert.AreSequenceEqual(["--name", "--other"], reader.Supplied);
+    }
+
+    [TestMethod]
     public void CacheTag_IsSmpw3() =>
         Assert.AreEqual(new CacheTag("SMPW", 3), WatchArguments.CacheTag);
 }

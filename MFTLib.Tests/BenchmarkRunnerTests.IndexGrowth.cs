@@ -54,6 +54,13 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    public async Task Run_IndexGrowth_DefaultIterations_ReportsThreeSamples()
+    {
+        Assert.AreEqual(0, await _runner.RunAsync(["index-growth", "--synthetic", "10"]), _output.ToString());
+        Assert.Contains("n=3", _output.ToString());
+    }
+
+    [TestMethod]
     [DataRow("--synthetic", "9")]
     [DataRow("--synthetic", "20000001")]
     [DataRow("--synthetic", "invalid")]

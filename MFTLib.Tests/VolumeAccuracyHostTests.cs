@@ -268,6 +268,17 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
+    public void ArgumentReader_Supplied_ListsOptionsInReadOrder()
+    {
+        var reader = new ArgumentReader(["--report", "accuracy.txt", "--compare-last-write"]);
+
+        Assert.AreEqual("accuracy.txt", reader.Text("--report"));
+        Assert.IsTrue(reader.Flag("--compare-last-write"));
+
+        Assert.AreSequenceEqual(["--report", "--compare-last-write"], reader.Supplied);
+    }
+
+    [TestMethod]
     [DataRow("--examples", "99999999999", "Option --examples must be at most 2147483647.")]
     [DataRow("--examples", "abc", "Option --examples needs a whole number, not 'abc'.")]
     [DataRow("--examples", "-3", "Option --examples needs a whole number, not '-3'.")]
@@ -347,6 +358,81 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         Assert.AreEqual(2, exitCode);
         Assert.Contains("Option --examples needs a whole number, not 'many'.", output.ToString());
         Assert.Contains("Usage: VolumeAccuracy DRIVE", output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Accuracy_UnknownLastWrite_IsNotComparedAsAZeroTimestamp()
+    {
+        WriteVolume();
+        var rows = AgreeingRows();
+        rows[2] = rows[2] with { IsLastWriteTimeUnknown = true };
+
+        var (exitCode, output) = await RunAsync(rows, "--compare-last-write");
+
+        Assert.AreEqual(0, exitCode, output);
+        Assert.Contains("Result: PASS, no unexplained differences.", output);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // only Windows asks whether the process is elevated
+    public void RunAndPause_EscapingFailure_PrintsTheErrorAndReturnsOne()
+    {
+        using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider())
+        {
+            _isElevated = () => throw new InvalidOperationException("root listing failed")
+        };
+
+        var exitCode = host.RunAndPause(["E"], ownsWindow: false);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("Error: InvalidOperationException: root listing failed", output.ToString());
+    }
+
+    [TestMethod]
+    public void Run_ElevatedChildDoesNotComplete_ReportsTheLogAndReturnsOne()
+    {
+        using var attended = new UnattendedEnvironmentScope(null);
+        using var output = new StringWriter();
+        var clock = new FakeTimeProvider();
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, clock)
+        {
+            _isElevated = () => false,
+            _canSelfElevate = () => true,
+            _messageBeep = _ => true,
+            _messageBox = (_, _, _, _) =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(5));
+                return SampleHost.MessageBoxResultOk;
+            },
+            _tryRunElevated = (_, _) => false
+        };
+
+        var exitCode = host.RunWithElevation(["E"], ElevationNeed.SelfElevate, () => 0);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("THE ELEVATED RUN DID NOT COMPLETE SUCCESSFULLY.", output.ToString());
+        Assert.Contains(host.OutputLogPath, output.ToString());
+    }
+
+    [TestMethod]
+    public void Run_WrappedFailure_NamesEveryInnerExceptionWithoutAStackTrace()
+    {
+        using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _reports.Path, new FakeTimeProvider())
+        {
+            _isElevated = () => true
+        };
+
+        var exitCode = host.RunWithElevation(["E"], ElevationNeed.SelfElevate, () =>
+            throw new AggregateException("outer failure", new IOException("inner detail", new InvalidOperationException("root cause"))));
+
+        Assert.AreEqual(1, exitCode);
+        var report = File.ReadAllText(host.OutputLogPath);
+        Assert.Contains("Error: AggregateException: outer failure", report);
+        Assert.Contains("caused by IOException: inner detail", report);
+        Assert.Contains("caused by InvalidOperationException: root cause", report);
+        Assert.DoesNotContain("   at ", report);
     }
 
     [TestMethod]

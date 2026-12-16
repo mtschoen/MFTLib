@@ -86,6 +86,21 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    public async Task Run_IndexStorage_ClockFailure_ReportsErrorAndReturnsOne()
+    {
+        using var output = new StringWriter();
+        var runner = new BenchmarkRunner(output, new ThrowingClock());
+
+        Assert.AreEqual(1, await runner.RunAsync(["index-storage", "--synthetic", "6"]));
+        Assert.Contains("Error: injected clock failure", output.ToString());
+    }
+
+    sealed class ThrowingClock : TimeProvider
+    {
+        public override long GetTimestamp() => throw new InvalidOperationException("injected clock failure");
+    }
+
+    [TestMethod]
     public async Task Run_IndexStorage_WithoutSyntheticCount_PrintsUsage()
     {
         Assert.AreEqual(1, await _runner.RunAsync(["index-storage"]));

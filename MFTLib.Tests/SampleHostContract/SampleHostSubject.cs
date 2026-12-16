@@ -35,5 +35,7 @@ abstract class SampleHostSubject(FakeTimeProvider clock)
     public abstract int RunGated(string[] arguments, Func<int> run);
 
     public abstract void PauseBeforeExit(bool ownsWindow);
+    public abstract bool OwnsConsoleWindow();
+    public abstract TextReader CreateConsoleInput();
     public abstract IProgress<IndexScanProgress> CreateReporter(TextWriter writer);
 }

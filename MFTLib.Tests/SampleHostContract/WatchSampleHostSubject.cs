@@ -48,5 +48,9 @@ sealed class WatchSampleHostSubject(TextWriter output, TextReader input, FakeTim
 
     public override void PauseBeforeExit(bool ownsWindow) => _host.PauseBeforeExit(ownsWindow);
 
+    public override bool OwnsConsoleWindow() => SampleHost.OwnsConsoleWindowNative();
+
+    public override TextReader CreateConsoleInput() => ConsoleKeyReader.Create();
+
     public override IProgress<IndexScanProgress> CreateReporter(TextWriter writer) => new SampleHost.PhaseReporter(writer);
 }

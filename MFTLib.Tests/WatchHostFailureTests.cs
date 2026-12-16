@@ -38,6 +38,25 @@ public class WatchHostFailureTests
     }
 
     [TestMethod]
+    public void RunAndPause_AggregateFailure_PrintsEveryInnerException()
+    {
+        using var attended = new UnattendedEnvironmentScope(null);
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
+        {
+            _isElevated = () => throw new AggregateException("outer failure",
+                new IOException("first detail"), new InvalidOperationException("second detail"))
+        };
+
+        var result = host.RunAndPause(["rescan", "C", "--cache-directory", "cache"], ownsWindow: false);
+
+        Assert.AreEqual(1, result);
+        Assert.Contains("Error: AggregateException: outer failure (first detail) (second detail)", lines);
+        Assert.Contains("  caused by IOException: first detail", lines);
+        Assert.Contains("  caused by InvalidOperationException: second detail", lines);
+    }
+
+    [TestMethod]
     public void RunAndPause_AVerbThrowsInAShellOwnedConsole_DoesNotWait()
     {
         using var attended = new UnattendedEnvironmentScope(null);

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Benchmark;
 using MFTLib.Index;
+using MFTLib.Tests.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -46,6 +48,22 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, rowCalls);
         var unknown = Assert.ThrowsExactly<ArgumentException>(() => passes.Run("bogus"));
         Assert.Contains("Unknown MFT enumeration row pass 'bogus'", unknown.Message);
+    }
+
+    [TestMethod]
+    public async Task MftEnumerationPasses_RootOnlyIndex_AnchorsSubtreeAtTheRoot()
+    {
+        using var builder = new SyntheticBlockBuilder('T');
+        builder.AddRoot(builder.DirectoryPath);
+        builder.Complete(DateTime.UnixEpoch);
+        await using var index = await FileIndex.OpenAsync(builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly })
+            .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), builder.DirectoryPath,
+                builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+        var passes = MftEnumerationPasses.Prepare(index);
+
+        var result = passes.Run(BenchmarkRunner.MftEnumerationSearchSubtree);
+
+        Assert.AreEqual(1, result.Count);
     }
 
     internal static string BlockText(string output, string block)

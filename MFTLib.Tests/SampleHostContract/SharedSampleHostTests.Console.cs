@@ -49,6 +49,27 @@ partial class SharedSampleHostTests
     }
 
     [TestMethod]
+    public void ConsoleInput_RedirectedConsole_UsesTheRedirectedReader()
+    {
+        var input = Probe.CreateConsoleInput();
+
+        if (Console.IsInputRedirected)
+        {
+            Assert.AreSame(Console.In, input);
+        }
+        else
+        {
+            Assert.AreNotSame(Console.In, input);
+        }
+    }
+
+    [TestMethod]
+    public void OwnsConsoleWindow_RedirectedTestConsole_ReturnsFalse()
+    {
+        Assert.IsFalse(Probe.OwnsConsoleWindow());
+    }
+
+    [TestMethod]
     public void PhaseReporter_PrintsTheRootAndTheDirectoryWhenTheProducerReportsOne()
     {
         using var output = new StringWriter();

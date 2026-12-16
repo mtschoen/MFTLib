@@ -17,13 +17,14 @@ namespace MFTLib.Tests;
 public sealed class WatchHostModeTests : IDisposable
 {
     [TestMethod]
-    [DataRow("add-root {source}\n\n", "Added root {source}: producer Mft", 0)]
-    [DataRow("frobnicate\n\n", "Unknown command 'frobnicate'. Type add-root <path>, or press Enter to stop.", 0)]
-    [DataRow("add-root relative/path\n\n", "Root 'relative/path' is neither a drive nor a full path.", 0)]
-    [DataRow("", "Watching T. Type add-root <path> to watch another root, or press Enter to stop.", 0)]
-    [DataRow("add-root T\n\n", "Error adding root T:", 1)]
-    [DataRow("add-root {source}/missing\n\n", "Error adding root ", 1)]
-    public async Task Watch_InteractiveCommands_KeepOneScanAndStopCleanly(string inputTemplate, string expectedTemplate, int expectedExitCode)
+    [DataRow("add-root {source}\n\n", "Added root {source}: producer Mft", 0, true)]
+    [DataRow("frobnicate\n\n", "Unknown command 'frobnicate'. Type add-root <path>, or press Enter to stop.", 0, true)]
+    [DataRow("add-root relative/path\n\n", "Root 'relative/path' is neither a drive nor a full path.", 0, true)]
+    [DataRow("", "Watching T. Type add-root <path> to watch another root, or press Enter to stop.", 0, true)]
+    [DataRow("add-root T\n\n", "Error adding root T:", 1, true)]
+    [DataRow("add-root {source}/missing\n\n", "Error adding root ", 1, true)]
+    [DataRow("", "Watching T for 10 seconds.", 0, false)]
+    public async Task Watch_InteractiveCommands_KeepOneScanAndStopCleanly(string inputTemplate, string expectedTemplate, int expectedExitCode, bool interactive)
     {
         using var attended = new UnattendedEnvironmentScope(null);
         var source = Path.Combine(_directory, "src");
@@ -41,7 +42,8 @@ public sealed class WatchHostModeTests : IDisposable
         }));
         var lines = new List<string>();
         using var input = new StringReader(inputTemplate.Replace("{source}", source, StringComparison.Ordinal));
-        var host = new SampleHost(new LineCollectingWriter(lines), input, new FakeTimeProvider(), interactive: true,
+        var host = new SampleHost(new LineCollectingWriter(lines), input,
+            new AutoAdvanceClock(TimeSpan.FromSeconds(WatchArguments.DefaultSeconds)), interactive,
             prepareOptions: options => SyntheticVolumeFacts.Apply(options, 4242, volume: new VolumeKey('T'), volumeRootDirectory: _directory));
         var sessionLaunch = Task.FromResult(broker.Handle);
         var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
@@ -262,6 +264,25 @@ public sealed class WatchHostModeTests : IDisposable
         Assert.AreEqual(1, result);
         Assert.Contains(line => line.StartsWith("Error creating broker session: ", StringComparison.Ordinal), lines);
         Assert.DoesNotContain(line => line.StartsWith("Completed at", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+    }
+
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public void Run_ElevationStatusOffWindows_EnumeratesNoDrivesAndReportsTheProcess()
+    {
+        using var attended = new UnattendedEnvironmentScope(null);
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
+        {
+            _isElevated = () => false,
+            _canSelfElevate = () => false
+        };
+
+        var result = host.Run(["elevation-status"]);
+
+        Assert.AreEqual(0, result);
+        Assert.Contains($"Process: {Environment.ProcessPath}", lines);
+        Assert.Contains("Elevated: False; can self-elevate: False; unattended: False", lines);
     }
 
     SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null, Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
