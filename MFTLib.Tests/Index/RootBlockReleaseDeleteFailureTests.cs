@@ -14,19 +14,26 @@ public sealed class RootBlockReleaseDeleteFailureTests : IDisposable
 {
     readonly MemoryBlockStore _memory = new(new FakeTimeProvider());
     readonly FaultingBlockStore _store;
+    // Keeps the mapping reachable: its finalizer releases the block, and would otherwise race the test.
+    RootBlock? _rootBlock;
     readonly string _directory = Path.Combine(Path.GetTempPath(), $"mftlib-release-delete-{Guid.NewGuid():N}");
 
     public RootBlockReleaseDeleteFailureTests() => _store = new FaultingBlockStore(_memory);
 
-    public void Dispose() => _memory.Dispose();
+    public void Dispose()
+    {
+        GC.KeepAlive(_rootBlock);
+        _memory.Dispose();
+    }
 
     string Path1 => Path.Combine(_directory, "T-0000000000000001.mlix");
 
     RootBlockRelease CreateRelease()
     {
         _store.PrepareDirectory(_directory);
-        return new RootBlock(new VolumeKey('T'),
-            TestBlocks.Create(Path1, slotCapacity: 16, namePoolCapacity: 256, volumeSerial: 1, store: _store)).ReleaseState;
+        _rootBlock = new RootBlock(new VolumeKey('T'),
+            TestBlocks.Create(Path1, slotCapacity: 16, namePoolCapacity: 256, volumeSerial: 1, store: _store));
+        return _rootBlock.ReleaseState;
     }
 
     void Retire(string path)
