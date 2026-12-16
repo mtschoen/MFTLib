@@ -209,7 +209,7 @@ public class ElevatedEntryPointTests
         if (OperatingSystem.IsWindows())
         {
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, new string('a', 40000), BrokerDiagnostics.LogFileName) }];
-            foreach (var reservedName in new[] { "NUL", "CON", "COM1", "NUL.txt" })
+            foreach (var reservedName in new[] { "NUL", "CON", "COM1", "NUL.txt", "PRN", "AUX", "LPT9", "COM3", "con", "Aux.txt", "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b3", "CONIN$", "CONOUT$", "CONOUT$.txt" })
             {
                 yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, reservedName, BrokerDiagnostics.LogFileName) }];
             }
@@ -229,6 +229,30 @@ public class ElevatedEntryPointTests
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad|name.log") }];
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad?directory", "broker-diagnostics.ui.log") }];
         }
+    }
+
+    [TestMethod]
+    [DataRow("COM10")]
+    [DataRow("CONIN")]
+    [DataRow("COMX")]
+    [DataRow("LPT")]
+    [DataRow("CONOUT$$")]
+    public void RunBrokerIfRequested_DirectoryNamedLikeButNotAReservedDeviceName_IsAccepted(string directoryName)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Reserved device names are a Windows rule.");
+        }
+
+        var runner = new RecordingRunner();
+        var path = Path.Combine(InvalidDiagnosticsDirectory, directoryName, BrokerDiagnostics.LogFileName);
+
+        var handled = ElevatedEntryPoint.RunBrokerIfRequested(
+            ["--broker", "--pipe", "p", "--diag", "--diag-log", path], runner.RunBroker, runner.RecordExit);
+
+        Assert.IsTrue(handled);
+        Assert.AreEqual(1, runner.BrokerCalls);
+        Assert.IsEmpty(runner.ExitCodes);
     }
 
     [TestMethod]
