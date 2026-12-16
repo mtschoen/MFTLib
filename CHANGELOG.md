@@ -11,6 +11,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 
 ### Added
 
+- `FileEntry.Open(FileAccess, FileOptions, bool preserveLastAccess)` reads a file without moving its NTFS last-access time, by id and by path, and opens plainly when the file refuses the marker.
 - Same-key MFT views share one volume scan, mapped block, cache owner lock, journal watch and recovery. Each view keeps its own root, query borrows, disposal, anchors and watch request. Concurrent rescans coalesce into one running and at most one pending production.
 - The Watch sample accepts `add-root <path>` while watching; Enter or end of input stops the attended command loop.
 - `FileIndex` in `MFTLib.Index` holds one root: `OpenAsync`, `Status` for that root, and the queries `Search`, `Enumerate`, `EnumerateRows`, `Find` and `RootEntry`.

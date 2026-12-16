@@ -24,7 +24,7 @@ static partial class WindowsFileById
 
     [SupportedOSPlatform("windows")]
     internal static FileStream Open(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access, FileOptions options = FileOptions.None)
+        ulong expectedVolumeSerial, FileEntry.ByIdOpenMode mode)
     {
         if (expectedVolumeSerial == 0)
         {
@@ -40,15 +40,18 @@ static partial class WindowsFileById
                 Marshal.GetHRForLastWin32Error());
         }
 
-        var descriptor = new FileIdDescriptor
-        {
-            DwSize = (uint)Marshal.SizeOf<FileIdDescriptor>(),
-            Type = 0,
-            FileId = ((long)sequenceNumber << 48) | recordNumber
-        };
+        var fileId = ((long)sequenceNumber << 48) | recordNumber;
+        var desiredAccess = ToDesiredAccess(mode.Access);
+        var flags = (uint)mode.Options;
+        var fileHandle = mode.PreserveLastAccess
+            ? LastAccessMarker.TryOpenMarked((volumeHandle, fileId, desiredAccess, flags),
+                static (call, extraAccess) =>
+                    Kernel32.Hooks._openFileById(call.volumeHandle, call.fileId, call.desiredAccess | extraAccess, call.flags))
+            : null;
 
-        var fileHandle = OpenFileById(volumeHandle, ref descriptor, ToDesiredAccess(access), Kernel32.ShareAll,
-            IntPtr.Zero, (uint)options);
+        // A refused marked open continues here with the plain access right, so the failure, the serial check
+        // and the stream below are the one path every open takes.
+        fileHandle ??= Kernel32.Hooks._openFileById(volumeHandle, fileId, desiredAccess, flags);
         if (fileHandle.IsInvalid)
         {
             // Read before the handle is released, because disposing it can overwrite the last
@@ -70,11 +73,28 @@ static partial class WindowsFileById
                 $"The volume holding '{anyPathOnVolume}' does not have the expected serial; record {recordNumber} was not opened.");
         }
 
-        var isAsynchronous = (options & FileOptions.Asynchronous) != 0;
-        return new FileStream(fileHandle, access, BufferSizeFor(options), isAsynchronous);
+        return AsStream(fileHandle, mode.Access, mode.Options);
     }
 
-    static uint ToDesiredAccess(FileAccess access)
+    /// <summary>The stream over an opened <paramref name="handle" />, buffered and overlapped as <paramref name="options" /> ask.</summary>
+    internal static FileStream AsStream(SafeFileHandle handle, FileAccess access, FileOptions options) =>
+        new(handle, access, BufferSizeFor(options), (options & FileOptions.Asynchronous) != 0);
+
+    internal static SafeFileHandle NativeOpenFileById(SafeFileHandle volumeHint, long fileId, uint desiredAccess,
+        uint flagsAndAttributes)
+    {
+        var descriptor = new FileIdDescriptor
+        {
+            DwSize = (uint)Marshal.SizeOf<FileIdDescriptor>(),
+            Type = 0,
+            FileId = fileId
+        };
+
+        return OpenFileById(volumeHint, ref descriptor, desiredAccess, Kernel32.ShareAll, IntPtr.Zero,
+            flagsAndAttributes);
+    }
+
+    internal static uint ToDesiredAccess(FileAccess access)
     {
         return access switch
         {

@@ -185,7 +185,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
         using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
-            FileAccess.Read, FileEntry.NoBuffering);
+            new FileEntry.ByIdOpenMode(FileAccess.Read, FileEntry.NoBuffering));
 
         using var aligned = AlignedBuffer.Allocate(4096);
         Assert.AreEqual("unbuffered".Length, stream.Read(aligned.Span));
@@ -206,7 +206,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
         using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
-            FileAccess.Read, FileOptions.Asynchronous);
+            new FileEntry.ByIdOpenMode(FileAccess.Read, FileOptions.Asynchronous));
 
         Assert.IsTrue(stream.IsAsync);
         Assert.AreEqual("overlapped", new StreamReader(stream).ReadToEnd());
@@ -224,7 +224,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
         using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
-            FileAccess.Read, FileOptions.SequentialScan);
+            new FileEntry.ByIdOpenMode(FileAccess.Read, FileOptions.SequentialScan));
 
         Assert.IsFalse(stream.IsAsync);
     }

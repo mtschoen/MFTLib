@@ -124,6 +124,7 @@ MFTLib.Index.FileEntry :: method public Children(System.Threading.CancellationTo
 MFTLib.Index.FileEntry :: method public Equals(MFTLib.Index.FileEntry other) : bool
 MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access) : System.IO.FileStream
 MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options) : System.IO.FileStream
+MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options, bool preserveLastAccess) : System.IO.FileStream
 MFTLib.Index.FileEntry :: method public override Equals(object obj) : bool
 MFTLib.Index.FileEntry :: method public override GetHashCode() : int
 MFTLib.Index.FileEntry :: method public override ToString() : string

@@ -53,6 +53,8 @@ public class PublicMemberCallerTests
             "git-wizard GitWizard/Watch/IndexVolumeChangeSource.Journals.cs checks drive.Root.IsVolume before caching the indexed volume root path for live change path rewriting",
         ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions) : System.IO.FileStream"] =
             "file-wizard FileWizard/ContentFileReader.cs opens each hashed file with file.Open(FileAccess.Read, options) (lands in file-wizard's 0.3.0 pin-bump pull request)",
+        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions, System.Boolean) : System.IO.FileStream"] =
+            "file-wizard FileWizard/ContentFileReader.cs and FileWizard/ContentPrefilter.cs open each content read (edge check and full hash) with preserveLastAccess set from its read settings (lands in file-wizard's pull request after this one merges)",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =

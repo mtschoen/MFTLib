@@ -87,6 +87,8 @@ static partial class Kernel32
         internal Func<string, uint, uint, IntPtr, uint, uint, IntPtr, SafeFileHandle>
             _createFile = NativeCreateFile;
         internal DeviceIoControl _deviceIoControl = NativeDeviceIoControl;
+        internal Func<SafeFileHandle, long, uint, uint, SafeFileHandle> _openFileById = WindowsFileById.NativeOpenFileById;
+        internal Func<SafeFileHandle, bool> _markLastAccessUnchanged = LastAccessMarker.NativeMark;
         internal GetDiskSpaceInformation _getDiskSpaceInformation = NativeGetDiskSpaceInformation;
         internal ReadVolumeSerialByHandle _readVolumeSerialByHandle = HandleBoundFile.TryReadVolumeSerial;
         internal ReadVolumeSerialByRoot _readVolumeSerialByRoot = NativeReadVolumeSerialByRoot;
@@ -95,6 +97,8 @@ static partial class Kernel32
         {
             _createFile = NativeCreateFile;
             _deviceIoControl = NativeDeviceIoControl;
+            _openFileById = WindowsFileById.NativeOpenFileById;
+            _markLastAccessUnchanged = LastAccessMarker.NativeMark;
             _getDiskSpaceInformation = NativeGetDiskSpaceInformation;
             _readVolumeSerialByHandle = HandleBoundFile.TryReadVolumeSerial;
             _readVolumeSerialByRoot = NativeReadVolumeSerialByRoot;

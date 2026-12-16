@@ -9,7 +9,7 @@ public readonly partial record struct FileEntry
     /// <summary>Process-global test dependencies for opening MFT entries by file id.</summary>
     internal sealed class OpenDependencies
     {
-        internal Func<string, uint, ushort, ulong, FileAccess, FileOptions, FileStream> _openById = DefaultOpenById;
+        internal Func<string, uint, ushort, ulong, FileAccess, FileOptions, bool, FileStream> _openById = DefaultOpenById;
 
         internal void ResetToDefaults() => _openById = DefaultOpenById;
     }
@@ -45,7 +45,21 @@ public readonly partial record struct FileEntry
     ///     Other values, such as <see cref="FileOptions.SequentialScan" />, pass through to the handle unchanged.
     ///     Every exception <see cref="Open(FileAccess)" /> documents applies here too.
     /// </summary>
-    public FileStream Open(FileAccess access, FileOptions options)
+    public FileStream Open(FileAccess access, FileOptions options) => Open(access, options, preserveLastAccess: false);
+
+    /// <summary>
+    ///     Opens the underlying file like <see cref="Open(FileAccess, FileOptions)" />. With
+    ///     <paramref name="preserveLastAccess" /> true on Windows, the handle asks NTFS to leave the file's last-access
+    ///     time alone for everything it does, so reading through it does not move that time even while Windows
+    ///     last-access updates are on. The request is made by opening with <c>FILE_WRITE_ATTRIBUTES</c> added and
+    ///     calling <c>SetFileTime</c> with a last-access value of -1 before the stream is returned, by id and by path alike.
+    ///     A file that refuses the extra right (some system files owned by TrustedInstaller do), or a refused
+    ///     marker call, is opened plainly instead, never skipped and never reported, so that file's last access can
+    ///     still move. Off Windows the argument has no effect. With <see cref="FileAccess.Write" /> or
+    ///     <see cref="FileAccess.ReadWrite" /> the marker covers last access only; writing still changes the file's
+    ///     last-write time. Every exception <see cref="Open(FileAccess)" /> documents applies here too.
+    /// </summary>
+    public FileStream Open(FileAccess access, FileOptions options, bool preserveLastAccess)
     {
         var rootBlock = RootBlock;
         var pinned = PinnedRootBlock.Current(rootBlock);
@@ -61,6 +75,12 @@ public readonly partial record struct FileEntry
 
         if (rootBlock.ProducerKind == ProducerKind.Enumeration)
         {
+            if (preserveLastAccess && OperatingSystem.IsWindows() &&
+                LastAccessMarker.TryOpenByPath(Path, access, options) is { } marked)
+            {
+                return marked;
+            }
+
             return new FileStream(Path, new FileStreamOptions
             {
                 Mode = FileMode.Open,
@@ -77,13 +97,14 @@ public readonly partial record struct FileEntry
                 $"{this}: Root block {rootBlock.Root} has no configured root directory to open by file id.");
         }
 
-        return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access, options);
+        return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access, options,
+            preserveLastAccess);
     }
 
     static FileStream DefaultOpenById(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access, FileOptions options) =>
+        ulong expectedVolumeSerial, FileAccess access, FileOptions options, bool preserveLastAccess) =>
         OpenById(OperatingSystem.IsWindows(), anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial,
-            new ByIdOpenMode(access, options));
+            new ByIdOpenMode(access, options, preserveLastAccess));
 
     /// <summary>
     ///     The route behind <see cref="DefaultOpenById" />, given whether the host is Windows, so the
@@ -98,9 +119,13 @@ public readonly partial record struct FileEntry
                 "Opening an MFT entry by file id is only supported on Windows.");
         }
 
-        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, mode.Access, mode.Options);
+        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, mode);
     }
 
     /// <summary>The access and file options a by-id open applies to the handle.</summary>
-    internal readonly record struct ByIdOpenMode(FileAccess Access, FileOptions Options = FileOptions.None);
+    internal readonly record struct ByIdOpenMode(
+        FileAccess Access, FileOptions Options = FileOptions.None, bool PreserveLastAccess = false)
+    {
+        public static implicit operator ByIdOpenMode(FileAccess access) => new(access);
+    }
 }
