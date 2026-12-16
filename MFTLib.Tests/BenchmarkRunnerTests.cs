@@ -611,6 +611,14 @@ public partial class BenchmarkRunnerTests
     [DataRow("--- exact-search ---\n  Matches: 1")]
     [DataRow("--- other ---\n  Median: 1.000 ms")]
     [DataRow("--- exact-search ---\n  Median: 1.000 ms; Extra: 1")]
+    [DataRow("--- exact-search ---\n  Median: 1.000")]
+    [DataRow("--- exact-search ---\n  Median: abc ms")]
+    [DataRow("--- exact-search ---\n  Median: -1.000 ms")]
+    [DataRow("--- exact-search ---\n  Median: NaN ms")]
+    [DataRow("--- exact-search ---\n  Median: Infinity ms")]
+    [DataRow("--- exact-search ---\n  Median: -Infinity ms")]
+    [DataRow("--- exact-search ---\n  Median: 1,000 ms")]
+    [DataRow("--- exact-search ---\n  Median: 1.000 s")]
     public async Task Compare_MissingScenarioOrMedian_ReturnsOne(string afterReport)
     {
         Assert.AreEqual(1, await Compare(ScenarioReport("1.000"), afterReport));

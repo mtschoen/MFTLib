@@ -44,6 +44,8 @@ public partial class BenchmarkRunnerTests
         passes.Run(BenchmarkRunner.SmallIndexScenario(BenchmarkRunner.MftEnumerationSmallIndexRowsPrefix, 1_000),
             () => rowCalls++);
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, rowCalls);
+        var unknown = Assert.ThrowsExactly<ArgumentException>(() => passes.Run("bogus"));
+        Assert.Contains("Unknown MFT enumeration row pass 'bogus'", unknown.Message);
     }
 
     internal static string BlockText(string output, string block)
