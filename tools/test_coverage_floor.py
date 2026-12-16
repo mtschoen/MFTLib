@@ -425,13 +425,13 @@ class CoverageFloorTests(unittest.TestCase):
         self.floors.unlink()
         self.assertEqual(1, self.run_tool()[0])
 
-    def test_the_tracked_floors_file_names_every_gated_figure_at_eighty_percent(self):
+    def test_the_tracked_floors_file_names_every_gated_figure_at_eighty_percent_or_more(self):
         floors = tool.load_floors(TRACKED_FLOORS)
         self.assertEqual(set(tool.FIGURES), set(floors))
         self.assertNotIn("Windows native branch", floors)
         for name, (threshold, recorded) in floors.items():
             with self.subTest(figure=name):
-                self.assertEqual(80, threshold)
+                self.assertGreaterEqual(threshold, 80)
                 self.assertGreaterEqual(recorded, threshold)
 
     def test_command_line_exits_nonzero_with_the_violation_on_standard_output(self):

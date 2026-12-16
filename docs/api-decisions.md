@@ -57,7 +57,7 @@ replaces the quiet gate.
 ## The nightly coverage floor gates each figure on its own threshold
 
 **Decision (owner rulings 2026-12-07 and 2026-12-15, [issue 1316](/schoen/MFTLib/issues/1316)):** the nightly run
-fails when any gated coverage figure is below its own tracked threshold, each starting at 80 percent and raised alone:
+fails when any gated coverage figure is below its own tracked threshold, which started at 80 percent and is raised alone:
 the combined managed line and branch, Windows native line, and Linux native line, function and branch. Windows native
 branch is not gated, because the collector records no native branch data. The thresholds are one
 file, `tools/nightly-coverage-floors.json`. A figure that is missing, unreadable or not a number fails closed. The
