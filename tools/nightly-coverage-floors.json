@@ -1,8 +1,8 @@
 {
-  "Combined managed line": {"threshold": 98.2, "recorded": 98.7},
-  "Combined managed branch": {"threshold": 96.5, "recorded": 97.03},
-  "Windows native line": {"threshold": 97, "recorded": 97.57},
-  "Linux native line": {"threshold": 96.7, "recorded": 97.21},
-  "Linux native function": {"threshold": 96.2, "recorded": 96.73},
-  "Linux native branch": {"threshold": 90.4, "recorded": 90.95}
+  "Combined managed line": {"threshold": 98.2, "recorded": 98.95},
+  "Combined managed branch": {"threshold": 97, "recorded": 97.57},
+  "Windows native line": {"threshold": 97, "recorded": 97.79},
+  "Linux native line": {"threshold": 96.7, "recorded": 97.43},
+  "Linux native function": {"threshold": 96.2, "recorded": 96.74},
+  "Linux native branch": {"threshold": 91, "recorded": 91.51}
 }
