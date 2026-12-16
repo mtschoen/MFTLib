@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -343,5 +344,24 @@ public sealed class MftBlockRowWriterTests : IDisposable
         public void Dispose()
         {
         }
+    }
+
+    [TestMethod]
+    [DataRow("length", 30)]
+    [DataRow("offset", 16)]
+    public void Write_AnEntryWhoseNameLiesOutsideTheStringPool_IsRejectedAsInvalidData(string field, int fieldOffset)
+    {
+        using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft,
+            slotCapacity: 32, namePoolCapacity: 256, volumeSerial: 123, rootRow: 5);
+        var slice = MftParsedSlice.Pack([Record(5, "root"), Record(6, "a.txt")]);
+        // The second entry's name field now points beyond the pool the slice carries.
+        var entry = slice.Entries.AsSpan((int)MFTLibNative.NativeCompactEntrySize);
+        entry.Slice(fieldOffset, field == "length" ? sizeof(ushort) : sizeof(ulong)).Fill(0xFF);
+        using var source = new PackedSliceSource([slice]);
+
+        var thrown = Assert.ThrowsExactly<InvalidDataException>(() =>
+            MftBlockRowWriter.Write(new BlockWriter(block), source, new MftScanOptions(), null, CancellationToken.None));
+
+        Assert.AreEqual("Native MFT string offset is outside its pool", thrown.Message);
     }
 }

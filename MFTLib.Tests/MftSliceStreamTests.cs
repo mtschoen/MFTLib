@@ -390,4 +390,44 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
             _slice.Return();
         }
     }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public void Slices_ASecondCall_AndFinishBeforeAnyStart_AreRefused()
+    {
+        var path = WriteSynthetic(20);
+        using var input = MftDumpInput.Open(path);
+        using var stream = input.OpenSliceStream(null, null, TestContext.CancellationToken);
+
+        var neverStarted = Assert.ThrowsExactly<InvalidOperationException>(() => stream.Finish());
+        var slices = stream.Slices();
+        var alreadyStarted = Assert.ThrowsExactly<InvalidOperationException>(() => stream.Slices());
+        foreach (var slice in slices)
+        {
+            slice.Return();
+        }
+
+        Assert.Contains("never started", neverStarted.Message);
+        Assert.Contains("already started", alreadyStarted.Message);
+        Assert.AreEqual(0L, stream.Finish().RecordsOmitted);
+    }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public void Dispose_OfAStreamThatNeverStarted_ReleasesItWithoutParsing()
+    {
+        var path = WriteSynthetic(20);
+        using var input = MftDumpInput.Open(path);
+        var stream = input.OpenSliceStream(null, null, TestContext.CancellationToken);
+
+        stream.Dispose();
+
+        using var again = input.OpenSliceStream(null, null, TestContext.CancellationToken);
+        foreach (var slice in again.Slices())
+        {
+            slice.Return();
+        }
+
+        Assert.AreEqual(0L, again.Finish().RecordsOmitted, "the input is still readable after an unstarted stream was released");
+    }
 }

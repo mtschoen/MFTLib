@@ -142,4 +142,18 @@ public partial class BrokerProcessTests
         await script(pipe);
         return (read, log);
     }
+
+    [TestMethod]
+    public async Task ReadInlineContent_AFrameThatIsNeitherABatchNorCompletion_IsALostChannelNamingTheFrame()
+    {
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
+        var (read, log) = await StartScriptedInlineContentReadAsync(broker, requestCount: 1, async pipe =>
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CaughtUpFrame()));
+
+        var exception = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
+            read.WaitAsync(TestContext.CancellationToken));
+
+        Assert.Contains("sent CaughtUp where InlineContentBatch or InlineContentCompleted was expected", exception.Message);
+        Assert.IsEmpty(log.Answers);
+    }
 }

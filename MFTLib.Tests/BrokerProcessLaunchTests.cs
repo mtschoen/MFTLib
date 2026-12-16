@@ -361,4 +361,68 @@ public class BrokerProcessLaunchTests
     }
 
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task LaunchAsync_BrokerNeverConnectsWithinWholeSeconds_ReportsTheLimitInSeconds()
+    {
+        PipeNames.RequireBrokerFrameWithinBudget();
+        var clock = new TimerSignalingClock();
+        var duration = TimeSpan.FromSeconds(2);
+        using var cancellation = new CancellationTokenSource();
+        BrokerProcess._connectTimeProvider = clock;
+        try
+        {
+            var launch = BrokerProcess.LaunchAsync(_ => true, duration, NoScanBlockSections.Factory, cancellation.Token);
+            var timer = await clock.TimerCreated(duration);
+
+            clock.Advance(duration);
+            Assert.IsTrue(timer.Fired);
+            var exception = await Assert.ThrowsExactlyAsync<TimeoutException>(() => launch);
+
+            Assert.Contains("Timed out waiting 2s for the elevated broker", exception.Message);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            BrokerProcess.ResetToDefaults();
+        }
+    }
+
+    // The broker side here is a client of the same user in this process: no elevated process is started.
+    [TestMethod]
+    public async Task LaunchAsync_WhenTheBrokerConnects_ReturnsAProcessOverThatPipeThatEndsWhenTheBrokerCloses()
+    {
+        PipeNames.RequireBrokerFrameWithinBudget();
+        var token = TestContext.CancellationToken;
+        Task<NamedPipeClientStream>? connecting = null;
+        string? launchArguments = null;
+
+        await using var process = await BrokerProcess.LaunchAsync(arguments =>
+        {
+            launchArguments = arguments;
+            var parts = arguments.Split(' ');
+            var pipeName = parts[Array.IndexOf(parts, "--pipe") + 1];
+            connecting = Task.Run(async () =>
+            {
+                var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+                    BrokerPipeAccess.ClientOptions);
+                await client.ConnectAsync(token);
+                return client;
+            }, token);
+            return true;
+        }, null, NoScanBlockSections.Factory, token);
+        var broker = await connecting!.WaitAsync(token);
+
+        Assert.StartsWith("--broker --pipe ", launchArguments);
+        Assert.IsFalse(process.Ended.IsCompleted);
+        try
+        {
+            await broker.DisposeAsync();
+            Assert.AreEqual("The broker closed its control pipe.", await process.Ended.WaitAsync(token));
+        }
+        finally
+        {
+            await broker.DisposeAsync();
+        }
+    }
 }

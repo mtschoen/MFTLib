@@ -207,4 +207,16 @@ public sealed class JournalBrokerHostInlineContentTests
 
         await cancelled.Entered.WaitAsync(TestContext.CancellationToken);
     }
+
+    [TestMethod]
+    public async Task Request_ReadThatAnswersNothing_CompletesWithoutAnyBatch()
+    {
+        var host = BrokerHostFactory.Create(new() { ReadInlineContent = (_, _, _, _, _) => { } });
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host);
+
+        var pipe = await harness.OpenInlineContentChannelAsync('D', [new MftRecordReadRequest(5, 1)]);
+        var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
+
+        Assert.AreSequenceEqual([BrokerFrameKind.InlineContentCompleted], [.. frames.Select(frame => frame.Kind)]);
+    }
 }

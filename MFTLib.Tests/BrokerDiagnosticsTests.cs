@@ -392,4 +392,15 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
     private static partial Regex BrokerFrameTraceRegex();
 
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task FlushAsync_WithNoWriterInstalled_CompletesAtOnce()
+    {
+        BrokerDiagnostics.Dependencies.ResetToDefaults();
+
+        var flush = BrokerDiagnostics.FlushAsync(CancellationToken.None);
+
+        Assert.IsTrue(flush.IsCompletedSuccessfully);
+        await flush;
+    }
 }

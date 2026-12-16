@@ -216,4 +216,27 @@ public class BrokerPipeHardeningTests
 
         CollectionAssert.AreEqual(new[] { 1 }, exitCodes);
     }
+
+    [TestMethod]
+    public async Task Listen_VolumePipe_ConnectsAClientOfTheSameUserAndCarriesItsBytes()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var pipeName = PipeNames.Unique("mftlib-hardening-test");
+        await using var listener = new NamedPipeBrokerPipeFactory().Listen(pipeName);
+        var accepted = listener.WaitForConnectionAsync(cancellation.Token);
+
+        await using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+            BrokerPipeAccess.ClientOptions);
+        await client.ConnectAsync(cancellation.Token);
+        await using var server = await accepted;
+        // The server pipe is unbuffered on Windows, so a write completes only once a read is waiting.
+        var received = new byte[1];
+        var reading = server.ReadExactlyAsync(received, cancellation.Token).AsTask();
+        await client.WriteAsync(new byte[] { 7 }, cancellation.Token);
+        await reading;
+
+        Assert.AreEqual(pipeName, listener.PipeName);
+        Assert.AreEqual((byte)7, received[0]);
+    }
+
 }

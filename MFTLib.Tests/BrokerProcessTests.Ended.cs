@@ -108,4 +108,20 @@ public partial class BrokerProcessTests
         await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => pending.WaitAsync(TestContext.CancellationToken));
         await Assert.ThrowsExactlyAsync<IOException>(() => broker.Process.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken));
     }
+
+    [TestMethod]
+    public async Task Ended_WhenTheControlPipeFailsOtherThanByEndOfStream_CompletesWithTheFailureAndFailsPendingRequests()
+    {
+        var failure = new InvalidOperationException("scripted control read failure");
+        await using var broker = new ScriptedBroker(
+            wrapClientControl: control => new ReadFaultStream(control, failure),
+            cancellationToken: TestContext.CancellationToken);
+
+        var reason = await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
+
+        Assert.AreEqual("The broker control pipe failed: scripted control read failure", reason);
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() =>
+            broker.Process.QueryVolumeAsync('C', CancellationToken.None).WaitAsync(TestContext.CancellationToken));
+        Assert.AreEqual(reason, lost.Message);
+    }
 }

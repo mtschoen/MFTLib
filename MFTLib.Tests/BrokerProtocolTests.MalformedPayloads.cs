@@ -281,4 +281,18 @@ public partial class BrokerProtocolTests
         var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(bytes, out _));
         Assert.Contains("Unknown journal growth outcome", exception.Message);
     }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(1000)]
+    public void ReadFrame_StringFieldWhoseLengthIsNegativeOrPastThePayload_ThrowsInvalidDataExceptionNamingTheLength(
+        int declaredLength)
+    {
+        byte[] payload = [.. BitConverter.GetBytes(1u), .. BitConverter.GetBytes(declaredLength), (byte)'e', 0];
+        var frame = FrameWithPayload(BrokerFrameKind.Error, payload);
+
+        var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(frame, out _));
+
+        Assert.Contains($"declares a {declaredLength}-byte field in 2 bytes", exception.Message);
+    }
 }

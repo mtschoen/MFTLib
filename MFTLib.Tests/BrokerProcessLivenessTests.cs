@@ -504,4 +504,27 @@ public class BrokerProcessLivenessTests
     }
 
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task ReaderIdleBetweenReads_TimerFiringWithNoReadPending_StallsNothingAndTheNextReadKeepsItsFullWindow()
+    {
+        var clock = new FakeTimeProvider();
+        var (client, host) = new InMemoryPipePair();
+        await using var hostPipe = host;
+        await using var reader = new BrokerFrameReader(client, 'C', "test", clock);
+        var first = reader.ReadAsync(CancellationToken.None).AsTask();
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: new HeartbeatFrame()).WaitAsync(TestContext.CancellationToken);
+        Assert.AreEqual(BrokerFrameKind.Heartbeat, (await first.WaitAsync(TestContext.CancellationToken))?.Kind);
+
+        // The stall timer comes due with no read pending, then the next read starts 20 seconds later.
+        clock.Advance(StallLimit);
+        clock.Advance(SendInterval);
+        var second = reader.ReadAsync(CancellationToken.None).AsTask();
+
+        clock.Advance(StallLimit - OneTick);
+        Assert.IsFalse(second.IsCompleted, "The window of the second read starts when that read does.");
+        clock.Advance(OneTick);
+        var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => second.WaitAsync(TestContext.CancellationToken));
+        Assert.AreEqual(StallMessage, lost.Message);
+    }
 }
