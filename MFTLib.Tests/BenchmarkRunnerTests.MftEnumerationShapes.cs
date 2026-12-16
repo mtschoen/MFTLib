@@ -4,7 +4,6 @@ using Benchmark;
 using MFTLib.Index;
 using MFTLib.Tests.Index;
 using MFTLib.Tests.TestSupport;
-using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -53,7 +52,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task MftEnumerationPasses_RootOnlyIndex_AnchorsSubtreeAtTheRoot()
     {
-        using var builder = new SyntheticBlockBuilder('T');
+        using var builder = new SyntheticBlockBuilder();
         builder.AddRoot(builder.DirectoryPath);
         builder.Complete(DateTime.UnixEpoch);
         await using var index = await FileIndex.OpenAsync(builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly })

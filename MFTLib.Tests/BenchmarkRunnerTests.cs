@@ -329,7 +329,7 @@ public partial class BenchmarkRunnerTests
             new MemoryReading(800, 900, 1000),
             new MemoryReading(200, 900, 1000)
         ]);
-        await using var capture = new ScenarioMemoryCapture(
+        var capture = new ScenarioMemoryCapture(
             () => readings.Count > 1 ? readings.Dequeue() : readings.Peek(),
             operatingSystemPeak,
             clock);
@@ -340,6 +340,7 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(1000L, result.PeakWorkingSetBytes);
         Assert.AreEqual(expectedMethod, result.Method);
         Assert.AreEqual(Environment.ProcessId, result.ProcessId);
+        await capture.DisposeAsync();
         await capture.DisposeAsync();
     }
 
