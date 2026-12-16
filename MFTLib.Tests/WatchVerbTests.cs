@@ -103,6 +103,31 @@ public sealed partial class WatchVerbTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Run_RescanWhoseScanFails_PrintsTheFailureWithItsMessageAndExitsOne()
+    {
+        var scans = 0;
+        var healthy = Volumes();
+        await using var handle = BrokerTestHarness.StartInProcess(healthy with
+        {
+            ScanVolume = volume => ++scans == 1
+                ? healthy.ScanVolume!(volume)
+                : throw new IOException("the volume went away")
+        }, new FakeTimeProvider());
+        var lines = new List<string>();
+        var host = HostOver(lines.Add);
+        var sessionLaunch = Task.FromResult(handle);
+        var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
+        var cacheDir = Path.Combine(TemporaryDirectoryPath, "cache");
+
+        var result = await host.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Rescan, [new VolumeKey('X')]) { CacheDirectory = cacheDir }, session, TestContext.CancellationToken);
+
+        var all = string.Join(Environment.NewLine, lines);
+        Assert.AreEqual(1, result, all);
+        Assert.Contains(line => line.StartsWith("  rescan X: Failed (", StringComparison.Ordinal) && line.Contains("the volume went away", StringComparison.Ordinal), lines, all);
+        Assert.Contains("1 root operation(s) failed.", lines, all);
+    }
+
+    [TestMethod]
     [DataRow(false, UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, 8000L)]
     [DataRow(true, UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, 9000L)]
     [DataRow(false, UsnJournalGrowthOutcome.Unchanged, 4096L)]

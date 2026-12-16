@@ -247,6 +247,52 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
+    public void ProbeManaged_TakesTheLaterOfCreationAndLastWriteAsTheLatestChange()
+    {
+        WriteVolume();
+        var copied = At("copied.bin");
+        File.WriteAllBytes(copied, new byte[4]);
+        File.SetLastWriteTimeUtc(copied, File.GetCreationTimeUtc(copied).AddDays(-30));
+        var edited = At("edited.bin");
+        File.WriteAllBytes(edited, new byte[4]);
+        File.SetLastWriteTimeUtc(edited, File.GetCreationTimeUtc(edited).AddDays(30));
+
+        var copiedProbe = EntryProbe.ProbeManaged(copied)!;
+        var editedProbe = EntryProbe.ProbeManaged(edited)!;
+
+        Assert.AreEqual(File.GetCreationTimeUtc(copied), copiedProbe.LatestChangeUtc, "a copied file keeps an old write time but was created now");
+        Assert.AreEqual(File.GetLastWriteTimeUtc(copied), copiedProbe.LastWriteTimeUtc);
+        Assert.AreEqual(File.GetLastWriteTimeUtc(edited), editedProbe.LatestChangeUtc);
+        Assert.AreEqual((false, 4L, 1u), (editedProbe.IsDirectory, editedProbe.Size, editedProbe.LinkCount));
+        Assert.IsNull(editedProbe.RecordNumber);
+    }
+
+    [TestMethod]
+    [DataRow("--examples", "99999999999", "Option --examples must be at most 2147483647.")]
+    [DataRow("--examples", "abc", "Option --examples needs a whole number, not 'abc'.")]
+    [DataRow("--examples", "-3", "Option --examples needs a whole number, not '-3'.")]
+    [DataRow("--examples", "--report", "Option --examples needs a value.")]
+    public void Parse_ABadNumber_IsRefusedWithTheFirstProblemFound(string option, string value, string expected)
+    {
+        Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", option, value, "--report"], out _, out var error));
+
+        Assert.AreEqual(expected, error, "a later problem (--report with no value) does not replace the first");
+    }
+
+    [TestMethod]
+    [DataRow("C", true)]
+    [DataRow("c:", true)]
+    [DataRow("1", false)]
+    [DataRow("CC", false)]
+    [DataRow("C:x", false)]
+    [DataRow("C;", false)]
+    [DataRow("", false)]
+    public void Parse_OnlyOneLetterOrALetterAndAColon_IsADriveToken(string token, bool isDrive)
+    {
+        Assert.AreEqual(isDrive, VolumeAccuracyArguments.TryParse([token], out _, out _));
+    }
+
+    [TestMethod]
     public void Parse_Options_AreReadAndAnythingElseIsRefused()
     {
         Assert.IsTrue(VolumeAccuracyArguments.TryParse(["e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);

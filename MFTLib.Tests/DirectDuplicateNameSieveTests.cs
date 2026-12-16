@@ -47,6 +47,25 @@ public class DirectDuplicateNameSieveTests
     }
 
     [TestMethod]
+    public async Task Find_OnARootThatSettledOffline_FindsNoGroupsInsteadOfFailing()
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var root = AddRoot(builder);
+        AddFile(builder, root, "readme.txt", 1);
+        AddFile(builder, root, "readme.txt", 2);
+        builder.Complete(Moment);
+        await using var index = await FileIndex.OpenAsync(
+            builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly, StatedRootPresence = false })
+                .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(builder.Drive), builder.DirectoryPath,
+                    builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+        Assert.IsNull(index.Status.Block);
+
+        var groups = DuplicateNameSieve.Find(index, CancellationToken.None);
+
+        Assert.IsEmpty(groups);
+    }
+
+    [TestMethod]
     public async Task Find_DirectoriesDeletedFreedAndEmptyNamesNeverGroup()
     {
         using var builder = new SyntheticBlockBuilder();

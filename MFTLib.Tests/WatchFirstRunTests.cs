@@ -383,6 +383,39 @@ public sealed class WatchFirstRunTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Run_BrokerDiesDuringTheWatch_PrintsTheChannelFaultAndThatTheBrokerEnded()
+    {
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
+        var lines = new List<string>();
+        var faultSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var notifyingWriter = new LineCollectingWriter(lines, line =>
+        {
+            if (line.StartsWith("  watch fault X: ", StringComparison.Ordinal))
+            {
+                faultSeen.TrySetResult();
+            }
+        });
+        var sessionLaunch = Task.FromResult(handle);
+        var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
+        // Reading the key is the first moment the watch is running: the broker dies then, and the key is released
+        // only once the fault has been printed and the session has recorded the broker's end.
+        using var keyReader = new GateLineReader(
+            Task.WhenAll(faultSeen.Task, session.Ended),
+            TestContext.CancellationToken,
+            onRead: handle.Crash);
+        var host = HostOver(notifyingWriter, keyReader, interactive: true);
+
+        await host.RunThroughBrokerAsync(
+            new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache") },
+            session,
+            TestContext.CancellationToken);
+
+        var all = string.Join(Environment.NewLine, lines);
+        Assert.Contains(line => line.StartsWith("  watch fault X: Channel: ", StringComparison.Ordinal), lines, all);
+        Assert.Contains(line => line.StartsWith("Broker ended: ", StringComparison.Ordinal), lines, all);
+    }
+
+    [TestMethod]
     public async Task Run_ScanOfOneFailingRoot_ExitsOne()
     {
         await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
