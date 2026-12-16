@@ -240,6 +240,43 @@ breakableControl: true);
         Assert.IsFalse(harness.Serve.IsCompleted, "One channel's broken pipe does not end the session.");
     }
 
+    [TestMethod]
+    public async Task OpenChannel_FirstRequestReadFails_EndsOnlyThatChannelAndTheSessionEndsNormally()
+    {
+        var watchEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watchStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = BrokerHostFactory.Create(new()
+        {
+            ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
+            QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation,
+            WatchVolume = (_, _, _, token) => ParkedUntilCancelled(watchEntered, watchStopped, token)
+        });
+        var connections = 0;
+        await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host,
+            wrapVolumePipe: (_, hostEnd) => Interlocked.Increment(ref connections) == 1
+                ? new FailingReadStream(hostEnd)
+                : hostEnd);
+
+        var broken = await harness.OpenChannelAsync('C');
+        Assert.IsNull(await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: broken),
+            "The host closes the channel whose first read failed.");
+
+        var healthy = await harness.OpenWatchChannelAsync('C', Armed);
+        Assert.AreEqual(BrokerFrameKind.CaughtUp,
+            (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: healthy))?.Kind,
+            "A second channel keeps answering.");
+        Assert.IsFalse(harness.Serve.IsCompleted);
+
+        await harness.CloseControlAsync();
+        await harness.Serve.WaitAsync(TestContext.CancellationToken);
+    }
+
+    sealed class FailingReadStream(Stream inner) : DelegatingStream(inner)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw new IOException("Pipe is broken.");
+    }
+
     // Its first write breaks the client's reads without writing, then waits for the channel's
     // cancellation, which the broken read raises, so the cancellation interrupts that write.
     sealed class BreakReadsOnFirstWriteStream(Stream inner, ReadBreaker breaker) : DelegatingStream(inner)

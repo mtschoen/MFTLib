@@ -207,6 +207,14 @@ sealed partial class JournalBrokerHost
                 .ConfigureAwait(false);
             return null;
         }
+        catch (IOException exception)
+        {
+            // A broken pipe is the client's end gone, the same as the end-of-channel reader treats it:
+            // nobody is left to reply to, so this channel ends quietly and the others continue.
+            BrokerDiagnostics.Log(channel.Tag,
+                $"Volume {channel.Volume} channel's first request read failed; closing the channel: {exception.Message}");
+            return null;
+        }
     }
 
     static async Task AwaitCancelledReadAsync(Task<BrokerFrame?> read)

@@ -150,6 +150,7 @@ The section name must match `mftlib-block-<root>-` followed by 32 ASCII hex digi
 section name, truncated fields, invalid flags and trailing data are malformed requests
 and write an `Error` frame on the scan channel before the host touches the volume or
 opens the named section.
+A read failure on a channel's first request (a broken pipe, as opposed to a malformed request or a timeout) means that channel's client is gone: the host records a diagnostics line, closes the channel without a reply and leaves every other channel and the session untouched.
 
 ## Inline content protocol
 
