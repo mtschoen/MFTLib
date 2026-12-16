@@ -132,4 +132,19 @@ public sealed class NativeInterruptedIoTests : IDisposable
 
         Assert.AreEqual(1, NativeTestHooks.NativeGetInterruptedIoCalls(), "a genuine error is never retried");
     }
+
+    // The volume read is a plain pread, not the dump's hooked one, so the genuine error is the descriptor's own:
+    // a pipe cannot be read at an offset.
+    [TestMethod]
+    public void ParseVolume_DescriptorThatCannotBeReadAtAnOffset_RefusesTheVolumeBeforeItsMft()
+    {
+        using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In);
+
+        var result = NativeTestHooks.ParseHandle(pipe.SafePipeHandle.DangerousGetHandle());
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual("Failed to query volume record size or unsupported record size", result.Value.ErrorMessage,
+            "the boot sector that sizes the records cannot be read, so the volume is refused before its MFT");
+        Assert.AreEqual(0UL, result.Value.UsedRecords);
+    }
 }

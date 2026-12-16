@@ -193,6 +193,45 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
+    public void NativeOpen_WithoutAPath_FailsWithTheOpenError()
+    {
+        var info = Marshal.AllocHGlobal(Marshal.SizeOf<MftDumpInputInfo>());
+        try
+        {
+            Assert.AreEqual(IntPtr.Zero, NativeTestHooks.NativeOpenMftDumpInputRaw(null!, info));
+
+            var opened = Marshal.PtrToStructure<MftDumpInputInfo>(info);
+            Assert.StartsWith("Failed to open file. Error: ", opened.ErrorMessage);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(info);
+        }
+    }
+
+    [TestMethod]
+    public void OpenInlineReader_WithoutAnInput_FailsWithTheInputError()
+    {
+        using var reader = MFTLibNative.OpenMftDumpInlineReader(new MftDumpInputHandle(), out var info);
+
+        Assert.IsTrue(reader.IsInvalid);
+        Assert.AreEqual("Dump input is invalid", info.ErrorMessage);
+        Assert.AreEqual(0UL, info.TotalRecords);
+    }
+
+    [TestMethod]
+    public void OpenInlineReader_ReaderAllocationFails_FailsWithTheAllocationError()
+    {
+        using var input = MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(_path), out _);
+        NativeTestHooks.NativeSetAllocFailCountdown(1);
+
+        using var reader = MFTLibNative.OpenMftDumpInlineReader(input, out var info);
+
+        Assert.IsTrue(reader.IsInvalid);
+        Assert.AreEqual("Failed to allocate inline content reader", info.ErrorMessage);
+    }
+
+    [TestMethod]
     public void NativeClose_WithoutAnInput_DoesNothing()
     {
         MFTLibNative.CloseMftDumpInput(IntPtr.Zero);

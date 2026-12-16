@@ -12,6 +12,9 @@ static class ExtensionNameFixture
     internal const int ChildRecordNumber = 13;
     internal const string DirectoryName = "Spilled";
     internal const ushort BaseSequenceNumber = 3;
+    internal const int SecondBaseRecordNumber = 14;
+    internal const int SecondBaseExtensionRecordNumber = 26;
+    internal const string SecondBaseName = "Another";
 
     internal sealed record Options
     {
@@ -33,6 +36,18 @@ static class ExtensionNameFixture
 
         /// <summary>A second extension, at this record, carries the name <c>Second</c>.</summary>
         internal int? SecondExtensionRecordNumber { get; init; }
+
+        /// <summary>The raw value of the base's <c>$ATTRIBUTE_LIST</c>, replacing the entries the other options build.</summary>
+        internal byte[]? RawAttributeList { get; init; }
+
+        /// <summary>The base carries no <c>$STANDARD_INFORMATION</c>, so its row takes its attributes and time from the name.</summary>
+        internal bool BaseOmitsStandardInformation { get; init; }
+
+        /// <summary>
+        ///     A second spilled base, <see cref="SecondBaseRecordNumber" />, is named <see cref="SecondBaseName" /> by an
+        ///     extension record at <see cref="SecondBaseExtensionRecordNumber" />.
+        /// </summary>
+        internal bool SecondSpilledBase { get; init; }
 
         /// <summary>The base is a file with no data attribute of its own instead of a directory.</summary>
         internal bool File { get; init; }
@@ -58,7 +73,9 @@ static class ExtensionNameFixture
             SequenceNumber = BaseSequenceNumber,
             AttributeList = options.BaseHasAttributeList,
             AttributeListEntries = options.ListsExtensions ? ListEntries(options) : null,
+            AttributeListBytes = options.RawAttributeList,
             OmitFileName = !options.BaseKeepsDosName,
+            OmitStandardInformation = options.BaseOmitsStandardInformation,
             FileNameNamespace = 2
         };
         records[ChildRecordNumber] = new DumpRecord("inside.txt", BaseRecordNumber) { Size = 5 };
@@ -68,13 +85,46 @@ static class ExtensionNameFixture
             records[second] = Extension("Second", options, 1);
         }
 
+        if (options.SecondSpilledBase)
+        {
+            records[SecondBaseRecordNumber] = new DumpRecord(SecondBaseName, 5)
+            {
+                IsDirectory = true,
+                Size = null,
+                SequenceNumber = BaseSequenceNumber,
+                AttributeList = true,
+                OmitFileName = true,
+                FileNameNamespace = 2
+            };
+            records[SecondBaseExtensionRecordNumber] = Extension(SecondBaseName, options, 1) with
+            {
+                BaseReference = ((ulong)BaseSequenceNumber << 48) | SecondBaseRecordNumber
+            };
+        }
+
         return MftDumpFixture.Build(1024, 32, records);
     }
+
+    /// <summary>
+    ///     One entry of an attribute list laid out as NTFS writes it, padded to 32 bytes; <paramref name="recordLength" />
+    ///     is what the entry claims, not what it occupies.
+    /// </summary>
+    internal static byte[] ListEntry(uint typeCode, ushort recordLength, ulong segmentReference)
+    {
+        var entry = new byte[0x20];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(entry, typeCode);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(entry.AsSpan(4), recordLength);
+        entry[7] = 0x1A;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(entry.AsSpan(0x10), segmentReference);
+        return entry;
+    }
+
+    /// <summary>The file reference an attribute list entry or extension record carries for a record and its sequence.</summary>
+    internal static ulong Reference(int record, ushort sequence) => ((ulong)sequence << 48) | (uint)record;
 
     static List<(uint TypeCode, ulong SegmentReference)> ListEntries(Options options)
     {
         const uint fileNameType = 0x30;
-        static ulong Reference(int record, ushort sequence) => ((ulong)sequence << 48) | (uint)record;
         List<(uint TypeCode, ulong SegmentReference)> entries =
         [
             (0x10, Reference(BaseRecordNumber, BaseSequenceNumber)),

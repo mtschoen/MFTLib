@@ -50,6 +50,12 @@ sealed record DumpRecord(string Name, ulong Parent)
     /// </summary>
     public IReadOnlyList<(uint TypeCode, ulong SegmentReference)>? AttributeListEntries { get; init; }
 
+    /// <summary>
+    ///     The raw value of the <c>$ATTRIBUTE_LIST</c>, written as is and replacing <see cref="AttributeListEntries" />;
+    ///     a test uses it to give the list a malformed entry. Implies <see cref="AttributeList" />.
+    /// </summary>
+    public byte[]? AttributeListBytes { get; init; }
+
     /// <summary>The record carries a second unnamed data attribute after the first.</summary>
     public bool SecondUnnamedData { get; init; }
 
@@ -178,9 +184,11 @@ static class MftDumpFixture
             offset += WriteResidentData(record[offset..], values with { Content = [9, 9], ValueLengthExcess = 0 }, name: "");
         }
 
-        if (values.AttributeList)
+        if (values.AttributeList || values.AttributeListBytes is not null)
         {
-            offset += WriteAttributeList(record[offset..], values.AttributeListEntries);
+            offset += values.AttributeListBytes is { } rawList
+                ? WriteRawAttributeList(record[offset..], rawList)
+                : WriteAttributeList(record[offset..], values.AttributeListEntries);
         }
 
         if (values.ReparsePoint)
@@ -312,6 +320,14 @@ static class MftDumpFixture
         }
 
         return 0x18 + valueLength;
+    }
+
+    static int WriteRawAttributeList(Span<byte> attribute, byte[] value)
+    {
+        var length = (0x18 + value.Length + 7) & ~7;
+        WriteResidentHeader(attribute, 0x20, length, (uint)value.Length);
+        value.CopyTo(attribute[0x18..]);
+        return length;
     }
 
     static int WriteReparsePoint(Span<byte> attribute)

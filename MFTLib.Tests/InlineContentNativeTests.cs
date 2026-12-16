@@ -282,6 +282,39 @@ public sealed class InlineContentNativeTests : IDisposable
         Assert.AreEqual(InlineContentOutcome.Unreadable, InlineContentDump.Read(path, (6, 1))[0].Outcome);
     }
 
+    // The $STANDARD_INFORMATION is read for the reparse bit of its file attributes word, so a form or a value that
+    // cannot hold the word makes the whole record unreadable rather than guessing it is not a reparse point.
+    [TestMethod]
+    [DataRow(0x10, 4, 8, DisplayName = "value shorter than the attributes word")]
+    [DataRow(0x14, 2, 0x7000, DisplayName = "value offset outside the attribute")]
+    [DataRow(0x08, 1, 1, DisplayName = "nonresident form")]
+    public void Read_StandardInformationThatCannotHoldTheAttributesWord_IsUnreadable(int field, int width, int value)
+    {
+        var dump = MftDumpFixture.Build(1024, 32, Base(1024));
+        var record = dump.AsSpan(6 * 1024, 1024);
+        var attribute = record[MftDumpFixture.FirstAttributeOffset(record)..];
+        switch (width)
+        {
+            case 4:
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(attribute[field..], (uint)value);
+                break;
+            case 2:
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(attribute[field..], (ushort)value);
+                break;
+            default:
+                attribute[field] = (byte)value;
+                break;
+        }
+
+        var path = MftDumpFixture.WriteFile(_directory.Path, dump);
+
+        var answers = InlineContentDump.Read(path, (6, 1), (8, 1));
+
+        Assert.AreEqual(InlineContentOutcome.Unreadable, answers[0].Outcome);
+        Assert.AreEqual(0, answers[0].Content.Length);
+        Assert.AreEqual(InlineContentOutcome.Returned, answers[1].Outcome, "the damaged record does not poison its neighbours");
+    }
+
     [TestMethod]
     public void Read_ValueLengthFarPastTheRecord_IsUnreadable()
     {

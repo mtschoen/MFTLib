@@ -115,4 +115,23 @@ public sealed partial class DumpParseNativeTests : IDisposable
 
         Assert.IsFalse(MFTLibNative.GenerateSyntheticMftSized(path, 10, 256, 1024));
     }
+
+    [TestMethod]
+    public void GenerateFixtureMft_MissingDirectory_ReturnsFalse()
+    {
+        var path = Path.Combine(TemporaryDirectoryPath, "missing", "fixture.mft");
+
+        Assert.IsFalse(NativeTestHooks.NativeGenerateFixtureMftUtf8(System.Text.Encoding.UTF8.GetBytes(path + '\0')));
+        Assert.IsFalse(File.Exists(path));
+    }
+
+    [TestMethod]
+    public void GenerateFixtureMft_BufferAllocationFails_ReturnsFalseAndWritesNothing()
+    {
+        var path = Path.Combine(TemporaryDirectoryPath, "fixture.mft");
+        NativeTestHooks.NativeSetAllocFailCountdown(1);
+
+        Assert.IsFalse(NativeTestHooks.NativeGenerateFixtureMftUtf8(System.Text.Encoding.UTF8.GetBytes(path + '\0')));
+        Assert.IsFalse(File.Exists(path));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
@@ -181,6 +182,85 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(true, DisplayName = "the slice callback stops")]
+    [DataRow(false, DisplayName = "the extension callback stops")]
+    [TestCategory("DumpFile")]
+    public void DumpParse_WhenTheSinkStops_ReportsCancelledAndDeliversNothingMore(bool stopAtFirstSlice)
+    {
+        var path = WriteSynthetic(2000);
+        using var input = MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(path), out _);
+        var script = new StoppingSink { StopAtFirstSlice = stopAtFirstSlice };
+        var context = GCHandle.Alloc(script);
+        try
+        {
+            delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &StoppingSink.OnSlice;
+            delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &StoppingSink.OnExtensions;
+            var sink = new MftParseSink
+            {
+                Slice = (IntPtr)slice,
+                Extensions = (IntPtr)extensions,
+                Context = GCHandle.ToIntPtr(context)
+            };
+            var sinkAddress = (IntPtr)(&sink);
+
+            var cancelled = Assert.ThrowsExactly<OperationCanceledException>(() =>
+                new MftResult(MFTLibNative.ParseMftDumpInputStreaming(input, 64, IntPtr.Zero, default, sinkAddress)));
+
+            Assert.AreEqual("Parse cancelled", cancelled.Message);
+        }
+        finally
+        {
+            context.Free();
+        }
+
+        if (stopAtFirstSlice)
+        {
+            Assert.AreSequenceEqual(["slice"], script.Events.ToArray(), "nothing is delivered after the stopping slice");
+            return;
+        }
+
+        Assert.IsGreaterThan(1, script.Events.Count(@event => @event == "slice"), "the records arrived in several slices");
+        Assert.AreEqual("extensions", script.Events[^1], "the extension data sizes are the last delivery");
+        Assert.AreEqual(1, script.Events.Count(@event => @event == "extensions"), "the sink was asked once");
+    }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public void VolumeParse_ThroughTheStreamingExport_DeliversTheRowsOfTheWholeResultParse()
+    {
+        using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(2000));
+        using var whole = new MftResult(MFTLibNative.Hooks._parseMftRecordsWithProgress(volume.Handle, false, 64,
+            IntPtr.Zero, default));
+        var expected = whole.ToRecords().Select(Describe).ToArray();
+        var collected = new CollectingSink();
+        var context = GCHandle.Alloc(collected);
+        try
+        {
+            delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &CollectingSink.OnSlice;
+            delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &CollectingSink.OnExtensions;
+            var sink = new MftParseSink
+            {
+                Slice = (IntPtr)slice,
+                Extensions = (IntPtr)extensions,
+                Context = GCHandle.ToIntPtr(context)
+            };
+
+            using var streamed = new MftResult(MFTLibNative.Hooks._parseMftRecordsStreaming(volume.Handle, false, 64,
+                IntPtr.Zero, default, (IntPtr)(&sink)));
+
+            Assert.AreEqual(0UL, streamed.UsedRecords, "a streamed result carries no entries");
+        }
+        finally
+        {
+            context.Free();
+        }
+
+        Assert.IsGreaterThan(1, expected.Length);
+        Assert.AreSequenceEqual(expected, collected.Rows.ToArray());
+        Assert.AreEqual(1, collected.ExtensionCalls, "the extension data sizes arrive once, after every slice");
+    }
+
+    [TestMethod]
     public void NativeSinkStructs_HaveTheNativeLayout()
     {
         Assert.AreEqual(18, sizeof(MftExtensionDataSize));
@@ -237,6 +317,52 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
         }
 
         return described;
+    }
+
+    // A sink that accepts everything, keeping the rows of every slice in the order they arrive.
+    sealed class CollectingSink
+    {
+        internal List<string> Rows { get; } = [];
+
+        internal int ExtensionCalls { get; private set; }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        internal static int OnSlice(IntPtr context, byte* entries, ulong entryCount, ushort* strings, ulong stringUnits)
+        {
+            ((CollectingSink)GCHandle.FromIntPtr(context).Target!).Rows.AddRange(
+                Decode(MftParsedSlice.CopyFromNative(entries, entryCount, strings, stringUnits)));
+            return 0;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        internal static int OnExtensions(IntPtr context, MftExtensionDataSize* sizes, ulong count)
+        {
+            ((CollectingSink)GCHandle.FromIntPtr(context).Target!).ExtensionCalls++;
+            return 0;
+        }
+    }
+
+    // A sink that stops the parse at its first slice or at its extension data sizes, noting what it was handed in order.
+    sealed class StoppingSink
+    {
+        internal bool StopAtFirstSlice { get; init; }
+
+        internal List<string> Events { get; } = [];
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        internal static int OnSlice(IntPtr context, byte* entries, ulong entryCount, ushort* strings, ulong stringUnits)
+        {
+            var script = (StoppingSink)GCHandle.FromIntPtr(context).Target!;
+            script.Events.Add("slice");
+            return script.StopAtFirstSlice ? 1 : 0;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        internal static int OnExtensions(IntPtr context, MftExtensionDataSize* sizes, ulong count)
+        {
+            ((StoppingSink)GCHandle.FromIntPtr(context).Target!).Events.Add("extensions");
+            return 1;
+        }
     }
 
     // One packed slice held at fixed addresses for a fake native parse to hand its sink.

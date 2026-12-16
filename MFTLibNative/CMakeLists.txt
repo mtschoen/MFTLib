@@ -10,7 +10,15 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 option(MFTLIB_ENABLE_COVERAGE "Enable gcov/gcovr coverage instrumentation (POSIX only)" OFF)
 
 if(MFTLIB_ENABLE_COVERAGE AND UNIX)
-    add_compile_options(--coverage -O0 -g)
+    # The parser and the synthetic generator update the counters from several worker threads. The default counter
+    # update is not atomic, so racing increments are lost and gcov's derived block counts can go negative, which
+    # gcovr reports as unhit lines that tests do run. Atomic updates make the counts exact.
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag(-fprofile-update=atomic MFTLIB_HAS_ATOMIC_PROFILE_UPDATE)
+    if(NOT MFTLIB_HAS_ATOMIC_PROFILE_UPDATE)
+        message(FATAL_ERROR "MFTLIB_ENABLE_COVERAGE needs a compiler that supports -fprofile-update=atomic (GCC 7 or later)")
+    endif()
+    add_compile_options(--coverage -fprofile-update=atomic -O0 -g)
     add_link_options(--coverage)
 endif()
 

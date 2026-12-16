@@ -110,6 +110,94 @@ public sealed class FileNameLookupNativeTests : IDisposable
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome, "an extension record names no file of its own");
     }
 
+    // The entries of a base's attribute list name the extension records that may hold its name; a list that cannot
+    // be walked leaves the answer unreadable, because a lower-numbered candidate cannot be ruled out.
+    [TestMethod]
+    [DataRow(8, DisplayName = "entry shorter than its header")]
+    [DataRow(0x40, DisplayName = "entry running past the end of the list")]
+    public void Lookup_AttributeListEntryThatCannotBeWalked_IsUnreadable(int claimedEntryLength)
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(new ExtensionNameFixture.Options
+        {
+            RawAttributeList = ExtensionNameFixture.ListEntry(0x30, (ushort)claimedEntryLength,
+                ExtensionNameFixture.Reference(24, ExtensionNameFixture.ExtensionSequenceNumber))
+        }));
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "after a named extension")]
+    [DataRow(false, DisplayName = "before any entry")]
+    public void Lookup_AttributeListWithAZeroLengthEntry_EndsTheListThere(bool nameFirst)
+    {
+        var extension = ExtensionNameFixture.ListEntry(0x30, 0x20,
+            ExtensionNameFixture.Reference(24, ExtensionNameFixture.ExtensionSequenceNumber));
+        var terminator = ExtensionNameFixture.ListEntry(0x30, 0, 0);
+        var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(new ExtensionNameFixture.Options
+        {
+            RawAttributeList = nameFirst ? [.. extension, .. terminator, .. extension] : [.. terminator, .. extension]
+        }));
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(nameFirst ? FileNameLookupOutcome.Resolved : FileNameLookupOutcome.Unreadable, answer.Outcome);
+        Assert.AreEqual(nameFirst ? ExtensionNameFixture.DirectoryName : string.Empty, answer.Name);
+    }
+
+    // The lower extension record cannot name the base, so the lookup takes the next one, as the scan does.
+    [TestMethod]
+    [DataRow("signature", DisplayName = "extension without the FILE signature")]
+    [DataRow("fixup", DisplayName = "extension with a bad fixup")]
+    [DataRow("base", DisplayName = "extension of another base")]
+    public void Lookup_ExtensionRecordThatCannotNameTheBase_IsPassedOverForTheNextOne(string scenario)
+    {
+        var dump = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
+        {
+            SecondExtensionRecordNumber = 28,
+            ListsExtensions = true
+        });
+        var first = dump.AsSpan(24 * 1024, 1024);
+        switch (scenario)
+        {
+            case "signature":
+                first[..4].Clear();
+                break;
+            case "fixup":
+                first[510] ^= 0xFF;
+                break;
+            case "base":
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(first[0x20..],
+                    ExtensionNameFixture.Reference(ExtensionNameFixture.ChildRecordNumber, ExtensionNameFixture.BaseSequenceNumber));
+                break;
+        }
+
+        var path = MftDumpFixture.WriteFile(_directory.Path, dump);
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(new FileNameResolution(ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber,
+            FileNameLookupOutcome.Resolved, 5, "Second"), answer);
+    }
+
+    [TestMethod]
+    public void Lookup_BaseWhoseOwnNameAttributeRunsPastItsEnd_IsUnreadable()
+    {
+        var dump = MftDumpFixture.Standard();
+        var record = dump.AsSpan(7 * 1024, 1024);
+        const int standardInformationLength = 0x18 + 48;
+        var nameLengthOffset = MftDumpFixture.FirstAttributeOffset(record) + standardInformationLength + 0x18 + 64;
+        record[nameLengthOffset] = 200;
+        var path = MftDumpFixture.WriteFile(_directory.Path, dump);
+
+        var answers = Read(path, (7, 1), (9, 1));
+
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, answers[0].Outcome, "a name that does not fit its attribute");
+        Assert.AreEqual(FileNameLookupOutcome.Resolved, answers[1].Outcome, "its neighbour is answered");
+    }
+
     static FileNameResolution[] Read(string dumpPath, params (long Record, ushort Sequence)[] wanted)
     {
         // The reader needs ascending records and answers by index into the sorted requests; the permutation maps that
