@@ -9,10 +9,13 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class FileBlockStore : BlockStore
 {
-    internal static readonly FileBlockStore Instance = new();
+    internal static readonly FileBlockStore Instance = new(OperatingSystem.IsWindows() ? _ => { } : File.Delete);
 
-    FileBlockStore()
+    readonly Action<string> _unlinkMapped;
+
+    internal FileBlockStore(Action<string> unlinkMapped)
     {
+        _unlinkMapped = unlinkMapped;
     }
 
     internal override bool PersistsBlocks => true;
@@ -40,11 +43,11 @@ sealed class FileBlockStore : BlockStore
     {
         var (mappedFile, view) = BlockFile.OpenMapping(path, FileMode.Create, length, length,
             deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        if (deleteOnClose && !OperatingSystem.IsWindows())
+        if (deleteOnClose)
         {
             try
             {
-                File.Delete(path);
+                _unlinkMapped(path);
             }
             catch
             {
@@ -75,14 +78,7 @@ sealed class FileBlockStore : BlockStore
         }
         catch
         {
-            if (mappedFile is null)
-            {
-                fileStream.Dispose();
-            }
-            else
-            {
-                mappedFile.Dispose();
-            }
+            (mappedFile as IDisposable ?? fileStream).Dispose();
 
             TryDeleteFailedCreate(path, diagnostics, "block creation or section initialization failed");
             throw;
