@@ -70,9 +70,6 @@ File* open_write(const char* path_utf8) {
 }
 
 int64_t size_of(const File* file) {
-    if (file == nullptr) {
-        return -1;
-    }
     LARGE_INTEGER sizeInfo{};
     if (ShouldFailFileSize() || GetFileSizeEx(file->handle, &sizeInfo) == 0) {
         return -1;
@@ -81,9 +78,6 @@ int64_t size_of(const File* file) {
 }
 
 int64_t pread_at(const File* file, void* buffer, const size_t count, const FileOffset offset) {
-    if (file == nullptr) {
-        return -1;
-    }
     OVERLAPPED overlapped{};
     overlapped.Offset = static_cast<DWORD>(offset.value & 0xFFFFFFFF);
     overlapped.OffsetHigh = static_cast<DWORD>((offset.value >> 32) & 0xFFFFFFFF);

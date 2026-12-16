@@ -156,10 +156,6 @@ public readonly record struct RootKey : IComparable<RootKey>
                 _volume.Validated();
                 break;
             case Kind.Directory:
-                if (_directory is null || _directory.Length > MaximumTextUnits)
-                {
-                    throw new ArgumentException("The root key is invalid.");
-                }
                 break;
             default:
                 throw new ArgumentException("The default root key is invalid.");
