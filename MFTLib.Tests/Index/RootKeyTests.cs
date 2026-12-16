@@ -124,6 +124,16 @@ public class RootKeyTests
     }
 
     [TestMethod]
+    public void DefaultKey_HashesToZeroAndEqualsOnlyItself()
+    {
+        var key = default(RootKey);
+
+        Assert.AreEqual(0, key.GetHashCode());
+        Assert.IsTrue(key.Equals(default));
+        Assert.IsFalse(key.Equals(new VolumeKey('C')));
+    }
+
+    [TestMethod]
     public void CompareTo_OrdersVolumesByLetterBeforeDirectoriesByOrdinalText()
     {
         RootKind._directoryCaseSensitiveOverride = false;
@@ -135,6 +145,7 @@ public class RootKeyTests
 
         Assert.IsLessThan(0, volumeA.CompareTo(volumeC));
         Assert.IsLessThan(0, volumeC.CompareTo(upperDirectory));
+        Assert.IsGreaterThan(0, upperDirectory.CompareTo(volumeC));
         Assert.IsLessThan(0, upperDirectory.CompareTo(lowerDirectory));
         Assert.IsGreaterThan(0, lowerDirectory.CompareTo(upperDirectory));
     }

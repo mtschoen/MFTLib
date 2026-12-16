@@ -12,8 +12,8 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class ViewRootLineageTests
 {
-    const uint RootRow = 5;
-    const uint TargetRow = 10;
+    internal const uint RootRow = 5;
+    internal const uint TargetRow = 10;
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -115,15 +115,15 @@ public sealed class ViewRootLineageTests
     ///     One lineage over a synthetic MFT block (root row 5, directory row 10 named "target" under it), a directory
     ///     view of that directory, and a replacement block whose directory row is renamed away.
     /// </summary>
-    sealed class DirectoryView : IDisposable
+    internal sealed class DirectoryView : IDisposable
     {
         static readonly DateTime ScanMoment = new(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc);
         readonly TempDirectory _volume = new("mftlib-view-volume");
 
-        internal DirectoryView()
+        internal DirectoryView(Func<BlockFile>? replacementSeed = null)
         {
             Original = Seed("target");
-            Replacement = Seed("away");
+            Replacement = replacementSeed?.Invoke() ?? Seed("away");
             Mapped = new MappedBlock(Original);
             var kind = RootKind.LiveVolume;
             View = ViewRoot.ForDirectory(Path.Combine(_volume.Path, "target"), kind, _volume.Path);
@@ -137,7 +137,7 @@ public sealed class ViewRootLineageTests
         internal ViewRoot View { get; }
         internal RootBlock RootBlock { get; }
 
-        static BlockFile Seed(string directoryName)
+        internal static BlockFile Seed(string directoryName)
         {
             var block = TestBlocks.Create(producer: ProducerKind.Mft, rootRow: RootRow);
             var writer = new BlockWriter(block);

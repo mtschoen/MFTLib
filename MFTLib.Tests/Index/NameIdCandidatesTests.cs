@@ -75,6 +75,31 @@ public class NameIdCandidatesTests
     }
 
     [TestMethod]
+    public void Indexer_ReadsInsertionOrderAcrossTheInlineSlotsAndTheOverflowAndRefusesOutOfRange()
+    {
+        var candidates = default(NameIdCandidates);
+        try
+        {
+            for (uint id = 1; id <= 6; id++)
+            {
+                candidates.Add(id * 10);
+            }
+
+            for (var index = 0; index < 6; index++)
+            {
+                Assert.AreEqual((uint)(index + 1) * 10, candidates[index]);
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => candidates[-1]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => candidates[6]);
+        }
+        finally
+        {
+            candidates.Dispose();
+        }
+    }
+
+    [TestMethod]
     public void Dispose_EmptiesTheSetAndMayRepeat()
     {
         var candidates = default(NameIdCandidates);

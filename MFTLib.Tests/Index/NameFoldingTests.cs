@@ -82,4 +82,14 @@ public class NameFoldingTests
         Assert.AreEqual(NameHash.Compute("Makefile"), NameHash.Compute("MAKEFILE"));
         Assert.AreEqual(650948300150757124UL, NameHash.Compute("a"));
     }
+
+    [TestMethod]
+    public void Fold_IntoADestinationOfAnotherLength_IsRefusedAndWritesNothing()
+    {
+        var destination = new char[2];
+
+        Assert.Throws<ArgumentException>(() => NameFolding.Fold("abc".AsSpan(), destination));
+        Assert.Throws<ArgumentException>(() => NameFolding.Fold("a".AsSpan(), destination));
+        Assert.AreEqual("\0\0", new string(destination));
+    }
 }

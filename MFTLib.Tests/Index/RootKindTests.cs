@@ -65,4 +65,22 @@ public class RootKindTests
         Assert.AreEqual(MftUnavailableReason.NoMftSource, walked.MftUnavailable);
         Assert.AreSame(RootKind.LiveVolume, resolved.Kind);
     }
+
+    [TestMethod]
+    public void RenderRootDirectory_RendersAnMftBlockUnderItsVolumeRootAndOtherBlocksUnderTheirOwnRoot()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "walked");
+        var volumeRoot = Path.GetPathRoot(Path.GetTempPath())!;
+        var mftOverVolume = new ResolvedRoot
+        {
+            Root = RootKey.FromDirectory(directory),
+            RootDirectory = directory,
+            VolumeRootDirectory = volumeRoot,
+            Kind = RootKind.LiveVolume
+        };
+
+        Assert.AreEqual(volumeRoot, mftOverVolume.RenderRootDirectory);
+        Assert.AreEqual(directory, (mftOverVolume with { VolumeRootDirectory = null }).RenderRootDirectory);
+        Assert.AreEqual(directory, (mftOverVolume with { Kind = RootKind.DirectoryWalk }).RenderRootDirectory);
+    }
 }

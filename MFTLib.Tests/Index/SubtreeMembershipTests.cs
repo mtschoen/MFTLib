@@ -52,6 +52,24 @@ public class SubtreeMembershipTests
     }
 
     [TestMethod]
+    public void Contains_AfterDispose_ThrowsObjectDisposedAndDisposeMayRepeat()
+    {
+        using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 64, namePoolCapacity: 4096);
+        builder.AddRoot();
+        var documents = builder.AddRow("documents", 0, Directory, 0, Moment, 0);
+        var notes = builder.AddRow("notes.txt", documents, RowFlags.InUse, 1, Moment, 0);
+        using var block = Open(builder);
+        var membership = new SubtreeMembership(block, documents);
+        Assert.IsTrue(membership.Contains(notes));
+
+        membership.Dispose();
+        membership.Dispose();
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => membership.Contains(notes));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => membership.Contains(documents));
+    }
+
+    [TestMethod]
     public void Contains_AgreesWithTheParentChainOnEveryRow()
     {
         using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 4096, namePoolCapacity: 65536);

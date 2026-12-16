@@ -322,6 +322,24 @@ public sealed class FileIndexSetTests
     }
 
     [TestMethod]
+    public async Task EnumerateRows_MoveNextAfterTheLastMember_KeepsReportingTheEnd()
+    {
+        using var fixture = new TwoRootQueryFixture();
+        var set = await fixture.OpenSetAsync();
+        var query = new SearchQuery("readme.md", NameMatchMode.Exact);
+        using var enumerator = set.EnumerateRows(query, Token).GetEnumerator();
+        var rows = 0;
+        while (enumerator.MoveNext())
+        {
+            rows++;
+        }
+
+        Assert.AreEqual(3, rows);
+        Assert.IsFalse(enumerator.MoveNext());
+        Assert.IsFalse(enumerator.MoveNext());
+    }
+
+    [TestMethod]
     public async Task SubtreeQueries_RouteOnlyToOwningMemberAndValidateForeignDefaultAndDisposedAnchors()
     {
         using var fixture = new TwoRootQueryFixture();

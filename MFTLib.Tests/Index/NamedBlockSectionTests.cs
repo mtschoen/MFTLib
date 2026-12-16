@@ -1,3 +1,4 @@
+using System.IO.MemoryMappedFiles;
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
@@ -105,5 +106,34 @@ public sealed class NamedBlockSectionTests : IDisposable
     {
         Assert.ThrowsExactly<FileNotFoundException>(() =>
             NamedBlockSection.OpenExisting(NamedBlockSection.BuildSectionName('Z'), deleteOnClose: false));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void Create_WithARootThatFailsValidation_ThrowsAndPublishesNoSectionOrFile()
+    {
+        var sectionName = NamedBlockSection.BuildSectionName('T');
+        var options = TestBlocks.Options(_blockPath, ProducerKind.Mft, namePoolCapacity: 256) with { Root = default };
+
+        Assert.ThrowsExactly<ArgumentException>(() => NamedBlockSection.Create(options, sectionName));
+
+        Assert.IsFalse(File.Exists(_blockPath), "a failed create must not leave a header-less file behind");
+        Assert.ThrowsExactly<FileNotFoundException>(() => NamedBlockSection.OpenExisting(sectionName, deleteOnClose: false));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void OpenExisting_SectionShorterThanTheHeader_IsRefusedAsWrongMagic()
+    {
+        var sectionName = NamedBlockSection.BuildSectionName('T');
+        using var tooShort = MemoryMappedFile.CreateNew(sectionName, 64);
+
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() =>
+            NamedBlockSection.OpenExisting(sectionName, deleteOnClose: false));
+
+        StringAssert.Contains(failure.Message, nameof(BlockValidationResult.WrongMagic));
+        StringAssert.Contains(failure.Message, sectionName);
     }
 }

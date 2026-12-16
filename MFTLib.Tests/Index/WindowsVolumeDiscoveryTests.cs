@@ -18,6 +18,7 @@ public sealed class WindowsVolumeDiscoveryTests
     [DataRow(DriveType.CDRom, false, "CDFS", "optical")]
     [DataRow(DriveType.NoRootDirectory, false, "", "not ready")]
     [DataRow(DriveType.Ram, true, "NTFS", "other drive type")]
+    [DataRow(DriveType.Unknown, false, "", "not ready")]
     public void ReadVolumeVerdicts_ClassifiesByTypeThenReadinessThenFormat(
         DriveType type, bool ready, string format, string? reason)
     {
