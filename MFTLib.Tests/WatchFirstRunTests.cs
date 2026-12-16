@@ -328,6 +328,61 @@ public sealed class WatchFirstRunTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Run_WatchWithNoCacheDirectory_ReportsTheOpenErrorAndExitsOneWithoutWatching()
+    {
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
+        var lines = new List<string>();
+        var host = HostOver(lines, new FailingReader("There is no index to watch, so no key is awaited."));
+        var sessionLaunch = Task.FromResult(handle);
+        var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
+
+        var result = await host.RunThroughBrokerAsync(
+            new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = null },
+            session,
+            TestContext.CancellationToken);
+
+        Assert.AreEqual(1, result, string.Join(Environment.NewLine, lines));
+        Assert.Contains(line => line.StartsWith("Error opening the index: ", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains("1 root operation(s) failed.", lines);
+        Assert.DoesNotContain(line => line.StartsWith("Watching", StringComparison.Ordinal), lines);
+    }
+
+    [TestMethod]
+    public async Task Run_WhenOneRootCannotOpen_TheRootsThatDidOpenAreReleased()
+    {
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
+        var cache = Path.Combine(TemporaryDirectoryPath, "cache");
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), new FailingReader("No key is awaited."), new FakeTimeProvider(), interactive: false,
+            prepareOptions: options => options.Root!.Value.ToString() == "Y"
+                ? FixtureOptions(options) with { CacheDirectory = null }
+                : FixtureOptions(options))
+        {
+            _isElevated = () => false
+        };
+        WatchNoticeSupport.AcknowledgeDeliberately(host);
+        var sessionLaunch = Task.FromResult(handle);
+        var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
+
+        var result = await host.RunThroughBrokerAsync(
+            new WatchArguments(WatchVerb.Watch, [new VolumeKey('X'), new VolumeKey('Y')]) { CacheDirectory = cache },
+            session,
+            TestContext.CancellationToken);
+
+        Assert.AreEqual(1, result, string.Join(Environment.NewLine, lines));
+        Assert.Contains(line => line.StartsWith("Error opening the index: ", StringComparison.Ordinal), lines);
+        // A root still held would make this reopen report the block in use instead of warm starting from it.
+        await using var reopened = await FileIndex.OpenAsync(FixtureOptions(new FileIndexOptions
+        {
+            Root = new VolumeKey('X'),
+            CacheMode = CacheMode.ExistingOnly,
+            CacheDirectory = cache,
+            CacheTag = WatchArguments.CacheTag
+        }), TestContext.CancellationToken);
+        Assert.AreEqual(RootState.Ready, reopened.Status.State, reopened.Status.Failure?.Message);
+    }
+
+    [TestMethod]
     public async Task Run_ScanOfOneFailingRoot_ExitsOne()
     {
         await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());

@@ -91,6 +91,59 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Accuracy_ARowWithNoKnownSize_FailsAsSizeUnknownInsteadOfPassing()
+    {
+        WriteVolume();
+        var rows = AgreeingRows();
+        rows[2] = new SyntheticRow(21, "a.txt", 20) { Size = null, LastWriteTime = rows[2].LastWriteTime };
+
+        var (exitCode, output) = await RunAsync(rows);
+
+        Assert.AreEqual(SampleHost.UnexplainedDifferencesExitCode, exitCode, output);
+        Assert.Contains($"{"mftlib-size-unknown",-30} {1,12}", output);
+        Assert.Contains("Result: FAIL, 1 unexplained differences.", output);
+    }
+
+    [TestMethod]
+    public async Task Accuracy_ARootThatSettlesOffline_StopsBeforeComparingAnything()
+    {
+        WriteVolume();
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart),
+            prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options) with { StatedRootPresence = false });
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => AgreeingRows()));
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None));
+
+        Assert.Contains("offline", failure.Message);
+        Assert.DoesNotContain("Result:", output.ToString());
+        Assert.DoesNotContain("walking", output.ToString());
+    }
+
+    [TestMethod]
+    public void EntryPoint_UnknownOption_PrintsUsageAndReturnsTwo()
+    {
+        var entryPoint = typeof(SampleHost).Assembly.EntryPoint!;
+        var originalOut = Console.Out;
+        using var captured = new StringWriter();
+        object? exitCode;
+        try
+        {
+            Console.SetOut(captured);
+            exitCode = entryPoint.Invoke(null, [new[] { "--no-such-option" }]);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        Assert.AreEqual(2, exitCode);
+        Assert.Contains("Usage:", captured.ToString());
+    }
+
+    [TestMethod]
     public async Task Accuracy_AFileChangedAfterTheScanStarted_IsVolatileNotADefect()
     {
         WriteVolume();

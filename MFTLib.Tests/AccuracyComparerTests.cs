@@ -324,6 +324,78 @@ public sealed class AccuracyComparerTests
     }
 
     [TestMethod]
+    public void Compare_ALastWriteDifferenceTheOpenFileAgreesWithNeitherSideOn_IsAnUnexplainedMismatch()
+    {
+        var path = At("touched.txt");
+        var walked = Before;
+        var inIndex = Before.AddHours(-3);
+        var restat = Before.AddHours(-1);
+
+        var report = Compare([WalkFile(path, 5, walked)], [MftFile(path, 5, 20, inIndex)],
+            new() { [path] = new EntryProbeResult(false, 5, restat, Before, 1, 20) },
+            Options(compareLastWrite: true));
+
+        AssertOnly(report, AccuracyClass.LastWriteMismatch);
+        Assert.AreEqual(1, report.UnexplainedCount);
+    }
+
+    [TestMethod]
+    public void Compare_ALastWriteDifferenceIsIgnoredUnlessRequested()
+    {
+        var path = At("touched.txt");
+
+        var report = Compare([WalkFile(path, 5, Before)], [MftFile(path, 5, 20, Before.AddHours(-3))]);
+
+        AssertOnly(report, AccuracyClass.Matched);
+    }
+
+    [TestMethod]
+    public void Compare_ADirectoryOnlyTheWalkListedIsWalkOnlyAndOneOnlyMftLibListsIsMftLibOnly()
+    {
+        var onDisk = At("only-on-disk");
+        var inIndex = At("only-in-index");
+
+        var report = Compare([WalkDirectory(onDisk)], [MftDirectory(inIndex, 30)]);
+
+        Assert.AreEqual($"{onDisk} (directory)", report.Examples(AccuracyClass.WalkOnly).Single());
+        Assert.AreEqual($"{inIndex}: record 30, directory, present now", report.Examples(AccuracyClass.MftOnly).Single());
+        Assert.AreEqual(2, report.UnexplainedCount);
+    }
+
+    [TestMethod]
+    public void Compare_AWalkOnlyLinkWhoseRecordIsNoLongerBehindTheWalkedName_IsNotAnAlias()
+    {
+        var listed = At("one.txt");
+        var alias = At("two.txt");
+
+        var report = Compare([WalkFile(alias, 4), WalkFile(listed, 4)], [MftFile(listed, 4, 20)],
+            new()
+            {
+                [listed] = Unchanged(4, links: 2, record: 77),
+                [alias] = Unchanged(4, links: 2, record: 20)
+            });
+
+        Assert.AreEqual(0, report.Count(AccuracyClass.HardLinkAlias));
+        Assert.AreEqual(1, report.Count(AccuracyClass.WalkOnly));
+        Assert.AreEqual(1, report.UnexplainedCount);
+    }
+
+    [TestMethod]
+    public void Compare_OnlyTheExtendDirectoryItselfAndWhatIsBelowItAreMetafiles()
+    {
+        var lookalike = At("$ExtendedNotes.txt");
+        var below = At("$Extend", "$ObjId");
+
+        var report = Compare(
+            [WalkFile(lookalike, 1)],
+            [MftDirectory(At("$Extend"), 40), MftFile(below, 0, 41), MftFile(lookalike, 1, 42)]);
+
+        Assert.AreEqual(2, report.Count(AccuracyClass.NtfsMetafile));
+        Assert.AreEqual(1, report.Count(AccuracyClass.Matched), "a name that merely starts with $Extend is a user file");
+        Assert.AreEqual(0, report.UnexplainedCount);
+    }
+
+    [TestMethod]
     public void Format_AReportWithAnUnexplainedClass_ListsEveryClassItsExamplesAndFails()
     {
         var options = Options();
