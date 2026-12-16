@@ -1,5 +1,6 @@
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -389,5 +390,100 @@ public class BlockFileTests
         BlockStore.Files.TryDeleteFailedCreate(path,
             _ => throw new InvalidOperationException("diagnostic sink failed"));
         Assert.IsFalse(File.Exists(path));
+    }
+
+    const string CanonicalName = "T-000000000BADF00D.mlix";
+
+    [TestMethod]
+    public void Flush_OfABlockInAMemoryStore_ReportsTheWholeBlockToACallerAndAcceptsNone()
+    {
+        using var directory = new MemoryBlockDirectory();
+        using var block = TestBlocks.Create(Path.Combine(directory.Path, CanonicalName));
+        var reported = new List<long>();
+
+        block.Flush(null);
+        block.Flush(reported.Add);
+
+        Assert.AreSequenceEqual(new[] { block.Length }, reported);
+    }
+
+    [TestMethod]
+    public void GetNamePoolBytes_PastThePoolOrWithANegativeLength_IsRefused()
+    {
+        using var block = TestBlocks.Create();
+        var capacity = block.NamePoolCapacity;
+
+        Assert.AreEqual(8, block.GetNamePoolBytes(capacity - 8, 8).Length);
+        var pastEnd = Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => block.GetNamePoolBytes(capacity - 8, 9));
+        Assert.AreEqual("offset", pastEnd.ParamName);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => block.GetNamePoolBytes(uint.MaxValue, 8));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => block.GetNamePoolBytes(0, -1));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(IOException))]
+    [DataRow(typeof(UnauthorizedAccessException))]
+    public void Open_WhenTheStoreCannotDescribeTheBlock_ReportsNoUsableBlock(Type faultType)
+    {
+        using var inner = new MemoryBlockStore(new FakeTimeProvider());
+        var store = new FaultingBlockStore(inner);
+        var path = Path.Combine(Path.GetTempPath(), CanonicalName);
+        store.FailTryGetLength = _ => (Exception)Activator.CreateInstance(faultType)!;
+
+        using var block = BlockFile.Open(store, path, 0x0BADF00D, out var validation);
+
+        Assert.IsNull(block);
+        Assert.AreEqual(BlockValidationResult.WrongMagic, validation);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(IOException))]
+    [DataRow(typeof(UnauthorizedAccessException))]
+    public void Open_WhenTheStoreRefusesTheMapping_ReportsNoUsableBlockAndLeavesTheBlockInPlace(Type faultType)
+    {
+        using var inner = new MemoryBlockStore(new FakeTimeProvider());
+        var store = new FaultingBlockStore(inner);
+        var path = Path.Combine(Path.GetTempPath(), CanonicalName);
+        store.PrepareDirectory(Path.GetDirectoryName(path)!);
+        TestBlocks.Create(path, store: store).Dispose();
+        store.FailOpenMapping = _ => (Exception)Activator.CreateInstance(faultType)!;
+
+        using var block = BlockFile.Open(store, path, 0x0BADF00D, out var validation);
+
+        Assert.IsNull(block);
+        Assert.AreEqual(BlockValidationResult.WrongMagic, validation);
+        Assert.IsTrue(store.Exists(path));
+    }
+
+    [TestMethod]
+    public void TryReadStoredRootKey_ReadsAWrittenKeyAndRefusesAFileShorterThanOnePage()
+    {
+        using var inner = new MemoryBlockStore(new FakeTimeProvider());
+        var store = new FaultingBlockStore(inner);
+        var directory = Path.GetTempPath();
+        store.PrepareDirectory(directory);
+        var written = Path.Combine(directory, CanonicalName);
+        using var block = TestBlocks.Create(written, store: store);
+        var truncated = Path.Combine(directory, "T-0000000000000001.mlix");
+        using var stub = store.CreateMapping(truncated, BlockLayout.HeaderRegionBytes / 2, deleteOnClose: false).View;
+
+        Assert.IsTrue(BlockFile.TryReadStoredRootKey(store, written, out var root));
+        Assert.AreEqual(SeededBlocks.RootFor(written), root);
+        Assert.IsFalse(BlockFile.TryReadStoredRootKey(store, truncated, out var missing));
+        Assert.AreEqual(default, missing);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(IOException))]
+    [DataRow(typeof(UnauthorizedAccessException))]
+    public void TryReadStoredRootKey_WhenTheStoreCannotReadTheStart_ReportsUnreadable(Type faultType)
+    {
+        using var inner = new MemoryBlockStore(new FakeTimeProvider());
+        var store = new FaultingBlockStore(inner);
+        store.FailTryReadStart = _ => (Exception)Activator.CreateInstance(faultType)!;
+
+        Assert.IsFalse(BlockFile.TryReadStoredRootKey(store, Path.Combine(Path.GetTempPath(), CanonicalName),
+            out var root));
+        Assert.AreEqual(default, root);
     }
 }

@@ -302,4 +302,24 @@ public class BlockHeaderTests
         using var block = TestBlocks.Create(path, ProducerKind.Mft, 256, 4096, volumeSerial: 0x12345678, rootRow: 5, deleteOnClose: true);
         Assert.AreEqual(5u, block.Header.RootRow);
     }
+
+    [TestMethod]
+    [DataRow("Magic", BlockValidationResult.WrongMagic)]
+    [DataRow("FormatVersion", BlockValidationResult.WrongFormatVersion)]
+    [DataRow("BucketCount", BlockValidationResult.InvalidNameDescriptor)]
+    [DataRow("NamePoolBelowEntries", BlockValidationResult.InvalidNameDescriptor)]
+    public void ValidateSection_ReportsTheFirstFailingCheckOfASectionHeader(string corruption,
+        BlockValidationResult expected)
+    {
+        var header = ValidHeader();
+        switch (corruption)
+        {
+            case "Magic": header.Magic ^= 1; break;
+            case "FormatVersion": header.FormatVersion = BlockLayout.FormatVersion + 1; break;
+            case "BucketCount": header.BucketCount += 1; break;
+            default: header.NamePoolUsed = header.NameEntryCount - 1; break;
+        }
+
+        Assert.AreEqual(expected, BlockHeader.ValidateSection(in header, ValidFileLength()), corruption);
+    }
 }

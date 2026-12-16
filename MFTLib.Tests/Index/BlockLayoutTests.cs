@@ -413,4 +413,37 @@ public class BlockLayoutTests
         header.NamePoolUsed = header.NamePoolCapacity - BlockLayout.NamePoolExhaustionMarginBytes;
         return expected;
     }
+
+    static BlockHeader ExhaustedHeader(uint nameEntryCapacity, uint nameEntryCount, uint namePoolUsed)
+    {
+        var header = default(BlockHeader);
+        header.Flags = BlockFlags.CapacityExhausted;
+        header.SlotCapacity = 100;
+        header.RowCount = 10;
+        header.NameEntryCapacity = nameEntryCapacity;
+        header.NameEntryCount = nameEntryCount;
+        header.NamePoolCapacity = 10_000;
+        header.NamePoolUsed = namePoolUsed;
+        return header;
+    }
+
+    [TestMethod]
+    public void RetryMinimum_OfAnEntryShortBlock_JumpsToTheSlotCapacityOrDoublesOnceAtOrAboveIt()
+    {
+        var belowSlots = ExhaustedHeader(nameEntryCapacity: 50, nameEntryCount: 50, namePoolUsed: 100);
+        var atSlots = ExhaustedHeader(nameEntryCapacity: 100, nameEntryCount: 100, namePoolUsed: 100);
+
+        Assert.AreEqual(new BlockCapacities(0, 100, 0, 0), BlockLayout.RetryMinimum(in belowSlots));
+        Assert.AreEqual(new BlockCapacities(0, 200, 0, 0), BlockLayout.RetryMinimum(in atSlots));
+        Assert.IsTrue(BlockLayout.RetryGrowsCapacity(in belowSlots));
+    }
+
+    [TestMethod]
+    public void RetryMinimum_OfABlockWhoseEntriesAndPoolHaveRoom_AsksForNothingAndDoesNotGrow()
+    {
+        var header = ExhaustedHeader(nameEntryCapacity: 100, nameEntryCount: 10, namePoolUsed: 100);
+
+        Assert.AreEqual(default, BlockLayout.RetryMinimum(in header));
+        Assert.IsFalse(BlockLayout.RetryGrowsCapacity(in header));
+    }
 }

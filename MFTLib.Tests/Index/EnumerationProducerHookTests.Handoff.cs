@@ -18,9 +18,11 @@ public sealed partial class EnumerationProducerHookTests
     ///     publisher wait, and the walk still completes, or cancels and drains every reader.
     /// </summary>
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task Produce_SlowWriter_ReturnsPermitsBuffersCompletionsAndWaitsWhenTheHandoffIsFull(bool cancel)
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    public async Task Produce_SlowWriter_ReturnsPermitsBuffersCompletionsAndWaitsWhenTheHandoffIsFull(bool cancel,
+        bool faultSecondRound)
     {
         if (Environment.ProcessorCount < HandoffReaders)
         {
@@ -28,6 +30,19 @@ public sealed partial class EnumerationProducerHookTests
         }
 
         CreateHandoffTree(HandoffChildren, HandoffGrandchildrenPerChild);
+        if (faultSecondRound)
+        {
+            // Cancelling while faulted readers wait to publish must still drain them and report the cancellation.
+            for (var child = 0; child < HandoffChildren; child++)
+            {
+                for (var grandchild = 0; grandchild < HandoffGrandchildrenPerChild; grandchild++)
+                {
+                    MemoryTree.FailRead(Path.Combine(_treeRoot, $"child-{child}", $"grandchild-{grandchild}"),
+                        new InvalidOperationException("second-round reader fault"));
+                }
+            }
+        }
+
         var firstCommit = new TestGate();
         var secondCommit = new TestGate();
         var committedChildren = 0;

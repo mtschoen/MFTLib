@@ -21,6 +21,11 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     /// </summary>
     public Func<string, Exception?>? FailTryGetLength { get; set; }
 
+    /// <summary>Decides whether mapping the existing block at the path fails, and with what.</summary>
+    public Func<string, Exception?>? FailOpenMapping { get; set; }
+
+    /// <summary>Decides whether reading the start of the block at the path fails, and with what.</summary>
+    public Func<string, Exception?>? FailTryReadStart { get; set; }
     internal override bool PersistsBlocks => inner.PersistsBlocks;
 
     internal override void PrepareDirectory(string directory) => inner.PrepareDirectory(directory);
@@ -37,7 +42,8 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose) =>
         inner.CreateMapping(path, length, deleteOnClose);
 
-    internal override BlockMappingParts OpenMapping(string path, long length) => inner.OpenMapping(path, length);
+    internal override BlockMappingParts OpenMapping(string path, long length) =>
+        FailOpenMapping?.Invoke(path) is { } failure ? throw failure : inner.OpenMapping(path, length);
 
     internal override void Move(string source, string destination)
     {
@@ -65,5 +71,6 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     internal override IDisposable? TryAcquireOwner(string canonicalBlockPath) =>
         inner.TryAcquireOwner(canonicalBlockPath);
 
-    internal override bool TryReadStart(string path, Span<byte> page) => inner.TryReadStart(path, page);
+    internal override bool TryReadStart(string path, Span<byte> page) =>
+        FailTryReadStart?.Invoke(path) is { } failure ? throw failure : inner.TryReadStart(path, page);
 }

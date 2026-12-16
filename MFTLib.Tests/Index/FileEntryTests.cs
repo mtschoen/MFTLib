@@ -177,4 +177,15 @@ public class FileEntryTests
         var entry = FileEntry.Create(_snapshot[0], _fileRow);
         Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
     }
+
+    [TestMethod]
+    public void DefaultEntry_IsEqualToItselfAndHashesStably()
+    {
+        var first = default(FileEntry);
+        var second = default(FileEntry);
+
+        Assert.IsFalse(first.IsValid);
+        Assert.IsTrue(first.Equals(second));
+        Assert.AreEqual(first.GetHashCode(), second.GetHashCode());
+    }
 }

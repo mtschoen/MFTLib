@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -69,5 +70,38 @@ public class DeletedChildLinksTests
         }
 
         return links;
+    }
+
+    [TestMethod]
+    public void ADeletedRowWithADetachedParent_IsNeverLinkedAndHasNothingToUnlink()
+    {
+        var links = new DeletedChildLinks();
+
+        links.AddDeletedRow(5, BlockLayout.DetachedParentRow);
+        links.RemoveDeletedRow(5, BlockLayout.DetachedParentRow);
+
+        Assert.AreEqual(0L, links.Observations._siblingsExamined);
+    }
+
+    [TestMethod]
+    public void DetachingBelowASlotWhoseDeletedChildNamesItself_LeavesThatRowAlone()
+    {
+        using var block = TestBlocks.Create();
+        var writer = new BlockWriter(block);
+        var directory = new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, 0, 0);
+        for (var row = 0u; row < 5; row++)
+        {
+            Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(row, $"row-{row}", directory));
+        }
+
+        var links = new DeletedChildLinks();
+        links.AddDeletedRow(3, 3);
+        links.AddDeletedRow(4, 3);
+
+        links.DetachDescendants(block, 3);
+
+        Assert.AreEqual(0u, block.Rows[3].ParentRow, "the reused slot is live again and is not detached");
+        Assert.AreEqual(BlockLayout.DetachedParentRow, block.Rows[4].ParentRow);
+        Assert.AreEqual(1L, links.Observations._descendantsVisited);
     }
 }
