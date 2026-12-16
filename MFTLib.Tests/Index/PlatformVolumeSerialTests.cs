@@ -132,6 +132,18 @@ public class PlatformVolumeSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    public void TryReadVolumeSerial_AnInvalidHandleReportsUnknownSerial()
+    {
+        using var invalid = new SafeFileHandle(IntPtr.Zero, ownsHandle: false);
+
+        var succeeded = HandleBoundFile.TryReadVolumeSerial(invalid, out var serial);
+
+        Assert.IsFalse(succeeded);
+        Assert.AreEqual(0ul, serial);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     public void Read_ResolvesTheRootsVolumeSerialThroughTheSeamOnce()
     {
         using var temp = new TempDirectory("mftlib-volume-serial");

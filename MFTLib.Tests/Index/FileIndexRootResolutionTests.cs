@@ -1,9 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using MFTLib.Index;
+using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Tests.Index;
 
@@ -237,10 +240,22 @@ public sealed class FileIndexRootResolutionTests
         Assert.AreEqual(expected, PlatformFinalPath.StripDosPrefix(finalPath));
 
     [TestMethod]
-    public void PlatformResolver_FollowsARealLinkAndReportsAMissingPathAsAFailure()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void PlatformResolver_FollowsARealLinkAndReportsAMissingPathAsAFailure(bool longTarget)
     {
         using var temp = new TempDirectory("mftlib-resolve-platform");
-        var real = Folder(temp.Path, "real");
+        var parent = temp.Path;
+        if (longTarget)
+        {
+            // Use individually valid components to exceed the initial Windows final-path buffer.
+            for (var component = 0; component < 5; component++)
+            {
+                parent = Path.Combine(parent, new string('d', 110));
+            }
+        }
+
+        var real = Folder(parent, "real");
         var link = Path.Combine(temp.Path, "link");
         CreateLink(link, real);
         using var linkRemoval = new LinkRemoval(link);
@@ -252,6 +267,18 @@ public sealed class FileIndexRootResolutionTests
         Assert.AreEqual(Path.GetFullPath(real), Path.GetFullPath(viaLink.Path!), ignoreCase: OperatingSystem.IsWindows());
         Assert.IsNull(missing.Path);
         Assert.IsNotNull(missing.Failure);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void FinalPathOf_AnInvalidHandleReportsAnIoFailure()
+    {
+        using var invalid = new SafeFileHandle(IntPtr.Zero, ownsHandle: false);
+
+        var failure = Assert.ThrowsExactly<IOException>(() => HandleBoundFile.FinalPathOf(invalid));
+
+        Assert.AreEqual(unchecked((int)0x80070006), failure.HResult); // ERROR_INVALID_HANDLE
     }
 
     [TestMethod]

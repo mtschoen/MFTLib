@@ -57,6 +57,7 @@ public sealed class FileIndexPublicationTests
         }
 
         Assert.IsNotNull(routed, "the change reached the declined view");
+        Assert.IsNull(declined.CurrentBlock, "routing changes does not expose a block through a declined open");
         var source = routed.Value.Parent!.Value;
         var release = source.RootBlock.ReleaseState;
         var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -219,5 +220,37 @@ public sealed class FileIndexPublicationTests
         Assert.AreEqual(CacheLocation.OwnedCanonical, warm.Status.Block.CacheLocation);
         Assert.AreEqual(1, warmPublishes, "a warm adoption publishes once");
         Assert.AreEqual(3, production);
+    }
+
+    [TestMethod]
+    public async Task Open_WhenWarmPublicationIsAborted_ReleasesItsMappingAndRetainsTheCache()
+    {
+        using var fixture = new SharedScanFixture();
+        await using (var cold = await fixture.OpenAsync(fixture.Volume, Token))
+        {
+            Assert.AreEqual(BlockOrigin.ProducedByScan, cold.Status.Block!.Origin);
+        }
+
+        var mappedView = new TaskCompletionSource<System.IO.MemoryMappedFiles.MemoryMappedViewAccessor>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new FaultingBlockStore(fixture.CacheStore)
+        {
+            MappingOpened = view => mappedView.TrySetResult(view)
+        };
+        var options = fixture.Options(fixture.Volume, CacheMode.ExistingOnly) with { BlockStore = store };
+        var hooks = new FileIndex.IndexHooks
+        {
+            PublishInsideWriteGate = () => throw new OperationCanceledException("warm publication aborted")
+        };
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            FileIndex.OpenWithHooksAsync(options, hooks, Token).WaitAsync(Token));
+
+        Assert.IsTrue(mappedView.Task.IsCompletedSuccessfully, "warm adoption mapped the cache before publication");
+        var view = await mappedView.Task;
+        Assert.IsTrue(view.SafeMemoryMappedViewHandle.IsClosed);
+        await using var reopened = await FileIndex.OpenAsync(options, Token);
+        Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Status.Block!.Origin);
+        Assert.AreEqual(1, fixture.ProductionCount);
     }
 }

@@ -1,3 +1,4 @@
+using System.IO.MemoryMappedFiles;
 using MFTLib.Index;
 
 namespace MFTLib.Tests.TestSupport;
@@ -24,6 +25,9 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     /// <summary>Decides whether mapping the existing block at the path fails, and with what.</summary>
     public Func<string, Exception?>? FailOpenMapping { get; set; }
 
+    /// <summary>Observes a successfully opened mapping without taking its ownership.</summary>
+    public Action<MemoryMappedViewAccessor>? MappingOpened { get; set; }
+
     /// <summary>Decides whether reading the start of the block at the path fails, and with what.</summary>
     public Func<string, Exception?>? FailTryReadStart { get; set; }
     internal override bool PersistsBlocks => inner.PersistsBlocks;
@@ -42,8 +46,26 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose) =>
         inner.CreateMapping(path, length, deleteOnClose);
 
-    internal override BlockMappingParts OpenMapping(string path, long length) =>
-        FailOpenMapping?.Invoke(path) is { } failure ? throw failure : inner.OpenMapping(path, length);
+    internal override BlockMappingParts OpenMapping(string path, long length)
+    {
+        if (FailOpenMapping?.Invoke(path) is { } failure)
+        {
+            throw failure;
+        }
+
+        var mapping = inner.OpenMapping(path, length);
+        try
+        {
+            MappingOpened?.Invoke(mapping.View);
+            return mapping;
+        }
+        catch
+        {
+            mapping.View.Dispose();
+            mapping.Owner.Dispose();
+            throw;
+        }
+    }
 
     internal override void Move(string source, string destination)
     {

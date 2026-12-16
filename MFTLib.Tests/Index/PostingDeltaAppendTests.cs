@@ -211,6 +211,20 @@ public sealed class PostingDeltaAppendTests : IDisposable
     }
 
     [TestMethod]
+    public void AppendToFullDelta_RefusesWithoutChangingExistingPostings()
+    {
+        CreateBlock(deltaCapacity: 1);
+        Assert.AreEqual(WriteRefusal.None, _writer.TryWriteRow(5, "one.txt", FileColumns));
+
+        var appended = _block.TryAppendDelta(2, NameIdOf("base.txt"));
+
+        Assert.IsFalse(appended);
+        Assert.AreEqual(1u, _block.DeltaEntryCount);
+        Assert.AreEqual(5u, _block.DeltaEntries[1].Row);
+        Assert.IsNull(SyntheticNamePool.CheckPostingIntegrity(_block));
+    }
+
+    [TestMethod]
     public void ExhaustedDelta_RefusesARenameAndKeepsTheOldName()
     {
         CreateBlock(deltaCapacity: 1);

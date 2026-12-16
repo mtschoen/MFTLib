@@ -208,6 +208,11 @@ public class ElevatedEntryPointTests
 
         if (OperatingSystem.IsWindows())
         {
+            var extendedDirectory = @"\\?\" + InvalidDiagnosticsDirectory;
+            yield return [new[] { "--broker", "--diag", "--diag-log",
+                Path.Combine(extendedDirectory, "..", BrokerDiagnostics.LogFileName) }];
+            yield return [new[] { "--broker", "--diag", "--diag-log",
+                Path.Combine(extendedDirectory, "bad?directory", BrokerDiagnostics.LogFileName) }];
             yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, new string('a', 40000), BrokerDiagnostics.LogFileName) }];
             foreach (var reservedName in new[] { "NUL", "CON", "COM1", "NUL.txt", "PRN", "AUX", "LPT9", "COM3", "con", "Aux.txt", "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b3", "CONIN$", "CONOUT$", "CONOUT$.txt" })
             {
@@ -260,6 +265,9 @@ public class ElevatedEntryPointTests
     [DataRow(@"c:\logs\x.log", true, true)]
     [DataRow(@"\\?\C:\logs\x.log", true, true)]
     [DataRow(@"\\?\z:\logs\x.log", true, true)]
+    [DataRow("C:/logs/x.log", true, true)]
+    [DataRow(@"\\?\C:/logs/x.log", true, false)]
+    [DataRow("C:logs/x.log", true, false)]
     [DataRow(@"\\.\NUL\x.log", true, false)]
     [DataRow(@"\\.\pipe\x.log", true, false)]
     [DataRow(@"\\.\PhysicalDrive0\x.log", true, false)]

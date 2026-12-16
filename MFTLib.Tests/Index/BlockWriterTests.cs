@@ -51,6 +51,45 @@ public sealed partial class BlockWriterTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(4u)]
+    [DataRow(uint.MaxValue)]
+    public void ReadRowFlags_PastTheLastSlot_ReadsAsUnused(uint row)
+    {
+        using var block = TestBlocks.Create(_blockPath, slotCapacity: 4);
+        var writer = new BlockWriter(block);
+
+        Assert.AreEqual(RowFlags.None, writer.ReadRowFlags(row));
+    }
+
+    [TestMethod]
+    [DataRow(4u)]
+    [DataRow(uint.MaxValue)]
+    public void UpdateRowMetadata_PastTheLastSlot_RefusesWithoutTouchingTheLastRow(uint row)
+    {
+        using var block = TestBlocks.Create(_blockPath, slotCapacity: 4);
+        var writer = new BlockWriter(block);
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(3, "last.txt", FileColumns(0, size: 21, attributes: 32)));
+
+        var changed = writer.UpdateRowMetadata(row, 2, RowFreshness.ContentInvalidated);
+
+        Assert.IsFalse(changed);
+        Assert.AreEqual(32u, block.Rows[3].Attributes);
+        Assert.AreEqual(21L, block.Rows[3].Size);
+        Assert.AreEqual(RowFlags.InUse, block.Rows[3].Flags);
+    }
+
+    [TestMethod]
+    [DataRow(4u)]
+    [DataRow(uint.MaxValue)]
+    public void DetachRow_PastTheLastSlot_ReportsSlotRefusal(uint row)
+    {
+        using var block = TestBlocks.Create(_blockPath, slotCapacity: 4);
+        var writer = new BlockWriter(block);
+
+        Assert.AreEqual(WriteRefusal.Slots, writer.DetachRow(row));
+    }
+
+    [TestMethod]
     public void LiveRowCount_CountsLiveRowsNotSlots()
     {
         using var builder = new SyntheticBlockBuilder();

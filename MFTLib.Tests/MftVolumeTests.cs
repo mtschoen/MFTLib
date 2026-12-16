@@ -39,6 +39,17 @@ public partial class MftVolumeTests
     }
 
     [TestMethod]
+    public void ReadRecordBatches_WithoutAProgressObserver_StillReturnsTheParsedRecords()
+    {
+        MftProgressParseFixture.ConfigureSingleRecordParse(callback => callback.Invoke(1, 1, 10));
+        using var volume = MftVolume.Open('C');
+
+        var records = volume.ReadRecordBatches(4096, null, null, CancellationToken.None).SelectMany(batch => batch);
+
+        Assert.AreEqual(100ul, records.Single().RecordNumber);
+    }
+
+    [TestMethod]
     public void ReadRecordBatches_ProgressReportedLive_AllSamplesArriveBeforeNativeCallReturns()
     {
         // MftVolume.ReadRecordBatches must call progress.Report(sample) directly from the

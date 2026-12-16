@@ -8,6 +8,18 @@ namespace MFTLib.Tests;
 public partial class UsnJournalSyntheticTests
 {
     [TestMethod]
+    public async Task Watch_AlreadyCancelled_EndsWithoutYieldingABatch()
+    {
+        UseFakeHandle();
+        FileUtilities.Hooks._getWatchVolumeHandle = _ => FakeVolumeHandle.Create();
+        using var volume = MftVolume.Open('C');
+        var cancelled = new CancellationToken(true);
+        await using var enumerator = volume.Journal.WatchUsnJournal(Cursor, cancelled).GetAsyncEnumerator(cancelled);
+
+        Assert.IsFalse(await enumerator.MoveNextAsync());
+    }
+
+    [TestMethod]
     [DataRow(true, 1)]
     [DataRow(true, 2)]
     [DataRow(false, 1)]

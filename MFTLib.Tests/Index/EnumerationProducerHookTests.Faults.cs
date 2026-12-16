@@ -37,6 +37,23 @@ public sealed partial class EnumerationProducerHookTests
     }
 
     [TestMethod]
+    public async Task Produce_WhenPublicationFails_ReturnsTheWorkerFailureToTheCaller()
+    {
+        RequireParallelWorkers();
+        var failure = new InvalidOperationException("directory publication failed");
+        var producer = CreateProducer(Source, _ => throw failure);
+        using var block = CreateWalkBlock();
+        var writer = new BlockWriter(block);
+        using var reservation = await EnumerationWalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken);
+
+        var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            EnumerationWalkTestSupport.ProduceAsync(producer, writer, null, TestContext.CancellationToken,
+                maximumWorkers: 2).WaitAsync(TestContext.CancellationToken));
+
+        Assert.AreSame(failure, thrown);
+    }
+
+    [TestMethod]
     [DataRow(typeof(IOException))]
     [DataRow(typeof(UnauthorizedAccessException))]
     [DataRow(typeof(ArgumentException))]

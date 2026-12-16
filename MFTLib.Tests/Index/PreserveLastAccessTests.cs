@@ -244,6 +244,25 @@ public class PreserveLastAccessTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
+    public void OpenByPath_ALongUncPath_UsesTheExtendedUncNamespace()
+    {
+        var suffix = @"server\share\" + new string('d', 240) + @"\document.txt";
+        string? openedPath = null;
+        Kernel32.Hooks._createFile = (path, _, _, _, _, _, _) =>
+        {
+            openedPath = path;
+            return new SafeFileHandle(IntPtr.Zero, ownsHandle: false);
+        };
+
+        using var stream = LastAccessMarker.TryOpenByPath(@"\\" + suffix, FileAccess.Read, FileOptions.None);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(@"\\?\UNC\" + suffix, openedPath);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
     public async Task OpenById_FailuresAreTheSameWithAndWithoutPreserve()
     {
         using var temporaryFile = new TempFile("mftlib-preserve-errors", create: false);
