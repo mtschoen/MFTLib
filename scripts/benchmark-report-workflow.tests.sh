@@ -118,6 +118,7 @@ test_nightly_report_order() (
     mkdir -p "$fixture/tools" "$fixture/artifacts/test-report-linux/managed" "$fixture/bin"
     cd "$fixture"
     cp "$root"/tools/{generate_test_report,coverage_decrease}.py tools/
+    cp "$root"/tools/nightly-coverage-floors.json tools/
     git init -q -b main
     git config user.name 'Report fixture'
     git config user.email 'report@example.invalid'

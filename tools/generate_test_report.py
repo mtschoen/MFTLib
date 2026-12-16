@@ -92,7 +92,7 @@ def artifact_root(directory, name, commit):
     return markers[0].parent
 
 
-def platform_lines(name, results, coverage):
+def platform_lines(name, results, coverage, native=()):
     root = ElementTree.parse(results).getroot()
     counts = test_counts(root)
     return [
@@ -106,24 +106,53 @@ def platform_lines(name, results, coverage):
         "| --- | ---: | ---: |",
         markdown_row(coverage.name, *coverage_values(coverage)),
         "",
+        *native,
     ]
 
 
 def native_lines(path):
     if not path.exists():
         return []
-    measurements = [
-        line.strip()
-        for line in path.read_text(encoding="utf-8-sig").splitlines()
-        if re.fullmatch(
-            r"lines:\s+[0-9]+(?:\.[0-9]+)?%\s+\([0-9]+ out of [0-9]+\)\s*",
+    summaries = {"lines": [], "functions": [], "branches": []}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        match = re.fullmatch(
+            r"(lines|functions|branches):\s+[0-9]+(?:\.[0-9]+)?%\s+\([0-9]+ out of [0-9]+\)\s*",
             line,
             re.IGNORECASE,
         )
-    ]
-    if len(measurements) != 1:
+        if match:
+            summaries[match.group(1).lower()].append(line.strip())
+    if len(summaries["lines"]) != 1 or any(
+        len(found) > 1 for found in summaries.values()
+    ):
         raise ValueError("Missing or duplicate native line coverage summary")
-    return [f"Native coverage: {measurements[0]}", ""]
+    return [f"Native coverage: {found[0]}" for found in summaries.values() if found] + [
+        ""
+    ]
+
+
+def windows_native_lines(path):
+    """The Windows native line figure from the Cobertura report of the instrumented Debug library, if there is one."""
+    if not path.exists():
+        return []
+    packages = (
+        ElementTree.parse(path)
+        .getroot()
+        .findall("./packages/package[@name='MFTLibNative']")
+    )
+    if len(packages) != 1:
+        raise ValueError(
+            "Expected one MFTLibNative package in the native coverage report"
+        )
+    lines = packages[0].findall("./classes/class/lines/line")
+    covered = sum(int(line.get("hits", "0")) > 0 for line in lines)
+    if not lines:
+        raise ValueError("The MFTLibNative package has no lines")
+    percentage = coverage_percentage(packages[0].get("line-rate", ""))
+    return [
+        f"Native coverage: lines: {percentage} ({covered} out of {len(lines)})",
+        "",
+    ]
 
 
 def utc_timestamp(text):
@@ -159,6 +188,9 @@ def generate_report(arguments):
             "Windows unelevated",
             windows / "non-admin.trx",
             windows.parent / "coverage.xml",
+            windows_native_lines(
+                windows.parent.parent / "native-coverage.cobertura.xml"
+            ),
         )
 
     lines = [

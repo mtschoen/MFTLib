@@ -54,6 +54,26 @@ runners that share load do not capture it.
 **Revisit only if:** the owner approves a different home for the report, or a lease broker for a clean machine
 replaces the quiet gate.
 
+## The nightly coverage floor gates each figure on its own threshold
+
+**Decision (owner rulings 2026-12-07 and 2026-12-15, [issue 1316](/schoen/MFTLib/issues/1316)):** the nightly run
+fails when any gated coverage figure is below its own tracked threshold, each starting at 80 percent and raised alone:
+Windows managed line and branch, Linux managed line and branch, Windows native line, and Linux native line, function and
+branch. Windows native branch is not gated, because the collector records no native branch data. The thresholds are one
+file, `tools/nightly-coverage-floors.json`. A figure that is missing, unreadable or not a number fails closed. The
+failure and the nightly alert name the figure, its value and its threshold. Pull requests and merge-train runs never
+fail on these thresholds. The Windows native step collects every non-admin test (`TestCategory!=RequiresAdmin`), and the
+Linux native figures come from `gcovr --exclude-throw-branches`. The decrease alert stays beside the floor and ignores
+drops under 0.1 points; the figures recorded in the same file catch slow erosion.
+
+**Reason:** a floor that fails the run keeps coverage from sliding unnoticed, and one threshold per figure lets each be
+ratcheted toward 100 percent where that is reachable. The smoke selection measured Windows native line coverage at 42
+percent only because it ran 17 tests; the full non-admin selection reaches 96.6 percent in about 80 seconds. GCC adds an
+exception-unwind edge to every call that may throw, which made Linux native branch coverage 75 percent for reasons that
+are not control flow in the source.
+
+**Revisit only if:** the owner changes which figures are gated, or the Windows collector gains native branch data.
+
 ## Release baselines include MFT enumeration throughput
 
 **Decision (owner ruling 2026-11-05):** `Benchmark.exe mft-enumeration` measures records per second through the

@@ -282,25 +282,28 @@ jobs:
           }
           exit $process.ExitCode
 
-      # Runs the real Microsoft.CodeCoverage.Console over an instrumented Debug MFTLibNative.dll and fails on an empty
-      # native report (issue 1067). The filter is the non-admin dump-parse tests on synthetic input.
-      - name: Smoke the native coverage collector
-        id: native-collector-smoke
+      # Runs the real Microsoft.CodeCoverage.Console over an instrumented Debug MFTLibNative.dll against every non-admin
+      # test (the managed coverage selection; about 80 seconds of tests) and fails on an empty native report (issue 1067).
+      # The Windows native line figure is gated by the coverage-floor job; the collector records no native branch data.
+      # A Debug assert cannot block here: the runner is a non-interactive service session (docs/quality-gates.md).
+      - name: Measure native coverage
+        id: native-coverage
         shell: pwsh
         working-directory: ${{ github.workspace }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $stdout = 'MFTLib.Tests/native-collector-smoke.stdout.log'
-          $stderr = 'MFTLib.Tests/native-collector-smoke.stderr.log'
-          $smokeArguments = @('-NoProfile', '-File', 'scripts/native-coverage.ps1',
-            '-TestFilter', 'TestCategory=Smoke&FullyQualifiedName~DumpParseNativeTests')
+          $stdout = 'MFTLib.Tests/native-coverage.stdout.log'
+          $stderr = 'MFTLib.Tests/native-coverage.stderr.log'
+          $nativeArguments = @('-NoProfile', '-File', 'scripts/native-coverage.ps1',
+            '-TestFilter', 'TestCategory!=RequiresAdmin')
           # Wait for the script's own process only, as the Run coverage step does.
           $process = Start-Process -FilePath (Get-Command pwsh).Source `
-            -ArgumentList $smokeArguments `
+            -ArgumentList $nativeArguments `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
             -NoNewWindow -PassThru
           $null = $process.Handle
-          # Leave time for Debug build, instrumentation and dump finalization around the 15-minute VSTest backstop.
+          # Leave time for the Debug build, instrumentation, about 80 seconds of tests and dump finalization around the
+          # 15-minute VSTest backstop; with the 20-minute Run coverage guard this stays inside the 65-minute job limit.
           $guardMinutes = 25
           $finished = $process.WaitForExit([TimeSpan]::FromMinutes($guardMinutes))
           if (-not $finished -and -not $process.HasExited) {
@@ -327,8 +330,9 @@ jobs:
             MFTLib.Tests/coverage-report/**
             MFTLib.Tests/coverage-run.stdout.log
             MFTLib.Tests/coverage-run.stderr.log
-            MFTLib.Tests/native-collector-smoke.stdout.log
-            MFTLib.Tests/native-collector-smoke.stderr.log
+            MFTLib.Tests/native-coverage.stdout.log
+            MFTLib.Tests/native-coverage.stderr.log
+            native-coverage.cobertura.xml
 
       - name: Post coverage status
         if: always()
@@ -471,6 +475,10 @@ jobs:
         if: steps.changed-files.outputs.run_generate_test_report != 'false'
         run: python3 -B tools/test_coverage_decrease.py
 
+      - name: Test the coverage floor tool
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        run: python3 -B tools/test_coverage_floor.py
+
       - name: Test the nightly alert script
         if: steps.changed-files.outputs.run_nightly_alert != 'false'
         run: python3 -B tools/test_nightly_alert_issue.py
@@ -594,6 +602,54 @@ jobs:
         with:
           name: linux-coverage
           path: coverage-report/
+
+  # Nightly (and manual dispatch): each coverage figure against its own threshold in tools/nightly-coverage-floors.json.
+  # Only this job fails on a threshold; pull requests and merge-train pushes never run it. A failed or cancelled
+  # coverage job is already a red nightly, so the check runs only when both measured (a skipped Windows run is skipped).
+  coverage-floor:
+    needs: [windows-coverage, linux-coverage]
+    if: >-
+      always() && !cancelled() &&
+      needs.linux-coverage.result == 'success' &&
+      (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
+      ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      failures: ${{ steps.floor.outputs.failures }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the Windows coverage artifact
+        if: needs.windows-coverage.result == 'success'
+        uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7
+        with:
+          name: windows-coverage
+          path: ${{ runner.temp }}/floor-windows
+      - name: Download the Linux coverage artifact
+        uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7
+        with:
+          name: linux-coverage
+          path: ${{ runner.temp }}/floor-linux
+      - name: Fail on a figure below its threshold
+        id: floor
+        shell: bash
+        env:
+          WINDOWS_RESULT: ${{ needs.windows-coverage.result }}
+        run: |
+          set -euo pipefail
+          case "$WINDOWS_RESULT" in
+            success) windows_arguments=(--windows-artifact "$RUNNER_TEMP/floor-windows") ;;
+            skipped) windows_arguments=(--windows-skipped) ;;
+            *) echo "Unexpected Windows job result: $WINDOWS_RESULT" >&2; exit 1 ;;
+          esac
+          status=0
+          python3 -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json "${windows_arguments[@]}" \
+            --linux-artifact "$RUNNER_TEMP/floor-linux" > "$RUNNER_TEMP/coverage-floor.txt" || status=$?
+          cat "$RUNNER_TEMP/coverage-floor.txt"
+          if [[ -s "$RUNNER_TEMP/coverage-floor.txt" ]]; then
+            printf 'failures=%s\n' "$(paste -sd ';' "$RUNNER_TEMP/coverage-floor.txt")" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
 
   # Fast, cheap check that always runs on every PR and push to validate documentation
   # invariants (AgentInstructionsTests character budgets and doc links) without building
@@ -782,9 +838,12 @@ jobs:
               echo "Skipping older report ($candidate_at); main already has the $previous_at report."
               exit 0
             fi
-            python3 -B tools/coverage_decrease.py --previous TEST-REPORT.md --current "$RUNNER_TEMP/TEST-REPORT.md" \
-              > "$RUNNER_TEMP/coverage-decreases.txt"
+            previous_arguments=(--previous TEST-REPORT.md)
+          else
+            previous_arguments=()
           fi
+          python3 -B tools/coverage_decrease.py "${previous_arguments[@]}" --recorded tools/nightly-coverage-floors.json \
+            --current "$RUNNER_TEMP/TEST-REPORT.md" > "$RUNNER_TEMP/coverage-decreases.txt"
           cp -- "$RUNNER_TEMP/TEST-REPORT.md" TEST-REPORT.md
           printf 'publish=true\n' >> "$GITHUB_OUTPUT"
 
@@ -828,7 +887,7 @@ jobs:
 
   # A failed nightly files (or comments on) the "Nightly test run failed" issue; a green one closes it.
   nightly-alert:
-    needs: [windows-coverage, windows-debug, linux-coverage, docs, linux-package, publish-report]
+    needs: [windows-coverage, windows-debug, linux-coverage, coverage-floor, docs, linux-package, publish-report]
     if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -841,10 +900,12 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FLOOR_FAILURES: ${{ needs.coverage-floor.outputs.failures }}
           RESULTS: >-
             windows-coverage=${{ needs.windows-coverage.result }}
             windows-debug=${{ needs.windows-debug.result }}
             linux-coverage=${{ needs.linux-coverage.result }}
+            coverage-floor=${{ needs.coverage-floor.result }}
             docs=${{ needs.docs.result }}
             linux-package=${{ needs.linux-package.result }}
             publish-report=${{ needs.publish-report.result }}

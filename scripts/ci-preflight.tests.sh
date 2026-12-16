@@ -268,6 +268,9 @@ generate-test-report|tools/generate_test_report.py
 generate-test-report|tools/test_generate_test_report.py
 generate-test-report|tools/coverage_decrease.py
 generate-test-report|tools/test_coverage_decrease.py
+generate-test-report|tools/coverage_floor.py
+generate-test-report|tools/test_coverage_floor.py
+generate-test-report|tools/nightly-coverage-floors.json
 nightly-alert|tools/nightly_alert_issue.py
 nightly-alert|tools/test_nightly_alert_issue.py
 coverage-child release-offline|scripts/test-release-notes.ps1
@@ -1076,6 +1079,11 @@ for job in windows-coverage linux-coverage; do
 done
 workflow_job windows-coverage
 assert_contains "$workflow_block" "\$coverageArguments = @('-NoProfile', '-File', 'scripts/run-coverage.ps1', '-NonInteractive')"
+# The native step measures every non-admin test (not the smoke selection) and uploads the Cobertura file the floor reads.
+assert_contains "$workflow_block" "'-TestFilter', 'TestCategory!=RequiresAdmin')"
+count_lines_containing "$workflow_block" 'DumpParseNativeTests'
+assert_equal 0 "$line_count"
+assert_contains "$workflow_block" 'native-coverage.cobertura.xml'
 # The nightly Debug job: one native and managed Debug build, the full non-admin selection (DumpFile included, no
 # Smoke, class or category exclusion beyond RequiresAdmin), no coverage instrumentation and no changed-files detector.
 workflow_job windows-debug
@@ -1206,6 +1214,7 @@ Test the native build cache: run_native_build_cache
 Test the benchmark report workflow: run_benchmark_report
 Test summary report generator: run_generate_test_report
 Test the coverage decrease tool: run_generate_test_report
+Test the coverage floor tool: run_generate_test_report
 Test the nightly alert script: run_nightly_alert
 Test the verified-tree lookup: run_verified_tree
 Test the added-lines report script: run_added_lines
@@ -1429,11 +1438,21 @@ assert_contains "$workflow_block" 'needs: [windows]'
 assert_contains "$workflow_block" 'runs-on: ubuntu-latest'
 job_condition publish-report
 assert_equal "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
+# The coverage floor is the only job that fails on a threshold, and only the nightly (or a manual dispatch) runs it.
+job_condition coverage-floor
+assert_equal "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')" "$job_condition_text"
+workflow_job coverage-floor
+assert_contains "$workflow_block" 'needs: [windows-coverage, linux-coverage]'
+assert_contains "$workflow_block" 'skipped) windows_arguments=(--windows-skipped)'
+assert_contains "$workflow_block" 'python3 -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json'
+assert_contains "$workflow_block" 'failures: ${{ steps.floor.outputs.failures }}'
 job_condition nightly-alert
 assert_equal "always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'" "$job_condition_text"
 workflow_job nightly-alert
-assert_contains "$workflow_block" 'needs: [windows-coverage, windows-debug, linux-coverage, docs, linux-package, publish-report]'
+assert_contains "$workflow_block" 'needs: [windows-coverage, windows-debug, linux-coverage, coverage-floor, docs, linux-package, publish-report]'
 assert_contains "$workflow_block" 'windows-debug=${{ needs.windows-debug.result }}'
+assert_contains "$workflow_block" 'coverage-floor=${{ needs.coverage-floor.result }}'
+assert_contains "$workflow_block" 'FLOOR_FAILURES: ${{ needs.coverage-floor.outputs.failures }}'
 assert_contains "$workflow_block" 'run: python3 -B tools/nightly_alert_issue.py'
 assert_contains "$workflow_block" "GITEA_TOKEN: \${{ secrets.CI_REPORT_TOKEN }}"
 workflow_job publish-report

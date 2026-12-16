@@ -71,6 +71,38 @@ class ResultsTests(unittest.TestCase):
         )
         self.assertTrue(body["body"].startswith("## Mechanism"))
 
+    def test_floor_failures_name_each_figure_value_and_threshold_in_the_evidence(self):
+        floor = (
+            "Linux native branch: 79.50% is below its threshold 80%;"
+            "Windows native line: unavailable (native-coverage.cobertura.xml missing), threshold 80%"
+        )
+        forge = FakeForge()
+        outcome = tool.report_results(
+            forge, "coverage-floor=failure linux-coverage=success", RUN_URL, DATE, floor
+        )
+        self.assertEqual("created 77", outcome)
+        self.assertIn(
+            "- 2026-12-08: failed jobs: coverage-floor\n"
+            "- Coverage below threshold:\n"
+            "  - Linux native branch: 79.50% is below its threshold 80%\n"
+            "  - Windows native line: unavailable (native-coverage.cobertura.xml missing), threshold 80%\n"
+            "- Run: https://forge.example/run/9",
+            forge.calls[1][2]["body"],
+        )
+        commented = FakeForge(FAILURE_MARKER)
+        tool.report_results(commented, "coverage-floor=failure", RUN_URL, DATE, floor)
+        self.assertIn(
+            "  - Linux native branch: 79.50% is below its threshold 80%",
+            commented.calls[1][2]["body"],
+        )
+
+    def test_floor_failures_without_a_failed_job_do_not_open_an_issue(self):
+        forge = FakeForge()
+        self.assertEqual(
+            "none",
+            tool.report_results(forge, "coverage-floor=success", RUN_URL, DATE, "x: y"),
+        )
+
     def test_a_failure_with_the_issue_open_comments_on_it(self):
         forge = FakeForge(FAILURE_MARKER)
         outcome = results(forge, "windows-coverage=cancelled linux-coverage=failure")
@@ -157,7 +189,7 @@ class DecreaseTests(unittest.TestCase):
         )
         evidence = forge.calls[1][2]["body"]
         self.assertIn(
-            "- 2026-12-08, against the previous nightly:\n"
+            "- 2026-12-08, against the previous nightly or recorded figures:\n"
             "  - Linux managed line: 1% -> 0% (-1)\n"
             "  - Linux native line: 2% -> 1% (-1)\n"
             "- Run: https://forge.example/run/9",
@@ -299,6 +331,19 @@ class CommandLineTests(unittest.TestCase):
         client.assert_called_once_with("https://forge.example", "owner/repo", "secret")
         self.assertEqual("created 77\n", output.getvalue())
         self.assertEqual("Nightly test run failed", forge.calls[1][2]["title"])
+
+    def test_floor_failures_are_read_from_the_environment(self):
+        forge = FakeForge()
+        environment = {
+            **self.ENVIRONMENT,
+            "RESULTS": "coverage-floor=failure",
+            "FLOOR_FAILURES": "Linux managed line: 79.00% is below its threshold 80%",
+        }
+        self.assertEqual("created 77", tool.run("results", environment, forge))
+        self.assertIn(
+            "  - Linux managed line: 79.00% is below its threshold 80%",
+            forge.calls[1][2]["body"],
+        )
 
     def test_decrease_mode_reads_decreases(self):
         forge = FakeForge()

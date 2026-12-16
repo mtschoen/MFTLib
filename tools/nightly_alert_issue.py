@@ -9,8 +9,9 @@ delivery failure prevents report publication. The issue is closed by hand.
 An issue is found by its exact title among open issues (pull requests excluded), never by fuzzy search.
 
 Environment: RUN_URL, GITEA_TOKEN, SERVER_URL, REPOSITORY; DATE (optional, defaults to today in UTC); for results,
-RESULTS ("<job>=<result>" words, the needs results of the nightly jobs); for decrease, DECREASES (one decrease per
-line, as tools/coverage_decrease.py prints them).
+RESULTS ("<job>=<result>" words, the needs results of the nightly jobs) and, optionally, FLOOR_FAILURES (the figures
+below their coverage thresholds, separated by semicolons, as the coverage-floor job reports them); for decrease,
+DECREASES (one decrease per line, as tools/coverage_decrease.py prints them).
 
 Every forge call goes through one callable, api(method, path, body=None), which returns the decoded JSON response. The
 tests in tools/test_nightly_alert_issue.py replace it.
@@ -31,7 +32,7 @@ MAXIMUM_PAGES = 40
 
 FAILURE_BODY = """## Mechanism
 
-The scheduled nightly run of the test workflow failed. The full-suite coverage gates (Windows and Linux, managed and native) and the tests that write MFT dump files run only there, so this failure is not seen on pull requests or main pushes.
+The scheduled nightly run of the test workflow failed. The full-suite coverage gates (Windows and Linux, managed and native, each figure against its own threshold in tools/nightly-coverage-floors.json) and the tests that write MFT dump files run only there, so this failure is not seen on pull requests or main pushes.
 
 ## Evidence
 
@@ -47,7 +48,7 @@ A nightly run passes. That run comments and closes this issue."""
 
 DECREASE_BODY = """## Mechanism
 
-The nightly run measured lower coverage than the previous nightly on main. A decrease is advisory; a drop of more than 10 points rejects the Windows measurement.
+The nightly run measured a figure 0.1 points or more lower than the previous nightly on main, or than the figure recorded in tools/nightly-coverage-floors.json. A decrease is advisory; a figure below its threshold fails the nightly and is reported by the failure issue, and a drop of more than 10 points rejects the Windows measurement.
 
 ## Evidence
 
@@ -55,7 +56,7 @@ The nightly run measured lower coverage than the previous nightly on main. A dec
 
 ## Detection
 
-The publish-report job of the test workflow compares the report it publishes with the previous one (tools/coverage_decrease.py) and files this issue, or comments on it, on any decrease.
+The publish-report job of the test workflow compares the report it publishes with the previous one and with the recorded figures (tools/coverage_decrease.py) and files this issue, or comments on it, on any decrease.
 
 ## Done when
 
@@ -130,11 +131,20 @@ def file_or_comment(api, title, comment, body):
     return f"created {created['number']}"
 
 
-def report_results(api, results, run_url, date):
-    """File, update or close the failure issue from the nightly job results; returns the outcome line."""
+def report_results(api, results, run_url, date, floor_failures=""):
+    """File, update or close the failure issue from the nightly job results; returns the outcome line.
+
+    `floor_failures` names the figures below their thresholds; they are listed in the evidence of a failure."""
     failed = failed_jobs(results)
     if failed:
-        evidence = f"- {date}: failed jobs: {' '.join(failed)}\n- Run: {run_url}"
+        evidence = f"- {date}: failed jobs: {' '.join(failed)}"
+        figures = [
+            figure.strip() for figure in floor_failures.split(";") if figure.strip()
+        ]
+        if figures:
+            bullet = "\n  - "
+            evidence += f"\n- Coverage below threshold:{bullet}{bullet.join(figures)}"
+        evidence += f"\n- Run: {run_url}"
         return file_or_comment(
             api,
             FAILURE_TITLE,
@@ -156,7 +166,7 @@ def report_decrease(api, decreases, run_url, date):
         return "none"
     bullet = "\n  - "
     evidence = (
-        f"- {date}, against the previous nightly:{bullet}"
+        f"- {date}, against the previous nightly or recorded figures:{bullet}"
         f"{decreases.replace(chr(10), bullet)}\n- Run: {run_url}"
     )
     return file_or_comment(
@@ -189,7 +199,11 @@ def run(mode, environment, api=None):
             api, required_environment(environment, "DECREASES"), run_url, date
         )
     return report_results(
-        api, required_environment(environment, "RESULTS"), run_url, date
+        api,
+        required_environment(environment, "RESULTS"),
+        run_url,
+        date,
+        environment.get("FLOOR_FAILURES", ""),
     )
 
 

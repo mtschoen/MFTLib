@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 
 GENERATOR = Path(__file__).with_name("generate_test_report.py").resolve()
-SPECIFICATION = importlib.util.spec_from_file_location("generate_test_report", GENERATOR)
+SPECIFICATION = importlib.util.spec_from_file_location(
+    "generate_test_report", GENERATOR
+)
 generator = importlib.util.module_from_spec(SPECIFICATION)
 SPECIFICATION.loader.exec_module(generator)
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -179,6 +181,59 @@ class GenerateTestReportTests(unittest.TestCase):
             windows_skipped=True,
         )
 
+    def test_native_functions_and_branches_follow_the_native_lines(self):
+        self.native.write_text(
+            "lines: 81.2% (812 out of 1000)\nfunctions: 90.0% (9 out of 10)\n"
+            "branches: 70.5% (141 out of 200)\n",
+            encoding="utf-8",
+        )
+        self.assert_report(
+            HEADER
+            + WINDOWS_SECTION
+            + LINUX_SECTION
+            + NATIVE.rstrip("\n")
+            + "\nNative coverage: functions: 90.0% (9 out of 10)\n"
+            "Native coverage: branches: 70.5% (141 out of 200)\n\n" + FOOTER
+        )
+
+    def test_windows_native_lines_follow_the_windows_managed_coverage(self):
+        (self.root / "native-coverage.cobertura.xml").write_text(
+            '<coverage><packages><package name="Other" line-rate="0.1"/>'
+            '<package name="MFTLibNative" line-rate="0.966" branch-rate="1"><classes>'
+            '<class><methods><method name="parse"><lines><line number="1" hits="3"/>'
+            '<line number="2" hits="0"/><line number="3" hits="1"/></lines></method>'
+            '</methods><lines><line number="1" hits="3"/><line number="2" hits="0"/>'
+            '<line number="3" hits="1"/></lines></class></classes></package>'
+            "</packages></coverage>",
+            encoding="utf-8",
+        )
+        self.assert_report(
+            HEADER
+            + WINDOWS_SECTION
+            + "Native coverage: lines: 96.60% (2 out of 3)\n\n"
+            + LINUX_SECTION
+            + NATIVE
+            + FOOTER
+        )
+
+    def test_windows_native_report_needs_exactly_one_native_package(self):
+        for content in (
+            "<coverage><packages/></coverage>",
+            (
+                '<coverage><packages><package name="MFTLibNative" line-rate="0.5"/>'
+                '<package name="MFTLibNative" line-rate="0.5"/></packages></coverage>'
+            ),
+            (
+                '<coverage><packages><package name="MFTLibNative" line-rate="2"/>'
+                "</packages></coverage>"
+            ),
+        ):
+            with self.subTest(content=content):
+                (self.root / "native-coverage.cobertura.xml").write_text(
+                    content, encoding="utf-8"
+                )
+                self.assert_rejected("")
+
     def test_native_section_is_optional(self):
         self.native.unlink()
         self.assert_report(HEADER + WINDOWS_SECTION + LINUX_SECTION + FOOTER)
@@ -252,6 +307,11 @@ class GenerateTestReportTests(unittest.TestCase):
                 "Cobertura rate",
             ),
             (self.native, "no line measurement", "native line coverage"),
+            (
+                self.native,
+                "lines: 80% (8 out of 10)\nfunctions: 1% (1 out of 10)\nfunctions: 2% (2 out of 10)",
+                "native line coverage",
+            ),
             (
                 self.native,
                 "lines: 80% (8 out of 10)\nlines: 90% (9 out of 10)",

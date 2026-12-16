@@ -226,11 +226,14 @@ printf '%s\n' "$commit_sha" > "$REPORT_DIR/commit.txt"
 
 # gcovr's --gcov-ignore-parse-errors workaround for a known gcc bug with
 # multithreaded coverage data: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=68080
+# --exclude-throw-branches drops the exception-unwind edge GCC adds to every call that may throw, so the branch
+# figure counts the control flow the source spells; catch bodies stay counted by line, function and branch.
 GCOVR_ARGS=(
     -r "$ROOT/MFTLibNative"
     --object-directory "$BUILD_DIR"
     --filter "MFTLibNative/"
     --gcov-ignore-parse-errors=negative_hits.warn_once_per_file
+    --exclude-throw-branches
 )
 
 echo
