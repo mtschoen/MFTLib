@@ -76,7 +76,8 @@ sealed partial class RootKind
 
     internal bool IsSeparator(char character) => Separators.Contains(character);
 
-    internal static FileIndexOptions PrepareOpenOptions(FileIndexOptions options)
+    /// <summary>Validates and completes the options an open uses, and pairs them with the root they name.</summary>
+    internal static PreparedOpen PrepareOpenOptions(FileIndexOptions options)
     {
         if (!Enum.IsDefined(options.Producer))
         {
@@ -87,12 +88,12 @@ sealed partial class RootKind
         if (options.MftSource?.DumpIdentity is { } identity)
         {
             MftDumpSourceIdentity.ValidateOptions(options);
-            return options with
+            return new PreparedOpen(options with
             {
                 Root = identity.Volume,
                 CacheMode = CacheMode.Disabled,
                 DirectoryWalk = DirectoryWalkOptions.Admit(options.DirectoryWalk)
-            };
+            }, identity.Volume);
         }
 
         var root = FileIndexOptions.ValidateRoot(options);
@@ -102,11 +103,11 @@ sealed partial class RootKind
             throw new ArgumentOutOfRangeException(nameof(options), "Unknown cache mode.");
         }
 
-        return options with
+        return new PreparedOpen(options with
         {
             Root = root,
             CacheMode = options.CacheMode ?? CacheMode.Persistent,
             DirectoryWalk = directoryWalk
-        };
+        }, root);
     }
 }

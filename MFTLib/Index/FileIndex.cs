@@ -156,8 +156,9 @@ public sealed partial class FileIndex : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        options = RootKind.PrepareOpenOptions(options);
-        var resolved = RootResolution.Resolve(options);
+        var prepared = RootKind.PrepareOpenOptions(options);
+        options = prepared.Options;
+        var resolved = RootResolution.Resolve(prepared);
         var cacheDirectoryPath = string.Empty;
         if (options.CacheMode != CacheMode.Disabled)
         {

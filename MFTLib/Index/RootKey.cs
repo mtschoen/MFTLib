@@ -103,12 +103,9 @@ public readonly record struct RootKey : IComparable<RootKey>
     public static implicit operator RootKey(VolumeKey volume) => new(volume);
 
     /// <summary>Returns the volume letter or normalized directory path. Rejects the default key.</summary>
-    public override string ToString() => _kind switch
-    {
-        Kind.Volume => _volume.ToString(),
-        Kind.Directory => _directory ?? throw new ArgumentException("The root key is invalid."),
-        _ => throw new ArgumentException("The default root key is invalid.")
-    };
+    public override string ToString() => _directory is { } directory ? directory
+        : _kind == Kind.Volume ? _volume.ToString()
+        : throw new ArgumentException("The default root key is invalid.");
 
     /// <summary>Orders volumes by letter before directories by ordinal path text.</summary>
     public int CompareTo(RootKey other)

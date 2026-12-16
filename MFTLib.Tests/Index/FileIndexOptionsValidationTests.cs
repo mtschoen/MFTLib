@@ -155,4 +155,19 @@ public sealed class FileIndexOptionsValidationTests : IndexTreeTestBase
         Assert.IsFalse(CacheStore.DirectoryExists(CacheDirectoryPath));
         return exception;
     }
+
+    [TestMethod]
+    public void PrepareOpenOptions_PairsTheOptionsWithTheRootTheyName()
+    {
+        var directory = RootKey.FromDirectory(Path.GetTempPath());
+
+        var volumeOptions = RootKind.PrepareOpenOptions(Fixture.Options() with { Root = new VolumeKey('T') });
+        var directoryOptions = RootKind.PrepareOpenOptions(Fixture.Options() with { Root = directory });
+
+        RootKey volume = new VolumeKey('T');
+        Assert.AreEqual(volume, volumeOptions.Root);
+        Assert.AreEqual(volumeOptions.Root, volumeOptions.Options.Root);
+        Assert.AreEqual(directory, directoryOptions.Root);
+        Assert.AreEqual(directoryOptions.Root, directoryOptions.Options.Root);
+    }
 }

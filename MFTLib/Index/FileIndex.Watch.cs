@@ -96,10 +96,9 @@ public sealed partial class FileIndex
 
             disposalToken = DisposalToken;
         }
-        catch (ObjectDisposedException disposal) when (IsInsideHandler())
+        catch (ObjectDisposedException) when (RejectInsideHandler(nameof(WaitForCatchUpAsync)) is { } rejection)
         {
-            return Task.FromException<RootOperationResult>(
-                RejectInsideHandler(nameof(WaitForCatchUpAsync)) ?? disposal);
+            return Task.FromException<RootOperationResult>(rejection);
         }
 
         if (!cancellationToken.IsCancellationRequested && wait is { IsCompleted: false } &&

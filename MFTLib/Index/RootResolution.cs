@@ -31,10 +31,11 @@ static class RootResolution
     ///     A missing <see cref="FileIndexOptions.MftSource" /> is not a fact: it is judged last, and only by an open
     ///     that has to produce a block, so a cached MFT block still opens without a source.
     /// </summary>
-    /// <param name="prepared">Options already admitted by <see cref="RootKind.PrepareOpenOptions" />.</param>
-    internal static ResolvedRoot Resolve(FileIndexOptions prepared)
+    /// <param name="prepared">Options admitted by <see cref="RootKind.PrepareOpenOptions" />, with the root they name.</param>
+    internal static ResolvedRoot Resolve(PreparedOpen prepared)
     {
-        if (prepared.MftSource?.DumpIdentity is { } identity)
+        var options = prepared.Options;
+        if (options.MftSource?.DumpIdentity is { } identity)
         {
             return new ResolvedRoot
             {
@@ -46,14 +47,14 @@ static class RootResolution
             };
         }
 
-        var root = prepared.Root ?? throw new InvalidOperationException("Prepared options must have a Root.");
+        var root = prepared.Root;
         var hostPath = root.TryGetVolume(out var volumeKey) ? $"{volumeKey.Letter}:\\" : root.ToString();
         if (!root.IsVolume)
         {
-            hostPath = ResolveDirectory(prepared, root, hostPath);
+            hostPath = ResolveDirectory(options, root, hostPath);
         }
 
-        var facts = ReadVolumeFacts(prepared, root, hostPath);
+        var facts = ReadVolumeFacts(options, root, hostPath);
         var unavailable = MftEligibility.Evaluate(in facts, hasMftSource: true);
         var resolved = new ResolvedRoot
         {
@@ -63,11 +64,11 @@ static class RootResolution
             VolumeRootDirectory = facts.VolumeRootDirectory,
             VolumeSerial = facts.VolumeSerial,
             VolumeNotReady = unavailable == MftUnavailableReason.VolumeNotReady,
-            StatedPresence = prepared.StatedRootPresence ?? facts.IsRootPresent,
-            DirectorySource = prepared.DirectorySource,
+            StatedPresence = options.StatedRootPresence ?? facts.IsRootPresent,
+            DirectorySource = options.DirectorySource,
             Kind = RootKind.LiveVolume
         };
-        return prepared.Producer switch
+        return options.Producer switch
         {
             ProducerSelection.WalkOnly => resolved with { Kind = RootKind.DirectoryWalk },
             ProducerSelection.MftOnly => resolved with { MftUnavailable = unavailable },
