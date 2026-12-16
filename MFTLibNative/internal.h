@@ -26,9 +26,6 @@ inline double ElapsedMs(const TimePoint start, const TimePoint end) {
 
 template <typename... Arguments>
 void SetErrorMessageBuffer(wchar_t* buffer, const size_t bufferLength, const wchar_t* format, Arguments... arguments) {
-    if (buffer == nullptr || bufferLength == 0) {
-        return;
-    }
 #ifdef _WIN32
     [[maybe_unused]] int written = _snwprintf_s(buffer, bufferLength, _TRUNCATE, format, arguments...);
 #else
@@ -45,9 +42,6 @@ void SetErrorMessageBuffer(wchar_t* buffer, const size_t bufferLength, const wch
 // as wchar_t and narrowed unit by unit. Every message is ASCII text and numbers.
 template <typename... Arguments>
 void SetErrorMessageBuffer(char16_t* buffer, size_t bufferLength, const wchar_t* format, Arguments... arguments) {
-    if (buffer == nullptr || bufferLength == 0) {
-        return;
-    }
     // Native ABI message buffers are at most 256 units. Formatting failure text must not allocate.
     std::array<wchar_t, 256> wide{};
     const size_t length = (std::min)(bufferLength, wide.size());

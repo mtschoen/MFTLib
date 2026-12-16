@@ -114,7 +114,7 @@ struct VolumeReadContext {
 // it for the end of the MFT.
 uint64_t VolumeReadChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
     auto* readContext = static_cast<VolumeReadContext*>(context);
-    if (readContext->readFailed || readContext->recordsRemaining == 0) {
+    if (readContext->recordsRemaining == 0) {
         return 0;
     }
     const uint64_t recordsToLoad =

@@ -153,9 +153,6 @@ struct SliceRange {
 // Partition records into ordered, nonempty ranges and wait for all workers.
 template <typename Function>
 unsigned ForEachRange(const uint64_t total, const unsigned threadCount, Function body) {
-    if (total == 0) {
-        return 0;
-    }
     if (threadCount == 1) {
         body(0, SliceRange{0, total});
         return 1;

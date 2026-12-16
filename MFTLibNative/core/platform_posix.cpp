@@ -60,9 +60,6 @@ File* open_write(const char* path_utf8) {
 }
 
 int64_t size_of(const File* file) {
-    if (file == nullptr) {
-        return -1;
-    }
     struct stat fileStat{};
     if (::fstat(file->fileDescriptor, &fileStat) != 0) {
         return -1;
@@ -71,9 +68,6 @@ int64_t size_of(const File* file) {
 }
 
 int64_t pread_at(const File* file, void* buffer, size_t count, FileOffset offset) {
-    if (file == nullptr) {
-        return -1;
-    }
     if (ShouldFailPlatformRead()) {
         errno = EACCES;
         return -1;

@@ -252,7 +252,6 @@ ParseOutcome ParseAllChunks(ChunkReader& reader, const ScanContext& scan, ParseS
         return ParseOutcome::Cancelled;
     }
     uint64_t recordIndex = 0;
-    uint64_t lastReportedRecords = 0;
     uint64_t currentChunkSize = reader.read(0, state.ioMs);
     int currentBufferIndex = 0;
 
@@ -297,7 +296,6 @@ ParseOutcome ParseAllChunks(ChunkReader& reader, const ScanContext& scan, ParseS
         if (progress.callback != nullptr) {
             double elapsedMs = ElapsedMs(progress.wallStart, SteadyClock::now());
             progress.callback(progress.context, recordIndex, scan.totalRecords, elapsedMs);
-            lastReportedRecords = recordIndex;
         }
 
         ioThread.join();
@@ -310,11 +308,6 @@ ParseOutcome ParseAllChunks(ChunkReader& reader, const ScanContext& scan, ParseS
 
     if (reader.incomplete()) {
         return ParseOutcome::Incomplete;
-    }
-
-    if (progress.callback != nullptr && lastReportedRecords < scan.totalRecords) {
-        double elapsedMs = ElapsedMs(progress.wallStart, SteadyClock::now());
-        progress.callback(progress.context, scan.totalRecords, scan.totalRecords, elapsedMs);
     }
 
     return ParseOutcome::Completed;

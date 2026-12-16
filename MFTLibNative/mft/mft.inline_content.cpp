@@ -80,9 +80,6 @@ const Segment* FindSegment(const Call* call, uint64_t offset, uint64_t length) {
             return value < segment.mftOffset;
         });
     NoteInlineSegmentProbes(probes);
-    if (after == segments.begin()) {
-        return nullptr;
-    }
     const Segment& segment = *(after - 1);
     return offset + length <= segment.mftOffset + segment.byteCount ? &segment : nullptr;
 }

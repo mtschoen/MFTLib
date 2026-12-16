@@ -159,7 +159,7 @@ void BuildFixtureRecord(uint8_t* record, const FixtureRecordSpec& spec) {
 
     auto* endAttribute = reinterpret_cast<PATTRIBUTE_RECORD_HEADER>(record + offset);
     endAttribute->TypeCode = EndMarker;
-    ApplyUSAProtection(record, kFixtureRecordSize, static_cast<uint16_t>(spec.recordIndex & 0xFFFFU));
+    ApplyUSAProtection(record, static_cast<uint16_t>(spec.recordIndex & 0xFFFFU));
 }
 
 void BuildFreedFixtureRecords(uint8_t* buffer) {
@@ -229,9 +229,6 @@ bool GenerateFixtureMftImpl(const char* filePath) {
 
     auto* file = mftlib::platform::open_write(filePath);
     const NativeScopeExit opened([&]() { mftlib::platform::close_file(file); });
-    if (file == nullptr) {
-        return false;
-    }
 
     int64_t written = mftlib::platform::pwrite_at(file, buffer, fileSize, mftlib::platform::FileOffset{0});
     bool success = (written == static_cast<int64_t>(fileSize));

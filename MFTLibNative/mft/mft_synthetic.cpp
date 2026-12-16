@@ -54,7 +54,7 @@ struct RecordCount {
     uint64_t value;
 };
 
-void ApplyUSAProtection(uint8_t* record, const uint32_t recordSize, const uint16_t usn) {
+void ApplyUSAProtection(uint8_t* record, const uint16_t usn) {
     const auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
     const uint16_t usaOffset = header->MultiSectorHeader.UpdateSequenceArrayOffset;
     const uint16_t usaSize = header->MultiSectorHeader.UpdateSequenceArraySize;
@@ -64,9 +64,6 @@ void ApplyUSAProtection(uint8_t* record, const uint32_t recordSize, const uint16
     const uint16_t sectorCount = usaSize - 1;
     for (uint16_t i = 0; i < sectorCount; i++) {
         const uint32_t sectorEnd = (i + 1) * 512 - 2;
-        if (sectorEnd + 2 > recordSize) {
-            break;
-        }
         auto* sectorLastWord = reinterpret_cast<uint16_t*>(record + sectorEnd);
         usa[i + 1] = *sectorLastWord;
         *sectorLastWord = usn;
@@ -227,7 +224,7 @@ void BuildSyntheticRecord(uint8_t* record, const SyntheticRecordSpec& spec, uint
     if (spec.baseReference != 0 || (spec.flags & kRecordInUse) == 0) {
         auto* endAttribute = reinterpret_cast<PATTRIBUTE_RECORD_HEADER>(record + recordHeader->FirstAttributeOffset);
         endAttribute->TypeCode = EndMarker;
-        ApplyUSAProtection(record, spec.recordSize, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
+        ApplyUSAProtection(record, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
         return;
     }
 
@@ -243,7 +240,7 @@ void BuildSyntheticRecord(uint8_t* record, const SyntheticRecordSpec& spec, uint
     auto* endAttribute = reinterpret_cast<PATTRIBUTE_RECORD_HEADER>(record + offset);
     endAttribute->TypeCode = EndMarker;
 
-    ApplyUSAProtection(record, spec.recordSize, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
+    ApplyUSAProtection(record, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
 }
 
 // Build one synthetic record at recordIndex into `record`. The local PRNG is
