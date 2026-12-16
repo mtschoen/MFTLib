@@ -1,0 +1,62 @@
+using MFTLib.Index;
+
+namespace MFTLib.Tests.TestSupport;
+
+/// <summary>
+///     A <see cref="BlockStore" /> that forwards every call to <paramref name="inner" /> except a rename or deletion a
+///     test chose to fail: the operating system refusing a file operation, simulated where the index meets the store.
+///     Each rule sees the paths and returns the exception to throw, or null to let the call through.
+/// </summary>
+sealed class FaultingBlockStore(BlockStore inner) : BlockStore
+{
+    /// <summary>Decides whether a rename from the first path to the second fails, and with what.</summary>
+    public Func<string, string, Exception?>? FailMove { get; set; }
+
+    /// <summary>Decides whether deleting the path fails, and with what.</summary>
+    public Func<string, Exception?>? FailDelete { get; set; }
+
+    internal override bool PersistsBlocks => inner.PersistsBlocks;
+
+    internal override void PrepareDirectory(string directory) => inner.PrepareDirectory(directory);
+
+    internal override bool DirectoryExists(string directory) => inner.DirectoryExists(directory);
+
+    internal override bool Exists(string path) => inner.Exists(path);
+
+    internal override void RequireExists(string path) => inner.RequireExists(path);
+
+    internal override long? TryGetLength(string path) => inner.TryGetLength(path);
+
+    internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose) =>
+        inner.CreateMapping(path, length, deleteOnClose);
+
+    internal override BlockMappingParts OpenMapping(string path, long length) => inner.OpenMapping(path, length);
+
+    internal override void Move(string source, string destination)
+    {
+        if (FailMove?.Invoke(source, destination) is { } failure)
+        {
+            throw failure;
+        }
+
+        inner.Move(source, destination);
+    }
+
+    internal override void Delete(string path)
+    {
+        if (FailDelete?.Invoke(path) is { } failure)
+        {
+            throw failure;
+        }
+
+        inner.Delete(path);
+    }
+
+    internal override IEnumerable<BlockStoreEntry> EnumerateEntries(string directory, string pattern) =>
+        inner.EnumerateEntries(directory, pattern);
+
+    internal override IDisposable? TryAcquireOwner(string canonicalBlockPath) =>
+        inner.TryAcquireOwner(canonicalBlockPath);
+
+    internal override bool TryReadStart(string path, Span<byte> page) => inner.TryReadStart(path, page);
+}

@@ -82,6 +82,41 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             "Windows keeps a delete-on-close grown block's directory entry while it is open; other platforms unlink it at creation");
     }
 
+    /// <summary>
+    ///     A canonical growth whose deletion of the exhausted block, or rename of the replacement into its place, fails:
+    ///     the scan fails with the store's error, and neither the replacement nor a partial canonical block is left.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, DisplayName = "deleting the exhausted block fails")]
+    [DataRow(false, DisplayName = "renaming the replacement into place fails")]
+    public async Task Open_AGrowthWhoseFileOperationFails_FailsTheRootAndLeavesNoBlockFile(bool deleteFails)
+    {
+        var diagnostics = new List<string>();
+        var store = new FaultingBlockStore(CacheStore);
+        var failure = new IOException("the cache volume refused the growth");
+        var failed = 0;
+        bool FailOnce(string path) =>
+            path.EndsWith(".mlix", StringComparison.Ordinal) && Interlocked.Exchange(ref failed, 1) == 0;
+        if (deleteFails)
+        {
+            store.FailDelete = path => FailOnce(path) ? failure : null;
+        }
+        else
+        {
+            store.FailMove = (_, destination) => FailOnce(destination) ? failure : null;
+        }
+
+        await using var index = await FileIndex.OpenAsync(CrowdedTreeOptions(diagnostics) with { BlockStore = store },
+            CancellationToken.None);
+
+        Assert.AreEqual(1, failed, "the growth reached the failing file operation");
+        Assert.AreEqual(RootState.Failed, index.Status.State);
+        StringAssert.Contains(index.Status.Failure!.Message, failure.Message);
+        Assert.IsNull(index.CurrentBlock);
+        Assert.IsEmpty(CacheFiles().Where(path => !path.EndsWith(".lock", StringComparison.Ordinal)),
+            "the replacement and the partial canonical block are both gone");
+    }
+
     [TestMethod]
     public async Task Open_ATreeBeyondTheFirstCapacityPlanProducesACompleteBlockReadingEachDirectoryOnce()
     {

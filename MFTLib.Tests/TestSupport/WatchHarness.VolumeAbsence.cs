@@ -159,6 +159,9 @@ sealed partial class WatchHarness
         /// <summary>When set, every registration fails with it, as a platform that refuses notifications would.</summary>
         public Exception? Failure { get; set; }
 
+        /// <summary>Runs inside each successful registration, while the subscribing recovery waits for it to return.</summary>
+        public Action? Registering { get; set; }
+
         public IDisposable Register(Action onArrival)
         {
             if (Failure is { } failure)
@@ -168,6 +171,7 @@ sealed partial class WatchHarness
 
             Interlocked.Increment(ref _registrations);
             Interlocked.Exchange(ref _held, 1);
+            Registering?.Invoke();
             return new Release(this);
         }
 

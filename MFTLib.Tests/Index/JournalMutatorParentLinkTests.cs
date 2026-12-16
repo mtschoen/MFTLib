@@ -147,6 +147,61 @@ public sealed class JournalMutatorParentLinkTests : IAsyncDisposable
         Assert.AreEqual(FileChangeKind.Created, changes.Single().Kind);
     }
 
+    /// <summary>
+    ///     A cumulative create whose lookup failed still creates the row under the record's own name: an unreadable
+    ///     answer cannot verify any parent, so the row is detached; a superseded answer keeps the record's parent, and the
+    ///     journal's later records apply the file's end.
+    /// </summary>
+    [TestMethod]
+    [DataRow((int)FileNameLookupOutcome.Unreadable, BlockLayout.DetachedParentRow, DisplayName = "lookup unreadable")]
+    [DataRow((int)FileNameLookupOutcome.Superseded, NewParentRow, DisplayName = "file superseded before the lookup")]
+    public void CumulativeCreateWithAFailedLookup_CreatesTheRowUnderTheRecordsName(int outcome, uint expectedParent)
+    {
+        const ushort newSequence = ChildSequence + 1;
+        const string recordName = "created.png";
+
+        var changes = Apply([CreateEntry(ChildRow, NewParentRow, recordName,
+                UsnReason.FileCreate | UsnReason.HardLinkChange | UsnReason.Close, ChangeMoment, newSequence)],
+            new FileNameResolution(ChildRow, newSequence, (FileNameLookupOutcome)outcome, 0, ""));
+
+        Assert.AreEqual(FileChangeKind.Created, changes.Single().Kind);
+        Assert.AreEqual(expectedParent, _block.Rows[(int)ChildRow].ParentRow);
+        Assert.AreEqual(recordName, NamePool.ReadRowName(_block, ChildRow).ToString());
+        Assert.AreEqual(newSequence, _block.SequenceNumbers[(int)ChildRow]);
+    }
+
+    /// <summary>A link change the journal reports after the row's file was deleted changes nothing: the row stays deleted.</summary>
+    [TestMethod]
+    public void LinkChangeOfADeletedRow_ChangesNothing()
+    {
+        Apply([Child(OldParentRow, UsnReason.FileDelete | UsnReason.Close)]);
+
+        var changes = Apply([Child(OldParentRow, UsnReason.HardLinkChange | UsnReason.Close)],
+            Resolved(NewParentRow, "survivor.png"));
+
+        Assert.IsEmpty(changes);
+        Assert.IsTrue(_block.Rows[(int)ChildRow].IsDeleted);
+        Assert.AreEqual(OldParentRow, _block.Rows[(int)ChildRow].ParentRow);
+    }
+
+    /// <summary>
+    ///     The close record of a link-change cycle whose reasons were all reported carries the file's attributes at close:
+    ///     the row takes them, and the close raises no change of its own.
+    /// </summary>
+    [TestMethod]
+    public void CloseOfAReportedLinkChangeCycle_TakesTheFilesAttributesWithoutAnotherChange()
+    {
+        var changes = Apply([
+            Child(OldParentRow, UsnReason.HardLinkChange),
+            CreateEntry(ChildRow, OldParentRow, ChildName, UsnReason.HardLinkChange | UsnReason.Close, ChangeMoment,
+                ChildSequence, FileAttributes.Archive | FileAttributes.ReadOnly)
+        ], Resolved(OldParentRow, ChildName));
+
+        Assert.AreEqual(FileChangeKind.Modified, changes.Single().Kind);
+        Assert.AreEqual((uint)(FileAttributes.Archive | FileAttributes.ReadOnly), _block.Rows[(int)ChildRow].Attributes);
+        AssertChildUnder(OldParentRow, ChildName);
+    }
+
     [TestMethod]
     public void RowsOwnLinkRemovedAndAnotherSurvives_TakesTheSurvivingNameAndParent()
     {
@@ -214,16 +269,51 @@ public sealed class JournalMutatorParentLinkTests : IAsyncDisposable
         Assert.AreEqual(Path.Combine(TestRootDirectory.For('T'), "OldVersion", ChildName), change.PreviousPath);
     }
 
+    /// <summary>
+    ///     A link change of a row the index never had writes the row: under the resolved name and parent, or, when the
+    ///     lookup could not read the file, under the record's own name and detached, since no parent can be verified.
+    /// </summary>
     [TestMethod]
-    public void LinkChangeOfARowTheIndexNeverHad_WritesTheResolvedNameAndParent()
+    [DataRow(true, DisplayName = "lookup resolved")]
+    [DataRow(false, DisplayName = "lookup unreadable")]
+    public void LinkChangeOfARowTheIndexNeverHad_WritesTheRow(bool resolved)
     {
         var change = Apply([CreateEntry(AbsentRow, OldParentRow, "removed-link.png",
                 UsnReason.HardLinkChange | UsnReason.Close, ChangeMoment, sequenceNumber: 2)],
-            new FileNameResolution(AbsentRow, 2, FileNameLookupOutcome.Resolved, NewParentRow, "kept.png")).Single();
+            resolved
+                ? new FileNameResolution(AbsentRow, 2, FileNameLookupOutcome.Resolved, NewParentRow, "kept.png")
+                : FileNameResolution.Unreadable(AbsentRow, 2)).Single();
 
         Assert.AreEqual(FileChangeKind.Created, change.Kind);
-        Assert.AreEqual(NewParentRow, _block.Rows[(int)AbsentRow].ParentRow);
-        Assert.AreEqual("kept.png", NamePool.ReadRowName(_block, AbsentRow).ToString());
+        Assert.AreEqual(resolved ? NewParentRow : BlockLayout.DetachedParentRow, _block.Rows[(int)AbsentRow].ParentRow);
+        Assert.AreEqual(resolved ? "kept.png" : "removed-link.png", NamePool.ReadRowName(_block, AbsentRow).ToString());
+    }
+
+    /// <summary>
+    ///     A link change of a row the index never had refuses the whole record when the row cannot be written: a resolved
+    ///     parent above 32 bits fits no block, and a name the block's name regions cannot hold fits a grown block. Either way the row
+    ///     stays unwritten and nothing is reported.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, (int)WriteRefusal.Slots, false, DisplayName = "resolved parent above 32 bits")]
+    [DataRow(false, (int)WriteRefusal.NameEntries, true, DisplayName = "unreadable lookup, name the block cannot hold")]
+    public void LinkChangeOfARowTheIndexNeverHad_ThatCannotBeWritten_IsRefused(bool resolved, int reason, bool growable)
+    {
+        var name = resolved ? "removed-link.png" : new string('x', 40000);
+        var lookup = resolved
+            ? new FileNameResolution(AbsentRow, 2, FileNameLookupOutcome.Resolved, (ulong)uint.MaxValue + 1, "kept.png")
+            : FileNameResolution.Unreadable(AbsentRow, 2);
+
+        var result = new JournalMutator(_writer, [lookup]).ApplyUntilRefusal(_snapshot[0],
+            [CreateEntry(AbsentRow, OldParentRow, name, UsnReason.HardLinkChange | UsnReason.Close, ChangeMoment,
+                sequenceNumber: 2)], 0, new UsnJournalCursor(7, 2000));
+
+        Assert.IsEmpty(result.Changes);
+        var refusal = result.Refusal!.Value;
+        Assert.AreEqual(0, refusal.Index);
+        Assert.AreEqual((WriteRefusal)reason, refusal.Reason);
+        Assert.AreEqual(growable, refusal.Growable);
+        Assert.IsFalse(_block.Rows[(int)AbsentRow].IsInUse);
     }
 
     static RowColumns Directory(uint parentRow, ushort sequence) =>

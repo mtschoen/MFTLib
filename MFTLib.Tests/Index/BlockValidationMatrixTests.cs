@@ -172,6 +172,29 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await AssertColdScansAsync(Options(), BlockValidationResult.WrongMagic);
     }
 
+    /// <summary>
+    ///     An enumeration block passes the header checks but its root row names a name entry the block never published:
+    ///     the root's stored directory cannot be read, so the open discards the block and cold-scans.
+    /// </summary>
+    [TestMethod]
+    public async Task EnumerationRootRowNamingAnUnpublishedEntry_ColdScans()
+    {
+        await SeedCacheAsync();
+        PointRootRowPastThePublishedNames();
+
+        await AssertColdScansAsync(Options(), BlockValidationResult.InvalidNameDescriptor);
+    }
+
+    void PointRootRowPastThePublishedNames()
+    {
+        using var block = BlockFile.OpenCanonical(CacheStore, BlockPath(), 0x0BADF00D, out var validation)
+                          ?? throw new AssertFailedException($"the seeded block did not open: {validation}");
+        Assert.AreEqual(ProducerKind.Enumeration, block.Header.ProducerKind);
+        using var access = block.TakeAccess();
+        ref var root = ref block.Rows[0];
+        FileRow.WriteDescriptorWord(ref root, block.NameEntryCount + 1, FileRow.DescriptorFlags(FileRow.ReadDescriptorWord(in root)));
+    }
+
     [TestMethod]
     public async Task WrongRootDirectory_ColdScans()
     {

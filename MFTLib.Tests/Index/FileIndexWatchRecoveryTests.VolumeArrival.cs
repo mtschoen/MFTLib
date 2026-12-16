@@ -156,6 +156,41 @@ public partial class FileIndexWatchRecoveryTests
         await harness.IndexFor('T').StopWatchingAsync(Token);
     }
 
+    /// <summary>
+    ///     A stop that lands while the recovery is still registering for arrivals ends the recovery's need for them:
+    ///     the registration it just made is released at once, and a later arrival revives nothing.
+    /// </summary>
+    [TestMethod]
+    public async Task StopWhileTheRecoverySubscribesToArrivals_ReleasesTheNewSubscription()
+    {
+        using var harness = new WatchHarness('T');
+        var index = harness.IndexFor('T');
+        var registration = harness.ArrivalRegistration;
+        var stopped = new TaskCompletionSource<Task<RootOperationResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        registration.Registering = () => stopped.TrySetResult(index.StopWatchingAsync(Token));
+        var heldOnceSubscribed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Hooks.RecoveryBeforeLifecycleGate = _ =>
+        {
+            heldOnceSubscribed.TrySetResult(registration.IsHeld);
+            return Task.CompletedTask;
+        };
+
+        await FaultVolumeWhileAbsentAsync(harness, Token);
+        var stop = await (await stopped.Task.WaitAsync(Token)).WaitAsync(Token);
+        await harness.WaitForRecoveryAsync('T');
+
+        Assert.AreEqual(RootOperationOutcome.Failed, stop.Outcome, "stop returns the outstanding volume fault once");
+        Assert.AreEqual(1, harness.ArrivalRegistration.Registrations);
+        Assert.IsFalse(await heldOnceSubscribed.Task.WaitAsync(Token), "the subscription is released as soon as the registration returns");
+        Assert.IsFalse(harness.ArrivalRegistration.IsHeld);
+        var producedBefore = harness.ProductionCount('T');
+        harness.SetVolumeAbsent('T', absent: false);
+        harness.RaiseVolumeArrival();
+        Assert.AreEqual(0, harness.ProductionCount('T') - producedBefore);
+        Assert.AreEqual(1, harness.RecoveryCount('T'));
+        Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
+    }
+
     [TestMethod]
     public async Task NoArrivalAfterRetriesExhausted_RootStaysFaulted()
     {
