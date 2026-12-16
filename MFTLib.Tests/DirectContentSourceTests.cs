@@ -46,6 +46,17 @@ public sealed class DirectContentSourceTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Content_WhenTheReaderAnswersNoEntry_StopsInsteadOfAcceptingAResult()
+    {
+        var reader = new ScriptedInlineContentReader { AnswerOrder = _ => [] };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            Host([]).RunSourceAsync(Parse(), InlineContentIndexes.Source(reader), null, CancellationToken.None));
+
+        Assert.Contains("The read answered position -1 for the one entry it was given.", failure.Message);
+    }
+
+    [TestMethod]
     public async Task Content_WhenTheReaderFails_StopsWithTheEntryAndTheCause()
     {
         var cause = new IOException("The volume cannot be read.");

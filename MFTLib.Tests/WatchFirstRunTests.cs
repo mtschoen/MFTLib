@@ -83,9 +83,11 @@ public sealed class WatchFirstRunTests : IDisposable
         var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider());
         var parsed = new WatchArguments(WatchVerb.Watch, []);
 
-        var result = host.TryChooseDrives(ref parsed, [Facts(@"D:\", "optical")]);
+        var unavailable = Facts(@"D:\", "not ready") with { Format = null, IsReady = false };
+        var result = host.TryChooseDrives(ref parsed, [unavailable]);
 
         Assert.IsFalse(result);
+        Assert.Contains(@"Skipping drive D:\ (Fixed, not ready, format unknown: not ready)", lines);
         Assert.Contains(line => line.StartsWith("No root was named and no ready local NTFS drive", StringComparison.Ordinal), lines);
     }
 

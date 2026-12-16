@@ -206,6 +206,28 @@ public sealed class DirectHostTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Run_ScanWithCatchUpLoss_PrintsTheLossCause()
+    {
+        Assert.IsTrue(DirectArguments.TryParse(["scan", "C"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, new FakeTimeProvider(),
+            prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
+        var producer = new SyntheticMftProducer(_ =>
+        [
+            new SyntheticRow(5, ".", 5) { IsDirectory = true }
+        ])
+        {
+            CatchUpLoss = volume => SyntheticNotifications.CreateJournalCheckpointLoss(volume,
+                JournalCheckpointLossCause.CheckpointTrimmed, JournalCheckpointLossDetection.ScanCatchUp,
+                new UsnJournalSettings { MaximumSize = 32768, AllocationDelta = 4096 })
+        };
+
+        await host.RunSourceAsync(parsed!, SyntheticIndexSource.Create(producer), new VolumeKey('C'), CancellationToken.None);
+
+        Assert.Contains("Catch-up lost: CheckpointTrimmed", output.ToString());
+    }
+
+    [TestMethod]
     public void Run_OpenOfADumpEntry_ReportsTheErrorAndReturnsOne()
     {
         var lines = new List<string>();
@@ -443,6 +465,7 @@ public sealed class DirectHostTests : IDisposable
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None));
+        Assert.Contains("The root failed (", exception.Message);
         Assert.Contains("volume unreadable", exception.Message);
     }
 

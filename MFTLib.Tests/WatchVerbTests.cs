@@ -42,9 +42,11 @@ public sealed partial class WatchVerbTests : IDisposable
             FileName = "new.txt",
             Reason = SyntheticJournalReason.FileCreate | SyntheticJournalReason.Close
         };
+        var changed = created with { Usn = 1201, Reason = SyntheticJournalReason.DataOverwrite | SyntheticJournalReason.Close };
+        var renamed = changed with { Usn = 1202, FileName = "renamed.txt", Reason = SyntheticJournalReason.RenameNewName | SyntheticJournalReason.Close };
         await using var handle = BrokerTestHarness.StartInProcess(Volumes() with
         {
-            WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.OneBatchThenQuiet([created], new SyntheticJournalCursor(7, 1500), cancellationToken)
+            WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.OneBatchThenQuiet([created, changed, renamed], new SyntheticJournalCursor(7, 1500), cancellationToken)
         }, new FakeTimeProvider());
         var lines = new List<string>();
         var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -73,7 +75,11 @@ public sealed partial class WatchVerbTests : IDisposable
             line.StartsWith("  Created: ", StringComparison.Ordinal) &&
             line.EndsWith(", root X, entry new.txt", StringComparison.Ordinal), lines,
             string.Join(Environment.NewLine, lines));
-        Assert.Contains(line => line.StartsWith("Saw 1 changes in 30 seconds;", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains(line => line.StartsWith("  Modified: ", StringComparison.Ordinal) &&
+            line.Contains("same file as the previous change", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains(line => line.StartsWith("  Renamed: ", StringComparison.Ordinal) &&
+            line.Contains("(was ", StringComparison.Ordinal) && line.Contains("same file as the previous change", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains(line => line.StartsWith("Saw 3 changes in 30 seconds;", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("Broker: connected.", lines);
         Assert.Contains("  start X: Succeeded", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("  stop X: Succeeded", lines, string.Join(Environment.NewLine, lines));

@@ -61,6 +61,24 @@ public sealed class BenchmarkRunnerHookTests
     }
 
     [TestMethod]
+    public void MemoryProcess_NoDotnetHostPathEnvironment_UsesDotnet()
+    {
+        var previous = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
+        try
+        {
+            Environment.SetEnvironmentVariable("DOTNET_HOST_PATH", null);
+
+            var start = ScenarioMemoryProcess.CreateStartInfo(typeof(BenchmarkRunner).Assembly.Location);
+
+            Assert.AreEqual("dotnet", start.FileName);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DOTNET_HOST_PATH", previous);
+        }
+    }
+
+    [TestMethod]
     [DataRow(1, 0, 3)]
     [DataRow(10, 2, 4)]
     public async Task Run_EnumerationWalk_ReportsBothModesAndDeletesGeneratedTree(int directories,

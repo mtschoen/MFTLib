@@ -87,6 +87,7 @@ public partial class BenchmarkRunnerTests
     [DataRow("native-parse-timings", true, 0u, "Invalid native memory request")]
     [DataRow("native-parse-timings", false, 1u, "Invalid native memory request")]
     [DataRow("enumeration-walk-sequential", true, 1u, "Invalid enumeration walk memory request")]
+    [DataRow("enumeration-walk-parallel", false, 0u, "Invalid enumeration walk memory request")]
     [DataRow("enumeration-walk-parallel", false, 10_000_001u, "Invalid enumeration walk memory request")]
     public async Task MeasureMemory_NativeAndWalkRequestsWithAnIndexOrBadRows_AreRefused(
         string scenario, bool withIndex, uint rows, string message)
@@ -96,6 +97,21 @@ public partial class BenchmarkRunnerTests
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => BenchmarkRunner.MeasureMemoryAsync(request));
 
         Assert.StartsWith(message, exception.Message);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task MeasureNativeAndWalkMemory_AnotherScenarioName_IsRefused(bool native)
+    {
+        await using var capture = new ScenarioMemoryCapture();
+        var request = new ScenarioMemoryRequest("exact-search", _directory, 1, null, native ? 0u : 1u);
+
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => native
+            ? BenchmarkRunner.MeasureNativeMemoryAsync(request, capture)
+            : BenchmarkRunner.MeasureWalkMemoryAsync(request, capture));
+
+        Assert.StartsWith(native ? "Invalid native memory request" : "Invalid enumeration walk memory request", exception.Message);
     }
 
     [TestMethod]

@@ -123,6 +123,24 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Accuracy_ARootThatSettlesFailed_NamesTheFailureKindAndMessage()
+    {
+        WriteVolume();
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart),
+            prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options));
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => throw new IOException("volume unreadable")));
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None));
+
+        Assert.Contains("The root failed (", failure.Message);
+        Assert.Contains("volume unreadable", failure.Message);
+        Assert.DoesNotContain("Result:", output.ToString());
+    }
+
+    [TestMethod]
     public void EntryPoint_UnknownOption_PrintsUsageAndReturnsTwo()
     {
         var entryPoint = typeof(SampleHost).Assembly.EntryPoint!;
