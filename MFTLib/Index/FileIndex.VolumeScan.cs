@@ -56,19 +56,31 @@ public sealed partial class FileIndex
     ///     <see cref="WatchFaultKind.RescanRestart" /> after a failed restart holds the root's
     ///     lifecycle gate.
     /// </remarks>
-    internal sealed partial class VolumeScan(VolumeScanCreation creation, VolumeScanKey? key = null, Task? previousClosed = null) : IAsyncDisposable
+    internal sealed partial class VolumeScan : IAsyncDisposable
     {
-        internal VolumeScanKey? Key { get; } = key;
-        internal Task PreviousClosed { get; } = previousClosed ?? Task.CompletedTask;
+        readonly CanonicalCacheSlot _cacheSlot;
+
+        internal VolumeScan(VolumeScanCreation creation, VolumeScanKey? key = null, Task? previousClosed = null)
+        {
+            Key = key;
+            PreviousClosed = previousClosed ?? Task.CompletedTask;
+            Options = creation.Options;
+            Hooks = creation.Hooks;
+            Resolved = creation.Resolved;
+            Diagnostics = CreateDiagnosticsSink(this);
+            _cacheSlot = new CanonicalCacheSlot(Store, Resolved, Options, Hooks, creation.CacheDirectoryPath, Diagnostics);
+        }
+
+        internal VolumeScanKey? Key { get; }
+        internal Task PreviousClosed { get; }
         readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task Closed => _closed.Task;
         internal Lock StateLock { get; } = new();
-        FileIndexOptions Options => creation.Options;
+        FileIndexOptions Options { get; }
 
-        /// <summary>Where this volume's blocks and owner lock live.</summary>
-        BlockStore Store => creation.Options.BlockStore;
-        IDirectorySource DirectorySource => creation.Options.DirectorySource ?? FileSystemDirectorySource.Instance;
-        internal IndexHooks Hooks => creation.Hooks;
+        BlockStore Store => Options.BlockStore;
+        IDirectorySource DirectorySource => Options.DirectorySource ?? FileSystemDirectorySource.Instance;
+        internal IndexHooks Hooks { get; }
         // Like the gates, this source stays readable by operations racing completed teardown.
         readonly CancellationTokenSource _closing = new();
         internal CancellationToken ClosingToken => _closing.Token;
@@ -81,7 +93,7 @@ public sealed partial class FileIndex
         ///     The registered scan's volume root, or a private scan's own root. Automatic fallback
         ///     detaches the view and creates a private walk scan; this owner's resolution is immutable.
         /// </summary>
-        ResolvedRoot Resolved { get; } = creation.Resolved;
+        ResolvedRoot Resolved { get; }
 
         readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts);
         PublishedSnapshot? _published;
@@ -92,7 +104,6 @@ public sealed partial class FileIndex
         JournalCheckpointLoss? _checkpointLoss;
         bool _cacheOnlyUnresumable;
         bool HasUnresumableCheckpointLocked => _consecutiveLostCatchUps > 0 || _cacheOnlyUnresumable;
-        IDisposable? _canonicalLock;
 
         /// <summary>Serializes start and rescan for this volume. Never taken under the state lock.</summary>
         public SemaphoreSlim LifecycleGate { get; } = new(1, 1);

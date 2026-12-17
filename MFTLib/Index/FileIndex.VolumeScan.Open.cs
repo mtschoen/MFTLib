@@ -47,8 +47,8 @@ public sealed partial class FileIndex
         /// </summary>
         async Task SettleResolvedRootAsync(bool writes, CancellationToken cancellationToken)
         {
-            var slotOutcome = ResolveCanonicalOwnership(writes);
-            if (slotOutcome == CanonicalSlotOutcome.DeclinedInUse)
+            var slotOutcome = _cacheSlot.ResolveCanonicalOwnership(writes);
+            if (slotOutcome == CanonicalCacheSlot.CanonicalSlotOutcome.DeclinedInUse)
             {
                 DeclineWarmStart(RootFailureKind.InUse);
                 RecordOutcome(ScanOutcome.Failed(RootFailureKind.InUse,
@@ -56,11 +56,11 @@ public sealed partial class FileIndex
                 return;
             }
 
-            var ownsCanonicalSlot = slotOutcome == CanonicalSlotOutcome.Owned;
+            var ownsCanonicalSlot = slotOutcome == CanonicalCacheSlot.CanonicalSlotOutcome.Owned;
             var warmStart = ownsCanonicalSlot
-                ? TryOpenExistingBlock(writes)
-                : new WarmStartResult(null, null);
-            warmStart = RejectUnresumableCheckpoint(warmStart, writes);
+                ? _cacheSlot.TryOpenExistingBlock(writes)
+                : new CanonicalCacheSlot.WarmStartResult(null, null);
+            warmStart = _cacheSlot.RejectUnresumableCheckpoint(warmStart, writes);
 
             if (warmStart.Block is { } warmStartedBlock)
             {
@@ -99,7 +99,7 @@ public sealed partial class FileIndex
         ///     whether a cache-only open adopted it unresumable, and the report its checkpoint raised. A block
         ///     that does not publish is never shared, so its mapping is closed here.
         /// </summary>
-        async Task AdoptWarmStartedBlockAsync(BlockFile block, WarmStartResult warmStart,
+        async Task AdoptWarmStartedBlockAsync(BlockFile block, CanonicalCacheSlot.WarmStartResult warmStart,
             CancellationToken cancellationToken)
         {
             Publication publication;

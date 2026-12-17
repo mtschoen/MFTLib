@@ -39,7 +39,7 @@ public sealed partial class FileIndex
                 if (Block is null)
                 {
                     BlocklessState = RootState.Failed;
-                    ReleaseCanonicalOwnershipLocked();
+                    _cacheSlot.ReleaseCanonicalOwnership();
                 }
             }
         }

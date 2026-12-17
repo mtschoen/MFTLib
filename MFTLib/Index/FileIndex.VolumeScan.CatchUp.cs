@@ -34,7 +34,7 @@ public sealed partial class FileIndex
         ///     scanned privately while another index held the slot moves into it once the slot is free.
         /// </summary>
         ScanOperation ForRescan(RecoveryTicket? recovery) =>
-            new(recovery, ClearsCheckpointLoss: recovery is null, () => CanOwnCanonicalSlot && EnsureCanonicalOwnership(),
+            new(recovery, ClearsCheckpointLoss: recovery is null, () => _cacheSlot.CanOwnCanonicalSlot && _cacheSlot.EnsureCanonicalOwnership(),
                 OpeningReport: null, ReleasesUnexposedBlock: false);
 
         /// <summary>

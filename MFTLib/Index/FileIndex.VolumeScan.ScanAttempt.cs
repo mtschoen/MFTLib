@@ -38,10 +38,11 @@ public sealed partial class FileIndex
             // The rename-aside is licensed by the owner lock: an index that does not hold it (its
             // block came from a private scan while another index owned the slot) scans privately
             // again and never touches the canonical file.
-            var heldOwnerLock = HoldsCanonicalOwnership();
+            var cacheSlot = _cacheSlot;
+            var heldOwnerLock = cacheSlot.HoldsCanonicalOwnership();
             var takesCanonicalSlot = operation.TakesCanonicalSlot();
-            ScanBlockTarget target;
-            RetiredCanonicalFile? retired;
+            CanonicalCacheSlot.ScanBlockTarget target;
+            CanonicalCacheSlot.RetiredCanonicalFile? retired;
             try
             {
                 (target, retired) = await BeginProductionAsync(takesCanonicalSlot, cancellationToken)
@@ -53,7 +54,7 @@ public sealed partial class FileIndex
                 // lock this attempt took, so the slot is not held for a block that stays private.
                 lock (StateLock)
                 {
-                    ReleaseCanonicalOwnershipLocked();
+                    cacheSlot.ReleaseCanonicalOwnership();
                 }
 
                 throw;
@@ -63,17 +64,17 @@ public sealed partial class FileIndex
             try
             {
                 produced = await ProduceRootBlockAsync(target.Path, target.DeleteOnClose,
-                    DescribeCacheLocation(target.OwnsCanonicalSlot), cancellationToken).ConfigureAwait(false);
+                    cacheSlot.DescribeCacheLocation(target.OwnsCanonicalSlot), cancellationToken).ConfigureAwait(false);
             }
             catch
             {
-                EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
+                EndUnpublishedProduction(() => cacheSlot.DiscardUnproducedTarget(target, retired));
                 throw;
             }
 
             if (produced.Produced is not { } fresh)
             {
-                EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
+                EndUnpublishedProduction(() => cacheSlot.DiscardUnproducedTarget(target, retired));
                 RecordOutcome(produced.WithCheckpointLoss(openingReport));
                 return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
             }
@@ -89,7 +90,7 @@ public sealed partial class FileIndex
             {
                 // Never published, so it owns no references; its mapping is closed directly.
                 fresh.Block.Dispose();
-                EndUnpublishedProduction(() => RestoreRetiredFile(retired));
+                EndUnpublishedProduction(() => cacheSlot.RestoreRetiredFile(retired));
                 throw;
             }
 

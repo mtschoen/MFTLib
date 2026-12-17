@@ -14,7 +14,8 @@ public sealed partial class FileIndex
         TaskCompletionSource? _productionMarker;
 
         /// <summary>What a scan set up before producing: where it writes, and what it renamed aside.</summary>
-        readonly record struct ProductionStart(ScanBlockTarget Target, RetiredCanonicalFile? Retired);
+        readonly record struct ProductionStart(CanonicalCacheSlot.ScanBlockTarget Target,
+            CanonicalCacheSlot.RetiredCanonicalFile? Retired);
 
         /// <summary>
         ///     Takes the write gate briefly to find the block a scan supersedes (the root's published block, or
@@ -35,8 +36,8 @@ public sealed partial class FileIndex
                     superseded = Block;
                 }
 
-                var target = ComputeScanTarget(ownsCanonicalSlot);
-                var retired = RenameAsideForRescan(target, superseded);
+                var target = _cacheSlot.ComputeScanTarget(ownsCanonicalSlot);
+                var retired = _cacheSlot.RenameAsideForRescan(target, superseded);
                 lock (StateLock)
                 {
                     _productionMarker ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -48,7 +48,7 @@ the constructor requires a clock for block last-write timestamps (tests pass a `
 in its tests.
 
 - Index contracts:
-    - **Block ownership**: a cache-mode `VolumeScan` holds one sibling `<block>.lock` (opened with
+    - **Block ownership**: a scan's `CanonicalCacheSlot` holds one sibling `<block>.lock` (opened with
       `FileShare.None`, an exclusive non-blocking `flock` on Unix) for as long as it owns a canonical
       cache block, and that lock is taken before any validation, sibling sweep, rename, or
       delete. The sweep, run once when the scan takes the lock, deletes the `<block>.retired-*` files a rescan or a
@@ -113,7 +113,7 @@ in its tests.
       acquired. Consumers can collect these reports to
       preserve their own corruption diagnostics without globbing the cache directory themselves.
       A scan into the canonical slot that fails or is cancelled without producing a block deletes its
-      partial file itself, while `VolumeScan` still holds the owner lock, and logs the delete (or the
+       partial file through `CanonicalCacheSlot` while it still holds the owner lock, and logs the delete (or the
       failure to delete) through `Diagnostics`; a throwing callback never replaces the scan's own exception.
       A file that already sat in the slot before the scan, such as a complete block rejected only for an
       unresumable checkpoint, is judged by what is there after the failure: it stays only while it still
@@ -130,7 +130,7 @@ in its tests.
       keeps the existing growth I/O failure behavior, and a refused release-time delete leaves that sibling for the
       next owner's sweep. Whether the next open scans still depends on its
       `CacheMode` (`ExistingOnly` declines without scanning) and whether the canonical slot can be written.
-      `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's published-block facts. The scan (`VolumeScan`) holds the canonical lock when it owns the slot, but CacheLocation describes the published block:
+       `RootBlockStatus.CacheLocation` reports the shared block's backing on every view, read from the scan's published-block facts. `CanonicalCacheSlot` holds the canonical lock; `CacheLocation` describes the published block:
       `CacheLocation.OwnedCanonical` for the canonical slot held by this index,
       `PrivateFallback` for a private fallback block, and null for
       a `CacheMode.Disabled` block (a blockless root has no `Block` at all). It is independent of

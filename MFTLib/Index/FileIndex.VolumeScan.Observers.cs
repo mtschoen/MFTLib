@@ -6,18 +6,7 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan : IProgress<IndexScanProgress>
     {
-        Action<string>? _diagnostics;
-
-        Action<string> Diagnostics
-        {
-            get
-            {
-                lock (StateLock)
-                {
-                    return _diagnostics ??= CreateDiagnosticsSink(this);
-                }
-            }
-        }
+        Action<string> Diagnostics { get; }
 
         static Action<string> CreateDiagnosticsSink(VolumeScan scan)
         {

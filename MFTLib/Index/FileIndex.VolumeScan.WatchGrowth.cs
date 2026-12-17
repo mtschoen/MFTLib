@@ -60,9 +60,9 @@ public sealed partial class FileIndex
             var source = references.Block;
             var capacities = plan.Capacities;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ClosingToken);
-            var canonicalPath = OwnsCanonicalFileOf(source) ? CanonicalBlockPath() : null;
+            var canonicalPath = _cacheSlot.OwnsCanonicalFileOf(source) ? _cacheSlot.CanonicalBlockPath() : null;
             var replacementPath = canonicalPath is null
-                ? ComputeScanTarget(ownsCanonicalSlot: false).Path
+                ? _cacheSlot.ComputeScanTarget(ownsCanonicalSlot: false).Path
                 : $"{canonicalPath}.growing-{Guid.NewGuid():N}";
             // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the lineage when the growth publishes it; every other exit disposes it
             var replacement = CreateGrowthReplacement(source, replacementPath, canonicalPath is null, capacities);
@@ -97,7 +97,7 @@ public sealed partial class FileIndex
                 replacement.Dispose();
                 if (canonicalPath is not null && !renamed)
                 {
-                    TryDeleteBestEffort(replacementPath, "discarding the replacement of a watch growth that did not finish");
+                    _cacheSlot.TryDeleteBestEffort(replacementPath, "discarding the replacement of a watch growth that did not finish");
                 }
 
                 throw;
@@ -109,23 +109,6 @@ public sealed partial class FileIndex
             {
                 Volatile.Write(ref _lastGrowthFlush, Task.Run(() => FlushGrownBlock(replacement), CancellationToken.None));
             }
-        }
-
-        /// <summary>
-        ///     True when <paramref name="block" /> is the canonical file of a slot this index owns, the license to rename
-        ///     it. A private or cache-disabled block grows into a new private delete-on-close file instead.
-        /// </summary>
-        bool OwnsCanonicalFileOf(BlockFile block)
-        {
-            lock (StateLock)
-            {
-                if (_canonicalLock is null)
-                {
-                    return false;
-                }
-            }
-
-            return !block.DeletesOnClose && string.Equals(block.Path, CanonicalBlockPath(), StringComparison.Ordinal);
         }
 
         BlockFile CreateGrowthReplacement(BlockFile source, string path, bool deleteOnClose, BlockCapacities capacities)

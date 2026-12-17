@@ -72,7 +72,7 @@ public sealed partial class FileIndex
             {
                 lock (StateLock)
                 {
-                    ReleaseCanonicalOwnershipLocked();
+                    _cacheSlot.ReleaseCanonicalOwnership();
                 }
                 _closed.TrySetResult();
             }

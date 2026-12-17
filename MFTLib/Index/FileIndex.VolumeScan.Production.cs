@@ -102,7 +102,7 @@ public sealed partial class FileIndex
                 MinimumCapacities = GrowthMinimumLocked(),
                 Progress = this,
                 CacheTag = Options.CacheTag,
-                ScanShape = ExpectedScanShape,
+                ScanShape = _cacheSlot.ExpectedScanShape,
                 Diagnostics = Diagnostics
             };
 
@@ -172,7 +172,7 @@ public sealed partial class FileIndex
                 DeleteOnClose = deleteOnClose,
                 Diagnostics = Diagnostics,
                 CacheTag = Options.CacheTag,
-                ScanShape = ExpectedScanShape
+                ScanShape = _cacheSlot.ExpectedScanShape
             });
 
         /// <summary>

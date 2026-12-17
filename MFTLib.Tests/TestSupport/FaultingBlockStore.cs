@@ -30,6 +30,10 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
 
     /// <summary>Decides whether reading the start of the block at the path fails, and with what.</summary>
     public Func<string, Exception?>? FailTryReadStart { get; set; }
+
+    /// <summary>Observes an attempt to take a canonical owner lock, even when the store refuses it.</summary>
+    public Action<string>? OwnerLockAttempted { get; set; }
+
     internal override bool PersistsBlocks => inner.PersistsBlocks;
 
     internal override void PrepareDirectory(string directory) => inner.PrepareDirectory(directory);
@@ -90,8 +94,11 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     internal override IEnumerable<BlockStoreEntry> EnumerateEntries(string directory, string pattern) =>
         inner.EnumerateEntries(directory, pattern);
 
-    internal override IDisposable? TryAcquireOwner(string canonicalBlockPath) =>
-        inner.TryAcquireOwner(canonicalBlockPath);
+    internal override IDisposable? TryAcquireOwner(string canonicalBlockPath)
+    {
+        OwnerLockAttempted?.Invoke(canonicalBlockPath);
+        return inner.TryAcquireOwner(canonicalBlockPath);
+    }
 
     internal override bool TryReadStart(string path, Span<byte> page) =>
         FailTryReadStart?.Invoke(path) is { } failure ? throw failure : inner.TryReadStart(path, page);

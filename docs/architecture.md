@@ -18,7 +18,10 @@
     - **Scan and view ownership**: Each `FileIndex` owns one `IndexView`. Eligible live MFT views with the same
       source instance, volume, serial, normalized cache directory and tag attach through `VolumeScanRegistry` to one
       `VolumeScan`. Walks, dumps and roots ineligible or missing at open own private scans. The scan owns the mapped
-      block, canonical lock, production, watch/pump, recovery, checkpoint facts and lifecycle/write/state gates.
+      block, `CanonicalCacheSlot`, production, watch/pump, recovery, checkpoint facts and lifecycle/write/state gates.
+      The slot owns the owner lock and the cache file operations, except the two renames that move a grown watch block into place, which stay in `VolumeScan`. Its handle lock comes after the lifecycle gate, write
+      gate and `StateLock`; the handle lock's sections only read, set or dispose the owner handle, with diagnostics
+      and hooks outside those sections.
       Each view owns its resolved root, RootBlock handle, borrow counter, disposal token, watch request, outstanding
       fault and event-delivery gates. A RootBlock reaches one MappedBlock and its view's borrow counter, not the index.
       Publication builds bindings under the write gate and swaps the scan and all view handles under StateLock.
