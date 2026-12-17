@@ -292,42 +292,11 @@ bool ReadBootSector(const RawVolume& volume, NTFS_BPB* bootSector,
     return true;
 }
 
-// Reads the volume's MFT layout. False, with errorMessage saying why, when the handle is not an NTFS
-// volume or image, or its MFT cannot be located and validated.
+// Reads record 0 and validates its $DATA runs and any extension records they lead to.
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): the fixed C-ABI message buffer of a result struct
-bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
-                      MftMessageChar (&errorMessage)[MFT_ERROR_MESSAGE_UNITS]) {
-    if (volumeHandle == INVALID_HANDLE_VALUE) {
-        SetErrorMessage(errorMessage, L"Volume handle is invalid");
-        return false;
-    }
-
-    layout->volume = OpenRawVolume(volumeHandle);
-    const auto queriedRecordSize = QueryVolumeRecordSize(volumeHandle);
-    if (!queriedRecordSize.has_value()) {
-        SetErrorMessage(errorMessage, L"Failed to query volume record size or unsupported record size");
-        return false;
-    }
-    layout->recordSize = *queriedRecordSize;
+bool LoadMftDataRuns(uint64_t mftStartOffset, VolumeLayout* layout,
+                     MftMessageChar (&errorMessage)[MFT_ERROR_MESSAGE_UNITS]) {
     const uint32_t recordSize = layout->recordSize;
-
-    NTFS_BPB bpb;
-    if (!ReadBootSector(layout->volume, &bpb, errorMessage)) {
-        return false;
-    }
-    if (bpb.name[0] != 'N' || bpb.name[1] != 'T' || bpb.name[2] != 'F' || bpb.name[3] != 'S') {
-        SetErrorMessage(errorMessage, L"Volume is not NTFS");
-        return false;
-    }
-
-    layout->bytesPerCluster = bpb.bytesPerSector * bpb.sectorsPerCluster;
-
-    uint64_t mftStartOffset = 0;
-    if (!TryClusterByteOffset(bpb.mftStart, layout->bytesPerCluster, &mftStartOffset)) {
-        SetErrorMessage(errorMessage, L"The MFT start is outside the volume");
-        return false;
-    }
-
     mftlib::platform::AlignedBuffer record0;
     record0.Reserve(recordSize);
     DWORD bytesRead = 0;
@@ -382,6 +351,42 @@ bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
         }
     }
     return true;
+}
+
+// Reads the volume's MFT layout. False, with errorMessage saying why, when the handle is not an NTFS
+// volume or image, or its MFT cannot be located and validated.
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): the fixed C-ABI message buffer of a result struct
+bool LoadVolumeLayout(HANDLE volumeHandle, VolumeLayout* layout,
+                      MftMessageChar (&errorMessage)[MFT_ERROR_MESSAGE_UNITS]) {
+    if (volumeHandle == INVALID_HANDLE_VALUE) {
+        SetErrorMessage(errorMessage, L"Volume handle is invalid");
+        return false;
+    }
+
+    layout->volume = OpenRawVolume(volumeHandle);
+    const auto queriedRecordSize = QueryVolumeRecordSize(volumeHandle);
+    if (!queriedRecordSize.has_value()) {
+        SetErrorMessage(errorMessage, L"Failed to query volume record size or unsupported record size");
+        return false;
+    }
+    layout->recordSize = *queriedRecordSize;
+
+    NTFS_BPB bpb;
+    if (!ReadBootSector(layout->volume, &bpb, errorMessage)) {
+        return false;
+    }
+    if (bpb.name[0] != 'N' || bpb.name[1] != 'T' || bpb.name[2] != 'F' || bpb.name[3] != 'S') {
+        SetErrorMessage(errorMessage, L"Volume is not NTFS");
+        return false;
+    }
+
+    layout->bytesPerCluster = bpb.bytesPerSector * bpb.sectorsPerCluster;
+    uint64_t mftStartOffset = 0;
+    if (!TryClusterByteOffset(bpb.mftStart, layout->bytesPerCluster, &mftStartOffset)) {
+        SetErrorMessage(errorMessage, L"The MFT start is outside the volume");
+        return false;
+    }
+    return LoadMftDataRuns(mftStartOffset, layout, errorMessage);
 }
 
 // Parses every allocated base record of a volume; request.includeFreed also emits freed base records,

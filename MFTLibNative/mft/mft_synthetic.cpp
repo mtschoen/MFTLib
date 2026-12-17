@@ -294,87 +294,106 @@ void GenerateBatch(uint8_t* buffer, const BatchParameters& parameters) {
     });
 }
 
+class SyntheticMftWriter {
+   public:
+    SyntheticMftWriter(const char* filePath, const uint32_t bufferSizeRecords, const uint32_t recordSize)
+        : fileHandle(mftlib::platform::open_write(filePath)),
+          bufferSize(static_cast<size_t>(bufferSizeRecords) * recordSize),
+          recordSize(recordSize) {
+        if (fileHandle == nullptr) {
+            return;
+        }
+        chunkBuffers[0] =
+            ShouldFailAllocation() ? nullptr : static_cast<uint8_t*>(mftlib::platform::big_allocate(bufferSize));
+        chunkBuffers[1] =
+            ShouldFailAllocation() ? nullptr : static_cast<uint8_t*>(mftlib::platform::big_allocate(bufferSize));
+    }
+
+    SyntheticMftWriter(const SyntheticMftWriter&) = delete;
+    SyntheticMftWriter& operator=(const SyntheticMftWriter&) = delete;
+    SyntheticMftWriter(SyntheticMftWriter&&) = delete;
+    SyntheticMftWriter& operator=(SyntheticMftWriter&&) = delete;
+
+    ~SyntheticMftWriter() {
+        if (writeThread.joinable()) {
+            writeThread.join();
+        }
+        for (auto* buffer : chunkBuffers) {
+            mftlib::platform::big_free(buffer, bufferSize);
+        }
+        if (fileHandle != nullptr) {
+            mftlib::platform::close_file(fileHandle);
+        }
+    }
+
+    bool IsReady() const { return chunkBuffers[0] != nullptr && chunkBuffers[1] != nullptr; }
+
+    bool Write(uint64_t recordIndex, const uint64_t batchSize, const unsigned threadCount) {
+        uint8_t* buffer = chunkBuffers[currentBufferIndex];
+        GenerateBatch(buffer, BatchParameters{batchSize, recordIndex, threadCount, recordSize});
+        if (!Finish()) {
+            return false;
+        }
+
+        const int64_t currentOffset = writeOffset;
+        writeThread = StartNativeThread(
+            [this, buffer, batchSize, currentOffset] {
+                const auto byteCount = batchSize * recordSize;
+                const int64_t written = mftlib::platform::pwrite_at(fileHandle, buffer, byteCount,
+                                                                    mftlib::platform::FileOffset{currentOffset});
+                writeOk = written == static_cast<int64_t>(byteCount);
+            },
+            writeFailure);
+        writeOffset += static_cast<int64_t>(batchSize * recordSize);
+        currentBufferIndex = 1 - currentBufferIndex;
+        return true;
+    }
+
+    // Waits for the write in flight, if any. False when any write so far failed.
+    bool Finish() {
+        if (!writeThread.joinable()) {
+            return writeOk;
+        }
+        writeThread.join();
+        ThrowNativeFailure(writeFailure);
+        return writeOk;
+    }
+
+   private:
+    mftlib::platform::File* fileHandle = nullptr;
+    size_t bufferSize = 0;
+    uint32_t recordSize = 0;
+    std::array<uint8_t*, 2> chunkBuffers = {};
+    std::thread writeThread;
+    NativeFailure writeFailure = NativeFailure::None;
+    bool writeOk = true;
+    int64_t writeOffset = 0;
+    int currentBufferIndex = 0;
+};
+
 bool GenerateSyntheticMftImpl(const char* filePath, const RecordCount recordCount, const uint32_t bufferSizeRecords,
                               uint32_t recordSize) {
     if (!IsSupportedRecordSize(recordSize) || bufferSizeRecords == 0) {
         return false;
     }
-    auto* fileHandle = mftlib::platform::open_write(filePath);
-    if (fileHandle == nullptr) {
+    SyntheticMftWriter writer(filePath, bufferSizeRecords, recordSize);
+    if (!writer.IsReady()) {
         return false;
     }
-    const NativeScopeExit opened([&] { mftlib::platform::close_file(fileHandle); });
 
     const unsigned threadCount = EffectiveThreadCount(nullptr);
-    const size_t bufferSize = static_cast<size_t>(bufferSizeRecords) * recordSize;
-    std::array<uint8_t*, 2> chunkBuffers = {};
-    const NativeScopeExit buffers([&] {
-        mftlib::platform::big_free(chunkBuffers[0], bufferSize);
-        mftlib::platform::big_free(chunkBuffers[1], bufferSize);
-    });
-    chunkBuffers[0] =
-        ShouldFailAllocation() ? nullptr : static_cast<uint8_t*>(mftlib::platform::big_allocate(bufferSize));
-    chunkBuffers[1] =
-        ShouldFailAllocation() ? nullptr : static_cast<uint8_t*>(mftlib::platform::big_allocate(bufferSize));
-    if (chunkBuffers[0] == nullptr || chunkBuffers[1] == nullptr) {
-        return false;
-    }
-
     uint64_t remaining = recordCount.value;
     uint64_t recordIndex = 0;
-    int currentBufferIndex = 0;
-    bool writeOk = true;
-    std::thread writeThread;
-    auto writeFailure = NativeFailure::None;
-    const NativeScopeExit joined([&] {
-        if (writeThread.joinable()) {
-            writeThread.join();
-        }
-    });
-    bool hasWritePending = false;
-    int64_t writeOffset = 0;
-
     while (remaining > 0) {
         const uint64_t batchSize =
             remaining < static_cast<uint64_t>(bufferSizeRecords) ? remaining : static_cast<uint64_t>(bufferSizeRecords);
-        uint8_t* buffer = chunkBuffers[currentBufferIndex];
-
-        GenerateBatch(buffer, BatchParameters{batchSize, recordIndex, threadCount, recordSize});
-
-        if (hasWritePending) {
-            writeThread.join();
-            ThrowNativeFailure(writeFailure);
-            hasWritePending = false;
-            if (!writeOk) {
-                break;
-            }
+        if (!writer.Write(recordIndex, batchSize, threadCount)) {
+            break;
         }
-
-        uint64_t writeSize = batchSize;
-        uint8_t* writeBuffer = buffer;
-        int64_t currentOffset = writeOffset;
-        writeThread = StartNativeThread(
-            [fileHandle, writeBuffer, writeSize, currentOffset, recordSize, &writeOk] {
-                const auto byteCount = writeSize * recordSize;
-                const int64_t written = mftlib::platform::pwrite_at(fileHandle, writeBuffer, byteCount,
-                                                                    mftlib::platform::FileOffset{currentOffset});
-                writeOk = written == static_cast<int64_t>(byteCount);
-            },
-            writeFailure);
-        hasWritePending = true;
-        writeOffset += static_cast<int64_t>(batchSize * recordSize);
-
         recordIndex += batchSize;
         remaining -= batchSize;
-        currentBufferIndex = 1 - currentBufferIndex;
     }
-
-    if (hasWritePending) {
-        writeThread.join();
-    }
-    ThrowNativeFailure(writeFailure);
-
-    return writeOk;
+    return writer.Finish();
 }
 
 #define AISLOP_TU_FRAGMENT_SYNTHETIC

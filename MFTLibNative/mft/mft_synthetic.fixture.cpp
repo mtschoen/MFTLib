@@ -104,6 +104,18 @@ uint16_t WriteFixtureAttributeListAttribute(uint8_t* record, uint16_t offset) {
     return static_cast<uint16_t>(offset + attributeListAttribute->RecordLength);
 }
 
+SyntheticMeta SelectFixtureMetadata(const FixtureRecordSpec& spec, const uint64_t modifiedTime) {
+    const auto* data = &spec.firstData;
+    if (data->present && !data->resident && data->lowestVcn != 0 && spec.secondData.present) {
+        data = &spec.secondData;
+    }
+    const uint64_t fileSize = data->present ? data->size : 0;
+    const uint64_t allocatedSize =
+        data->present && !data->resident ? ((fileSize + 4096ULL - 1ULL) & ~(4096ULL - 1ULL)) : fileSize;
+    return {modifiedTime, modifiedTime,  modifiedTime,        modifiedTime,
+            fileSize,     allocatedSize, spec.fileAttributes, (spec.headerFlags & kRecordDirectory) != 0U};
+}
+
 void BuildFixtureRecord(uint8_t* record, const FixtureRecordSpec& spec) {
     memset(record, 0, kFixtureRecordSize);
 
@@ -119,29 +131,8 @@ void BuildFixtureRecord(uint8_t* record, const FixtureRecordSpec& spec) {
         (0x30 + (header->MultiSectorHeader.UpdateSequenceArraySize * sizeof(uint16_t)) + 7U) & ~7U);
     memcpy(record + 0x1C, &kFixtureRecordSize, sizeof(kFixtureRecordSize));
 
-    uint64_t modifiedTime = kFixtureModifiedBase + (spec.recordIndex * kFixtureModifiedStep);
-    bool useFirstDataAttribute = true;
-    uint64_t fileSize = 0;
-    if (spec.firstData.present) {
-        useFirstDataAttribute = !(!spec.firstData.resident && spec.firstData.lowestVcn != 0 && spec.secondData.present);
-        fileSize = useFirstDataAttribute ? spec.firstData.size : 0;
-    }
-    if (!useFirstDataAttribute && spec.secondData.present) {
-        fileSize = spec.secondData.size;
-    }
-
-    uint64_t allocatedSize = 0;
-    if (spec.firstData.present) {
-        if (useFirstDataAttribute) {
-            allocatedSize = spec.firstData.resident ? fileSize : ((fileSize + 4096ULL - 1ULL) & ~(4096ULL - 1ULL));
-        } else if (spec.secondData.present) {
-            allocatedSize = (spec.secondData.size + 4096ULL - 1ULL) & ~(4096ULL - 1ULL);
-        }
-    }
-    const SyntheticMeta meta = {
-        modifiedTime, modifiedTime,  modifiedTime,        modifiedTime,
-        fileSize,     allocatedSize, spec.fileAttributes, (spec.headerFlags & kRecordDirectory) != 0U,
-    };
+    const uint64_t modifiedTime = kFixtureModifiedBase + (spec.recordIndex * kFixtureModifiedStep);
+    const SyntheticMeta meta = SelectFixtureMetadata(spec, modifiedTime);
 
     uint8_t computedNameLength = (spec.name != nullptr) ? static_cast<uint8_t>(wcslen(spec.name)) : 0;
 
