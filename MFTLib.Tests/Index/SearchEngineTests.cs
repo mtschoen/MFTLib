@@ -58,7 +58,7 @@ public class SearchEngineTests
     [TestMethod]
     public void Search_CaseSensitiveNarrowsTheResult()
     {
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("report", CaseSensitive: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("report") { CaseSensitive = true }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(["report.pdf"], NamesOf(results));
     }
 
@@ -87,14 +87,14 @@ public class SearchEngineTests
     [TestMethod]
     public void Search_DirectoriesTrueReturnsOnlyDirectories()
     {
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, IsDirectory: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { IsDirectory = true }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.IsTrue(results.All(entry => entry.IsDirectory));
     }
 
     [TestMethod]
     public void Search_DirectoriesFalseReturnsOnlyFiles()
     {
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, IsDirectory: false), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { IsDirectory = false }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(["Report.docx", "holiday.jpg", "report.pdf"], NamesOf(results));
     }
 
@@ -102,7 +102,7 @@ public class SearchEngineTests
     public void Search_SizeBoundsAreInclusive()
     {
         var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock),
-            new SearchQuery(null, IsDirectory: false, SizeMinimum: 100, SizeMaximum: 4096), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+            new SearchQuery(null) { IsDirectory = false, SizeMinimum = 100, SizeMaximum = 4096 }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(["Report.docx", "report.pdf"], NamesOf(results));
     }
 
@@ -120,11 +120,11 @@ public class SearchEngineTests
         var rootBlock = new RootBlock(new VolumeKey('S'), block);
         try
         {
-            var resultsMin = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery(null, SizeMinimum: 0), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+            var resultsMin = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery(null) { SizeMinimum = 0 }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
             Assert.Contains(entry => entry.Name == "known-zero.txt", resultsMin);
             Assert.DoesNotContain(entry => entry.Name == "unknown-size.txt", resultsMin);
 
-            var resultsMax = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery(null, SizeMaximum: 100), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+            var resultsMax = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery(null) { SizeMaximum = 100 }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
             Assert.Contains(entry => entry.Name == "known-zero.txt", resultsMax);
             Assert.DoesNotContain(entry => entry.Name == "unknown-size.txt", resultsMax);
         }
@@ -140,9 +140,12 @@ public class SearchEngineTests
     public void Search_LastWriteTimeBoundsAreInclusive(bool isLowerBound, string[] expectedNames)
     {
         var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock),
-            new SearchQuery(null, IsDirectory: false,
-                LastWriteTimeMinimum: isLowerBound ? Newer : null,
-                LastWriteTimeMaximum: isLowerBound ? null : Older), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+            new SearchQuery(null)
+            {
+                IsDirectory = false,
+                LastWriteTimeMinimum = isLowerBound ? Newer : null,
+                LastWriteTimeMaximum = isLowerBound ? null : Older
+            }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(expectedNames, NamesOf(results));
     }
 
@@ -150,7 +153,7 @@ public class SearchEngineTests
     public void Search_SubtreeRestrictsToTheEntryAndBelow()
     {
         var documents = FileEntry.Create(_rootBlock, _documentsRow);
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, Subtree: documents), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { Subtree = documents }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(["Documents", "Report.docx", "report.pdf"], NamesOf(results));
     }
 
@@ -158,7 +161,7 @@ public class SearchEngineTests
     public void Search_UnderADifferentSubtreeExcludesSiblings()
     {
         var pictures = FileEntry.Create(_rootBlock, _picturesRow);
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("report", Subtree: pictures), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("report") { Subtree = pictures }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
         Assert.IsEmpty(results);
     }
 
@@ -167,7 +170,7 @@ public class SearchEngineTests
     {
         var invalidAncestor = default(FileEntry);
         Assert.ThrowsExactly<ArgumentException>(
-            () => SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, Subtree: invalidAncestor), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
+            () => SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { Subtree = invalidAncestor }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -179,7 +182,7 @@ public class SearchEngineTests
         var token = cancellation.Token;
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, Subtree: invalidAncestor), admittedViewRow: null, cancellationToken: token));
+            SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { Subtree = invalidAncestor }, admittedViewRow: null, cancellationToken: token));
     }
 
     [TestMethod]
@@ -201,7 +204,7 @@ public class SearchEngineTests
         {
             var ancestor = FileEntry.Create(rootBlock, root);
             var exception = Assert.ThrowsExactly<InvalidDataException>(() =>
-                SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt", Subtree: ancestor), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
+                SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("needle.txt") { Subtree = ancestor }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
             Assert.Contains(BlockLayout.MaximumPathDepth.ToString(CultureInfo.InvariantCulture), exception.Message);
         }
         finally
@@ -228,7 +231,7 @@ public class SearchEngineTests
         try
         {
             var ancestor = FileEntry.Create(rootBlock, root);
-            var results = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("*.txt", NameMatchMode.Glob, Subtree: ancestor), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
+            var results = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("*.txt", NameMatchMode.Glob) { Subtree = ancestor }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
             Assert.HasCount(1, results);
             Assert.AreEqual("valid.txt", results[0].Name);
         }
@@ -286,7 +289,7 @@ public class SearchEngineTests
         var token = cancellation.Token;
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null, Subtree: documents), admittedViewRow: null, cancellationToken: token));
+            SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(null) { Subtree = documents }, admittedViewRow: null, cancellationToken: token));
     }
 
     [TestMethod]

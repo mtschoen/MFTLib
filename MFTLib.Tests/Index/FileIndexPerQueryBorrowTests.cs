@@ -117,7 +117,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         await using var disposableFirst = firstIndex;
         await using var disposableSecond = secondIndex;
         var retired = ReleaseStateOf(secondIndex);
-        using var enumerator = set.Enumerate(new SearchQuery("", Subtree: root), TestContext.CancellationToken)
+        using var enumerator = set.Enumerate(new SearchQuery("") { Subtree = root }, TestContext.CancellationToken)
             .GetEnumerator();
         Assert.IsTrue(enumerator.MoveNext());
 
@@ -150,7 +150,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         var retired = ReleaseStateOf(secondIndex);
         void ConsumeRows()
         {
-            foreach (var row in set.EnumerateRows(new SearchQuery("", Subtree: root), TestContext.CancellationToken))
+            foreach (var row in set.EnumerateRows(new SearchQuery("") { Subtree = root }, TestContext.CancellationToken))
             {
                 _ = row.Name.Length;
             }
@@ -161,7 +161,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
             HeldQuery.EnumerateRows => ConsumeRows,
             HeldQuery.Find => () => _ = set.Find(ReadmePath, TestContext.CancellationToken),
             HeldQuery.Root => () => _ = firstIndex.RootEntry(TestContext.CancellationToken),
-            _ => () => _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken)
+            _ => () => _ = set.Search(new SearchQuery("readme") { Subtree = root }, TestContext.CancellationToken)
         };
         var noun = heldQuery switch
         {
@@ -191,9 +191,9 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
 
         _ = set.Find(ReadmePath, TestContext.CancellationToken);
         _ = firstIndex.RootEntry(TestContext.CancellationToken);
-        _ = set.Search(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken);
-        _ = set.Enumerate(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken).ToList();
-        foreach (var row in set.EnumerateRows(new SearchQuery("readme", Subtree: root), TestContext.CancellationToken))
+        _ = set.Search(new SearchQuery("readme") { Subtree = root }, TestContext.CancellationToken);
+        _ = set.Enumerate(new SearchQuery("readme") { Subtree = root }, TestContext.CancellationToken).ToList();
+        foreach (var row in set.EnumerateRows(new SearchQuery("readme") { Subtree = root }, TestContext.CancellationToken))
         {
             _ = row.Name.Length;
         }

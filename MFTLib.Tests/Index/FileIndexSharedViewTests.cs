@@ -14,7 +14,7 @@ public sealed class FileIndexSharedViewTests
         await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         var anchor = source.Find(Path.Combine(fixture.SourcePath, "deeper"), CancellationToken.None)!.Value;
-        var query = new SearchQuery(null, Subtree: anchor);
+        var query = new SearchQuery(null) { Subtree = anchor };
 
         var failure = Assert.ThrowsExactly<ArgumentException>(() => volume.Search(query, CancellationToken.None));
 
@@ -33,8 +33,8 @@ public sealed class FileIndexSharedViewTests
 
         await volume.RescanAsync(CancellationToken.None);
 
-        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null, Subtree: volumeAnchor), CancellationToken.None));
-        Assert.ThrowsExactly<ArgumentException>(() => source.Search(new SearchQuery(null, Subtree: sourceAnchor), CancellationToken.None));
+        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null) { Subtree = volumeAnchor }, CancellationToken.None));
+        Assert.ThrowsExactly<ArgumentException>(() => source.Search(new SearchQuery(null) { Subtree = sourceAnchor }, CancellationToken.None));
         Assert.AreEqual("src", sourceAnchor.Name, "retained handles still read their retired mapping");
     }
 

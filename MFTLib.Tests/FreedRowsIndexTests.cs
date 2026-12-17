@@ -25,7 +25,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     {
         await using var index = await OpenAsync(includeFreed: true);
 
-        var entry = index.Search(new SearchQuery("trusted.txt", IncludeDeleted: true), TestContext.CancellationToken).Single();
+        var entry = index.Search(new SearchQuery("trusted.txt") { IncludeDeleted = true }, TestContext.CancellationToken).Single();
 
         Assert.IsTrue(entry.IsDeleted);
         Assert.AreEqual(Path.Combine(TreeRoot, "docs", "trusted.txt"), entry.Path);
@@ -38,7 +38,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     {
         await using var index = await OpenAsync(includeFreed: true);
 
-        var entry = index.Search(new SearchQuery("orphan.txt", IncludeDeleted: true), TestContext.CancellationToken).Single();
+        var entry = index.Search(new SearchQuery("orphan.txt") { IncludeDeleted = true }, TestContext.CancellationToken).Single();
 
         Assert.IsTrue(entry.IsDeleted);
         Assert.AreEqual("orphan.txt", entry.Path);
@@ -67,7 +67,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
         var root = index.RootEntry(TestContext.CancellationToken);
 
         string[] Names(FileEntry? under) => [.. index
-            .Search(new SearchQuery(".txt", Subtree: under, IncludeDeleted: true), TestContext.CancellationToken).Select(entry => entry.Name)
+            .Search(new SearchQuery(".txt") { Subtree = under, IncludeDeleted = true }, TestContext.CancellationToken).Select(entry => entry.Name)
             .Order()];
 
         Assert.AreSequenceEqual(["keep.txt", "trusted.txt"], Names(docs));
@@ -80,10 +80,10 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     {
         await using var index = await OpenAsync(includeFreed: true);
 
-        string[] Search(bool includeDeleted) => [.. index.Search(new SearchQuery(".txt", IncludeDeleted: includeDeleted), TestContext.CancellationToken)
+        string[] Search(bool includeDeleted) => [.. index.Search(new SearchQuery(".txt") { IncludeDeleted = includeDeleted }, TestContext.CancellationToken)
             .Select(entry => entry.Name).Order()];
         string[] Enumerate(bool includeDeleted) => [.. index
-            .Enumerate(new SearchQuery(".txt", IncludeDeleted: includeDeleted), TestContext.CancellationToken).Select(entry => entry.Name)
+            .Enumerate(new SearchQuery(".txt") { IncludeDeleted = includeDeleted }, TestContext.CancellationToken).Select(entry => entry.Name)
             .Order()];
 
         Assert.AreSequenceEqual(["dup.txt", "keep.txt"], Search(includeDeleted: false));
@@ -97,8 +97,8 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     {
         await using var index = await OpenAsync(includeFreed: true);
 
-        var largeDeleted = index.Search(new SearchQuery(null, SizeMinimum: 150, IncludeDeleted: true), TestContext.CancellationToken);
-        var deletedDirectories = index.Search(new SearchQuery(null, IsDirectory: true, IncludeDeleted: true), TestContext.CancellationToken);
+        var largeDeleted = index.Search(new SearchQuery(null) { SizeMinimum = 150, IncludeDeleted = true }, TestContext.CancellationToken);
+        var deletedDirectories = index.Search(new SearchQuery(null) { IsDirectory = true, IncludeDeleted = true }, TestContext.CancellationToken);
 
         Assert.AreSequenceEqual(["orphan.txt"], [.. largeDeleted.Select(entry => entry.Name)]);
         var goneDirectory = deletedDirectories.Single(entry => entry.IsDeleted);
@@ -117,7 +117,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     static void AssertRowDeletionFiltering(FileIndex index)
     {
         var names = new List<string>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false), CancellationToken.None))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null) { IsDirectory = false }, CancellationToken.None))
         {
             names.Add(row.Name.ToString());
         }
@@ -127,7 +127,7 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
         Assert.ContainsSingle(name => name == "dup.txt", names);
 
         var deletedNames = new List<string>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IsDirectory: false, IncludeDeleted: true), CancellationToken.None))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null) { IsDirectory = false, IncludeDeleted = true }, CancellationToken.None))
         {
             if (row.IsDeleted)
             {
@@ -143,10 +143,10 @@ public sealed class FreedRowsIndexTests : IndexTreeTestBase
     {
         await using var index = await OpenAsync(includeFreed: false);
 
-        Assert.AreEqual(0, index.Search(new SearchQuery(null, IncludeDeleted: true), TestContext.CancellationToken)
+        Assert.AreEqual(0, index.Search(new SearchQuery(null) { IncludeDeleted = true }, TestContext.CancellationToken)
             .Count(entry => entry.IsDeleted));
         Assert.HasCount(index.Search(new SearchQuery(null), TestContext.CancellationToken).Count,
-            index.Search(new SearchQuery(null, IncludeDeleted: true), TestContext.CancellationToken));
+            index.Search(new SearchQuery(null) { IncludeDeleted = true }, TestContext.CancellationToken));
     }
 
     // The scripted source behaves like the live one: freed records are yielded only when the scan asks for them.

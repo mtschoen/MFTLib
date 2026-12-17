@@ -47,7 +47,7 @@ public sealed class FileIndexSetTests
         var set = new FileIndexSet([volume, source]);
         var anchor = source.Find(Path.Combine(fixture.SourcePath, "deeper"), TestContext.CancellationToken)!.Value;
 
-        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob, Subtree: anchor), TestContext.CancellationToken);
+        var matches = set.Search(new SearchQuery("*.txt", NameMatchMode.Glob) { Subtree = anchor }, TestContext.CancellationToken);
 
         Assert.HasCount(1, matches);
         Assert.AreEqual(source.Status.Root, matches[0].Root);
@@ -354,17 +354,17 @@ public sealed class FileIndexSetTests
         var firstAdmitted = 0;
         first.Hooks.ReaderAdmitted = () => firstAdmitted++;
 
-        var matches = set.Search(new SearchQuery("readme.md", NameMatchMode.Exact, Subtree: secondPictures), Token);
+        var matches = set.Search(new SearchQuery("readme.md", NameMatchMode.Exact) { Subtree = secondPictures }, Token);
         Assert.HasCount(1, matches);
         Assert.AreEqual(new VolumeKey('U'), matches[0].Root);
         Assert.AreEqual(0, firstAdmitted, "subtree on U must not borrow T");
 
-        var enumerated = set.Enumerate(new SearchQuery("readme.md", NameMatchMode.Exact, Subtree: secondPictures), Token).ToArray();
+        var enumerated = set.Enumerate(new SearchQuery("readme.md", NameMatchMode.Exact) { Subtree = secondPictures }, Token).ToArray();
         Assert.HasCount(1, enumerated);
         Assert.AreEqual(0, firstAdmitted);
 
         var rowCount = 0;
-        foreach (var row in set.EnumerateRows(new SearchQuery("readme.md", NameMatchMode.Exact, Subtree: secondPictures), Token))
+        foreach (var row in set.EnumerateRows(new SearchQuery("readme.md", NameMatchMode.Exact) { Subtree = secondPictures }, Token))
         {
             Assert.AreEqual(new VolumeKey('U'), row.Root);
             rowCount++;
@@ -374,14 +374,14 @@ public sealed class FileIndexSetTests
         Assert.AreEqual(0, firstAdmitted);
 
         // Default FileEntry is rejected at call time.
-        var defaultQuery = new SearchQuery(null, Subtree: default(FileEntry));
+        var defaultQuery = new SearchQuery(null) { Subtree = default(FileEntry) };
         Assert.ThrowsExactly<ArgumentException>(() => set.Search(defaultQuery, Token));
         Assert.ThrowsExactly<ArgumentException>(() => set.Enumerate(defaultQuery, Token));
         Assert.ThrowsExactly<ArgumentException>(() => { _ = set.EnumerateRows(defaultQuery, Token); });
 
         // Foreign FileEntry (from an index not in the set, both matching and unconfigured root keys) is rejected.
         var singleRootSet = new FileIndexSet([first]);
-        var unconfiguredRootQuery = new SearchQuery(null, Subtree: secondPictures);
+        var unconfiguredRootQuery = new SearchQuery(null) { Subtree = secondPictures };
         Assert.ThrowsExactly<ArgumentException>(() => singleRootSet.Search(unconfiguredRootQuery, Token));
         Assert.ThrowsExactly<ArgumentException>(() => singleRootSet.Enumerate(unconfiguredRootQuery, Token).ToArray());
         Assert.ThrowsExactly<ArgumentException>(() =>
@@ -392,7 +392,7 @@ public sealed class FileIndexSetTests
         });
 
         var foreignEntry = foreign.RootEntry(Token);
-        var foreignQuery = new SearchQuery(null, Subtree: foreignEntry);
+        var foreignQuery = new SearchQuery(null) { Subtree = foreignEntry };
         Assert.ThrowsExactly<ArgumentException>(() => set.Search(foreignQuery, Token));
         Assert.ThrowsExactly<ArgumentException>(() => set.Enumerate(foreignQuery, Token).ToArray());
         Assert.ThrowsExactly<ArgumentException>(() =>

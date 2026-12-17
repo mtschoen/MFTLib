@@ -64,11 +64,11 @@ partial class SampleHost
         var rootPath = selected.RootEntry(cancellationToken).Path;
         var resolved = indexSet.Find(rootPath, cancellationToken);
         await _output.WriteLineAsync($"Find resolved {rootPath} to {(resolved is { } entry ? entry.Path : "nothing")}").ConfigureAwait(false);
-        var directories = indexSet.Search(new SearchQuery(null, IsDirectory: true), cancellationToken).Count;
+        var directories = indexSet.Search(new SearchQuery(null) { IsDirectory = true }, cancellationToken).Count;
         await _output.WriteLineAsync($"Search found {directories} directories").ConfigureAwait(false);
         long fileCount = 0;
         long fileBytes = 0;
-        foreach (var row in indexSet.EnumerateRows(new SearchQuery(null, IsDirectory: false), cancellationToken))
+        foreach (var row in indexSet.EnumerateRows(new SearchQuery(null) { IsDirectory = false }, cancellationToken))
         {
             fileCount++;
             fileBytes += row.IsSizeKnown ? row.Size : 0;

@@ -32,10 +32,10 @@ public sealed class SearchExactNamesTests
         var root = opened.Root;
         SearchQuery[] filters =
         [
-            new SearchQuery(null), new SearchQuery(null, CaseSensitive: true), new SearchQuery(null, IsDirectory: false),
-            new SearchQuery(null, IncludeDeleted: true, SizeMinimum: 1000),
-            new SearchQuery(null, Subtree: FileEntry.Create(root, 5), IncludeDeleted: true),
-            new SearchQuery(null, LastWriteTimeMinimum: Support.Moment.AddDays(30))
+            new SearchQuery(null), new SearchQuery(null) { CaseSensitive = true }, new SearchQuery(null) { IsDirectory = false },
+            new SearchQuery(null) { IncludeDeleted = true, SizeMinimum = 1000 },
+            new SearchQuery(null) { Subtree = FileEntry.Create(root, 5), IncludeDeleted = true },
+            new SearchQuery(null) { LastWriteTimeMinimum = Support.Moment.AddDays(30) }
         ];
         foreach (var filter in filters)
         {
@@ -103,7 +103,7 @@ public sealed class SearchExactNamesTests
         Assert.ThrowsExactly<ArgumentException>(() =>
             index.SearchExactNames(["a"], new SearchQuery("pattern"), TestContext.CancellationToken));
         Assert.ThrowsExactly<ArgumentException>(() =>
-            index.SearchExactNames(["a"], new SearchQuery(null, Subtree: default(FileEntry)), TestContext.CancellationToken));
+            index.SearchExactNames(["a"], new SearchQuery(null) { Subtree = default(FileEntry) }, TestContext.CancellationToken));
         Assert.ThrowsExactly<OperationCanceledException>(() =>
             index.SearchExactNames(["a"], null, new CancellationToken(true)));
         Assert.IsEmpty(index.SearchExactNames([], null, TestContext.CancellationToken));

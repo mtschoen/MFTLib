@@ -99,8 +99,8 @@ public sealed class FileIndexSetExactNamesTests
         var anchor = sibling.Find(Path.Combine(second, "other"), Token)!.Value;
         SearchQuery?[] filters =
         [
-            null, new SearchQuery(null, CaseSensitive: true), new SearchQuery(null, IsDirectory: true),
-            new SearchQuery(null, IsDirectory: false), new SearchQuery(null, Subtree: anchor)
+            null, new SearchQuery(null) { CaseSensitive = true }, new SearchQuery(null) { IsDirectory = true },
+            new SearchQuery(null) { IsDirectory = false }, new SearchQuery(null) { Subtree = anchor }
         ];
         foreach (var filter in filters)
         {
@@ -145,7 +145,7 @@ public sealed class FileIndexSetExactNamesTests
             () => set.SearchExactNames(["HEAD"], new SearchQuery("HEAD"), Token));
         Assert.AreEqual("filter", named.ParamName);
         Assert.ThrowsExactly<ArgumentException>(
-            () => set.SearchExactNames(["HEAD"], new SearchQuery(null, Subtree: default(FileEntry)), Token));
+            () => set.SearchExactNames(["HEAD"], new SearchQuery(null) { Subtree = default(FileEntry) }, Token));
     }
 
     [TestMethod]

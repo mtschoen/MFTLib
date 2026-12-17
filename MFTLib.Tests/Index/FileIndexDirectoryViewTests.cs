@@ -63,8 +63,8 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
     {
         await using var index = await OpenViewAsync();
         var query = withSizeBound
-            ? new SearchQuery(null, IsDirectory: false, SizeMinimum: 1)
-            : new SearchQuery(null, IsDirectory: false);
+            ? new SearchQuery(null) { IsDirectory = false, SizeMinimum = 1 }
+            : new SearchQuery(null) { IsDirectory = false };
         var expected = Path.Combine(SourcePath, "a.txt");
 
         Assert.AreSequenceEqual([expected], index.Search(query, TestContext.CancellationToken).Select(entry => entry.Path));
@@ -84,7 +84,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         await using var index = await OpenViewAsync();
         var root = index.RootEntry(TestContext.CancellationToken);
 
-        var results = index.Search(new SearchQuery(null, IsDirectory: false, Subtree: root), TestContext.CancellationToken);
+        var results = index.Search(new SearchQuery(null) { IsDirectory = false, Subtree = root }, TestContext.CancellationToken);
 
         Assert.AreSequenceEqual([Path.Combine(SourcePath, "a.txt")], results.Select(entry => entry.Path));
     }
@@ -205,7 +205,7 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         await using var index = await OpenViewAsync();
         var anchor = index.Find(Path.Combine(SourcePath, "a.txt"), TestContext.CancellationToken)!.Value;
         await ApplyAsync(index, Entry(31, 32, "a.txt", UsnReason.RenameNewName | UsnReason.Close, 5000));
-        var query = new SearchQuery(null, Subtree: anchor);
+        var query = new SearchQuery(null) { Subtree = anchor };
         var count = 0;
 
         switch (api)

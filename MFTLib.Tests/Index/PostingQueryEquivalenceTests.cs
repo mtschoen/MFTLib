@@ -68,7 +68,7 @@ public sealed class PostingQueryEquivalenceTests
             {
                 foreach (var filter in Filters(root))
                 {
-                    var query = filter(new SearchQuery(pattern, NameMatchMode.Exact, caseSensitive));
+                    var query = filter(new SearchQuery(pattern, NameMatchMode.Exact) { CaseSensitive = caseSensitive });
                     var expected = Support.ReferenceRows(root, query, TestContext.CancellationToken);
                     var searched = SearchEngine.Search(PinnedRootBlock.Current(root), query, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
                     var streamed = SearchEngine.Enumerate(PinnedRootBlock.Current(root), query, admittedViewRow: null, cancellationToken: TestContext.CancellationToken);

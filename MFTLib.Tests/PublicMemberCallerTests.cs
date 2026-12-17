@@ -69,6 +69,10 @@ public class PublicMemberCallerTests
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
             "git-wizard GitWizard/GitWizardApi.IndexDiscovery.cs ScanByNames (lands in git-wizard's 0.3.0 pin-bump pull request) answers its four discovery names with one call per volume",
+        ["property MFTLib.Index.SearchQuery.NamePattern : System.String"] =
+            "file-wizard FileWizard/IndexSearchQuery.cs supplies the pattern via the constructor; the property exposes it and lets callers replace it in a with expression while preserving filters",
+        ["property MFTLib.Index.SearchQuery.MatchMode : MFTLib.Index.NameMatchMode"] =
+            "file-wizard FileWizard/IndexSearchQuery.cs supplies the mode via the constructor; the property exposes it and lets callers replace it in a with expression while preserving filters",
         ["property MFTLib.Index.DirectoryWalkOptions.PruneDotDirectories : System.Boolean"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PruneDotDirectories when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryAttributes : System.IO.FileAttributes"] =

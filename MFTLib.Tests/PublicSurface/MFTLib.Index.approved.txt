@@ -405,9 +405,8 @@ MFTLib.Index.RootWatchStatus :: property public IsSupported { get; init; } : boo
 MFTLib.Index.RootWatchStatus :: property public State { get; init; } : MFTLib.Index.WatchState
 MFTLib.Index.RootWatchStatus :: property public StateVersion { get; init; } : long
 MFTLib.Index.RootWatchStatus :: type public sealed class : System.IEquatable<MFTLib.Index.RootWatchStatus>
-MFTLib.Index.SearchQuery :: constructor public (string? NamePattern, MFTLib.Index.NameMatchMode MatchMode = 1, bool CaseSensitive = false, MFTLib.Index.FileEntry? Subtree = default, bool? IsDirectory = default, long? SizeMinimum = default, long? SizeMaximum = default, System.DateTime? LastWriteTimeMinimum = default, System.DateTime? LastWriteTimeMaximum = default, bool IncludeDeleted = false)
+MFTLib.Index.SearchQuery :: constructor public (string? namePattern, MFTLib.Index.NameMatchMode matchMode = 1)
 MFTLib.Index.SearchQuery :: method public <Clone>$() : MFTLib.Index.SearchQuery
-MFTLib.Index.SearchQuery :: method public Deconstruct(out string? NamePattern, out MFTLib.Index.NameMatchMode MatchMode, out bool CaseSensitive, out MFTLib.Index.FileEntry? Subtree, out bool? IsDirectory, out long? SizeMinimum, out long? SizeMaximum, out System.DateTime? LastWriteTimeMinimum, out System.DateTime? LastWriteTimeMaximum, out bool IncludeDeleted) : void
 MFTLib.Index.SearchQuery :: method public Equals(MFTLib.Index.SearchQuery? other) : bool
 MFTLib.Index.SearchQuery :: method public override Equals(object? obj) : bool
 MFTLib.Index.SearchQuery :: method public override GetHashCode() : int

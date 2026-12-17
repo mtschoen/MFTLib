@@ -22,7 +22,7 @@ static class DuplicateNameSieve
     {
         ArgumentNullException.ThrowIfNull(index);
         cancellationToken.ThrowIfCancellationRequested();
-        var query = new SearchQuery(null, IsDirectory: false);
+        var query = new SearchQuery(null) { IsDirectory = false };
         var bucketCount = SieveBitmap.ComputeBucketCount(LiveRowCount(index));
         var passes = RunHashPasses(index, query, bucketCount, cancellationToken);
 

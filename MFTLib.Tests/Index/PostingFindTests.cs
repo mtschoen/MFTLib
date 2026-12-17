@@ -16,7 +16,7 @@ public sealed class PostingFindTests
     /// <summary>The old per-segment row scan, kept here as the oracle.</summary>
     static bool ReferenceFindChild(RootBlock root, uint parentRow, string segment, out uint childRow)
     {
-        var query = new SearchQuery(segment, NameMatchMode.Exact, root.Kind.IsCaseSensitive);
+        var query = new SearchQuery(segment, NameMatchMode.Exact) { CaseSensitive = root.Kind.IsCaseSensitive };
         using var names = new NameQueryMatches(root.Block, query, CancellationToken.None);
         var rows = root.Block.Rows;
         var found = false;

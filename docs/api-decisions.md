@@ -1119,6 +1119,14 @@ lock across inspection and adoption.
 **Revisit only if:** a consumer needs a cache-only open to clear rejected blocks; `CacheDirectory.DeleteCached`
 already does that explicitly.
 
+## SearchQuery takes a name pattern and match mode, with init-only filters
+
+**Decision:** `SearchQuery` is a non-positional record. Its constructor takes a nullable name pattern and
+an optional match mode (substring by default). Set additional filters with an object initializer, or use
+`with` to derive a query. `Subtree` remains a `FileEntry?` for all three query forms.
+
+**Reason:** adding a filter should not change the constructor signature or require positional deconstruction.
+
 ## Search bounds are named for what they compare, and say what they exclude
 
 **Decision (API review finding F5):**

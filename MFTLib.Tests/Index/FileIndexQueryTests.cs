@@ -68,7 +68,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     public void Search_UnderRestrictsToASubtree()
     {
         var pictures = _index!.Find(Path.Combine(TreeRoot, "Pictures"), TestContext.CancellationToken)!.Value;
-        var results = _index!.Search(new SearchQuery("readme", Subtree: pictures), TestContext.CancellationToken);
+        var results = _index!.Search(new SearchQuery("readme") { Subtree = pictures }, TestContext.CancellationToken);
         Assert.HasCount(1, results);
         Assert.AreEqual(Path.Combine(TreeRoot, "Pictures", "readme.md"), results[0].Path);
     }
@@ -77,7 +77,7 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     public void Search_Under_DefaultAncestor_ThrowsArgumentException()
     {
         Assert.ThrowsExactly<ArgumentException>(
-            () => _index!.Search(new SearchQuery("readme", Subtree: default(FileEntry)), TestContext.CancellationToken));
+            () => _index!.Search(new SearchQuery("readme") { Subtree = default(FileEntry) }, TestContext.CancellationToken));
     }
 
     [TestMethod]

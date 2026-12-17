@@ -224,10 +224,10 @@ public sealed class RowScanningContractTests
 
         SearchQuery[] queries =
         [
-            new(null), new(null, IsDirectory: false), new(null, IsDirectory: true),
+            new(null), new(null) { IsDirectory = false }, new(null) { IsDirectory = true },
             new("*.md", NameMatchMode.Glob), new("readme"), new("readme.md", NameMatchMode.Exact),
-            new("re*.p?f", NameMatchMode.Glob), new(null, SizeMinimum: 100), new(null, IncludeDeleted: true),
-            new("readme", Subtree: documents), new(null, Subtree: documents), new(null, Subtree: pictures)
+            new("re*.p?f", NameMatchMode.Glob), new(null) { SizeMinimum = 100 }, new(null) { IncludeDeleted = true },
+            new("readme") { Subtree = documents }, new(null) { Subtree = documents }, new(null) { Subtree = pictures }
         ];
         foreach (var query in queries)
         {
@@ -411,7 +411,7 @@ public sealed class RowScanningContractTests
             row => row == sentinel ? chainEnd : row is > chainStart and <= chainEnd ? row - 1 : 5);
         using var cancellation = new CancellationTokenSource();
 
-        var query = new SearchQuery("needle", Subtree: index.RootEntry(TestContext.CancellationToken));
+        var query = new SearchQuery("needle") { Subtree = index.RootEntry(TestContext.CancellationToken) };
         var visited = VisitUntilCancelled(index, rows, query, 1, cancellation, out var cancelled);
 
         Assert.IsTrue(cancelled);

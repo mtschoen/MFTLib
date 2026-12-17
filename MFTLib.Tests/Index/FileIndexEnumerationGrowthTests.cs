@@ -144,13 +144,13 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             var expectedFiles = Enumerable.Range(0, FileCount)
                 .Select(number => Path.Combine(CrowdedTreeRoot, number % 2 == 0 ? "crowded1" : "crowded2", $"{NamePadding}{number}"))
                 .ToArray();
-            foreach (var entry in index.Search(new SearchQuery(null, IsDirectory: false), TestContext.CancellationToken))
+            foreach (var entry in index.Search(new SearchQuery(null) { IsDirectory = false }, TestContext.CancellationToken))
             {
                 Assert.IsTrue(NamePool.TryFindOrdinal(index.CurrentBlock!.Block, entry.Name, TestContext.CancellationToken, out var nameId));
                 Assert.AreEqual(entry.Name, NamePool.Read(index.CurrentBlock.Block, nameId).ToString());
             }
             Assert.AreSequenceEqual(
-                expectedFiles, [.. index.Search(new SearchQuery(null, IsDirectory: false), TestContext.CancellationToken).Select(entry => entry.Path)], SequenceOrder.InAnyOrder);
+                expectedFiles, [.. index.Search(new SearchQuery(null) { IsDirectory = false }, TestContext.CancellationToken).Select(entry => entry.Path)], SequenceOrder.InAnyOrder);
             Assert.Contains(line => line.Contains(CacheDirectoryPath) &&
                                                   line.Contains("capacity", StringComparison.OrdinalIgnoreCase), diagnostics);
             Assert.Contains(line => line.Contains(

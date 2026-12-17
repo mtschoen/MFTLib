@@ -39,9 +39,9 @@ public class SearchQueryMatchModeTests
 
     string[] Names(string? pattern, NameMatchMode mode, bool caseSensitive = false)
     {
-        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(pattern, mode, caseSensitive),
+        var results = SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery(pattern, mode) { CaseSensitive = caseSensitive },
             admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
-        var streamed = SearchEngine.Enumerate(PinnedRootBlock.Current(_rootBlock), new SearchQuery(pattern, mode, caseSensitive),
+        var streamed = SearchEngine.Enumerate(PinnedRootBlock.Current(_rootBlock), new SearchQuery(pattern, mode) { CaseSensitive = caseSensitive },
             admittedViewRow: null, cancellationToken: TestContext.CancellationToken).ToList();
         Assert.AreSequenceEqual([.. results.Select(entry => entry.Name)], [.. streamed.Select(entry => entry.Name)], "Search and Enumerate must share one predicate.");
         return [.. results.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal)];

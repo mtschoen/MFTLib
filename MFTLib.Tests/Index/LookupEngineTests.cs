@@ -88,7 +88,7 @@ public class LookupEngineTests
     {
         Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("readme", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
         Assert.HasCount(1, SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
-        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact, CaseSensitive: true), admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
+        Assert.IsEmpty(SearchEngine.Search(PinnedRootBlock.Current(_rootBlock), new SearchQuery("README.MD", NameMatchMode.Exact) { CaseSensitive = true }, admittedViewRow: null, cancellationToken: TestContext.CancellationToken));
     }
 
     [TestMethod]

@@ -70,7 +70,7 @@ partial class SampleHost
     {
         var counts = new Dictionary<RootKey, (long Files, long Directories, long Deleted)>();
         var freshness = new Dictionary<RootKey, (long UnknownSize, long UnknownLastWrite, long Hidden, DateTime Newest)>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null, IncludeDeleted: true), cancellationToken))
+        foreach (var row in index.EnumerateRows(new SearchQuery(null) { IncludeDeleted = true }, cancellationToken))
         {
             counts.TryGetValue(row.Root, out var count);
             if (row.IsDeleted)
@@ -108,8 +108,17 @@ partial class SampleHost
     {
         var mode = parsed.Exact ? NameMatchMode.Exact
             : parsed.Name?.IndexOfAny(['*', '?']) >= 0 ? NameMatchMode.Glob : NameMatchMode.Substring;
-        return new SearchQuery(parsed.Name, mode, parsed.CaseSensitive, under, parsed.Directories, parsed.MinimumSize,
-            parsed.MaximumSize, parsed.After, parsed.Before, parsed.IncludeFreed);
+        return new SearchQuery(parsed.Name, mode)
+        {
+            CaseSensitive = parsed.CaseSensitive,
+            Subtree = under,
+            IsDirectory = parsed.Directories,
+            SizeMinimum = parsed.MinimumSize,
+            SizeMaximum = parsed.MaximumSize,
+            LastWriteTimeMinimum = parsed.After,
+            LastWriteTimeMaximum = parsed.Before,
+            IncludeDeleted = parsed.IncludeFreed
+        };
     }
 
     void Search(FileIndex index, DirectArguments parsed, CancellationToken cancellationToken)

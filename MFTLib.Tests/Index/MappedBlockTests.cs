@@ -99,7 +99,7 @@ public class MappedBlockTests
     {
         using var fixture = new SharedMapping();
         var anchor = FileEntry.Create(fixture.First, 5);
-        var query = new SearchQuery("a", Subtree: anchor);
+        var query = new SearchQuery("a") { Subtree = anchor };
 
         var exception = Assert.ThrowsExactly<ArgumentException>(() => SubtreeAnchor.Resolve(PinnedRootBlock.Current(fixture.Second), query));
 

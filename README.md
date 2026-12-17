@@ -92,7 +92,7 @@ if (status.State != RootState.Ready)
             : $"Root {status.Root} is {status.State}.");
 }
 
-var query = new SearchQuery("*.log", NameMatchMode.Glob, IsDirectory: false);
+var query = new SearchQuery("*.log", NameMatchMode.Glob) { IsDirectory = false };
 foreach (var entry in index.Enumerate(query, cancellationToken).Take(20))
 {
     var observedSize = entry.IsSizeKnown ? $"{entry.Size} bytes" : "size unknown";
@@ -104,6 +104,7 @@ foreach (var entry in index.Enumerate(query, cancellationToken).Take(20))
   directory walk with the reason in `RootStatus.MftUnavailable`. `MftOnly` fails the root instead of walking.
 - Check `RootStatus.State` before treating zero results as an empty root. An unelevated
   process settles the root `Failed` with `RootFailureKind.ProducerFailed` rather than throwing.
+- Pass `null` as the name pattern to skip name matching. Set optional filters in the object initializer.
 - Eligible MFT opens of one share key use one scan. Run as many queries as you like against it, and finish every
   enumeration inside the `await using` scope. Sizes and times are what the scan observed.
 

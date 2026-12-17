@@ -122,12 +122,12 @@ public partial class IndexNavigationTests
         var firstRoot = harness.IndexFor('T').RootEntry(TestContext.CancellationToken);
         var secondRoot = harness.IndexFor('U').RootEntry(TestContext.CancellationToken);
 
-        Assert.DoesNotContain(entry => entry.Root == new VolumeKey('U'), set.Search(new SearchQuery(null, Subtree: firstRoot), TestContext.CancellationToken));
-        Assert.DoesNotContain(entry => entry.Root == new VolumeKey('T'), set.Search(new SearchQuery(null, Subtree: secondRoot), TestContext.CancellationToken));
+        Assert.DoesNotContain(entry => entry.Root == new VolumeKey('U'), set.Search(new SearchQuery(null) { Subtree = firstRoot }, TestContext.CancellationToken));
+        Assert.DoesNotContain(entry => entry.Root == new VolumeKey('T'), set.Search(new SearchQuery(null) { Subtree = secondRoot }, TestContext.CancellationToken));
         Assert.ThrowsExactly<ArgumentException>(() =>
-            set.Search(new SearchQuery(null, Subtree: default(FileEntry)), TestContext.CancellationToken));
+            set.Search(new SearchQuery(null) { Subtree = default(FileEntry) }, TestContext.CancellationToken));
         Assert.ThrowsExactly<ArgumentException>(() =>
-            set.Enumerate(new SearchQuery(null, Subtree: default(FileEntry)), TestContext.CancellationToken));
+            set.Enumerate(new SearchQuery(null) { Subtree = default(FileEntry) }, TestContext.CancellationToken));
     }
 
     /// <summary>

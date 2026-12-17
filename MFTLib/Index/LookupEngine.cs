@@ -196,7 +196,7 @@ static class LookupEngine
         out uint childRow)
     {
         var block = descent.Block;
-        var query = new SearchQuery(segment.ToString(), NameMatchMode.Exact, descent.CaseSensitive);
+        var query = new SearchQuery(segment.ToString(), NameMatchMode.Exact) { CaseSensitive = descent.CaseSensitive };
         using var names = new NameQueryMatches(block, query, descent.CancellationToken);
         using var candidates = PostingCandidates.Gather(block, PostingCandidates.IdentifiersOf(names),
             descent.CancellationToken);

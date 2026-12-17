@@ -86,11 +86,11 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
     [
         new("a.txt", NameMatchMode.Exact),
         new("keep.log", NameMatchMode.Exact),
-        new("*.txt", NameMatchMode.Glob, IncludeDeleted: true),
+        new("*.txt", NameMatchMode.Glob) { IncludeDeleted = true },
         new("*.tmp", NameMatchMode.Glob),
         new("t1"),
         new("T14.TMP", NameMatchMode.Exact),
-        new("b.txt", NameMatchMode.Exact, IncludeDeleted: true)
+        new("b.txt", NameMatchMode.Exact) { IncludeDeleted = true }
     ];
 
     uint[][] RunQueries(WatchGrowthFixture fixture) =>
@@ -234,7 +234,7 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
     static List<string> NamesOfEveryRow(WatchGrowthFixture fixture, bool grow, CancellationToken cancellationToken)
     {
         var names = new List<string>();
-        foreach (var row in fixture.Index.EnumerateRows(new SearchQuery(null, IncludeDeleted: true), cancellationToken))
+        foreach (var row in fixture.Index.EnumerateRows(new SearchQuery(null) { IncludeDeleted = true }, cancellationToken))
         {
             if (grow && names.Count == 0)
             {

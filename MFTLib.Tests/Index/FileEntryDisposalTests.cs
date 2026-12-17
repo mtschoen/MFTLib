@@ -90,7 +90,7 @@ public class FileEntryDisposalTests
             Assert.ThrowsExactly<InvalidDataException>(() => entry.Path);
 
             Assert.AreEqual($"deep.txt ({entry.RecordKey})", entry.ToString());
-            Assert.Contains("deep.txt", new SearchQuery("x", Subtree: entry).ToString());
+            Assert.Contains("deep.txt", new SearchQuery("x") { Subtree = entry }.ToString());
         }
         finally
         {
@@ -136,7 +136,7 @@ public class FileEntryDisposalTests
     [TestMethod]
     public void SearchQueryToString_WithADefaultUnder_DoesNotThrow()
     {
-        var query = new SearchQuery("readme", Subtree: default(FileEntry));
+        var query = new SearchQuery("readme") { Subtree = default(FileEntry) };
 
         Assert.Contains("<invalid FileEntry>", query.ToString());
     }

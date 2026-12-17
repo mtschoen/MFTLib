@@ -79,8 +79,8 @@ public sealed class FileIndexSharedRoutingTests
         var anchor = changes.Single().Entry;
 
         Assert.AreEqual(source.Status.Root, anchor.Root);
-        Assert.IsNotEmpty(source.Search(new SearchQuery(null, Subtree: anchor), CancellationToken.None));
-        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null, Subtree: anchor), CancellationToken.None));
+        Assert.IsNotEmpty(source.Search(new SearchQuery(null) { Subtree = anchor }, CancellationToken.None));
+        Assert.ThrowsExactly<ArgumentException>(() => volume.Search(new SearchQuery(null) { Subtree = anchor }, CancellationToken.None));
     }
 
     [TestMethod]

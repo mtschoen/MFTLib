@@ -28,7 +28,7 @@ public class MftDumpPathTests
         Assert.AreEqual("dump:/D/documents", documents.Path);
         Assert.AreEqual(root, documents.Parent);
         Assert.AreSequenceEqual(["Deep", "Notes.txt"], [.. documents.Children(TestContext.CancellationToken).Select(c => c.Name)], SequenceOrder.InAnyOrder);
-        var subtree = index.Search(new SearchQuery("leaf", Subtree: documents), TestContext.CancellationToken);
+        var subtree = index.Search(new SearchQuery("leaf") { Subtree = documents }, TestContext.CancellationToken);
         Assert.AreEqual("dump:/D/documents/Deep/leaf.txt", subtree.Single().Path);
     }
 

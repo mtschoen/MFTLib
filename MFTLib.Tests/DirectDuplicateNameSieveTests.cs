@@ -173,7 +173,7 @@ public class DirectDuplicateNameSieveTests
         await using var index = await OpenIndexAsync(builder);
         var groups = DuplicateNameSieve.Find(index, CancellationToken.None);
         Assert.HasCount(1, groups);
-        var expected = index.Enumerate(new SearchQuery(null, IsDirectory: false), TestContext.CancellationToken).Select(entry => entry.RecordKey).ToArray();
+        var expected = index.Enumerate(new SearchQuery(null) { IsDirectory = false }, TestContext.CancellationToken).Select(entry => entry.RecordKey).ToArray();
         Assert.AreSequenceEqual(expected, [.. groups[0].Entries.Select(entry => entry.RecordKey)]);
     }
 

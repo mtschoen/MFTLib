@@ -19,10 +19,10 @@ internal sealed class MftEnumerationPasses
     internal const uint SmallIndexCallsPerSample = 100;
 
     static readonly SearchQuery AllRows = new(null);
-    static readonly SearchQuery Directories = new(null, IsDirectory: true);
+    static readonly SearchQuery Directories = new(null) { IsDirectory = true };
     static readonly SearchQuery ExactName = new(MftEnumerationExactName, NameMatchMode.Exact);
     static readonly SearchQuery SubstringName = new(MftEnumerationSubstringName);
-    static readonly SearchQuery Filtered = new(null, SizeMinimum: FilteredSizeMinimum);
+    static readonly SearchQuery Filtered = new(null) { SizeMinimum = FilteredSizeMinimum };
     static readonly SearchQuery ExactMany = new(MftEnumerationExactManyName, NameMatchMode.Exact);
 
     readonly FileIndex _index;
@@ -55,7 +55,7 @@ internal sealed class MftEnumerationPasses
             }
         }
 
-        return new MftEnumerationPasses(index, root, new SearchQuery(null, Subtree: anchor));
+        return new MftEnumerationPasses(index, root, new SearchQuery(null) { Subtree = anchor });
     }
 
     internal MftEnumerationPassResult Run(string scenario, Action? onQueryInvocation = null)

@@ -71,7 +71,7 @@ public class SubtreeAnchorTests
 
     static FileEntry Documents(FileIndex index) => index.Search(new SearchQuery("documents", NameMatchMode.Exact), CancellationToken.None).Single();
 
-    static SearchQuery Under(FileEntry anchor) => new(null, Subtree: anchor);
+    static SearchQuery Under(FileEntry anchor) => new(null) { Subtree = anchor };
 
     static UsnJournalEntry Journal(UsnReason reason, string name, ushort sequence) =>
         JournalEntries.Create(6, 1000, name, reason | UsnReason.Close, FileAttributes.Directory, 5, sequence,
@@ -95,7 +95,7 @@ public class SubtreeAnchorTests
     public void DefaultAnchor_IsRejectedOnCallEntry(QueryForm form)
     {
         using var harness = new WatchHarness('T');
-        var query = new SearchQuery(null, Subtree: default(FileEntry));
+        var query = new SearchQuery(null) { Subtree = default(FileEntry) };
 
         var admissions = new int[1];
         var block = harness.Index.CurrentBlock!;
@@ -144,9 +144,9 @@ public class SubtreeAnchorTests
         var foreignRoot = second.IndexFor('T').RootEntry(TestContext.CancellationToken);
 
         Assert.ThrowsExactly<ArgumentException>(() =>
-            firstIndex.Search(new SearchQuery(null, Subtree: foreignRoot), TestContext.CancellationToken));
+            firstIndex.Search(new SearchQuery(null) { Subtree = foreignRoot }, TestContext.CancellationToken));
         Assert.Contains(ownRoot,
-            [.. firstIndex.Search(new SearchQuery(null, Subtree: ownRoot), TestContext.CancellationToken)]);
+            [.. firstIndex.Search(new SearchQuery(null) { Subtree = ownRoot }, TestContext.CancellationToken)]);
     }
 
     [TestMethod]

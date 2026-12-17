@@ -104,7 +104,7 @@ public sealed class NameQueryLifetimeTests
         }
 
         var pattern = mode == NameMatchMode.Exact ? "zzz-interned-during-the-pass" : "zzz";
-        using var names = new NameQueryMatches(block, new SearchQuery(pattern, mode, caseSensitive),
+        using var names = new NameQueryMatches(block, new SearchQuery(pattern, mode) { CaseSensitive = caseSensitive },
             TestContext.CancellationToken, checkpointObserver: Observe);
 
         Assert.IsTrue(renamed);

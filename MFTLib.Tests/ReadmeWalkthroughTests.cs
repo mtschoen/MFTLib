@@ -171,7 +171,7 @@ public sealed class ReadmeWalkthroughTests : IDisposable
             Assert.IsNull(status.Block!.CacheLocation);
             Assert.IsFalse(Directory.Exists(ignoredCachePath));
 
-            var query = new SearchQuery("*.log", NameMatchMode.Glob, IsDirectory: false);
+            var query = new SearchQuery("*.log", NameMatchMode.Glob) { IsDirectory = false };
             foreach (var entry in index.Enumerate(query, cancellationToken).Take(20))
             {
                 retainedEntry = entry;
