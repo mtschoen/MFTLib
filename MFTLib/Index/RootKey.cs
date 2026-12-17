@@ -133,7 +133,7 @@ public readonly record struct RootKey : IComparable<RootKey>
         return _kind switch
         {
             Kind.Volume => _volume.Equals(other._volume),
-            Kind.Directory => string.Equals(_directory, other._directory, RootKind.DirectoryWalk.Comparison),
+            Kind.Directory => string.Equals(_directory, other._directory, DirectoryPathPolicy.Comparison),
             _ => true
         };
     }
@@ -142,9 +142,7 @@ public readonly record struct RootKey : IComparable<RootKey>
     public override int GetHashCode() => _kind switch
     {
         Kind.Volume => _volume.GetHashCode(),
-        Kind.Directory when _directory is not null => (RootKind.DirectoryWalk.IsCaseSensitive
-            ? StringComparer.Ordinal
-            : StringComparer.OrdinalIgnoreCase).GetHashCode(_directory),
+        Kind.Directory when _directory is not null => DirectoryPathPolicy.Comparer.GetHashCode(_directory),
         _ => 0
     };
 

@@ -10,8 +10,6 @@ sealed partial class RootKind
     internal static readonly RootKind Dump = new(Kind.Dump);
     readonly Kind _kind;
 
-    internal static bool? _directoryCaseSensitiveOverride;
-
     RootKind(Kind kind) => _kind = kind;
 
     /// <summary>The kind a reader that holds only a block header can name: a dump reads as a live volume there.</summary>
@@ -26,8 +24,7 @@ sealed partial class RootKind
 
     internal bool IsDump => _kind == Kind.Dump;
     internal bool CanOpen => _kind != Kind.Dump;
-    internal bool IsCaseSensitive => _kind == Kind.DirectoryWalk &&
-        (_directoryCaseSensitiveOverride ?? !OperatingSystem.IsWindows());
+    internal bool IsCaseSensitive => _kind == Kind.DirectoryWalk && DirectoryPathPolicy.IsCaseSensitive;
     bool UsesBackslashSeparators => _kind == Kind.Dump || OperatingSystem.IsWindows();
     internal ReadOnlySpan<char> Separators => UsesBackslashSeparators ? "\\/" : "/";
     internal StringComparison Comparison => IsCaseSensitive

@@ -68,7 +68,7 @@ public sealed class BlockStoreFailureTests
         var directory = Path.Combine(Path.GetTempPath(), $"mftlib-unreadable-key-{Guid.NewGuid():N}");
         store.PrepareDirectory(directory);
         var hashed = Path.Combine(directory,
-            CacheDirectory.BlockFileName(RootKey.FromDirectory(Path.Combine(Path.GetPathRoot(directory)!, "Stored")),
+            BlockFile.BlockFileName(RootKey.FromDirectory(Path.Combine(Path.GetPathRoot(directory)!, "Stored")),
                 0x0BADF00D));
         using var view = store.CreateMapping(hashed, BlockLayout.HeaderRegionBytes, deleteOnClose: false).View;
         var rejections = new List<CachedBlockRejection>();

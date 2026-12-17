@@ -4,8 +4,8 @@ using System.Runtime.Versioning;
 namespace MFTLib.Index;
 
 /// <summary>
-///     Blocks as files: the cache directory is protected by <see cref="CacheDirectory.EnsureCreated" />, blocks are
-///     mapped through <see cref="BlockFile.OpenMapping" />, and owner locks are <see cref="BlockOwnerLock" /> siblings.
+///     Blocks as files: <see cref="CacheDirectoryProtection" /> secures the directory, and owner locks are
+///     <see cref="BlockOwnerLock" /> siblings.
 /// </summary>
 sealed class FileBlockStore : BlockStore
 {
@@ -20,7 +20,7 @@ sealed class FileBlockStore : BlockStore
 
     internal override bool PersistsBlocks => true;
 
-    internal override void PrepareDirectory(string directory) => CacheDirectory.EnsureCreated(directory);
+    internal override void PrepareDirectory(string directory) => CacheDirectoryProtection.EnsureCreated(directory);
 
     internal override bool DirectoryExists(string directory) => new DirectoryInfo(directory).Exists;
 
@@ -41,7 +41,7 @@ sealed class FileBlockStore : BlockStore
     /// </summary>
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose)
     {
-        var (mappedFile, view) = BlockFile.OpenMapping(path, FileMode.Create, length, length,
+        var (mappedFile, view) = FileMapping.Open(path, FileMode.Create, length, length,
             deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
         if (deleteOnClose)
         {
@@ -87,7 +87,7 @@ sealed class FileBlockStore : BlockStore
 
     internal override BlockMappingParts OpenMapping(string path, long length)
     {
-        var (mappedFile, view) = BlockFile.OpenMapping(path, FileMode.Open, mappingCapacity: 0, viewLength: length,
+        var (mappedFile, view) = FileMapping.Open(path, FileMode.Open, mappingCapacity: 0, viewLength: length,
             fileOptions: FileOptions.None);
         return new BlockMappingParts(mappedFile, view);
     }

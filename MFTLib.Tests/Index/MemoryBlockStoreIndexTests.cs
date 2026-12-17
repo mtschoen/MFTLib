@@ -23,7 +23,7 @@ public sealed class MemoryBlockStoreIndexTests : IDisposable
     readonly SyntheticMftProducer _producer = new(_ =>
         [new SyntheticRow(5, ".", 5) { IsDirectory = true }, new SyntheticRow(16, "a.txt", 5) { Size = 3 }]);
 
-    string CanonicalPath => Path.Combine(_cacheDirectory, CacheDirectory.BlockFileName(Volume, VolumeSerial));
+    string CanonicalPath => Path.Combine(_cacheDirectory, BlockFile.BlockFileName(Volume, VolumeSerial));
 
     public void Dispose() => _store.Dispose();
 

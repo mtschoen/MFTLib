@@ -61,7 +61,7 @@ sealed class OpenScenario : IDisposable
             .Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
     public static string CanonicalBlockName(char driveLetter) =>
-        MFTLib.Index.CacheDirectory.BlockFileName(new VolumeKey(driveLetter), SerialOf(driveLetter));
+        BlockFile.BlockFileName(new VolumeKey(driveLetter), SerialOf(driveLetter));
 
     public string CanonicalBlockPath(char driveLetter) => Path.Combine(CacheDirectory, CanonicalBlockName(driveLetter));
 

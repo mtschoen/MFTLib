@@ -161,7 +161,7 @@ public static class SyntheticVolumeFacts
     static bool IsUnder(string path, string directory)
     {
         // The library's own path rules, so the synthetic facts and the library cannot disagree about containment.
-        var comparison = RootKind.DirectoryWalk.Comparison;
+        var comparison = DirectoryPathPolicy.Comparison;
         var trimmed = Path.TrimEndingDirectorySeparator(directory);
         return path.Equals(trimmed, comparison) ||
                (path.StartsWith(trimmed, comparison) && path.Length > trimmed.Length &&

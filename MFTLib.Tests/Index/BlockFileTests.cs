@@ -271,7 +271,7 @@ public class BlockFileTests
         // MemoryMappedFile.CreateFromFile itself throw, before it is ever assigned, which
         // exercises the branch that disposes the FileStream directly rather than through it.
         Assert.ThrowsExactly<ArgumentException>(() =>
-            BlockFile.OpenMapping(path, FileMode.Open, mappingCapacity: 0, viewLength: 0, fileOptions: FileOptions.None));
+            FileMapping.Open(path, FileMode.Open, mappingCapacity: 0, viewLength: 0, fileOptions: FileOptions.None));
 
         // If the failed attempt's FileStream were not disposed, this exclusive reopen would
         // fail with a sharing violation instead of succeeding.
@@ -288,7 +288,7 @@ public class BlockFileTests
         // A view larger than the mapping's own capacity makes CreateViewAccessor throw after
         // the FileStream and MemoryMappedFile already exist, exercising the cleanup path.
         Assert.ThrowsExactly<UnauthorizedAccessException>(() =>
-            BlockFile.OpenMapping(path, FileMode.Create, mappingCapacity: 4096, viewLength: 8192,
+            FileMapping.Open(path, FileMode.Create, mappingCapacity: 4096, viewLength: 8192,
                 fileOptions: FileOptions.None));
 
         // If the failed attempt's FileStream were not disposed, this exclusive reopen would
@@ -362,7 +362,7 @@ public class BlockFileTests
         var path = Path.Combine(directory, "partial.mlix");
         var options = TestBlocks.Options(path, namePoolCapacity: 4096);
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.SlotCapacity, BlockLayout.ComputeDeltaCapacity(options.SlotCapacity), options.NamePoolCapacity);
-        var (mappedFile, view) = BlockFile.OpenMapping(path, FileMode.Create, length, length, FileOptions.None);
+        var (mappedFile, view) = FileMapping.Open(path, FileMode.Create, length, length, FileOptions.None);
 
         // Disposing the view before handing it over makes acquiring the base pointer in the
         // constructor throw, reproducing the state a real failure leaves behind: the mapping

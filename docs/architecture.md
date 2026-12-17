@@ -38,7 +38,8 @@
       to `UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the
       compiled-IL rule, retains its deliberate `MftRecord` violation, and verifies the exact shared
       namespace permission. Not an aislop rule: the forbidden folders share the flat `MFTLib` namespace, so
-      there is no `using` for an import rule to match. Growing the allowlist is a review decision.
+       there is no `using` for an import rule to match. Growing the allowlist is a review decision.
+       The same test suite checks that `MFTLib.NativeInterop` does not depend on `MFTLib.Index`.
     - **MFT dump roots**: a source built with a dump identity (`MftDumpSourceIdentity`) makes its volume a virtual
       inventory with the root `dump:/{DRIVE}` (upper-case letter), rendered with `/` and read with `/` or `\`,
       case-insensitive on every platform; `MftDumpPaths` owns those rules and touches no filesystem. Each resolved root
@@ -124,7 +125,7 @@
     - **Cache directory ownership**: cached opens require an explicit nonblank
       application-owned `FileIndexOptions.CacheDirectory` and a non-null `FileIndexOptions.Root`.
       Missing configuration throws `ArgumentException` before directory creation.
-       Cached opens resolve the directory to a full path once, then call `CacheDirectory.EnsureCreated(path)` to create or reprotect
+       Cached opens resolve the directory to a full path once. The file block store and `CacheDirectory.EnsureCreated(path)` share the code that creates or reprotects
       the directory: current user and SYSTEM only with inheritance blocked on Windows,
       owner-only `0700` on Unix. Applications call it explicitly before writing their
       own sidecars independently of an open; it returns the directory's `DirectoryInfo`.

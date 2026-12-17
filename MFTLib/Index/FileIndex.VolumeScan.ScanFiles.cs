@@ -21,7 +21,7 @@ public sealed partial class FileIndex
             if (Options.CacheMode == CacheMode.Disabled)
             {
                 return new ScanBlockTarget(Path.Combine(Path.GetTempPath(),
-                    $"mftlib-cache-disabled-{Guid.NewGuid():N}-{CacheDirectory.BlockFileName(BlockRoot, Resolved.VolumeSerial)}"),
+                    $"mftlib-cache-disabled-{Guid.NewGuid():N}-{BlockFile.BlockFileName(BlockRoot, Resolved.VolumeSerial)}"),
                     DeleteOnClose: true, OwnsCanonicalSlot: false);
             }
 
@@ -33,7 +33,7 @@ public sealed partial class FileIndex
             }
 
             return new ScanBlockTarget(Path.Combine(Path.GetTempPath(),
-                $"mftlib-private-{Guid.NewGuid():N}-{CacheDirectory.BlockFileName(BlockRoot, Resolved.VolumeSerial)}"),
+                $"mftlib-private-{Guid.NewGuid():N}-{BlockFile.BlockFileName(BlockRoot, Resolved.VolumeSerial)}"),
                 DeleteOnClose: true, OwnsCanonicalSlot: false);
         }
 

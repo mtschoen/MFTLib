@@ -191,7 +191,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         }
 
         var canonicalPath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
+            BlockFile.BlockFileName(new VolumeKey('T'), 0x0BADF00D));
         Assert.IsTrue(CacheStore.Exists(canonicalPath));
 
         await using (var reopenedIndex = await FileIndex.OpenAsync(CachingOptions(isCacheOnly: cacheOnly),

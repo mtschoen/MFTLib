@@ -87,8 +87,8 @@ static partial class Kernel32
         internal Func<string, uint, uint, IntPtr, uint, uint, IntPtr, SafeFileHandle>
             _createFile = NativeCreateFile;
         internal DeviceIoControl _deviceIoControl = NativeDeviceIoControl;
-        internal Func<SafeFileHandle, long, uint, uint, SafeFileHandle> _openFileById = WindowsFileById.NativeOpenFileById;
-        internal Func<SafeFileHandle, bool> _markLastAccessUnchanged = LastAccessMarker.NativeMark;
+        internal Func<SafeFileHandle, long, uint, uint, SafeFileHandle> _openFileById = NativeOpenFileById;
+        internal Func<SafeFileHandle, bool> _markLastAccessUnchanged = NativeMark;
         internal GetDiskSpaceInformation _getDiskSpaceInformation = NativeGetDiskSpaceInformation;
         internal ReadVolumeSerialByHandle _readVolumeSerialByHandle = HandleBoundFile.TryReadVolumeSerial;
         internal ReadVolumeSerialByRoot _readVolumeSerialByRoot = NativeReadVolumeSerialByRoot;
@@ -97,8 +97,8 @@ static partial class Kernel32
         {
             _createFile = NativeCreateFile;
             _deviceIoControl = NativeDeviceIoControl;
-            _openFileById = WindowsFileById.NativeOpenFileById;
-            _markLastAccessUnchanged = LastAccessMarker.NativeMark;
+            _openFileById = NativeOpenFileById;
+            _markLastAccessUnchanged = NativeMark;
             _getDiskSpaceInformation = NativeGetDiskSpaceInformation;
             _readVolumeSerialByHandle = HandleBoundFile.TryReadVolumeSerial;
             _readVolumeSerialByRoot = NativeReadVolumeSerialByRoot;
@@ -120,6 +120,54 @@ static partial class Kernel32
         uint dwCreationDisposition,
         uint dwFlagsAndAttributes,
         IntPtr hTemplateFile);
+
+    static SafeFileHandle NativeOpenFileById(SafeFileHandle volumeHint, long fileId, uint desiredAccess,
+        uint flagsAndAttributes)
+    {
+        var descriptor = new FileIdDescriptor
+        {
+            DwSize = (uint)Marshal.SizeOf<FileIdDescriptor>(),
+            Type = 0,
+            FileId = fileId
+        };
+
+        return OpenFileById(volumeHint, ref descriptor, desiredAccess, ShareAll, IntPtr.Zero,
+            flagsAndAttributes);
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "OpenFileById", SetLastError = true)]
+    private static partial SafeFileHandle OpenFileById(
+        SafeFileHandle volumeHint,
+        ref FileIdDescriptor fileId,
+        uint desiredAccess,
+        uint shareMode,
+        IntPtr securityAttributes,
+        uint flagsAndAttributes);
+
+    // Mirrors the Win32 FILE_ID_DESCRIPTOR layout: DWORD dwSize, FILE_ID_TYPE Type, then a
+    // 16-byte union whose largest members are GUID/FILE_ID_128. FileId (LARGE_INTEGER, 8
+    // bytes) is the only union member this codebase uses; the trailing field is unused but
+    // still declared, public, so the struct's total size (24 bytes) matches what the kernel
+    // expects for dwSize and so the union's unread bytes are not mistaken for dead code.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    struct FileIdDescriptor
+    {
+        public uint DwSize;
+        public int Type;
+        public long FileId;
+        public long UnusedUnionTail;
+    }
+
+    static bool NativeMark(SafeFileHandle handle)
+    {
+        var lastAccess = -1L;
+        return SetFileTime(handle, IntPtr.Zero, in lastAccess, IntPtr.Zero);
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "SetFileTime", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetFileTime(SafeFileHandle file, IntPtr creationTime, in long lastAccessTime,
+        IntPtr lastWriteTime);
 
     [LibraryImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -7,7 +7,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>Path lookup through postings equals the old descent, which scanned every row for each segment.</summary>
 [TestClass]
-// Sets RootKind._directoryCaseSensitiveOverride, a process-wide static other classes read.
+// Sets DirectoryPathPolicy._caseSensitiveOverride, a process-wide static other classes read.
 [DoNotParallelize]
 public sealed class PostingFindTests
 {
@@ -135,7 +135,7 @@ public sealed class PostingFindTests
     [TestMethod]
     public void TryDescend_OverACaseSensitiveRoot_FindsOnlyTheExactSpelling()
     {
-        RootKind._directoryCaseSensitiveOverride = true;
+        DirectoryPathPolicy._caseSensitiveOverride = true;
         using var builder = CaseCollidingBuilder(ProducerKind.Enumeration, out _, out var upper, out var lower);
         using var opened = new Support.OpenedRoot(builder);
         Assert.IsTrue(opened.Root.Kind.IsCaseSensitive);
@@ -150,7 +150,7 @@ public sealed class PostingFindTests
     }
 
     [TestCleanup]
-    public void Cleanup() => RootKind._directoryCaseSensitiveOverride = null;
+    public void Cleanup() => DirectoryPathPolicy._caseSensitiveOverride = null;
 
     static SyntheticBlockBuilder CaseCollidingBuilder(ProducerKind producerKind, out uint directory, out uint upper, out uint lower)
     {

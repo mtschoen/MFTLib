@@ -35,27 +35,6 @@ static unsafe class NameCompaction
         }
     }
 
-    /// <summary>
-    ///     Where a compacting copy stores the entry <paramref name="nameId" /> when the target pool has
-    ///     <paramref name="used" /> bytes: at that offset, or the next even one for a UTF-16 name.
-    /// </summary>
-    /// <returns>The used pool bytes after storing it.</returns>
-    /// <exception cref="InvalidDataException">The entry fails the read-safety checks of the source block.</exception>
-    internal static ulong PlaceEntry(BlockFile source, uint nameId, NameEntry entry, ulong used, out uint offset)
-    {
-        if (NamePool.CheckEntry(source, entry) is { } failure)
-        {
-            throw new InvalidDataException(FormattableString.Invariant(
-                $"Block file '{source.Path}' has a corrupt name entry {nameId}: {failure}."));
-        }
-
-        var start = entry.IsUtf16 ? (used + 1) & ~1UL : used;
-        offset = (uint)start;
-        return start + ByteCount(entry);
-    }
-
-    static uint ByteCount(NameEntry entry) => (uint)entry.Length * (entry.IsUtf16 ? sizeof(char) : 1u);
-
     static uint StoreReferencedNames(BlockFile source, BlockFile target, NameReferences references, uint* map)
     {
         var sourceEntries = source.NameEntries;
@@ -74,8 +53,8 @@ static unsafe class NameCompaction
             }
 
             var entry = sourceEntries[(int)oldId];
-            used = PlaceEntry(source, oldId, entry, used, out var offset);
-            var byteCount = (int)ByteCount(entry);
+            used = NamePoolLayout.PlaceEntry(source, oldId, entry, used, out var offset);
+            var byteCount = (int)NamePoolLayout.ByteCount(entry);
             source.GetNamePoolBytes(entry.PoolOffsetBytes, byteCount).CopyTo(target.GetNamePoolBytes(offset, byteCount));
             var bucket = (int)(NameHash.Compute(NamePool.Read(source, oldId)) & bucketMask);
             nextId++;

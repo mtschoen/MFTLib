@@ -93,7 +93,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
         // The scratch block's name is in the system temp directory, in the store the test opens over (the file system here).
         Assert.IsEmpty(CacheStore.EnumerateEntries(Path.GetTempPath(),
-            $"mftlib-cache-disabled-*-{CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)}"));
+            $"mftlib-cache-disabled-*-{BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)}"));
     }
 
     [TestMethod]
@@ -136,7 +136,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
             Assert.IsTrue(File.Exists(blockPath), "the canonical file must be restored, not left renamed aside");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
         }
 
         await using var reopened = await FileIndex.OpenAsync(Options(), CancellationToken.None);
@@ -226,7 +226,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         Assert.AreEqual(canonicalPath, newPath, "the new block takes the same canonical cache path");
 
         var retiredPaths = Directory
-            .EnumerateFiles(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
+            .EnumerateFiles(CacheDirectoryPath, BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
             .ToList();
         Assert.HasCount(1, retiredPaths);
         Assert.IsTrue(File.Exists(retiredPaths[0]));
@@ -250,7 +250,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         await index.RescanAsync(CancellationToken.None);
 
         var retiredPaths = Directory
-            .EnumerateFiles(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
+            .EnumerateFiles(CacheDirectoryPath, BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
             .ToList();
         Assert.HasCount(2, retiredPaths, "each rescan should retire a distinctly named file");
         Assert.AreNotEqual(retiredPaths[0], retiredPaths[1]);
@@ -305,7 +305,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
         Assert.IsTrue(CacheStore.Exists(canonicalPath));
         Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
     }
 
     [TestMethod]

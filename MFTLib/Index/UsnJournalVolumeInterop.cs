@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using MFTLib.Index;
+using MFTLib.NativeInterop;
 using Microsoft.Win32.SafeHandles;
 
-namespace MFTLib.NativeInterop;
+namespace MFTLib.Index;
 
 /// <summary>
 ///     The unelevated volume-root handle recipe shared by the index's USN journal queries,

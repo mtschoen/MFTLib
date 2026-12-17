@@ -29,7 +29,7 @@ public sealed partial class FileIndex
         bool CanOwnCanonicalSlot => Options.CacheMode != CacheMode.Disabled && !Resolved.VolumeNotReady;
 
         string CanonicalBlockPath() =>
-            Path.Combine(creation.CacheDirectoryPath, CacheDirectory.BlockFileName(BlockRoot, Resolved.VolumeSerial));
+            Path.Combine(creation.CacheDirectoryPath, BlockFile.BlockFileName(BlockRoot, Resolved.VolumeSerial));
 
         CacheLocation? DescribeCacheLocation(bool ownsCanonicalSlot) =>
             Options.CacheMode == CacheMode.Disabled
@@ -103,7 +103,7 @@ public sealed partial class FileIndex
         /// </summary>
         void CleanupStaleSiblings()
         {
-            var blockFileName = CacheDirectory.BlockFileName(BlockRoot, Resolved.VolumeSerial);
+            var blockFileName = BlockFile.BlockFileName(BlockRoot, Resolved.VolumeSerial);
             try
             {
                 foreach (var suffix in (ReadOnlySpan<string>)[".retired-*", ".growing-*"])

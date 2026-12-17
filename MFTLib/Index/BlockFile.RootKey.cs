@@ -98,7 +98,7 @@ sealed unsafe partial class BlockFile
             return null;
         }
 
-        var expectedName = CacheDirectory.BlockFileName(block.Root, block.Header.VolumeSerial);
+        var expectedName = BlockFileName(block.Root, block.Header.VolumeSerial);
         if (string.Equals(System.IO.Path.GetFileName(path), expectedName, StringComparison.Ordinal))
         {
             return block;

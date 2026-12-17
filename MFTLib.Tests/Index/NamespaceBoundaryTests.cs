@@ -2,6 +2,7 @@ using ArchUnitNET.Domain;
 using ArchUnitNET.Fluent.Syntax.Elements.Types;
 using ArchUnitNET.Loader;
 using MFTLib.Index;
+using MFTLib.Tests.NativeInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 
@@ -99,6 +100,36 @@ public class NamespaceBoundaryTests
             rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description));
         Assert.Contains(nameof(NamespaceBoundaryViolationFixture), descriptions);
         Assert.Contains("MftRecord", descriptions);
+    }
+
+    static TypesShouldConjunctionWithDescription NativeInteropBoundaryRule(bool productionOnly)
+    {
+        var subjects = Types().That().ResideInNamespace(SharedInteropNamespace)
+            .Or().ResideInNamespace("MFTLib.Tests.NativeInterop");
+        return (productionOnly ? InProduction(subjects) : subjects)
+            .Should().NotDependOnAny(Types().That().ResideInNamespaceMatching(IndexNamespacePattern))
+            .Because("native interop is shared by the index and must not depend on it");
+    }
+
+    [TestMethod]
+    public void NativeInterop_DoesNotDependOnIndex()
+    {
+        var rule = NativeInteropBoundaryRule(productionOnly: true);
+        if (!rule.HasNoViolations(ProductionAndFixtureArchitecture))
+        {
+            Assert.Fail(string.Join(Environment.NewLine,
+                rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description)));
+        }
+    }
+
+    [TestMethod]
+    public void NativeInteropBoundary_ReportsTheDeliberateIndexReference()
+    {
+        var rule = NativeInteropBoundaryRule(productionOnly: false);
+        var descriptions = string.Join(Environment.NewLine,
+            rule.Evaluate(ProductionAndFixtureArchitecture).Select(result => result.Description));
+        Assert.Contains(nameof(NativeInteropBoundaryViolationFixture), descriptions);
+        Assert.Contains(nameof(VolumeKey), descriptions);
     }
 
     static GivenTypesConjunction OwnedTypes(params string[] names)

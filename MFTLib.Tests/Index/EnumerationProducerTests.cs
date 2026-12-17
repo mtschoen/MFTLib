@@ -45,7 +45,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     [TestMethod]
     public void CreateDirectoryEnumerationOptions_CarriesTheMeasuredFetchBufferSize()
     {
-        var options = EnumerationProducer.CreateDirectoryEnumerationOptions();
+        var options = FileSystemDirectorySource.CreateDirectoryEnumerationOptions();
 
         Assert.AreEqual(0, options.BufferSize);
     }

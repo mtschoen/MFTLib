@@ -22,7 +22,7 @@ public partial class BenchmarkRunner
             LogSystemInfo(_output.WriteLine);
             LogGrowthVolume(volume);
             var basePath = Path.Combine(Directory.CreateDirectory(Path.Combine(directory.FullName, "base")).FullName,
-                CacheDirectory.BlockFileName(GrowthSyntheticVolume.Volume, 0));
+                BlockFile.BlockFileName(GrowthSyntheticVolume.Volume, 0));
             volume.Write(basePath);
             var targetPath = Path.Combine(directory.FullName, "replacement.mlix");
             using (var source = BlockFile.Open(basePath, 0, out var validation) ??

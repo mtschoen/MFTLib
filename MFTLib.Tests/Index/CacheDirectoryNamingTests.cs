@@ -8,7 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-// Sets RootKind._directoryCaseSensitiveOverride, a process-wide static other classes read.
+// Sets DirectoryPathPolicy._caseSensitiveOverride, a process-wide static other classes read.
 [DoNotParallelize]
 public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
 {
@@ -19,7 +19,7 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     }
 
     [TestCleanup]
-    public void Cleanup() => RootKind._directoryCaseSensitiveOverride = null;
+    public void Cleanup() => DirectoryPathPolicy._caseSensitiveOverride = null;
 
     static RootKey Folder(string name) =>
         RootKey.FromDirectory(Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, "Cache", name));
@@ -35,8 +35,8 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void BlockFileName_VolumeRoot_IsLetterDashUppercaseSerial()
     {
-        Assert.AreEqual("C-000000000BADF00D.mlix", CacheDirectory.BlockFileName(new VolumeKey('c'), Serial));
-        Assert.AreEqual("Z-0000000000000000.mlix", CacheDirectory.BlockFileName(new VolumeKey('Z'), 0));
+        Assert.AreEqual("C-000000000BADF00D.mlix", BlockFile.BlockFileName(new VolumeKey('c'), Serial));
+        Assert.AreEqual("Z-0000000000000000.mlix", BlockFile.BlockFileName(new VolumeKey('Z'), 0));
     }
 
     [TestMethod]
@@ -46,15 +46,15 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
         const ulong clone = 0x3333_4444_0BAD_F00D;
         var directory = Folder("Folder");
 
-        var sourceName = CacheDirectory.BlockFileName(new VolumeKey('C'), source);
-        var cloneName = CacheDirectory.BlockFileName(new VolumeKey('C'), clone);
+        var sourceName = BlockFile.BlockFileName(new VolumeKey('C'), source);
+        var cloneName = BlockFile.BlockFileName(new VolumeKey('C'), clone);
 
         Assert.AreEqual("C-111122220BADF00D.mlix", sourceName);
         Assert.AreEqual("C-333344440BADF00D.mlix", cloneName);
-        Assert.AreNotEqual(CacheDirectory.BlockFileName(directory, source), CacheDirectory.BlockFileName(directory, clone));
-        Assert.IsTrue(CacheDirectory.TryParseBlockFileName(cloneName, out var parsed));
+        Assert.AreNotEqual(BlockFile.BlockFileName(directory, source), BlockFile.BlockFileName(directory, clone));
+        Assert.IsTrue(BlockFile.TryParseBlockFileName(cloneName, out var parsed));
         Assert.AreEqual(clone, parsed.VolumeSerial);
-        Assert.IsTrue(CacheDirectory.TryParseBlockFileName(CacheDirectory.BlockFileName(directory, ulong.MaxValue),
+        Assert.IsTrue(BlockFile.TryParseBlockFileName(BlockFile.BlockFileName(directory, ulong.MaxValue),
             out var maximum));
         Assert.AreEqual(ulong.MaxValue, maximum.VolumeSerial);
     }
@@ -62,10 +62,10 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void BlockFileName_DirectoryRoot_IsHashOfTheKeyTextAndTheSerial()
     {
-        RootKind._directoryCaseSensitiveOverride = true;
+        DirectoryPathPolicy._caseSensitiveOverride = true;
         var key = Folder("Folder");
 
-        var name = CacheDirectory.BlockFileName(key, Serial);
+        var name = BlockFile.BlockFileName(key, Serial);
 
         Assert.AreEqual($"{ExpectedStem(key.ToString())}-000000000BADF00D.mlix", name);
         Assert.AreEqual(1 + 16 + 1 + 16 + 5, name.Length);
@@ -74,22 +74,22 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void BlockFileName_CaseInsensitivePlatform_IsCaseStable()
     {
-        RootKind._directoryCaseSensitiveOverride = false;
+        DirectoryPathPolicy._caseSensitiveOverride = false;
         var upper = Folder("Folder");
         var lower = Folder("folder");
 
-        Assert.AreEqual(CacheDirectory.BlockFileName(lower, Serial), CacheDirectory.BlockFileName(upper, Serial));
+        Assert.AreEqual(BlockFile.BlockFileName(lower, Serial), BlockFile.BlockFileName(upper, Serial));
         Assert.AreEqual($"{ExpectedStem(upper.ToString().ToUpperInvariant())}-000000000BADF00D.mlix",
-            CacheDirectory.BlockFileName(upper, Serial));
+            BlockFile.BlockFileName(upper, Serial));
     }
 
     [TestMethod]
     public void BlockFileName_CaseSensitivePlatform_DistinguishesCase()
     {
-        RootKind._directoryCaseSensitiveOverride = true;
+        DirectoryPathPolicy._caseSensitiveOverride = true;
 
-        Assert.AreNotEqual(CacheDirectory.BlockFileName(Folder("Folder"), Serial),
-            CacheDirectory.BlockFileName(Folder("folder"), Serial));
+        Assert.AreNotEqual(BlockFile.BlockFileName(Folder("Folder"), Serial),
+            BlockFile.BlockFileName(Folder("folder"), Serial));
     }
 
     [TestMethod]
@@ -97,10 +97,10 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     {
         var names = new[]
         {
-            CacheDirectory.BlockFileName(Folder("A"), Serial),
-            CacheDirectory.BlockFileName(Folder("B"), Serial),
-            CacheDirectory.BlockFileName(Folder("A"), Serial + 1),
-            CacheDirectory.BlockFileName(new VolumeKey('D'), Serial)
+            BlockFile.BlockFileName(Folder("A"), Serial),
+            BlockFile.BlockFileName(Folder("B"), Serial),
+            BlockFile.BlockFileName(Folder("A"), Serial + 1),
+            BlockFile.BlockFileName(new VolumeKey('D'), Serial)
         };
 
         Assert.HasCount(names.Length, names.Distinct());
@@ -109,20 +109,20 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void BlockFileName_DefaultKey_Throws()
     {
-        Assert.ThrowsExactly<ArgumentException>(() => CacheDirectory.BlockFileName(default, Serial));
+        Assert.ThrowsExactly<ArgumentException>(() => BlockFile.BlockFileName(default, Serial));
     }
 
     [TestMethod]
     public void TryParseBlockFileName_AcceptsBothShapes()
     {
-        var directoryName = CacheDirectory.BlockFileName(Folder("Folder"), Serial);
+        var directoryName = BlockFile.BlockFileName(Folder("Folder"), Serial);
 
-        Assert.IsTrue(CacheDirectory.TryParseBlockFileName("C-000000000BADF00D.mlix", out var volume));
+        Assert.IsTrue(BlockFile.TryParseBlockFileName("C-000000000BADF00D.mlix", out var volume));
         Assert.AreEqual(new VolumeKey('C'), volume.Volume);
         Assert.AreEqual("C", volume.Stem);
         Assert.AreEqual(Serial, volume.VolumeSerial);
 
-        Assert.IsTrue(CacheDirectory.TryParseBlockFileName(directoryName, out var directory));
+        Assert.IsTrue(BlockFile.TryParseBlockFileName(directoryName, out var directory));
         Assert.IsNull(directory.Volume);
         Assert.AreEqual(directoryName[..17], directory.Stem);
         Assert.AreEqual(Serial, directory.VolumeSerial);
@@ -146,7 +146,7 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [DataRow("")]
     public void TryParseBlockFileName_RejectsNamesTheFormatterWouldNotProduce(string fileName)
     {
-        Assert.IsFalse(CacheDirectory.TryParseBlockFileName(fileName, out _));
+        Assert.IsFalse(BlockFile.TryParseBlockFileName(fileName, out _));
     }
 
     [TestMethod]
@@ -179,7 +179,7 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void InspectCached_DirectoryNameWithUnreadableKey_IsRejected()
     {
-        var name = CacheDirectory.BlockFileName(Folder("Folder"), Serial);
+        var name = BlockFile.BlockFileName(Folder("Folder"), Serial);
         File.WriteAllBytes(Path.Combine(TestDirectory, name), new byte[BlockLayout.HeaderRegionBytes]);
         var rejected = new List<CachedBlockRejection>();
 
@@ -261,12 +261,12 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
     [TestMethod]
     public void EqualNonAsciiKeys_ShareOneSlotAcrossNamingInspectionAndDeletion()
     {
-        RootKind._directoryCaseSensitiveOverride = false;
+        DirectoryPathPolicy._caseSensitiveOverride = false;
         var medial = Folder("\u03C3");
         var final = Folder("\u03C2");
         Assert.AreEqual(medial, final);
 
-        Assert.AreEqual(CacheDirectory.BlockFileName(medial, Serial), CacheDirectory.BlockFileName(final, Serial));
+        Assert.AreEqual(BlockFile.BlockFileName(medial, Serial), BlockFile.BlockFileName(final, Serial));
         var path = Seed(medial);
         Assert.AreEqual(path, SyntheticBlock.CachedPath(TestDirectory, final, Serial));
         Assert.AreEqual(path, CacheDirectory.InspectCached(TestDirectory, [final]).Single().File.Path);

@@ -20,7 +20,7 @@ public partial class FileIndexResilienceTests
     {
         Directory.CreateDirectory(CacheDirectoryPath);
         var stalePath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + suffix + Guid.NewGuid().ToString("N"));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + suffix + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(stalePath, "leftover from a killed process", TestContext.CancellationToken);
 
         await using var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
@@ -34,7 +34,7 @@ public partial class FileIndexResilienceTests
     {
         Directory.CreateDirectory(CacheDirectoryPath);
         var staleRetiredPath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken);
 
         // No FileShare.Delete, so Windows' best-effort delete inside cleanup hits a sharing
@@ -55,7 +55,7 @@ public partial class FileIndexResilienceTests
     {
         Directory.CreateDirectory(CacheDirectoryPath);
         var staleRetiredPath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken);
         File.SetAttributes(staleRetiredPath, FileAttributes.ReadOnly);
 
@@ -89,7 +89,7 @@ public partial class FileIndexResilienceTests
     {
         Directory.CreateDirectory(CacheDirectoryPath);
         var staleRetiredPath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var listings = new List<string>();
         var hooks = new FileIndex.IndexHooks
@@ -106,7 +106,7 @@ public partial class FileIndexResilienceTests
             .WaitAsync(TestContext.CancellationToken);
         try
         {
-            Assert.AreSequenceEqual([CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"], listings);
+            Assert.AreSequenceEqual([BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"], listings);
             Assert.AreEqual(RootState.Ready, index.Status.State);
             Assert.IsTrue(File.Exists(staleRetiredPath), "the sweep that could not list deleted nothing");
         }

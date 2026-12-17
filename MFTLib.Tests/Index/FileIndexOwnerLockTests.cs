@@ -121,7 +121,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 
             Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the canonical file must be restored");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
         }
 
         await using var third = await FileIndex.OpenAsync(Options(), CancellationToken.None);
@@ -144,7 +144,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             await first.RescanAsync(CancellationToken.None);
 
             var retiredPaths = Directory
-                .EnumerateFiles(CacheDirectoryPath, CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
+                .EnumerateFiles(CacheDirectoryPath, BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*")
                 .ToList();
             Assert.HasCount(1, retiredPaths);
 
@@ -198,7 +198,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             Assert.AreNotEqual(firstPrivatePath, secondPrivatePath);
             Assert.AreSequenceEqual(canonicalBytes, await SharedFileReader.ReadAllBytesAsync(CanonicalPath), "the canonical cache still belongs to the first index, untouched by the rescan");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
             Assert.AreEqual(RootState.Ready, first.Status.State);
 
             // Once the owner is gone, the second index's next rescan takes the slot: the leftover

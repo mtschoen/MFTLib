@@ -154,7 +154,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
 
         Assert.AreEqual(ProducerKind.Enumeration, walked.Status.Producer);
         var files = CacheFiles("*.mlix").Select(Path.GetFileName).ToArray();
-        Assert.AreSequenceEqual([CacheDirectory.BlockFileName(directoryKey, UniqueVolumeSerial)], files);
+        Assert.AreSequenceEqual([BlockFile.BlockFileName(directoryKey, UniqueVolumeSerial)], files);
 
         await using var volumeIndex = await FileIndex.OpenAsync(
             Options(ProducerSelection.MftOnly, SeededSource()), TestContext.CancellationToken);

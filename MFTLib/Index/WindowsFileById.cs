@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using MFTLib.Index;
+using MFTLib.NativeInterop;
 using Microsoft.Win32.SafeHandles;
 
-namespace MFTLib.NativeInterop;
+namespace MFTLib.Index;
 
 /// <summary>
 ///     Opens an NTFS file by its file reference (record number plus sequence number) instead of
@@ -11,7 +11,7 @@ namespace MFTLib.NativeInterop;
 ///     open on the target volume with backup semantics, which needs no elevation - not
 ///     specifically the volume root, despite the Win32 parameter's <c>hVolumeHint</c> name.
 /// </summary>
-static partial class WindowsFileById
+static class WindowsFileById
 {
     const uint GenericRead = 0x80000000;
     const uint GenericWrite = 0x40000000;
@@ -80,20 +80,6 @@ static partial class WindowsFileById
     internal static FileStream AsStream(SafeFileHandle handle, FileAccess access, FileOptions options) =>
         new(handle, access, BufferSizeFor(options), (options & FileOptions.Asynchronous) != 0);
 
-    internal static SafeFileHandle NativeOpenFileById(SafeFileHandle volumeHint, long fileId, uint desiredAccess,
-        uint flagsAndAttributes)
-    {
-        var descriptor = new FileIdDescriptor
-        {
-            DwSize = (uint)Marshal.SizeOf<FileIdDescriptor>(),
-            Type = 0,
-            FileId = fileId
-        };
-
-        return OpenFileById(volumeHint, ref descriptor, desiredAccess, Kernel32.ShareAll, IntPtr.Zero,
-            flagsAndAttributes);
-    }
-
     internal static uint ToDesiredAccess(FileAccess access)
     {
         return access switch
@@ -103,28 +89,5 @@ static partial class WindowsFileById
             FileAccess.ReadWrite => GenericRead | GenericWrite,
             _ => throw new ArgumentOutOfRangeException(nameof(access), access, "Unrecognized FileAccess value.")
         };
-    }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "OpenFileById", SetLastError = true)]
-    private static partial SafeFileHandle OpenFileById(
-        SafeFileHandle volumeHint,
-        ref FileIdDescriptor fileId,
-        uint desiredAccess,
-        uint shareMode,
-        IntPtr securityAttributes,
-        uint flagsAndAttributes);
-
-    // Mirrors the Win32 FILE_ID_DESCRIPTOR layout: DWORD dwSize, FILE_ID_TYPE Type, then a
-    // 16-byte union whose largest members are GUID/FILE_ID_128. FileId (LARGE_INTEGER, 8
-    // bytes) is the only union member this codebase uses; the trailing field is unused but
-    // still declared, public, so the struct's total size (24 bytes) matches what the kernel
-    // expects for dwSize and so the union's unread bytes are not mistaken for dead code.
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    struct FileIdDescriptor
-    {
-        public uint DwSize;
-        public int Type;
-        public long FileId;
-        public long UnusedUnionTail;
     }
 }

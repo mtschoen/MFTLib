@@ -13,7 +13,7 @@ static class SeededBlocks
 {
     /// <summary>The root a canonical volume block name carries, or volume T for a name that is not canonical.</summary>
     public static RootKey RootFor(string? path) =>
-        path is not null && CacheDirectory.TryParseBlockFileName(Path.GetFileName(path), out var parsed) &&
+        path is not null && BlockFile.TryParseBlockFileName(Path.GetFileName(path), out var parsed) &&
         parsed.Volume is { } volume
             ? volume
             : new VolumeKey('T');

@@ -7,12 +7,12 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-// Sets RootKind._directoryCaseSensitiveOverride, a process-wide static other classes read.
+// Sets DirectoryPathPolicy._caseSensitiveOverride, a process-wide static other classes read.
 [DoNotParallelize]
 public class RootKeyTests
 {
     [TestCleanup]
-    public void Cleanup() => RootKind._directoryCaseSensitiveOverride = null;
+    public void Cleanup() => DirectoryPathPolicy._caseSensitiveOverride = null;
 
     [TestMethod]
     public void VolumeCase_WidensAndNarrowsWithoutConversion()
@@ -114,7 +114,7 @@ public class RootKeyTests
     [DataRow(true)]
     public void DirectoryEqualityAndHashCode_UsePlatformCasePolicy(bool caseSensitive)
     {
-        RootKind._directoryCaseSensitiveOverride = caseSensitive;
+        DirectoryPathPolicy._caseSensitiveOverride = caseSensitive;
         var root = Path.GetPathRoot(Environment.CurrentDirectory)!;
         var first = RootKey.FromDirectory(Path.Combine(root, "Parent", "Folder"));
         var second = RootKey.FromDirectory(Path.Combine(root, "Parent", "folder"));
@@ -136,7 +136,7 @@ public class RootKeyTests
     [TestMethod]
     public void CompareTo_OrdersVolumesByLetterBeforeDirectoriesByOrdinalText()
     {
-        RootKind._directoryCaseSensitiveOverride = false;
+        DirectoryPathPolicy._caseSensitiveOverride = false;
         var root = Path.GetPathRoot(Environment.CurrentDirectory)!;
         RootKey volumeA = new VolumeKey('A');
         RootKey volumeC = new VolumeKey('C');

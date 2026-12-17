@@ -1,8 +1,8 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using MFTLib.NativeInterop;
 using Microsoft.Win32.SafeHandles;
 
-namespace MFTLib.NativeInterop;
+namespace MFTLib.Index;
 
 /// <summary>
 ///     Opens a handle whose reads leave a file's NTFS last-access time alone: the handle is opened with the extra
@@ -11,10 +11,9 @@ namespace MFTLib.NativeInterop;
 ///     belongs to the handle, so it is set on the handle that does the I/O. Every failure of either step returns
 ///     null, and the caller then makes its ordinary open, which reports its own errors in full.
 /// </summary>
-static partial class LastAccessMarker
+static class LastAccessMarker
 {
     const uint FileWriteAttributes = 0x100;
-    const long LeaveUnchanged = -1;
     const uint SecurityAnonymousSqos = 0x00100000;
     const int ExtendedPathThreshold = 260;
 
@@ -67,15 +66,4 @@ static partial class LastAccessMarker
 
         return fullPath.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + fullPath[2..] : @"\\?\" + fullPath;
     }
-
-    internal static bool NativeMark(SafeFileHandle handle)
-    {
-        var lastAccess = LeaveUnchanged;
-        return SetFileTime(handle, IntPtr.Zero, in lastAccess, IntPtr.Zero);
-    }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "SetFileTime", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetFileTime(SafeFileHandle file, IntPtr creationTime, in long lastAccessTime,
-        IntPtr lastWriteTime);
 }

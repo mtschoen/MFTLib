@@ -21,7 +21,7 @@ public static class SyntheticBlock
     public static string CachedPath(string cacheDirectory, RootKey root, ulong volumeSerial)
     {
         ArgumentException.ThrowIfNullOrEmpty(cacheDirectory);
-        return Path.Combine(cacheDirectory, CacheDirectory.BlockFileName(root, volumeSerial));
+        return Path.Combine(cacheDirectory, BlockFile.BlockFileName(root, volumeSerial));
     }
 
     /// <summary>

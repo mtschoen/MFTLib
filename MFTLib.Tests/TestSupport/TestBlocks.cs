@@ -43,7 +43,7 @@ static class TestBlocks
 
     /// <summary>Where the cache stores the block for a root and volume serial.</summary>
     public static string CanonicalPath(string directory, RootKey root, ulong volumeSerial) =>
-        Path.Combine(directory, CacheDirectory.BlockFileName(root, volumeSerial));
+        Path.Combine(directory, BlockFile.BlockFileName(root, volumeSerial));
 
     public static string WriteCache(string directory, char letter,
         ulong volumeSerial = 0x0BADF00D,

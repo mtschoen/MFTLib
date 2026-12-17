@@ -6,7 +6,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     MFTLib#144: the library owns both directions of its block file naming, so a consumer never
-///     reimplements the inverse of <see cref="CacheDirectory.BlockFileName" />.
+///     uses the inverse of <see cref="BlockFile.BlockFileName" />.
 /// </summary>
 [TestClass]
 public sealed class CacheDirectoryEnumerationTests : TempDirectoryTestBase
@@ -25,13 +25,13 @@ public sealed class CacheDirectoryEnumerationTests : TempDirectoryTestBase
     [TestMethod]
     public void InspectCached_ReportsOnlyTheFilesThatMatchTheBlockFileNameFormat()
     {
-        var first = WriteFile(CacheDirectory.BlockFileName(new VolumeKey('C'), 0x0BADF00D), "first block");
-        var second = WriteFile(CacheDirectory.BlockFileName(new VolumeKey('D'), 0x12345678), "second");
+        var first = WriteFile(BlockFile.BlockFileName(new VolumeKey('C'), 0x0BADF00D), "first block");
+        var second = WriteFile(BlockFile.BlockFileName(new VolumeKey('D'), 0x12345678), "second");
         WriteFile("A-ZZZZZZZZZZZZZZZZ.mlix", "invalid hexadecimal serial");
         WriteFile("A_0000000012345678.mlix", "invalid separator");
         WriteFile("notes.mlix", "an unrelated name that happens to end in the extension");
-        WriteFile($"mftlib-cache-disabled-{Guid.NewGuid():N}-{CacheDirectory.BlockFileName(new VolumeKey('E'), 1)}", "disabled-cache temp file");
-        WriteFile(CacheDirectory.BlockFileName(new VolumeKey('F'), 2) + ".retired-" + Guid.NewGuid().ToString("N"), "retired");
+        WriteFile($"mftlib-cache-disabled-{Guid.NewGuid():N}-{BlockFile.BlockFileName(new VolumeKey('E'), 1)}", "disabled-cache temp file");
+        WriteFile(BlockFile.BlockFileName(new VolumeKey('F'), 2) + ".retired-" + Guid.NewGuid().ToString("N"), "retired");
 
         var cached = CacheDirectory.InspectCached(TestDirectory)
             .Select(status => status.File)
@@ -56,7 +56,7 @@ public sealed class CacheDirectoryEnumerationTests : TempDirectoryTestBase
         for (var driveLetter = 'A'; driveLetter <= 'Z'; driveLetter++)
         {
             var serial = serials[(driveLetter - 'A') % serials.Length];
-            WriteFile(CacheDirectory.BlockFileName(new VolumeKey(driveLetter), serial), "block");
+            WriteFile(BlockFile.BlockFileName(new VolumeKey(driveLetter), serial), "block");
             expected.Add((new VolumeKey(driveLetter), serial));
         }
 

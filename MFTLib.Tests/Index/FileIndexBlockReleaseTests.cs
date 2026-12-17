@@ -78,7 +78,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
         await index.DisposeAsync();
 
         var blockPath = Path.Combine(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial));
         BlockFileHoldAssertions.AssertNotHeld(blockPath);
         Assert.IsEmpty(CacheFiles("*.retired-*"));
     }
@@ -106,7 +106,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
 
         Assert.IsTrue(retiredRelease.IsReleaseComplete, "a handle on root T kept root U's retired block mapped");
         Assert.IsEmpty(Directory.GetFiles(CacheDirectoryPath,
-            CacheDirectory.BlockFileName(new VolumeKey('U'), secondVolumeSerial) + ".retired-*"));
+            BlockFile.BlockFileName(new VolumeKey('U'), secondVolumeSerial) + ".retired-*"));
         Assert.AreEqual("readme.md", held.Name);
     }
 
@@ -179,7 +179,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
             GC.KeepAlive(retiredBlock);
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
             Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
@@ -350,7 +350,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
             await disposal;
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
             Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
@@ -401,7 +401,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
             GC.KeepAlive(retiredBlock);
 
             BlockFileHoldAssertions.AssertNotHeld(Path.Combine(CacheDirectoryPath,
-                CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
+                BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial)));
             Assert.IsEmpty(CacheFiles("*.retired-*"));
         }
         finally
@@ -433,7 +433,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
     {
         var index = await FileIndex.OpenAsync(Options(), CancellationToken.None);
         var retiredRelease = ReleaseStateOf(index);
-        var retiredFilePattern = CacheDirectory.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*";
+        var retiredFilePattern = BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*";
         string? retiredPath = null;
         index.Hooks.PublishInsideWriteGate = () =>
             retiredPath = Directory.EnumerateFiles(CacheDirectoryPath, retiredFilePattern).SingleOrDefault();

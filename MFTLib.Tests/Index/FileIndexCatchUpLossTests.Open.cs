@@ -99,7 +99,7 @@ public partial class FileIndexCatchUpLossTests
 
         public ScriptedWatchSource Source { get; } = new();
 
-        public static string CanonicalBlockName => CacheDirectory.BlockFileName(new VolumeKey('T'), VolumeSerial);
+        public static string CanonicalBlockName => BlockFile.BlockFileName(new VolumeKey('T'), VolumeSerial);
 
         public FileIndexOptions Options() =>
             _fixture.Options(volumeSerial: VolumeSerial, producer: ProducerSelection.MftOnly) with

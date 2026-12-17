@@ -5,9 +5,9 @@ using System.Text;
 
 namespace MFTLib.Index;
 
-public static partial class CacheDirectory
+sealed partial class BlockFile
 {
-    const string BlockFileExtension = ".mlix";
+    internal const string BlockFileExtension = ".mlix";
     const int SerialDigits = 16;
     const int DirectoryHashHexDigits = 16;
     const char DirectoryStemPrefix = 'D';
@@ -18,13 +18,6 @@ public static partial class CacheDirectory
     ///     its letter; a directory name carries only a hash of its key, so its root is read from the block.
     /// </summary>
     internal readonly record struct ParsedBlockName(string Stem, RootKey? Volume, ulong VolumeSerial);
-
-    /// <summary>A listed block file; <see cref="Root" /> is null only for an unselected directory-shaped name.</summary>
-    internal sealed record CacheCandidate(ParsedBlockName Parsed, string Path, long Size, DateTime LastWriteUtc,
-        RootKey? Root)
-    {
-        internal CachedBlockFile ToFile(RootKey root) => new(root, Parsed.VolumeSerial, Path, Size, LastWriteUtc);
-    }
 
     /// <summary>
     ///     Produces the canonical cache filename for a root. A volume uses its uppercase drive letter. A directory
@@ -47,7 +40,7 @@ public static partial class CacheDirectory
         }
 
         var text = root.ToString();
-        if (!RootKind.DirectoryWalk.IsCaseSensitive)
+        if (!DirectoryPathPolicy.IsCaseSensitive)
         {
             text = text.ToUpperInvariant();
         }

@@ -7,11 +7,22 @@ sealed class FileSystemDirectorySource : IDirectorySource
 {
     public static readonly FileSystemDirectorySource Instance = new();
 
-    static readonly EnumerationOptions Options = EnumerationProducer.CreateDirectoryEnumerationOptions();
+    static readonly EnumerationOptions Options = CreateDirectoryEnumerationOptions();
 
     FileSystemDirectorySource()
     {
     }
+
+    internal static EnumerationOptions CreateDirectoryEnumerationOptions() => new()
+    {
+        RecurseSubdirectories = false,
+        IgnoreInaccessible = false,
+        // An MFT scan includes hidden and system entries, so the walk must include them too.
+        AttributesToSkip = 0,
+        // Zero keeps the framework default. A 64 KB buffer cost about 10% wall time and 15% CPU
+        // on a local NTFS tree of mostly small directories.
+        BufferSize = 0
+    };
 
     public void Read<TConsumer>(string path, TConsumer consumer) where TConsumer : struct, IDirectoryEntryConsumer
     {

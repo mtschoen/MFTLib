@@ -1,11 +1,10 @@
-using System.IO.Enumeration;
 using System.Runtime.ExceptionServices;
 
 namespace MFTLib.Index;
 
 /// <summary>
 ///     The managed, substrate-neutral producer. Concurrent directory readers copy names and
-///     metadata from <see cref="FileSystemEnumerable{TResult}" /> into owned buffers.
+///     metadata from an <see cref="IDirectorySource" /> into owned buffers.
 ///     One writer commits completed directories before scheduling their children. File names
 ///     stay in character buffers; only the directory frontier needs full path strings.
 /// </summary>
@@ -13,14 +12,6 @@ sealed class EnumerationProducer
 {
     /// <summary>A root is never sized below this, so a tiny sample cannot starve the block.</summary>
     const uint MinimumEstimatedRowCount = 4096;
-
-    /// <summary>
-    ///     Bytes the OS fills per directory fetch; zero keeps the framework default. On a local NTFS
-    ///     tree of mostly small directories a 64 KB buffer cost about 10% wall time and 15% CPU
-    ///     against the default, because every directory open pays for the larger fetch.
-    ///     Docs: https://learn.microsoft.com/en-us/dotnet/api/system.io.enumerationoptions.buffersize
-    /// </summary>
-    const int EnumerationBufferSizeBytes = 0;
 
     /// <summary>Creates a producer that walks the tree named by the options.</summary>
     /// <param name="options">The root directory to walk and the drive letter to report progress under.</param>
@@ -291,20 +282,5 @@ sealed class EnumerationProducer
 
         return new RowColumns(ParentRow: 0, flags, (uint)attributes, Size: 0, modifiedTicks,
             SequenceNumber: 0); // Enumeration has no NTFS sequence number.
-    }
-
-    internal static EnumerationOptions CreateDirectoryEnumerationOptions()
-    {
-        return new EnumerationOptions
-        {
-            RecurseSubdirectories = false,
-            IgnoreInaccessible = false,
-            // An MFT scan sees every record regardless of the hidden or system
-            // attribute, so the managed walk must too: the .NET default of skipping
-            // Hidden | System would make an enumeration block disagree with an
-            // MFT-derived one over the same volume.
-            AttributesToSkip = 0,
-            BufferSize = EnumerationBufferSizeBytes
-        };
     }
 }

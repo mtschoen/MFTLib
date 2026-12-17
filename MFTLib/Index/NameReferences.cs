@@ -137,7 +137,7 @@ sealed unsafe class NameReferences : IDisposable
         {
             if (IsMarked(bits, nameId))
             {
-                used = NameCompaction.PlaceEntry(block, nameId, entries[(int)nameId], used, out _);
+                used = NamePoolLayout.PlaceEntry(block, nameId, entries[(int)nameId], used, out _);
             }
         }
 

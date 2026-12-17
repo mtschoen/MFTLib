@@ -1,7 +1,3 @@
-using System.Runtime.Versioning;
-using System.Security.AccessControl;
-using System.Security.Principal;
-
 namespace MFTLib.Index;
 
 /// <summary>
@@ -10,10 +6,17 @@ namespace MFTLib.Index;
 ///     SYSTEM only, inheritance blocked so no Administrators or Users entry is inherited. On
 ///     platforms without access-control lists the equivalent is owner-only Unix permissions.
 /// </summary>
-public static partial class CacheDirectory
+public static class CacheDirectory
 {
+    /// <summary>A listed block file; <see cref="CacheCandidate.Root" /> is null only for an unselected directory-shaped name.</summary>
+    sealed record CacheCandidate(BlockFile.ParsedBlockName Parsed, string Path, long Size, DateTime LastWriteUtc,
+        RootKey? Root)
+    {
+        internal CachedBlockFile ToFile(RootKey root) => new(root, Parsed.VolumeSerial, Path, Size, LastWriteUtc);
+    }
+
     /// <summary>
-    ///     The files whose name this class wrote, restricted to the stems of <paramref name="selected" /> when it is
+    ///     Block files, restricted to the stems of <paramref name="selected" /> when it is
     ///     not null. Nothing is opened: a candidate's root is the volume its name carries, or the selected root whose
     ///     stem its name carries, and is null only for an unselected directory-shaped name. Enumeration never reads
     ///     that name's key page: the caller reads it later, after attempting the slot lock, whether or not the
@@ -30,9 +33,9 @@ public static partial class CacheDirectory
             return candidates;
         }
 
-        foreach (var file in store.EnumerateEntries(cacheDirectoryPath, "*" + BlockFileExtension))
+        foreach (var file in store.EnumerateEntries(cacheDirectoryPath, "*" + BlockFile.BlockFileExtension))
         {
-            if (!TryParseBlockFileName(Path.GetFileName(file.Path), out var parsed))
+            if (!BlockFile.TryParseBlockFileName(Path.GetFileName(file.Path), out var parsed))
             {
                 rejectedFile?.Invoke(new CachedBlockRejection(file.Path, "Invalid block filename."));
                 continue;
@@ -170,7 +173,7 @@ public static partial class CacheDirectory
 
     static RootKey? ReadStoredRoot(BlockStore store, CacheCandidate candidate) =>
         BlockFile.TryReadStoredRootKey(store, candidate.Path, out var root) &&
-        string.Equals(BlockFileName(root, candidate.Parsed.VolumeSerial), Path.GetFileName(candidate.Path),
+        string.Equals(BlockFile.BlockFileName(root, candidate.Parsed.VolumeSerial), Path.GetFileName(candidate.Path),
             StringComparison.Ordinal)
             ? root
             : null;
@@ -329,7 +332,7 @@ public static partial class CacheDirectory
         var selected = new Dictionary<string, RootKey>(StringComparer.Ordinal);
         foreach (var root in roots)
         {
-            selected.TryAdd(NameStem(root.Validated()), root);
+            selected.TryAdd(BlockFile.NameStem(root.Validated()), root);
         }
 
         return selected;
@@ -344,72 +347,5 @@ public static partial class CacheDirectory
     /// </summary>
     /// <param name="path">The cache directory to create or secure.</param>
     /// <exception cref="ArgumentException"><paramref name="path" /> is null or empty.</exception>
-    public static DirectoryInfo EnsureCreated(string path)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        var info = new DirectoryInfo(path);
-        if (OperatingSystem.IsWindows())
-        {
-            return EnsureWindowsAccessControl(info);
-        }
-
-        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        if (!info.Exists)
-        {
-            return Directory.CreateDirectory(path, ownerOnly);
-        }
-
-        if (File.GetUnixFileMode(path) != ownerOnly)
-        {
-            File.SetUnixFileMode(path, ownerOnly);
-        }
-
-        return info;
-    }
-
-    [SupportedOSPlatform("windows")]
-    static DirectoryInfo EnsureWindowsAccessControl(DirectoryInfo info)
-    {
-        if (!info.Exists)
-        {
-            // One call, so Windows attaches the descriptor as the directory comes into being.
-            // Creating first and securing second leaves a window in which the directory carries
-            // the parent's inherited entries, and a handle opened inside that window keeps the
-            // access it was granted long after the descriptor is replaced.
-            return BuildProtectedSecurity().CreateDirectory(info.FullName);
-        }
-
-        info.SetAccessControl(BuildProtectedSecurity());
-        return info;
-    }
-
-    [SupportedOSPlatform("windows")]
-    static DirectorySecurity BuildProtectedSecurity()
-    {
-        var security = new DirectorySecurity();
-
-        // Protected and not inherited: an Administrators or Users entry from the parent would
-        // otherwise let any local administrator read the whole volume's file metadata.
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-
-        const InheritanceFlags inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        foreach (var identity in OwnerAndSystem())
-        {
-            security.AddAccessRule(new FileSystemAccessRule(identity, FileSystemRights.FullControl,
-                inheritance, PropagationFlags.None, AccessControlType.Allow));
-        }
-
-        return security;
-    }
-
-    [SupportedOSPlatform("windows")]
-    static IEnumerable<IdentityReference> OwnerAndSystem()
-    {
-        yield return new SecurityIdentifier(WellKnownSidType.LocalSystemSid, domainSid: null);
-        using var identity = WindowsIdentity.GetCurrent();
-        if (identity.User is not null)
-        {
-            yield return identity.User;
-        }
-    }
+    public static DirectoryInfo EnsureCreated(string path) => CacheDirectoryProtection.EnsureCreated(path);
 }

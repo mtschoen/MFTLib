@@ -870,7 +870,7 @@ such as a production need for rejected-filename reporting during deletion.
 process running as the indexing user. MFT scans offer no subtree-exclusion option, and full metadata
 retention is their default. `DirectoryWalkOptions.PrunedDirectoryPaths` and the other directory-walk
 pruning rules can skip enumeration subtrees. These rules are not privacy boundaries. What MFTLib
-does do: `CacheDirectory.EnsureCreated`, which every cached open calls, gives the cache directory an
+does do: cached opens and `CacheDirectory.EnsureCreated` give the cache directory an
 access list of the current user plus SYSTEM with inheritance removed (owner-only mode on Unix), and
 a scan never stores file contents: the cache block and the shared block section hold names and metadata only. The one
 read of content is `FileIndex.ReadInlineContentAsync`, which returns the resident bytes of the entries a caller

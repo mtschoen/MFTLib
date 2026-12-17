@@ -1,6 +1,6 @@
 using MFTLib.Index;
 
-namespace MFTLib.NativeInterop;
+namespace MFTLib;
 
 static class MFTUtilities
 {

@@ -20,8 +20,8 @@ receive full control and inherited access-control entries are blocked. On Unix
 the directory has owner read/write/execute permissions (`0700`). This protects
 the directory; it is not a recursive repair of every existing file's permissions.
 
-Cached `FileIndex.OpenAsync` resolves the full path once and calls `EnsureCreated` automatically before opening
-roots. An application preparing the directory or writing its own sidecar before
+Cached `FileIndex.OpenAsync` resolves the full path once and applies the same protection automatically before
+opening roots. An application preparing the directory or writing its own sidecar before
 an index open should call it explicitly first. For example, file-wizard's
 `FileWizard/ContentHashSidecar.cs` calls it before using `content-hashes` inside
 the index-cache directory. `CacheMode.Disabled` opens do not create a cache directory.

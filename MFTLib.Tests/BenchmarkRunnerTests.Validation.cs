@@ -139,7 +139,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task GrowthSession_BlockThatDoesNotOpen_IsRefusedAndNothingStaysOpen()
     {
-        var blockPath = Path.Combine(_directory, CacheDirectory.BlockFileName(GrowthSyntheticVolume.Volume, 0));
+        var blockPath = Path.Combine(_directory, BlockFile.BlockFileName(GrowthSyntheticVolume.Volume, 0));
         await File.WriteAllTextAsync(blockPath, "not a block", TestContext.CancellationToken);
         var work = Directory.CreateDirectory(Path.Combine(_directory, "work")).FullName;
 
@@ -152,7 +152,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task GrowthSession_DisposedTwice_RefusesToReadItsBlock()
     {
-        var blockPath = Path.Combine(_directory, CacheDirectory.BlockFileName(GrowthSyntheticVolume.Volume, 0));
+        var blockPath = Path.Combine(_directory, BlockFile.BlockFileName(GrowthSyntheticVolume.Volume, 0));
         new GrowthSyntheticVolume(GrowthSyntheticVolume.MinimumRows).Write(blockPath);
         var work = Directory.CreateDirectory(Path.Combine(_directory, "work")).FullName;
         var session = await GrowthSession.OpenAsync(blockPath, work, new FakeTimeProvider());
