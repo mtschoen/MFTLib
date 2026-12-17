@@ -829,6 +829,9 @@ unspecified and can differ between scans. Parent columns retain the same shape
 as other blocks. Enumeration blocks have no journal cursor and their
 `IndexRecordKey` reports `ProducerKind.Enumeration` and sequence number zero. Because traversal order can change between scans, its record number and key hold only within one scan.
 
+A walk writes one row per path. Each hard link of a file gets its own row with the full size, and nothing in the block
+says that two rows are one file; an MFT block has one row per file.
+
 ## MFT blocks
 
 Rows are dense by NTFS record number: row i is record i, with unused slots left

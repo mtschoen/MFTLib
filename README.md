@@ -42,6 +42,22 @@ running as that user can read the cache. MFT scans offer no subtree exclusion.
 `DirectoryWalkOptions.PrunedDirectoryPaths` and the other directory-walk pruning rules skip
 subtrees during enumeration. Enumeration pruning is not a privacy boundary.
 
+## Where an MFT scan and a directory walk differ
+
+The same folder can give different rows depending on which producer built the index
+(`RootStatus.MftUnavailable` says why a root was walked):
+
+- **Hard links.** An MFT scan has one row per file and names one of its links. A directory walk has one
+  row per path, so a file with three links is three rows, and folder totals count its size three times.
+  A walk does not mark which rows are the same file.
+- **Sizes.** A walk stores what the directory listing says. NTFS updates a listing lazily, so a walked
+  row can show an older size or write time than the file itself.
+
+Name lookups follow one rule per platform, not the rule of each folder. On Windows, and in every MFT
+index, `Find` ignores case. In a folder that Windows has marked case-sensitive (as WSL does),
+`README.TXT` can therefore return `Readme.txt`; where both exist, the exact spelling wins. A walk on
+Linux or macOS matches case exactly, also on mounted drives that ignore case.
+
 ## Install
 
 ```bash
