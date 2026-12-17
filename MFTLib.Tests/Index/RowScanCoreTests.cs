@@ -388,11 +388,11 @@ public class RowScanCoreTests
             var pinned = PinnedRootBlock.Current(rootBlock);
 
             // Root children: ascending order, excludes self (root) and tombstonedDir.
-            var rootChildren = IndexNavigation.GetChildren(pinned, root, TestContext.CancellationToken);
+            var rootChildren = IndexChildren.Get(pinned, root, TestContext.CancellationToken);
             Assert.AreSequenceEqual(expectedRootChildren, rootChildren.Select(c => c.RowIndex));
 
             // Tombstoned parent still lists its live children, excluding deleted children.
-            var tombstonedChildren = IndexNavigation.GetChildren(pinned, tombstonedDir, TestContext.CancellationToken);
+            var tombstonedChildren = IndexChildren.Get(pinned, tombstonedDir, TestContext.CancellationToken);
             Assert.AreSequenceEqual([liveChildOfTombstoned], tombstonedChildren.Select(c => c.RowIndex));
             Assert.IsFalse(tombstonedChildren.Any(c => c.RowIndex == deadChildOfTombstoned));
 
@@ -400,7 +400,7 @@ public class RowScanCoreTests
             using var cancelled = new CancellationTokenSource();
             await cancelled.CancelAsync();
             Assert.ThrowsExactly<OperationCanceledException>(() =>
-                IndexNavigation.GetChildren(pinned, root, cancelled.Token));
+                IndexChildren.Get(pinned, root, cancelled.Token));
         }
         finally
         {

@@ -33,7 +33,7 @@ static class IndexNavigation
     /// <summary>
     ///     Reads the parent row without regard to whether either row is tombstoned. A deleted
     ///     row keeps its name and parent link so the upward walk can still resolve a full path
-    ///     for a deleted file, or for a live file under a deleted directory; only <see cref="GetChildren" />
+    ///     for a deleted file, or for a live file under a deleted directory; only child listing
     ///     filters tombstoned rows out, because a listing should show live children only.
     ///     False for a root, and for a broken link: out of range, or a row that is not <see cref="IsParentRow" />.
     /// </summary>
@@ -128,25 +128,6 @@ static class IndexNavigation
     internal static string LastPathSegmentString(NameView name)
     {
         return name.TerminalSegment.ToString();
-    }
-
-    /// <summary>
-    ///     Direct live children only. A tombstoned row is excluded here even though
-    ///     <see cref="TryGetParentRow" /> and the path walk still pass through it. A row that is not
-    ///     <see cref="IsParentRow" /> has none: a child naming it is detached.
-    /// </summary>
-    internal static List<FileEntry> GetChildren(PinnedRootBlock pinned, uint rowIndex,
-        CancellationToken cancellationToken)
-    {
-        var children = new List<FileEntry>();
-        if (rowIndex >= pinned.Block.Header.RowCount || !IsParentRow(in pinned.Block.Rows[(int)rowIndex]))
-        {
-            return children;
-        }
-
-        using var scan = RootRowScan.ForChildren(pinned, cancellationToken);
-        RowScanCore.RunPush(scan, new ChildRowFilter(rowIndex), children);
-        return children;
     }
 
     // Collects the name chain upward until a root, a broken link (an out-of-range parent or a row that cannot be a

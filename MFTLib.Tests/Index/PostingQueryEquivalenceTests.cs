@@ -22,6 +22,7 @@ public sealed class PostingQueryEquivalenceTests
         yield return query => query with { IsDirectory = true };
         yield return query => query with { IncludeDeleted = true };
         yield return query => query with { SizeMinimum = 2000, SizeMaximum = 7000 };
+        yield return query => query with { IsDirectory = false, SizeMinimum = 2000, SizeMaximum = 7000 };
         yield return query => query with
         {
             LastWriteTimeMinimum = Support.Moment.AddDays(20),

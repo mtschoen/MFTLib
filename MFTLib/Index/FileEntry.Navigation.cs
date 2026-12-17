@@ -72,6 +72,6 @@ public readonly partial record struct FileEntry
             return [];
         }
 
-        return IndexNavigation.GetChildren(pinned, RowIndex, cancellationToken);
+        return IndexChildren.Get(pinned, RowIndex, cancellationToken);
     }
 }

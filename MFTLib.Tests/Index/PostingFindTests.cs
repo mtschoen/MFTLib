@@ -87,7 +87,7 @@ public sealed class PostingFindTests
         foreach (var path in PathsOf(opened.Block))
         {
             var expected = ReferenceDescend(opened.Root, path, out var expectedRow);
-            var actual = LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, path, TestContext.CancellationToken, out var actualRow);
+            var actual = RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, path, TestContext.CancellationToken, out var actualRow);
             Assert.AreEqual(expected, actual, $"{label} {path}");
             if (expected)
             {
@@ -116,15 +116,35 @@ public sealed class PostingFindTests
     }
 
     [TestMethod]
+    public void TryDescend_ForAMissingPath_TracesEveryLevelAndTheLastRowFound()
+    {
+        using var corpus = Support.BuildCorpus(seed: 23, rowCount: 100);
+        using var opened = new Support.OpenedRoot(corpus.Builder);
+        var trace = new RowDescent.DescentTrace();
+
+        var found = RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "dir1/absent.bin/child",
+            trace, TestContext.CancellationToken, out var lastRow);
+
+        Assert.IsFalse(found);
+        Assert.HasCount(2, trace.Levels);
+        Assert.AreEqual("dir1", trace.Levels[0].Name);
+        Assert.IsNotNull(trace.Levels[0].FoundRow);
+        Assert.AreEqual(trace.Levels[0].FoundRow.GetValueOrDefault(), trace.Levels[1].ParentRow);
+        Assert.AreEqual("absent.bin", trace.Levels[1].Name);
+        Assert.IsNull(trace.Levels[1].FoundRow);
+        Assert.AreEqual(trace.Levels[1].ParentRow, lastRow);
+    }
+
+    [TestMethod]
     public void TryDescend_PrefersTheExactSpellingThenTheLowestRow_ThroughPostings()
     {
         using var builder = CaseCollidingBuilder(ProducerKind.Mft, out var directory, out var upper, out var lower);
         using var opened = new Support.OpenedRoot(builder);
         Assert.IsFalse(opened.Root.Kind.IsCaseSensitive, "an MFT block folds case on every OS");
 
-        Assert.IsTrue(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/readme", TestContext.CancellationToken, out var exact));
-        Assert.IsTrue(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/README", TestContext.CancellationToken, out var exactUpper));
-        Assert.IsTrue(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/ReadMe", TestContext.CancellationToken, out var neither));
+        Assert.IsTrue(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/readme", TestContext.CancellationToken, out var exact));
+        Assert.IsTrue(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/README", TestContext.CancellationToken, out var exactUpper));
+        Assert.IsTrue(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/ReadMe", TestContext.CancellationToken, out var neither));
 
         Assert.AreEqual(lower, exact);
         Assert.AreEqual(upper, exactUpper);
@@ -140,12 +160,12 @@ public sealed class PostingFindTests
         using var opened = new Support.OpenedRoot(builder);
         Assert.IsTrue(opened.Root.Kind.IsCaseSensitive);
 
-        Assert.IsTrue(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/readme", TestContext.CancellationToken, out var exact));
-        Assert.IsTrue(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/README", TestContext.CancellationToken, out var exactUpper));
+        Assert.IsTrue(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/readme", TestContext.CancellationToken, out var exact));
+        Assert.IsTrue(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/README", TestContext.CancellationToken, out var exactUpper));
 
         Assert.AreEqual(lower, exact);
         Assert.AreEqual(upper, exactUpper);
-        Assert.IsFalse(LookupEngine.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/ReadMe", TestContext.CancellationToken, out _),
+        Assert.IsFalse(RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "d/ReadMe", TestContext.CancellationToken, out _),
             "a case-sensitive root has no fallback to a differently spelled name");
     }
 

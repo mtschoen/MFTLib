@@ -213,7 +213,7 @@ public sealed class NameSpellingOracleTests
     {
         using var fixture = new Fixture();
         var directory = LookupEngine.Find(PinnedRootBlock.Current(fixture.Root), Path.Combine(TestRootDirectory.For('T'), "d"), cancellationToken: TestContext.CancellationToken)!.Value;
-        var children = IndexNavigation.GetChildren(PinnedRootBlock.Current(fixture.Root), directory.RowIndex, TestContext.CancellationToken);
+        var children = IndexChildren.Get(PinnedRootBlock.Current(fixture.Root), directory.RowIndex, TestContext.CancellationToken);
         Assert.AreSequenceEqual(new[] { "readme.txt", "README.txt", "Program.cs", "Program.csx" },
             children.Select(entry => entry.Name).ToArray());
     }

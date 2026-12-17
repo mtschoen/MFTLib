@@ -52,7 +52,7 @@ public sealed class FileIndexSet
     static bool Contains(FileIndex outer, FileIndex inner)
     {
         string? foldedPath = null;
-        return LookupEngine.TryMatchRootPrefix(outer.Kind, outer.MatchableRootDirectoryPath, inner.RootDirectory,
+        return RootPathMatcher.TryMatch(outer.Kind, outer.MatchableRootDirectoryPath, inner.RootDirectory,
             ref foldedPath, out _);
     }
 
@@ -350,7 +350,7 @@ public sealed class FileIndexSet
         string? foldedPath = null;
         foreach (var candidate in SelectOutermostAvailable())
         {
-            if (LookupEngine.TryMatchRootPrefix(candidate.Kind, candidate.MatchableRootDirectoryPath, nativePath,
+            if (RootPathMatcher.TryMatch(candidate.Kind, candidate.MatchableRootDirectoryPath, nativePath,
                     ref foldedPath, out _))
             {
                 return candidate;

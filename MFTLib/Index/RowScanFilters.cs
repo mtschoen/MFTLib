@@ -43,7 +43,7 @@ readonly struct VisibleRowFilter(bool includeDeleted, bool filterDirectories, bo
     public bool TryMatch(in FileRow row, uint rowIndex, out EmptyMatch match)
     {
         match = default;
-        return SearchEngine.RowIsVisible(in row, includeDeleted) &&
+        return RowPredicates.RowIsVisible(in row, includeDeleted) &&
                (!filterDirectories || row.IsDirectory == wantDirectories);
     }
 }
@@ -57,7 +57,7 @@ readonly struct QueryRowFilter(SearchQuery query, NameQueryMatches? names, Subtr
     public bool TryMatch(in FileRow row, uint rowIndex, out EmptyMatch match)
     {
         match = default;
-        if (!SearchEngine.RowColumnsMatch(in row, query))
+        if (!RowPredicates.RowColumnsMatch(in row, query))
         {
             return false;
         }
@@ -80,7 +80,7 @@ readonly struct ExactNamesRowFilter(SearchQuery filter, Dictionary<uint, List<in
         Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]
     public bool TryMatch(in FileRow row, uint rowIndex, out ExactNameMatches match)
     {
-        if (!SearchEngine.RowColumnsMatch(in row, filter) ||
+        if (!RowPredicates.RowColumnsMatch(in row, filter) ||
             !requestsByIdentifier.TryGetValue(FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in row)),
                 out var requests))
         {
@@ -96,19 +96,6 @@ readonly struct ExactNamesRowFilter(SearchQuery filter, Dictionary<uint, List<in
 
         match = new ExactNameMatches(requests);
         return true;
-    }
-}
-
-/// <summary>Direct live child filter (excluding self) for <c>IndexNavigation.GetChildren</c>.</summary>
-readonly struct ChildRowFilter(uint parentRow) : IRowFilter<EmptyMatch>
-{
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SuppressMessage("Roslynator", "RCS1242",
-        Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]
-    public bool TryMatch(in FileRow row, uint rowIndex, out EmptyMatch match)
-    {
-        match = default;
-        return row.IsLive && row.ParentRow == parentRow && rowIndex != parentRow;
     }
 }
 

@@ -183,7 +183,7 @@ public ref struct IndexRowEnumerator
             _rows = allRows[..(int)Math.Min(scan.RowCount, (uint)allRows.Length)];
             _checkpoint = scan.CreateCheckpoint();
             _cursor = 0;
-            _flagsOnly = !scan.HasCandidates && SearchEngine.QueryNeedsOnlyFlags(_query) && scan.Membership is null;
+            _flagsOnly = !scan.HasCandidates && RowPredicates.QueryNeedsOnlyFlags(_query) && scan.Membership is null;
             return true;
         }
 

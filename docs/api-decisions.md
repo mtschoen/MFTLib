@@ -355,7 +355,7 @@ once at open so a later current-directory change cannot retarget canonical opera
 One watch serves the nonempty set of requesting views. Each view reports shared watch state with its own IsRequested.
 Stopping one request leaves the other requests running and consumes only that view's outstanding fault. The last stop
 retires and drains the watch and prevents rescan/recovery restart. Changed reaches every attached view whose current or
-previous change path matches `LookupEngine.TryMatchRootPrefix`; a block-root view receives every change.
+previous change path matches `RootPathMatcher.TryMatch`; a block-root view receives every change.
 WatchStateChanged reaches every attached view in version order. Volume, Apply, Channel, Recovery, RescanRestart and
 CatchUpLost faults capture requesting recipients at settlement. Subscriber faults belong only to the throwing view,
 once per watch generation per view. Outstanding faults are per view; a superseding consumer start clears the prior
@@ -1505,7 +1505,7 @@ Nested members are answered by the outermost available member (owner ruling 2026
 rejection): unscoped `Search`, `Enumerate` and `EnumerateRows` visit only the available members that sit under no
 other available member, and `Find` picks the outermost available member whose root contains the path, with no fallback
 to another member on a miss. Available means the member has a block it could lend (`Status.Block` is not null); an
-Offline or failed outer member lets an inner one cover its own subtree. Containment is `LookupEngine.TryMatchRootPrefix`,
+Offline or failed outer member lets an inner one cover its own subtree. Containment is `RootPathMatcher.TryMatch`,
 the matcher `Find` uses, recomputed per query pairwise over the members. A subtree-scoped query goes to the anchor's own
 member, so no file is returned twice and each result's `Root`, `Parent` chain and anchor acceptance are the owning
 member's. **Reason:** consumers register whatever roots they want; the set dedupes by reading only outermost available

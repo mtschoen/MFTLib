@@ -36,7 +36,7 @@ sealed class ViewRoot
     ///     How the view's path last failed to resolve: each level the walk tried (the row searched, the name looked for
     ///     and the child it preferred, none for the missing one).
     /// </summary>
-    sealed record Absence(LookupEngine.DescentLevel[] Levels);
+    sealed record Absence(RowDescent.DescentLevel[] Levels);
 
     readonly Lock _gate = new();
     readonly Target? _target;
@@ -282,14 +282,14 @@ sealed class ViewRoot
         string? folded = null;
         row = 0;
         absence = null;
-        if (!LookupEngine.TryMatchRootPrefix(target.Kind, target.MatchableVolumePrefix, target.Path, ref folded,
+        if (!RootPathMatcher.TryMatch(target.Kind, target.MatchableVolumePrefix, target.Path, ref folded,
                 out var prefixLength))
         {
             return false;
         }
 
-        var trace = new LookupEngine.DescentTrace();
-        if (LookupEngine.TryDescend(pinned, pinned.Block.Header.RootRow, target.Path.AsSpan(prefixLength),
+        var trace = new RowDescent.DescentTrace();
+        if (RowDescent.TryDescend(pinned, pinned.Block.Header.RootRow, target.Path.AsSpan(prefixLength),
                 trace, cancellationToken, out row))
         {
             return true;

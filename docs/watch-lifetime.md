@@ -237,7 +237,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       and logged to `FileIndexOptions.Diagnostics`, never replacing the scan's result or exception.
     - **Change routing**: a batch applies once under the scan's write gate, refreshes every view binding, and captures
       the attached recipients before releasing the gate. Current or previous path containment uses
-      LookupEngine.TryMatchRootPrefix, including equal paths; a block-root view receives every change. Each Entry is
+      RootPathMatcher.TryMatch, including equal paths; a block-root view receives every change. Each Entry is
       rebound to the recipient's RootBlock with its captured sequence. A move across view boundaries is Renamed on
       both views; a held-handle delete into `$Extend\$Deleted` keeps its pre-move path and emits `DeletePending` followed by `Deleted`, never `Renamed`. Changed delivery does not require a watch request; scan fault delivery does.
     - **Growth**: a batch applies until the first record the block refuses (`JournalMutator.ApplyUntilRefusal`,

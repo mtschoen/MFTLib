@@ -42,12 +42,12 @@ public sealed partial class FileIndex
                 return true;
             }
             if (change.Path is { } path &&
-                LookupEngine.TryMatchRootPrefix(block.Kind, block.MatchableRootDirectoryPath, path, ref foldedPath, out _))
+                RootPathMatcher.TryMatch(block.Kind, block.MatchableRootDirectoryPath, path, ref foldedPath, out _))
             {
                 return true;
             }
             return change.PreviousPath is { } previous &&
-                LookupEngine.TryMatchRootPrefix(block.Kind, block.MatchableRootDirectoryPath, previous, ref foldedPreviousPath, out _);
+                RootPathMatcher.TryMatch(block.Kind, block.MatchableRootDirectoryPath, previous, ref foldedPreviousPath, out _);
         }
 
         internal void DeliverChanges(IReadOnlyList<RoutedChanges> routes, WatchInstance? instance)

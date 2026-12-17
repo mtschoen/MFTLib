@@ -180,7 +180,7 @@ public partial class JournalMutatorTests
                 SearchEngine.Enumerate(PinnedRootBlock.Current(rootBlock), new SearchQuery(null), null, CancellationToken.None));
             Assert.IsNull(LookupEngine.Find(PinnedRootBlock.Current(rootBlock), expectedPath, cancellationToken: CancellationToken.None));
             Assert.DoesNotContain(entry => entry.Name == "notes.txt",
-                IndexNavigation.GetChildren(PinnedRootBlock.Current(rootBlock), UserDirectoryRow, CancellationToken.None));
+                IndexChildren.Get(PinnedRootBlock.Current(rootBlock), UserDirectoryRow, CancellationToken.None));
 
             var holderChanges = mutator.ApplyWhole(rootBlock,
             [
