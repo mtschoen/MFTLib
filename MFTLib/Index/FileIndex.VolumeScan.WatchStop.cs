@@ -40,7 +40,7 @@ public sealed partial class FileIndex
                     }
                     return true;
                 }
-                AbandonConsumerStartLocked();
+                _consumerStart = null;
                 _refusedStartFault = null;
                 CancelRestartPendingWaiterLocked();
                 ClearRecoveryLocked();
@@ -81,8 +81,6 @@ public sealed partial class FileIndex
             view.OutstandingFaultGeneration = null;
             return fault;
         }
-
-        void ClearRequestsLocked() => _requests.Clear();
 
         /// <summary>
         ///     Moves the root's current instance to retiring, cancels its catch-up slot, and returns

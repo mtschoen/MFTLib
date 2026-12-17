@@ -59,6 +59,24 @@ public partial class FileIndexCatchUpLossTests
     }
 
     [TestMethod]
+    public async Task Open_ExhaustedCatchUpPublishesStoppedToAnAttachedView()
+    {
+        using var fixture = new SharedScanFixture();
+        await using var attached = await FileIndex.OpenAsync(fixture.Options(fixture.Volume, CacheMode.ExistingOnly), Token);
+        var recorder = new WatchStateRecorder(attached);
+        fixture.CatchUpLoss = () => StandardCatchUpLoss('T');
+
+        await using var opened = await fixture.OpenAsync(fixture.Volume, Token);
+
+        var change = recorder.StatesFor('T').Single();
+        Assert.AreEqual(WatchState.Faulted, change.Watch.State);
+        Assert.AreEqual(3, change.Watch.ConsecutiveLostCatchUps);
+        Assert.IsTrue(change.Watch.IsRecoveryStopped);
+        Assert.AreEqual(change.Watch, attached.Status.Watch);
+        Assert.AreEqual(change.Watch, opened.Status.Watch);
+    }
+
+    [TestMethod]
     public async Task Open_CatchUpLostThenTheRetryScanFails_SettlesReadyWithTheLostBlockAndTheFailure()
     {
         using var cache = new LossScriptedCache();

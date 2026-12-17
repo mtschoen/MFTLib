@@ -283,6 +283,42 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
     }
 
     [TestMethod]
+    public async Task RescanAsync_CacheOnlyRefusalGivesWayToLostCatchUpThenClearsWhenCatchUpHolds()
+    {
+        var root = _fixture.Root();
+        await _fixture.Seed(_fixture.Options(root: root), Token);
+        var source = new ScriptedWatchSource();
+        var attempts = new Queue<WatchHarnessScan>([
+            new(CatchUpLossTestSupport.StandardCatchUpLoss('T')),
+            new(Failure: new IOException("retry produced no block")),
+            new()
+        ]);
+        using var journals = Journal(firstUsn: CachedNextUsn + 500, nextUsn: CachedNextUsn + 4_000);
+        await using var index = await FileIndex.OpenAsync(_fixture.Options(async (request, cancellationToken) =>
+        {
+            var attempt = attempts.Dequeue();
+            if (attempt.Failure is { } failure)
+            {
+                throw failure;
+            }
+            var result = await ProduceMftShapedBlock(request, cancellationToken);
+            return result with { CatchUpLoss = attempt.CatchUpLoss };
+        }, source.IndexSource, CacheMode.ExistingOnly, root), Token);
+
+        var refusal = await RefuseStartAsync(index, Token);
+        Assert.Contains("cache-only open adopted", refusal.Message);
+        await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));
+        var lost = await RefuseStartAsync(index, Token);
+        Assert.Contains("1 scans in a row lost their journal catch-up", lost.Message);
+        Assert.AreEqual(lost.Message, index.Status.Watch.FailureMessage);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.RescanAsync(Token)).Outcome);
+        Assert.IsNull(index.Status.Watch.FailureMessage);
+        Assert.AreEqual(WatchState.CatchingUp, index.Status.Watch.State);
+        Assert.HasCount(1, source.Starts);
+    }
+
+    [TestMethod]
     public async Task StartWatchingAsync_StoppedBeforeTakingLifecycleGate_DoesNotRecordARefusal()
     {
         var root = _fixture.Root();

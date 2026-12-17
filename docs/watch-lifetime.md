@@ -56,10 +56,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `Watch.FailureMessage`, never a fault.
     - **Catch-up recovery exhaustion**: `RootWatchStatus.IsRecoveryStopped` records exhausted
       automatic recovery from consecutive scan catch-up losses, independently of watch requests
-      and refused-start faults. It is set under the stop-decision state lock before loss
-      notification or open completion. Successful catch-up publication clears it with the internal
-      count reset; failed or cancelled production, no-block scans, and stopping the watch preserve
-      it. An unresumable refusal alone does not set it.
+      and refused-start faults. It becomes true when the third consecutive lost block is published,
+      before loss notification or open completion. Successful catch-up publication clears it with
+      the internal count reset; failed or cancelled production, no-block scans, and stopping the watch
+      preserve it. An unresumable refusal alone does not set it.
     - **Watch start readiness**: `StartWatchingAsync(token)` returns once the root's channel is connected and
       `StartWatch` is written, the handle is published and its pump is scheduled. It does
       not wait for the backlog; `WaitForCatchUpAsync` follows the root's caught-up marker.
@@ -329,8 +329,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       nor `StateLock` while it produces; publication takes the write gate and commits the block,
       status, and scan outcome under `StateLock`, retiring a healthy watch in that same
       section. After releasing both `StateLock` and the write gate, it requests stop and awaits
-      the old pump's `Drained` and any predecessor's, holding only the lifecycle gate. `Changed`,
-      `WatchFaulted` and `WatchStateChanged` run with no
+      `Drained` for the watch being retired or its already-retiring predecessor, holding only the lifecycle gate.
+      `Changed`, `WatchFaulted` and `WatchStateChanged` run with no
       write gate and no `StateLock`; pumps hold no gate when raising any of them. The scan path
       may raise `WatchFaulted(CatchUpLost)` or `WatchFaulted(RescanRestart)` while
       holding the lifecycle gate, after draining the old pump, and starts, rescans and recoveries

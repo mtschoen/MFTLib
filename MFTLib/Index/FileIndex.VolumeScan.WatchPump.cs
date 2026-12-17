@@ -234,7 +234,7 @@ public sealed partial class FileIndex
                         }
                     }
 
-                    recipients = CaptureFaultLocked(reported);
+                    recipients = CaptureFaultLocked(reported, _requests.Keys);
                     NoteWatchStateLocked(reported);
                 }
             }

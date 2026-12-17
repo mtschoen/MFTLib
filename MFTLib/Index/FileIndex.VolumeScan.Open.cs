@@ -105,11 +105,11 @@ public sealed partial class FileIndex
             Publication publication;
             try
             {
-                var adopted = ScanOutcome.Published(block,
+                var adopted = new ProducedBlock(block,
                     new PublishedBlockFacts(BlockOrigin.WarmStartedFromCache, CacheLocation.OwnedCanonical,
                         SkippedRecordCount: 0),
-                    cacheOnlyUnresumable: warmStart.CacheOnlyUnresumable).WithCheckpointLoss(warmStart.CheckpointLoss);
-                publication = await PublishBlockAsync(block, adopted, clearsCheckpointLoss: false, recovery: null,
+                    CatchUpLoss: null, warmStart.CacheOnlyUnresumable);
+                publication = await PublishBlockAsync(adopted, warmStart.CheckpointLoss, clearsCheckpointLoss: false, recovery: null,
                     releasesUnexposedBlock: false, cancellationToken).ConfigureAwait(false);
             }
             catch

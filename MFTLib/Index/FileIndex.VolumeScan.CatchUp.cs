@@ -70,7 +70,7 @@ public sealed partial class FileIndex
                         return attempt;
                     }
 
-                    var lost = RecordLostCatchUp(catchUpLoss, attempt.ConsecutiveLostCatchUps, out var recipients);
+                    var lost = RecordLostCatchUp(catchUpLoss, out var recipients);
                     RaiseWatchFaulted(new WatchFault(WatchFaultKind.CatchUpLost, Volume, lost), recipients);
                     if (lost.IsRecoveryStopped)
                     {
@@ -96,7 +96,6 @@ public sealed partial class FileIndex
             {
                 lock (StateLock)
                 {
-                    _retryingLostCatchUp = false;
                     _retriedLostCatchUp = null;
                     NoteWatchStateLocked();
                 }
@@ -112,21 +111,19 @@ public sealed partial class FileIndex
         ///     while the next scan runs. At the limit the root's watch is refused with the exception as its
         ///     failure, so it reads <see cref="WatchState.Faulted" /> with the exception's message.
         /// </summary>
-        JournalCatchUpLostException RecordLostCatchUp(JournalCheckpointLoss catchUpLoss,
-            int consecutiveLostCatchUps, out IndexView[] recipients)
+        JournalCatchUpLostException RecordLostCatchUp(JournalCheckpointLoss catchUpLoss, out IndexView[] recipients)
         {
             var volume = Volume;
-            var recoveryStopped = consecutiveLostCatchUps >= LostCatchUpRecoveryLimit;
-            var lost = new JournalCatchUpLostException(recoveryStopped,
-                DescribeLostCatchUp(consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
+            JournalCatchUpLostException lost;
             lock (StateLock)
             {
-                _retryingLostCatchUp = !recoveryStopped && AnyRequestLocked;
-                _retriedLostCatchUp = _retryingLostCatchUp ? lost : null;
+                var recoveryStopped = IsRecoveryStoppedLocked;
+                lost = new JournalCatchUpLostException(recoveryStopped,
+                    DescribeLostCatchUp(_consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
+                _retriedLostCatchUp = !recoveryStopped && AnyRequestLocked ? lost : null;
                 FaultRestartPendingWaiterLocked(lost);
                 if (recoveryStopped)
                 {
-                    _recoveryStopped = true;
                     // A recovery that reaches the limit ends here, so the root reads Faulted with
                     // this loss as its cause now, before the loss is reported, rather than when the
                     // recovery returns.
@@ -140,7 +137,7 @@ public sealed partial class FileIndex
                 }
 
                 var fault = new WatchFault(WatchFaultKind.CatchUpLost, volume, lost);
-                recipients = CaptureFaultLocked(fault);
+                recipients = CaptureFaultLocked(fault, _requests.Keys);
                 NoteWatchStateLocked(fault);
             }
 

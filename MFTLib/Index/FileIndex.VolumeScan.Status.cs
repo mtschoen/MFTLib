@@ -24,7 +24,7 @@ public sealed partial class FileIndex
             }
             var root = view.Root;
             var unavailable = resolved.MftUnavailable ?? _scanFailure?.MftUnavailable;
-            if (view.Block is not { } rootBlock)
+            if (_published is not { } published || view.Block is not { } rootBlock)
             {
                 // Offline here is a root absent at open, which never reached selection.
                 var reachedSelection = BlocklessState != RootState.Offline;
@@ -53,8 +53,7 @@ public sealed partial class FileIndex
                 };
             }
 
-            var facts = _publishedFacts ?? throw new InvalidOperationException(
-                $"Root {Root} has a block without its adopted result.");
+            var facts = published.Facts;
             var block = rootBlock.Block;
             ref readonly var header = ref block.Header;
             var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
@@ -93,7 +92,7 @@ public sealed partial class FileIndex
         /// </summary>
         WatchState GetWatchStateLocked()
         {
-            if (_retryingLostCatchUp || _recoveryPhase == RecoveryState.Recovering)
+            if (_retriedLostCatchUp is not null || _recoveryPhase == RecoveryState.Recovering)
             {
                 return WatchState.Recovering;
             }
@@ -121,21 +120,21 @@ public sealed partial class FileIndex
         {
             return new RootWatchStatus
             {
-                IsSupported = Block is { Kind.IsLiveVolume: true } && WatchSourceOrNull is not null,
+                IsSupported = HasWatchableBlockLocked(),
                 IsRequested = IsRequestedLocked(view),
                 State = GetWatchStateLocked(),
                 StateVersion = _watchStateVersion,
                 FailureMessage = _watchFailureMessage,
                 ConsecutiveLostCatchUps = _consecutiveLostCatchUps,
-                IsRecoveryStopped = _recoveryStopped,
+                IsRecoveryStopped = IsRecoveryStoppedLocked,
                 CheckpointLoss = _checkpointLoss
             };
         }
 
-        public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && Block is { Kind.IsLiveVolume: true };
+        public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
 
         internal bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
-            (!AnyRequestLocked && (Current is not null || _retiring is not null));
+            (!AnyRequestLocked && _retiring is not null);
 
         public UsnJournalSettings QueryUsnJournalSettings()
         {

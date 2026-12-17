@@ -12,9 +12,9 @@ public sealed partial class FileIndex
         ///     caller holds <see cref="StateLock" />, as every caller does (catch-up, recovery, rescan restart and the
         ///     watch pump), so settlement and capture are one atomic step; delivery then runs outside the lock.
         /// </summary>
-        IndexView[] CaptureFaultLocked(WatchFault fault)
+        IndexView[] CaptureFaultLocked(WatchFault fault, ICollection<IndexView> requestingViews)
         {
-            IndexView[] recipients = [.. _requests.Keys];
+            IndexView[] recipients = [.. requestingViews];
             foreach (var view in recipients)
             {
                 RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);

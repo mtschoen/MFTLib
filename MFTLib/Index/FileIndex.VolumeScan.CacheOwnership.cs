@@ -115,14 +115,10 @@ public sealed partial class FileIndex
                     }
                 }
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Best effort: an inaccessible cache directory is reported by the warm-start
                 // attempt that follows, not here.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Same reasoning as the IOException case above.
             }
         }
     }

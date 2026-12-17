@@ -25,10 +25,6 @@ public sealed partial class FileIndex
             ExceptionDispatchInfo? cancellationFailure = null;
             try
             {
-                lock (StateLock)
-                {
-                    MarkClosingLocked();
-                }
                 try
                 {
                     await CancelClosingAsync().ConfigureAwait(false);

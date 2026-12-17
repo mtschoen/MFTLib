@@ -24,8 +24,6 @@ public sealed partial class FileIndex
             CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
-            ArgumentNullException.ThrowIfNull(journalBatch);
-            ArgumentNullException.ThrowIfNull(deliverBeforePark);
             var entries = journalBatch.Entries;
 
             if (instance is not null)

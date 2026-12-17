@@ -169,14 +169,10 @@ public sealed partial class FileIndex
                 Store.Delete(path);
                 DiagnosticsReport.Send(Diagnostics, $"Deleted block file '{path}': {reason}.");
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Whatever still needs this file surfaces its own error; a leftover here is either
                 // rejected again next time or, for a leftover still in use, simply left alone.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Same reasoning as the IOException case above.
             }
         }
     }

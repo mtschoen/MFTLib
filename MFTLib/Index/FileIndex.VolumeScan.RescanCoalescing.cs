@@ -18,7 +18,6 @@ public sealed partial class FileIndex
             internal int Waiters { get; set; }
             internal int CleanupWaiters { get; set; }
             internal bool IsAbandoned { get; set; }
-            internal bool ProductionFinished { get; set; }
             readonly List<(CancellationToken Token, IndexView View)> _callers = [];
 
             /// <summary>Records an admitted caller. The caller holds the scan's state lock.</summary>
@@ -54,7 +53,7 @@ public sealed partial class FileIndex
             lock (StateLock)
             {
                 request.Waiters--;
-                if (request.Waiters == 0 && !request.ProductionFinished)
+                if (request.Waiters == 0 && !request.Completion.Task.IsCompleted)
                 {
                     if (ReferenceEquals(_pendingRescan, request))
                     {
@@ -164,7 +163,6 @@ public sealed partial class FileIndex
 
             lock (StateLock)
             {
-                request.ProductionFinished = true;
                 if (failure is null)
                 {
                     request.Completion.TrySetResult();

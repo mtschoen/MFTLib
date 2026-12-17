@@ -48,38 +48,29 @@ public sealed partial class FileIndex
         /// </summary>
         void RetireBlockLocked(RootBlock replaced)
         {
-            lock (StateLock)
-            {
-                _retiredBlocks.RemoveAll(retired => retired.IsReleaseComplete);
-                _retiredBlocks.AddRange(replaced.Mapped.Seal());
-            }
+            _retiredBlocks.RemoveAll(retired => retired.IsReleaseComplete);
+            _retiredBlocks.AddRange(replaced.Mapped.Seal());
         }
 
         /// <summary>
         ///     Prepares this root for disposal under <see cref="StateLock" />. Cancels any pending
         ///     restart waiter, clears active recovery, retires the current instance, and gathers
-        ///     drains for the retiring instance, current instance, and any in-flight recovery tasks.
+        ///     the watch drain and any in-flight recovery tasks.
         /// </summary>
         public WatchHandoff PrepareDisposalLocked()
         {
-            AbandonConsumerStartLocked();
-            ClearRequestsLocked();
+            _consumerStart = null;
+            _requests.Clear();
             _refusedStartFault = null;
             CancelRestartPendingWaiterLocked();
             ClearRecoveryLocked();
-            var drains = new List<Task>();
-            if (_retiring is { } alreadyRetiring)
-            {
-                drains.Add(alreadyRetiring.Drained);
-            }
-
             var retired = RetireCurrentLocked();
-            if (retired is not null)
+            var drains = new List<Task>(_recoveryCompletions);
+            if ((retired ?? _retiring) is { } draining)
             {
-                drains.Add(retired.Drained);
+                drains.Add(draining.Drained);
             }
 
-            drains.AddRange(_recoveryCompletions);
             NoteWatchStateLocked();
             return new WatchHandoff(retired, Task.WhenAll(drains));
         }
@@ -109,12 +100,11 @@ public sealed partial class FileIndex
         public RootBlock? DetachCurrentBlockLocked()
         {
             var current = Block;
-            Block = null;
+            _published = null;
             foreach (var view in _views)
             {
                 view.Block = null;
             }
-            _publishedFacts = null;
             return current;
         }
 

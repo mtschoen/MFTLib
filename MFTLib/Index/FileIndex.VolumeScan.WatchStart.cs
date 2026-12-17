@@ -15,22 +15,12 @@ public sealed partial class FileIndex
         {
             readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public Task Task => _completion.Task;
-            public bool Abandoned { get; set; }
             public void Complete() => _completion.TrySetResult();
             public void Fail(Exception exception) => _completion.TrySetException(exception);
         }
 
-        void AbandonConsumerStartLocked()
-        {
-            if (_consumerStart is { } start)
-            {
-                start.Abandoned = true;
-                _consumerStart = null;
-            }
-        }
-
         bool IsCurrentConsumerStartLocked(ConsumerStart? start) =>
-            AnyRequestLocked && start is not { Abandoned: true };
+            AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
 
         /// <summary>Starts this root for an admitted consumer request; readiness is handle publication.</summary>
         public Task StartRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
@@ -223,9 +213,9 @@ public sealed partial class FileIndex
                         throw noBlockFailure;
                     }
 
-                    if (_unresumableCheckpoint is { } unresumable)
+                    if (HasUnresumableCheckpointLocked)
                     {
-                        var refusal = UnresumableCheckpointFailure(armedBlock, unresumable);
+                        var refusal = UnresumableCheckpointFailure(armedBlock);
                         RecordRefusedStartLocked(refusal);
                         throw refusal;
                     }

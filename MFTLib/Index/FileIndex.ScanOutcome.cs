@@ -4,7 +4,7 @@ public sealed partial class FileIndex
 {
     /// <summary>
     ///     What one settle or scan attempt of a root ended with, held locally until
-    ///     <see cref="VolumeScan.RecordOutcomeLocked" /> records it: a produced or warm-started block, a failure, or an
+    ///     the volume scan records it: a produced block, a failure, or an
     ///     offline root. A closed value: its factories are the only way to make one, so a published outcome always
     ///     carries its block and facts, a failed one its failure, and an offline one nothing.
     /// </summary>
@@ -22,16 +22,15 @@ public sealed partial class FileIndex
         /// <summary>A root missing at open, before any selection.</summary>
         public static ScanOutcome Offline { get; } = new(null, null, null, null);
 
-        /// <summary>A produced or warm-started block, its facts, and what its catch-up or adoption proved.</summary>
+        /// <summary>A produced block, its facts, and what its catch-up proved.</summary>
         /// <param name="block">The block, owned by the attempt until the publish step takes it.</param>
         /// <param name="facts">What status reports about the block that its header does not hold.</param>
         /// <param name="catchUpLoss">The scan's lost catch-up, as the producer's journal proved it.</param>
-        /// <param name="cacheOnlyUnresumable">A cache-only open adopted the block despite a lost checkpoint.</param>
         public static ScanOutcome Published(BlockFile block, PublishedBlockFacts facts,
-            JournalCheckpointLoss? catchUpLoss = null, bool cacheOnlyUnresumable = false)
+            JournalCheckpointLoss? catchUpLoss = null)
         {
             ArgumentNullException.ThrowIfNull(block);
-            return new ScanOutcome(new ProducedBlock(block, facts, catchUpLoss, cacheOnlyUnresumable), null, null,
+            return new ScanOutcome(new ProducedBlock(block, facts, catchUpLoss, CacheOnlyUnresumable: false), null, null,
                 null);
         }
 

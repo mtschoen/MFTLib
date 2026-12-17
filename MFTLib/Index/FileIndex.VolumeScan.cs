@@ -38,16 +38,6 @@ public sealed partial class FileIndex
         RecoveredAwaitingCatchUp
     }
 
-    /// <summary>Why a published block's journal cursor cannot be resumed by a watch.</summary>
-    enum UnresumableCheckpointReason
-    {
-        /// <summary>A cache-only open adopted the block despite a lost checkpoint.</summary>
-        CacheOnlyAdoption,
-
-        /// <summary>The scan that produced the block lost its journal catch-up.</summary>
-        LostCatchUp
-    }
-
     /// <summary>
     ///     One scan's shared watch and production records. The fields are read and written under
     ///     <see cref="StateLock" />; <see cref="LifecycleGate" /> and
@@ -93,16 +83,15 @@ public sealed partial class FileIndex
         /// </summary>
         ResolvedRoot Resolved { get; } = creation.Resolved;
 
-        public RootBlock? Block;
-
-        // The scan-outcome records RecordOutcomeLocked alone writes: the published block's facts and the last
-        // scan failure are kept apart, so a ready root can carry a later failure.
-        PublishedBlockFacts? _publishedFacts;
+        readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts);
+        PublishedSnapshot? _published;
+        public RootBlock? Block => _published?.Block;
         public RootState BlocklessState = RootState.Offline;
         ScanFailure? _scanFailure;
         string? _watchFailureMessage;
         JournalCheckpointLoss? _checkpointLoss;
-        UnresumableCheckpointReason? _unresumableCheckpoint;
+        bool _cacheOnlyUnresumable;
+        bool HasUnresumableCheckpointLocked => _consecutiveLostCatchUps > 0 || _cacheOnlyUnresumable;
         IDisposable? _canonicalLock;
 
         /// <summary>Serializes start and rescan for this volume. Never taken under the state lock.</summary>

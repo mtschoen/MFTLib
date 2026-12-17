@@ -77,7 +77,9 @@ public partial class FileIndexCatchUpLossTests
     public async Task Rescan_CatchUpLostThreeTimes_StopsAfterThreeProducerCalls()
     {
         using var harness = new WatchHarness('T', 'U');
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        var index = harness.IndexFor('T');
+        var recorder = new WatchStateRecorder(index);
+        await index.StartWatchingAsync(Token);
         harness.ScriptScans('T', Lost('T'), Lost('T'), Lost('T'), Held);
         var producedBefore = harness.ProductionCount('T');
 
@@ -90,6 +92,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreSequenceEqual([1, 2, 3], [.. statusesAtLoss.Select(status => status.Watch.ConsecutiveLostCatchUps)]);
         Assert.AreSequenceEqual([false, false, true], [.. losses.Select(loss => loss.IsRecoveryStopped)]);
         Assert.AreSequenceEqual([false, false, true], [.. statusesAtLoss.Select(status => status.Watch.IsRecoveryStopped)]);
+        AssertExhaustionWasReportedBeforeItsFault(recorder);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
         Assert.IsTrue(failure.IsRecoveryStopped);
         Assert.AreEqual(StandardCatchUpLoss('T'), statusesAtLoss[^1].Watch.CheckpointLoss);
@@ -111,6 +114,17 @@ public partial class FileIndexCatchUpLossTests
         var refusal = await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StartWatchingAsync(Token));
         Assert.Contains("RescanAsync", refusal.Message);
+    }
+
+    static void AssertExhaustionWasReportedBeforeItsFault(WatchStateRecorder recorder)
+    {
+        var states = recorder.StatesFor('T');
+        Assert.IsTrue(states.All(change => change.Watch.IsRecoveryStopped == (change.Watch.ConsecutiveLostCatchUps >= 3)));
+        var stopped = states.Single(change => change.Watch.IsRecoveryStopped);
+        var events = recorder.Events.ToList();
+        var fault = events.OfType<WatchFault>().Single(each =>
+            each.Kind == WatchFaultKind.CatchUpLost && each.Exception is JournalCatchUpLostException { IsRecoveryStopped: true });
+        Assert.IsLessThan(events.IndexOf(fault), events.IndexOf(stopped));
     }
 
     [TestMethod]

@@ -23,7 +23,5 @@ public sealed partial class FileIndex
         }
 
         public void RaiseWatchStateChanged() => ForEachView(view => view.RaiseWatchStateChanged());
-
-
     }
 }

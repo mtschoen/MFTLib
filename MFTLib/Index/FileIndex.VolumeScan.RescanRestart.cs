@@ -95,15 +95,14 @@ public sealed partial class FileIndex
             {
                 lock (StateLock)
                 {
-                    if (FindWatchableRootBlockLocked() is not { } rootBlock ||
-                        _unresumableCheckpoint is not { } reason)
+                    if (FindWatchableRootBlockLocked() is not { } rootBlock || !HasUnresumableCheckpointLocked)
                     {
                         return;
                     }
 
                     if (AnyRequestLocked)
                     {
-                        RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock, reason));
+                        RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock));
                         NoteWatchStateLocked();
                     }
                 }
@@ -115,19 +114,18 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Captures the old pump and any predecessor's teardown while retiring a healthy current
+        ///     Captures the watch drain while retiring a healthy current
         ///     watch in the publication's state-lock section. A faulted current watch stays until
         ///     restart registration supersedes it. A retired watch's subscriber fault stays on the
-        ///     runtime for stop to take even after the pump drains. The returned drains never fault.
+        ///     runtime for stop to take even after the pump drains. The returned drain never faults.
         /// </summary>
         WatchHandoff RetireWatchAtCommitLocked()
         {
-            var predecessorDrain = _retiring?.Drained ?? Task.CompletedTask;
-            var currentDrain = Current?.Drained ?? Task.CompletedTask;
+            var drain = (Current ?? _retiring)?.Drained ?? Task.CompletedTask;
             var retired = Current is { State: WatchInstanceState.Starting or WatchInstanceState.Running, IsFaulted: false }
                 ? RetireCurrentLocked()
                 : null;
-            return new WatchHandoff(retired, Task.WhenAll(predecessorDrain, currentDrain));
+            return new WatchHandoff(retired, drain);
         }
 
         /// <summary>
@@ -167,7 +165,7 @@ public sealed partial class FileIndex
             {
                 ThrowIfClosing(CancellationToken.None);
 
-                requested = AnyRequestLocked && !IsClosing;
+                requested = AnyRequestLocked;
             }
 
             if (!requested)
@@ -200,7 +198,7 @@ public sealed partial class FileIndex
 
                 instance.CatchUp.Fault(failure);
                 _watchFailureMessage = failure.Message;
-                recipients = CaptureFaultLocked(fault);
+                recipients = CaptureFaultLocked(fault, _requests.Keys);
                 NoteWatchStateLocked(fault);
             }
 

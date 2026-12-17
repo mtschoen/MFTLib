@@ -88,10 +88,9 @@ public sealed partial class FileIndex
         ///     longer holds. Reads the consecutive-loss count and writes nothing. The caller holds
         ///     <see cref="StateLock" />.
         /// </summary>
-        InvalidOperationException UnresumableCheckpointFailure(RootBlock rootBlock,
-            UnresumableCheckpointReason reason)
+        InvalidOperationException UnresumableCheckpointFailure(RootBlock rootBlock)
         {
-            var because = reason == UnresumableCheckpointReason.LostCatchUp
+            var because = _consecutiveLostCatchUps > 0
                 ? $"{_consecutiveLostCatchUps} scans in a row lost their journal catch-up, so its block's " +
                   "journal cursor could no longer be resumed."
                 : "a cache-only open adopted its cached block despite a journal checkpoint that could no longer " +
@@ -133,7 +132,7 @@ public sealed partial class FileIndex
         /// </summary>
         void WithdrawRestartedWatchLocked(InvalidOperationException failure)
         {
-            ClearRequestsLocked();
+            _requests.Clear();
             _refusedStartFault = null;
             foreach (var view in _views)
             {

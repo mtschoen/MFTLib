@@ -17,37 +17,20 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     The one writer of a root's scan outcomes, as selective writes: what an outcome does not name stays
-        ///     as it is. The caller holds <see cref="StateLock" />; a published outcome is recorded only inside the
-        ///     publish step's commit section, which binds its block in the same section.
-        ///     <list type="bullet">
-        ///         <item>
-        ///             Published: replaces the block's facts, clears the last scan failure, and counts the catch-up.
-        ///             A lost one adds to the count, marks the block unresumable and makes the loss the root's report
-        ///             as the newer fact, leaving a stopped recovery stopped. A held one zeroes the count, clears the
-        ///             stopped flag, records a cache-only adoption's unresumable cursor, and replaces the report with
-        ///             the outcome's, or clears it only when <paramref name="clearsCheckpointLoss" /> says the
-        ///             publishing operation replaces what it explained. It never writes the root's state or block.
-        ///         </item>
-        ///         <item>
-        ///             Failed: records the failure, and replaces the report only with one the outcome carries. A
-        ///             published block keeps its facts, owner and healthy watch, and the loss count, stopped flag and
-        ///             unresumable reason never change; a root with no block reads Failed and gives up the slot.
-        ///         </item>
-        ///         <item>Offline: the root has no block, facts or failure.</item>
-        ///     </list>
+        ///     Records a failed or offline attempt. Failure preserves a published snapshot and its watch,
+        ///     and replaces the checkpoint report only when the attempt carries one.
         /// </summary>
-        void RecordOutcomeLocked(ScanOutcome outcome, bool clearsCheckpointLoss = false)
+        void RecordOutcome(ScanOutcome outcome)
         {
-            if (outcome.Produced is { } produced)
+            lock (StateLock)
             {
-                _publishedFacts = produced.Facts;
-                _scanFailure = null;
-                RecordCatchUpLocked(produced, outcome.CheckpointLoss, clearsCheckpointLoss);
-            }
-            else if (outcome.Failure is { } failure)
-            {
-                _scanFailure = failure;
+                _scanFailure = outcome.Failure;
+                if (_scanFailure is null)
+                {
+                    BlocklessState = RootState.Offline;
+                    return;
+                }
+
                 if (outcome.CheckpointLoss is { } report)
                 {
                     _checkpointLoss = report;
@@ -55,36 +38,24 @@ public sealed partial class FileIndex
 
                 if (Block is null)
                 {
-                    _publishedFacts = null;
                     BlocklessState = RootState.Failed;
                     ReleaseCanonicalOwnershipLocked();
                 }
             }
-            else
-            {
-                BlocklessState = RootState.Offline;
-                Block = null;
-                _publishedFacts = null;
-                _scanFailure = null;
-            }
         }
 
-        /// <summary>The catch-up part of <see cref="RecordOutcomeLocked" />'s published branch.</summary>
+        /// <summary>Records a published block's catch-up under <see cref="StateLock" />.</summary>
         void RecordCatchUpLocked(ProducedBlock produced, JournalCheckpointLoss? report, bool clearsCheckpointLoss)
         {
+            _cacheOnlyUnresumable = produced.CacheOnlyUnresumable;
             if (produced.CatchUpLoss is { } catchUpLoss)
             {
                 _consecutiveLostCatchUps++;
                 _checkpointLoss = catchUpLoss;
-                _unresumableCheckpoint = UnresumableCheckpointReason.LostCatchUp;
                 return;
             }
 
             _consecutiveLostCatchUps = 0;
-            _recoveryStopped = false;
-            _unresumableCheckpoint = produced.CacheOnlyUnresumable
-                ? UnresumableCheckpointReason.CacheOnlyAdoption
-                : null;
             if (report is not null)
             {
                 _checkpointLoss = report;
@@ -95,41 +66,31 @@ public sealed partial class FileIndex
             }
         }
 
-        /// <summary>Records a blockless outcome under <see cref="StateLock" />.</summary>
-        void RecordOutcome(ScanOutcome outcome)
-        {
-            lock (StateLock)
-            {
-                RecordOutcomeLocked(outcome);
-            }
-        }
-
         /// <summary>
         ///     What one commit left for the publishing operation to finish once it is outside the
         ///     unpublished-block rollback, holding only the lifecycle gate.
         /// </summary>
-        /// <param name="ConsecutiveLostCatchUps">The root's count after the commit.</param>
         /// <param name="Handoff">The retired watch to drain.</param>
         /// <param name="Unexposed">
         ///     The replaced block when an open's own retry superseded it before any view returned, so no
         ///     handle can reach it; released at once rather than retired.
         /// </param>
-        readonly record struct Publication(int ConsecutiveLostCatchUps, WatchHandoff Handoff, RootBlock? Unexposed);
+        readonly record struct Publication(WatchHandoff Handoff, RootBlock? Unexposed);
 
         /// <summary>
         ///     The one publish step, for a warm adoption, a cold open, a rescan and a recovery: under the
         ///     root's write gate, then <see cref="StateLock" />, builds the <see cref="RootBlock" /> over
-        ///     <paramref name="block" />, commits it, records <paramref name="published" /> through
-        ///     <see cref="RecordOutcomeLocked" />, and publishes the snapshot. A batch on the root therefore lands on the old block before this or is
-        ///     dropped after it. The closing check runs at the commit point under the lock, so an index whose
-        ///     last view detached while this waited never publishes. Retirement and publication share the
+        ///     the produced block, commits it with its facts, and publishes the snapshot. A batch on the root
+        ///     therefore lands on the old block before this or is dropped after it. The closing check runs at the
+        ///     commit point under the lock, so an index whose last view detached while this waited never publishes.
+        ///     Retirement and publication share the
         ///     state-lock section. A manual rescan clears any recovery queued during production in that same
         ///     section; an automatic <paramref name="recovery" /> keeps its own ticket and state. The same
         ///     section clears the production marker, so a growth parked on it finds its watch retired. The
         ///     replaced block is retired, except that an open's retry (<paramref name="releasesUnexposedBlock" />)
         ///     hands back a replaced block no returned view could have reached, for release after the commit.
         /// </summary>
-        async Task<Publication> PublishBlockAsync(BlockFile block, ScanOutcome published,
+        async Task<Publication> PublishBlockAsync(ProducedBlock produced, JournalCheckpointLoss? checkpointLoss,
             bool clearsCheckpointLoss, RecoveryTicket? recovery, bool releasesUnexposedBlock,
             CancellationToken cancellationToken)
         {
@@ -137,6 +98,7 @@ public sealed partial class FileIndex
             try
             {
                 Hooks.PublishInsideWriteGate?.Invoke();
+                var block = produced.Block;
                 var rootBlock = BuildRootBlock(block);
                 var bindings = BindViews(rootBlock.Mapped);
                 lock (StateLock)
@@ -162,16 +124,18 @@ public sealed partial class FileIndex
                     }
 
                     var unexposed = SupersedeBlockLocked(replaced, releasesUnexposedBlock);
-                    PublishBindingsLocked(rootBlock, bindings);
+                    PublishBindingsLocked(bindings);
                     ClearProductionMarkerLocked();
                     if (recovery is not null)
                     {
                         recovery.FailedBlock = rootBlock;
                     }
 
-                    RecordOutcomeLocked(published, clearsCheckpointLoss);
+                    _published = new PublishedSnapshot(rootBlock, produced.Facts);
+                    _scanFailure = null;
+                    RecordCatchUpLocked(produced, checkpointLoss, clearsCheckpointLoss);
                     NoteWatchStateLocked();
-                    return new Publication(_consecutiveLostCatchUps, handoff, unexposed);
+                    return new Publication(handoff, unexposed);
                 }
             }
             finally

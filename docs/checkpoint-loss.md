@@ -37,9 +37,10 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       `MftBlockProduceResult.CatchUpLoss`; the index publishes the complete block as unresumable,
       records a `ScanCatchUp` report (including `SizeThatWouldHaveRetained` when the journal was
       trimmed), and scans the root again. After three consecutive losses the internal retry
-      policy stops automatic recovery and sets `RootWatchStatus.IsRecoveryStopped` before the
-      loss notification or open completion. A scan whose catch-up holds clears it; failed or
-      cancelled production and stopping the watch preserve it. An exhausted open settles the root `Ready` with its last block,
+      policy stops automatic recovery. `RootWatchStatus.IsRecoveryStopped` becomes true when the
+      block from the third loss is published, before the loss notification or open completion.
+      A scan whose catch-up holds clears it; failed or cancelled production and stopping the watch
+      preserve it. An exhausted open settles the root `Ready` with its last block,
       refuses its watch, and requires a consumer `RescanAsync` to publish a resumable block
       and start the watch if it is requested.
       A manual or recovery rescan retries until catch-up succeeds or the root's consecutive-loss count reaches

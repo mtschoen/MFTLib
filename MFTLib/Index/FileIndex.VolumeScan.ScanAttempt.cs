@@ -9,7 +9,6 @@ public sealed partial class FileIndex
         /// <param name="ProducerFailure">The producer's failure when it returned no block.</param>
         /// <param name="ProducerFailureMessage">What the root's status reports for that failure.</param>
         /// <param name="CatchUpLoss">Set when the published block's catch-up was lost.</param>
-        /// <param name="ConsecutiveLostCatchUps">The root's count after a publish.</param>
         /// <param name="StoppedLoss">
         ///     The loss that reached <see cref="LostCatchUpRecoveryLimit" /> and stopped the operation; each
         ///     entry decides what it means for its caller.
@@ -19,7 +18,6 @@ public sealed partial class FileIndex
             Exception? ProducerFailure = null,
             string? ProducerFailureMessage = null,
             JournalCheckpointLoss? CatchUpLoss = null,
-            int ConsecutiveLostCatchUps = 0,
             JournalCatchUpLostException? StoppedLoss = null);
 
         /// <summary>
@@ -73,18 +71,17 @@ public sealed partial class FileIndex
                 throw;
             }
 
-            var recorded = produced.WithCheckpointLoss(openingReport);
             if (produced.Produced is not { } fresh)
             {
                 EndUnpublishedProduction(() => DiscardUnproducedTarget(target, retired));
-                RecordOutcome(recorded);
+                RecordOutcome(produced.WithCheckpointLoss(openingReport));
                 return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
             }
 
             Publication publication;
             try
             {
-                publication = await PublishBlockAsync(fresh.Block, recorded,
+                publication = await PublishBlockAsync(fresh, openingReport ?? produced.CheckpointLoss,
                     clearsCheckpointLoss: firstAttempt && operation.ClearsCheckpointLoss, operation.Recovery,
                     operation.ReleasesUnexposedBlock, cancellationToken).ConfigureAwait(false);
             }
@@ -98,8 +95,7 @@ public sealed partial class FileIndex
 
             // Ownership has passed to the snapshot. Teardown cannot enter the unpublished-block cleanup.
             await CompletePublicationAsync(publication).ConfigureAwait(false);
-            return new ScanAttempt(Published: true, CatchUpLoss: fresh.CatchUpLoss,
-                ConsecutiveLostCatchUps: publication.ConsecutiveLostCatchUps);
+            return new ScanAttempt(Published: true, CatchUpLoss: fresh.CatchUpLoss);
         }
     }
 }

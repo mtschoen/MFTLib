@@ -7,14 +7,7 @@ public sealed partial class FileIndex
         /// <summary>Scans of this volume in a row whose journal catch-up was lost.</summary>
         int _consecutiveLostCatchUps;
 
-        /// <summary>Automatic catch-up retries exhausted; only a successful publication clears it.</summary>
-        bool _recoveryStopped;
-
-        /// <summary>
-        ///     Set while a scan operation of a watched root retries after a lost catch-up, which is
-        ///     what makes the root read <see cref="WatchState.Recovering" />.
-        /// </summary>
-        bool _retryingLostCatchUp;
+        bool IsRecoveryStoppedLocked => _consecutiveLostCatchUps >= LostCatchUpRecoveryLimit;
 
         /// <summary>The lost catch-up a retrying scan operation is rescanning for, while it retries.</summary>
         JournalCatchUpLostException? _retriedLostCatchUp;
@@ -69,7 +62,7 @@ public sealed partial class FileIndex
         ///     The caller holds <see cref="StateLock" />.
         /// </summary>
         bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
-            !IsClosing && AnyRequestLocked && ReferenceEquals(Current, instance) && instance.IsFaulted &&
+            !IsClosing && ReferenceEquals(Current, instance) && instance.IsFaulted &&
             ReferenceEquals(FindWatchableRootBlockLocked(), block);
 
         /// <summary>
@@ -313,7 +306,7 @@ public sealed partial class FileIndex
                     reported = failure is null ? null : new WatchFault(WatchFaultKind.Recovery, Volume, failure);
                     if (reported is not null)
                     {
-                        recipients = CaptureFaultLocked(reported);
+                        recipients = CaptureFaultLocked(reported, _requests.Keys);
                         arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                         if (gaveUpOnAbsentVolume || arrivalPending)
                         {

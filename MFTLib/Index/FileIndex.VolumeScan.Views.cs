@@ -38,9 +38,8 @@ public sealed partial class FileIndex
             return [.. bindings];
         }
 
-        void PublishBindingsLocked(RootBlock block, (IndexView View, RootBlock Block)[] bindings)
+        static void PublishBindingsLocked((IndexView View, RootBlock Block)[] bindings)
         {
-            Block = block;
             foreach (var (view, bound) in bindings)
             {
                 view.Block = bound;
