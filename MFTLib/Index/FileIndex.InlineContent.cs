@@ -3,6 +3,25 @@ namespace MFTLib.Index;
 public sealed partial class FileIndex
 {
     /// <summary>
+    ///     Whether the current block has a reader that <see cref="ReadInlineContentAsync" /> can use.
+    /// </summary>
+    /// <remarks>
+    ///     This reports reader availability only. It does not report whether elevation has been granted and does not
+    ///     promise that a read will succeed. It is <see langword="false" /> when the root has no block, for an
+    ///     enumeration block, and for an MFT block opened from cache without a source. The value follows block
+    ///     replacement by a rescan. Reading it has no side effects.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
+    public bool CanReadInlineContent
+    {
+        get
+        {
+            using var borrow = BorrowCurrentSnapshot();
+            return borrow.Pinned is { } pinned && InlineContentSource(pinned) is not null;
+        }
+    }
+
+    /// <summary>
     ///     Reads the resident <c>$DATA</c> of small files straight from their MFT records and lends each answer to
     ///     <paramref name="handler" />. A file whose data fits its record has its bytes inside the MFT, so one read
     ///     of the right records returns many small files without opening any of them. MFTLib returns the bytes and
@@ -176,9 +195,7 @@ public sealed partial class FileIndex
                 $"The index has no block for root {RootKey}, so entries[0] cannot belong to it.", nameof(entries));
         }
 
-        var reader = pinned.Block.DumpContentReader ?? _options.MftSource?.InlineContentReader;
-        if (reader is null || pinned.RootBlock.ProducerKind != ProducerKind.Mft ||
-            !pinned.Block.Root.TryGetVolume(out var volume))
+        if (InlineContentSource(pinned) is not { } source)
         {
             InlineContentPlan.ValidateOwnership(pinned, entries, cancellationToken);
             return null;
@@ -186,7 +203,16 @@ public sealed partial class FileIndex
 
         var plan = InlineContentPlan.Create(pinned, entries, cancellationToken);
         // The lease is taken last, so an argument rejected above leaks none.
-        return (new InlineContentTarget(reader, volume, pinned.Block.Header.VolumeSerial,
+        return (new InlineContentTarget(source.Reader, source.Volume, pinned.Block.Header.VolumeSerial,
             pinned.Block.DumpContentReader?.Lease()), plan);
+    }
+
+    (IInlineContentReader Reader, VolumeKey Volume)? InlineContentSource(PinnedRootBlock pinned)
+    {
+        var reader = pinned.Block.DumpContentReader ?? _options.MftSource?.InlineContentReader;
+        return reader is not null && pinned.RootBlock.ProducerKind == ProducerKind.Mft &&
+            pinned.Block.Root.TryGetVolume(out var volume)
+            ? (reader, volume)
+            : null;
     }
 }

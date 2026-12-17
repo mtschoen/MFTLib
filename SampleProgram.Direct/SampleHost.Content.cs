@@ -17,6 +17,12 @@ partial class SampleHost
     async Task ReadContentAsync(FileIndex index, DirectArguments parsed, CancellationToken cancellationToken)
     {
         var entry = Resolve(index, parsed.Path, cancellationToken);
+        if (!index.CanReadInlineContent)
+        {
+            await _output.WriteLineAsync($"{entry.Path}: this source cannot read file content from the MFT.");
+            return;
+        }
+
         InlineContentOutcome? outcome = null;
         byte[] content = [];
         var position = -1;
@@ -29,12 +35,6 @@ partial class SampleHost
         if (result.Outcome is RootOperationOutcome.Failed)
         {
             throw new InvalidOperationException($"Reading {entry.Path} failed.", result.Failure);
-        }
-
-        if (result.Outcome is RootOperationOutcome.NotApplicable)
-        {
-            await _output.WriteLineAsync($"{entry.Path}: this source cannot read file content from the MFT.");
-            return;
         }
 
         if (position != 0)

@@ -163,6 +163,7 @@ MFTLib.Index.FileIndex :: method public StartWatchingAsync(System.Threading.Canc
 MFTLib.Index.FileIndex :: method public StopWatchingAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
 MFTLib.Index.FileIndex :: method public WaitForCatchUpAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.RootOperationResult>
 MFTLib.Index.FileIndex :: method public static OpenAsync(MFTLib.Index.FileIndexOptions options, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<MFTLib.Index.FileIndex>
+MFTLib.Index.FileIndex :: property public CanReadInlineContent { get; } : bool
 MFTLib.Index.FileIndex :: property public Status { get; } : MFTLib.Index.RootStatus
 MFTLib.Index.FileIndex :: type public sealed class : System.IAsyncDisposable
 MFTLib.Index.FileIndexOptions :: constructor public ()

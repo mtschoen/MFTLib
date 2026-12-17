@@ -1909,3 +1909,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** the journal mutator put a bare name or a detached relative path in the same string as a full path, so a consumer could not tell a location from a name: git-wizard's `IsOutermostChange` parsed it as a rooted path and file-wizard applied path-based ignore rules to it. A nullable string forces the consumer to decide, and `Kind` already says whether a previous location exists, so no flag or second property is added beside a string that can be wrong. `Name` replaces file-wizard's read of the live `Entry.Name`, which is unreadable once the slot is reused.
 
 **Revisit only if:** a consumer needs the previous name of a rename whose old ancestry cannot be rooted.
+
+## Inline content capability means that the current block has a reader
+
+**Decision (2026-12-16):** `FileIndex.CanReadInlineContent` is a side-effect-free Boolean that uses the same reader test as `ReadInlineContentAsync`. It follows the current block across rescans, is false for an enumeration or blockless root and for an MFT block opened from cache without a source, and throws `ObjectDisposedException` after disposal. It says nothing about application authorization, elevation or whether a read will succeed; `ReadInlineContentAsync` retains its `NotApplicable` and runtime failure behavior.
+
+**Reason:** file-wizard must avoid copying candidate lists when every inline read would be refused. `Status.Producer == ProducerKind.Mft` cannot distinguish a warm MFT block with no reader. The consumer production caller is `FileWizard/HostInlineContentSource.cs`; the Direct sample's `content` verb also checks the property.
+
+**Revisit only if:** consumers need an elevation or source-health capability, which is a separate promise.
