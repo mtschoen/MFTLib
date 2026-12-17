@@ -1,4 +1,5 @@
 using MFTLib.Index;
+using static Benchmark.MftEnumerationScenario;
 
 namespace Benchmark;
 
@@ -19,10 +20,10 @@ internal sealed class MftEnumerationPasses
 
     static readonly SearchQuery AllRows = new(null);
     static readonly SearchQuery Directories = new(null, IsDirectory: true);
-    static readonly SearchQuery ExactName = new(BenchmarkRunner.MftEnumerationExactName, NameMatchMode.Exact);
-    static readonly SearchQuery SubstringName = new(BenchmarkRunner.MftEnumerationSubstringName);
+    static readonly SearchQuery ExactName = new(MftEnumerationExactName, NameMatchMode.Exact);
+    static readonly SearchQuery SubstringName = new(MftEnumerationSubstringName);
     static readonly SearchQuery Filtered = new(null, SizeMinimum: FilteredSizeMinimum);
-    static readonly SearchQuery ExactMany = new(BenchmarkRunner.MftEnumerationExactManyName, NameMatchMode.Exact);
+    static readonly SearchQuery ExactMany = new(MftEnumerationExactManyName, NameMatchMode.Exact);
 
     readonly FileIndex _index;
     readonly FileEntry _root;
@@ -59,7 +60,7 @@ internal sealed class MftEnumerationPasses
 
     internal MftEnumerationPassResult Run(string scenario, Action? onQueryInvocation = null)
     {
-        if (scenario.StartsWith(BenchmarkRunner.MftEnumerationSmallIndexSearchPrefix, StringComparison.Ordinal))
+        if (scenario.StartsWith(MftEnumerationSmallIndexSearchPrefix, StringComparison.Ordinal))
         {
             return Repeat(() =>
             {
@@ -69,7 +70,7 @@ internal sealed class MftEnumerationPasses
             });
         }
 
-        if (scenario.StartsWith(BenchmarkRunner.MftEnumerationSmallIndexRowsPrefix, StringComparison.Ordinal))
+        if (scenario.StartsWith(MftEnumerationSmallIndexRowsPrefix, StringComparison.Ordinal))
         {
             return Repeat(() =>
             {
@@ -81,17 +82,17 @@ internal sealed class MftEnumerationPasses
 
         return scenario switch
         {
-            BenchmarkRunner.MftEnumerationRows => ConsumeRows(_index.EnumerateRows(AllRows, CancellationToken.None)),
-            BenchmarkRunner.MftEnumerationExact => new MftEnumerationPassResult(_index.Search(ExactName, CancellationToken.None).Count, 0),
-            BenchmarkRunner.MftEnumerationSubstring =>
+            MftEnumerationRows => ConsumeRows(_index.EnumerateRows(AllRows, CancellationToken.None)),
+            MftEnumerationExact => new MftEnumerationPassResult(_index.Search(ExactName, CancellationToken.None).Count, 0),
+            MftEnumerationSubstring =>
                 new MftEnumerationPassResult(_index.Search(SubstringName, CancellationToken.None).Count, 0),
-            BenchmarkRunner.MftEnumerationRowsFiltered => ConsumeRows(_index.EnumerateRows(Filtered, CancellationToken.None)),
-            BenchmarkRunner.MftEnumerationRowsExact => ConsumeRows(_index.EnumerateRows(ExactName, CancellationToken.None)),
-            BenchmarkRunner.MftEnumerationRowsSubtree => ConsumeRows(_index.EnumerateRows(_subtree, CancellationToken.None)),
-            BenchmarkRunner.MftEnumerationSearchSubtree => new MftEnumerationPassResult(_index.Search(_subtree, CancellationToken.None).Count, 0),
-            BenchmarkRunner.MftEnumerationSearchAll => new MftEnumerationPassResult(_index.Search(AllRows, CancellationToken.None).Count, 0),
-            BenchmarkRunner.MftEnumerationChildrenLarge => new MftEnumerationPassResult(_root.Children(CancellationToken.None).Count, 0),
-            BenchmarkRunner.MftEnumerationExactMany => new MftEnumerationPassResult(_index.Search(ExactMany, CancellationToken.None).Count, 0),
+            MftEnumerationRowsFiltered => ConsumeRows(_index.EnumerateRows(Filtered, CancellationToken.None)),
+            MftEnumerationRowsExact => ConsumeRows(_index.EnumerateRows(ExactName, CancellationToken.None)),
+            MftEnumerationRowsSubtree => ConsumeRows(_index.EnumerateRows(_subtree, CancellationToken.None)),
+            MftEnumerationSearchSubtree => new MftEnumerationPassResult(_index.Search(_subtree, CancellationToken.None).Count, 0),
+            MftEnumerationSearchAll => new MftEnumerationPassResult(_index.Search(AllRows, CancellationToken.None).Count, 0),
+            MftEnumerationChildrenLarge => new MftEnumerationPassResult(_root.Children(CancellationToken.None).Count, 0),
+            MftEnumerationExactMany => new MftEnumerationPassResult(_index.Search(ExactMany, CancellationToken.None).Count, 0),
             _ => throw new ArgumentException($"Unknown MFT enumeration row pass '{scenario}'.")
         };
     }

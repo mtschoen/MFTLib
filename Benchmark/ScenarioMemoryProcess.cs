@@ -28,7 +28,7 @@ internal static class ScenarioMemoryProcess
     {
         ArgumentNullException.ThrowIfNull(request);
         using var process = new Process();
-        process.StartInfo = CreateStartInfo(typeof(BenchmarkRunner).Assembly.Location);
+        process.StartInfo = CreateStartInfo(typeof(ScenarioMemoryProcess).Assembly.Location);
         process.Start();
         var processId = process.Id;
         var standardOutputTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);

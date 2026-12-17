@@ -38,7 +38,7 @@ sealed class GrowthSession : IAsyncDisposable
     {
         File.Copy(blockPath, Path.Combine(workDirectory, Path.GetFileName(blockPath)));
         var diagnostics = new ConcurrentQueue<string>();
-        var index = await FileIndex.OpenAsync(BenchmarkRunner.CachedBlockOptions(GrowthSyntheticVolume.Volume,
+        var index = await FileIndex.OpenAsync(CachedBlockOptionsFactory.Create(GrowthSyntheticVolume.Volume,
             workDirectory, 0, ProducerKind.Mft) with
         {
             CacheDirectory = workDirectory,

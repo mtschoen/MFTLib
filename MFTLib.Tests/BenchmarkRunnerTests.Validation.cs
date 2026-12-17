@@ -119,7 +119,7 @@ public partial class BenchmarkRunnerTests
     {
         var root = RootKey.FromDirectory(_directory);
 
-        var options = BenchmarkRunner.CachedBlockOptions(root, _directory, 7, ProducerKind.Enumeration);
+        var options = CachedBlockOptionsFactory.Create(root, _directory, 7, ProducerKind.Enumeration);
 
         Assert.AreEqual(ProducerSelection.WalkOnly, options.Producer);
         var facts = options.VolumeFacts!(root, _directory);

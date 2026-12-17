@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using MFTLib;
 using MFTLib.Index;
+using static Benchmark.MftEnumerationScenario;
 
 namespace Benchmark;
 
@@ -11,12 +12,6 @@ public partial class BenchmarkRunner
         "Usage: Benchmark.exe mft-enumeration [--synthetic N|--dump path] [--exact-many-records N] [--iterations K] [--out report.txt]";
 
     const uint DefaultMftEnumerationRecords = 1_000_000;
-    internal const string MftEnumerationExactName = ".git";
-    internal const string MftEnumerationSubstringName = "config";
-    internal const string MftEnumerationScan = "mft-enumeration-scan";
-    internal const string MftEnumerationRows = "mft-enumeration-rows";
-    internal const string MftEnumerationExact = "mft-enumeration-exact-name";
-    internal const string MftEnumerationSubstring = "mft-enumeration-substring-name";
 
     async Task<int> RunMftEnumerationAsync(string[] arguments)
     {

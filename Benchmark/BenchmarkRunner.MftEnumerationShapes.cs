@@ -1,4 +1,5 @@
 using MFTLib;
+using static Benchmark.MftEnumerationScenario;
 
 namespace Benchmark;
 

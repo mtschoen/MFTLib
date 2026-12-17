@@ -26,6 +26,15 @@ public partial class BenchmarkRunnerTests
     ];
 
     [TestMethod]
+    public void MftEnumerationScenario_Catalogue_HasUniqueNames()
+    {
+        var scenarios = MftEnumerationScenario.MftEnumerationScenarios.Concat([MftEnumerationScenario.MftEnumerationExactMany])
+            .Concat(MftEnumerationScenario.MftEnumerationSmallIndexScenarios).ToArray();
+
+        Assert.AreEqual(scenarios.Length, scenarios.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [TestMethod]
     [TestCategory("DumpFile")]
     public async Task MftEnumerationPasses_SmallIndexScenarios_InvokeQueryOneHundredTimesPerSample()
     {
@@ -37,12 +46,12 @@ public partial class BenchmarkRunnerTests
         var passes = MftEnumerationPasses.Prepare(index);
 
         uint searchCalls = 0;
-        passes.Run(BenchmarkRunner.SmallIndexScenario(BenchmarkRunner.MftEnumerationSmallIndexSearchPrefix, 1_000),
+        passes.Run(MftEnumerationScenario.SmallIndexScenario(MftEnumerationScenario.MftEnumerationSmallIndexSearchPrefix, 1_000),
             () => searchCalls++);
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, searchCalls);
 
         uint rowCalls = 0;
-        passes.Run(BenchmarkRunner.SmallIndexScenario(BenchmarkRunner.MftEnumerationSmallIndexRowsPrefix, 1_000),
+        passes.Run(MftEnumerationScenario.SmallIndexScenario(MftEnumerationScenario.MftEnumerationSmallIndexRowsPrefix, 1_000),
             () => rowCalls++);
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, rowCalls);
         var unknown = Assert.ThrowsExactly<ArgumentException>(() => passes.Run("bogus"));
@@ -60,7 +69,7 @@ public partial class BenchmarkRunnerTests
                 builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
         var passes = MftEnumerationPasses.Prepare(index);
 
-        var result = passes.Run(BenchmarkRunner.MftEnumerationSearchSubtree);
+        var result = passes.Run(MftEnumerationScenario.MftEnumerationSearchSubtree);
 
         Assert.AreEqual(1, result.Count);
     }
@@ -151,10 +160,10 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
             "--iterations", "1"]), outputWriter.ToString());
 
         var output = outputWriter.ToString();
-        var exactMany = BenchmarkRunnerTests.BlockText(output, BenchmarkRunner.MftEnumerationExactMany);
+        var exactMany = BenchmarkRunnerTests.BlockText(output, MftEnumerationScenario.MftEnumerationExactMany);
         var match = Regex.Match(exactMany, @"; Matches: ([0-9]+); Above 65536 \(parallel candidate path\): yes");
         Assert.IsTrue(match.Success, exactMany);
-        Assert.IsGreaterThan(BenchmarkRunner.MftEnumerationParallelCandidateThreshold,
+        Assert.IsGreaterThan(MftEnumerationScenario.MftEnumerationParallelCandidateThreshold,
             long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), exactMany);
 
         // Each small-index sample is one hundred calls, so the covered slots are one hundred times the dump's slots.

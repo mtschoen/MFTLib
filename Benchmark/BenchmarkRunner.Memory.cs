@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using MFTLib;
 using MFTLib.Index;
+using static Benchmark.MftEnumerationScenario;
 
 namespace Benchmark;
 
@@ -84,7 +85,7 @@ public partial class BenchmarkRunner
         }
 
         var tag = CacheTag.FromStorage(input.PackedFourCc, input.TagVersion);
-        await using var index = await FileIndex.OpenAsync(CachedBlockOptions(rootKey, input.RootDirectory,
+        await using var index = await FileIndex.OpenAsync(CachedBlockOptionsFactory.Create(rootKey, input.RootDirectory,
             input.VolumeSerial, input.Producer) with
         {
             CacheDirectory = request.InputPath,

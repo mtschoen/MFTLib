@@ -1,8 +1,14 @@
 namespace Benchmark;
 
 // The scenario catalogue of `mft-enumeration`: every block name, which input it reads and how the report words it.
-public partial class BenchmarkRunner
+internal static class MftEnumerationScenario
 {
+    internal const string MftEnumerationExactName = ".git";
+    internal const string MftEnumerationSubstringName = "config";
+    internal const string MftEnumerationScan = "mft-enumeration-scan";
+    internal const string MftEnumerationRows = "mft-enumeration-rows";
+    internal const string MftEnumerationExact = "mft-enumeration-exact-name";
+    internal const string MftEnumerationSubstring = "mft-enumeration-substring-name";
     internal const string MftEnumerationRowsFiltered = "mft-enumeration-rows-filtered";
     internal const string MftEnumerationRowsExact = "mft-enumeration-rows-exact-name";
     internal const string MftEnumerationRowsSubtree = "mft-enumeration-rows-subtree";
@@ -56,7 +62,7 @@ public partial class BenchmarkRunner
         MftEnumerationSmallIndexScenarios.Contains(scenario);
 
     /// <summary>True when the block reports a row pass (rows and a name checksum) rather than a match count.</summary>
-    static bool IsMftEnumerationRowPass(string scenario) =>
+    internal static bool IsMftEnumerationRowPass(string scenario) =>
         scenario is MftEnumerationRows or MftEnumerationRowsFiltered or MftEnumerationRowsExact
             or MftEnumerationRowsSubtree || scenario.StartsWith(MftEnumerationSmallIndexRowsPrefix, StringComparison.Ordinal);
 }
