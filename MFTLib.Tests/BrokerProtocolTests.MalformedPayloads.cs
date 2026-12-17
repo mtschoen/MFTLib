@@ -12,6 +12,7 @@ public partial class BrokerProtocolTests
     // the frame prefix and kind (5), the cursor (16), the entry count (4), then the entry's fixed part.
     const int EntryFixedBytes = 46;
     const int NameLengthOffset = 5 + 16 + 4 + EntryFixedBytes - 4;
+    const int TimestampOffset = 5 + 16 + 4 + 8 + 8 + 2 + 8;
 
     static byte[] FrameWithPayload(BrokerFrameKind kind, byte[] payload)
     {
@@ -189,6 +190,17 @@ public partial class BrokerProtocolTests
         var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(frame, out _));
 
         Assert.Contains("journal entry declares", exception.Message);
+    }
+
+    [TestMethod]
+    [DataRow(-1L)]
+    [DataRow(3_155_378_976_000_000_000L)]
+    public void ReadFrame_JournalEntryWithInvalidTimestamp_ThrowsInvalidDataException(long ticks)
+    {
+        var frame = BatchFrameWithOneEntry("a.txt");
+        BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(TimestampOffset), ticks);
+
+        Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(frame, out _));
     }
 
     [TestMethod]

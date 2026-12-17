@@ -261,6 +261,26 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
+    public void ReadUsnJournal_EntryGrowthFailure_KeepsLastCompleteBufferCursor()
+    {
+        InjectUsnFailure(AllocationFailureOnGrow);
+        using var handle = FakeVolumeHandle.Create();
+        var resultPointer = MFTLibNative.NativeReadUsnJournal(handle, Cursor.NextUsn,
+            Cursor.JournalIdentifier, 0);
+        try
+        {
+            Assert.AreNotEqual(IntPtr.Zero, resultPointer);
+            var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPointer);
+            Assert.Contains("Failed to grow entry array", result.ErrorMessage);
+            Assert.AreEqual(2000L, result.NextUsn);
+        }
+        finally
+        {
+            MFTLibNative.NativeFreeUsnJournalResult(resultPointer);
+        }
+    }
+
+    [TestMethod]
     public void ReadUsnJournal_ShortSuccessBuffer_ReturnsEmpty()
     {
         UseFakeHandle();

@@ -310,8 +310,6 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
                     break;
                 }
 
-                nextUsn = bufferNextUsn;
-
                 bool grown = true;
                 ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2* usnRecord) {
                     grown = result->entryCount < capacity || GrowUsnEntries(result, capacity);
@@ -325,6 +323,7 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
                     result->nextUsn = nextUsn;
                     return result;
                 }
+                nextUsn = bufferNextUsn;
             }
 
             result->nextUsn = nextUsn;

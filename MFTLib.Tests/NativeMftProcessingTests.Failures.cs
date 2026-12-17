@@ -111,7 +111,7 @@ public partial class NativeMftProcessingTests
 
     [TestMethod]
     [TestCategory("DumpFile")]
-    public void GenerateSyntheticMFT_PlatformWriteFail_ReturnsFalse()
+    public void GenerateSyntheticMFT_PlatformWriteFail_WritesNoBytes()
     {
         // More than one buffer makes the generator observe the failed asynchronous
         // write before scheduling the final batch.
@@ -120,6 +120,7 @@ public partial class NativeMftProcessingTests
         NativeTestHooks.NativeSetFailPlatformWrite(1);
         var success = MFTLibNative.GenerateSyntheticMftSized(path, 600, 256, 1024);
         Assert.IsFalse(success, "Generation should report failure when the write fails");
+        Assert.AreEqual(0L, new FileInfo(path).Length);
     }
 
     // --- Helpers for building synthetic NTFS data ---

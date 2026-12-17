@@ -16,6 +16,15 @@ struct File {
 };
 
 namespace {
+constexpr size_t MaximumTransferBytes = 1ULL << 30;
+
+OVERLAPPED overlapped_at(uint64_t offset) {
+    OVERLAPPED overlapped{};
+    overlapped.Offset = static_cast<DWORD>(offset);
+    overlapped.OffsetHigh = static_cast<DWORD>(offset >> 32);
+    return overlapped;
+}
+
 std::wstring utf8_to_wide(const char* utf8) {
     if (utf8 == nullptr) {
         return {};
@@ -78,39 +87,39 @@ int64_t size_of(const File* file) {
 }
 
 int64_t pread_at(const File* file, void* buffer, const size_t count, const FileOffset offset) {
-    OVERLAPPED overlapped{};
-    overlapped.Offset = static_cast<DWORD>(offset.value & 0xFFFFFFFF);
-    overlapped.OffsetHigh = static_cast<DWORD>((offset.value >> 32) & 0xFFFFFFFF);
-    DWORD bytesRead = 0;
-    BOOL readOk = ReadFile(file->handle, buffer, static_cast<DWORD>(count), &bytesRead, &overlapped);
     if (ShouldFailPlatformRead()) {
-        readOk = FALSE;
-        SetLastError(ERROR_ACCESS_DENIED);
+        SetLastError(ERROR_IO_DEVICE);
+        return -1;
     }
-    if (readOk == 0) {
-        if (const DWORD errorCode = GetLastError(); errorCode != ERROR_HANDLE_EOF) {
-            return -1;
-        }
+    auto overlapped = overlapped_at(static_cast<uint64_t>(offset.value));
+    const auto length = static_cast<DWORD>((std::min)(count, MaximumTransferBytes));
+    DWORD bytesRead = 0;
+    if (!ReadFile(file->handle, buffer, length, &bytesRead, &overlapped) && GetLastError() != ERROR_HANDLE_EOF) {
+        return -1;
     }
     return bytesRead;
 }
 
 int64_t pwrite_at(const File* file, const void* buffer, const size_t count, const FileOffset offset) {
-    if (file == nullptr) {
+    if (file == nullptr || ShouldFailPlatformWrite()) {
+        SetLastError(ERROR_IO_DEVICE);
         return -1;
     }
-    OVERLAPPED overlapped{};
-    overlapped.Offset = static_cast<DWORD>(offset.value & 0xFFFFFFFF);
-    overlapped.OffsetHigh = static_cast<DWORD>((offset.value >> 32) & 0xFFFFFFFF);
-    DWORD bytesWritten = 0;
-    BOOL writeOk = WriteFile(file->handle, buffer, static_cast<DWORD>(count), &bytesWritten, &overlapped);
-    if (ShouldFailPlatformWrite()) {
-        writeOk = FALSE;
+    const auto* bytes = static_cast<const char*>(buffer);
+    size_t totalBytes = 0;
+    while (totalBytes < count) {
+        auto overlapped = overlapped_at(static_cast<uint64_t>(offset.value) + totalBytes);
+        const auto length = static_cast<DWORD>((std::min)(count - totalBytes, MaximumTransferBytes));
+        DWORD bytesWritten = 0;
+        if (!WriteFile(file->handle, bytes + totalBytes, length, &bytesWritten, &overlapped)) {
+            return -1;
+        }
+        if (bytesWritten == 0) {
+            break;
+        }
+        totalBytes += bytesWritten;
     }
-    if (writeOk == 0) {
-        return -1;
-    }
-    return bytesWritten;
+    return static_cast<int64_t>(totalBytes);
 }
 
 void close_file(File* file) {

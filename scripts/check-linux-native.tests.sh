@@ -16,11 +16,15 @@ readelf() {
     esac
 }
 nm() {
-    printf '00000000 T %s\n' OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput \
-        ParseMftRecordsWithProgress FreeMftResult
-    if [[ "${fixture_missing_export:-false}" != true ]]; then
-        printf '00000000 T GetMftNativeAbiVersion\n'
-    fi
+    local entry
+    for entry in OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput \
+        ParseMftRecordsWithProgress FreeMftResult GetMftNativeAbiVersion \
+        ParseMftRecordsStreaming ParseMftDumpInputStreaming GenerateSyntheticMftSizedUtf8 \
+        OpenMftInlineReader OpenMftDumpInlineReader ReadMftInlineContent CloseMftInlineReader; do
+        if [[ "$entry" != "${fixture_missing_export:-}" ]]; then
+            printf '00000000 T %s\n' "$entry"
+        fi
+    done
     if [[ "${fixture_coverage:-false}" == true ]]; then printf ' U __gcov_init\n'; fi
 }
 objdump() {
@@ -47,7 +51,8 @@ fixture_class=ELF32 check_case 1 'not an x86-64 ELF shared object' "$library"
 fixture_coverage=true check_case 1 'coverage instrumented' "$library"
 fixture_dynamic=' (RPATH) /fixture' check_case 1 'RPATH or RUNPATH' "$library"
 fixture_dynamic=' (RUNPATH) /fixture' check_case 1 'RPATH or RUNPATH' "$library"
-fixture_missing_export=true check_case 1 'does not export GetMftNativeAbiVersion' "$library"
+fixture_missing_export=GetMftNativeAbiVersion check_case 1 'does not export GetMftNativeAbiVersion' "$library"
+fixture_missing_export=ReadMftInlineContent check_case 1 'does not export ReadMftInlineContent' "$library"
 # With pipefail, a missing family causes the current version pipeline to exit 1.
 fixture_versions='GLIBC_2.33' check_case 1 '' "$library"
 fixture_versions='GLIBCXX_3.4.22' check_case 1 '' "$library"

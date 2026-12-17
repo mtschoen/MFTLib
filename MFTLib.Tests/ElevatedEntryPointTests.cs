@@ -265,7 +265,7 @@ public class ElevatedEntryPointTests
     [DataRow(@"c:\logs\x.log", true, true)]
     [DataRow(@"\\?\C:\logs\x.log", true, true)]
     [DataRow(@"\\?\z:\logs\x.log", true, true)]
-    [DataRow("C:/logs/x.log", true, true)]
+    [DataRow("C:/logs/x.log", true, false)]
     [DataRow(@"\\?\C:/logs/x.log", true, false)]
     [DataRow("C:logs/x.log", true, false)]
     [DataRow(@"\\.\NUL\x.log", true, false)]

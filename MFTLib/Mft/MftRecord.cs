@@ -1,3 +1,5 @@
+using MFTLib.NativeInterop;
+
 namespace MFTLib;
 
 readonly struct MftRecordFields(
@@ -24,9 +26,6 @@ readonly struct MftRecord
     const ushort InUseFlag = 1;
     const ushort DirectoryFlag = 2;
     const ushort SizeUnknownFlag = 0x8000;
-
-    // DateTime.MaxValue as a FILETIME. Anything past it makes FromFileTimeUtc throw.
-    static readonly long MaximumFileTime = DateTime.MaxValue.ToFileTimeUtc();
 
     /// <summary>
     ///     MFT segment index (the lower 48 bits of the file reference number). Stable across USN
@@ -90,18 +89,7 @@ readonly struct MftRecord
     ///     <see cref="DateTime.MinValue" />. Values beyond <see cref="DateTime.MaxValue" />
     ///     also read as MinValue to avoid overflow.
     /// </summary>
-    public DateTime ModifiedUtc
-    {
-        get
-        {
-            if (_modifiedFileTime <= 0 || _modifiedFileTime > MaximumFileTime)
-            {
-                return DateTime.MinValue;
-            }
-
-            return DateTime.FromFileTimeUtc(_modifiedFileTime);
-        }
-    }
+    public DateTime ModifiedUtc => NtfsFileTime.ToUtcOrMinValue(_modifiedFileTime);
 
     /// <summary>
     ///     The record's name. The root directory (segment 5) reads as <c>.</c> when it carried no

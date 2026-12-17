@@ -124,10 +124,8 @@ public static class ElevatedEntryPoint
             return true;
         }
 
-        var extended = path.StartsWith(@"\\?\", StringComparison.Ordinal);
-        var drive = extended ? path.AsSpan(4) : path.AsSpan();
-        return drive.Length >= 3 && char.IsAsciiLetter(drive[0]) && drive[1] == ':' &&
-               (drive[2] == '\\' || (!extended && drive[2] == '/'));
+        var drive = path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path.AsSpan(4) : path.AsSpan();
+        return drive.Length >= 3 && char.IsAsciiLetter(drive[0]) && drive[1] == ':' && drive[2] == '\\';
     }
 
     static bool IsReservedDirectoryName(string component)

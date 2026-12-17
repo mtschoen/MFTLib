@@ -1,3 +1,5 @@
+using MFTLib.NativeInterop;
+
 namespace MFTLib;
 
 readonly record struct NativeUsnJournalEntryData
@@ -60,9 +62,7 @@ readonly struct UsnJournalEntry
         ParentRecordNumber = data.ParentRecordNumber;
         SequenceNumber = data.SequenceNumber;
         Usn = data.Usn;
-        TimestampUtc = data.FileTimeTimestamp > 0
-            ? DateTime.FromFileTimeUtc(data.FileTimeTimestamp)
-            : DateTime.MinValue;
+        TimestampUtc = NtfsFileTime.ToUtcOrMinValue(data.FileTimeTimestamp);
         Reason = (UsnReason)data.Reason;
         FileAttributes = (FileAttributes)data.FileAttributes;
         FileName = data.FileName;

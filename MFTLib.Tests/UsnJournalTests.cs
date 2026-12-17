@@ -125,7 +125,10 @@ public class UsnJournalTests
     }
 
     [TestMethod]
-    public void UsnJournalEntry_ZeroTimestamp_ReturnsMinValue()
+    [DataRow(0L)]
+    [DataRow(-1L)]
+    [DataRow(2_650_467_744_000_000_000L)]
+    public void UsnJournalEntry_InvalidTimestamp_ReturnsMinValue(long fileTime)
     {
         var entry = new UsnJournalEntry(new NativeUsnJournalEntryData
         {
@@ -133,7 +136,7 @@ public class UsnJournalTests
             ParentRecordNumber = 5,
             SequenceNumber = 0,
             Usn = 100,
-            FileTimeTimestamp = 0,
+            FileTimeTimestamp = fileTime,
             Reason = (uint)UsnReason.FileCreate,
             FileAttributes = 0,
             FileName = "test.txt"

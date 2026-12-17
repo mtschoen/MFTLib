@@ -27,10 +27,6 @@ static class MftBlockRowWriter
     const uint RootRecord = 5;
     const string StringOutsidePoolMessage = "Native MFT string offset is outside its pool";
 
-    // DateTime.MaxValue as a FILETIME, past which MftRecord.ModifiedUtc reads MinValue.
-    static readonly long MaximumFileTime = DateTime.MaxValue.ToFileTimeUtc();
-    static readonly long FileTimeEpochTicks = new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
-
     sealed class WriteState(BlockFile block, MftScanOptions scanOptions, MftRowValidation validation)
     {
         internal readonly FreedRowTrust? _freedRows = scanOptions.IncludeFreed ? new FreedRowTrust(block) : null;
@@ -170,7 +166,7 @@ static class MftBlockRowWriter
         }
 
         var columns = new RowColumns((uint)entry.ParentRecordNumber, flags, entry.FileAttributes,
-            isDirectory ? 0 : entry.Size, ModifiedTicks(entry.ModifiedFileTime), entry.SequenceNumber);
+            isDirectory ? 0 : entry.Size, NtfsFileTime.ToUtcOrMinValue(entry.ModifiedFileTime).Ticks, entry.SequenceNumber);
         // A producer keeps what fits and records that something did not.
         var refusal = writer.TryWriteRowUnderAccess(access, (uint)entry.RecordNumber, name, in columns);
         if (refusal == WriteRefusal.None)
@@ -181,8 +177,4 @@ static class MftBlockRowWriter
         writer.MarkCapacityExhausted();
         return false;
     }
-
-    // MftRecord.ModifiedUtc.Ticks: zero, negative and past-DateTime.MaxValue FILETIMEs read as DateTime.MinValue.
-    static long ModifiedTicks(long fileTime) =>
-        fileTime <= 0 || fileTime > MaximumFileTime ? DateTime.MinValue.Ticks : fileTime + FileTimeEpochTicks;
 }

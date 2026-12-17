@@ -39,12 +39,16 @@ if readelf -d "$LIBRARY" | grep -Eq '\((RPATH|RUNPATH)\)'; then
     exit 1
 fi
 
-for entry in OpenMftDumpInput ParseMftDumpInput CloseMftDumpInput ParseMftRecordsWithProgress FreeMftResult GetMftNativeAbiVersion; do
-    if ! grep -Eq " T $entry\$" <<<"$SYMBOLS"; then
+INTEROP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../MFTLib/NativeInterop" && pwd)"
+# USN journal imports are Windows-only. Cross-platform declarations spell out EntryPoint.
+IMPORTS="$(grep -hF --exclude=MFTLibNative.UsnJournal.cs '[LibraryImport(LibraryName, EntryPoint = "' "$INTEROP"/MFTLibNative*.cs)"
+EXPORTS="$(awk '$2 == "T" { print $3 }' <<<"$SYMBOLS")"
+while IFS= read -r entry; do
+    if ! grep -Fxq "$entry" <<<"$EXPORTS"; then
         echo "error: the library does not export $entry." >&2
         exit 1
     fi
-done
+done < <(cut -d '"' -f 2 <<<"$IMPORTS")
 
 # The highest version of each versioned symbol family the library imports.
 highest_version() {

@@ -56,6 +56,11 @@ static partial class BrokerProtocol
         var usn = BinaryPrimitives.ReadInt64LittleEndian(span[offset..]);
         offset += 8;
         var ticks = BinaryPrimitives.ReadInt64LittleEndian(span[offset..]);
+        if ((ulong)ticks > (ulong)DateTime.MaxValue.Ticks)
+        {
+            throw new InvalidDataException("Journal entry timestamp is outside the DateTime range.");
+        }
+
         offset += 8;
         var reason = BinaryPrimitives.ReadUInt32LittleEndian(span[offset..]);
         offset += 4;
