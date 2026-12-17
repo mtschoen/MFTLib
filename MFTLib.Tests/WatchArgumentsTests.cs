@@ -360,20 +360,6 @@ public class WatchArgumentsTests
     }
 
     [TestMethod]
-    [DataRow("", false)]
-    [DataRow("C", true)]
-    [DataRow("c:", true)]
-    [DataRow("1", false)]
-    [DataRow("CC", false)]
-    [DataRow("C:x", false)]
-    [DataRow("C;", false)]
-    [DataRow("é", false)]
-    public void ArgumentReader_IsRoot_AcceptsOnlyOneDriveLetterAndOptionalColon(string text, bool expected)
-    {
-        Assert.AreEqual(expected, ArgumentReader.IsRoot(text));
-    }
-
-    [TestMethod]
     public void ArgumentReader_TextAndSupplied_ReportTheOptionsActuallyRead()
     {
         var reader = new ArgumentReader(["--name", "value", "--other"]);

@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using Microsoft.Win32.SafeHandles;
@@ -192,8 +191,9 @@ sealed class MftVolume : IDisposable
     {
         IntPtr resultPtr;
         using (var registration = new NativeProgressRegistration(progress))
+        using (var control = new NativeParseControlScope(cancellationToken, parseThreads))
         {
-            resultPtr = ParseWithControl(nativeParse, registration.Callback, parseThreads, cancellationToken);
+            resultPtr = nativeParse(control.Address, registration.Callback);
         }
 
         if (resultPtr == IntPtr.Zero)
@@ -202,39 +202,6 @@ sealed class MftVolume : IDisposable
         }
 
         return new MftResult(resultPtr, cancellationToken);
-    }
-
-    // Runs the native parse against a control block that stays at one address for the whole call:
-    // the allowance writes through to it and the token registration sets its cancellation flag,
-    // and both are released before it is freed.
-    static unsafe IntPtr ParseWithControl(
-        Func<IntPtr, NativeProgressCallback, IntPtr> nativeParse, NativeProgressCallback progress,
-        ParseThreadAllowance? parseThreads, CancellationToken cancellationToken)
-    {
-        var control = (MftParseControl*)NativeMemory.AllocZeroed((nuint)sizeof(MftParseControl));
-        try
-        {
-            parseThreads?.Attach(&control->ParseThreadAllowance);
-            try
-            {
-                var controlAddress = (IntPtr)control;
-                using var registration = cancellationToken.Register(() => RequestCancel(controlAddress));
-                return nativeParse(controlAddress, progress);
-            }
-            finally
-            {
-                parseThreads?.Detach();
-            }
-        }
-        finally
-        {
-            NativeMemory.Free(control);
-        }
-    }
-
-    static unsafe void RequestCancel(IntPtr control)
-    {
-        Volatile.Write(ref ((MftParseControl*)control)->CancelRequested, 1);
     }
 
     const uint DefaultSyntheticRecordSize = 1024;

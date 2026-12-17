@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using MFTLib.NativeInterop;
 
 namespace MFTLib;
@@ -29,29 +28,8 @@ sealed partial class UsnJournalVolume
             var resultPtr = await session.ReadBatchAsync(current, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (resultPtr == IntPtr.Zero)
-            {
-                throw new InvalidOperationException("WatchUsnJournalBatch returned null");
-            }
-
-            UsnJournalEntry[] entries;
-            UsnJournalCursor cursor;
-            try
-            {
-                var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPtr);
-                if (!string.IsNullOrEmpty(result.ErrorMessage))
-                {
-                    throw new InvalidOperationException(result.ErrorMessage);
-                }
-
-                entries = MarshalUsnEntries(result);
-                cursor = new UsnJournalCursor(result.JournalIdentifier, result.NextUsn);
-                current = cursor;
-            }
-            finally
-            {
-                MFTLibNative.NativeFreeUsnJournalResult(resultPtr);
-            }
+            var (entries, cursor) = ConsumeNativeJournalResult(resultPtr, "WatchUsnJournalBatch");
+            current = cursor;
 
             if (entries.Length == 0)
             {

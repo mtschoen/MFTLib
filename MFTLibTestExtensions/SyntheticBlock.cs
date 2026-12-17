@@ -15,7 +15,7 @@ public static class SyntheticBlock
 
     /// <summary>The file an index looks for when it warm-starts a root, so a seeded block is adopted only at this path.</summary>
     /// <param name="cacheDirectory">The cache directory the index is opened over.</param>
-    /// <param name="root">The drive letter.</param>
+    /// <param name="root">The block's root key: a volume or a directory.</param>
     /// <param name="volumeSerial">The volume serial number the index reports for the volume.</param>
     /// <returns>The full path of the root's block file.</returns>
     public static string CachedPath(string cacheDirectory, RootKey root, ulong volumeSerial)
@@ -29,7 +29,7 @@ public static class SyntheticBlock
     ///     Capacity is planned from the rows, with headroom for later edits.
     /// </summary>
     /// <param name="cacheDirectory">The cache directory, created when missing.</param>
-    /// <param name="root">The drive letter.</param>
+    /// <param name="root">The block's root key: a volume or a directory.</param>
     /// <param name="volumeSerial">The volume serial number stamped into the header.</param>
     /// <param name="options">The header values.</param>
     /// <param name="rows">The rows to write, including the root row named by <see cref="SyntheticBlockOptions.RootRow" />.</param>
@@ -50,7 +50,7 @@ public static class SyntheticBlock
     ///     does on disk.
     /// </summary>
     /// <param name="cache">The memory cache directory.</param>
-    /// <param name="root">The drive letter.</param>
+    /// <param name="root">The block's root key: a volume or a directory.</param>
     /// <param name="volumeSerial">The volume serial number stamped into the header.</param>
     /// <param name="options">The header values.</param>
     /// <param name="rows">The rows to write, including the root row named by <see cref="SyntheticBlockOptions.RootRow" />.</param>

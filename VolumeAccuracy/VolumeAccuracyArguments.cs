@@ -1,9 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using MFTLib.Index;
 
 namespace VolumeAccuracy;
 
 /// <summary>The parsed command line: one drive letter and its options.</summary>
-sealed record VolumeAccuracyArguments(string Drive, int Examples, string? ReportFile, bool CompareLastWrite,
+sealed record VolumeAccuracyArguments(VolumeKey Volume, int Examples, string? ReportFile, bool CompareLastWrite,
     bool IncludeFreed)
 {
     const int DefaultExamples = 5;
@@ -21,14 +22,15 @@ sealed record VolumeAccuracyArguments(string Drive, int Examples, string? Report
         var compareLastWrite = reader.Flag("--compare-last-write");
         var includeFreed = reader.Flag("--include-freed");
         var positionals = reader.Positionals();
+        var volume = default(VolumeKey);
         error = reader.Error ?? positionals switch
         {
             not { Count: 1 } => "Expected exactly one drive letter.",
-            _ when !ArgumentReader.IsRoot(positionals[0]) => $"'{positionals[0]}' is not a drive letter.",
+            _ when !VolumeKey.TryParse(positionals[0], out volume) => $"'{positionals[0]}' is not a drive letter.",
             _ => null
         };
         parsed = error is null
-            ? new VolumeAccuracyArguments(char.ToUpperInvariant(positionals[0][0]).ToString(), examples, reportFile, compareLastWrite, includeFreed)
+            ? new VolumeAccuracyArguments(volume, examples, reportFile, compareLastWrite, includeFreed)
             : null;
         return parsed is not null;
     }

@@ -73,9 +73,15 @@ sealed partial class UsnJournalVolume
         ObjectDisposedException.ThrowIf(_volumeHandle.IsClosed, this);
         var resultPtr = MFTLibNative.NativeReadUsnJournal(_volumeHandle, since.NextUsn, since.JournalIdentifier,
             (uint)maximumBufferReads);
+        return ConsumeNativeJournalResult(resultPtr, "ReadUsnJournal");
+    }
+
+    static (UsnJournalEntry[] Entries, UsnJournalCursor Cursor) ConsumeNativeJournalResult(
+        IntPtr resultPtr, string operation)
+    {
         if (resultPtr == IntPtr.Zero)
         {
-            throw new InvalidOperationException("ReadUsnJournal returned null");
+            throw new InvalidOperationException($"{operation} returned null");
         }
 
         try
@@ -120,15 +126,15 @@ sealed partial class UsnJournalVolume
             var fileName = new string((char*)(ptr + 42), 0, fileNameLength);
             var sequenceNumber = *(ushort*)(ptr + 562);
 
-            entries[i] = new UsnJournalEntry(new NativeUsnJournalEntryData
+            entries[i] = new UsnJournalEntry(new UsnJournalEntryOptions
             {
                 RecordNumber = recordNumber,
                 ParentRecordNumber = parentRecordNumber,
                 SequenceNumber = sequenceNumber,
                 Usn = usn,
-                FileTimeTimestamp = timestamp,
-                Reason = reason,
-                FileAttributes = fileAttributes,
+                TimestampUtc = NtfsFileTime.ToUtcOrMinValue(timestamp),
+                Reason = (UsnReason)reason,
+                FileAttributes = (FileAttributes)fileAttributes,
                 FileName = fileName
             });
         }

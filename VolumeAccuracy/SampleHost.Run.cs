@@ -44,7 +44,7 @@ partial class SampleHost
         {
             var source = MftIndexSources.FromLocalVolumes(new MftScanOptions { IncludeFreed = parsed.IncludeFreed });
             // aislop-ignore-next-line csharp-sync-over-async -- the console entry point has no synchronization context, so blocking cannot deadlock
-            return RunSourceAsync(parsed, source, new VolumeKey(parsed.Drive[0]), CancellationToken.None).GetAwaiter().GetResult();
+            return RunSourceAsync(parsed, source, parsed.Volume, CancellationToken.None).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {

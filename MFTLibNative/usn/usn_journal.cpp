@@ -10,8 +10,11 @@
     #include "../mft_api.h"
     #include "../internal.h"
     #include "../core/exception_barrier.h"
+    #include "../core/platform.h"
 
 namespace {
+constexpr DWORD UsnReadBufferSize = 64 * 1024;
+
 template <typename Operation>
 UsnJournalResult* UsnResultBoundary(Operation operation, const int64_t startUsn) noexcept {
     UsnJournalResult* result = nullptr;
@@ -39,6 +42,14 @@ uint8_t* AllocatePages(const size_t byteCount) {
     return ShouldFailAllocation()
                ? nullptr
                : static_cast<uint8_t*>(VirtualAlloc(nullptr, byteCount, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+}
+
+bool TryAllocateReadBuffer(mftlib::platform::AlignedBuffer& buffer, UsnJournalResult* result) {
+    if (!ShouldFailAllocation() && buffer.TryReserve(UsnReadBufferSize)) {
+        return true;
+    }
+    SetErrorMessage(result->errorMessage, L"Failed to allocate read buffer");
+    return false;
 }
 
 READ_USN_JOURNAL_DATA_V1 MakeReadRequest(const int64_t startUsn, const uint64_t journalIdentifier,
@@ -187,7 +198,7 @@ void CopyUsnRecordToEntry(UsnJournalEntry& entry, const USN_RECORD_V2* usnRecord
 }
 
 // Doubles result's entry array (copying existing entries). On allocation failure sets
-// errorMessage and returns false; the caller must release its read buffer and bail.
+// errorMessage and returns false; the caller must stop reading.
 bool GrowUsnEntries(UsnJournalResult* result, uint64_t& capacity) {
     const uint64_t newCapacity = capacity * 2;
     auto* grown = reinterpret_cast<UsnJournalEntry*>(AllocatePages(newCapacity * sizeof(UsnJournalEntry)));
@@ -261,15 +272,8 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
         [&](UsnJournalResult* result) {
             result->journalIdentifier = journalIdentifier;
 
-            constexpr size_t readBufferSize = 64ULL * 1024;
-            auto* readBuffer = AllocatePages(readBufferSize);
-            const NativeScopeExit buffer([&] {
-                if (readBuffer != nullptr) {
-                    VirtualFree(readBuffer, 0, MEM_RELEASE);
-                }
-            });
-            if (readBuffer == nullptr) {
-                SetErrorMessage(result->errorMessage, L"Failed to allocate read buffer");
+            mftlib::platform::AlignedBuffer readBuffer;
+            if (!TryAllocateReadBuffer(readBuffer, result)) {
                 return result;
             }
 
@@ -293,7 +297,7 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
                 DWORD bytesReturned = 0;
                 const BOOL success = UsnDeviceIoControl(
                     volumeHandle, FSCTL_READ_USN_JOURNAL, IoBuffer{&readData, static_cast<DWORD>(sizeof(readData))},
-                    IoBuffer{readBuffer, static_cast<DWORD>(readBufferSize)}, &bytesReturned, nullptr);
+                    IoBuffer{readBuffer.data(), UsnReadBufferSize}, &bytesReturned, nullptr);
                 if (success == 0) {
                     ApplyUsnReadError(result, GetLastError(), L"FSCTL_READ_USN_JOURNAL failed");
                     break;
@@ -304,14 +308,14 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
                 }
 
                 int64_t bufferNextUsn;
-                memcpy(&bufferNextUsn, readBuffer, sizeof(int64_t));
+                memcpy(&bufferNextUsn, readBuffer.data(), sizeof(int64_t));
 
                 if (bufferNextUsn == nextUsn) {
                     break;
                 }
 
                 bool grown = true;
-                ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2* usnRecord) {
+                ForEachUsnRecord(readBuffer.data(), bytesReturned, [&](const USN_RECORD_V2* usnRecord) {
                     grown = result->entryCount < capacity || GrowUsnEntries(result, capacity);
                     if (grown) {
                         CopyUsnRecordToEntry(result->entries[result->entryCount], usnRecord);
@@ -348,15 +352,8 @@ EXPORT UsnJournalResult* WatchUsnJournalBatchCancelable(const HANDLE volumeHandl
             result->journalIdentifier = journalIdentifier;
             result->nextUsn = startUsn;
 
-            constexpr size_t readBufferSize = 64ULL * 1024;
-            auto* readBuffer = AllocatePages(readBufferSize);
-            const NativeScopeExit buffer([&] {
-                if (readBuffer != nullptr) {
-                    VirtualFree(readBuffer, 0, MEM_RELEASE);
-                }
-            });
-            if (readBuffer == nullptr) {
-                SetErrorMessage(result->errorMessage, L"Failed to allocate read buffer");
+            mftlib::platform::AlignedBuffer readBuffer;
+            if (!TryAllocateReadBuffer(readBuffer, result)) {
                 return result;
             }
 
@@ -378,7 +375,7 @@ EXPORT UsnJournalResult* WatchUsnJournalBatchCancelable(const HANDLE volumeHandl
             DWORD bytesReturned = 0;
             BOOL success = UsnDeviceIoControl(
                 volumeHandle, FSCTL_READ_USN_JOURNAL, IoBuffer{&readData, static_cast<DWORD>(sizeof(readData))},
-                IoBuffer{readBuffer, static_cast<DWORD>(readBufferSize)}, &bytesReturned, &overlapped);
+                IoBuffer{readBuffer.data(), UsnReadBufferSize}, &bytesReturned, &overlapped);
 
             DWORD error = success != FALSE ? ERROR_SUCCESS : GetLastError();
             if (success == FALSE && error == ERROR_IO_PENDING) {
@@ -394,7 +391,7 @@ EXPORT UsnJournalResult* WatchUsnJournalBatchCancelable(const HANDLE volumeHandl
                 return result;
             }
 
-            PopulateWatchEntries(result, readBuffer, bytesReturned);
+            PopulateWatchEntries(result, readBuffer.data(), bytesReturned);
             return result;
         },
         startUsn);

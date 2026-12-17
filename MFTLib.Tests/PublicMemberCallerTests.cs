@@ -30,31 +30,35 @@ public class PublicMemberCallerTests
     static readonly Dictionary<string, string> ExemptMembers = new(StringComparer.Ordinal)
     {
         ["property MFTLib.Index.WatchFault.IsRecovering : System.Boolean"] =
-            "file-wizard FileWizard/JournalWatcher.cs and git-wizard GitWizard/Watch/IndexVolumeChangeSource.cs classify automatic fault recovery",
+            "file-wizard FileWizard/JournalWatcher.cs and git-wizard GitWizard/Watch/IndexVolumeChangeSource.Faults.cs classify automatic fault recovery",
         ["type MFTLib.BrokerDiagnostics"] =
-            "file-wizard file-wizard/ProgramEntry.cs and FileWizardMaui/App.xaml.cs enable broker diagnostics at startup",
+            "file-wizard file-wizard/ProgramEntry.cs and FileWizardUI/Program.cs enable broker diagnostics at startup",
         ["method MFTLib.BrokerDiagnostics.Enable(System.String, System.String) : System.Void"] =
-            "file-wizard file-wizard/ProgramEntry.cs and FileWizardMaui/App.xaml.cs enable broker diagnostics at startup",
+            "file-wizard file-wizard/ProgramEntry.cs and FileWizardUI/Program.cs enable broker diagnostics at startup",
         ["method MFTLib.BrokerSession.DisposeAsync() : System.Threading.Tasks.ValueTask"] =
-            "reached through IAsyncDisposable, so no IL names it; file-wizard file-wizard/BrokerSmoke.cs disposes the session with await using",
+            "reached through IAsyncDisposable, so sample IL does not name it; file-wizard FileWizard/IndexSession.cs also calls DisposeAsync directly",
         ["method MFTLib.Index.CacheDirectory.EnsureCreated(System.String) : System.IO.DirectoryInfo"] =
             "file-wizard FileWizard/ContentHashSidecar.cs creates the cache directory before it writes beside it",
         ["method MFTLib.Index.CacheTag.ToString() : System.String"] =
-            "reached through string interpolation, which emits no member reference; file-wizard file-wizard/BlockCacheCatalog.cs:98 and git-wizard GitWizard/MftIndexCacheStatusFormatter.cs:50 print the stored and requested tags",
+            "file-wizard file-wizard/BlockCacheCatalog.cs:137 formats tags through interpolation and git-wizard GitWizard/MftIndexCacheStatusFormatter.cs:69 explicitly formats the stored tag",
         ["property MFTLib.Index.RootBlockStatus.Generation : System.UInt64"] =
-            "file-wizard FileWizardMaui.Logic/DuplicateNameCounter.cs skips a duplicate-name recount when no root's Generation changed (lands in file-wizard's 0.3.0 pin-bump pull request)",
-        ["method MFTLib.Index.VolumeKey.TryParse(System.String, MFTLib.Index.VolumeKey&) : System.Boolean"] =
-            "Owner-approved consumer migrations: file-wizard FileWizard/DriveSelectionParser.cs and FileWizard/FileWizardSettings.cs parse CLI and saved volume specs; git-wizard GitWizard/MftIndexSession.Windows.cs NormalizeVolume parses requested volumes",
+            "file-wizard FileWizardUI.Logic/DuplicateNameCounter.cs skips a duplicate-name recount when no root's Generation changed",
+        ["property MFTLib.Index.IndexRow.Root : MFTLib.Index.RootKey"] =
+            "file-wizard FileWizard/Containers/ContainerIndexer.cs records the owning root when gathering archive candidates",
+        ["method MFTLib.Index.VolumeKey..ctor(System.Char) : System.Void"] =
+            "file-wizard file-wizard/BlockCacheCatalog.cs converts selected drive letters to volume keys for cache inspection",
+        ["method MFTLib.Index.VolumeKey.op_Implicit(System.Char) : MFTLib.Index.VolumeKey"] =
+            "file-wizard file-wizard/CliJournalDefaults.cs passes a drive letter to BrokerSession.GrowUsnJournalAsync",
         ["property MFTLib.Index.VolumeKey.Letter : System.Char"] =
             "file-wizard file-wizard/JournalCommand.cs reads the drive letter for --enlarge-journal, and git-wizard GitWizard/Watch/IndexVolumeChangeSource.cs reads watched roots' volume letters for startup error and catch-up tracking",
         ["method MFTLib.Index.RootKey.FromDirectory(System.String) : MFTLib.Index.RootKey"] =
-            "file-wizard FileWizard/FileIndexHost.cs DriveFor and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the key of a walked folder to select its root",
-        ["property MFTLib.Index.RootKey.IsVolume : System.Boolean"] =
-            "git-wizard GitWizard/Watch/IndexVolumeChangeSource.Journals.cs checks drive.Root.IsVolume before caching the indexed volume root path for live change path rewriting",
+            "file-wizard FileWizard/DirectoryWalkRoot.cs and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the root key of a walked folder",
+        ["method MFTLib.Index.RootKey.TryGetVolume(MFTLib.Index.VolumeKey&) : System.Boolean"] =
+            "file-wizard FileWizard/IndexedRootEditor.cs checks for a volume when rendering an indexed root",
         ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions) : System.IO.FileStream"] =
-            "file-wizard FileWizard/ContentFileReader.cs opens each hashed file with file.Open(FileAccess.Read, options) (lands in file-wizard's 0.3.0 pin-bump pull request)",
+            "docs/api-decisions.md retains the overload for stream options with default last-access behavior; file-wizard FileWizard/ContentFileReader.cs uses the overload with explicit last-access behavior",
         ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions, System.Boolean) : System.IO.FileStream"] =
-            "file-wizard FileWizard/ContentFileReader.cs and FileWizard/ContentPrefilter.cs open each content read (edge check and full hash) with preserveLastAccess set from its read settings (lands in file-wizard's pull request after this one merges)",
+            "file-wizard FileWizard/ContentFileReader.cs and FileWizard/ContentPrefilter.cs preserve last access on full hash and edge reads",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =
@@ -62,13 +66,13 @@ public class PublicMemberCallerTests
         ["method MFTLib.Index.RootKey.GetHashCode() : System.Int32"] =
             "reached through dictionary and set keys, which emits no member reference; both consumers key per-root state by RootKey",
         ["method MFTLib.Index.JournalCheckpointLoss.TryGetGrowthTarget(MFTLib.UsnJournalSettings&) : System.Boolean"] =
-            "file-wizard FileWizard/JournalGrowth.cs TargetOf extracts the target journal settings for growth planning, and git-wizard GitWizard/Watch/VolumeArmResult.cs JournalWarning checks whether a checkpoint loss supplies a growth target",
+            "file-wizard FileWizard/JournalGrowth.cs extracts target journal settings for growth planning, and git-wizard GitWizard/Watch/VolumeArmResult.cs checks for a growth target",
         ["type MFTLib.Index.DirectoryWalkOptions"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk returns DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.DirectoryWalkOptions..ctor() : System.Void"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
-            "git-wizard GitWizard/GitWizardApi.IndexDiscovery.cs ScanByNames (lands in git-wizard's 0.3.0 pin-bump pull request) answers its four discovery names with one call per volume",
+            "git-wizard GitWizard/GitWizardApi.IndexDiscovery.cs answers its discovery names with one exact-name query",
         ["property MFTLib.Index.SearchQuery.NamePattern : System.String"] =
             "file-wizard FileWizard/IndexSearchQuery.cs supplies the pattern via the constructor; the property exposes it and lets callers replace it in a with expression while preserving filters",
         ["property MFTLib.Index.SearchQuery.MatchMode : MFTLib.Index.NameMatchMode"] =
@@ -78,7 +82,7 @@ public class PublicMemberCallerTests
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryAttributes : System.IO.FileAttributes"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PrunedDirectoryAttributes to FileAttributes.Hidden when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNamePatterns : System.Collections.Generic.IReadOnlyCollection`1<System.Text.RegularExpressions.Regex>"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs (git-wizard issue 441, lands in git-wizard's 0.3.0 pin-bump pull request) prunes .git directories case-insensitively across platforms",
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs prunes .git directories case-insensitively across platforms",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNames : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
             "no consumer sets it; the library's own walk reads it (DirectoryWalkOptions, EnumerationDirectoryReader, ScanShape), and api-decisions.md keeps it as the exact-name hash lookup beside PrunedDirectoryNamePatterns",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryPaths : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
@@ -95,7 +99,7 @@ public class PublicMemberCallerTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["MFTLib.Index.FileEntry.NoBuffering"] =
-                "file-wizard FileWizard/UnbufferedContentReader.cs keeps a private copy of this flag, used from FileWizard/ContentFileReader.cs, which the file-wizard 0.3.0 pin-bump pull request replaces with FileEntry.NoBuffering"
+                "file-wizard FileWizard/ContentFileReader.cs opens large-file reads with FileEntry.NoBuffering for FileWizard/UnbufferedContentReader.cs"
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // Coverlet rewrites the copy of MFTLib.dll next to the tests during a coverage run, which changes the IL the gate

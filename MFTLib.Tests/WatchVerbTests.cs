@@ -203,14 +203,6 @@ public sealed partial class WatchVerbTests : IDisposable
         }
     };
 
-    SampleHost DirectoryViewHost(List<string> lines)
-    {
-        var host = HostOver(lines.Add);
-        host._volumes = () =>
-            [new WindowsVolume(new VolumeKey('X'), TemporaryDirectoryPath + Path.DirectorySeparatorChar, DriveType.Fixed)];
-        return host;
-    }
-
     [TestMethod]
     public async Task Run_JournalGrowthOnADirectoryRoot_GrowsTheJournalOfItsVolume()
     {
@@ -226,7 +218,7 @@ public sealed partial class WatchVerbTests : IDisposable
             AllocationDelta = 4096
         };
 
-        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
+        var result = await HostOver(lines.Add).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         Assert.Contains(
@@ -251,7 +243,7 @@ public sealed partial class WatchVerbTests : IDisposable
             CacheDirectory = Path.Combine(TemporaryDirectoryPath, "cache")
         };
 
-        var result = await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
+        var result = await HostOver(lines.Add).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
         Assert.Contains("Journal X: maximum size 8000, allocation delta 2000", lines, string.Join(Environment.NewLine, lines));
@@ -300,7 +292,7 @@ public sealed partial class WatchVerbTests : IDisposable
             Producer = ProducerSelection.WalkOnly
         };
 
-        await DirectoryViewHost(lines).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
+        await HostOver(lines.Add).RunThroughBrokerAsync(arguments, session, TestContext.CancellationToken);
 
         Assert.Contains(line => line.Contains("with no USN journal", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
     }

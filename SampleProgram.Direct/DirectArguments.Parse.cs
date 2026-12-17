@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using MFTLib.Index;
 
 namespace SampleProgram.Direct;
 
@@ -19,7 +20,7 @@ sealed partial record DirectArguments
         var source = reader.Text("--source") ?? "local";
         var directories = reader.Flag("--directories");
         var files = reader.Flag("--files");
-        var candidate = new DirectArguments(verb, string.Empty)
+        var candidate = new DirectArguments(verb, default)
         {
             Source = source.Equals("dump", StringComparison.OrdinalIgnoreCase) ? SourceKind.Dump : SourceKind.Local,
             DumpFile = reader.Text("--dump-file"),
@@ -40,13 +41,15 @@ sealed partial record DirectArguments
             Count = reader.Integer("--count") ?? DefaultCount
         };
         var positionals = reader.Positionals();
-        error = reader.Error ?? Validate(candidate, source, directories && files, positionals) ?? NotApplicable(verb, arguments[0], reader.Supplied);
+        var volume = default(VolumeKey);
+        error = reader.Error ?? Validate(candidate, source, directories && files, positionals, out volume)
+            ?? NotApplicable(verb, arguments[0], reader.Supplied);
         if (error is not null)
         {
             return false;
         }
 
-        parsed = candidate with { Drive = char.ToUpperInvariant(positionals[0][0]).ToString() };
+        parsed = candidate with { Volume = volume };
         return true;
     }
 
@@ -57,12 +60,14 @@ sealed partial record DirectArguments
         return stray is null ? null : $"Option {stray} does not apply to {verbName.ToLowerInvariant()}.";
     }
 
-    static string? Validate(DirectArguments candidate, string source, bool bothKinds, IReadOnlyList<string> positionals)
+    static string? Validate(DirectArguments candidate, string source, bool bothKinds, IReadOnlyList<string> positionals,
+        out VolumeKey volume)
     {
+        volume = default;
         return positionals switch
         {
             not { Count: 1 } => "Expected exactly one drive letter.",
-            _ when !ArgumentReader.IsRoot(positionals[0]) => $"'{positionals[0]}' is not a drive letter.",
+            _ when !VolumeKey.TryParse(positionals[0], out volume) => $"'{positionals[0]}' is not a drive letter.",
             _ when candidate.Source is SourceKind.Local && !source.Equals("local", StringComparison.OrdinalIgnoreCase) => $"Unknown source {source}.",
             _ when candidate.Source is SourceKind.Dump && candidate.DumpFile is null => "--source dump needs --dump-file PATH.",
             _ when candidate.Source is SourceKind.Local && candidate.DumpFile is not null => "--dump-file needs --source dump.",

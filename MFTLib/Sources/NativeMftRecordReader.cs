@@ -92,23 +92,15 @@ sealed unsafe class NativeMftRecordReader : IDisposable
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        var control = (IntPtr)NativeMemory.AllocZeroed((nuint)sizeof(MftParseControl));
-        try
+        using var control = new NativeParseControlScope(cancellationToken);
+        var state = new ReadState(Math.Min(requests.Length, BatchRequests), kind, control.Address, sink, cancellationToken);
+        var batchStart = 0;
+        while (batchStart < requests.Length)
         {
-            using var registration = cancellationToken.Register(() => RequestCancel(control));
-            var state = new ReadState(Math.Min(requests.Length, BatchRequests), kind, control, sink, cancellationToken);
-            var batchStart = 0;
-            while (batchStart < requests.Length)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var slice = requests.Slice(batchStart, Math.Min(BatchRequests, requests.Length - batchStart));
-                ReadBatch(slice, batchStart, state);
-                batchStart += slice.Length;
-            }
-        }
-        finally
-        {
-            NativeMemory.Free((void*)control);
+            cancellationToken.ThrowIfCancellationRequested();
+            var slice = requests.Slice(batchStart, Math.Min(BatchRequests, requests.Length - batchStart));
+            ReadBatch(slice, batchStart, state);
+            batchStart += slice.Length;
         }
     }
 
@@ -226,11 +218,6 @@ sealed unsafe class NativeMftRecordReader : IDisposable
         }
 
         return buffer.AsSpan((int)answer.ContentOffset, (int)answer.ContentLength);
-    }
-
-    static void RequestCancel(IntPtr control)
-    {
-        Volatile.Write(ref ((MftParseControl*)control)->CancelRequested, 1);
     }
 
     public void Dispose() => _handle.Dispose();

@@ -311,12 +311,15 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     [TestMethod]
     [DataRow("C", true)]
     [DataRow("c:", true)]
+    [DataRow(@"c:\", true)]
+    [DataRow(" c:/ ", true)]
     [DataRow("1", false)]
     [DataRow("CC", false)]
     [DataRow("C:x", false)]
     [DataRow("C;", false)]
+    [DataRow("é", false)]
     [DataRow("", false)]
-    public void Parse_OnlyOneLetterOrALetterAndAColon_IsADriveToken(string token, bool isDrive)
+    public void Parse_AcceptsVolumeRootSpellings(string token, bool isDrive)
     {
         Assert.AreEqual(isDrive, VolumeAccuracyArguments.TryParse([token], out _, out _));
     }
@@ -327,8 +330,8 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         Assert.IsTrue(VolumeAccuracyArguments.TryParse(["e", "--examples", "9", "--report", "out.txt", "--compare-last-write"], out var parsed, out var error), error);
         Assert.IsTrue(VolumeAccuracyArguments.TryParse(["E:"], out var defaults, out _));
 
-        Assert.AreEqual(new VolumeAccuracyArguments("E", 9, "out.txt", true, false), parsed);
-        Assert.AreEqual(new VolumeAccuracyArguments("E", 5, null, false, false), defaults);
+        Assert.AreEqual(new VolumeAccuracyArguments('E', 9, "out.txt", true, false), parsed);
+        Assert.AreEqual(new VolumeAccuracyArguments('E', 5, null, false, false), defaults);
         Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--source", "dump"], out _, out var sourceError));
         Assert.AreEqual("Unknown option --source.", sourceError);
         Assert.IsFalse(VolumeAccuracyArguments.TryParse(["E", "--count", "3"], out _, out var strayError));

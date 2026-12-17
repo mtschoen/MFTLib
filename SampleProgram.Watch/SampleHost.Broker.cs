@@ -197,7 +197,16 @@ partial class SampleHost
                     WriteRootDetail(index.Status);
                     break;
                 case WatchVerb.Journal:
-                    var volume = JournalVolumeOf(index, root, cancellationToken);
+                    if (!root.IsVolume && (status.Producer != ProducerKind.Mft || status.Volume is null))
+                    {
+                        throw new InvalidOperationException($"Root {root} is a directory with no USN journal.");
+                    }
+
+                    if (status.Volume is not { } volume)
+                    {
+                        throw new InvalidOperationException($"Root {root} has no USN journal.");
+                    }
+
                     await WriteJournalAsync(session, index, volume, parsed, cancellationToken).ConfigureAwait(false);
                     break;
             }
@@ -212,32 +221,6 @@ partial class SampleHost
 
         await _output.WriteLineAsync(string.Empty).ConfigureAwait(false);
         return succeeded;
-    }
-
-    // The volume whose journal serves a root: the volume itself, or, for a directory root read from the MFT, the volume
-    // holding the folder. Entry paths render under the real volume root (links already followed), so the longest
-    // volume root that prefixes the root entry's path names it. A walked directory has no journal.
-    VolumeKey JournalVolumeOf(FileIndex index, RootKey root, CancellationToken cancellationToken)
-    {
-        if (root.TryGetVolume(out var volume))
-        {
-            return volume;
-        }
-
-        if (index.Status.Producer == ProducerKind.Mft)
-        {
-            var path = index.RootEntry(cancellationToken).Path;
-            var holder = _volumes()
-                .Where(candidate => path.StartsWith(candidate.RootDirectory, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(candidate => candidate.RootDirectory.Length)
-                .FirstOrDefault();
-            if (holder is not null)
-            {
-                return holder.Volume;
-            }
-        }
-
-        throw new InvalidOperationException($"Root {root} is a directory with no USN journal.");
     }
 
     // Reports each drive as its OpenAsync completes, one self-describing line per drive. Reports can overlap or arrive out

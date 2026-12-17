@@ -421,6 +421,7 @@ EXPORT void SetUsnWatchPipe(const HANDLE handle, const HANDLE beforeIssue, const
     g_usnIssued = issued;
     g_usnGateReadNumber = gateReadNumber;
 }
+#endif
 EXPORT void ResetTestState() {
     NativeBoundary(
         [&] {
@@ -443,6 +444,7 @@ EXPORT void ResetTestState() {
             ClearRecordedParseThreadCounts();
             g_cancelCheckCountdownArmed = false;
             g_cancelCheckCountdown = 0;
+#ifdef _WIN32
             g_usnIoFailError = 0;
             g_usnIoFailCountdown = 0;
             g_usnIoHead = 0;
@@ -455,37 +457,12 @@ EXPORT void ResetTestState() {
             g_usnCancelFoundRequest = FALSE;
             g_usnGateReadNumber = 0;
             g_usnCallCount = 0;
-        },
-        [](const wchar_t*) {});
-}
 #else
-EXPORT void ResetTestState() {
-    NativeBoundary(
-        [&]() {
-            g_maximumThreads = 0;
-            g_allocationFailureCountdown = 0;
-            g_exceptionMode = 0;
-            g_readFailCountdown = 0;
-            g_readFailMask = 0;
-            g_readFailMaskCalls = 0;
-            g_failFileSize = 0;
-            g_failPlatformReadCountdown = 0;
-            g_failPlatformWrite = 0;
             g_interruptedIoMode = 0;
             g_interruptedIoRemaining = 0;
             g_interruptedIoCalls = 0;
-            g_volumeRecordSizeOverride = 0;
-            g_inlineSegmentProbeCounting = false;
-            g_inlineSegmentProbes = 0;
-            g_volumeSectorAlignmentOverride = 0;
-            g_volumeMemoryAlignmentOverride = 0;
-            g_bouncedVolumeReads = 0;
-            SetVolumeMemorySource(nullptr, nullptr, 0);
-            ClearRecordedParseThreadCounts();
-            g_cancelCheckCountdownArmed = false;
-            g_cancelCheckCountdown = 0;
+#endif
         },
         [](const wchar_t*) {});
 }
-#endif
 }

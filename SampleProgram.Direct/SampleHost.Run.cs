@@ -63,7 +63,7 @@ partial class SampleHost
     static MftIndexSource CreateSourceNative(DirectArguments parsed)
     {
         return parsed.Source is SourceKind.Dump
-            ? MftIndexSources.FromMftDumpFile(parsed.DumpFile ?? throw new ArgumentException("A dump source needs a dump file."), char.ToUpperInvariant(parsed.Drive[0]))
+            ? MftIndexSources.FromMftDumpFile(parsed.DumpFile ?? throw new ArgumentException("A dump source needs a dump file."), parsed.Volume)
             : MftIndexSources.FromLocalVolumes(ScanOptions(parsed));
     }
 

@@ -1221,14 +1221,16 @@ branches on `DriveType`, `IsReady` and `Format` instead of parsing the reason te
 **Reason:** provenance, cache backing and journal position each need one vocabulary; data-supplier types keep Source/Sources and row positions keep slot terminology.
 **Revisit only if:** a concrete consumer needs a distinct concept these names cannot express.
 
-## Live watch is MFT-only in 0.3.0; walked roots refresh by age
+## Live watch is MFT-only in 0.3.0; walked roots refresh when asked
 
 **Decision (2026-10-20):** in MFTLib 0.3.0, live watch is an MFT-only feature. Enumeration (directory-walk)
-roots report `RootWatchStatus.IsSupported` false. Their refresh contract is rescan-by-age: a consumer
-compares `RootBlockStatus.ScanTimestamp` with its own maximum age and calls `FileIndex.RescanAsync`
-(file-wizard's `CacheFreshness` does this). Live watch for enumeration roots is deferred to 0.4.0.
+roots report `RootWatchStatus.IsSupported` false. Their list is as old as `RootBlockStatus.ScanTimestamp`
+until the consumer calls `FileIndex.RescanAsync`. Live watch for enumeration roots is deferred to 0.4.0.
 
-**Reason:** neither consumer needs it for 0.3.0: file-wizard refreshes by age, and git-wizard keeps its own
+**Update (owner ruling 2026-12-17):** file-wizard shows the scan age of a walked root and the user starts the
+rescan; no walk starts by itself. This replaces the earlier rescan-by-age contract.
+
+**Reason:** neither consumer needs it for 0.3.0: file-wizard rescans on request, and git-wizard keeps its own
 Linux fanotify watch. The draft design (issue comment 129571) also still has an unsolved Windows problem:
 `FileSystemWatcher` cannot prune, so heavy `.git` and `node_modules` activity overflows its buffer and turns
 overflow-then-rescan into a rescan loop.

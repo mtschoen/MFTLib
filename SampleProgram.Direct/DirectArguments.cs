@@ -1,3 +1,5 @@
+using MFTLib.Index;
+
 namespace SampleProgram.Direct;
 
 enum DirectVerb { Scan, Search, Tree, Children, Open, Largest, DuplicateNames, Content }
@@ -6,7 +8,7 @@ enum DirectVerb { Scan, Search, Tree, Children, Open, Largest, DuplicateNames, C
 enum SourceKind { Local, Dump }
 
 /// <summary>The parsed command line: a verb, one drive letter, the source and the verb's flags.</summary>
-sealed partial record DirectArguments(DirectVerb Verb, string Drive)
+sealed partial record DirectArguments(DirectVerb Verb, VolumeKey Volume)
 {
     internal const int DefaultLimit = 50;
     const int DefaultCount = 10;

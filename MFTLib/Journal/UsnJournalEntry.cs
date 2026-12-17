@@ -1,18 +1,4 @@
-using MFTLib.NativeInterop;
-
 namespace MFTLib;
-
-readonly record struct NativeUsnJournalEntryData
-{
-    public required ulong RecordNumber { get; init; }
-    public required ulong ParentRecordNumber { get; init; }
-    public required ushort SequenceNumber { get; init; }
-    public required long Usn { get; init; }
-    public required long FileTimeTimestamp { get; init; }
-    public required uint Reason { get; init; }
-    public required uint FileAttributes { get; init; }
-    public required string FileName { get; init; }
-}
 
 /// <summary>One decoded NTFS USN change-journal record.</summary>
 readonly struct UsnJournalEntry
@@ -56,21 +42,8 @@ readonly struct UsnJournalEntry
     /// <summary>Determines whether this record reports either half of a rename operation.</summary>
     public bool IsRename => (Reason & (UsnReason.RenameOldName | UsnReason.RenameNewName)) != 0;
 
-    internal UsnJournalEntry(NativeUsnJournalEntryData data)
-    {
-        RecordNumber = data.RecordNumber;
-        ParentRecordNumber = data.ParentRecordNumber;
-        SequenceNumber = data.SequenceNumber;
-        Usn = data.Usn;
-        TimestampUtc = NtfsFileTime.ToUtcOrMinValue(data.FileTimeTimestamp);
-        Reason = (UsnReason)data.Reason;
-        FileAttributes = (FileAttributes)data.FileAttributes;
-        FileName = data.FileName;
-    }
-
     /// <summary>
-    ///     Construct a USN journal entry from already-decoded values, for callers that
-    ///     produce entries outside the native marshaling path.
+    ///     Construct a USN journal entry from decoded values.
     /// </summary>
     /// <param name="options">Already-decoded journal values to copy into the entry.</param>
     internal UsnJournalEntry(UsnJournalEntryOptions options)

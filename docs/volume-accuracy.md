@@ -20,6 +20,8 @@ Release, then run the executable from a terminal:
   few examples, and no raw listing is ever committed.
 - `--compare-last-write` also compares last-write times (off by default).
 
+`DRIVE` takes a drive letter with an optional colon and optional trailing slash or backslash.
+
 An elevated run writes its console output to `output.log` beside the executable, as Direct's local-volume verbs do. With `MFTLIB_SAMPLE_UNATTENDED=1` an unelevated Windows run
 refuses with exit 1 and no prompt ([elevation](elevation.md)). The exit
 code is 0 when no unexplained class has a count, 3 when one does, 2 for a command-line error and 1 for a failure.

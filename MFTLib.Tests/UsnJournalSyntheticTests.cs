@@ -119,9 +119,13 @@ public partial class UsnJournalSyntheticTests
     public void ReadUsnJournal_SyntheticSuccess_ParsesEntries()
     {
         UseFakeHandle();
-        QueueSuccess(UsnReadBuffers.Build(2000,
+        var timestamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var buffer = UsnReadBuffers.Build(2000,
             (100, 5, 1000, 0x00000100u, "newfile.txt"),
-            (200, 5, 1500, 0x00000200u, "deleted.txt")));
+            (200, 5, 1500, 0x00000200u, "deleted.txt"));
+        BitConverter.GetBytes(timestamp.ToFileTimeUtc()).CopyTo(buffer, sizeof(long) + 32);
+        BitConverter.GetBytes((uint)FileAttributes.Archive).CopyTo(buffer, sizeof(long) + 52);
+        QueueSuccess(buffer);
         QueueSuccess(UsnReadBuffers.Build(2000)); // same nextUsn, zero records → break
 
         using var volume = MftVolume.Open('C');
@@ -129,10 +133,34 @@ public partial class UsnJournalSyntheticTests
 
         Assert.HasCount(2, entries);
         Assert.AreEqual(100UL, entries[0].RecordNumber);
+        Assert.AreEqual(5UL, entries[0].ParentRecordNumber);
+        Assert.AreEqual(1000L, entries[0].Usn);
+        Assert.AreEqual(timestamp, entries[0].TimestampUtc);
+        Assert.AreEqual(DateTimeKind.Utc, entries[0].TimestampUtc.Kind);
+        Assert.AreEqual(FileAttributes.Archive, entries[0].FileAttributes);
         Assert.AreEqual("newfile.txt", entries[0].FileName);
         Assert.AreEqual(200UL, entries[1].RecordNumber);
+        Assert.AreEqual(DateTime.MinValue, entries[1].TimestampUtc);
         Assert.AreEqual("deleted.txt", entries[1].FileName);
         Assert.AreEqual(2000L, cursor.NextUsn);
+    }
+
+    [TestMethod]
+    [DataRow(-1L)]
+    [DataRow(2_650_467_744_000_000_000L)]
+    public void ReadUsnJournal_UnrepresentableTimestamp_ReadsAsMinValue(long fileTime)
+    {
+        UseFakeHandle();
+        var buffer = UsnReadBuffers.Build(2000, (100, 5, 1000, 0x00000100u, "newfile.txt"));
+        BitConverter.GetBytes(fileTime).CopyTo(buffer, sizeof(long) + 32);
+        QueueSuccess(buffer);
+        QueueSuccess(UsnReadBuffers.Build(2000));
+
+        using var volume = MftVolume.Open('C');
+        var (entries, _) = volume.Journal.ReadUsnJournalBounded(Cursor, 0);
+
+        Assert.HasCount(1, entries);
+        Assert.AreEqual(DateTime.MinValue, entries[0].TimestampUtc);
     }
 
     [TestMethod]

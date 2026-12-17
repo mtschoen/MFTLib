@@ -17,9 +17,6 @@ partial class SampleHost
         }
     }
 
-    // The volumes the host knows; tests replace it with synthetic ones.
-    internal Func<IEnumerable<WindowsVolume>> _volumes = EnumerateDrives;
-
     internal bool TryChooseDrives(
         ref WatchArguments parsed,
         IEnumerable<WindowsVolume> availableDrives)

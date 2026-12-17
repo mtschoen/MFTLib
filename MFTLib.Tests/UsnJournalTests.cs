@@ -102,49 +102,6 @@ public class UsnJournalTests
     }
 
     [TestMethod]
-    public void UsnJournalEntry_PositiveTimestamp_ParsesAsDateTime()
-    {
-        // 2020-01-01 00:00:00 UTC as FILETIME
-        var filetime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc();
-        var entry = new UsnJournalEntry(new NativeUsnJournalEntryData
-        {
-            RecordNumber = 1,
-            ParentRecordNumber = 5,
-            SequenceNumber = 0,
-            Usn = 100,
-            FileTimeTimestamp = filetime,
-            Reason = (uint)UsnReason.FileCreate,
-            FileAttributes = 0x20,
-            FileName = "timestamped.txt"
-        });
-
-        Assert.AreEqual(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), entry.TimestampUtc);
-        Assert.AreEqual(100L, entry.Usn);
-        Assert.AreEqual(5UL, entry.ParentRecordNumber);
-        Assert.AreEqual(FileAttributes.Archive, entry.FileAttributes);
-    }
-
-    [TestMethod]
-    [DataRow(0L)]
-    [DataRow(-1L)]
-    [DataRow(2_650_467_744_000_000_000L)]
-    public void UsnJournalEntry_InvalidTimestamp_ReturnsMinValue(long fileTime)
-    {
-        var entry = new UsnJournalEntry(new NativeUsnJournalEntryData
-        {
-            RecordNumber = 1,
-            ParentRecordNumber = 5,
-            SequenceNumber = 0,
-            Usn = 100,
-            FileTimeTimestamp = fileTime,
-            Reason = (uint)UsnReason.FileCreate,
-            FileAttributes = 0,
-            FileName = "test.txt"
-        });
-        Assert.AreEqual(DateTime.MinValue, entry.TimestampUtc);
-    }
-
-    [TestMethod]
     public void UsnJournalEntry_Create_RoundTripsDecodedValues()
     {
         var timestamp = new DateTime(2021, 6, 15, 12, 30, 0, DateTimeKind.Utc);

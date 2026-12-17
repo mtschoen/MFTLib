@@ -8,7 +8,7 @@ partial class SampleHost
     Task<int> RunVerbAsync(DirectArguments parsed, CancellationToken cancellationToken)
     {
         var source = CreateSourceNative(parsed);
-        RootKey? root = parsed.Source is SourceKind.Dump ? null : new VolumeKey(parsed.Drive[0]);
+        RootKey? root = parsed.Source is SourceKind.Dump ? null : parsed.Volume;
         return RunSourceAsync(parsed, source, root, cancellationToken);
     }
 
@@ -68,39 +68,33 @@ partial class SampleHost
     // One mixed-row pass explains what the scan retained without materializing names or entry lists.
     void WriteInventory(FileIndex index, CancellationToken cancellationToken)
     {
-        var counts = new Dictionary<RootKey, (long Files, long Directories, long Deleted)>();
-        var freshness = new Dictionary<RootKey, (long UnknownSize, long UnknownLastWrite, long Hidden, DateTime Newest)>();
+        long files = 0, directories = 0, deleted = 0;
+        long unknownSize = 0, unknownLastWrite = 0, hidden = 0;
+        var newest = DateTime.MinValue;
         foreach (var row in index.EnumerateRows(new SearchQuery(null) { IncludeDeleted = true }, cancellationToken))
         {
-            counts.TryGetValue(row.Root, out var count);
             if (row.IsDeleted)
             {
-                count.Deleted++;
+                deleted++;
             }
             else if (row.IsDirectory)
             {
-                count.Directories++;
+                directories++;
             }
             else
             {
-                count.Files++;
-                freshness.TryGetValue(row.Root, out var seen);
-                seen.UnknownSize += row.IsSizeKnown ? 0 : 1;
-                seen.UnknownLastWrite += row.IsLastWriteTimeKnown ? 0 : 1;
-                seen.Hidden += (row.Attributes & FileAttributes.Hidden) != 0 ? 1 : 0;
-                seen.Newest = row.IsLastWriteTimeKnown && row.LastWriteTime > seen.Newest ? row.LastWriteTime : seen.Newest;
-                freshness[row.Root] = seen;
+                files++;
+                unknownSize += row.IsSizeKnown ? 0 : 1;
+                unknownLastWrite += row.IsLastWriteTimeKnown ? 0 : 1;
+                hidden += (row.Attributes & FileAttributes.Hidden) != 0 ? 1 : 0;
+                newest = row.IsLastWriteTimeKnown && row.LastWriteTime > newest ? row.LastWriteTime : newest;
             }
-
-            counts[row.Root] = count;
         }
 
-        var root = index.Status;
+        var root = index.Status.Root;
         cancellationToken.ThrowIfCancellationRequested();
-        counts.TryGetValue(root.Root, out var rootCount);
-        _output.WriteLine($"{root.Root}: {rootCount.Files} live files, {rootCount.Directories} live directories, {rootCount.Deleted} retained deleted rows");
-        freshness.TryGetValue(root.Root, out var rootSeen);
-        _output.WriteLine($"{root.Root}: {rootSeen.UnknownSize} files with unknown size, {rootSeen.UnknownLastWrite} with unknown last-write time, {rootSeen.Hidden} hidden, newest known last write {rootSeen.Newest:u}");
+        _output.WriteLine($"{root}: {files} live files, {directories} live directories, {deleted} retained deleted rows");
+        _output.WriteLine($"{root}: {unknownSize} files with unknown size, {unknownLastWrite} with unknown last-write time, {hidden} hidden, newest known last write {newest:u}");
     }
 
     /// <summary>The query a search runs: every flag lands on the matching <see cref="SearchQuery" /> member.</summary>

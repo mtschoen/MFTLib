@@ -30,7 +30,7 @@ public class DirectArgumentsTests
             "--stream", "--limit", "7", "--include-freed");
 
         Assert.AreEqual(DirectVerb.Search, parsed.Verb);
-        Assert.AreEqual("C", parsed.Drive);
+        Assert.AreEqual(new VolumeKey('C'), parsed.Volume);
         Assert.AreEqual("*.log", parsed.Name);
         Assert.IsTrue(parsed.Exact);
         Assert.IsTrue(parsed.CaseSensitive);
@@ -45,6 +45,14 @@ public class DirectArgumentsTests
         Assert.IsTrue(parsed.IncludeFreed);
         Assert.AreEqual(SourceKind.Local, parsed.Source);
         Assert.IsTrue(parsed.RequiresElevation);
+    }
+
+    [TestMethod]
+    [DataRow(@"c:\")]
+    [DataRow(" c:/ ")]
+    public void TryParse_AcceptsVolumeRootSpellings(string drive)
+    {
+        Assert.AreEqual(new VolumeKey('C'), Parse("scan", drive).Volume);
     }
 
     [TestMethod]
@@ -99,7 +107,6 @@ public class DirectArgumentsTests
     [DataRow(new[] { "search", "C", "D" }, "Expected exactly one drive letter.")]
     [DataRow(new[] { "search", "1" }, "'1' is not a drive letter.")]
     [DataRow(new[] { "search", "Cjunk" }, "'Cjunk' is not a drive letter.")]
-    [DataRow(new[] { "search", "C:\\" }, "'C:\\' is not a drive letter.")]
     [DataRow(new[] { "search", "C", "--limit", "99999999999" }, "Option --limit must be at most 2147483647.")]
     [DataRow(new[] { "tree", "C", "--depth", "-1" }, "Option --depth needs a whole number, not '-1'.")]
     [DataRow(new[] { "search", "C", "--verbose" }, "Unknown option --verbose.")]

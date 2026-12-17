@@ -36,7 +36,7 @@ public sealed class SyntheticCacheSlot : IDisposable
 
     /// <summary>Takes ownership of the root's cache slot until the returned slot is disposed.</summary>
     /// <param name="cacheDirectory">The cache directory, created when missing.</param>
-    /// <param name="root">The drive letter.</param>
+    /// <param name="root">The block's root key: a volume or a directory.</param>
     /// <param name="volumeSerial">The volume serial number the index reports for the volume.</param>
     /// <returns>The held slot.</returns>
     /// <exception cref="ArgumentException"><paramref name="cacheDirectory" /> is null or empty.</exception>
@@ -53,7 +53,7 @@ public sealed class SyntheticCacheSlot : IDisposable
     ///     index opened over that directory finds the slot owned as it would on disk. The lock is a name there, not a file.
     /// </summary>
     /// <param name="cache">The memory cache directory.</param>
-    /// <param name="root">The drive letter.</param>
+    /// <param name="root">The block's root key: a volume or a directory.</param>
     /// <param name="volumeSerial">The volume serial number the index reports for the volume.</param>
     /// <returns>The held slot.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="cache" /> is null.</exception>

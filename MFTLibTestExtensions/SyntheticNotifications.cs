@@ -112,13 +112,11 @@ public static class SyntheticNotifications
     /// <param name="root">The root whose block is being produced.</param>
     /// <param name="phase">The current stage of the scan.</param>
     /// <param name="writtenRowCount">
-    ///     Records scanned during parsing, rows transferred during intermediate transfer samples, or rows written during enumeration.
-    ///     The final broker transfer sample uses the known parsing total, otherwise the block row count, raised to at least the maximum parsing count.
-    ///     Finished samples carry the final block row count on success, otherwise zero.
+    ///     Rows written while enumerating, records processed while scanning, zero while indexing,
+    ///     or the final block's row count on successful completion (zero on failure or cancellation).
     /// </param>
     /// <param name="expectedRowCount">
-    ///     Expected total scanned records during parsing or transferred rows during intermediate transfer samples, when known; otherwise null.
-    ///     The final broker transfer sample uses the known parsing total, otherwise the block row count, raised to at least the maximum parsing count.
+    ///     Expected number of MFT slots while scanning, when known; otherwise null.
     /// </param>
     /// <param name="currentDirectory">The directory being enumerated, or null.</param>
     /// <param name="outcome">The terminal outcome on a finished sample; otherwise null.</param>
