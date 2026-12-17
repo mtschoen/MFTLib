@@ -199,8 +199,9 @@ public sealed partial class FileIndex
             string message;
             lock (StateLock)
             {
-                // A block with no borrowable root is a directory view whose directory is out of the block.
-                var state = _view.Block is { View.IsDirectoryView: true } ? RootState.Offline : _view.Scan.BlocklessState;
+                // A block published after the reader was refused leaves the blockless state the refusal saw.
+                var described = _view.Scan.DescribeLocked(_view).State;
+                var state = described == RootState.Ready ? _view.Scan.BlocklessState : described;
                 message = $"Root {_view.Root} has no block (state: {state}).";
             }
 
