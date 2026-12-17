@@ -202,7 +202,7 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         batchOnT.Release();
         await consumed.WaitAsync(TestContext.CancellationToken);
 
-        var change = harness.Changes.Single(candidate => candidate.Path.EndsWith("held.txt", StringComparison.Ordinal));
+        var change = harness.Changes.Single(candidate => candidate.Name == "held.txt");
         Assert.AreEqual("held.txt", change.Entry.Name);
         Assert.AreEqual(700L, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block.Header.UsnNextUsn);
         Assert.IsNull(harness.RootFor('T').Watch.FailureMessage);

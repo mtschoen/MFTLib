@@ -7,8 +7,11 @@ namespace MFTLib.Index;
 ///     same batch or a later batch creates a different file in the deleted file's row slot, the
 ///     handle reads <see cref="FileEntry.IsDeleted" /> and refuses its row columns, so read
 ///     <see cref="Path" />, <see cref="PreviousPath" /> and <see cref="Timestamp" /> for the facts of the event.
-///     <see cref="Path" /> is the path this change happened at, captured at the mutation,
-///     and <see cref="PreviousPath" /> is the full path a rename or move came from.
+///     <see cref="Path" /> is the full path this change happened at, captured at the mutation, and
+///     <see cref="PreviousPath" /> is the full path a rename or move came from. Each is null when the row's
+///     ancestry could not be walked up to the root (a detached row, a broken or cyclic parent link, or a chain deeper
+///     than the supported depth), so a string that is present is always a location; <see cref="Name" /> is
+///     the row's own name, captured at the same moment, and is always present.
 ///     <see cref="Timestamp" /> is the UTC timestamp of the USN journal record that
 ///     produced this change, captured at the mutation like <see cref="Path" />: it does
 ///     not move when a later record in the same batch (including a coalesced close record)
@@ -22,16 +25,17 @@ public sealed record FileChange
     /// <summary>Creates one applied change.</summary>
     /// <param name="kind">What happened to the entry.</param>
     /// <param name="entry">A live handle to the changed entry.</param>
-    /// <param name="path">The path this change happened at.</param>
+    /// <param name="site">The full path and name this change happened at.</param>
     /// <param name="timestamp">The UTC timestamp of the journal record that produced this change.</param>
     /// <param name="previousPath">The full path a rename or move came from; otherwise null.</param>
-    internal FileChange(FileChangeKind kind, FileEntry entry, string path, DateTime timestamp,
+    internal FileChange(FileChangeKind kind, FileEntry entry, ChangeSite site, DateTime timestamp,
         string? previousPath = null)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(site.Name);
         Kind = kind;
         Entry = entry;
-        Path = path;
+        Path = site.Path;
+        Name = site.Name;
         Timestamp = timestamp;
         PreviousPath = previousPath;
     }
@@ -47,12 +51,21 @@ public sealed record FileChange
     /// </summary>
     public FileEntry Entry { get; init; }
 
-    /// <summary>The path this change happened at, captured at the mutation.</summary>
-    public string Path { get; init; }
+    /// <summary>
+    ///     The full path this change happened at, captured at the mutation; null when the ancestry could not be
+    ///     walked up to the root, in which case <see cref="Name" /> is all there is to show.
+    /// </summary>
+    public string? Path { get; init; }
+
+    /// <summary>The name of the changed file at the mutation, never a path and never null.</summary>
+    public string Name { get; init; }
 
     /// <summary>When the change happened, from the journal record rather than the clock at delivery; always UTC.</summary>
     public DateTime Timestamp { get; init; }
 
-    /// <summary>The full path a rename or move came from; otherwise null.</summary>
+    /// <summary>
+    ///     The full path a rename or move came from. Null for every other <see cref="Kind" />, and for a
+    ///     <see cref="FileChangeKind.Renamed" /> change whose previous ancestry could not be walked up to the root.
+    /// </summary>
     public string? PreviousPath { get; init; }
 }

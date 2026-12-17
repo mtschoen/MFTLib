@@ -905,7 +905,7 @@ nothing beyond the record's attributes (`Modified` when the reason is new to the
 superseded answer (the record is free or carries another sequence number) leaves the name
 and parent to the journal's later records, which delete the row; an unreadable answer, a
 lookup that failed or a batch with no answer for the file detaches the row
-(`BlockLayout.DetachedParentRow`, reported `Renamed` to its bare name), because its parent
+(`BlockLayout.DetachedParentRow`, reported `Renamed` with the bare name and no path), because its parent
 can no longer be verified. A row the index never had is written with the resolved name and
 parent and reported `Created`. A link change keeps the row's size and last-write
 observations: adding or removing a link changes names only. A direct journal apply

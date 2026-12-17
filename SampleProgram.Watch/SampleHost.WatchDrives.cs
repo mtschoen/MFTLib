@@ -156,7 +156,7 @@ partial class SampleHost
             var isSameFile = counter.Add(change.Entry);
             // The entry handle is live, so its columns are unreadable once a later change reuses its row slot;
             // the change's own path is the fact of this event.
-            _output.WriteLine($"  {change.Kind}: {change.Path}{(change.PreviousPath is { } previous ? $" (was {previous})" : string.Empty)} at {change.Timestamp:u}{(isSameFile ? ", same file as the previous change" : string.Empty)}, file id {change.Entry.GetHashCode():x8}, root {change.Entry.Root}, entry {Path.GetFileName(change.Path)}");
+            _output.WriteLine($"  {change.Kind}: {change.Path ?? $"{change.Name} (path not resolved)"}{(change.PreviousPath is { } previous ? $" (was {previous})" : string.Empty)} at {change.Timestamp:u}{(isSameFile ? ", same file as the previous change" : string.Empty)}, file id {change.Entry.GetHashCode():x8}, root {change.Entry.Root}, entry {change.Name}");
         };
     }
 

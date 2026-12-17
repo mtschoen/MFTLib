@@ -443,7 +443,7 @@ superseded anchor with `ArgumentException`, and reading overwritten row columns 
 `IsDirectory`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`) throws `InvalidOperationException`.
 Equality (`Equals`, `GetHashCode`, `==`, `!=`) compares the view's root block, row index and sequence
 number. A rename or move of the same file keeps its sequence number, so its handles stay live. `FileChange.Entry`
-of a `Deleted` notification whose slot was later reused reports `IsDeleted`; callers read `FileChange.Path`,
+of a `Deleted` notification whose slot was later reused reports `IsDeleted`; callers read `FileChange.Name`, `Path`,
 `PreviousPath` and `Timestamp` for the event facts.
 
 **Reason:** NTFS reuses MFT segment numbers when creating new files after deletions. Because `FileEntry` already
@@ -1901,3 +1901,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** a consumer cannot set the marker itself, because MFTLib opens the handle. In [file-wizard issue 1335](/schoen/file-wizard/issues/1335)'s timing run a content search over old timestamps took 1,413 s on drive C and 252 s on drive F, and with the marker 778 s and 176 s. A `bool` is the whole choice a caller makes; the refusal fallback is the library's, so no consumer needs to count or react to it.
 
 **Revisit only if:** a consumer needs to know which files refused the marker.
+
+## `FileChange.Path` and `PreviousPath` are null when the ancestry cannot be rooted, and `FileChange.Name` is the display name
+
+**Decision (public API review, 2026-12-16):** `FileChange.Path` is `string?` and `PreviousPath` stays `string?`; each is a full path or null, never a bare name or a relative path. They are null when the row's parent chain does not reach the root: a detached row, a broken or cyclic parent link, or a chain deeper than `BlockLayout.MaximumPathDepth`. `FileChange.Name` is the changed file's own name captured at the same moment and is never null. A `Renamed` change always has a previous location, so `PreviousPath` null on `Renamed` means the old ancestry could not be rooted; every other kind has no previous path, as before. A pending delete whose ancestry cannot be rooted stores only its name in the row's name column, so the later `Deleted` also reports no path. Damaged ancestry still never fails a batch or the watch.
+
+**Reason:** the journal mutator put a bare name or a detached relative path in the same string as a full path, so a consumer could not tell a location from a name: git-wizard's `IsOutermostChange` parsed it as a rooted path and file-wizard applied path-based ignore rules to it. A nullable string forces the consumer to decide, and `Kind` already says whether a previous location exists, so no flag or second property is added beside a string that can be wrong. `Name` replaces file-wizard's read of the live `Entry.Name`, which is unreadable once the slot is reused.
+
+**Revisit only if:** a consumer needs the previous name of a rename whose old ancestry cannot be rooted.

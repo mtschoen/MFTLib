@@ -175,7 +175,7 @@ var options = new FileIndexOptions
 };
 
 await using var index = await FileIndex.OpenAsync(options, cancellationToken);
-index.Changed += change => Console.WriteLine($"{change.Kind}: {change.Path}");
+index.Changed += change => Console.WriteLine($"{change.Kind}: {change.Path ?? change.Name}");
 index.WatchFaulted += fault => Console.Error.WriteLine(
     $"Volume {fault.Volume}: {fault.Kind}, automatic recovery: {fault.IsRecovering}");
 

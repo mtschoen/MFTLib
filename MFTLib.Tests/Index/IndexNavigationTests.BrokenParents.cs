@@ -52,8 +52,9 @@ public partial class IndexNavigationTests
             Assert.IsNull(entry.Parent);
             Assert.IsFalse(IsUnder(snapshot[0].Block, file, 5));
             Assert.IsFalse(IsUnder(snapshot[0].Block, file, 0));
-            Assert.AreEqual("TypeDB.mem.xml",
-                IndexNavigation.BuildChangePath(new PinnedRootBlock(snapshot[0], snapshot[0].Block), file));
+            var site = IndexNavigation.BuildChangeSite(new PinnedRootBlock(snapshot[0], snapshot[0].Block), file);
+            Assert.IsNull(site.Path);
+            Assert.AreEqual("TypeDB.mem.xml", site.Name);
         }
         finally
         {

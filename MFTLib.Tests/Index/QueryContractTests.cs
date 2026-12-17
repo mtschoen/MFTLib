@@ -38,8 +38,9 @@ public class QueryContractTests
     public void FileChange_CarriesThePreviousPathOnlyForRenames()
     {
         var moment = new DateTime(2026, 9, 17, 12, 0, 0, DateTimeKind.Utc);
-        var created = new FileChange(FileChangeKind.Created, default, "T:\\", moment);
-        var renamed = new FileChange(FileChangeKind.Renamed, default, "T:\\renamed.txt", moment, "T:\\before.txt");
+        var created = new FileChange(FileChangeKind.Created, default, new ChangeSite("T:\\", "T:\\"), moment);
+        var renamed = new FileChange(FileChangeKind.Renamed, default, new ChangeSite("T:\\renamed.txt", "renamed.txt"), moment,
+            "T:\\before.txt");
 
         Assert.IsNull(created.PreviousPath);
         Assert.AreEqual("T:\\before.txt", renamed.PreviousPath);

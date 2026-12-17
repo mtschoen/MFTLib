@@ -265,7 +265,8 @@ public sealed class JournalMutatorParentLinkTests : IAsyncDisposable
         Assert.IsTrue(_block.Rows[(int)ChildRow].IsInUse && !_block.Rows[(int)ChildRow].IsDeleted);
         var change = changes.Single();
         Assert.AreEqual(FileChangeKind.Renamed, change.Kind, "the close record of the cycle changes nothing more");
-        Assert.AreEqual(ChildName, change.Path);
+        Assert.IsNull(change.Path);
+        Assert.AreEqual(ChildName, change.Name);
         Assert.AreEqual(Path.Combine(TestRootDirectory.For('T'), "OldVersion", ChildName), change.PreviousPath);
     }
 

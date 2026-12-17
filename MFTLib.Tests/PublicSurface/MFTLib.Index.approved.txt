@@ -109,7 +109,8 @@ MFTLib.Index.FileChange :: method public static op_Equality(MFTLib.Index.FileCha
 MFTLib.Index.FileChange :: method public static op_Inequality(MFTLib.Index.FileChange? left, MFTLib.Index.FileChange? right) : bool
 MFTLib.Index.FileChange :: property public Entry { get; init; } : MFTLib.Index.FileEntry
 MFTLib.Index.FileChange :: property public Kind { get; init; } : MFTLib.Index.FileChangeKind
-MFTLib.Index.FileChange :: property public Path { get; init; } : string
+MFTLib.Index.FileChange :: property public Name { get; init; } : string
+MFTLib.Index.FileChange :: property public Path { get; init; } : string?
 MFTLib.Index.FileChange :: property public PreviousPath { get; init; } : string?
 MFTLib.Index.FileChange :: property public Timestamp { get; init; } : System.DateTime
 MFTLib.Index.FileChange :: type public sealed class : System.IEquatable<MFTLib.Index.FileChange>

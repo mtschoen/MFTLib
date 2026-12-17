@@ -67,7 +67,9 @@ public class FileIndexWatchFaultTests
         Assert.AreNotEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
         Assert.AreNotEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
         Assert.HasCount(nestedDirectoryCount + 1, harness.Changes);
-        Assert.IsTrue(harness.Changes.All(change => !string.IsNullOrEmpty(change.Path)));
+        Assert.IsTrue(harness.Changes.All(change => !string.IsNullOrEmpty(change.Name)));
+        Assert.IsTrue(harness.Changes.Any(change => change.Path is null), "a chain past the depth cap has no path");
+        Assert.IsNotNull(harness.Changes.Single(change => change.Name == "shallow.txt").Path);
         Assert.AreEqual(5000L, harness.BlockFor('T').Header.UsnNextUsn);
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "no recovery restarted the watch");
 

@@ -106,7 +106,8 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
             ], journalIdentifier: 7, nextUsn: BatchNextUsn);
 
             Assert.HasCount(2, changes);
-            Assert.AreEqual("past-the-cap.txt", changes[0].Path);
+            Assert.IsNull(changes[0].Path);
+            Assert.AreEqual("past-the-cap.txt", changes[0].Name);
             Assert.AreEqual(Path.Combine(TestRootDirectory.For('T'), "shallow.txt"), changes[1].Path);
             Assert.AreEqual(BatchNextUsn, block.Header.UsnNextUsn);
             Assert.ThrowsExactly<InvalidDataException>(() => changes[0].Entry.Path);

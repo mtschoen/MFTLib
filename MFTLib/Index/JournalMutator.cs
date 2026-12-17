@@ -23,9 +23,9 @@ namespace MFTLib.Index;
 ///     rename inside one open cycle (NTFS writes one record pair per rename and requires no
 ///     close between renames) carries a new name or parent and classifies again; only the
 ///     repetition of the applied name and parent is the echo.
-///     Change paths come from <see cref="IndexNavigation.BuildChangePath" />, which never fails on content: a parent
-///     chain that cannot be rendered degrades that one change to the bare name, so the batch still commits and the
-///     cursor still advances.
+///     Change sites come from <see cref="IndexNavigation.BuildChangeSite" />, which never fails on content: a parent
+///     chain that cannot be rooted degrades that one change to its name without a path, so the batch still commits
+///     and the cursor still advances.
 /// </summary>
 sealed partial class JournalMutator
 {
@@ -243,9 +243,7 @@ sealed partial class JournalMutator
 
         // A pending row stores its pre-move full path verbatim in the name column, so completing
         // the tombstone never walks a parent chain that may have been renamed or reused since.
-        var path = (flags & RowFlags.DeletePending) != 0
-            ? NamePool.ReadRowName(Writer.Block, rowIndex).ToString()
-            : IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex);
+        var site = IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex);
         var refusal = Writer.MarkTombstone(rowIndex);
         if (refusal != WriteRefusal.None)
         {
@@ -253,7 +251,7 @@ sealed partial class JournalMutator
         }
 
         return ApplyOutcome.Applied(new FileChange(FileChangeKind.Deleted, FileEntry.Create(Written(rootBlock), rowIndex),
-            path, entry.TimestampUtc));
+            site, entry.TimestampUtc));
     }
 
     /// <summary>
@@ -277,7 +275,7 @@ sealed partial class JournalMutator
         if (hydrated)
         {
             return ApplyOutcome.Applied(new FileChange(FileChangeKind.Created,
-                FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex),
+                FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex),
                 entry.TimestampUtc));
         }
 
@@ -312,7 +310,7 @@ sealed partial class JournalMutator
         Writer.InvalidateDeletedDescendants(rowIndex);
 
         return ApplyOutcome.Applied(new FileChange(FileChangeKind.Created, FileEntry.Create(Written(rootBlock), rowIndex),
-            IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex), entry.TimestampUtc));
+            IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex), entry.TimestampUtc));
     }
 
     /// <summary>Moves the row to <paramref name="name" /> under <paramref name="parentRecordNumber" />.</summary>
@@ -324,14 +322,15 @@ sealed partial class JournalMutator
             return ApplyOutcome.Refused(WriteRefusal.Slots, growable: false);
         }
 
-        var previousPath = IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex);
+        var previousSite = IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex);
+        var previousPath = previousSite.Path;
         if (_isDeletePendingRename(Writer.Block, parentRecordNumber, name))
         {
-            var pendingRefusal = Writer.MarkDeletePending(rowIndex, previousPath);
+            var pendingRefusal = Writer.MarkDeletePending(rowIndex, previousPath ?? previousSite.Name);
             return pendingRefusal != WriteRefusal.None
                 ? ApplyOutcome.Refused(pendingRefusal)
                 : ApplyOutcome.Applied(new FileChange(FileChangeKind.DeletePending,
-                    FileEntry.Create(Written(rootBlock), rowIndex), previousPath, entry.TimestampUtc));
+                    FileEntry.Create(Written(rootBlock), rowIndex), previousSite, entry.TimestampUtc));
         }
 
         // A refused rename leaves the row whole: the record's attributes are not applied without its name.
@@ -343,7 +342,7 @@ sealed partial class JournalMutator
 
         Writer.UpdateRowMetadata(rowIndex, (uint)entry.FileAttributes, FreshnessFor(classification));
         return ApplyOutcome.Applied(new FileChange(FileChangeKind.Renamed,
-            FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex),
+            FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex),
             entry.TimestampUtc, previousPath));
     }
 
@@ -368,7 +367,7 @@ sealed partial class JournalMutator
         Writer.UpdateRowMetadata(rowIndex, (uint)entry.FileAttributes, FreshnessFor(classification));
         Hooks._beforeModificationPath?.Invoke();
         return ApplyOutcome.Applied(new FileChange(FileChangeKind.Modified, FileEntry.Create(Written(rootBlock), rowIndex),
-            IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex), entry.TimestampUtc));
+            IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex), entry.TimestampUtc));
     }
 
     static RowFreshness FreshnessFor(UsnReason classification)

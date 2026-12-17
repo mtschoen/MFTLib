@@ -5,7 +5,7 @@ namespace MFTLib.Index;
 ///     row whose parent is itself, caps at <see cref="BlockLayout.MaximumPathDepth" />, and
 ///     never revisits a row already seen on this walk, so a cyclic parent column yields a
 ///     truncated path instead of a hang. Depth exhaustion throws <see cref="InvalidDataException" />
-///     from <see cref="BuildPath" /> and degrades to the bare name in <see cref="BuildChangePath" />.
+///     from <see cref="BuildPath" /> and reports no path in <see cref="BuildChangeSite" />.
 ///     A parent link is followed only into a row that <see cref="IsParentRow" /> accepts; any other
 ///     link is broken, exactly like an out-of-range one.
 /// </summary>
@@ -66,20 +66,23 @@ static class IndexNavigation
     }
 
     /// <summary>
-    ///     The path a journal change reports. A parent chain that does not end within
-    ///     <see cref="BlockLayout.MaximumPathDepth" /> hops cannot be rendered; that change reports the row's bare
-    ///     name, as a detached row does, so one corrupt chain degrades one change instead of failing the batch.
+    ///     Where a journal change happened: the row's name, and its full path when the parent chain reaches the
+    ///     root. A detached row, a broken or cyclic link, and a chain that does not end within
+    ///     <see cref="BlockLayout.MaximumPathDepth" /> hops cannot be rooted; that change reports no path, so one
+    ///     corrupt chain degrades one change instead of failing the batch. A delete-pending row stores its pre-move full
+    ///     path as its name; a stored name without a separator is a path that was never rooted.
     ///     It reads the block the journal writer wrote, so the row and its names come from one mapping.
     /// </summary>
     /// <exception cref="InvalidOperationException">The root block has no configured root directory.</exception>
-    internal static string BuildChangePath(PinnedRootBlock pinned, uint rowIndex)
+    internal static ChangeSite BuildChangeSite(PinnedRootBlock pinned, uint rowIndex)
     {
-        return TryBuildPath(pinned, rowIndex)
-               ?? NamePool.ReadRowName(pinned.Block, rowIndex).ToString();
+        var name = LastPathSegmentString(NamePool.ReadRowName(pinned.Block, rowIndex));
+        var path = TryBuildPath(pinned, rowIndex, requireRoot: true);
+        return new ChangeSite(path == name ? null : path, name);
     }
 
     // The rendered path, or null when the parent chain does not end within the depth limit.
-    static string? TryBuildPath(PinnedRootBlock pinned, uint rowIndex)
+    static string? TryBuildPath(PinnedRootBlock pinned, uint rowIndex, bool requireRoot = false)
     {
         var (rootBlock, block) = pinned;
         if (rowIndex < block.Header.RowCount)
@@ -92,7 +95,12 @@ static class IndexNavigation
         }
 
         var segments = new ParentChainBuffer(stackalloc uint[ParentChainBuffer.StackCapacity]);
-        if (!TryCollectSegments(block, rowIndex, ref segments, out var isDetached))
+        if (!TryCollectSegments(block, rowIndex, ref segments, out var isDetached, out var isLooped))
+        {
+            return null;
+        }
+
+        if (isLooped && requireRoot)
         {
             return null;
         }
@@ -100,7 +108,7 @@ static class IndexNavigation
         // Nothing above a broken parent link is verified, including for descendants of that link.
         if (isDetached)
         {
-            return rootBlock.Kind.JoinPath(block, string.Empty, segments.Values);
+            return requireRoot ? null : rootBlock.Kind.JoinPath(block, string.Empty, segments.Values);
         }
 
         if (rootBlock.RootDirectoryPath is not { } rootDirectoryPath)
@@ -142,10 +150,11 @@ static class IndexNavigation
     }
 
     // Collects the name chain upward until a root, a broken link (an out-of-range parent or a row that cannot be a
-    // parent) or a repeated row ends it; false when the chain is still made of new rows after the depth limit.
+    // parent) or a repeated row ends it, isLooped telling a repeat or a non-root self-parent from the root; false when the chain is still made of new rows after the depth limit.
     static bool TryCollectSegments(BlockFile block, uint rowIndex, ref ParentChainBuffer segments,
-        out bool isDetached)
+        out bool isDetached, out bool isLooped)
     {
+        isLooped = false;
         var visited = new ParentChainBuffer(stackalloc uint[ParentChainBuffer.StackCapacity]);
         var current = rowIndex;
         var rowCount = block.Header.RowCount;
@@ -170,6 +179,8 @@ static class IndexNavigation
             var parentRow = row.ParentRow;
             if (visited.Contains(current) || parentRow == current)
             {
+                // Only the block's root row is its own parent legitimately; any other loop was never rooted.
+                isLooped = parentRow != current || current != block.Header.RootRow;
                 isDetached = false;
                 return true;
             }

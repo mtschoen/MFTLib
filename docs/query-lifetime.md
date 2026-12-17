@@ -188,7 +188,7 @@
       `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Enumeration keys carry sequence zero and hold only within one scan. Equality
       compares the view's root block, row index and sequence number. A rename or move of the
       same file keeps its sequence number, so its handles keep tracking it. A `Deleted` `FileChange` whose slot was
-      reused reports `Entry.IsDeleted`; `Path`, `PreviousPath` and `Timestamp` carry the event facts.
+      reused reports `Entry.IsDeleted`; `Name`, `Path`, `PreviousPath` and `Timestamp` carry the event facts.
 
     - **Implicit subtree of a directory view**: a directory root on an NTFS volume reads the whole-volume block, so
       every row scan restricts rows to the view's subtree with a `SubtreeMembership` (an explicit `Subtree` anchor

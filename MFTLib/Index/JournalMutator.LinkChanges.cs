@@ -68,7 +68,7 @@ sealed partial class JournalMutator
             }
 
             return ApplyOutcome.Applied(new FileChange(FileChangeKind.Created,
-                FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex),
+                FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex),
                 entry.TimestampUtc));
         }
 
@@ -99,11 +99,11 @@ sealed partial class JournalMutator
     /// <summary>Detaches a row whose surviving link is unknown; its path becomes its bare name, reported as a rename.</summary>
     ApplyOutcome Detach(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex, UsnReason classification)
     {
-        var previousPath = IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex);
+        var previousPath = IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex).Path;
         Writer.DetachRow(rowIndex);
         Writer.UpdateRowMetadata(rowIndex, (uint)entry.FileAttributes, FreshnessFor(classification));
         return ApplyOutcome.Applied(new FileChange(FileChangeKind.Renamed,
-            FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangePath(Written(rootBlock), rowIndex),
+            FileEntry.Create(Written(rootBlock), rowIndex), IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex),
             entry.TimestampUtc, previousPath));
     }
 

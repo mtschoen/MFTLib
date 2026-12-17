@@ -54,13 +54,14 @@ public static class SyntheticNotifications
     /// <summary>Builds one applied journal change.</summary>
     /// <param name="kind">What happened to the entry.</param>
     /// <param name="entry">The changed entry.</param>
-    /// <param name="path">The path the change happened at.</param>
+    /// <param name="path">The full path the change happened at; null when it could not be resolved.</param>
+    /// <param name="name">The name of the changed file.</param>
     /// <param name="timestamp">The UTC timestamp of the journal record behind the change.</param>
     /// <param name="previousPath">The path a rename or move came from; otherwise null.</param>
     /// <returns>The change.</returns>
-    public static FileChange CreateFileChange(FileChangeKind kind, FileEntry entry, string path,
+    public static FileChange CreateFileChange(FileChangeKind kind, FileEntry entry, string? path, string name,
         DateTime timestamp, string? previousPath = null) =>
-        new(kind, entry, path, timestamp, previousPath);
+        new(kind, entry, new ChangeSite(path, name), timestamp, previousPath);
 
     /// <summary>Builds a live watch fault.</summary>
     /// <param name="kind">Which boundary raised the fault.</param>

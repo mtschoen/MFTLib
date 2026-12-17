@@ -123,10 +123,12 @@ public class SyntheticNotificationsTests
     public void CreateFileChange_ForwardsEveryValue()
     {
         var change = SyntheticNotifications.CreateFileChange(FileChangeKind.Renamed, default, @"T:\new.txt",
-            Moment, @"T:\old.txt");
+            "new.txt", Moment, @"T:\old.txt");
 
-        Assert.AreEqual(new FileChange(FileChangeKind.Renamed, default, @"T:\new.txt", Moment, @"T:\old.txt"),
+        Assert.AreEqual(
+            new FileChange(FileChangeKind.Renamed, default, new ChangeSite(@"T:\new.txt", "new.txt"), Moment, @"T:\old.txt"),
             change);
+        Assert.AreEqual("new.txt", change.Name);
         Assert.AreEqual(FileChangeKind.Renamed, change.Kind);
         Assert.AreEqual(@"T:\new.txt", change.Path);
         Assert.AreEqual(Moment, change.Timestamp);
@@ -136,16 +138,25 @@ public class SyntheticNotificationsTests
     [TestMethod]
     public void CreateFileChange_WithoutAPreviousPath_LeavesItNull()
     {
-        var change = SyntheticNotifications.CreateFileChange(FileChangeKind.Created, default, @"T:\a.txt", Moment);
+        var change = SyntheticNotifications.CreateFileChange(FileChangeKind.Created, default, @"T:\a.txt", "a.txt", Moment);
 
         Assert.IsNull(change.PreviousPath);
     }
 
     [TestMethod]
-    public void CreateFileChange_RefusesANullPath()
+    public void CreateFileChange_RefusesANullName()
     {
         Assert.ThrowsExactly<ArgumentNullException>(() =>
-            SyntheticNotifications.CreateFileChange(FileChangeKind.Created, default, null!, Moment));
+            SyntheticNotifications.CreateFileChange(FileChangeKind.Created, default, @"T:\a.txt", null!, Moment));
+    }
+
+    [TestMethod]
+    public void CreateFileChange_AcceptsAnUnresolvedPath()
+    {
+        var change = SyntheticNotifications.CreateFileChange(FileChangeKind.Created, default, null, "a.txt", Moment);
+
+        Assert.IsNull(change.Path);
+        Assert.AreEqual("a.txt", change.Name);
     }
 
     [TestMethod]

@@ -72,13 +72,13 @@ public partial class JournalMutatorTests
         try
         {
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(UserDirectoryRow, "documents",
-                new RowColumns(9, RowFlags.InUse | RowFlags.Directory, 0, 0, ChangeMoment.Ticks, 1)));
+                new RowColumns(VolumeRootRow, RowFlags.InUse | RowFlags.Directory, 0, 0, ChangeMoment.Ticks, 1)));
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(NotesFileRow, name,
                 new RowColumns(UserDirectoryRow, RowFlags.InUse | RowFlags.Directory, 0, 0, ChangeMoment.Ticks, 1)));
             const uint survivorRow = 8;
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(survivorRow, "survivor.bin",
                 new RowColumns(NotesFileRow, RowFlags.InUse, 0, 3, ChangeMoment.Ticks, 1)));
-            var capturedPath = historicalPath ?? Path.Combine("documents", name);
+            var capturedPath = historicalPath ?? Path.Combine(TestRootDirectory.For('T'), "documents", name);
             if (historicalPath is null)
             {
                 var changes = new JournalMutator(writer).ApplyWhole(rootBlock,
@@ -97,7 +97,7 @@ public partial class JournalMutatorTests
             }
 
             var survivor = FileEntry.Create(rootBlock, survivorRow);
-            var expectedPath = Path.Combine("documents", name, "survivor.bin");
+            var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", name, "survivor.bin");
             Assert.AreEqual(expectedPath, survivor.Path);
             using var target = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 64, namePoolCapacity: 8192);
             using var references = NameReferences.Count(block);
@@ -177,7 +177,7 @@ public partial class JournalMutatorTests
         using var directory = new MemoryBlockDirectory("mftlib-delete-pending-reopen-rename");
         var blockPath = Path.Combine(directory.Path, "T-000000000BADF00D.mlix");
         var expectedPath = Path.Combine(TestRootDirectory.For('T'), "documents", "notes.txt");
-        string pendingPath;
+        string? pendingPath;
         string pendingName;
 
         using (var initialBlock = TestBlocks.Create(blockPath, ProducerKind.Mft, slotCapacity: 32,

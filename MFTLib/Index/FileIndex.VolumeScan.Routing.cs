@@ -41,7 +41,8 @@ public sealed partial class FileIndex
             {
                 return true;
             }
-            if (LookupEngine.TryMatchRootPrefix(block.Kind, block.MatchableRootDirectoryPath, change.Path, ref foldedPath, out _))
+            if (change.Path is { } path &&
+                LookupEngine.TryMatchRootPrefix(block.Kind, block.MatchableRootDirectoryPath, path, ref foldedPath, out _))
             {
                 return true;
             }
