@@ -268,7 +268,8 @@ public class BrokerProcessLivenessTests
         var (client, host) = new InMemoryPipePair();
         await using var hostPipe = host;
         var gate = new TestGate();
-        await using var reader = new BrokerFrameReader(new IgnoreCancellationStream(client, gate), 'C', "test", clock);
+        await using var stream = new IgnoreCancellationStream(client, gate);
+        await using var reader = new BrokerFrameReader(stream, 'C', "test", clock);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostPipe, frame: new HeartbeatFrame()).WaitAsync(TestContext.CancellationToken);
         var read = reader.ReadAsync(CancellationToken.None).AsTask();
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
@@ -279,6 +280,7 @@ public class BrokerProcessLivenessTests
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => read.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(StallMessage, lost.Message);
+        Assert.AreEqual(1, stream.CloseCount);
     }
 
     [TestMethod]
@@ -419,6 +421,14 @@ public class BrokerProcessLivenessTests
     // that has already returned to the reader's continuation does.
     sealed class IgnoreCancellationStream(Stream inner, TestGate gate) : DelegatingStream(inner)
     {
+        public int CloseCount { get; private set; }
+
+        public override ValueTask DisposeAsync()
+        {
+            CloseCount++;
+            return base.DisposeAsync();
+        }
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             gate.MarkEntered();

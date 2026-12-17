@@ -22,7 +22,7 @@ sealed partial class BrokerProcess : IAsyncDisposable
     readonly Lock _gate = new();
     readonly HashSet<BrokerVolumeChannel> _channels = [];
     readonly Task _controlReader;
-    int _disposed;
+    bool _disposed;
 
     // Why the process is ending, recorded before _lifetime is cancelled so the control reader
     // ends it with that reason; null while it runs.
@@ -72,7 +72,7 @@ sealed partial class BrokerProcess : IAsyncDisposable
         {
             if (_disposeTask is null)
             {
-                _disposed = 1;
+                _disposed = true;
                 _disposeTask = PerformDisposeAsync();
             }
             else if (_disposeTask.IsCompleted)

@@ -118,6 +118,43 @@ public partial class JournalBrokerHostChannelTests
     }
 
     [TestMethod]
+    public async Task WatchChannel_BlockedBatchDoesNotPreventAnotherWatchFromStartingAndStreaming()
+    {
+        var token = TestContext.CancellationToken;
+        var blocked = new ScriptedWatch();
+        var healthy = new ScriptedWatch();
+        var split = new SplitFrameWrite(splitWriteNumber: 2); // CaughtUp precedes the held batch.
+        var host = BrokerHostFactory.Create(new()
+        {
+            QueryCursor = _ => Tip,
+            WatchVolume = (volume, _, _, cancellationToken) =>
+                (volume == 'C' ? blocked : healthy).RunAsync(cancellationToken)
+        });
+        await using var harness = new HostChannelHarness(host, cancellationToken: token,
+            wrapVolumePipe: (name, stream) => name.StartsWith(HostChannelHarness.PipePrefix('C'), StringComparison.Ordinal)
+                ? split.Wrap(stream)
+                : stream);
+        await using var blockedPipe = await harness.OpenWatchChannelAsync('C', Tip);
+        await HostChannelHarness.ReadFrameAsync<CaughtUpFrame>(blockedPipe, token);
+        try
+        {
+            blocked.Push(new UsnJournalCursor(7, 400));
+            await split.Gate.Entered.WaitAsync(token);
+
+            await using var healthyPipe = await harness.OpenWatchChannelAsync('D', new UsnJournalCursor(7, 200));
+            healthy.Push(Tip);
+            var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(healthyPipe, token);
+            Assert.AreEqual(Tip, batch.Cursor);
+            await HostChannelHarness.ReadFrameAsync<CaughtUpFrame>(healthyPipe, token);
+            Assert.IsFalse(blocked.Cancelled.IsCompleted);
+        }
+        finally
+        {
+            split.Gate.Release();
+        }
+    }
+
+    [TestMethod]
     public async Task ControlEof_CancelsEveryChannelAndReturnsWithinGracePeriod()
     {
         var clock = new TimerSignalingClock();

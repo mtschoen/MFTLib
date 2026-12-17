@@ -150,7 +150,8 @@ sealed class HostPipeWriter : ISourceOperationReporter
         bool reportsStall;
         lock (_gate)
         {
-            (frame, reportsStall) = DecideLocked(now);
+            frame = DecideLocked(now);
+            reportsStall = frame is StalledFrame;
             _stalled |= reportsStall;
         }
 
@@ -164,17 +165,17 @@ sealed class HostPipeWriter : ISourceOperationReporter
     }
 
     // Called with the write lock and the state lock held; clears the wrote-since-visit flag.
-    (BrokerFrame? Frame, bool ReportsStall) DecideLocked(DateTimeOffset now)
+    BrokerFrame? DecideLocked(DateTimeOffset now)
     {
         if (_closed || _stalled)
         {
-            return (null, false);
+            return null;
         }
 
         if (_wroteSinceVisit)
         {
             _wroteSinceVisit = false;
-            return (null, false);
+            return null;
         }
 
         var state = _state;
@@ -184,15 +185,15 @@ sealed class HostPipeWriter : ISourceOperationReporter
             case ChannelOperationKind.WaitingOnVolume:
             case ChannelOperationKind.Queued:
             case ChannelOperationKind.Processing when now - state.Since < BrokerLiveness.ProcessingLimit:
-                return (new HeartbeatFrame(), false);
+                return new HeartbeatFrame();
 
             case ChannelOperationKind.Processing:
                 var seconds = BrokerLiveness.FormatSeconds(now - state.Since, "0");
                 var message = $"Broker step '{state.Step}' on pipe {Tag} made no progress for {seconds} seconds.";
-                return (new StalledFrame(message), true);
+                return new StalledFrame(message);
 
             default:
-                return (null, false);
+                return null;
         }
     }
 

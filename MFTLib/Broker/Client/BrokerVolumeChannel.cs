@@ -12,7 +12,6 @@ sealed class BrokerVolumeChannel : IAsyncDisposable
 {
     readonly BrokerPipeListener _pipe;
     readonly Stream _stream;
-    readonly string _tag;
     readonly BrokerFrameReader _reader;
     readonly Action<BrokerVolumeChannel> _closed;
 
@@ -22,14 +21,13 @@ sealed class BrokerVolumeChannel : IAsyncDisposable
     readonly CancellationTokenSource _closing = new();
     int _disposed;
 
-    internal BrokerVolumeChannel(VolumeKey volume, BrokerPipeListener pipe, Stream stream, string tag,
+    internal BrokerVolumeChannel(VolumeKey volume, BrokerPipeListener pipe, Stream stream,
         Action<BrokerVolumeChannel> closed, TimeProvider timeProvider)
     {
         Volume = volume.Validated();
         _pipe = pipe;
         _stream = stream;
-        _tag = tag;
-        _reader = new BrokerFrameReader(stream, Volume, tag, timeProvider);
+        _reader = new BrokerFrameReader(stream, Volume, pipe.PipeName, timeProvider);
         _closed = closed;
     }
 
@@ -40,7 +38,7 @@ sealed class BrokerVolumeChannel : IAsyncDisposable
     {
         var buffer = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(buffer, frame);
-        BrokerDiagnostics.LogFrame(_tag, "write", (byte)frame.Kind, buffer.WrittenCount - 4);
+        BrokerDiagnostics.LogFrame(_pipe.PipeName, "write", (byte)frame.Kind, buffer.WrittenCount - 4);
         try
         {
             await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);

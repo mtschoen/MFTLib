@@ -1,3 +1,4 @@
+using System.Buffers;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -47,6 +48,36 @@ public partial class BrokerProcessTests
         Assert.AreEqual(BrokerFrameKind.QueryVolume, request.Kind, "The first frame on the pipe is the next request's.");
         await broker.CloseControlAsync().AsTask().WaitAsync(TestContext.CancellationToken);
         await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => next.WaitAsync(TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    public async Task ControlReply_CancelledRequestDoesNotAnswerAnotherPendingRequest()
+    {
+        var token = TestContext.CancellationToken;
+        var controlReads = new ReadCounter();
+        await using var broker = new ScriptedBroker(cancellationToken: token, wrapClientControl: controlReads.Wrap);
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = broker.Process.QueryVolumeAsync('C', cancellation.Token);
+        var cancelledRequest = await broker.ReadRequestAsync<QueryVolumeFrame>();
+        await cancellation.CancelAsync();
+        await AssertCancelledAsync(cancelled);
+
+        var pending = broker.Process.QueryVolumeAsync('D', token);
+        var pendingRequest = await broker.ReadRequestAsync<QueryVolumeFrame>();
+        Assert.AreNotEqual(cancelledRequest.RequestId, pendingRequest.RequestId);
+        Assert.AreEqual(2, broker.Process.Hooks.PendingRequestCount);
+
+        var lateReply = new VolumeInfoFrame(cancelledRequest.RequestId, 1024, 10240);
+        var encoded = new ArrayBufferWriter<byte>();
+        BrokerProtocol.Write(encoded, lateReply);
+        await broker.WriteControlAsync(lateReply);
+        await controlReads.WhenReadPendingAfter(encoded.WrittenCount).WaitAsync(token);
+        Assert.AreEqual(1, broker.Process.Hooks.PendingRequestCount);
+        Assert.IsFalse(pending.IsCompleted, "The late reply must not settle the other request.");
+
+        await broker.WriteControlAsync(new VolumeInfoFrame(pendingRequest.RequestId, 1024, 20480));
+        Assert.AreEqual(20480L, (await pending.WaitAsync(token)).MftValidDataLength);
+        Assert.IsFalse(broker.Process.Ended.IsCompleted);
     }
 
     [TestMethod]

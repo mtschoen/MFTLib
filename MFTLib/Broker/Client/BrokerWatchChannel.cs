@@ -10,8 +10,6 @@ namespace MFTLib;
 /// </summary>
 sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
 {
-    VolumeKey Volume { get; } = channel.Volume;
-
     /// <summary>
     ///     Yields the volume's batches and its caught-up marker. The host's <c>Error</c> frame throws
     ///     <see cref="VolumeWatchFaultException" />; a stall report, an end of the pipe, a failed read
@@ -22,11 +20,12 @@ sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
     public async IAsyncEnumerable<WatchStreamItem> ReadAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var volume = channel.Volume;
         while (true)
         {
             var frame = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
-                        ?? throw new BrokerChannelLostException(Volume.Letter,
-                            $"Volume {Volume} watch channel was closed by the broker.");
+                        ?? throw new BrokerChannelLostException(volume.Letter,
+                            $"Volume {volume} watch channel was closed by the broker.");
             switch (frame)
             {
                 case HeartbeatFrame:
@@ -44,8 +43,8 @@ sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
                     throw new VolumeWatchFaultException(error.Message);
 
                 default:
-                    throw new BrokerChannelLostException(Volume.Letter,
-                        $"Volume {Volume} watch channel sent {frame.Kind}, which a watch does not carry.");
+                    throw new BrokerChannelLostException(volume.Letter,
+                        $"Volume {volume} watch channel sent {frame.Kind}, which a watch does not carry.");
             }
         }
     }

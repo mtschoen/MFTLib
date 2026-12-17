@@ -48,15 +48,18 @@ sealed partial class JournalBrokerHost
         var yieldedAny = false;
         try
         {
-            var arm = ArmWatch(channel, since);
+            // One journal query both bounds the backlog and resolves a sentinel start to the tip.
+            channel.Pipe.WaitingOnVolume();
+            var tip = _volumeAccess.QueryCursor(volume);
+            var effectiveSince = since.JournalIdentifier == 0 ? tip : since;
+            var caughtUpReported = ReachedWatchTip(effectiveSince, tip);
 
             // While diagnostics are enabled, drop the diagnostics logs' own journal entries: each
             // shipped frame is logged, the log write produces a USN record, and that record would
             // ship as another frame. A batch the filter leaves empty is skipped entirely - shipping
             // it would keep the loop alive, because even an empty frame gets logged.
             var logFilter = _createLogFilter();
-            var caughtUpReported = arm.CaughtUpReported;
-            var batches = _volumeAccess.WatchVolume(volume, arm.Since, channel.Pipe, cancellationToken)
+            var batches = _volumeAccess.WatchVolume(volume, effectiveSince, channel.Pipe, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
             await using var batchesLifetime = batches.ConfigureAwait(false);
             if (caughtUpReported)
@@ -85,8 +88,7 @@ sealed partial class JournalBrokerHost
                         cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!caughtUpReported && cursor.JournalIdentifier == arm.Tip.JournalIdentifier &&
-                    cursor.NextUsn >= arm.Tip.NextUsn)
+                if (!caughtUpReported && ReachedWatchTip(cursor, tip))
                 {
                     await channel.Pipe.WriteFrameAsync(new CaughtUpFrame(), cancellationToken)
                         .ConfigureAwait(false);
@@ -106,27 +108,9 @@ sealed partial class JournalBrokerHost
         }
     }
 
-    // Resolves what bounds this watch's backlog and reports the leading CaughtUp marker when the
-    // requested cursor already sits at the journal tip.
-    (UsnJournalCursor Tip, UsnJournalCursor Since, bool CaughtUpReported) ArmWatch(
-        VolumeChannel channel, UsnJournalCursor since)
-    {
-        // The journal tip at arm time is what bounds this watch's backlog: every record up to it
-        // must be delivered before the volume can be called caught up. One query per watch, and the
-        // same query resolves a (0,0) sentinel into a watch-from-now cursor, so only the
-        // pre-launch gap is lost, and there is no cached cursor that could have gone stale.
-        channel.Pipe.WaitingOnVolume();
-        var tip = _volumeAccess.QueryCursor(channel.Volume);
-        var effectiveSince = since.JournalIdentifier == 0 ? tip : since;
-
-        // No backlog at all: the volume starts on live entries, so the marker leads. The journal identifier
-        // guard runs on both comparisons: two journals' USN offsets are not comparable, and a
-        // mismatched tip belongs to a dead journal generation.
-        var caughtUpReported = effectiveSince.JournalIdentifier == tip.JournalIdentifier &&
-                               effectiveSince.NextUsn >= tip.NextUsn;
-
-        return (tip, effectiveSince, caughtUpReported);
-    }
+    // USN offsets from different journal generations are not comparable.
+    static bool ReachedWatchTip(UsnJournalCursor cursor, UsnJournalCursor tip) =>
+        cursor.JournalIdentifier == tip.JournalIdentifier && cursor.NextUsn >= tip.NextUsn;
 
     // A failed cached-cursor startup gets rescan wording only when the journal now proves that
     // position is lost. Unknown journal state preserves the original error, as do sentinel starts

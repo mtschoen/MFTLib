@@ -67,6 +67,35 @@ public class JournalBrokerHostSessionTasksTests
     }
 
     [TestMethod]
+    public async Task Drain_TaskTrackedAndFaultedWhileWaiting_IsRethrown()
+    {
+        var host = new JournalBrokerHost(
+            new ScriptedVolumeAccess
+            {
+                CursorQuery = _ => default,
+                RecordBatches = (_, _, _, _, _, _) => [],
+                JournalRead = (_, since, _) => ([], since)
+            },
+            timeProvider: new FakeTimeProvider());
+        var tasks = new JournalBrokerHost.SessionTasks();
+        var failure = new InvalidOperationException("channel failed");
+        var parentHeld = new TaskCompletionSource();
+        tasks.Track(RunParentAsync());
+
+        var drain = host.DrainAsync(tasks);
+        parentHeld.SetResult();
+
+        var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => drain);
+        Assert.AreSame(failure, thrown);
+
+        async Task RunParentAsync()
+        {
+            await parentHeld.Task;
+            tasks.Track(Task.FromException(failure));
+        }
+    }
+
+    [TestMethod]
     public void Track_CancelledTask_IsRetained()
     {
         var tasks = new JournalBrokerHost.SessionTasks();

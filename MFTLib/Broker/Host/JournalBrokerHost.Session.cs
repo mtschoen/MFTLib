@@ -151,7 +151,7 @@ sealed partial class JournalBrokerHost
                 }
 
                 await all.ConfigureAwait(false);
-                if (tasks.Snapshot().All(task => task.IsCompleted))
+                if (tasks.Snapshot().All(task => task.IsCompletedSuccessfully))
                 {
                     return;
                 }

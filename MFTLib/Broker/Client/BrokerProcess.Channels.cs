@@ -22,8 +22,7 @@ sealed partial class BrokerProcess
         {
             await RequestChannelAsync(volume, pipe.PipeName, cancellationToken).ConfigureAwait(false);
             var stream = await AwaitConnectionAsync(volume, connection, cancellationToken).ConfigureAwait(false);
-            var channel = new BrokerVolumeChannel(volume, pipe, stream, pipe.PipeName,
-                ForgetChannel, _timeProvider);
+            var channel = new BrokerVolumeChannel(volume, pipe, stream, ForgetChannel, _timeProvider);
             try
             {
                 TrackChannel(channel);
@@ -98,7 +97,7 @@ sealed partial class BrokerProcess
     {
         lock (_gate)
         {
-            if (Volatile.Read(ref _disposed) != 0)
+            if (_disposed)
             {
                 throw new BrokerChannelLostException(channel.Volume,
                     $"Volume {channel.Volume} channel could not be opened: the broker process was disposed.");

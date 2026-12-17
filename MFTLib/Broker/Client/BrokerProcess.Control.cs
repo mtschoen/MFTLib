@@ -122,17 +122,12 @@ sealed partial class BrokerProcess
                 throw new BrokerChannelLostException(null, reason);
             }
 
-            var requestId = AllocateRequestIdLocked();
+            var requestId = NextRequestId(_lastRequestId, _pending);
+            _lastRequestId = requestId;
             var reply = new TaskCompletionSource<BrokerFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending.Add(requestId, reply);
             return (requestId, reply);
         }
-    }
-
-    uint AllocateRequestIdLocked()
-    {
-        _lastRequestId = NextRequestId(_lastRequestId, _pending);
-        return _lastRequestId;
     }
 
     // The next id after the last one issued that is neither zero nor still in the table. The

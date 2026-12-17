@@ -58,7 +58,10 @@ sealed class BrokerFrameReader : IAsyncDisposable
         {
             var frame = await BrokerFrameStream.ReadFrameAsync(_stream, _channelTag, cancellation.Token,
                 _markFrameStarted).ConfigureAwait(false);
-            return SettleAsFrame(read) ? frame : throw await CloseStalledAsync().ConfigureAwait(false);
+            if (SettleAsFrame(read))
+            {
+                return frame;
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException
                                               or ObjectDisposedException or OperationCanceledException
@@ -76,6 +79,9 @@ sealed class BrokerFrameReader : IAsyncDisposable
         {
             EndRead(read);
         }
+
+        // A frame landed after the stall had claimed the read. Outside the try, so its catches do not close twice.
+        throw await CloseStalledAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -131,7 +137,6 @@ sealed class BrokerFrameReader : IAsyncDisposable
     {
         lock (_gate)
         {
-            read.Settled = true;
             if (ReferenceEquals(_reading, read))
             {
                 _reading = null;

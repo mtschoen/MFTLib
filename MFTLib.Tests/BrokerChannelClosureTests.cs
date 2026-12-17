@@ -23,8 +23,8 @@ public sealed class BrokerChannelClosureTests
     public async Task IsOwnClose_IsTrueOnlyForAClosedChannelsCancelledOrDisposedRead()
     {
         await using var pair = new InMemoryPipePair();
-        var listener = new BrokerPipeListener("pipe", _ => Task.FromCanceled<Stream>(new CancellationToken(true)), () => ValueTask.CompletedTask);
-        var channel = new BrokerVolumeChannel('C', listener, pair.Client, "closure-test", _ => { },
+        var listener = new BrokerPipeListener("closure-test", _ => Task.FromCanceled<Stream>(new CancellationToken(true)), () => ValueTask.CompletedTask);
+        var channel = new BrokerVolumeChannel('C', listener, pair.Client, _ => { },
             new FakeTimeProvider());
         var cancelled = new BrokerChannelLostException('C', "cut off", new OperationCanceledException());
         var disposed = new BrokerChannelLostException('C', "cut off", new ObjectDisposedException("stream"));
