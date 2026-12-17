@@ -235,8 +235,8 @@ public sealed class DirectHostTests : IDisposable
         var result = HostOver(lines).Run([.. Dump("open"), "--path", $"{DumpRoot}/documents/Notes.txt"]);
 
         Assert.AreEqual(1, result);
-        var description = $"{DumpRoot}/documents/Notes.txt ({new IndexRecordKey(new VolumeKey('D'), 7, ProducerKind.Mft)})";
-        Assert.Contains(line => line.StartsWith($"{description}: record 7 on D (Mft), ", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
+        var description = $"{DumpRoot}/documents/Notes.txt ({new IndexRecordKey { Root = new VolumeKey('D'), RecordNumber = 7, ProducerKind = ProducerKind.Mft, SequenceNumber = 1 }})";
+        Assert.Contains(line => line.StartsWith($"{description}: record 7, sequence 1 on D (Mft), ", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
         Assert.AreEqual($"Error: InvalidOperationException: {description}: Files in an MFT dump cannot be opened through the index.", lines.Single(line => line.StartsWith("Error: ", StringComparison.Ordinal)));
         Assert.DoesNotContain(line => line.StartsWith("  caused by ", StringComparison.Ordinal), lines);
     }
@@ -268,7 +268,7 @@ public sealed class DirectHostTests : IDisposable
         await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
 
         var report = output.ToString();
-        Assert.Contains($"{path} ({new IndexRecordKey(new VolumeKey('C'), 7, ProducerKind.Mft)}): record ", report);
+        Assert.Contains($"{path} ({new IndexRecordKey { Root = new VolumeKey('C'), RecordNumber = 7, ProducerKind = ProducerKind.Mft, SequenceNumber = 0 }}): record ", report);
         Assert.Contains($"modified {expectedLastWriteTime}, parent ", report);
         Assert.Contains("3 bytes, first 3: 010203", report);
     }

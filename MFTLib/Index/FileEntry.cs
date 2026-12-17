@@ -177,7 +177,7 @@ public readonly partial record struct FileEntry
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public RootKey Root => RootBlock.Root;
 
-    /// <summary>Gets the row key of this entry: its root plus its row number in that root's block. It is not an NTFS file identifier and is not sufficient for an open by id; NTFS reuses record numbers, so it does not identify a file over time. See <see cref="IndexRecordKey" />.</summary>
+    /// <summary>Gets this entry's root, record number, producer and the sequence number this handle was bound to. An enumeration key holds only within one scan. See <see cref="IndexRecordKey" />.</summary>
     /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public IndexRecordKey RecordKey
@@ -185,7 +185,13 @@ public readonly partial record struct FileEntry
         get
         {
             var rootBlock = RootBlock;
-            return new IndexRecordKey(rootBlock.Root, RowIndex, rootBlock.ProducerKind);
+            return new IndexRecordKey
+            {
+                Root = rootBlock.Root,
+                RecordNumber = RowIndex,
+                ProducerKind = rootBlock.ProducerKind,
+                SequenceNumber = _sequenceNumber
+            };
         }
     }
 

@@ -190,17 +190,16 @@ MFTLib.Index.FileIndexSet :: method public Search(MFTLib.Index.SearchQuery query
 MFTLib.Index.FileIndexSet :: method public SearchExactNames(System.Collections.Generic.IReadOnlyList<string> names, MFTLib.Index.SearchQuery? filter = default, System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry>>
 MFTLib.Index.FileIndexSet :: property public Indices { get; } : System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileIndex>
 MFTLib.Index.FileIndexSet :: type public sealed class
-MFTLib.Index.IndexRecordKey :: constructor public (MFTLib.Index.RootKey Root, ulong RecordNumber, MFTLib.Index.ProducerKind ProducerKind)
-MFTLib.Index.IndexRecordKey :: method public Deconstruct(out MFTLib.Index.RootKey Root, out ulong RecordNumber, out MFTLib.Index.ProducerKind ProducerKind) : void
 MFTLib.Index.IndexRecordKey :: method public Equals(MFTLib.Index.IndexRecordKey other) : bool
 MFTLib.Index.IndexRecordKey :: method public override Equals(object obj) : bool
 MFTLib.Index.IndexRecordKey :: method public override GetHashCode() : int
 MFTLib.Index.IndexRecordKey :: method public override ToString() : string
 MFTLib.Index.IndexRecordKey :: method public static op_Equality(MFTLib.Index.IndexRecordKey left, MFTLib.Index.IndexRecordKey right) : bool
 MFTLib.Index.IndexRecordKey :: method public static op_Inequality(MFTLib.Index.IndexRecordKey left, MFTLib.Index.IndexRecordKey right) : bool
-MFTLib.Index.IndexRecordKey :: property public ProducerKind { get; init; } : MFTLib.Index.ProducerKind
-MFTLib.Index.IndexRecordKey :: property public RecordNumber { get; init; } : ulong
-MFTLib.Index.IndexRecordKey :: property public Root { get; init; } : MFTLib.Index.RootKey
+MFTLib.Index.IndexRecordKey :: property public required ProducerKind { get; init; } : MFTLib.Index.ProducerKind
+MFTLib.Index.IndexRecordKey :: property public required RecordNumber { get; init; } : ulong
+MFTLib.Index.IndexRecordKey :: property public required Root { get; init; } : MFTLib.Index.RootKey
+MFTLib.Index.IndexRecordKey :: property public required SequenceNumber { get; init; } : ushort
 MFTLib.Index.IndexRecordKey :: type public readonly struct : System.IEquatable<MFTLib.Index.IndexRecordKey>
 MFTLib.Index.IndexRow :: method public ToEntry() : MFTLib.Index.FileEntry
 MFTLib.Index.IndexRow :: property public Attributes { get; } : System.IO.FileAttributes

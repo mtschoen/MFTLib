@@ -97,6 +97,37 @@ public class FileEntryIncarnationTests
     }
 
     [TestMethod]
+    public async Task RecordKey_AfterSlotReuse_DiffersFromTheReplacementAndStaysBoundToTheHandle()
+    {
+        await using var fixture = SeededFixture();
+        var retained = FileEntry.Create(fixture.Snapshot[0], DirectoryRow);
+        var originalKey = retained.RecordKey;
+        Assert.AreEqual(DirectorySequence, originalKey.SequenceNumber);
+        Assert.AreEqual(originalKey, retained.RecordKey);
+
+        ApplyReuseBatch(fixture);
+        var replacementKey = FileEntry.Create(fixture.Snapshot[0], DirectoryRow).RecordKey;
+
+        Assert.AreEqual(ReplacementSequence, replacementKey.SequenceNumber);
+        Assert.AreNotEqual(originalKey, replacementKey);
+        Assert.AreEqual(originalKey, retained.RecordKey);
+    }
+
+    [TestMethod]
+    public async Task RecordKey_AfterHardLinkChange_KeepsTheSameFileIdentity()
+    {
+        await using var fixture = SeededFixture();
+        var originalKey = FileEntry.Create(fixture.Snapshot[0], ChildRow).RecordKey;
+
+        fixture.Apply([Record(ChildRow, UsnReason.HardLinkChange | UsnReason.Close, "second-link.txt",
+            DirectoryRow, ChildSequence)]);
+        var linkedKey = FileEntry.Create(fixture.Snapshot[0], ChildRow).RecordKey;
+
+        Assert.AreEqual(originalKey, linkedKey);
+        Assert.AreEqual(ChildSequence, linkedKey.SequenceNumber);
+    }
+
+    [TestMethod]
     public async Task Equality_NeverMatchesTheReplacementThatReusedTheSlot()
     {
         await using var fixture = SeededFixture();

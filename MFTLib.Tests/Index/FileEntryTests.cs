@@ -96,6 +96,7 @@ public class FileEntryTests
         Assert.AreEqual(new VolumeKey('T'), id.Root);
         Assert.AreEqual(_fileRow, id.RecordNumber);
         Assert.AreEqual(ProducerKind.Enumeration, id.ProducerKind);
+        Assert.AreEqual((ushort)0, id.SequenceNumber);
     }
 
     [TestMethod]

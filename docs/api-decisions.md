@@ -471,6 +471,14 @@ advancement heuristic fabricating references under freed-record scans and catch-
 **Revisit only if:** a producer exists that cannot supply the volume's sequence number and a consumer needs
 identity from it.
 
+## IndexRecordKey carries the handle's sequence number
+
+**Decision (2026-12-16):** `IndexRecordKey` is a non-positional record struct with required init-only `Root`, `RecordNumber`, `ProducerKind` and `SequenceNumber` properties, so code that builds a key cannot leave out the sequence. `FileEntry.RecordKey` uses the sequence captured when the handle was created, including after the row is reused. Enumeration keys use sequence zero and hold only within one scan. The key carries no volume serial.
+
+**Reason:** NTFS reuses record numbers. Without the sequence, a retained key for a deleted file aliases the replacement in consumer dictionaries. Hard links of one file retain the same record and sequence and therefore the same key. Init-only properties allow later identity fields without another positional constructor break.
+
+**Revisit only if:** a consumer needs identity across volumes or across enumeration scans; either requires additional identity rather than changing the captured sequence rule.
+
 ## FileEntry identity is validated per access without a lock
 
 **Decision:**

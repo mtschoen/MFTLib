@@ -190,10 +190,10 @@ public class RootKeyTests
     [TestMethod]
     public void PublicRecords_RejectDefaultKeysOnConstructionAndWithInitialization()
     {
-        Assert.ThrowsExactly<ArgumentException>(() => new IndexRecordKey(default, 5, ProducerKind.Mft));
+        Assert.ThrowsExactly<ArgumentException>(() => new IndexRecordKey { Root = default, RecordNumber = 5, ProducerKind = ProducerKind.Mft, SequenceNumber = 0 });
         Assert.ThrowsExactly<ArgumentException>(() => new RootOperationResult(default, RootOperationOutcome.Succeeded, null));
         Assert.ThrowsExactly<ArgumentException>(() => new WatchStateChange(default, new RootWatchStatus(), null));
-        var recordKey = new IndexRecordKey(new VolumeKey('C'), 5, ProducerKind.Mft);
+        var recordKey = new IndexRecordKey { Root = new VolumeKey('C'), RecordNumber = 5, ProducerKind = ProducerKind.Mft, SequenceNumber = 0 };
         var operationResult = new RootOperationResult(new VolumeKey('C'), RootOperationOutcome.Succeeded, null);
         var stateChange = new WatchStateChange(new VolumeKey('C'), new RootWatchStatus(), null);
         Assert.ThrowsExactly<ArgumentException>(() => recordKey with { Root = default });

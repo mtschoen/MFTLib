@@ -1,16 +1,23 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     Keys one index row on one root: the row number within that root's block. It is a row
-///     key, not a file identity. For an MFT block the record number is the NTFS MFT segment
-///     index, but it is not sufficient for an open by file id, which also needs the sequence
-///     number stored per row, and NTFS reuses a segment index after a file is deleted, so pair
-///     it with the sequence number to identify a file. A <see cref="FileEntry" /> does that pairing
-///     itself: it binds to the sequence number its row held when it was minted. For an enumeration block it is the
-///     row index the producer assigned in traversal order; <see cref="ProducerKind" /> says which.
+///     Keys one file incarnation on one root. For an MFT block, <see cref="RecordNumber" /> and
+///     <see cref="SequenceNumber" /> form the NTFS file reference captured when the handle was created.
+///     For an enumeration block there is no NTFS sequence number: <see cref="SequenceNumber" /> is zero,
+///     <see cref="RecordNumber" /> is the row index assigned in traversal order, and the key holds only
+///     within one scan. <see cref="ProducerKind" /> says which meaning applies.
 /// </summary>
-public readonly record struct IndexRecordKey(RootKey Root, ulong RecordNumber, ProducerKind ProducerKind)
+public readonly record struct IndexRecordKey
 {
     /// <summary>Identifies the row's root independently of its record number; default keys are rejected.</summary>
-    public RootKey Root { get; init => field = value.Validated(); } = Root.Validated();
+    public required RootKey Root { get; init => field = value.Validated(); }
+
+    /// <summary>Gets the NTFS record number, or the scan-local row index for an enumeration block.</summary>
+    public required ulong RecordNumber { get; init; }
+
+    /// <summary>Identifies whether the row came from the MFT or a directory enumeration.</summary>
+    public required ProducerKind ProducerKind { get; init; }
+
+    /// <summary>Gets the NTFS sequence number captured with the handle, or zero for an enumeration row.</summary>
+    public required ushort SequenceNumber { get; init; }
 }

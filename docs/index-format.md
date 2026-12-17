@@ -827,7 +827,7 @@ row numbers as directory results arrive, with root row 0 parenting itself and
 every other parent row preceding its children. Row order between directories is
 unspecified and can differ between scans. Parent columns retain the same shape
 as other blocks. Enumeration blocks have no journal cursor and their
-`IndexRecordKey` reports `ProducerKind.Enumeration`.
+`IndexRecordKey` reports `ProducerKind.Enumeration` and sequence number zero. Because traversal order can change between scans, its record number and key hold only within one scan.
 
 ## MFT blocks
 

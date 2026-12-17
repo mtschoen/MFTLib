@@ -200,7 +200,7 @@ partial class SampleHost
         var lastWriteTime = entry.IsLastWriteTimeKnown
             ? entry.LastWriteTime.ToString("u", CultureInfo.InvariantCulture)
             : "<unknown>";
-        _output.WriteLine($"{entry.ToString()}: record {key.RecordNumber} on {key.Root} ({key.ProducerKind}), {entry.Attributes}, modified {lastWriteTime}, parent {entry.Parent?.Path}, valid {entry.IsValid}, disposed {entry.IsDisposed}");
+        _output.WriteLine($"{entry.ToString()}: record {key.RecordNumber}, sequence {key.SequenceNumber} on {key.Root} ({key.ProducerKind}), {entry.Attributes}, modified {lastWriteTime}, parent {entry.Parent?.Path}, valid {entry.IsValid}, disposed {entry.IsDisposed}");
         using var stream = entry.Open(FileAccess.Read);
         if (_outputRedirectedToFile)
         {
