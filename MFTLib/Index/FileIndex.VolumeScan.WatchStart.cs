@@ -154,7 +154,7 @@ public sealed partial class FileIndex
             (RootBlock ArmedBlock, Task? PreviousDrain)? preparation;
             try
             {
-                preparation = PrepareStart(restart, recovery);
+                preparation = PrepareStart(restart, recovery, consumerStart);
             }
             finally
             {
@@ -191,10 +191,15 @@ public sealed partial class FileIndex
         }
 
         (RootBlock ArmedBlock, Task? PreviousDrain)? PrepareStart(bool restart,
-            RecoveryTicket? recovery)
+            RecoveryTicket? recovery, ConsumerStart? consumerStart)
         {
             lock (StateLock)
             {
+                if (!restart && !IsCurrentConsumerStartLocked(consumerStart))
+                {
+                    throw new OperationCanceledException("The watch request was withdrawn before registration.");
+                }
+
                 try
                 {
                     if (restart && !IsRestartStillRequestedLocked(recovery))

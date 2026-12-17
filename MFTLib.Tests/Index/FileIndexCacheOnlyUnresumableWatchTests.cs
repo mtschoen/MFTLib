@@ -283,6 +283,47 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
     }
 
     [TestMethod]
+    public async Task StartWatchingAsync_StoppedBeforeTakingLifecycleGate_DoesNotRecordARefusal()
+    {
+        var root = _fixture.Root();
+        await _fixture.Seed(_fixture.Options(root: root), Token);
+        var source = new ScriptedWatchSource();
+        var production = new TestGate();
+        var scanFailure = new IOException("rescan failed without replacing the block");
+        using var journals = ForVolumes(new Dictionary<VolumeKey, SyntheticJournalWindow> { [new VolumeKey('T')] = TrimmedWindow });
+        await using var index = await FileIndex.OpenAsync(_fixture.Options(async (_, cancellationToken) =>
+        {
+            production.MarkEntered();
+            await production.WaitForReleaseAsync(cancellationToken);
+            throw scanFailure;
+        }, source.IndexSource, CacheMode.ExistingOnly, root), Token);
+        Assert.IsNotNull(index.Status.Watch.CheckpointLoss);
+
+        var rescan = index.RescanAsync(Token);
+        Task<RootOperationResult> start;
+        try
+        {
+            await production.Entered.WaitAsync(Token);
+            start = index.StartWatchingAsync(Token);
+            Assert.IsTrue(index.Status.Watch.IsRequested);
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
+        }
+        finally
+        {
+            production.Release();
+        }
+
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => rescan);
+        Assert.AreSame(scanFailure, failure.InnerException);
+        var startResult = await start;
+        Assert.AreEqual(WatchState.NotStarted, index.Status.Watch.State);
+        Assert.IsNull(index.Status.Watch.FailureMessage);
+        await RootResultAssertions.NotApplicableAsync(() => index.WaitForCatchUpAsync(Token));
+        Assert.AreEqual(RootOperationOutcome.Failed, startResult.Outcome);
+        Assert.IsInstanceOfType<OperationCanceledException>(startResult.Failure);
+    }
+
+    [TestMethod]
     public async Task StartWatchingAsync_WhenTheOnlyMftRootIsUnresumable_RefusesItAndReportsIt()
     {
         var rootT = _fixture.Root();
