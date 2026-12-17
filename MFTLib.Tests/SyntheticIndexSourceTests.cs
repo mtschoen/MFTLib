@@ -13,7 +13,7 @@ public class SyntheticIndexSourceTests
         Volume = 'T',
         VolumeSerial = 0x1234,
         BlockPath = blockPath,
-        Store = MemoryBlockDirectory.StoreFor(blockPath) ?? BlockStore.Files,
+        Store = MemoryBlockDirectory.StoreFor(blockPath) ?? FileBlockStore.Instance,
         DeleteOnClose = true
     };
 

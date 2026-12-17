@@ -10,14 +10,24 @@ static class FileMapping
     ///     does not dispose the stream, so close the stream or its mapping before rethrowing.
     /// </summary>
     internal static (MemoryMappedFile MappedFile, MemoryMappedViewAccessor View) Open(
-        string path, FileMode fileMode, long mappingCapacity, long viewLength, FileOptions fileOptions)
-    {
-        var fileStream = new FileStream(path, fileMode, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete,
+        string path, FileMode fileMode, long mappingCapacity, long viewLength, FileOptions fileOptions) =>
+        Map(OpenStream(path, fileMode, fileOptions), sectionName: null, mappingCapacity, viewLength);
+
+    internal static FileStream OpenStream(string path, FileMode fileMode, FileOptions fileOptions) =>
+        new(path, fileMode, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 4096, options: fileOptions);
+
+    /// <summary>
+    ///     Maps <paramref name="fileStream" />, which the mapping owns on success and which this closes on failure,
+    ///     under <paramref name="sectionName" /> when one is given.
+    /// </summary>
+    internal static (MemoryMappedFile MappedFile, MemoryMappedViewAccessor View) Map(
+        FileStream fileStream, string? sectionName, long mappingCapacity, long viewLength)
+    {
         MemoryMappedFile? mappedFile = null;
         try
         {
-            mappedFile = MemoryMappedFile.CreateFromFile(fileStream, mapName: null, mappingCapacity,
+            mappedFile = MemoryMappedFile.CreateFromFile(fileStream, sectionName, mappingCapacity,
                 MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
             var view = mappedFile.CreateViewAccessor(0, viewLength, MemoryMappedFileAccess.ReadWrite);
             return (mappedFile, view);

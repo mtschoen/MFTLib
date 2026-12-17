@@ -67,7 +67,7 @@ sealed class SyntheticBlockBuilder : IDisposable
     public string BlockPath { get; }
 
     /// <summary>The store that holds <see cref="BlockPath" />: this builder's memory store, or the file system.</summary>
-    public BlockStore Store => _memoryStore ?? BlockStore.Files;
+    public BlockStore Store => _memoryStore ?? (BlockStore)FileBlockStore.Instance;
 
     /// <summary>
     ///     <paramref name="options" /> over this builder's cache directory, with the block store that holds the

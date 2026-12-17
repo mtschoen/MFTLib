@@ -41,7 +41,7 @@ public static class SyntheticBlock
         ArgumentNullException.ThrowIfNull(rows);
         var path = CachedPath(cacheDirectory, root, volumeSerial);
         Directory.CreateDirectory(cacheDirectory);
-        return WriteCached(BlockStore.Files, path, root, volumeSerial, options, rows);
+        return WriteCached(FileBlockStore.Instance, path, root, volumeSerial, options, rows);
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public static class SyntheticBlock
     /// <param name="edit">The edit; the editor is valid only until it returns.</param>
     /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
     public static void Edit(string blockPath, ulong volumeSerial, Action<SyntheticBlockEditor> edit) =>
-        Edit(BlockStore.Files, blockPath, volumeSerial, edit);
+        Edit(FileBlockStore.Instance, blockPath, volumeSerial, edit);
 
     /// <summary>
     ///     Edits a block held in a memory cache directory, as
@@ -96,7 +96,7 @@ public static class SyntheticBlock
     /// <returns>The rows as they are stored.</returns>
     /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
     internal static IReadOnlyList<SyntheticRow> ReadRows(string blockPath, ulong volumeSerial) =>
-        ReadRows(BlockStore.Files, blockPath, volumeSerial);
+        ReadRows(FileBlockStore.Instance, blockPath, volumeSerial);
 
     /// <summary>Reads the rows of a block held in a memory cache directory, as <see cref="ReadRows(string, ulong)" /> does on disk.</summary>
     internal static IReadOnlyList<SyntheticRow> ReadRows(MemoryCacheDirectory cache, string blockPath,
@@ -108,7 +108,7 @@ public static class SyntheticBlock
     /// <returns>The producer, row count and cache tag the header stores.</returns>
     /// <exception cref="InvalidOperationException">The block is missing, fails validation, or is owned by an open index.</exception>
     internal static SyntheticRootHeader ReadHeader(string blockPath, ulong volumeSerial) =>
-        ReadHeader(BlockStore.Files, blockPath, volumeSerial);
+        ReadHeader(FileBlockStore.Instance, blockPath, volumeSerial);
 
     /// <summary>Reads the header of a block held in a memory cache directory, as <see cref="ReadHeader(string, ulong)" /> does on disk.</summary>
     internal static SyntheticRootHeader ReadHeader(MemoryCacheDirectory cache, string blockPath,

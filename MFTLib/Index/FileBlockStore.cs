@@ -65,21 +65,14 @@ sealed class FileBlockStore : BlockStore
         long length, bool deleteOnClose,
         string sectionName, Action<string>? diagnostics)
     {
-        var fileStream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite,
-            FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096,
-            options: deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
-        MemoryMappedFile? mappedFile = null;
+        var fileStream = FileMapping.OpenStream(path, FileMode.Create,
+            deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
         try
         {
-            mappedFile = MemoryMappedFile.CreateFromFile(fileStream, sectionName, length,
-                MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
-            var view = mappedFile.CreateViewAccessor(0, length, MemoryMappedFileAccess.ReadWrite);
-            return (mappedFile, view);
+            return FileMapping.Map(fileStream, sectionName, length, length);
         }
         catch
         {
-            (mappedFile as IDisposable ?? fileStream).Dispose();
-
             TryDeleteFailedCreate(path, diagnostics, "block creation or section initialization failed");
             throw;
         }

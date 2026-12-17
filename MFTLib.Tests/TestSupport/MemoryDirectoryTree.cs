@@ -16,7 +16,7 @@ sealed class MemoryDirectoryTree : IDirectorySource
     readonly Lock _gate = new();
     readonly Node _root;
     readonly string _rootPath;
-    readonly Dictionary<string, Exception> _faults = new(DirectoryWalkOptions.PathComparer);
+    readonly Dictionary<string, Exception> _faults = new(DirectoryPathPolicy.Comparer);
 
     /// <summary>A tree rooted at a unique temp-style path that is never created on the disk.</summary>
     public static MemoryDirectoryTree CreateUnique() =>
@@ -223,6 +223,6 @@ sealed class MemoryDirectoryTree : IDirectorySource
 
         /// <summary>The entries of a directory, by name; null for a file.</summary>
         public Dictionary<string, Node>? Children { get; } =
-            (attributes & FileAttributes.Directory) != 0 ? new Dictionary<string, Node>(DirectoryWalkOptions.PathComparer) : null;
+            (attributes & FileAttributes.Directory) != 0 ? new Dictionary<string, Node>(DirectoryPathPolicy.Comparer) : null;
     }
 }

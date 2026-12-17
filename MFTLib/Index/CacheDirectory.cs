@@ -98,7 +98,7 @@ public static class CacheDirectory
     public static IReadOnlyList<CachedBlockStatus> InspectCached(
         string cacheDirectoryPath, IEnumerable<RootKey>? roots = null,
         Action<CachedBlockRejection>? rejectedFile = null) =>
-        InspectCached(BlockStore.Files, cacheDirectoryPath, roots, rejectedFile);
+        InspectCached(FileBlockStore.Instance, cacheDirectoryPath, roots, rejectedFile);
 
     /// <summary>
     ///     <see cref="InspectCached(string, IEnumerable{RootKey}?, Action{CachedBlockRejection}?)" /> over the blocks
@@ -225,7 +225,7 @@ public static class CacheDirectory
     /// <exception cref="ArgumentException"><paramref name="cacheDirectoryPath" /> is null or empty, or <paramref name="roots" /> holds the default key.</exception>
     public static IReadOnlyList<CachedBlockDeletionResult> DeleteCached(
         string cacheDirectoryPath, IEnumerable<RootKey>? roots = null)
-        => DeleteCached(BlockStore.Files, cacheDirectoryPath, roots, null);
+        => DeleteCached(FileBlockStore.Instance, cacheDirectoryPath, roots, null);
 
     /// <summary>
     ///     Eagerly deletes selected canonical cached blocks under their non-blocking slot locks.

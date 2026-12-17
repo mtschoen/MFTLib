@@ -13,9 +13,6 @@ namespace MFTLib.Index;
 /// </summary>
 abstract class BlockStore
 {
-    /// <summary>The file-system store.</summary>
-    internal static BlockStore Files => FileBlockStore.Instance;
-
     /// <summary>
     ///     True when a completed block is written out to durable storage. A memory store's blocks live only as long as
     ///     the store, so they are never flushed.

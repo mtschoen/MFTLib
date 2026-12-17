@@ -37,7 +37,7 @@ sealed record MftBlockProduceRequest
     public bool DeleteOnClose { get; init; }
 
     /// <summary>The store the producer creates the block in; the index passes its own.</summary>
-    public BlockStore Store { get; init; } = BlockStore.Files;
+    public BlockStore Store { get; init; } = FileBlockStore.Instance;
 
     /// <summary>
     ///     Regions the index needs larger than the volume plan, from the block a rescan replaces;

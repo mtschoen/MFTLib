@@ -159,7 +159,7 @@ static class PostingQueryTestSupport
         var matches = new List<uint>();
         for (var row = 0u; row < root.Block.RowCount; row++)
         {
-            if (SearchEngine.RowMatches(in rows[(int)row], names, query) &&
+            if (RowPredicates.RowColumnsMatch(in rows[(int)row], query) && names.Matches(in rows[(int)row]) &&
                 (membership is null || membership.Contains(row)))
             {
                 matches.Add(row);

@@ -11,7 +11,7 @@ static class MftBlockCapacity
     internal readonly record struct FileLocation(VolumeKey Volume, string Path, ulong VolumeSerial, bool DeleteOnClose)
     {
         /// <summary>The store that holds <see cref="Path" />.</summary>
-        public BlockStore Store { get; init; } = BlockStore.Files;
+        public BlockStore Store { get; init; } = FileBlockStore.Instance;
     }
 
     /// <summary>

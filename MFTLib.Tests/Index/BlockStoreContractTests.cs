@@ -273,8 +273,8 @@ public sealed class BlockStoreContractTests
             {
                 // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned StoreUnderTest, which disposes it
                 var temporary = new TempDirectory("mftlib-block-store", create: false);
-                BlockStore.Files.PrepareDirectory(temporary.Path);
-                return new StoreUnderTest(BlockStore.Files, temporary.Path, temporary);
+                FileBlockStore.Instance.PrepareDirectory(temporary.Path);
+                return new StoreUnderTest(FileBlockStore.Instance, temporary.Path, temporary);
             }
 
             // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned StoreUnderTest, which disposes it

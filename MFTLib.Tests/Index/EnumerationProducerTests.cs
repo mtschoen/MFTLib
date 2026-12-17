@@ -572,7 +572,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         public void Read<TConsumer>(string path, TConsumer consumer) where TConsumer : struct, IDirectoryEntryConsumer
         {
             consumer.BeforeAdvance();
-            if (DirectoryWalkOptions.PathComparer.Equals(path, rootDirectory))
+            if (DirectoryPathPolicy.Comparer.Equals(path, rootDirectory))
             {
                 var attributes = isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
                 consumer.Accept(new DirectoryEntry(entryName, isDirectory, attributes, 0,

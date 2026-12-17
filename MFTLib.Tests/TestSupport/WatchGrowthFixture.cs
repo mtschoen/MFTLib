@@ -174,7 +174,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
             Producer = ProducerSelection.Automatic,
             CacheDirectory = cacheMode == CacheMode.Disabled ? null : cacheDirectory,
             CacheMode = cacheMode,
-            BlockStore = store ?? BlockStore.Files,
+            BlockStore = store ?? FileBlockStore.Instance,
             MftSource = SyntheticIndexSource.Create(producer, watches),
             Diagnostics = diagnostics.Enqueue,
             DirectorySource = directorySource

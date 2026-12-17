@@ -45,7 +45,7 @@ public sealed class SyntheticCacheSlot : IDisposable
     {
         var blockPath = SyntheticBlock.CachedPath(cacheDirectory, root, volumeSerial);
         Directory.CreateDirectory(cacheDirectory);
-        return Acquire(BlockStore.Files, blockPath);
+        return Acquire(FileBlockStore.Instance, blockPath);
     }
 
     /// <summary>

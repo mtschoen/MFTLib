@@ -38,7 +38,7 @@ static class TestBlocks
             DeleteOnClose = deleteOnClose ?? (path is null),
             CacheTag = cacheTag,
             ScanShape = scanShape,
-            Store = store ?? (path is null ? MemoryBlockDirectory.Anonymous : MemoryBlockDirectory.StoreFor(path) ?? BlockStore.Files)
+            Store = store ?? (path is null ? MemoryBlockDirectory.Anonymous : MemoryBlockDirectory.StoreFor(path) ?? FileBlockStore.Instance)
         };
 
     /// <summary>Where the cache stores the block for a root and volume serial.</summary>

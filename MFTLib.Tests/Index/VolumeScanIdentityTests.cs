@@ -10,7 +10,7 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class VolumeScanIdentityTests
 {
-    static readonly BlockStore SharedStore = BlockStore.Files;
+    static readonly BlockStore SharedStore = FileBlockStore.Instance;
     static readonly MftIndexSource SharedSource = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => []));
     static readonly VolumeScanKey BaseKey = new(SharedSource, SharedStore, new VolumeKey('T'), 7, Path.GetTempPath(),
         new CacheTag("TEST", 1));

@@ -120,7 +120,7 @@ public sealed record FileIndexOptions
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>Where the index keeps its blocks and owner locks. Production uses the file store; tests may use memory.</summary>
-    internal BlockStore BlockStore { get; init; } = BlockStore.Files;
+    internal BlockStore BlockStore { get; init; } = FileBlockStore.Instance;
 
     /// <summary>The volume arrivals automatic recovery wakes on; tests raise their own.</summary>
     internal VolumeArrivalSignal VolumeArrivals { get; init; } = VolumeArrivalSignal.Platform;

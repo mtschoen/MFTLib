@@ -190,7 +190,7 @@ public sealed partial class EnumerationProducerHookTests
     {
         public void Read<TConsumer>(string path, TConsumer consumer) where TConsumer : struct, IDirectoryEntryConsumer
         {
-            if (!DirectoryWalkOptions.PathComparer.Equals(path, heldPath))
+            if (!DirectoryPathPolicy.Comparer.Equals(path, heldPath))
             {
                 inner.Read(path, consumer);
                 return;

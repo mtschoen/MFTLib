@@ -196,7 +196,7 @@ sealed unsafe partial class BlockFile : IDisposable
     internal bool DeletesOnClose { get; set; }
 
     /// <summary>The store that holds this block's name, which renames and deletes it. A broker section's is the file store.</summary>
-    internal BlockStore Store { get; private set; } = BlockStore.Files;
+    internal BlockStore Store { get; private set; } = FileBlockStore.Instance;
 
     /// <summary>
     ///     True when completing or unmapping this block writes it out: false for a delete-on-close block, which is never
@@ -276,7 +276,7 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     another index is writing is undefined and racy (see <see cref="CacheDirectory.InspectCached(string, IEnumerable{RootKey}?, Action{CachedBlockRejection}?)" />).
     /// </summary>
     public static BlockFile? Open(string path, ulong expectedVolumeSerial, out BlockValidationResult? validation) =>
-        Open(BlockStore.Files, path, expectedVolumeSerial, out validation);
+        Open(FileBlockStore.Instance, path, expectedVolumeSerial, out validation);
 
     /// <summary>Maps and validates the block <paramref name="store" /> holds at <paramref name="path" />, as <see cref="Open(string, ulong, out BlockValidationResult?)" /> does for a file.</summary>
     internal static BlockFile? Open(BlockStore store, string path, ulong expectedVolumeSerial,

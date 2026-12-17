@@ -48,10 +48,6 @@ public sealed record DirectoryWalkOptions
     /// <summary>When true, a directory whose name starts with '.' is recorded but not entered, on every platform.</summary>
     public bool PruneDotDirectories { get; init; }
 
-    /// <summary>The comparison exact name and path rules use: ignoring case on Windows, ordinal elsewhere.</summary>
-    internal static StringComparer PathComparer =>
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
     /// <summary>
     ///     Rejects options the walk cannot honour and returns a private copy whose paths are normalized, so the
     ///     index never re-evaluates or shares the caller's collections.

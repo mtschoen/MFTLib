@@ -15,11 +15,11 @@ sealed class EnumerationDirectoryReader
     {
         ArgumentNullException.ThrowIfNull(options);
         var walk = options.DirectoryWalk;
-        _prunedNames = new HashSet<string>(walk.PrunedDirectoryNames, DirectoryWalkOptions.PathComparer)
+        _prunedNames = new HashSet<string>(walk.PrunedDirectoryNames, DirectoryPathPolicy.Comparer)
             .GetAlternateLookup<ReadOnlySpan<char>>();
 
         _prunedNamePatterns = [.. walk.PrunedDirectoryNamePatterns];
-        _prunedPaths = new HashSet<string>(walk.PathsWithin(options.Root, options.RootDirectory), DirectoryWalkOptions.PathComparer);
+        _prunedPaths = new HashSet<string>(walk.PathsWithin(options.Root, options.RootDirectory), DirectoryPathPolicy.Comparer);
         _prunedAttributes = walk.PrunedDirectoryAttributes;
         _pruneDotDirectories = walk.PruneDotDirectories;
         _source = options.DirectorySource;

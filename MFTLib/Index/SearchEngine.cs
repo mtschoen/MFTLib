@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace MFTLib.Index;
 
 /// <summary>
@@ -86,14 +84,4 @@ static partial class SearchEngine
         rowIndex = sink._rowIndex;
         return found;
     }
-
-    /// <summary>
-    ///     Applies the cheap column predicates first and the subtree walk last, because
-    ///     <see cref="SubtreeMembership.Contains" /> climbs the parent column for every candidate it has not decided.
-    /// </summary>
-    [SuppressMessage("Roslynator", "RCS1242",
-        Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping; the in-parameter signature is spec-mandated.")]
-    internal static bool RowMatches(in FileRow row, NameQueryMatches names, SearchQuery query) =>
-        RowPredicates.RowColumnsMatch(in row, query) && names.Matches(in row);
-
 }

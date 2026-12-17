@@ -27,7 +27,7 @@ sealed class IndexTreeFixture : IDisposable
     public string CacheDirectory => _memoryCache?.Path ?? _diskCache!.Path;
 
     /// <summary>The store that holds <see cref="CacheDirectory" />: the memory cache's, or the file system.</summary>
-    internal BlockStore CacheStore => _memoryCache?.Store ?? BlockStore.Files;
+    internal BlockStore CacheStore => _memoryCache?.Store ?? FileBlockStore.Instance;
 
     /// <summary>The memory cache directory; throws for a fixture whose cache is on disk.</summary>
     public MemoryCacheDirectory MemoryCache =>

@@ -33,7 +33,7 @@ public sealed class CacheDirectoryRejectionTests : TempDirectoryTestBase
                     status.Availability == CachedBlockAvailability.Available));
                 return [.. statuses.Select(status => status.File.Path)];
             case "delete":
-                var results = CacheDirectory.DeleteCached(BlockStore.Files, TestDirectory,
+                var results = CacheDirectory.DeleteCached(FileBlockStore.Instance, TestDirectory,
                     drives?.Select(letter => (RootKey)new VolumeKey(letter)), rejectedFile);
                 Assert.IsTrue(results.All(result => result.Outcome == CachedBlockDeletionOutcome.Deleted));
                 return [.. results.Select(result => result.File.Path)];
