@@ -269,13 +269,28 @@ public readonly partial record struct FileEntry
         try
         {
             var key = RecordKey;
-            if (IsSuperseded)
+            try
             {
+                if (IsSuperseded)
+                {
+                    return $"<superseded FileEntry> ({key})";
+                }
+
+                return $"{TryBuildPath() ?? Name} ({key})";
+            }
+            catch (InvalidDataException)
+            {
+                return $"<unreadable FileEntry> ({key})";
+            }
+            catch (ObjectDisposedException)
+            {
+                return "<disposed FileEntry>";
+            }
+            catch (InvalidOperationException)
+            {
+                // The row slot was reused between the supersession check and the name read.
                 return $"<superseded FileEntry> ({key})";
             }
-
-            var name = Name;
-            return $"{TryBuildPath() ?? name} ({key})";
         }
         catch (ObjectDisposedException)
         {
