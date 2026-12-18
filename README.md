@@ -161,7 +161,7 @@ foreach (var entry in index.Enumerate(query, cancellationToken))
 
 A dump is untrusted input. A missing, empty or malformed file settles the volume `Failed`
 with the reason in `RootStatus.Failure.Message`. A dump is an MFT image, so small files' resident data is in it, but
-`FileEntry.Open` (either overload) throws `InvalidOperationException` for its entries.
+`FileEntry.Open` (all three overloads) throws `InvalidOperationException` for its entries.
 
 ## Quick start: watch a volume through the broker
 

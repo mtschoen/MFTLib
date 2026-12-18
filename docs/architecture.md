@@ -196,7 +196,10 @@
       `CacheMode`, missing cache directory, dump-source option conflicts) throws before any root is
       produced. A root that cannot start production, including an MFT-only volume needing a scan with a null
       `MftSource`, settles `Failed` / `RootFailureKind.MftUnavailable`. Caller cancellation aborts
-      the operation, and a cancelled open releases its adopted block. An MFT failure never selects enumeration.
+      the operation, and a cancelled open releases its adopted block. An `Automatic` open whose cold scan finds the MFT
+      unavailable (`NoMftSource`, `BrokerUnavailable`, or `ElevationDeclined`) falls back to enumeration with that
+      reason in `RootStatus.MftUnavailable`; an operational MFT scan failure (`ProducerFailed`), a rescan failure, or
+      any `MftOnly` failure never selects enumeration.
       Warm adoption compares the header's `ProducerKind` directly with the selected producer before
       cache-tag, root and journal checks. A mismatch closes and best-effort deletes the rejected
       block under the owner lock, then cold-scans; cache-only opens report `CacheDeclined`.

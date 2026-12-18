@@ -1,6 +1,6 @@
 # Packed index block format
 
-One block file per volume holds the inventory selected by the consumer's scan.
+One block file per MFT volume (shared by any directory views on that volume), or per walked root, holds the inventory selected by the consumer's scan.
 It is the live index, the on-disk cache, and the producer's write target at the
 same time. The format is documented for anyone reading a cache file; the types
 that read and write it (`BlockFile`, `BlockWriter`, `BlockHeader`, `BlockLayout`,
@@ -200,7 +200,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 44 | name pool capacity | u32 | Bytes |
 | 48 | USN journal identifier | u64 | Zero for enumeration blocks |
 | 56 | USN next USN | i64 | |
-| 64 | generation | u64 | Change version: bumped once per applied mutation batch; a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
+| 64 | generation | u64 | Change version: bumped once per applied mutation prefix that changes rows or emits changes (once per mutating batch normally, or once per mutating prefix when a refusal splits a batch across growth, parking, or a skipped unstorable record; a watch growth copies the current generation unchanged); a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
 | 72 | live row count | u32 | Rows in use and neither tombstoned nor delete-pending; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
 | 76 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
 | 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
@@ -587,13 +587,15 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 | Stage | Checks |
 | --- | --- |
 | Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, volume serial, cache tag, root key, file name, producer and scan shape, which only file open checks. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
-| Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller; a failed step ends the walk as not found |
+| Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller (a failed step ends the walk as not found), and reads each candidate through `NamePool.TryReadEntry`, skipping a malformed entry without writing a diagnostic or throwing and continuing along `Next` |
 | Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S`; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Run only by tests | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the checkers `NamePoolIntegrity` and `PostingIntegrity` in `MFTLib.Tests/TestSupport` |
 
-Nothing is rebuilt or rehashed at open: an open of a block touches no name entry, bucket or pool page. The writer
-trusts the chains it finds; a block written by MFTLib under the owner-only cache directory is the only input, and the
-next rescan rewrites it.
+Nothing is rebuilt or rehashed at open: `BlockFile.Open` touches no name entry, bucket or pool page, and an MFT
+warm start touches none either; an enumeration warm start (and `CacheDirectory.InspectCached` for an enumeration
+block with rows) reads row zero's name entry to verify or report the walked root directory, rejecting a corrupt
+entry as `InvalidNameDescriptor`. The writer trusts the chains it finds; a block written by MFTLib under the
+owner-only cache directory is the only input, and the next rescan rewrites it.
 
 ## Posting regions
 
