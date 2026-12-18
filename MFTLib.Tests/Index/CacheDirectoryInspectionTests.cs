@@ -153,6 +153,49 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
     }
 
     [TestMethod]
+    [DataRow("out-of-range-name-id")]
+    [DataRow("corrupt-name-entry")]
+    public void InspectCached_WalkedRootWithCorruptRowZeroName_ReportsInvalidAndContinues(string corruption)
+    {
+        var corrupt = TestBlocks.WriteCache(TestDirectory, 'C', mutate: block =>
+        {
+            switch (corruption)
+            {
+                case "out-of-range-name-id":
+                    block.Rows[0].NameId = block.NameEntryCount + 1;
+                    break;
+                case "corrupt-name-entry":
+                    var nameId = (int)block.Rows[0].NameId;
+                    block.NameEntries[nameId].LengthAndEncoding = 0;
+                    break;
+                default:
+                    Assert.Fail($"Unexpected corruption mode: {corruption}");
+                    break;
+            }
+        });
+        var healthy = TestBlocks.WriteCache(TestDirectory, 'D');
+
+        var statuses = CacheDirectory.InspectCached(TestDirectory)
+            .OrderBy(status => status.File.Root).ToArray();
+
+        Assert.HasCount(2, statuses);
+        Assert.AreEqual(corrupt, statuses[0].File.Path);
+        Assert.AreEqual(CachedBlockAvailability.Invalid, statuses[0].Availability);
+        Assert.AreEqual(BlockValidationResult.InvalidNameDescriptor, statuses[0].Validation);
+        Assert.IsNull(statuses[0].ProducerKind);
+        Assert.IsNull(statuses[0].RootDirectory);
+        Assert.IsNull(statuses[0].CacheTag);
+        AssertReleased(corrupt);
+
+        Assert.AreEqual(healthy, statuses[1].File.Path);
+        Assert.AreEqual(CachedBlockAvailability.Available, statuses[1].Availability);
+        Assert.IsNull(statuses[1].Validation);
+        Assert.AreEqual(ProducerKind.Enumeration, statuses[1].ProducerKind);
+        Assert.AreEqual(TestDirectory, statuses[1].RootDirectory);
+        AssertReleased(healthy);
+    }
+
+    [TestMethod]
     public void InspectCached_UnrecognizedProducerHasNoRoot()
     {
         var path = TestBlocks.WriteCache(TestDirectory, 'C', producer: (ProducerKind)99);

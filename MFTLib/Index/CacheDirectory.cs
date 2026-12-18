@@ -187,13 +187,24 @@ public static class CacheDirectory
         }
 
         var producerKind = block.Header.ProducerKind;
-        var rootDirectory = producerKind switch
+        string? rootDirectory = null;
+        if (producerKind == ProducerKind.Mft)
         {
-            ProducerKind.Mft => $"{file.Root}:\\",
-            ProducerKind.Enumeration when block.Header.RowCount > 0 =>
-                NamePool.ReadRowName(block, 0).ToString(),
-            _ => null
-        };
+            rootDirectory = $"{file.Root}:\\";
+        }
+        else if (producerKind == ProducerKind.Enumeration && block.Header.RowCount > 0)
+        {
+            try
+            {
+                rootDirectory = NamePool.ReadRowName(block, 0).ToString();
+            }
+            catch (InvalidDataException)
+            {
+                return new CachedBlockStatus(file, CachedBlockAvailability.Invalid,
+                    BlockValidationResult.InvalidNameDescriptor, null, null);
+            }
+        }
+
         return new CachedBlockStatus(file, CachedBlockAvailability.Available,
             validation, producerKind, rootDirectory)
         {
