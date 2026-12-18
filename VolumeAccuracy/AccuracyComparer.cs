@@ -124,9 +124,11 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
             return;
         }
 
-        var unexplained = differences.FirstOrDefault(outcome => !RestatAgreesWithMft(outcome, row, now));
-        var example = DescribePair(entry, row, now);
-        _report.Add(unexplained is AccuracyClass.Matched ? AccuracyClass.StaleDirectoryListing : unexplained, example);
+        var unexplained = differences
+            .Where(outcome => !RestatAgreesWithMft(outcome, row, now))
+            .DefaultIfEmpty(AccuracyClass.StaleDirectoryListing)
+            .First();
+        _report.Add(unexplained, DescribePair(entry, row, now));
     }
 
     // The aspects in which the walk's listing and the MFTLib row disagree, most fundamental first. An MFTLib file with

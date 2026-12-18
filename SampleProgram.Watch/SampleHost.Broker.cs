@@ -8,7 +8,7 @@ namespace SampleProgram.Watch;
 // reports; the other modes open cached indices and act on them. This process stays unelevated.
 partial class SampleHost
 {
-    static BrokerSession CreateBrokerSessionNative(int? connectTimeoutSeconds)
+    static BrokerSession CreateBrokerSession(int? connectTimeoutSeconds)
     {
         return OperatingSystem.IsWindows()
             ? connectTimeoutSeconds is { } seconds

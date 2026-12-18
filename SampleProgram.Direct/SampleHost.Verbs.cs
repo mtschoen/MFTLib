@@ -7,7 +7,7 @@ partial class SampleHost
 {
     Task<int> RunVerbAsync(DirectArguments parsed, CancellationToken cancellationToken)
     {
-        var source = CreateSourceNative(parsed);
+        var source = CreateSource(parsed);
         RootKey? root = parsed.Source is SourceKind.Dump ? null : parsed.Volume;
         return RunSourceAsync(parsed, source, root, cancellationToken);
     }

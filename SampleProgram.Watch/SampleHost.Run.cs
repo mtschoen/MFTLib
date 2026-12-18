@@ -71,7 +71,7 @@ partial class SampleHost
         BrokerSession session;
         try
         {
-            session = CreateBrokerSessionNative(parsed.ConnectTimeoutSeconds);
+            session = CreateBrokerSession(parsed.ConnectTimeoutSeconds);
         }
         catch (Exception exception)
         {
