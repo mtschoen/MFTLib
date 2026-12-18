@@ -67,6 +67,8 @@ public partial class BenchmarkRunnerTests
     [DataRow("--synthetic", "200", "--iterations", "0")]
     [DataRow("--synthetic", "200", "--iterations", "101")]
     [DataRow("--synthetic", "200", "--iterations", "x")]
+    [DataRow("--synthetic", "200", "--ITERATIONS", "1")]
+    [DataRow("--iterations", "1", "--synthetic", "200")]
     [DataRow("--synthetic", "1")]
     [DataRow("--synthetic", "200", "--rounds", "1")]
     [DataRow("--rows", "200")]

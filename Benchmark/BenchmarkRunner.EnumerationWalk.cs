@@ -40,45 +40,14 @@ public partial class BenchmarkRunner
     {
         directories = 10_000;
         filesPerDirectory = 1;
-        iterations = 5;
         outputPath = null;
-        if (arguments.Length % 2 != 0)
-        {
-            return false;
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < arguments.Length; index += 2)
-        {
-            if (!seen.Add(arguments[index]))
-            {
-                return false;
-            }
-            var value = arguments[index + 1];
-            if (arguments[index].Equals("--out", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                {
-                    return false;
-                }
-                outputPath = value;
-                continue;
-            }
-            if (!int.TryParse(value, CultureInfo.InvariantCulture, out var number))
-            {
-                return false;
-            }
-            switch (arguments[index].ToLowerInvariant())
-            {
-                case "--directories": directories = number; break;
-                case "--files-per-directory": filesPerDirectory = number; break;
-                case "--iterations": iterations = number; break;
-                default: return false;
-            }
-        }
-
-        // Bound generated rows and their mapped columns before creating any files.
-        return directories > 0 && filesPerDirectory >= 0 && iterations > 0 &&
+        return TryReadOptionPairs(arguments, StringComparison.OrdinalIgnoreCase, defaultIterations: 5,
+                   out iterations, out var options) &&
+               TryTakeTextOption(options, "--out", out outputPath) &&
+               TryTakeIntOption(options, "--directories", 1, ref directories) &&
+               TryTakeIntOption(options, "--files-per-directory", 0, ref filesPerDirectory) &&
+               options.Count == 0 &&
+               // Bound generated rows and their mapped columns before creating any files.
                directories * (filesPerDirectory + 1L) <= 10_000_000;
     }
 

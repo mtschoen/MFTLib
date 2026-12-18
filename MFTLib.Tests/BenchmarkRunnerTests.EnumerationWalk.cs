@@ -12,6 +12,7 @@ public partial class BenchmarkRunnerTests
     [DataRow("--directories", "2147483647")]
     [DataRow("--files-per-directory", "-1")]
     [DataRow("--iterations", "0")]
+    [DataRow("--iterations", "1", "--ITERATIONS", "2")]
     [DataRow("--unknown", "1")]
     [DataRow("--directories")]
     [DataRow("--out")]
@@ -32,6 +33,13 @@ public partial class BenchmarkRunnerTests
         Assert.Contains("Files: 2", output.ToString());
         Assert.Contains("median of 5 runs", output.ToString());
         Assert.Contains("Speedup (sequential / parallel): unavailable", output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Run_EnumerationWalk_CaseInsensitiveIterations_IsAccepted()
+    {
+        Assert.AreEqual(0, await _runner.RunAsync(["enumeration-walk", "--directories", "1", "--ITERATIONS", "2"]));
+        Assert.Contains("median of 2 runs", _output.ToString());
     }
 
     [TestMethod]

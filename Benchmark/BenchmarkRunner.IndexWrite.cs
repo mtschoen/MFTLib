@@ -176,7 +176,7 @@ public partial class BenchmarkRunner
         uniqueNames = 0;
         return arguments.Length == 6 && arguments[0] == "--synthetic" && arguments[2] == "--iterations" && arguments[4] == "--unique-names" &&
                uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out records) && records is >= 6 and <= 20_000_000 &&
-               int.TryParse(arguments[3], CultureInfo.InvariantCulture, out iterations) && iterations is >= 1 and <= 100 &&
+               TryParseIterationsValue(arguments[3], out iterations, maximum: 100) &&
                uint.TryParse(arguments[5], CultureInfo.InvariantCulture, out uniqueNames) && uniqueNames >= 1 && uniqueNames <= records;
     }
 }

@@ -66,42 +66,21 @@ public partial class BenchmarkRunner
         records = DefaultMftEnumerationRecords;
         exactManyRecords = DefaultExactManyRecords;
         dumpPath = null;
-        iterations = 5;
         outputPath = null;
-        if (arguments.Length % 2 != 0)
+        if (!TryReadOptionPairs(arguments, StringComparison.OrdinalIgnoreCase, defaultIterations: 5,
+                out iterations, out var options))
         {
             return false;
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < arguments.Length; index += 2)
-        {
-            var name = arguments[index].ToLowerInvariant();
-            var value = arguments[index + 1];
-            if (!seen.Add(name))
-            {
-                return false;
-            }
-
-            var valid = name switch
-            {
-                "--synthetic" => uint.TryParse(value, CultureInfo.InvariantCulture, out records) &&
-                                 records is >= MinimumSyntheticRecords and <= 10_000_000,
-                "--exact-many-records" => uint.TryParse(value, CultureInfo.InvariantCulture, out exactManyRecords) &&
-                                          exactManyRecords is >= MinimumSyntheticRecords and <= 10_000_000,
-                "--iterations" => int.TryParse(value, CultureInfo.InvariantCulture, out iterations) && iterations > 0,
-                "--dump" => !string.IsNullOrWhiteSpace(dumpPath = value),
-                "--out" => !string.IsNullOrWhiteSpace(outputPath = value),
-                _ => false
-            };
-            if (!valid)
-            {
-                return false;
-            }
-        }
-
-        // A run reads exactly one input: the generated synthetic dump or the caller's saved dump.
-        return !(seen.Contains("--synthetic") && seen.Contains("--dump"));
+        var hasSynthetic = options.ContainsKey("--synthetic");
+        return TryTakeUIntOption(options, "--synthetic", MinimumSyntheticRecords, 10_000_000, ref records) &&
+               TryTakeUIntOption(options, "--exact-many-records", MinimumSyntheticRecords, 10_000_000, ref exactManyRecords) &&
+               TryTakeTextOption(options, "--dump", out dumpPath) &&
+               TryTakeTextOption(options, "--out", out outputPath) &&
+               options.Count == 0 &&
+               // A run reads exactly one input: the generated synthetic dump or the caller's saved dump.
+               !(hasSynthetic && dumpPath is not null);
     }
 
     Task MeasureMftEnumerationAsync(string dumpPath, string inputDescription, int iterations,

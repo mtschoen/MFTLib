@@ -135,29 +135,15 @@ public partial class BenchmarkRunner
         rows = 0;
         distinctNames = 0;
         iterations = 5;
-        if (arguments.Length < 2 || arguments.Length % 2 != 0 || arguments[0] != "--synthetic" ||
-            !uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out rows) || rows is 0 or > 100_000_000)
+        if (arguments.Length < 2 || arguments[0] != "--synthetic" ||
+            !uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out rows) || rows is 0 or > 100_000_000 ||
+            !TryReadOptionPairs(arguments.AsSpan(2), StringComparison.Ordinal, defaultIterations: 5,
+                out iterations, out var options))
         {
             return false;
         }
+
         distinctNames = rows;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var argument = 2; argument < arguments.Length; argument += 2)
-        {
-            if (!seen.Add(arguments[argument]))
-            {
-                return false;
-            }
-            switch (arguments[argument])
-            {
-                case "--distinct-names" when uint.TryParse(arguments[argument + 1], CultureInfo.InvariantCulture, out distinctNames):
-                    break;
-                case "--iterations" when int.TryParse(arguments[argument + 1], CultureInfo.InvariantCulture, out iterations):
-                    break;
-                default:
-                    return false;
-            }
-        }
-        return distinctNames > 0 && distinctNames <= rows && iterations > 0;
+        return TryTakeUIntOption(options, "--distinct-names", 1, rows, ref distinctNames) && options.Count == 0;
     }
 }

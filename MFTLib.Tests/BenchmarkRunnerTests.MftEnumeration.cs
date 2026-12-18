@@ -26,9 +26,11 @@ public partial class BenchmarkRunnerTests
     [DataRow("--exact-many-records", "invalid")]
     [DataRow("--exact-many-records", "64", "--exact-many-records", "64")]
     [DataRow("--synthetic", "64", "--dump", "volume.mft")]
+    [DataRow("--SYNTHETIC", "64", "--DUMP", "volume.mft")]
     [DataRow("--iterations", "0")]
     [DataRow("--iterations", "invalid")]
     [DataRow("--iterations", "2", "--iterations", "3")]
+    [DataRow("--iterations", "2", "--ITERATIONS", "3")]
     [DataRow("--out", " ")]
     [DataRow("--out")]
     [DataRow("--unknown", "1")]
@@ -36,6 +38,14 @@ public partial class BenchmarkRunnerTests
     {
         Assert.AreEqual(1, await _runner.RunAsync(["mft-enumeration", .. arguments]));
         Assert.Contains("Usage: Benchmark.exe mft-enumeration", _output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Run_MftEnumeration_CaseInsensitiveIterations_IsAccepted()
+    {
+        Assert.AreEqual(1, await _runner.RunAsync(["mft-enumeration", "--dump", Path.Combine(_directory, "absent.mft"), "--ITERATIONS", "2"]));
+        Assert.Contains("Error:", _output.ToString());
+        Assert.DoesNotContain("Usage:", _output.ToString());
     }
 
     [TestMethod]

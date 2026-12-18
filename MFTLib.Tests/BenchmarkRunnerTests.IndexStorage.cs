@@ -48,12 +48,22 @@ public partial class BenchmarkRunnerTests
     [DataRow("--synthetic", "200", "--distinct-names", "invalid")]
     [DataRow("--synthetic", "200", "--distinct-names", "201")]
     [DataRow("--synthetic", "200", "--iterations", "0")]
+    [DataRow("--synthetic", "200", "--ITERATIONS", "1")]
+    [DataRow("--synthetic", "200", "--DISTINCT-NAMES", "20")]
+    [DataRow("--iterations", "1", "--synthetic", "200")]
     [DataRow("--synthetic", "200", "--distinct-names", "0")]
     [DataRow("--synthetic", "200", "--unknown", "5")]
     public async Task Run_IndexPipeline_RejectsInvalidArguments(params string[] arguments)
     {
         Assert.AreEqual(1, await _runner.RunAsync(["index-pipeline", .. arguments]));
         Assert.Contains("Usage: Benchmark.exe index-pipeline", _output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Run_IndexPipeline_AcceptsIterationsBeforeDistinctNames()
+    {
+        Assert.AreEqual(0, await _runner.RunAsync(["index-pipeline", "--synthetic", "20", "--iterations", "2", "--distinct-names", "10"]), _output.ToString());
+        Assert.Contains("Rows: 20; Distinct names: 10; Iterations: 2", _output.ToString());
     }
 
     [TestMethod]

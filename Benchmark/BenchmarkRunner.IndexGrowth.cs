@@ -170,16 +170,10 @@ public partial class BenchmarkRunner
     static bool TryParseGrowthArguments(string[] arguments, out uint rows, out int iterations)
     {
         rows = 0;
-        iterations = 3;
-        if ((arguments.Length != 2 && arguments.Length != 4) || arguments[0] != "--synthetic" ||
-            !uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out rows) ||
-            rows is < GrowthSyntheticVolume.MinimumRows or > 20_000_000)
-        {
-            return false;
-        }
-
-        return arguments.Length == 2 || (arguments[2] == "--iterations" &&
-                                         int.TryParse(arguments[3], CultureInfo.InvariantCulture, out iterations) &&
-                                         iterations is >= 1 and <= 100);
+        return TryParseTrailingIterations(arguments, defaultIterations: 3, out iterations,
+                   StringComparison.Ordinal, maximum: 100) &&
+               arguments[0] == "--synthetic" &&
+               uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out rows) &&
+               rows is >= GrowthSyntheticVolume.MinimumRows and <= 20_000_000;
     }
 }

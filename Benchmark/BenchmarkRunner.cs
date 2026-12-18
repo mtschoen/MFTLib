@@ -54,7 +54,12 @@ public partial class BenchmarkRunner
         return 1;
     }
 
-    static bool TryParseTrailingIterations(string[] arguments, int defaultIterations, out int iterations)
+    static bool TryParseIterationsValue(string value, out int iterations, int maximum = int.MaxValue) =>
+        int.TryParse(value, CultureInfo.InvariantCulture, out iterations) &&
+        iterations >= 1 && iterations <= maximum;
+
+    static bool TryParseTrailingIterations(string[] arguments, int defaultIterations, out int iterations,
+        StringComparison comparison = StringComparison.OrdinalIgnoreCase, int maximum = int.MaxValue)
     {
         iterations = defaultIterations;
         if (arguments.Length != 2 && arguments.Length != 4)
@@ -63,7 +68,44 @@ public partial class BenchmarkRunner
         }
 
         return arguments.Length == 2 ||
-               (arguments[2].Equals("--iterations", StringComparison.OrdinalIgnoreCase) &&
-                int.TryParse(arguments[3], CultureInfo.InvariantCulture, out iterations) && iterations > 0);
+               (arguments[2].Equals("--iterations", comparison) &&
+                TryParseIterationsValue(arguments[3], out iterations, maximum));
     }
+
+    static bool TryReadOptionPairs(ReadOnlySpan<string> arguments, StringComparison comparison,
+        int defaultIterations, out int iterations, out Dictionary<string, string> options)
+    {
+        iterations = defaultIterations;
+        var comparer = comparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        options = new Dictionary<string, string>(arguments.Length / 2, comparer);
+        if (arguments.Length % 2 != 0)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < arguments.Length; index += 2)
+        {
+            if (!options.TryAdd(arguments[index], arguments[index + 1]))
+            {
+                return false;
+            }
+        }
+
+        return !options.Remove("--iterations", out var value) ||
+               TryParseIterationsValue(value, out iterations);
+    }
+
+    static bool TryTakeTextOption(Dictionary<string, string> options, string name, out string? value) =>
+        !options.Remove(name, out value) || !string.IsNullOrWhiteSpace(value);
+
+    static bool TryTakeIntOption(Dictionary<string, string> options, string name, int minimum, ref int value) =>
+        !options.Remove(name, out var raw) ||
+        (int.TryParse(raw, CultureInfo.InvariantCulture, out value) && value >= minimum);
+
+    static bool TryTakeUIntOption(Dictionary<string, string> options, string name, uint minimum, uint maximum,
+        ref uint value) =>
+        !options.Remove(name, out var raw) ||
+        (uint.TryParse(raw, CultureInfo.InvariantCulture, out value) && value >= minimum && value <= maximum);
 }

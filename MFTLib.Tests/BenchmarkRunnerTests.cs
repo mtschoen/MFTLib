@@ -33,6 +33,7 @@ public partial class BenchmarkRunnerTests
     [DataRow("--synthetic", "10", "--iterations", "0")]
     [DataRow("--synthetic", "10", "--iterations", "invalid")]
     [DataRow("--synthetic", "10", "--iterations")]
+    [DataRow("--iterations", "2", "--synthetic", "10")]
     [DataRow("--synthetic", "10", "--out")]
     [DataRow("--synthetic", "10", "--cache-directory", "other")]
     [DataRow("--cache-directory", "")]
@@ -155,6 +156,19 @@ public partial class BenchmarkRunnerTests
     {
         Assert.AreEqual(0, await _runner.RunAsync(["index", "--synthetic", "2"]));
         Assert.Contains("median of 3 runs", _output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Run_TrailingIterations_CaseInsensitiveSpelling_IsAcceptedForIndexAndNativeTimings()
+    {
+        Assert.AreEqual(0, await _runner.RunAsync(["index", "--synthetic", "2", "--ITERATIONS", "2"]));
+        Assert.Contains("median of 2 runs", _output.ToString());
+
+        _output.GetStringBuilder().Clear();
+        using var missingDump = new TempFile("missing-dump-case", create: false);
+        Assert.AreEqual(1, await _runner.RunAsync(["native-timings", "--dump", missingDump.Path, "--ITERATIONS", "2"]));
+        Assert.Contains("Error:", _output.ToString());
+        Assert.DoesNotContain("Usage:", _output.ToString());
     }
 
     [TestMethod]
