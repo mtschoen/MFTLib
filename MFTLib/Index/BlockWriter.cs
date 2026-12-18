@@ -310,12 +310,6 @@ sealed partial class BlockWriter
     public void MarkCapacityExhausted()
     {
         using var access = Block.TakeAccess();
-        MarkCapacityExhaustedCore();
-    }
-
-    /// <summary>The unscoped body, for callers already holding an access scope.</summary>
-    void MarkCapacityExhaustedCore()
-    {
         Block.Header.Flags |= BlockFlags.CapacityExhausted;
     }
 
