@@ -11,7 +11,7 @@ public sealed partial class FileIndex
         bool IsRequestedLocked(IndexView view) => _requests.ContainsKey(view);
         ConsumerStart? _consumerStart;
 
-        sealed class ConsumerStart
+        internal sealed class ConsumerStart
         {
             readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public Task Task => _completion.Task;
@@ -58,6 +58,7 @@ public sealed partial class FileIndex
                 view.WithdrawalDrain = null;
                 if (Current is { IsHealthyRunning: true })
                 {
+                    request.RetainedStart = request.ActiveStart;
                     return Task.CompletedTask;
                 }
                 if (_consumerStart is null)
@@ -70,6 +71,9 @@ public sealed partial class FileIndex
                 {
                     start = _consumerStart;
                 }
+
+                request.ActiveStart = start;
+                request.PendingStarts++;
             }
             return AwaitConsumerStartAsync(view, request, start, cancellationToken);
         }
@@ -91,25 +95,48 @@ public sealed partial class FileIndex
         async Task AwaitConsumerStartAsync(IndexView view, WatchRequest request, ConsumerStart start,
             CancellationToken cancellationToken)
         {
-            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, view.DisposalToken);
+            CancellationTokenSource? wait = null;
+            var released = false;
             try
             {
+                wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, view.DisposalToken);
                 await AwaitQueuedAsync(start.Task, wait.Token).ConfigureAwait(false);
                 wait.Token.ThrowIfCancellationRequested();
+                lock (StateLock)
+                {
+                    request.PendingStarts--;
+                    released = true;
+                    // A sibling's request can carry the shared start to readiness after this one was stopped.
+                    if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
+                    {
+                        throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
+                    }
+
+                    request.RetainedStart = start;
+                }
             }
-            catch (OperationCanceledException) when (wait.IsCancellationRequested && !IsClosing)
+            catch (OperationCanceledException) when (wait is { IsCancellationRequested: true } && !IsClosing)
             {
-                await WithdrawViewForDisposalAsync(view, request).ConfigureAwait(false);
+                released = true;
+                await WithdrawViewForDisposalAsync(view, request, start).ConfigureAwait(false);
                 throw;
             }
-
-            lock (StateLock)
+            finally
             {
-                // A sibling's request can carry the shared start to readiness after this one was stopped.
-                if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
+                if (!released)
                 {
-                    throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
+                    lock (StateLock)
+                    {
+                        request.PendingStarts--;
+                        if (!IsClosing && wait is { IsCancellationRequested: false } &&
+                            _requests.TryGetValue(view, out var current) && ReferenceEquals(current, request))
+                        {
+                            request.RetainedStart = start;
+                        }
+                    }
                 }
+
+                wait?.Dispose();
             }
         }
 

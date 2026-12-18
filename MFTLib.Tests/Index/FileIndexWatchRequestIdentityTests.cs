@@ -2,6 +2,7 @@ using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -15,6 +16,7 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 public sealed class FileIndexWatchRequestIdentityTests
 {
+    public TestContext TestContext { get; set; } = null!;
     [TestMethod]
     [DataRow("replaced")]
     [DataRow("withdrawn")]
@@ -95,6 +97,133 @@ public sealed class FileIndexWatchRequestIdentityTests
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
         Assert.AreEqual(1, watches.Watches.Single().DisposeCount, "the sibling's request was the last one");
+        Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
+    }
+
+    [TestMethod]
+    [DataRow("first")]
+    [DataRow("second")]
+    public async Task ConcurrentStartsOnOneView_CancellingOneStart_KeepsRequestAndSiblingReachesReadiness(string cancelWhich)
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = true };
+        using var fixture = new SharedScanFixture(watches);
+        await using var cleanup = new IndexDisposalScope();
+        var options = fixture.Options(fixture.Volume) with { TimeProvider = new FakeTimeProvider() };
+        var volume = cleanup.Add(await FileIndex.OpenAsync(options, TestContext.CancellationToken));
+        var gate = new TestGate();
+        watches.HoldStart(gate);
+        using var firstCancellation = new CancellationTokenSource();
+        using var secondCancellation = new CancellationTokenSource();
+
+        var first = volume.StartWatchingAsync(firstCancellation.Token);
+        Task<RootOperationResult> second;
+        try
+        {
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
+            second = volume.StartWatchingAsync(secondCancellation.Token);
+            var (toCancel, cancelledTask, survivingTask) = cancelWhich == "first"
+                ? (firstCancellation, first, second)
+                : (secondCancellation, second, first);
+
+            await toCancel.CancelAsync();
+            var cancelled = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
+                () => cancelledTask.WaitAsync(TestContext.CancellationToken));
+            Assert.AreEqual(toCancel.Token, cancelled.CancellationToken);
+            Assert.IsTrue(volume.Status.Watch.IsRequested,
+                "cancelling one concurrent start leaves the view's watch request for its sibling");
+            Assert.IsFalse(survivingTask.IsCompleted,
+                "the sibling start still waits for source readiness");
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        var survivor = cancelWhich == "first" ? second : first;
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await survivor.WaitAsync(TestContext.CancellationToken)).Outcome);
+        Assert.IsTrue(volume.Status.Watch.IsRequested);
+        Assert.HasCount(1, watches.Starts);
+        var live = watches.Watches.Single();
+        Assert.AreEqual(0, live.DisposeCount);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(TestContext.CancellationToken)).Outcome);
+        Assert.AreEqual(1, live.DisposeCount);
+    }
+
+    [TestMethod]
+    public async Task ConcurrentStartsOnOneView_CancellingBothStarts_WithdrawsRequest()
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = true };
+        using var fixture = new SharedScanFixture(watches);
+        await using var cleanup = new IndexDisposalScope();
+        var options = fixture.Options(fixture.Volume) with { TimeProvider = new FakeTimeProvider() };
+        var volume = cleanup.Add(await FileIndex.OpenAsync(options, TestContext.CancellationToken));
+        var gate = new TestGate();
+        watches.HoldStart(gate);
+        using var firstCancellation = new CancellationTokenSource();
+        using var secondCancellation = new CancellationTokenSource();
+
+        var first = volume.StartWatchingAsync(firstCancellation.Token);
+        Task<RootOperationResult> second;
+        try
+        {
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
+            second = volume.StartWatchingAsync(secondCancellation.Token);
+
+            await firstCancellation.CancelAsync();
+            var firstCancelled = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
+                () => first.WaitAsync(TestContext.CancellationToken));
+            Assert.AreEqual(firstCancellation.Token, firstCancelled.CancellationToken);
+            Assert.IsTrue(volume.Status.Watch.IsRequested,
+                "the second start still holds the view's watch request");
+
+            await secondCancellation.CancelAsync();
+            var secondCancelled = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
+                () => second.WaitAsync(TestContext.CancellationToken));
+            Assert.AreEqual(secondCancellation.Token, secondCancelled.CancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        Assert.IsFalse(volume.Status.Watch.IsRequested);
+        Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
+        Assert.IsEmpty(watches.Watches);
+    }
+
+    [TestMethod]
+    public async Task ConcurrentStartsOnOneView_StopWhileHeld_CancelsBothAndWithdrawsRequest()
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = true };
+        using var fixture = new SharedScanFixture(watches);
+        await using var cleanup = new IndexDisposalScope();
+        var options = fixture.Options(fixture.Volume) with { TimeProvider = new FakeTimeProvider() };
+        var volume = cleanup.Add(await FileIndex.OpenAsync(options, TestContext.CancellationToken));
+        var gate = new TestGate();
+        watches.HoldStart(gate, observeToken: false);
+
+        var first = volume.StartWatchingAsync(TestContext.CancellationToken);
+        Task<RootOperationResult> second;
+        Task<RootOperationResult> stop;
+        try
+        {
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
+            second = volume.StartWatchingAsync(TestContext.CancellationToken);
+            stop = volume.StopWatchingAsync(TestContext.CancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(TestContext.CancellationToken)).Outcome);
+        var firstResult = await first.WaitAsync(TestContext.CancellationToken);
+        var secondResult = await second.WaitAsync(TestContext.CancellationToken);
+        Assert.AreEqual(RootOperationOutcome.Failed, firstResult.Outcome);
+        Assert.IsInstanceOfType<OperationCanceledException>(firstResult.Failure);
+        Assert.AreEqual(RootOperationOutcome.Failed, secondResult.Outcome);
+        Assert.IsInstanceOfType<OperationCanceledException>(secondResult.Failure);
+        Assert.IsFalse(volume.Status.Watch.IsRequested);
         Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
     }
 }

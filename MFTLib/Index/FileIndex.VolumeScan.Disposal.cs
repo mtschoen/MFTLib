@@ -8,20 +8,37 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
-        ///     <paramref name="request" /> it admitted and withdraws only that one: a newer request on
-        ///     the view, and its outstanding fault, are left alone. Disposal passes none.
+        ///     <paramref name="request" /> and <paramref name="start" /> it joined, decrementing its
+        ///     pending-start count and withdrawing only when that request is still current and no
+        ///     sibling start remains on it or settled without cancelling. Disposal passes none.
         /// </summary>
-        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null)
+        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null,
+            ConsumerStart? start = null)
         {
             WatchHandoff handoff;
             lock (StateLock)
             {
                 // A different request present on the view replaced this one and keeps its own fault; an absent
                 // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
-                if (request is not null && _requests.TryGetValue(view, out var present) && !ReferenceEquals(present, request))
+                if (request is not null)
                 {
-                    return Task.CompletedTask;
+                    request.PendingStarts--;
+                    if (_requests.TryGetValue(view, out var present))
+                    {
+                        if (!ReferenceEquals(present, request))
+                        {
+                            return Task.CompletedTask;
+                        }
+
+                        if (!view.IsDisposed &&
+                            (request.PendingStarts > 0 ||
+                             (start is not null && ReferenceEquals(request.RetainedStart, start))))
+                        {
+                            return Task.CompletedTask;
+                        }
+                    }
                 }
+
                 var removed = _requests.Remove(view);
                 _ = TakeOutstandingFaultLocked(view);
                 if (!removed)

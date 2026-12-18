@@ -1927,3 +1927,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** the sample is producer progress, and the published state already has its own source of truth.
 
 **Revisit only if:** a consumer needs a progress signal that follows publication.
+
+## Concurrent watch starts on one view count pending waiters
+
+**Decision (owner ruling 2026-12-17, [issue 1543](/schoen/MFTLib/issues/1543)):** concurrent `StartWatchingAsync` calls on the same `FileIndex` join that view's `WatchRequest` and count their pending starts under `StateLock`, matching `RescanAsync` coalescing. Cancelling one caller ends only that call with its own `OperationCanceledException`; the view's watch request is withdrawn only when the cancelled start is the last pending start on that request and no sibling start on that attempt already settled without cancelling. Stop-wins, gate ordering (no gate acquisition under `StateLock`) and request-identity checks stay unchanged: `StopWatchingAsync` still withdraws the view's request immediately and ends all waiting starts on it with `OperationCanceledException`, and a cancelled older start still ignores a newer replacement request on the same view.
+
+**Reason:** dropping the shared `WatchRequest` when one of two concurrent callers cancelled surprised the non-cancelled caller with a cancelled result (`OperationCanceledException("The watch request was withdrawn while it was starting.")`) and dropped a watch it had requested. Counting pending starts aligns `StartWatchingAsync` with `RescanAsync`, where cancelling one coalesced caller ends only that caller's wait while the last departing waiter cancels and drains the shared work.
+
+**Revisit only if:** a consumer needs a single caller's cancellation of a concurrent `StartWatchingAsync` to abort every sibling start on that view (which `StopWatchingAsync` already provides).
