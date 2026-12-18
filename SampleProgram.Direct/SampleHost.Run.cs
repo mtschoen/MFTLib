@@ -7,23 +7,6 @@ namespace SampleProgram.Direct;
 // or a saved $MFT file. It never caches, so every verb scans.
 partial class SampleHost
 {
-    TextWriter _output;
-    readonly Func<FileIndexOptions, FileIndexOptions> _prepareOptions;
-
-    internal SampleHost(TextWriter output, TextReader input, string outputDirectory, TimeProvider timeProvider,
-        Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
-    {
-        ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(input);
-        _output = TextWriter.Synchronized(output);
-        _input = input;
-        _timeProvider = timeProvider;
-        _prepareOptions = prepareOptions ?? (options => options);
-        OutputLogPath = Path.Combine(Path.GetFullPath(outputDirectory), "output.log");
-    }
-
-    internal string OutputLogPath { get; }
-
     internal int Run(string[] arguments)
     {
         if (IsExcludeDefender(arguments))
@@ -39,22 +22,7 @@ partial class SampleHost
         }
 
         var need = parsed.RequiresElevation && OperatingSystem.IsWindows() ? ElevationNeed.SelfElevate : ElevationNeed.None;
-        return RunWithElevation(arguments, need, () => RunVerb(parsed));
-    }
-
-    // The console entry point has no synchronization context, so blocking here cannot deadlock.
-    int RunVerb(DirectArguments parsed)
-    {
-        try
-        {
-            // aislop-ignore-next-line csharp-sync-over-async -- the console entry point has no synchronization context, so blocking cannot deadlock
-            return RunVerbAsync(parsed, CancellationToken.None).GetAwaiter().GetResult();
-        }
-        catch (Exception exception)
-        {
-            WriteFailure("Error: ", exception);
-            return 1;
-        }
+        return RunWithElevation(arguments, need, () => RunSynchronously(cancellationToken => RunVerbAsync(parsed, cancellationToken)));
     }
 
     /// <summary>The scan options a local source gets: freed records are kept only when the query will show them.</summary>
@@ -67,37 +35,15 @@ partial class SampleHost
             : MftIndexSources.FromLocalVolumes(ScanOptions(parsed));
     }
 
-    // The Direct sample demonstrates MFT scans, so it asks for MftOnly and never walks.
-    async Task<FileIndex> OpenIndexAsync(MftIndexSource source, RootKey? root, CancellationToken cancellationToken)
+    // A dump source rejects Root and cache options, so only local volumes use the shared MftOnly open.
+    Task<FileIndex> OpenIndexAsync(MftIndexSource source, RootKey? root, CancellationToken cancellationToken)
     {
-        var options = new FileIndexOptions
-        {
-            MftSource = source,
-            ScanProgress = new PhaseReporter(_output)
-        };
-        if (root is { } rootKey)
-        {
-            await _output.WriteLineAsync($"Indexing {rootKey}.").ConfigureAwait(false);
-            options = options with
+        return root is { } rootKey
+            ? OpenIndexAsync(source, rootKey, cancellationToken)
+            : OpenReadyIndexAsync(new FileIndexOptions
             {
-                Root = rootKey,
-                Producer = ProducerSelection.MftOnly,
-                CacheMode = CacheMode.Disabled
-            };
-        }
-
-        options = _prepareOptions(options);
-
-        var index = await FileIndex.OpenAsync(options, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            _ = RequireReadyBlock(index.Status);
-            return index;
-        }
-        catch
-        {
-            await index.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+                MftSource = source,
+                ScanProgress = new PhaseReporter(_output)
+            }, cancellationToken);
     }
 }
