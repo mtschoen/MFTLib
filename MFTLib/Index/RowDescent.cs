@@ -8,21 +8,33 @@ static class RowDescent
     /// </summary>
     internal static bool TryDescend(PinnedRootBlock pinned, uint startRow, ReadOnlySpan<char> relativePath,
         CancellationToken cancellationToken, out uint row) =>
-        TryDescend(pinned, startRow, relativePath, null, cancellationToken, out row);
+        TryDescend(new PathDescent(pinned, RowFlags.InUse, cancellationToken), startRow, relativePath, null, out row);
 
     /// <summary>
-    ///     <see cref="TryDescend(PinnedRootBlock, uint, ReadOnlySpan{char}, CancellationToken, out uint)" /> that also reports how
-    ///     far the walk got: every level it tried is added to <paramref name="trace" />, and when a level has no live
-    ///     child, <paramref name="row" /> is the last row found and the trace's last level names what was missing.
+    ///     Walks through live directories only. Every level tried is added to <paramref name="trace" />; on a
+    ///     missing directory, <paramref name="row" /> is the last row found and the last level names what was missing.
     /// </summary>
-    internal static bool TryDescend(PinnedRootBlock pinned, uint startRow, ReadOnlySpan<char> relativePath,
-        DescentTrace? trace, CancellationToken cancellationToken, out uint row)
+    internal static bool TryDescendDirectories(PinnedRootBlock pinned, uint startRow, ReadOnlySpan<char> relativePath,
+        DescentTrace trace, CancellationToken cancellationToken, out uint row)
+    {
+        ref readonly var start = ref pinned.Block.Rows[(int)startRow];
+        if (!start.IsLive || !start.IsDirectory)
+        {
+            row = startRow;
+            return false;
+        }
+
+        var descent = new PathDescent(pinned, RowFlags.InUse | RowFlags.Directory, cancellationToken);
+        return TryDescend(descent, startRow, relativePath, trace, out row);
+    }
+
+    static bool TryDescend(in PathDescent descent, uint startRow, ReadOnlySpan<char> relativePath,
+        DescentTrace? trace, out uint row)
     {
         row = startRow;
-        var descent = new PathDescent(pinned.Block, IsCaseSensitive(pinned.RootBlock), cancellationToken);
-        foreach (var segmentRange in relativePath.SplitAny(pinned.RootBlock.Kind.Separators))
+        foreach (var segmentRange in relativePath.SplitAny(descent.Pinned.RootBlock.Kind.Separators))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            descent.CancellationToken.ThrowIfCancellationRequested();
             var segment = relativePath[segmentRange];
             if (segment.IsEmpty)
             {
@@ -73,9 +85,13 @@ static class RowDescent
     ///     level's call carries only what actually changes between levels.
     /// </summary>
     readonly record struct PathDescent(
-        BlockFile Block,
-        bool CaseSensitive,
-        CancellationToken CancellationToken);
+        PinnedRootBlock Pinned,
+        RowFlags RequiredFlags,
+        CancellationToken CancellationToken)
+    {
+        internal BlockFile Block => Pinned.Block;
+        internal bool CaseSensitive { get; } = IsCaseSensitive(Pinned.RootBlock);
+    }
 
     /// <summary>
     ///     Finds the child of <paramref name="parentRow" /> named <paramref name="segment" />. The segment resolves to
@@ -93,6 +109,8 @@ static class RowDescent
         var found = false;
         childRow = 0;
         var rows = block.Rows;
+        var requiredFlags = descent.RequiredFlags;
+        var checkedFlags = requiredFlags | FileRow.DeletedFlags;
         var checkpoint = candidates.BeginVerification();
         foreach (var rowIndex in candidates.Rows)
         {
@@ -103,7 +121,7 @@ static class RowDescent
             }
 
             ref readonly var row = ref rows[(int)rowIndex];
-            if (!row.IsLive || row.ParentRow != parentRow ||
+            if ((row.Flags & checkedFlags) != requiredFlags || row.ParentRow != parentRow ||
                 rowIndex == parentRow || !names.Matches(in row))
             {
                 continue;

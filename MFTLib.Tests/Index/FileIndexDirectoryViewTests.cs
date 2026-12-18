@@ -135,6 +135,56 @@ public sealed class FileIndexDirectoryViewTests : FileIndexDirectoryViewTestBase
         Assert.HasCount(1, index.Search(new SearchQuery("a.txt", NameMatchMode.Exact), TestContext.CancellationToken));
     }
 
+    [TestMethod]
+    public async Task Watch_FileAtTheFormerViewPath_StaysOfflineUntilTheDirectoryReturns_Issue1532()
+    {
+        await using var index = await OpenViewAsync();
+        var cancellationToken = TestContext.CancellationToken;
+        var query = new SearchQuery(null);
+        const ulong replacementFile = 40;
+
+        await ApplyAsync(index, Entry(SourceRow, 5, "src2", UsnReason.RenameNewName | UsnReason.Close, 5000,
+            FileAttributes.Directory));
+        Assert.AreEqual(RootState.Offline, index.Status.State);
+
+        await ApplyAsync(index, Entry(replacementFile, 5, "src", UsnReason.FileCreate | UsnReason.Close, 5001));
+
+        var status = index.Status;
+        Assert.AreEqual(RootState.Offline, status.State);
+        Assert.IsNull(status.Block);
+        Assert.IsEmpty(index.Search(query, cancellationToken));
+        Assert.IsEmpty(index.Enumerate(query, cancellationToken).ToList());
+        using (var rows = index.EnumerateRows(query, cancellationToken).GetEnumerator())
+        {
+            Assert.IsFalse(rows.MoveNext());
+        }
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => index.RootEntry(cancellationToken));
+
+        await ApplyAsync(index, Entry(replacementFile, 5, "src", UsnReason.FileDelete | UsnReason.Close, 5002));
+        await ApplyAsync(index, Entry(SourceRow, 5, "src", UsnReason.RenameNewName | UsnReason.Close, 5003,
+            FileAttributes.Directory));
+
+        Assert.AreEqual(RootState.Ready, index.Status.State);
+        Assert.IsNotNull(index.Status.Block);
+        Assert.IsTrue(index.RootEntry(cancellationToken).IsDirectory);
+        Assert.AreEqual(SourceRow, index.RootEntry(cancellationToken).RecordKey.RecordNumber);
+    }
+
+    [TestMethod]
+    public async Task Watch_DirectoryWinsOverAnExactSpellingFile_Issue1532()
+    {
+        await using var index = await OpenViewAsync(includeSource: false);
+
+        await ApplyAsync(index,
+            Entry(40, 5, "src", UsnReason.FileCreate | UsnReason.Close, 5000),
+            Entry(SourceRow, 5, "SRC", UsnReason.FileCreate | UsnReason.Close, 5001, FileAttributes.Directory));
+
+        var root = index.RootEntry(TestContext.CancellationToken);
+        Assert.IsTrue(root.IsDirectory);
+        Assert.AreEqual(SourceRow, root.RecordKey.RecordNumber);
+    }
+
     // Renames the view's directory once, after a query was admitted and before it reads: the schedule a journal batch
     // can interleave with any query.
     static void RenameViewRootAfterAdmission(FileIndex index)

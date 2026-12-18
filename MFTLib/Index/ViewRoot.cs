@@ -123,7 +123,7 @@ sealed class ViewRoot
 
     /// <summary>
     ///     Follows the view's directory through one applied journal batch, under the write gate. A bound view is kept
-    ///     while its row is in use, not deleted, has the same sequence number and still renders the view's path (cost: the
+    ///     while its row is a live directory with the same sequence number that still renders the view's path (cost: the
     ///     path's depth). A view that stopped matching, or is absent, is looked up again only when the batch could change
     ///     the answer: an absent path can only come into existence through an entry that names one of its components, so
     ///     an unrelated batch costs nothing however large the block has grown.
@@ -255,7 +255,7 @@ sealed class ViewRoot
         }
 
         ref readonly var candidate = ref block.Rows[(int)row];
-        if (!candidate.IsLive || block.SequenceNumbers[(int)row] != sequence)
+        if (!candidate.IsLive || !candidate.IsDirectory || block.SequenceNumbers[(int)row] != sequence)
         {
             return false;
         }
@@ -289,7 +289,7 @@ sealed class ViewRoot
         }
 
         var trace = new RowDescent.DescentTrace();
-        if (RowDescent.TryDescend(pinned, pinned.Block.Header.RootRow, target.Path.AsSpan(prefixLength),
+        if (RowDescent.TryDescendDirectories(pinned, pinned.Block.Header.RootRow, target.Path.AsSpan(prefixLength),
                 trace, cancellationToken, out row))
         {
             return true;

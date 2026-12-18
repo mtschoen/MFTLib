@@ -116,13 +116,13 @@ public sealed class PostingFindTests
     }
 
     [TestMethod]
-    public void TryDescend_ForAMissingPath_TracesEveryLevelAndTheLastRowFound()
+    public void TryDescendDirectories_ForAMissingPath_TracesEveryLevelAndTheLastRowFound()
     {
         using var corpus = Support.BuildCorpus(seed: 23, rowCount: 100);
         using var opened = new Support.OpenedRoot(corpus.Builder);
         var trace = new RowDescent.DescentTrace();
 
-        var found = RowDescent.TryDescend(PinnedRootBlock.Current(opened.Root), 0, "dir1/absent.bin/child",
+        var found = RowDescent.TryDescendDirectories(PinnedRootBlock.Current(opened.Root), 0, "dir1/absent.bin/child",
             trace, TestContext.CancellationToken, out var lastRow);
 
         Assert.IsFalse(found);
