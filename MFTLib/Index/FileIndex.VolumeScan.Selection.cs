@@ -5,8 +5,8 @@ public sealed partial class FileIndex
     internal sealed partial class VolumeScan
     {
         /// <summary>
-        ///     The root this scan serves, which is what <see cref="RootStatus.Root" /> reports: the root the options named,
-        ///     or the volume's block root for a keyed scan, whose resolved root was rewritten to it at creation.
+        ///     The scan's resolved root: the root the options named for a private scan, or the volume's block root
+        ///     for a keyed scan. Each directory view keeps its own root, which <see cref="RootStatus.Root" /> reports.
         /// </summary>
         public RootKey Root => Resolved.Root;
 

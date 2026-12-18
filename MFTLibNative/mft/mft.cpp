@@ -3,6 +3,8 @@
 #define AISLOP_TU_FRAGMENT
 // NOLINTBEGIN(bugprone-suspicious-include) -- component-as-TU pattern: this owner
 // TU is deliberately assembled from .cpp fragments included in dependency order.
+// One scope lets later fragments reuse earlier internal helpers, such as the inline reader's LoadVolumeLayout,
+// without giving those helpers external linkage or declarations in a shared header.
 // ReSharper disable CppUnusedIncludeDirective -- fragments are compiled here, not headers
 #include "mft.ntfs_io.cpp"
 #include "mft.records.cpp"

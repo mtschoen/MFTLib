@@ -20,7 +20,7 @@ struct Segment {
 };
 
 // The largest distance between two wanted records that one read still spans. Records further apart
-// start a new read. Chosen by measurement; see the pull request that introduced it.
+// start a new read. Measurement showed that a 1 MiB gap made a sparse request read most of the MFT.
 constexpr uint64_t kCoalesceGapBytes = uint64_t{64} << 10;
 
 // The largest single read, so a request covering the whole MFT is read in bounded pieces.
