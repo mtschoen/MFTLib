@@ -353,6 +353,156 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         }
     }
 
+    [TestMethod]
+    public async Task RescanAsync_PrivateTakeoverCancelledDuringProduction_ReleasesCanonicalOwnerLock()
+    {
+        var progress = new BlockOnFirstArmedReport();
+        await using var second = await OpenPrivateAfterFirstOwnerDisposesAsync(() => Options(), () => Options(progress: progress));
+        using var cancellation = new CancellationTokenSource();
+        progress.Armed = true;
+        var rescan = second.RescanAsync(cancellation.Token);
+        try
+        {
+            await progress.Reported.WaitAsync(TestContext.CancellationToken);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            progress.Release();
+        }
+
+        await AssertThrowsCancellation(() => rescan);
+        AssertPrivateBlockIntactWithCanonicalRestored(second);
+        await AssertCanonicalSlotIsFreeAsync(cacheOnly => Options(cacheOnly: cacheOnly));
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_PrivateTakeoverCancelledDuringPublication_ReleasesCanonicalOwnerLock()
+    {
+        var producerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gateHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var producerReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var secondSource = new MftIndexSource(async (request, cancellationToken) =>
+        {
+            var result = ProduceSeededBlock(request);
+            if (Interlocked.Increment(ref calls) == 2)
+            {
+                producerEntered.TrySetResult();
+                await gateHeld.Task.WaitAsync(cancellationToken);
+                producerReturned.TrySetResult();
+            }
+
+            return result;
+        });
+
+        await using var second = await OpenPrivateAfterFirstOwnerDisposesAsync(
+            () => MftOptions(NewSeededMftSource()), () => MftOptions(secondSource));
+        using var cancellation = new CancellationTokenSource();
+        var rescan = second.RescanAsync(cancellation.Token);
+        await producerEntered.Task.WaitAsync(TestContext.CancellationToken);
+        await second.WaitForRootWriteGateForTest(TestContext.CancellationToken);
+        gateHeld.TrySetResult();
+        try
+        {
+            await producerReturned.Task.WaitAsync(TestContext.CancellationToken);
+            await cancellation.CancelAsync();
+            await AssertThrowsCancellation(() => rescan);
+        }
+        finally
+        {
+            second.ReleaseRootWriteGateForTest();
+        }
+
+        AssertPrivateBlockIntactWithCanonicalRestored(second);
+        await AssertCanonicalSlotIsFreeAsync(cacheOnly => MftOptions(NewSeededMftSource(), cacheOnly));
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_PrivateTakeoverProducerFails_ReleasesCanonicalOwnerLock()
+    {
+        var producerFailure = new IOException("Synthetic private-takeover production failure");
+        var calls = 0;
+        var secondSource = new MftIndexSource((request, _) =>
+            Interlocked.Increment(ref calls) == 1 ? Task.FromResult(ProduceSeededBlock(request)) : throw producerFailure);
+
+        await using var second = await OpenPrivateAfterFirstOwnerDisposesAsync(
+            () => MftOptions(NewSeededMftSource()), () => MftOptions(secondSource));
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
+            () => second.RescanAsync(TestContext.CancellationToken));
+        Assert.AreSame(producerFailure, failure.InnerException);
+
+        AssertPrivateBlockIntactWithCanonicalRestored(second);
+        await AssertCanonicalSlotIsFreeAsync(cacheOnly => MftOptions(NewSeededMftSource(), cacheOnly));
+    }
+
+    [TestMethod]
+    public async Task RescanAsync_PrivateTakeoverSetupFails_ReleasesCanonicalOwnerLock()
+    {
+        var faultingStore = new FaultingBlockStore(CacheStore);
+        var setupFailure = new IOException("Synthetic rename-aside failure");
+        await using var second = await OpenPrivateAfterFirstOwnerDisposesAsync(
+            () => Options(), () => Options() with { BlockStore = faultingStore });
+        faultingStore.FailMove = (_, _) => setupFailure;
+        var failure = await RootResultAssertions.FailureAsync<IOException>(
+            () => second.RescanAsync(TestContext.CancellationToken));
+        Assert.AreSame(setupFailure, failure);
+
+        AssertPrivateBlockIntactWithCanonicalRestored(second);
+        await AssertCanonicalSlotIsFreeAsync(cacheOnly => Options(cacheOnly: cacheOnly));
+    }
+
+    FileIndexOptions MftOptions(MftIndexSource source, bool cacheOnly = false) =>
+        (Options(cacheOnly: cacheOnly) with { MftSource = source })
+            .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial));
+
+    static MftIndexSource NewSeededMftSource() => new((request, _) => Task.FromResult(ProduceSeededBlock(request)));
+
+    static MftBlockProduceResult ProduceSeededBlock(MftBlockProduceRequest request)
+    {
+        SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096,
+            moment: SeededBlocks.SeededMoment, store: request.Store);
+        return new MftBlockProduceResult(BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!, 0);
+    }
+
+    async Task<FileIndex> OpenPrivateAfterFirstOwnerDisposesAsync(
+        Func<FileIndexOptions> firstOptions, Func<FileIndexOptions> secondOptions)
+    {
+        FileIndex second;
+        await using (var first = await FileIndex.OpenAsync(firstOptions(), TestContext.CancellationToken))
+        {
+            Assert.AreEqual(CacheLocation.OwnedCanonical, first.Status.Block!.CacheLocation);
+            second = await FileIndex.OpenAsync(secondOptions(), TestContext.CancellationToken);
+            Assert.AreEqual(CacheLocation.PrivateFallback, second.Status.Block!.CacheLocation);
+        }
+
+        return second;
+    }
+
+    void AssertPrivateBlockIntactWithCanonicalRestored(FileIndex privateIndex)
+    {
+        Assert.AreEqual(RootState.Ready, privateIndex.Status.State);
+        Assert.AreEqual(CacheLocation.PrivateFallback, privateIndex.Status.Block!.CacheLocation);
+        Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the canonical file must remain intact");
+        Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
+            BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-*"));
+    }
+
+    async Task AssertCanonicalSlotIsFreeAsync(Func<bool, FileIndexOptions> makeOptions)
+    {
+        await using (var cacheOnly = await FileIndex.OpenAsync(makeOptions(true), TestContext.CancellationToken))
+        {
+            Assert.AreEqual(RootState.Ready, cacheOnly.Status.State,
+                $"expected canonical warm start, got failure: {cacheOnly.Status.Failure?.Kind} ({cacheOnly.Status.Failure?.Message})");
+            Assert.AreEqual(BlockOrigin.WarmStartedFromCache, cacheOnly.Status.Block!.Origin);
+            Assert.AreEqual(CacheLocation.OwnedCanonical, cacheOnly.Status.Block!.CacheLocation);
+        }
+
+        await using var persistent = await FileIndex.OpenAsync(makeOptions(false), TestContext.CancellationToken);
+        Assert.AreEqual(RootState.Ready, persistent.Status.State);
+        Assert.AreEqual(CacheLocation.OwnedCanonical, persistent.Status.Block!.CacheLocation);
+    }
+
     static async Task AssertThrowsCancellation(Func<Task> action)
     {
         try

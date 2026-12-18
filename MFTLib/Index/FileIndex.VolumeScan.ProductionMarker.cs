@@ -53,12 +53,13 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Ends a production that published nothing: restores or discards what the scan left
-        ///     (<paramref name="cleanUp" />) and then clears the production marker, so a parked growth resumes only
-        ///     once the canonical file is back. Unlike setting the marker, clearing it does not take the write gate: no
-        ///     growth runs while the marker is set, so the restore cannot race one, and a scan cancelled at the
-        ///     publication gate must clean up without waiting for that gate.
+        ///     (<paramref name="cleanUp" />) and then releases canonical ownership when
+        ///     <paramref name="releaseCanonicalOwnership" /> is true and clears the production marker, so a parked
+        ///     growth resumes only once the canonical file is back. Unlike setting the marker, clearing it does not
+        ///     take the write gate: no growth runs while the marker is set, so the restore cannot race one, and a
+        ///     scan cancelled at the publication gate must clean up without waiting for that gate.
         /// </summary>
-        void EndUnpublishedProduction(Action cleanUp)
+        void EndUnpublishedProduction(Action cleanUp, bool releaseCanonicalOwnership)
         {
             try
             {
@@ -68,6 +69,11 @@ public sealed partial class FileIndex
             {
                 lock (StateLock)
                 {
+                    if (releaseCanonicalOwnership)
+                    {
+                        _cacheSlot.ReleaseCanonicalOwnership();
+                    }
+
                     ClearProductionMarkerLocked();
                 }
             }
