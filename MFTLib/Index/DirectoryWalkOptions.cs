@@ -89,7 +89,7 @@ public sealed record DirectoryWalkOptions
         var root = NormalizePath(rootDirectory);
         var configured = configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString());
         var configuredWithSeparator = Path.EndsInDirectorySeparator(configured) ? configured : configured + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DirectoryPathPolicy.Comparison;
         return [.. PrunedDirectoryPaths
             .Where(path => string.Equals(path, configured, comparison) || path.StartsWith(configuredWithSeparator, comparison))
             .Select(path => NormalizePath(Path.Combine(root, Path.GetRelativePath(configured, path))))];

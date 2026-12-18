@@ -56,7 +56,7 @@ static class ScanShape
         return Digest(buffer);
     }
 
-    static string FoldForVolume(string value) => OperatingSystem.IsWindows() ? value.ToUpperInvariant() : value;
+    static string FoldForVolume(string value) => DirectoryPathPolicy.IsCaseSensitive ? value : value.ToUpperInvariant();
 
     static void WriteStrings(ArrayBufferWriter<byte> buffer, IEnumerable<string> values)
     {

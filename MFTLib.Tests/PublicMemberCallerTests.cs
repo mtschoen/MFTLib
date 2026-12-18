@@ -72,7 +72,7 @@ public class PublicMemberCallerTests
         ["method MFTLib.Index.DirectoryWalkOptions..ctor() : System.Void"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
-            "git-wizard GitWizard/GitWizardApi.IndexDiscovery.cs answers its discovery names with one exact-name query",
+            "git-wizard GitWizard/Discovery/IndexCandidateSelector.cs answers its discovery names with one exact-name query",
         ["property MFTLib.Index.SearchQuery.NamePattern : System.String"] =
             "file-wizard FileWizard/IndexSearchQuery.cs supplies the pattern via the constructor; the property exposes it and lets callers replace it in a with expression while preserving filters",
         ["property MFTLib.Index.SearchQuery.MatchMode : MFTLib.Index.NameMatchMode"] =
