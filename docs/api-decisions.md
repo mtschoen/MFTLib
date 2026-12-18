@@ -1919,3 +1919,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** file-wizard must avoid copying candidate lists when every inline read would be refused. `Status.Producer == ProducerKind.Mft` cannot distinguish a warm MFT block with no reader. The consumer production caller is `FileWizard/HostInlineContentSource.cs`; the Direct sample's `content` verb also checks the property.
 
 **Revisit only if:** consumers need an elevation or source-health capability, which is a separate promise.
+
+## Scan progress `Succeeded` means that the producer finished
+
+**Decision (owner ruling 2026-12-17):** the terminal `IndexScanPhase.Finished` sample's `IndexScanProgress.Outcome` of `Succeeded` means the scan producer finished and returned a block. It is reported before the block is committed and published, so a cancellation or failure during publication can follow a `Succeeded` sample and leaves the previous data in place. There is no later "published" progress signal; a caller that needs the published state reads the operation's `RootOperationResult` and the index's `Status`.
+
+**Reason:** the sample is producer progress, and the published state already has its own source of truth.
+
+**Revisit only if:** a consumer needs a progress signal that follows publication.

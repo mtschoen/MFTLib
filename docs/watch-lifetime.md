@@ -233,6 +233,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the scan's clock, directory-walk options and scan hooks. Query and disposal hooks remain per view.
       `IndexScanProgress.Outcome` is non-null only on that terminal sample: `Succeeded`,
       `Failed` or `Cancelled`. A rescan or lost-catch-up retry emits its own `Finished`.
+      `Succeeded` means the scan producer finished and returned a block. The sample is reported before the block
+      is committed and published, so a cancellation or failure during publication can follow a `Succeeded`
+      sample and leaves the previous data in place. A caller that needs to know a scan was published reads the
+      operation's `RootOperationResult` (`Outcome`, `Failure`) and the index's `Status`, not the progress outcome.
       A throwing `Finished` handler is contained
       and logged to `FileIndexOptions.Diagnostics`, never replacing the scan's result or exception.
     - **Change routing**: a batch applies once under the scan's write gate, refreshes every view binding, and captures
