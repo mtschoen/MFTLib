@@ -69,7 +69,7 @@ public sealed class ViewRootBindingTests
         Assert.AreEqual(RootRow, view.Row);
         Assert.IsTrue(view.Resolve(fixture.RootBlock, TestContext.CancellationToken));
         view.RefreshAfterBatch(fixture.RootBlock, [JournalEntries.Create(10, 1, "target", UsnReason.FileDelete)]);
-        Assert.IsTrue(view.TryAdmit(borrow.Pinned!.Value, out var row));
+        Assert.IsTrue(view.TryAdmit(borrow.Pinned!.Value, TestContext.CancellationToken, out var row));
         Assert.AreEqual(borrow.Pinned.Value.Block.Header.RootRow, row);
         Assert.AreEqual(0L, view.ResolutionDescents);
     }
@@ -96,7 +96,7 @@ public sealed class ViewRootBindingTests
         Assert.IsFalse(view.IsPresent);
         var descents = view.ResolutionDescents;
         using var borrow = new SnapshotBorrow(rootBlock);
-        Assert.IsFalse(view.TryAdmit(borrow.Pinned!.Value, out _));
+        Assert.IsFalse(view.TryAdmit(borrow.Pinned!.Value, TestContext.CancellationToken, out _));
         Assert.AreEqual(descents, view.ResolutionDescents, "an absence on this mapping is answered without a descent");
     }
 
@@ -143,7 +143,7 @@ public sealed class ViewRootBindingTests
         var descents = fixture.View.ResolutionDescents;
         using var current = new SnapshotBorrow(fixture.RootBlock);
 
-        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, out var row));
+        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out var row));
 
         Assert.AreEqual(TargetRow, row);
         Assert.AreEqual((ushort)3, fixture.View.Sequence);
@@ -159,7 +159,7 @@ public sealed class ViewRootBindingTests
         Assert.AreEqual(WriteRefusal.None, new BlockWriter(fixture.Replacement).MarkTombstone(TargetRow));
         using var current = new SnapshotBorrow(fixture.RootBlock);
 
-        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, out _));
+        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out _));
 
         Assert.IsFalse(fixture.View.IsPresent);
     }
@@ -172,7 +172,7 @@ public sealed class ViewRootBindingTests
         fixture.Mapped.Replace(fixture.Replacement);
         using var current = new SnapshotBorrow(fixture.RootBlock);
 
-        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, out _));
+        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out _));
 
         Assert.IsFalse(fixture.View.IsPresent);
     }
@@ -185,7 +185,7 @@ public sealed class ViewRootBindingTests
         fixture.Mapped.Replace(fixture.Replacement);
         using var current = new SnapshotBorrow(fixture.RootBlock);
 
-        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, out _));
+        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out _));
 
         Assert.IsFalse(fixture.View.IsPresent);
     }
@@ -202,7 +202,7 @@ public sealed class ViewRootBindingTests
 
         StringAssert.Contains(failure.Message, "admitted");
         var pinned = borrow.Pinned!.Value;
-        Assert.IsTrue(fixture.View.TryAdmit(pinned, out var row));
+        Assert.IsTrue(fixture.View.TryAdmit(pinned, TestContext.CancellationToken, out var row));
         using var membership = SubtreeAnchor.CreateMembership(pinned, null, row);
         Assert.IsNotNull(membership);
         Assert.IsTrue(membership.Contains(TargetRow));

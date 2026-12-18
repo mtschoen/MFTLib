@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 /// <summary>
@@ -159,18 +161,13 @@ sealed class ViewRoot
     }
 
     /// <summary>
-    ///     Admits one query: returns the row the view's directory is bound to, read in the same step that checked the
-    ///     binding, so the query restricts itself to that row for its whole length whatever a later batch does. A bound
-    ///     view whose row stopped matching (a batch applied since the last follow-up) is looked up again; an absent view
-    ///     is answered as absent without a descent, because only a batch's follow-up can make it present.
-    ///     The shared binding follows the lineage's current mapping only. A query that pinned a mapping its lineage has
-    ///     since retired accepts the binding when it still holds on that mapping and otherwise looks the path up on that
-    ///     mapping for itself, publishing nothing: what a retired mapping shows must never become the current binding.
+    ///     Admits one query on the fast path when the view's directory is already bound on the pinned mapping, without
+    ///     resolving it again.
     /// </summary>
     /// <param name="pinned">The block the view is bound to with the mapping the caller's borrow pinned.</param>
     /// <param name="row">The admitted row when present.</param>
-    /// <returns>Whether the view's directory is present.</returns>
-    internal bool TryAdmit(PinnedRootBlock pinned, out uint row)
+    /// <returns>Whether the view's directory is present without resolving it again.</returns>
+    internal bool TryAdmitBound(PinnedRootBlock pinned, out uint row)
     {
         if (_target is not { } target)
         {
@@ -180,10 +177,34 @@ sealed class ViewRoot
 
         lock (_gate)
         {
-            var current = Volatile.Read(ref _state);
-            row = (uint)(current >> RowShift);
-            var present = (current & PresentBit) != 0;
-            if (present && StillBound(target, pinned, row, (ushort)(current >> SequenceShift)))
+            return TryAdmitBoundLocked(target, pinned, out row, out _);
+        }
+    }
+
+    /// <summary>
+    ///     Admits one query: returns the row the view's directory is bound to, read in the same step that checked the
+    ///     binding, so the query restricts itself to that row for its whole length whatever a later batch does. A bound
+    ///     view whose row stopped matching (a batch applied since the last follow-up) is looked up again; an absent view
+    ///     is answered as absent without a descent, because only a batch's follow-up can make it present.
+    ///     The shared binding follows the lineage's current mapping only. A query that pinned a mapping its lineage has
+    ///     since retired accepts the binding when it still holds on that mapping and otherwise looks the path up on that
+    ///     mapping for itself, publishing nothing: what a retired mapping shows must never become the current binding.
+    /// </summary>
+    /// <param name="pinned">The block the view is bound to with the mapping the caller's borrow pinned.</param>
+    /// <param name="cancellationToken">Cancels a re-descent when the binding must be resolved again.</param>
+    /// <param name="row">The admitted row when present.</param>
+    /// <returns>Whether the view's directory is present.</returns>
+    internal bool TryAdmit(PinnedRootBlock pinned, CancellationToken cancellationToken, out uint row)
+    {
+        if (_target is not { } target)
+        {
+            row = pinned.Block.Header.RootRow;
+            return true;
+        }
+
+        lock (_gate)
+        {
+            if (TryAdmitBoundLocked(target, pinned, out row, out var present))
             {
                 return true;
             }
@@ -191,7 +212,7 @@ sealed class ViewRoot
             if (!ReferenceEquals(pinned.Block, pinned.RootBlock.Block))
             {
                 Interlocked.Increment(ref _resolutionDescents);
-                return TryResolve(target, pinned, CancellationToken.None, out row, out _);
+                return TryResolve(target, pinned, cancellationToken, out row, out _);
             }
 
             if (!present && ReferenceEquals(_resolvedOn, pinned.Block))
@@ -199,8 +220,17 @@ sealed class ViewRoot
                 return false;
             }
 
-            return ResolveLocked(target, pinned, CancellationToken.None, out row);
+            return ResolveLocked(target, pinned, cancellationToken, out row);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool TryAdmitBoundLocked(Target target, PinnedRootBlock pinned, out uint row, out bool present)
+    {
+        var current = Volatile.Read(ref _state);
+        row = (uint)(current >> RowShift);
+        present = (current & PresentBit) != 0;
+        return present && StillBound(target, pinned, row, (ushort)(current >> SequenceShift));
     }
 
     bool ResolveLocked(Target target, PinnedRootBlock pinned, CancellationToken cancellationToken, out uint row)

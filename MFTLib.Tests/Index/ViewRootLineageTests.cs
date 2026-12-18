@@ -33,12 +33,12 @@ public sealed class ViewRootLineageTests
         Assert.AreEqual(WriteRefusal.None, new BlockWriter(fixture.Replacement).TryRenameRow(TargetRow, "target", RootRow));
         Assert.IsTrue(fixture.View.Resolve(fixture.RootBlock, TestContext.CancellationToken));
 
-        var staleAdmitted = fixture.View.TryAdmit(stale.Pinned!.Value, out _);
+        var staleAdmitted = fixture.View.TryAdmit(stale.Pinned!.Value, TestContext.CancellationToken, out _);
 
         Assert.IsFalse(staleAdmitted, "the retired mapping has the directory renamed away");
         Assert.IsTrue(fixture.View.IsPresent, "a stale query published its absence into the shared binding");
         using var current = new SnapshotBorrow(fixture.RootBlock);
-        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, out var row), "the current query lost the directory");
+        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out var row), "the current query lost the directory");
         Assert.AreEqual(TargetRow, row);
         Assert.IsTrue(fixture.View.IsPresent);
     }
@@ -61,13 +61,13 @@ public sealed class ViewRootLineageTests
         fixture.Mapped.Replace(fixture.Replacement);
         Assert.IsFalse(fixture.View.Resolve(fixture.RootBlock, TestContext.CancellationToken));
 
-        Assert.IsTrue(fixture.View.TryAdmit(stale.Pinned!.Value, out var staleRow));
+        Assert.IsTrue(fixture.View.TryAdmit(stale.Pinned!.Value, TestContext.CancellationToken, out var staleRow));
 
         Assert.AreEqual(TargetRow, staleRow);
         Assert.IsFalse(fixture.View.IsPresent, "a stale query published its presence into the shared binding");
         var descents = fixture.View.ResolutionDescents;
         using var current = new SnapshotBorrow(fixture.RootBlock);
-        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, out _));
+        Assert.IsFalse(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out _));
         Assert.AreEqual(descents, fixture.View.ResolutionDescents, "the current absence lost its no-descent answer");
     }
 
@@ -87,7 +87,7 @@ public sealed class ViewRootLineageTests
 
         using var current = new SnapshotBorrow(fixture.RootBlock);
 
-        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, out var row));
+        Assert.IsTrue(fixture.View.TryAdmit(current.Pinned!.Value, TestContext.CancellationToken, out var row));
         Assert.AreEqual(TargetRow, row);
         Assert.IsTrue(fixture.View.IsPresent);
     }
@@ -106,7 +106,7 @@ public sealed class ViewRootLineageTests
 
         Assert.ThrowsExactly<InvalidOperationException>(() =>
             LookupEngine.Find(borrow.Pinned, viewPath, cancellationToken: TestContext.CancellationToken));
-        Assert.IsTrue(fixture.View.TryAdmit(borrow.Pinned!.Value, out var row));
+        Assert.IsTrue(fixture.View.TryAdmit(borrow.Pinned!.Value, TestContext.CancellationToken, out var row));
         Assert.AreEqual(TargetRow, LookupEngine.Find(borrow.Pinned, viewPath, row, TestContext.CancellationToken)
             ?.RecordKey.RecordNumber);
     }

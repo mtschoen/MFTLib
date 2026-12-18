@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 public sealed partial class FileIndex
@@ -238,9 +240,9 @@ public sealed partial class FileIndex
     /// <summary>
     ///     Takes the borrow for a query and, for a directory view, rechecks the view's binding while holding it, outside
     ///     the state lock: a directory the journal renamed away or deleted since the last batch reads as no block, so
-    ///     the query answers empty instead of reading a stale subtree. The borrow is returned before an empty answer.
+    ///     the query answers empty instead of reading a stale subtree. A refusal or fault returns the borrow.
     /// </summary>
-    SnapshotBorrow BorrowForQuery(Func<RootBlock?, RootBlock?>? select)
+    SnapshotBorrow BorrowForQuery(Func<RootBlock?, RootBlock?>? select, CancellationToken cancellationToken)
     {
         var borrow = BorrowBlock(select);
         if (borrow.Pinned is not { RootBlock.View.IsDirectoryView: true } directoryView)
@@ -248,7 +250,28 @@ public sealed partial class FileIndex
             return borrow;
         }
 
-        if (directoryView.RootBlock.View.TryAdmit(directoryView, out var admittedRow))
+        try
+        {
+            if (directoryView.RootBlock.View.TryAdmitBound(directoryView, out var admittedRow))
+            {
+                borrow.ViewRow = admittedRow;
+                return borrow;
+            }
+
+            return AdmitViewForQuery(borrow, directoryView, cancellationToken);
+        }
+        catch
+        {
+            ReturnBorrowOnFault(borrow);
+            throw;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static SnapshotBorrow AdmitViewForQuery(SnapshotBorrow borrow, PinnedRootBlock pinned,
+        CancellationToken cancellationToken)
+    {
+        if (pinned.RootBlock.View.TryAdmit(pinned, cancellationToken, out var admittedRow))
         {
             borrow.ViewRow = admittedRow;
             return borrow;
@@ -257,6 +280,9 @@ public sealed partial class FileIndex
         borrow.Dispose();
         return new SnapshotBorrow(null);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ReturnBorrowOnFault(SnapshotBorrow borrow) => borrow.Dispose();
 
     /// <summary>
     ///     Everything a query needs and nothing it has to remember to give back by hand: the
@@ -281,7 +307,7 @@ public sealed partial class FileIndex
         cancellationToken.ThrowIfCancellationRequested();
         if (!cancellationToken.CanBeCanceled)
         {
-            return new QueryScope(BorrowForQuery(select), DisposalToken);
+            return new QueryScope(BorrowForQuery(select, DisposalToken), DisposalToken);
         }
 
         var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
@@ -289,7 +315,7 @@ public sealed partial class FileIndex
         var handedOver = false;
         try
         {
-            var scope = new QueryScope(BorrowForQuery(select), linkedCancellation);
+            var scope = new QueryScope(BorrowForQuery(select, linkedCancellation.Token), linkedCancellation);
             handedOver = true;
             return scope;
         }
