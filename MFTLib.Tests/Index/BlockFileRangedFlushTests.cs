@@ -23,6 +23,8 @@ public sealed class BlockFileRangedFlushTests : IDisposable
     TempDirectory _directory = null!;
     string _blockPath = null!;
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestInitialize]
     public void Initialize()
     {
@@ -99,7 +101,7 @@ public sealed class BlockFileRangedFlushTests : IDisposable
         writer.TryWriteRow(0, "", RootColumns);
         var reported = new List<long>();
 
-        writer.Complete(Moment, reported.Add);
+        writer.Complete(Moment, reported.Add, cancellationToken: TestContext.CancellationToken);
 
         Assert.AreEqual(block.Length, reported[^1]);
         Assert.IsTrue(block.Header.IsComplete);

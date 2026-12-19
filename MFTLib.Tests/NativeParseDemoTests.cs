@@ -18,6 +18,8 @@ public sealed class NativeParseDemoTests : IDisposable
 
     TempDirectory _tempDirectory = null!;
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestInitialize]
     public void Initialize()
     {
@@ -80,7 +82,7 @@ public sealed class NativeParseDemoTests : IDisposable
     public async Task Run_EmptyFile_ReportsTheNativeRejectionWithExitCodeOne()
     {
         const string fileName = "empty.mft";
-        await File.WriteAllBytesAsync(Path.Combine(_tempDirectory.Path, fileName), []);
+        await File.WriteAllBytesAsync(Path.Combine(_tempDirectory.Path, fileName), [], TestContext.CancellationToken);
 
         var run = await RunDemoAsync(fileName);
 
@@ -107,9 +109,9 @@ public sealed class NativeParseDemoTests : IDisposable
         }
 
         using var process = Process.Start(startInfo)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.CancellationToken);
+        await process.WaitForExitAsync(TestContext.CancellationToken);
         return (process.ExitCode, await output, await error);
     }
 }

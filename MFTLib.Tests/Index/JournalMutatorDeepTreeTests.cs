@@ -23,6 +23,8 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
     BlockWriter _writer = null!;
     RootBlock[] _snapshot = null!;
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestInitialize]
     public void Initialize()
     {
@@ -32,7 +34,7 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
         _writer = new BlockWriter(_block);
         _writer.TryWriteRow(0, "", new RowColumns(ParentRow: 0,
             RowFlags.InUse | RowFlags.Directory, Attributes: 16, Size: 0, Moment.Ticks, SequenceNumber: 0));
-        _writer.Complete(Moment, null);
+        _writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         _snapshot = [new RootBlock(new VolumeKey('T'), _block, rootDirectoryPath: TestRootDirectory.For('T'))];
     }
 
@@ -95,7 +97,7 @@ public sealed class JournalMutatorDeepTreeTests : IAsyncDisposable
                 writer.TryWriteRow(level, "d", directoryColumns with { ParentRow = level - 1 });
             }
 
-            writer.Complete(Moment, null);
+            writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
             const ulong deepFileRecord = BlockLayout.MaximumPathDepth + 1;
             const ulong shallowFileRecord = deepFileRecord + 1;
             var changes = new JournalMutator(writer).ApplyWhole(snapshot[0],

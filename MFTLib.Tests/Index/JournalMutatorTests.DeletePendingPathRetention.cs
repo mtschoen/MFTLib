@@ -104,7 +104,7 @@ public partial class JournalMutatorTests
             BlockCopier.CopyCompacting(block, target, references, CancellationToken.None);
             rootBlock.Mapped.Replace(target);
 
-            Assert.IsFalse(NamePool.TryFindOrdinal(target, name, out _));
+            Assert.IsFalse(NamePool.TryFindOrdinal(target, name, TestContext.CancellationToken, out _));
             Assert.AreEqual(capturedPath, FileEntry.Create(rootBlock, NotesFileRow).Path);
             Assert.AreEqual(expectedPath, survivor.Path);
         }
@@ -185,7 +185,7 @@ public partial class JournalMutatorTests
         {
             var initialWriter = new BlockWriter(initialBlock);
             SeedExtendDeletedTree(initialWriter);
-            initialWriter.Complete(Moment, null);
+            initialWriter.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
             var initialRootBlock = new RootBlock(new VolumeKey('T'), initialBlock,
                 rootDirectoryPath: TestRootDirectory.For('T'));
             RootBlock[] initialSnapshot = [initialRootBlock];
@@ -282,7 +282,7 @@ public partial class JournalMutatorTests
                     SequenceNumber: 1)));
         }
 
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         if (poolExhausted)
         {
             Assert.AreEqual(block.NamePoolCapacity, block.NamePoolUsed);

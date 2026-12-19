@@ -98,7 +98,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task Run_IndexStorage_ClockFailure_ReportsErrorAndReturnsOne()
     {
-        using var output = new StringWriter();
+        await using var output = new StringWriter();
         var runner = new BenchmarkRunner(output, new ThrowingClock());
 
         Assert.AreEqual(1, await runner.RunAsync(["index-storage", "--synthetic", "6"]));

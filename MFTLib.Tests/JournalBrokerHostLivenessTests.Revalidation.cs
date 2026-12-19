@@ -302,7 +302,7 @@ public partial class JournalBrokerHostLivenessTests
         using var owner = new CancellationTokenSource();
         using var inner = new MemoryStream();
         var gate = new TestGate();
-        using var stream = new BlockedWriteStream(inner, gate);
+        await using var stream = new BlockedWriteStream(inner, gate);
         var pipe = new HostPipeWriter(stream, "pipe", clock, heartbeatsWhenIdle: false, owner);
         try
         {

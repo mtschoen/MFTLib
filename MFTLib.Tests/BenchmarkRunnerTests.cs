@@ -438,8 +438,8 @@ public partial class BenchmarkRunnerTests
             "{\"Scenario\":\"enumeration-walk-sequential\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":0}"
         })
         {
-            using var workerOut = new StringWriter();
-            using var workerError = new StringWriter();
+            await using var workerOut = new StringWriter();
+            await using var workerError = new StringWriter();
             Assert.AreEqual(1, await BenchmarkRunner.RunMemoryWorkerAsync(
                 new StringReader(payload), workerOut, workerError));
             Assert.AreEqual("", workerOut.ToString());

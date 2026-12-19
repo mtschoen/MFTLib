@@ -12,6 +12,8 @@ public sealed class BlockCompletionFlushTests : IDisposable
 {
     readonly TempDirectory _tempDirectory = new("mftlib-completion-flush");
 
+    public TestContext TestContext { get; set; } = null!;
+
     public void Dispose() => _tempDirectory.Dispose();
 
     [TestMethod]
@@ -23,7 +25,8 @@ public sealed class BlockCompletionFlushTests : IDisposable
             deleteOnClose: deleteOnClose);
         var flushedRanges = 0;
 
-        new BlockWriter(block).Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), _ => flushedRanges++);
+        new BlockWriter(block).Complete(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), _ => flushedRanges++,
+            cancellationToken: TestContext.CancellationToken);
 
         Assert.IsTrue(block.Header.IsComplete);
         Assert.AreEqual(deleteOnClose, block.DeletesOnClose);

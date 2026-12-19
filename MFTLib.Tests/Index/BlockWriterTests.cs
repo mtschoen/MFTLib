@@ -20,6 +20,8 @@ public sealed partial class BlockWriterTests : IDisposable
     MemoryBlockDirectory _directory = null!;
     string _blockPath = null!;
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestInitialize]
     public void Initialize()
     {
@@ -303,7 +305,7 @@ public sealed partial class BlockWriterTests : IDisposable
             var writer = new BlockWriter(block);
             writer.TryWriteRow(0, "", RootColumns);
             Assert.IsFalse(block.Header.IsComplete);
-            writer.Complete(Moment, null);
+            writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
             Assert.IsTrue(block.Header.IsComplete);
             Assert.AreEqual(Moment, block.Header.ScanTimestampUtc);
         }

@@ -19,6 +19,8 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     readonly TempDirectory _volume = new("mftlib-accuracy");
     readonly TempDirectory _reports = new("mftlib-accuracy-report");
 
+    public TestContext TestContext { get; set; } = null!;
+
     public void Dispose()
     {
         _volume.Dispose();
@@ -71,7 +73,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     public async Task Accuracy_MissingMisplacedAndMisSizedRows_FailWithExampleOfEachAndExitCodeThree()
     {
         WriteVolume();
-        await File.WriteAllBytesAsync(At("unlisted.txt"), new byte[8]);
+        await File.WriteAllBytesAsync(At("unlisted.txt"), new byte[8], TestContext.CancellationToken);
         SyntheticRow[] rows =
         [
             new(5, ".", 5) { IsDirectory = true },
@@ -184,7 +186,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         var (exitCode, output) = await RunAsync(AgreeingRows(), "--report", reportPath, "--compare-last-write");
 
         Assert.AreEqual(0, exitCode, output);
-        var report = await File.ReadAllTextAsync(reportPath);
+        var report = await File.ReadAllTextAsync(reportPath, TestContext.CancellationToken);
         Assert.Contains("last-write compared: yes", report);
         Assert.Contains(report, output);
         Assert.Contains($"Report written to {reportPath}", output);

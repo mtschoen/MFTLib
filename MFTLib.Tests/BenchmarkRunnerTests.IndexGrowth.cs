@@ -14,7 +14,7 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     public async Task Run_IndexGrowth_TimesEveryPhaseOfEachRunAndTheBurst()
     {
-        using var output = new StringWriter();
+        await using var output = new StringWriter();
         var runner = new BenchmarkRunner(output, new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(2) });
 
         Assert.AreEqual(0, await runner.RunAsync(["index-growth", "--synthetic", "200", "--iterations", "1"]), output.ToString());

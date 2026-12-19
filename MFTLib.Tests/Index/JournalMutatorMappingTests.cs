@@ -17,6 +17,8 @@ public sealed class JournalMutatorMappingTests : IDisposable
 
     readonly MemoryBlockDirectory _directory = new("mftlib-mutator-mapping");
 
+    public TestContext TestContext { get; set; } = null!;
+
     public void Dispose() => _directory.Dispose();
 
     static UsnJournalEntry Rename(ulong record, string name, long usn) =>
@@ -33,7 +35,7 @@ public sealed class JournalMutatorMappingTests : IDisposable
         writer.TryWriteRow(0, "", new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 16, 0, Moment.Ticks, 0));
         writer.TryWriteRow(1, "old.txt", FileColumns);
         writer.TryRenameRow(1, "a.txt", 0);
-        writer.Complete(Moment, null);
+        writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
         var rootBlock = new RootBlock(new VolumeKey('T'), written, rootDirectoryPath: TestRootDirectory.For('T'));
         using var other = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix.other"), ProducerKind.Mft,
             slotCapacity: 8, namePoolCapacity: 1024, volumeSerial: 1);

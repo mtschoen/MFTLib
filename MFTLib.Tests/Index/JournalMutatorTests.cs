@@ -17,6 +17,8 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     RootBlock _rootBlock = null!;
     RootBlock[] _snapshot = null!;
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestInitialize]
     public void Initialize()
     {
@@ -30,7 +32,7 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
         _writer.TryWriteRow(1, "Documents", directoryColumns);
         _writer.TryWriteRow(2, "existing.txt", new RowColumns(ParentRow: 1, RowFlags.InUse,
             Attributes: 32, Size: 100, Moment.Ticks, SequenceNumber: 0));
-        _writer.Complete(Moment, null);
+        _writer.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
 
         _rootBlock = new RootBlock(new VolumeKey('T'), _block, rootDirectoryPath: TestRootDirectory.For('T'));
         _snapshot = [_rootBlock];

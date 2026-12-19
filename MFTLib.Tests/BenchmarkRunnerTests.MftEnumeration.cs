@@ -94,8 +94,8 @@ public partial class BenchmarkRunnerTests
         foreach (var scenario in MftEnumerationBlocks.Where(block =>
                      !block.Contains("small-index", StringComparison.Ordinal) || block.EndsWith("-1000", StringComparison.Ordinal)))
         {
-            using var workerOut = new StringWriter();
-            using var workerError = new StringWriter();
+            await using var workerOut = new StringWriter();
+            await using var workerError = new StringWriter();
             var exitCode = await BenchmarkRunner.RunMemoryWorkerAsync(new StringReader(
                 System.Text.Json.JsonSerializer.Serialize(new ScenarioMemoryRequest(scenario, dump, 1))), workerOut, workerError);
             var result = ScenarioMemoryProcess.ParseWorkerResult(scenario, Environment.ProcessId, exitCode,
@@ -109,8 +109,8 @@ public partial class BenchmarkRunnerTests
             $"{{\"Scenario\":\"mft-enumeration-rows\",\"InputPath\":{System.Text.Json.JsonSerializer.Serialize(dump)},\"Iterations\":1,\"Rows\":1}}"
         })
         {
-            using var workerOut = new StringWriter();
-            using var workerError = new StringWriter();
+            await using var workerOut = new StringWriter();
+            await using var workerError = new StringWriter();
             Assert.AreEqual(1, await BenchmarkRunner.RunMemoryWorkerAsync(new StringReader(payload), workerOut, workerError));
             Assert.StartsWith("Error: Invalid MFT enumeration memory request.", workerError.ToString());
         }

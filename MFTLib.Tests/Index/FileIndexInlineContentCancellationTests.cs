@@ -16,6 +16,8 @@ public sealed class FileIndexInlineContentCancellationTests
     // More entries than one cancellation interval, so a pass that ignored the token would walk past the check.
     const int EntryCount = QueryCancellation.Interval + 904;
 
+    public TestContext TestContext { get; set; } = null!;
+
     /// <summary>Repeats one entry and counts every element read; it can cancel a token once a given read is reached.</summary>
     sealed class CountingEntries(FileEntry entry, int count, int cancelAtRead = -1,
         CancellationTokenSource? cancellation = null) : IReadOnlyList<FileEntry>
@@ -97,7 +99,7 @@ public sealed class FileIndexInlineContentCancellationTests
     public async Task Read_OfAWalkedRootCancelledDuringTheOwnershipCheck_ThrowsInsteadOfNotApplicable()
     {
         using var directory = new TempDirectory("mftlib-inline-walk-cancel");
-        await File.WriteAllTextAsync(Path.Combine(directory.Path, "a.txt"), "walked");
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, "a.txt"), "walked", TestContext.CancellationToken);
         await using var index = await FileIndex.OpenAsync(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(directory.Path),

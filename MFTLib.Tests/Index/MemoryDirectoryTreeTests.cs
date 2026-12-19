@@ -14,6 +14,8 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
 {
     protected override bool UsesMemoryTree => true;
 
+    public TestContext TestContext { get; set; } = null!;
+
     EnumerationDirectoryReader Reader(DirectoryWalkOptions? walk = null) =>
         new(new EnumerationProducerOptions
         {
@@ -149,7 +151,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
 
         producer.Produce(writer, progress: null, lease, CancellationToken.None);
-        writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null);
+        writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
 
         RootBlock[] snapshot = [new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TreeRoot)];
         try

@@ -359,7 +359,7 @@ public partial class JournalMutatorTests
         {
             var initialWriter = new BlockWriter(initialBlock);
             SeedExtendDeletedTree(initialWriter);
-            initialWriter.Complete(Moment, null);
+            initialWriter.Complete(Moment, null, cancellationToken: TestContext.CancellationToken);
             var initialRootBlock = new RootBlock(new VolumeKey('T'), initialBlock,
                 rootDirectoryPath: TestRootDirectory.For('T'));
             RootBlock[] initialSnapshot = [initialRootBlock];

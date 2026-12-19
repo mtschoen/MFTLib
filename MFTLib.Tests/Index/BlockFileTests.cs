@@ -10,6 +10,8 @@ public class BlockFileTests
 {
     static readonly DateTime ScanMoment = new(2026, 9, 2, 10, 0, 0, DateTimeKind.Utc);
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void Open_BlockWithoutCompleteFlag_IsRejected()
     {
@@ -241,7 +243,7 @@ public class BlockFileTests
             Assert.AreEqual(BlockLayout.TotalBlockBytes(4096, 10000, BlockLayout.ComputeDeltaCapacity(4096), 1048576), block.Length);
             var writer = new BlockWriter(block);
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, string.Empty, columns));
-            writer.Complete(ScanMoment, null);
+            writer.Complete(ScanMoment, null, cancellationToken: TestContext.CancellationToken);
         }
 
         using var reopened = BlockFile.Open(path, 1, out var validation);
