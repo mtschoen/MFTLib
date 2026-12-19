@@ -19,6 +19,9 @@ changed_files_path_scope_rules=(
     'scripts/ci-preflight.tests.sh' all
     'tools/ci-preflight.sh' all
     'scripts/ci-post-clean-destructive.ps1' preflight-tests
+    'tools/check_workflow.py' preflight-tests
+    'tools/workflow_steps.py' preflight-tests
+    'tools/test_check_workflow.py' preflight-tests
     'scripts/build-windows.ps1' build-script
     'scripts/build-windows.tests.ps1' build-script
     'scripts/build-windows.companion.tests.ps1' build-script
