@@ -29,4 +29,29 @@ public class MftParseControlLayoutTests
     {
         Assert.AreEqual(sizeof(int), (int)Marshal.OffsetOf<AlignmentProbe>(nameof(AlignmentProbe.Control)));
     }
+
+    [TestMethod]
+    public unsafe void NativeParseControlScope_SecondDispose_IsANoOpAndLeavesReattachedAllowanceAttached()
+    {
+        var allowance = new ParseThreadAllowance(2);
+        var first = new NativeParseControlScope(CancellationToken.None, allowance);
+        try
+        {
+            Assert.AreNotEqual(IntPtr.Zero, first.Address);
+
+            first.Dispose();
+            Assert.AreEqual(IntPtr.Zero, first.Address);
+
+            using var second = new NativeParseControlScope(CancellationToken.None, allowance);
+            first.Dispose();
+            Assert.AreEqual(IntPtr.Zero, first.Address);
+
+            allowance.Count = 5;
+            Assert.AreEqual(5, ((MftParseControl*)second.Address)->ParseThreadAllowance);
+        }
+        finally
+        {
+            first.Dispose();
+        }
+    }
 }

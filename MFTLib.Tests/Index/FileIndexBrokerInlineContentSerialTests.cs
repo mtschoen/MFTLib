@@ -67,4 +67,59 @@ public sealed class FileIndexBrokerInlineContentSerialTests
         Assert.AreEqual($"Volume {DriveLetter} does not have the expected serial.", result.Failure!.Message);
         Assert.AreEqual(0, answers);
     }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public async Task ReadFileNames_ResolvesHardLinkChangesFromTheOpenedVolume()
+    {
+        using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(MftDumpFixture.Standard()));
+        var volumeHandle = volume.Handle;
+        FileUtilities.Hooks._getVolumeHandle = _ => volumeHandle;
+
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
+        {
+            ReadFileNames = LiveVolumeAccess.Instance.ReadFileNames
+        });
+        var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
+        var token = harness.CancellationToken;
+        await using var watch = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
+        await using var reader = watch.ReadAsync(token).GetAsyncEnumerator(token);
+        var run = await harness.Watch('C').RunAsync(1);
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+
+        var timestamp = new DateTime(2026, 11, 18, 6, 0, 0, DateTimeKind.Utc);
+        run.Push([
+            new UsnJournalEntry(new UsnJournalEntryOptions
+            {
+                RecordNumber = 7,
+                ParentRecordNumber = 5,
+                SequenceNumber = 1,
+                Usn = 101,
+                TimestampUtc = timestamp,
+                Reason = UsnReason.HardLinkChange,
+                FileAttributes = FileAttributes.Archive,
+                FileName = "stale-name.txt"
+            }),
+            new UsnJournalEntry(new UsnJournalEntryOptions
+            {
+                RecordNumber = 9,
+                ParentRecordNumber = 5,
+                SequenceNumber = 1,
+                Usn = 102,
+                TimestampUtc = timestamp,
+                Reason = UsnReason.HardLinkChange,
+                FileAttributes = FileAttributes.Archive,
+                FileName = "stale-leaf.txt"
+            })
+        ], nextUsn: 110);
+
+        var batch = await WatchReads.NextBatchAsync(reader, token);
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"),
+            new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt")
+        }, batch.FileNames.ToArray());
+    }
 }
