@@ -133,7 +133,7 @@ public sealed partial class FileIndex
 
         public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
 
-        internal bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
+        bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
             (!AnyRequestLocked && _retiring is not null);
 
         public UsnJournalSettings QueryUsnJournalSettings()

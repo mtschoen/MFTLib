@@ -219,10 +219,10 @@ public sealed class BlockLineageTests
             Second = new RootBlock(new VolumeKey('T'), Mapped, new ViewBorrows(), null, null, null);
         }
 
-        internal string OriginalPath { get; }
+        string OriginalPath { get; }
         internal BlockFile Replacement { get; }
         internal MappedBlock Mapped { get; }
-        internal ViewBorrows FirstBorrows { get; } = new();
+        ViewBorrows FirstBorrows { get; } = new();
         internal RootBlock First { get; }
         internal RootBlock Second { get; }
 

@@ -72,7 +72,7 @@ sealed class NameQueryMatches : IDisposable
     internal bool HasOrdinalMatch { get; private set; }
 
     /// <summary>The identifier of the entry that spells the pattern exactly; meaningful only with <see cref="HasOrdinalMatch" />.</summary>
-    internal uint OrdinalMatchId { get; private set; }
+    uint OrdinalMatchId { get; set; }
 
     [SuppressMessage("Roslynator", "RCS1242",
         Justification = "FileRow is explicit-layout and intentionally mutable for field-by-field disk mapping.")]

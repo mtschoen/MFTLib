@@ -117,7 +117,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    internal async Task<double> MeasureEnumerationWalkAsync(
+    async Task<double> MeasureEnumerationWalkAsync(
         string root, string blockPath, uint rows, bool sequential, Action? afterProduce = null)
     {
         using var block = BlockFile.Create(new BlockFileCreateOptions

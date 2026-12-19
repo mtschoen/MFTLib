@@ -14,7 +14,7 @@ public sealed partial class FileIndex
         ///     more as a walk: the swap releases the MFT cache slot first, because a directory root's walk is named
         ///     differently from the volume block, and it happens only here, before the index is returned.
         /// </summary>
-        public async Task SettleAsync(bool writes, CancellationToken cancellationToken)
+        async Task SettleAsync(bool writes, CancellationToken cancellationToken)
         {
             // A platform without an MFT is a fact about the host, not about the root: an MftOnly open reports it
             // even though the root's host path (a drive letter off Windows) does not exist there.

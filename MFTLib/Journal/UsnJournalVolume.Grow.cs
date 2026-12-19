@@ -9,8 +9,8 @@ namespace MFTLib;
 /// </summary>
 sealed partial class UsnJournalVolume
 {
-    internal const long MaximumRecommendedGrowthBytes = 8L * 1024 * 1024 * 1024;
-    internal const long RecommendedGrowthAlignmentBytes = 1024L * 1024;
+    const long MaximumRecommendedGrowthBytes = 8L * 1024 * 1024 * 1024;
+    const long RecommendedGrowthAlignmentBytes = 1024L * 1024;
 
     /// <summary>
     ///     Grows this volume's USN change journal in place via

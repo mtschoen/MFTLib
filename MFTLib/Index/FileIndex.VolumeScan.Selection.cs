@@ -8,7 +8,7 @@ public sealed partial class FileIndex
         ///     The scan's resolved root: the root the options named for a private scan, or the volume's block root
         ///     for a keyed scan. Each directory view keeps its own root, which <see cref="RootStatus.Root" /> reports.
         /// </summary>
-        public RootKey Root => Resolved.Root;
+        RootKey Root => Resolved.Root;
 
         /// <summary>
         ///     The key the block header stores and the cache file is named for: the volume for an MFT block, whatever the
@@ -24,7 +24,7 @@ public sealed partial class FileIndex
             Resolved is { Kind.IsLiveVolume: true, Volume: { } own } && own == volume;
 
         /// <summary>The lettered volume the MFT is read from; walks and unlettered roots have none.</summary>
-        public VolumeKey Volume => Resolved.Volume
+        VolumeKey Volume => Resolved.Volume
             ?? throw new InvalidOperationException($"Root {Root} has no lettered volume.");
     }
 }

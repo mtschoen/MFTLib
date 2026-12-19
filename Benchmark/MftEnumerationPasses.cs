@@ -13,7 +13,7 @@ internal readonly record struct MftEnumerationPassResult(long Count, long Checks
 internal sealed class MftEnumerationPasses
 {
     /// <summary>Half of the generator's largest file size, so about half of its files satisfy the size predicate.</summary>
-    internal const long FilteredSizeMinimum = 128L * 1024 * 1024;
+    const long FilteredSizeMinimum = 128L * 1024 * 1024;
 
     /// <summary>Each small-index sample times this many consecutive calls, so per-call overhead is above timer resolution.</summary>
     internal const uint SmallIndexCallsPerSample = 100;

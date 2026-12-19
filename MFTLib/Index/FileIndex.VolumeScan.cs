@@ -72,7 +72,7 @@ public sealed partial class FileIndex
         }
 
         internal VolumeScanKey? Key { get; }
-        internal Task PreviousClosed { get; }
+        Task PreviousClosed { get; }
         readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task Closed => _closed.Task;
         internal Lock StateLock { get; } = new();
@@ -85,7 +85,7 @@ public sealed partial class FileIndex
         readonly CancellationTokenSource _closing = new();
         internal CancellationToken ClosingToken => _closing.Token;
         bool _isClosing;
-        internal bool IsClosing => Volatile.Read(ref _isClosing);
+        bool IsClosing => Volatile.Read(ref _isClosing);
         internal void MarkClosingLocked() => Volatile.Write(ref _isClosing, true);
         IIndexWatchSource? WatchSourceOrNull => Options.MftSource?.WatchSource;
 

@@ -40,7 +40,7 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     /// <summary>The <c>--seconds</c> a watch runs for; null accepts commands until Enter when attended.</summary>
     internal int? Seconds { get; init; }
     /// <summary>The <c>--connect-timeout</c> in seconds the broker session waits for the elevated broker; null waits the library default.</summary>
-    internal int? ConnectTimeoutSeconds { get; init; }
+    internal int? ConnectTimeoutSeconds { get; private init; }
     /// <summary>The <c>--producer</c> every opened root asks for.</summary>
     internal ProducerSelection Producer { get; init; } = ProducerSelection.Automatic;
     internal long? MaximumSize { get; init; }

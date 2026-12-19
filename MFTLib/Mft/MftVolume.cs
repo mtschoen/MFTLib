@@ -135,7 +135,7 @@ sealed class MftVolume : IDisposable
         using var result = ParseToResult(
             (control, callback) => MFTLibNative.Hooks._parseMftRecordsWithProgress(
                 _volumeHandle, includeFreed, _bufferSizeRecords, control, callback),
-            "ParseMFTRecords", progress, parseThreads, cancellationToken);
+            "ParseMftRecordsWithProgress", progress, parseThreads, cancellationToken);
         recordsOmitted?.Invoke(checked((long)result.InvalidFixupRecordCount));
         foreach (var batch in result.ReadBatches(batchSize))
         {

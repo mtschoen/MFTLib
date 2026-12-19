@@ -161,7 +161,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    internal static void PrintMemory(ScenarioMemoryResult result, Action<string> log)
+    static void PrintMemory(ScenarioMemoryResult result, Action<string> log)
     {
         log(string.Create(CultureInfo.InvariantCulture, $"  Peak private bytes: {result.PeakPrivateBytes}"));
         log(string.Create(CultureInfo.InvariantCulture, $"  Peak working set: {result.PeakWorkingSetBytes}"));

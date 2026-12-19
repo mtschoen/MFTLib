@@ -51,7 +51,7 @@ internal sealed class ScenarioMemoryCapture : IAsyncDisposable
         }
     }
 
-    internal static Func<MemoryReading> CreateProcessReader(out Process ownedProcess)
+    static Func<MemoryReading> CreateProcessReader(out Process ownedProcess)
     {
         EnsureSupportedPlatform(OperatingSystem.IsWindows(), OperatingSystem.IsLinux());
         var process = Process.GetCurrentProcess();

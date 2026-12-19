@@ -205,7 +205,7 @@ public partial class BenchmarkRunner
         return (header.RowCount, header.LiveRowCount);
     }
 
-    internal static async Task<ScenarioMemoryResult> MeasureMftEnumerationMemoryAsync(
+    static async Task<ScenarioMemoryResult> MeasureMftEnumerationMemoryAsync(
         ScenarioMemoryRequest request, ScenarioMemoryCapture capture)
     {
         if (!IsMftEnumerationScenario(request.Scenario) || request.Index is not null || request.Rows != 0 ||

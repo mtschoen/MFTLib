@@ -289,7 +289,8 @@ EXPORT MftParseResult* ParseMftDumpInputStreaming(const MftDumpInput* input, uin
 EXPORT void CloseMftDumpInput(MftDumpInput* input);
 EXPORT MftInlineReader* OpenMftInlineReader(void* volumeHandle, MftInlineReaderInfo* info);
 EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftInlineReaderInfo* info);
-EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCall* call, MftInlineReadResult* result);
+EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCall* request,
+                                 MftInlineReadResult* result);
 EXPORT void CloseMftInlineReader(MftInlineReader* reader);
 EXPORT bool GenerateSyntheticMftSizedUtf8(const char* filePath, uint64_t recordCount, uint32_t bufferSizeRecords,
                                           uint32_t recordSize);

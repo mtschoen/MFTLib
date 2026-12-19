@@ -46,7 +46,7 @@ public sealed partial class FileIndex
             }
         }
 
-        internal void ThrowIfClosing(CancellationToken cancellationToken)
+        void ThrowIfClosing(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (IsClosing)
@@ -55,6 +55,6 @@ public sealed partial class FileIndex
             }
         }
 
-        internal Task CancelClosingAsync() => _closing.CancelAsync();
+        Task CancelClosingAsync() => _closing.CancelAsync();
     }
 }

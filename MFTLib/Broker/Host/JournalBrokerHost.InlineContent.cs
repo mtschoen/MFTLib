@@ -88,7 +88,7 @@ sealed partial class JournalBrokerHost
         }
 
         /// <summary>Cancelled when the channel is, and when the pump fails to write.</summary>
-        public CancellationToken Token => _cancellation.Token;
+        CancellationToken Token => _cancellation.Token;
 
         public Task ReadAsync(IVolumeAccess volumeAccess, ulong expectedVolumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests) =>
             Task.Run(() =>

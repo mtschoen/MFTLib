@@ -74,7 +74,7 @@ public sealed partial class FileIndex
         ///     restart waiter, clears active recovery, retires the current instance, and gathers
         ///     the watch drain and any in-flight recovery tasks.
         /// </summary>
-        public WatchHandoff PrepareDisposalLocked()
+        WatchHandoff PrepareDisposalLocked()
         {
             _consumerStart = null;
             _requests.Clear();
@@ -95,7 +95,7 @@ public sealed partial class FileIndex
         /// <summary>
         ///     Releases all retired blocks that were replaced during rescans.
         /// </summary>
-        public async Task ReleaseRetiredBlocksAsync()
+        async Task ReleaseRetiredBlocksAsync()
         {
             RootBlockRelease[] retired;
             lock (StateLock)
@@ -114,7 +114,7 @@ public sealed partial class FileIndex
         ///     Detaches and returns the current block and clears its published facts. The caller holds
         ///     <see cref="StateLock" />.
         /// </summary>
-        public RootBlock? DetachCurrentBlockLocked()
+        RootBlock? DetachCurrentBlockLocked()
         {
             var current = Block;
             _published = null;

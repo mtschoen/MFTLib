@@ -14,7 +14,7 @@ sealed unsafe class NativeMftRecordReader : IDisposable
     ///     The bytes one native call can place; at least the native minimum. Both kinds of read share this buffer:
     ///     the bytes are file content on one path and a parent reference and name on the other.
     /// </summary>
-    internal const int ContentBufferBytes = 4 * 1024 * 1024;
+    const int ContentBufferBytes = 4 * 1024 * 1024;
 
     /// <summary>The requests handed to the native reader at once, which bounds how far it coalesces.</summary>
     internal const int BatchRequests = 65536;

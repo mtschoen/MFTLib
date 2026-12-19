@@ -26,13 +26,13 @@ public sealed class HostPipeWriterVisitTests
                 heartbeatsWhenIdle, Owner);
         }
 
-        public FakeTimeProvider Clock { get; } = new();
+        FakeTimeProvider Clock { get; } = new();
 
         public CancellationTokenSource Owner { get; }
 
         public HostPipeWriter Writer { get; }
 
-        public Stream FarEnd => _pipe.Client;
+        Stream FarEnd => _pipe.Client;
 
         public DateTimeOffset Now => Clock.GetUtcNow();
 

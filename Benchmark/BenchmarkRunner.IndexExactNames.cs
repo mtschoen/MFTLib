@@ -11,7 +11,7 @@ public partial class BenchmarkRunner
     ///     Times one <see cref="FileIndexSet.SearchExactNames" /> call for the discovery-shaped name list and reports
     ///     how many rows differ from the per-name exact <see cref="FileIndexSet.Search" /> results (0 when equivalent).
     /// </summary>
-    internal void PrintMultiNameExactMedian(FileIndex index, int iterations, Action<string> log)
+    void PrintMultiNameExactMedian(FileIndex index, int iterations, Action<string> log)
     {
         var set = new FileIndexSet([index]);
         var results = set.SearchExactNames(MultiNameQueryNames, cancellationToken: CancellationToken.None);

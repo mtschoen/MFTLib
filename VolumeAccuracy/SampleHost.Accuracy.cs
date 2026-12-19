@@ -8,8 +8,7 @@ partial class SampleHost
 {
     internal const int UnexplainedDifferencesExitCode = 3;
 
-    // The restat of each difference; tests replace it to script what the file system says after both passes.
-    internal Func<string, EntryProbeResult?> _probeEntry = EntryProbe.Probe;
+    readonly Func<string, EntryProbeResult?> _probeEntry = EntryProbe.Probe;
 
     /// <summary>Opens the index and runs the check; the result is the exit code, 3 when a difference is unexplained.</summary>
     internal async Task<int> RunSourceAsync(VolumeAccuracyArguments parsed, MftIndexSource source,

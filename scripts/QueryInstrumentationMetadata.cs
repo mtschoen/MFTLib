@@ -78,7 +78,7 @@ public static class QueryInstrumentationMetadata
     public static void AssertClean(Stream imageStream)
     {
         var violations = Inspect(imageStream);
-        if (violations.Count > 0)
+        if (violations.Length > 0)
         {
             throw new InvalidDataException(
                 "MFTLib.dll contains query test instrumentation: " + string.Join("; ", violations));
@@ -92,7 +92,7 @@ public static class QueryInstrumentationMetadata
         return Inspect(stream);
     }
 
-    public static IReadOnlyList<string> Inspect(Stream imageStream)
+    static string[] Inspect(Stream imageStream)
     {
         ArgumentNullException.ThrowIfNull(imageStream);
         if (!imageStream.CanRead || !imageStream.CanSeek)

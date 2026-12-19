@@ -13,8 +13,8 @@ namespace Benchmark;
 sealed class GrowthSyntheticVolume
 {
     internal const ulong JournalIdentifier = 7;
-    internal const long StartUsn = 4096;
-    internal const int BatchSize = 4096;
+    const long StartUsn = 4096;
+    const int BatchSize = 4096;
     const uint RootRow = 5;
     const uint FirstFileRow = 6;
 
@@ -52,7 +52,7 @@ sealed class GrowthSyntheticVolume
     internal uint DistinctNames { get; }
 
     /// <summary>The slots past the written rows, where creates reuse record numbers.</summary>
-    internal uint HeadroomRows => Capacities.SlotCapacity - Rows;
+    uint HeadroomRows => Capacities.SlotCapacity - Rows;
 
     /// <summary>
     ///     Writes and completes the block at <paramref name="path" />, the canonical file a cache-only open adopts, with

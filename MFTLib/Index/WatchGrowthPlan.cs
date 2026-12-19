@@ -29,7 +29,7 @@ static class WatchGrowthPlan
     ///     True when a growth for <paramref name="reason" /> compacts names: always for a name region, otherwise once
     ///     unused names reach <see cref="UnusedNameShareDenominator" />'s share of the stored ones.
     /// </summary>
-    internal static bool CompactsNames(WriteRefusal reason, NameUsage names) =>
+    static bool CompactsNames(WriteRefusal reason, NameUsage names) =>
         reason is WriteRefusal.NameEntries or WriteRefusal.NamePool ||
         (names.UnusedEntries != 0 && (ulong)names.UnusedEntries * UnusedNameShareDenominator >= names.StoredEntries);
 

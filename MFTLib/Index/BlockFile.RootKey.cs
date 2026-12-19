@@ -7,7 +7,7 @@ namespace MFTLib.Index;
 sealed unsafe partial class BlockFile
 {
     /// <summary>Byte offset of the root key's UTF-16 code-unit count, immediately after the declared header fields.</summary>
-    internal const int RootKeyOffset = BlockLayout.HeaderFieldBytes;
+    const int RootKeyOffset = BlockLayout.HeaderFieldBytes;
 
     /// <summary>
     ///     The root this block indexes, as stored in page 0. Default for a block opened over a client-created
