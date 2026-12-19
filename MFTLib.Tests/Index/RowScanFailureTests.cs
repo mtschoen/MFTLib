@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.Tracing;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -11,6 +12,7 @@ namespace MFTLib.Tests.Index;
 ///     candidate rows are skipped, and that a scan that fails while it is being built returns what it had rented.
 /// </summary>
 [TestClass]
+[DoNotParallelize]
 public class RowScanFailureTests
 {
     static readonly DateTime Moment = new(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
@@ -216,31 +218,56 @@ public class RowScanFailureTests
         {
             string[] requested = ["needle.txt"];
             var filter = new SearchQuery(null);
-            uint[] rented;
-            using (var scan = RootRowScan.ForExactNames(PinnedRootBlock.Current(rootBlock), requested, filter, null,
-                       null, TestContext.CancellationToken).Scan)
-            {
-                rented = scan.Candidates!.Rows.Array!;
-            }
+            using var poolEvents = new CandidatePoolListener();
 
             Assert.ThrowsExactly<InvalidOperationException>(() =>
                 RootRowScan.ForExactNames(PinnedRootBlock.Current(viewBlock), requested, filter, null, null,
                     TestContext.CancellationToken));
 
-            var reRented = ArrayPool<uint>.Shared.Rent(rented.Length);
-            try
-            {
-                Assert.AreSame(rented, reRented,
-                    "The failed scan returned its candidates to the pool.");
-            }
-            finally
-            {
-                ArrayPool<uint>.Shared.Return(reRented);
-            }
+            Assert.HasCount(1, poolEvents.Rented, "The scan rented one posting candidate buffer before failing.");
+            Assert.AreSequenceEqual(poolEvents.Rented, poolEvents.Returned,
+                "The failed scan returned its candidates to the pool.");
         }
         finally
         {
             await new[] { rootBlock }.ReleaseNowAsync();
+        }
+    }
+
+    sealed class CandidatePoolListener : EventListener
+    {
+        readonly int _threadId = Environment.CurrentManagedThreadId;
+        readonly int _poolId = ArrayPool<uint>.Shared.GetHashCode();
+
+        internal List<(int Identifier, int Length)> Rented { get; } = [];
+        internal List<(int Identifier, int Length)> Returned { get; } = [];
+
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == "System.Buffers.ArrayPoolEventSource")
+            {
+                EnableEvents(eventSource, EventLevel.Verbose);
+            }
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            if (Environment.CurrentManagedThreadId != _threadId ||
+                eventData.Payload is not [int identifier, int length, int poolId, ..] || poolId != _poolId)
+            {
+                return;
+            }
+
+            // SharedArrayPool reports both operations synchronously, even when it drops a returned buffer.
+            switch (eventData.EventName)
+            {
+                case "BufferRented":
+                    Rented.Add((identifier, length));
+                    break;
+                case "BufferReturned":
+                    Returned.Add((identifier, length));
+                    break;
+            }
         }
     }
 
