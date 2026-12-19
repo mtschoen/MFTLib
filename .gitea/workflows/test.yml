@@ -243,6 +243,7 @@ jobs:
             -ScriptArguments $coverageArguments -GuardMinutes 20 `
             -StandardOutputPath 'MFTLib.Tests/coverage-run.stdout.log' `
             -StandardErrorPath 'MFTLib.Tests/coverage-run.stderr.log' -Heartbeat
+          exit $LASTEXITCODE
 
       # Runs the real Microsoft.CodeCoverage.Console over an instrumented Debug MFTLibNative.dll against every non-admin
       # test (the managed coverage selection; about 80 seconds of tests) and fails on an empty native report (issue 1067).
@@ -259,6 +260,7 @@ jobs:
             -ScriptArguments $nativeArguments -GuardMinutes 25 `
             -StandardOutputPath 'MFTLib.Tests/native-coverage.stdout.log' `
             -StandardErrorPath 'MFTLib.Tests/native-coverage.stderr.log'
+          exit $LASTEXITCODE
 
       - name: Upload coverage artifact
         if: always()

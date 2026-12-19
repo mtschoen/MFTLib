@@ -1082,8 +1082,12 @@ done
 workflow_job windows-coverage
 assert_contains "$workflow_block" "\$coverageArguments = @('-NonInteractive')"
 assert_contains "$workflow_block" "-TargetScript 'scripts/run-coverage.ps1'"
+assert_contains "$workflow_block" "-StandardErrorPath 'MFTLib.Tests/coverage-run.stderr.log' -Heartbeat
+          exit \$LASTEXITCODE"
 # The native step measures every non-admin test (not the smoke selection) and uploads the Cobertura file the floor reads.
 assert_contains "$workflow_block" "'-TestFilter', 'TestCategory!=RequiresAdmin')"
+assert_contains "$workflow_block" "-StandardErrorPath 'MFTLib.Tests/native-coverage.stderr.log'
+          exit \$LASTEXITCODE"
 count_lines_containing "$workflow_block" 'DumpParseNativeTests'
 assert_equal 0 "$line_count"
 assert_contains "$workflow_block" 'native-coverage.cobertura.xml'
