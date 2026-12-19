@@ -104,7 +104,7 @@ directory are not inputs.
 
 | Scope (output) | CI steps | Inputs |
 | --- | --- | --- |
-| `preflight-tests` (`run_preflight_tests`) | Windows and Linux Test the CI preflight dispatcher | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1` |
+| `preflight-tests` (`run_preflight_tests`) | Windows and Linux Test the CI preflight dispatcher | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1`, `tools/check_workflow.py`, `tools/workflow_steps.py`, `tools/test_check_workflow.py` |
 | `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `build-windows.companion.tests.ps1`, `windows-tools.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `run-tests.ps1`, `test-query-instrumentation.ps1`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
 | `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case: the test sources `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`, and scans every such script for the `runas` spelling |
@@ -493,7 +493,7 @@ regression fails preflight while the remaining selected gates still run.
 
 Install the same prerequisites as the selected CI jobs beforehand: .NET 10,
 Windows MSVC/amd64 MSBuild, reportgenerator, pwsh, Git/Bash, and the C# scanner
-tools; Linux coverage/package scopes need CMake, Ninja, g++, gcovr and Python.
+tools; the preflight tests need Python with PyYAML. Linux coverage/package scopes need CMake, Ninja, g++, gcovr and Python.
 The aislop scope also requires Node and the built pinned fork checkout, with no
 global aislop launcher required.
 Missing tools on a supported platform fail their gate rather than silently skip.
