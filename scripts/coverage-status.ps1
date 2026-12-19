@@ -157,9 +157,9 @@ function Assert-TestExtensionsCoverage {
 function Test-CoverageMeasurement {
     param([string]$SummaryPath, [string]$CoveragePath, [decimal]$Baseline)
     $summaryText = Get-Content -LiteralPath $SummaryPath -Raw -ErrorAction Stop
-    $matches = [regex]::Matches($summaryText, '(?m)^\s*Line coverage:\s*(\d+(?:\.\d+)?)%\s*$')
-    if ($matches.Count -ne 1) { throw 'Invalid coverage summary' }
-    $percentage = ConvertFrom-CoveragePercentage $matches[0].Groups[1].Value
+    $coverageMatches = [regex]::Matches($summaryText, '(?m)^\s*Line coverage:\s*(\d+(?:\.\d+)?)%\s*$')
+    if ($coverageMatches.Count -ne 1) { throw 'Invalid coverage summary' }
+    $percentage = ConvertFrom-CoveragePercentage $coverageMatches[0].Groups[1].Value
     [xml]$report = Get-Content -LiteralPath $CoveragePath -Raw -ErrorAction Stop
     $classes = @($report.SelectNodes('/coverage/packages/package/classes/class'))
     if ($classes.Count -eq 0) { throw 'Coverage XML has no executable lines' }

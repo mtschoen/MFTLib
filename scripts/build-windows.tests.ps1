@@ -393,7 +393,6 @@ function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
                 DonePath = (Join-Path $callerRoot 'native-fixture.done')
                 Environment = @{}
             }
-            $TestFilter = 'CallerScopeOnly'
             if ($case.Named) {
                 & $request.Target -testfilter $case.Filter *> $request.LogPath
                 $actualExit = $LASTEXITCODE
