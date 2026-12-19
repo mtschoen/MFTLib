@@ -8,6 +8,11 @@ namespace VolumeAccuracy;
 namespace SampleProgram.Direct;
 #endif
 
+// Marks source-generated LibraryImport stubs whose native entry point exists only on Windows so non-Windows coverlet
+// runs omit the other platform's stubs without excluding any hand-written code.
+[AttributeUsage(AttributeTargets.Method)]
+sealed class WindowsOnlyLibraryImportAttribute : Attribute;
+
 // Console primitives and failure reporting: a key press before the window closes, asked
 // only when this process owns the console window and somebody is attending. The entry point probes the window and
 // passes the answer in, so every decision below runs in tests.
@@ -69,9 +74,12 @@ partial class SampleHost
     }
 
     // A console window launched from Explorer has this process alone attached; a shell run has the shell attached too.
-    internal static bool OwnsConsoleWindowNative()
+    internal static bool OwnsConsoleWindowNative() =>
+        OwnsConsoleWindowNative(Console.IsInputRedirected, Console.IsOutputRedirected);
+
+    internal static bool OwnsConsoleWindowNative(bool inputRedirected, bool outputRedirected)
     {
-        if (!OperatingSystem.IsWindows() || Console.IsInputRedirected || Console.IsOutputRedirected)
+        if (!OperatingSystem.IsWindows() || inputRedirected || outputRedirected)
         {
             return false;
         }
@@ -80,6 +88,7 @@ partial class SampleHost
         return GetConsoleProcessList(attached, (uint)attached.Length) == 1;
     }
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll")]
     private static partial uint GetConsoleProcessList([Out] uint[] processList, uint processCount);
 }

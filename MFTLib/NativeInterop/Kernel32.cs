@@ -3,6 +3,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.NativeInterop;
 
+// Marks source-generated LibraryImport stubs whose native entry point exists only on Windows so non-Windows coverlet
+// runs omit the other platform's stubs without excluding any hand-written code.
+[AttributeUsage(AttributeTargets.Method)]
+sealed class WindowsOnlyLibraryImportAttribute : Attribute;
+
+// Marks source-generated LibraryImport stubs whose native entry point exists only on POSIX so Windows coverlet runs
+// omit the other platform's stubs without excluding any hand-written code.
+[AttributeUsage(AttributeTargets.Method)]
+sealed class PosixOnlyLibraryImportAttribute : Attribute;
+
 // Seam delegate for NativeDeviceIoControl: DeviceIoControl's out parameter rules out a
 // plain Func<...>, so it uses a named delegate type for the swappable field, as
 // Win32Hooks._createFile does with a Func.
@@ -110,6 +120,7 @@ static partial class Kernel32
     static bool NativeReadVolumeSerialByRoot(string rootPath, out uint volumeSerial) =>
         GetVolumeInformationW(rootPath, IntPtr.Zero, 0, out volumeSerial, out _, out _, IntPtr.Zero, 0);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true,
         StringMarshalling = StringMarshalling.Utf16)]
     private static partial SafeFileHandle NativeCreateFile(
@@ -135,6 +146,7 @@ static partial class Kernel32
             flagsAndAttributes);
     }
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "OpenFileById", SetLastError = true)]
     private static partial SafeFileHandle OpenFileById(
         SafeFileHandle volumeHint,
@@ -164,11 +176,13 @@ static partial class Kernel32
         return SetFileTime(handle, IntPtr.Zero, in lastAccess, IntPtr.Zero);
     }
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "SetFileTime", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetFileTime(SafeFileHandle file, IntPtr creationTime, in long lastAccessTime,
         IntPtr lastWriteTime);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool NativeDeviceIoControl(
@@ -181,18 +195,21 @@ static partial class Kernel32
         out uint lpBytesReturned,
         IntPtr lpOverlapped);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetDiskSpaceInformationW",
         StringMarshalling = StringMarshalling.Utf16)]
     private static partial int NativeGetDiskSpaceInformation(
         string rootPath,
         out DiskSpaceInformation diskSpaceInformation);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetFileInformationByHandle", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetFileInformationByHandle(
         SafeFileHandle hFile,
         out ByHandleFileInformation lpFileInformation);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "FlushViewOfFile", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static unsafe partial bool FlushViewOfFile(byte* baseAddress, nuint numberOfBytesToFlush);
@@ -202,10 +219,12 @@ static partial class Kernel32
     ///     <c>ERROR_NOT_LOCKED</c> (158) with a FALSE return. That failure is the expected success signal of
     ///     <c>BlockFile.TryReleaseResidentPages</c>.
     /// </summary>
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "VirtualUnlock", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static unsafe partial bool VirtualUnlock(byte* address, nuint size);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", SetLastError = true,
         StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]

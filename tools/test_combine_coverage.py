@@ -203,6 +203,24 @@ class CombineCoverageTests(unittest.TestCase):
         self.assertEqual((0, 0), (result.only_windows, result.only_linux))
         self.assertEqual((4, 4), (result.line_covered, result.line_total))
 
+    def test_platform_excluded_generated_stubs_combine_without_lowering_coverage_issue_1580(
+        self,
+    ):
+        generated = "/_/A/obj/{}/net10.0/Gen/LibraryImports.g.cs"
+        shared = {f"M{index}()": method({1: 1}) for index in range(40)}
+        windows, linux = pair(shared, shared)
+        windows[generated.format("x64/Release")] = {
+            "G.Win": {"G.Win::Call()": method({10: 1, 11: 1})},
+            "G.Both": {"G.Both::Call()": method({30: 1})},
+        }
+        linux[generated.format("Release")] = {
+            "G.Posix": {"G.Posix::Call()": method({20: 1})},
+            "G.Both": {"G.Both::Call()": method({30: 1})},
+        }
+        result = self.combined(windows, linux, check=True)
+        self.assertEqual((1, 1), (result.only_windows, result.only_linux))
+        self.assertEqual((45, 45), (result.line_covered, result.line_total))
+
     def test_the_same_source_in_three_modules_stays_three_sets_of_lines(self):
         documents = {
             "A/x.cs": {"A.X": {"M()": method({1: 1})}},

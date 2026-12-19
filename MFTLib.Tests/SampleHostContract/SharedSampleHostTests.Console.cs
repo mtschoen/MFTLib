@@ -67,6 +67,25 @@ partial class SharedSampleHostTests
     public void OwnsConsoleWindow_RedirectedTestConsole_ReturnsFalse()
     {
         Assert.IsFalse(Probe.OwnsConsoleWindow());
+        Assert.IsFalse(Probe.OwnsConsoleWindow(inputRedirected: true, outputRedirected: false));
+        Assert.IsFalse(Probe.OwnsConsoleWindow(inputRedirected: false, outputRedirected: true));
+    }
+
+    [TestMethod]
+    public void OwnsConsoleWindow_UnredirectedStreams_QueriesConsoleProcessListOnWindowsAndReturnsFalseElsewhere()
+    {
+        var first = Probe.OwnsConsoleWindow(inputRedirected: false, outputRedirected: false);
+        var second = Probe.OwnsConsoleWindow(inputRedirected: false, outputRedirected: false);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual(first, second);
+        }
+        else
+        {
+            Assert.IsFalse(first);
+            Assert.IsFalse(second);
+        }
     }
 
     [TestMethod]

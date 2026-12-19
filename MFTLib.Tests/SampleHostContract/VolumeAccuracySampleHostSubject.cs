@@ -50,6 +50,9 @@ sealed class VolumeAccuracySampleHostSubject(TextWriter output, TextReader input
 
     public override bool OwnsConsoleWindow() => SampleHost.OwnsConsoleWindowNative();
 
+    public override bool OwnsConsoleWindow(bool inputRedirected, bool outputRedirected) =>
+        SampleHost.OwnsConsoleWindowNative(inputRedirected, outputRedirected);
+
     public override TextReader CreateConsoleInput() => ConsoleKeyReader.Create();
 
     public override IProgress<IndexScanProgress> CreateReporter(TextWriter writer) => new SampleHost.PhaseReporter(writer);

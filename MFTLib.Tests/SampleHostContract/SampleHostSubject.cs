@@ -36,6 +36,7 @@ abstract class SampleHostSubject(FakeTimeProvider clock)
 
     public abstract void PauseBeforeExit(bool ownsWindow);
     public abstract bool OwnsConsoleWindow();
+    public abstract bool OwnsConsoleWindow(bool inputRedirected, bool outputRedirected);
     public abstract TextReader CreateConsoleInput();
     public abstract IProgress<IndexScanProgress> CreateReporter(TextWriter writer);
 }

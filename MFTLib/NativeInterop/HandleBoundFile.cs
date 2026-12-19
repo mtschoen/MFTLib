@@ -104,20 +104,24 @@ static partial class HandleBoundFile
         public ulong FileIdHigh;
     }
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool GetFileInformationByHandleEx(
         SafeFileHandle file, int informationClass, void* information, uint bufferSize);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetVolumePathNameW", SetLastError = true,
         StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool GetVolumePathNameW(string fileName, char* volumePath, uint volumePathSize);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
     private static unsafe partial uint GetFinalPathNameByHandleW(
         SafeFileHandle file, char* filePath, uint filePathLength, uint flags);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true,
         StringMarshalling = StringMarshalling.Utf16)]
     private static partial SafeFileHandle CreateFileW(

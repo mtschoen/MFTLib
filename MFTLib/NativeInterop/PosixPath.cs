@@ -26,9 +26,11 @@ static partial class PosixPath
         }
     }
 
+    [PosixOnlyLibraryImport]
     [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial IntPtr Realpath(string path, IntPtr resolvedPath);
 
+    [PosixOnlyLibraryImport]
     [LibraryImport("libc", EntryPoint = "free")]
     private static partial void free(IntPtr pointer);
 }

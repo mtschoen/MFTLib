@@ -6,8 +6,9 @@ method plus coverlet's five branch fields (Line, Offset, EndOffset, Path, Ordina
 up to 2, 3 or 4 of 4 according to which outcomes each side hit, never by adding or taking the larger. Files are matched
 by repository-relative path (the common directory prefix of a platform's documents is its checkout root), with the
 build output directory `obj/<platform>/<configuration>/` collapsed to `obj/` so the same generated source matches.
-Generated sources are included. Modules are never merged with each other: a source compiled into three assemblies is
-three sets of lines.
+Coverable generated sources are included; stubs unreachable on any platform are excluded on both platforms, and each
+platform excludes only the other platform's generated stubs. Modules are never merged with each other: a source
+compiled into three assemblies is three sets of lines.
 
 A method present on one platform only, or on both with different branch sets (platform-specific code), contributes
 its lines and branches separately, so the combined figure is never inflated. The counts of each are reported.

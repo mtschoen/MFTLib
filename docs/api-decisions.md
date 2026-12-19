@@ -68,8 +68,15 @@ drops under 0.1 points; the figures recorded in the same file catch slow erosion
 
 **Combined managed coverage (owner ruling 2026-12-15, [issue 1475](/schoen/MFTLib/issues/1475)):** the managed line and
 branch figures that are gated are the Windows and Linux coverage combined: a line or branch counts as covered when either
-platform's tests run it. The combination is exact (coverlet JSON, per-branch identity), generated sources are included,
-the Linux managed coverage run is a Release build, a skipped Windows run leaves the combined figures not measured, and
+platform's tests run it. The combination is exact (coverlet JSON, per-branch identity). Owner ruling 2026-12-19
+([issue 1580](/schoen/MFTLib/issues/1580)) refines the 2026-12-15 generated-source rule ("cover it if you can,
+otherwise exclude it"): cover each reachable generated `*.g.cs` stub through a test that calls the real entry point on
+the platform where that call exists; exclude only stubs no test can reach on any platform (via
+`[ExcludeFromCodeCoverage]`) and, on each platform, the stubs that belong to the other platform's calls (via Coverlet
+`ExcludeByAttribute`). No hand-written file leaves the denominator, and `tools/combine_coverage.py` keeps `/_/`
+deterministic-root and `obj/<platform>/<configuration>/` path normalization so covered generated sources combine across
+platforms. The Linux managed coverage run is a Release build, a skipped
+Windows run leaves the combined figures not measured, and
 the per-platform managed figures are published but neither gated nor alerted on.
 
 **Reason:** a floor that fails the run keeps coverage from sliding unnoticed, and one threshold per figure lets each be

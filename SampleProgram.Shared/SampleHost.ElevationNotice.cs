@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -158,9 +159,11 @@ partial class SampleHost
         return arguments.Select(argument => argument.Length == 0 ? "  <empty>" : $"  {argument}");
     }
 
+    [ExcludeFromCodeCoverage(Justification = "Generated user32 MessageBoxW stub displays a blocking modal UI dialog; unreachable in automated tests.")]
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxNative(IntPtr window, string text, string caption, uint type);
 
+    [ExcludeFromCodeCoverage(Justification = "Generated user32 MessageBeep stub triggers live desktop audio; unreachable in automated tests.")]
     [LibraryImport("user32.dll", EntryPoint = "MessageBeep")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool MessageBeepNative(uint type);

@@ -121,13 +121,16 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
         [FieldOffset(16)] public Guid ClassGuid;
     }
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_Register_Notification")]
     private static partial uint CM_Register_Notification(NotifyFilter* filter, IntPtr context,
         delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, uint, uint> callback, out IntPtr notification);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_MapCrToWin32Err")]
     private static partial uint CM_MapCrToWin32Err(uint configurationResult, uint defaultError);
 
+    [WindowsOnlyLibraryImport]
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_Unregister_Notification")]
     private static partial uint CM_Unregister_Notification(IntPtr notification);
 }

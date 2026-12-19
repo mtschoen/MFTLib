@@ -92,12 +92,14 @@
     <ProjectReference Include="..\VolumeAccuracy\VolumeAccuracy.csproj" />
   </ItemGroup>
 
-  <!-- Coverlet include filter: restrict coverage to our four assemblies.
-       Conditioned on CollectCoverage=true so it only applies during coverage runs.
-       This sidesteps the PS7 + dotnet CLI + MSBuild comma-splitting issue that
+  <!-- Coverlet include filter: restrict coverage to our assemblies and exclude only the other platform's
+       source-generated LibraryImport stubs on each host (issue 1580). Conditioned on CollectCoverage=true so it
+       only applies during coverage runs and sidesteps the PS7 + dotnet CLI + MSBuild comma-splitting issue that
        prevented passing -p:Include on the command line. -->
   <PropertyGroup Condition="'$(CollectCoverage)' == 'true'">
     <Include>[MFTLib]*,[SampleProgram.Direct]*,[SampleProgram.Watch]*,[Benchmark]*,[VolumeAccuracy]*,[MFTLibTestExtensions]*</Include>
+    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' == 'true'">PosixOnlyLibraryImportAttribute</ExcludeByAttribute>
+    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' != 'true'">WindowsOnlyLibraryImportAttribute</ExcludeByAttribute>
   </PropertyGroup>
 
   <Import Project="..\MFTLibNative.Linux.props" />
