@@ -12,9 +12,40 @@ namespace MFTLib.Tests.Index;
 ///     an in-memory tree in <see cref="EnumerationProducerTests" />.
 /// </summary>
 [TestClass]
+[DoNotParallelize]
 public sealed partial class EnumerationProducerRealFileSystemTests : EnumerationProducerTestBase
 {
     protected override bool UsesMemoryTree => false;
+
+    [TestCleanup]
+    public void ResetEntryReadHook() => FileSystemDirectorySource.Hooks.ResetToDefaults();
+
+    [TestMethod]
+    public void DirectoryRead_UnexpectedMetadataFailureIncludesEntryPathAndCause()
+    {
+        var directory = TreePath("Documents", "Projects");
+        var entryPath = Path.Combine(directory, "report.pdf");
+        var cause = new InvalidOperationException("Metadata unavailable.");
+        FileSystemDirectorySource.Hooks._beforeEntryRead = (path, name) =>
+        {
+            if (path == directory && name.SequenceEqual("report.pdf"))
+            {
+                throw cause;
+            }
+        };
+        var reader = new EnumerationDirectoryReader(new EnumerationProducerOptions
+        {
+            DirectorySource = Source,
+            RootDirectory = directory,
+            Root = RootKey.FromDirectory(directory)
+        });
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            reader.Read(new EnumerationDirectoryWork(directory, 0), TestContext.CancellationToken));
+
+        Assert.Contains(entryPath, failure.Message);
+        Assert.AreSame(cause, failure.InnerException);
+    }
 
     [TestMethod]
     public async Task Produce_RootRowCarriesTheRootDirectoriesRealLastWriteTimeAndAttributes()

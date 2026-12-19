@@ -7,6 +7,15 @@ sealed class FileSystemDirectorySource : IDirectorySource
 {
     public static readonly FileSystemDirectorySource Instance = new();
 
+    internal static readonly EntryReadHooks Hooks = new();
+
+    internal sealed class EntryReadHooks
+    {
+        internal Action<string, ReadOnlySpan<char>>? _beforeEntryRead;
+
+        internal void ResetToDefaults() => _beforeEntryRead = null;
+    }
+
     static readonly EnumerationOptions Options = CreateDirectoryEnumerationOptions();
 
     FileSystemDirectorySource()
@@ -85,6 +94,7 @@ sealed class FileSystemDirectorySource : IDirectorySource
             DateTimeOffset? lastWriteTimeUtc;
             try
             {
+                Hooks._beforeEntryRead?.Invoke(_path, name);
                 isDirectory = entry.IsDirectory;
                 attributes = entry.Attributes;
                 length = entry.Length;

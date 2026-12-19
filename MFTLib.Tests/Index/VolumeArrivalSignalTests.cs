@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using MFTLib.Index;
@@ -13,9 +14,19 @@ namespace MFTLib.Tests.Index;
 ///     invoked through the trampoline it hands the system, since no test can make a volume arrive.
 /// </summary>
 [TestClass]
+[DoNotParallelize]
 public sealed class VolumeArrivalSignalTests
 {
     public TestContext TestContext { get; set; } = null!;
+
+    [TestCleanup]
+    public void ResetRegistrationHook()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            VolumeArrivalRegistration.Hooks.ResetToDefaults();
+        }
+    }
 
     sealed class CountingRegistrations
     {
@@ -96,6 +107,42 @@ public sealed class VolumeArrivalSignalTests
         registration.Dispose();
         registration.Dispose();
         Assert.AreEqual(new Guid("53F5630D-B6BF-11D0-94F2-00A0C91EFB8B"), VolumeArrivalRegistration.VolumeInterfaceClass);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void WindowsRegistration_FailureMapsTheErrorAndReleasesTheCallback()
+    {
+        var callback = RegisterExpectingAccessDenied();
+
+        GC.Collect();
+
+        Assert.IsFalse(callback.TryGetTarget(out _), "Failed registration must not keep the callback rooted.");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [SupportedOSPlatform("windows")]
+    static unsafe WeakReference<Action> RegisterExpectingAccessDenied()
+    {
+        WeakReference<Action>? callback = null;
+        VolumeArrivalRegistration.Hooks._registerNotification = (_, context, _, out notification) =>
+        {
+            callback = new WeakReference<Action>((Action)GCHandle.FromIntPtr(context).Target!);
+            notification = IntPtr.Zero;
+            const uint configurationAccessDenied = 0x33;
+            return configurationAccessDenied;
+        };
+
+        var failure = Assert.ThrowsExactly<Win32Exception>(() =>
+        {
+            using var registration = VolumeArrivalRegistration.Register(new Queue<int>().Clear);
+        });
+
+        const int errorAccessDenied = 5;
+        Assert.AreEqual(errorAccessDenied, failure.NativeErrorCode);
+        Assert.IsNotNull(callback);
+        return callback;
     }
 
     [TestMethod]

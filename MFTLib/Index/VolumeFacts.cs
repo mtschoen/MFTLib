@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using MFTLib.NativeInterop;
 
 namespace MFTLib.Index;
@@ -38,6 +39,38 @@ internal delegate VolumeFacts VolumeFactsReader(RootKey root, string rootDirecto
 /// <summary>The production <see cref="VolumeFactsReader" />.</summary>
 static class PlatformVolumeFacts
 {
+    [SupportedOSPlatform("windows")]
+    internal static readonly VolumeFactHooks Hooks = new();
+
+    [SupportedOSPlatform("windows")]
+    internal sealed class VolumeFactHooks
+    {
+        internal Func<string, string> _readVolumePath = HandleBoundFile.VolumePathOf;
+        internal Func<string, IDriveProbe> _openDrive = OpenDrive;
+
+        internal void ResetToDefaults()
+        {
+            _readVolumePath = HandleBoundFile.VolumePathOf;
+            _openDrive = OpenDrive;
+        }
+    }
+
+    internal interface IDriveProbe
+    {
+        DriveType DriveType { get; }
+        bool IsReady { get; }
+        string DriveFormat { get; }
+    }
+
+    static DriveProbe OpenDrive(string path) => new(new DriveInfo(path));
+
+    sealed class DriveProbe(DriveInfo drive) : IDriveProbe
+    {
+        public DriveType DriveType => drive.DriveType;
+        public bool IsReady => drive.IsReady;
+        public string DriveFormat => drive.DriveFormat;
+    }
+
     /// <summary>
     ///     Reads the facts of the volume under <paramref name="rootDirectory" />. An I/O, access or security failure
     ///     from the platform is a volume that is not ready, never an exception.
@@ -52,14 +85,14 @@ static class PlatformVolumeFacts
         VolumeKey? fallbackVolume = root.TryGetVolume(out var rootVolume) ? rootVolume : null;
         try
         {
-            var volumePath = HandleBoundFile.VolumePathOf(rootDirectory);
+            var volumePath = Hooks._readVolumePath(rootDirectory);
             var volume = LetterOf(volumePath);
             if (volume is null)
             {
                 return new VolumeFacts(true, null, null, 0, true, DriveType.Unknown, null);
             }
 
-            var drive = new DriveInfo(volumePath);
+            var drive = Hooks._openDrive(volumePath);
             var driveType = drive.DriveType;
             if (driveType is not (DriveType.Fixed or DriveType.Removable))
             {

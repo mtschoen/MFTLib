@@ -173,7 +173,10 @@ public class NativeSeamIsolationTests
         type == typeof(FileEntry.OpenDependencies) ||
         type == typeof(UsnJournalSettingsQuery.QueryDependencies) ||
         type == typeof(JournalCheckpointCheck.JournalHooks) ||
-        type == typeof(RootResolution.RootResolutionHooks);
+        type == typeof(RootResolution.RootResolutionHooks) ||
+        type == typeof(FileSystemDirectorySource.EntryReadHooks) ||
+        type == typeof(PlatformVolumeFacts.VolumeFactHooks) ||
+        type == typeof(VolumeArrivalRegistration.RegistrationHooks);
 
     static bool IsNativeSeam(MemberInfo member)
     {

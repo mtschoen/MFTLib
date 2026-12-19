@@ -27,6 +27,40 @@ public class PlatformVolumeSerialTests
     public void Cleanup()
     {
         Kernel32.Hooks.ResetToDefaults();
+        if (OperatingSystem.IsWindows())
+        {
+            PlatformVolumeFacts.Hooks.ResetToDefaults();
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    [DataRow(@"Q:\mount\", null, DriveType.Unknown, null, true, DisplayName = "Unlettered mount point")]
+    [DataRow(@"Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Network drive")]
+    [DataRow(@"Q:\", @"Q:\", DriveType.Fixed, false, false, DisplayName = "Not-ready fixed drive")]
+    public void Read_WhenFormatIsUnavailable_ReturnsVolumeFactsWithoutProbingIt(
+        string volumePath, string? expectedRoot, DriveType driveType, bool? driveReady, bool expectedReady)
+    {
+        const string rootDirectory = @"Q:\root";
+        PlatformVolumeFacts.Hooks._readVolumePath = path =>
+            path == rootDirectory ? volumePath : throw new AssertFailedException($"Unexpected root: '{path}'.");
+        PlatformVolumeFacts.Hooks._openDrive = path =>
+            expectedRoot is not null && path == volumePath
+                ? new UnformattedDrive(driveType, driveReady)
+                : throw new AssertFailedException($"Unexpected drive probe: '{path}'.");
+        VolumeKey? expectedVolume = expectedRoot is null ? null : new VolumeKey('Q');
+
+        var facts = PlatformVolumeFacts.Read(RootKey.FromDirectory(rootDirectory), rootDirectory);
+
+        Assert.AreEqual(new VolumeFacts(true, expectedVolume, expectedRoot, 0, expectedReady, driveType, null), facts);
+    }
+
+    sealed class UnformattedDrive(DriveType driveType, bool? ready) : PlatformVolumeFacts.IDriveProbe
+    {
+        public DriveType DriveType => driveType;
+        public bool IsReady => ready ?? throw new AssertFailedException("Readiness must not be read for this drive type.");
+        public string DriveFormat => throw new AssertFailedException("The drive format must not be read.");
     }
 
     [TestMethod]

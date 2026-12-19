@@ -25,6 +25,18 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
     const uint ConfigurationSuccess = 0;
     const uint GeneralFailure = 31;
 
+    internal static readonly RegistrationHooks Hooks = new();
+
+    internal sealed class RegistrationHooks
+    {
+        internal RegisterNotification _registerNotification = CM_Register_Notification;
+
+        internal void ResetToDefaults() => _registerNotification = CM_Register_Notification;
+    }
+
+    internal delegate uint RegisterNotification(NotifyFilter* filter, IntPtr context,
+        delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, uint, uint> callback, out IntPtr notification);
+
     GCHandle _context;
     IntPtr _notification;
 
@@ -51,7 +63,7 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
             FilterType = FilterTypeDeviceInterface,
             ClassGuid = VolumeInterfaceClass
         };
-        var result = CM_Register_Notification(&filter, GCHandle.ToIntPtr(context), Callback, out var notification);
+        var result = Hooks._registerNotification(&filter, GCHandle.ToIntPtr(context), Callback, out var notification);
         if (result != ConfigurationSuccess)
         {
             context.Free();
@@ -100,7 +112,7 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
     ///     <c>WCHAR InstanceId[MAX_DEVICE_ID_LEN]</c> (200 characters), 416 bytes in all on x64.
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 416)]
-    struct NotifyFilter
+    internal struct NotifyFilter
     {
         [FieldOffset(0)] public uint Size;
         [FieldOffset(4)] public uint Flags;
