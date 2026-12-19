@@ -169,12 +169,8 @@ sealed class ViewRoot
     /// <returns>Whether the view's directory is present without resolving it again.</returns>
     internal bool TryAdmitBound(PinnedRootBlock pinned, out uint row)
     {
-        if (_target is not { } target)
-        {
-            row = pinned.Block.Header.RootRow;
-            return true;
-        }
-
+        System.Diagnostics.Debug.Assert(_target is not null);
+        var target = _target;
         lock (_gate)
         {
             return TryAdmitBoundLocked(target, pinned, out row, out _);
