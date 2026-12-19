@@ -32,7 +32,7 @@ sealed partial class SparseBlockStore : BlockStore
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose)
     {
         var options = deleteOnClose && OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None;
-        var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite,
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite,
             FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, options);
         if (OperatingSystem.IsWindows())
         {

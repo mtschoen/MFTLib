@@ -388,7 +388,11 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     }
 
     static Task<MftBlockProduceResult> ProduceClampedNamePoolBlock(MftBlockProduceRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new MftBlockProduceResult(CreateClampedNamePoolBlock(request, cancellationToken),
+            SkippedRecordCount: 0));
+
+    static BlockFile CreateClampedNamePoolBlock(MftBlockProduceRequest request, CancellationToken cancellationToken)
     {
         const uint fullLengthEntryCount = 32_768;
         const uint totalNameEntries = fullLengthEntryCount + 2; // 1 for ".", 32768 max UTF-16, 1 tail UTF-16
@@ -445,7 +449,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
             block.PublishNamePoolUsed(BlockLayout.MaximumNamePoolCapacity);
             writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, StartUsn));
             writer.Complete(Moment, rangeFlushed: null, cancellationToken: cancellationToken);
-            return Task.FromResult(new MftBlockProduceResult(block, SkippedRecordCount: 0));
+            return block;
         }
         catch
         {

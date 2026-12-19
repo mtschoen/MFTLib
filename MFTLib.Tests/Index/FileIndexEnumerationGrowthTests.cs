@@ -234,7 +234,8 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
                 new RowColumns(0, RowFlags.InUse | RowFlags.Directory, (uint)FileAttributes.Directory, 0,
                     MemoryDirectoryTree.DefaultLastWriteTimeUtc.Ticks, 0)));
             writer.MarkCapacityExhausted();
-            writer.Complete(MemoryDirectoryTree.DefaultLastWriteTimeUtc, rangeFlushed: null);
+            writer.Complete(MemoryDirectoryTree.DefaultLastWriteTimeUtc, rangeFlushed: null,
+                cancellationToken: TestContext.CancellationToken);
         }
 
         await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
