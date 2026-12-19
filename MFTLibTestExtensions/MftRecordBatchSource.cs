@@ -1,6 +1,7 @@
+using MFTLib;
 using MFTLib.Index;
 
-namespace MFTLib;
+namespace MFTLibTestExtensions;
 
 /// <summary>
 ///     Streams one volume's MFT records in bounded batches for the packed block output path.

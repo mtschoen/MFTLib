@@ -146,7 +146,6 @@ public class NamespaceBoundaryTests
         "DirectProgress", "FreedRowTrust", "LocalMftBlockProducer",
         "MftBlockRowWriter", "MftBlockScan", "BlockStamp",
         "MftDumpBlockProducer", "MftDumpRecordValidation",
-        "MftRecordBatchSource",
         "MftBlockCapacity", "ParseThreadAllocator", "ParseThreadRegistration",
         "IVolumeAccess", "LiveVolumeAccess", "ISourceOperationReporter", "BlockWriteProgress",
         "BlockScanPhase", "BlockWriteReporting", "BlockWriteResult",
