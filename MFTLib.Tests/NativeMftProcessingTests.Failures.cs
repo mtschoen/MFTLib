@@ -123,6 +123,33 @@ public partial class NativeMftProcessingTests
         Assert.AreEqual(0L, new FileInfo(path).Length);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ReadPlatformBytes_WriteOnlyHandle_ReturnsFailure()
+    {
+        using var file = new TempFile();
+        using var handle = File.OpenHandle(file.Path, FileMode.Open, FileAccess.Write);
+
+        var read = NativeTestHooks.NativeTransferPlatformBytes(handle.DangerousGetHandle(), new byte[4], 4,
+            write: false);
+
+        Assert.AreEqual(-1L, read);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void WritePlatformBytes_ReadOnlyHandle_ReturnsFailure()
+    {
+        using var file = new TempFile();
+        using var handle = File.OpenHandle(file.Path);
+
+        var written = NativeTestHooks.NativeTransferPlatformBytes(handle.DangerousGetHandle(), [1, 2, 3, 4], 4,
+            write: true);
+
+        Assert.AreEqual(-1L, written);
+        Assert.AreEqual(0L, new FileInfo(file.Path).Length);
+    }
+
     // --- Helpers for building synthetic NTFS data ---
 
     static int WriteResidentAttributeList(byte[] data, int offset, params uint[] segmentNumbers)

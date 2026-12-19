@@ -41,6 +41,11 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetFailPlatformWrite", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetFailPlatformWrite(int fail);
 
+    [DllImport(LibraryName, EntryPoint = "TransferPlatformBytesForTest", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I8)]
+    internal static extern long NativeTransferPlatformBytes(IntPtr handle, byte[] buffer, nuint count,
+        [MarshalAs(UnmanagedType.I1)] bool write);
+
     // POSIX only: what the platform positioned read and write system calls return (InterruptedIoMode in
     // MFTLibNative/internal.h). The count is the EINTR failures or the first-read byte limit.
     internal enum InterruptedIoMode

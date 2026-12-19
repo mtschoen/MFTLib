@@ -141,4 +141,10 @@ void big_free(void* pointer, size_t /*bytes*/) {
 }
 
 uint32_t last_error() { return static_cast<uint32_t>(GetLastError()); }
+
+extern "C" EXPORT int64_t TransferPlatformBytesForTest(HANDLE handle, uint8_t* buffer, const size_t count,
+                                                       const bool write) {
+    const File file{handle};
+    return write ? pwrite_at(&file, buffer, count, FileOffset{}) : pread_at(&file, buffer, count, FileOffset{});
+}
 }  // namespace mftlib::platform
