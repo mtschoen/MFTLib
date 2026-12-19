@@ -1080,7 +1080,8 @@ for job in windows-coverage linux-coverage; do
         uses: ./.gitea/actions/native-build-cache"
 done
 workflow_job windows-coverage
-assert_contains "$workflow_block" "\$coverageArguments = @('-NoProfile', '-File', 'scripts/run-coverage.ps1', '-NonInteractive')"
+assert_contains "$workflow_block" "\$coverageArguments = @('-NonInteractive')"
+assert_contains "$workflow_block" "-TargetScript 'scripts/run-coverage.ps1'"
 # The native step measures every non-admin test (not the smoke selection) and uploads the Cobertura file the floor reads.
 assert_contains "$workflow_block" "'-TestFilter', 'TestCategory!=RequiresAdmin')"
 count_lines_containing "$workflow_block" 'DumpParseNativeTests'

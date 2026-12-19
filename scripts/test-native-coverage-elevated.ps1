@@ -55,6 +55,8 @@ function Invoke-TestScript([string]$Path, [string[]]$Arguments) {
 
 $testDir = Join-Path ([IO.Path]::GetTempPath()) ("MFTLib coverage ' `$ [fixture] " + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($testDir) | Out-Null
+$guardedFixtureDir = Join-Path ([IO.Path]::GetTempPath()) ("MFTLibGuarded" + [guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($guardedFixtureDir) | Out-Null
 
 function New-TestRequest([string]$Target, [string[]]$Arguments = @(), [string]$NameSuffix = '') {
     $suffix = if ($NameSuffix) { "_$NameSuffix" } else { '' }
@@ -123,6 +125,43 @@ exit 0
     Assert-Equal (Invoke-CoverageTarget $throwRequest) 1 'throw target status'
     Assert-Equal ([IO.File]::ReadAllText($throwRequest.DonePath).Trim()) '1' 'throw marker'
     Assert-Contains (Get-Content -LiteralPath $throwRequest.LogPath -Raw) 'fixture failure'
+
+    # Guarded workflow child preserves output and the child exit code.
+    $guardedExitTarget = Join-Path $guardedFixtureDir 'guarded-exit.ps1'
+    @'
+[Console]::Out.WriteLine('guarded stdout fixture')
+[Console]::Error.WriteLine('guarded stderr fixture')
+exit 3
+'@ | Set-Content -LiteralPath $guardedExitTarget -Encoding utf8
+    $guardedStdout = Join-Path $guardedFixtureDir 'guarded.stdout.log'
+    $guardedStderr = Join-Path $guardedFixtureDir 'guarded.stderr.log'
+    $guardedResult = Invoke-TestScript (Join-Path $PSScriptRoot 'guarded-child.ps1') @(
+        '-TargetScript', $guardedExitTarget, '-GuardMinutes', '1',
+        '-StandardOutputPath', $guardedStdout, '-StandardErrorPath', $guardedStderr
+    )
+    Assert-Equal $guardedResult.ExitCode 3 'guarded child exit status'
+    Assert-Contains $guardedResult.Output 'guarded stdout fixture'
+    Assert-Contains $guardedResult.Output 'guarded stderr fixture'
+
+    # Guard expiry kills the complete tree, including a descendant that outlives its parent.
+    $guardedTimeoutTarget = Join-Path $guardedFixtureDir 'guarded-timeout.ps1'
+    @'
+param([string]$ProcessPath)
+$descendant = Start-Process -FilePath (Get-Command pwsh).Source `
+    -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 30') -NoNewWindow -PassThru
+[IO.File]::WriteAllLines($ProcessPath, @([string]$PID, [string]$descendant.Id))
+Start-Sleep -Seconds 30
+'@ | Set-Content -LiteralPath $guardedTimeoutTarget -Encoding utf8
+    $processPath = Join-Path $guardedFixtureDir 'guarded-process-ids.txt'
+    $guardedResult = Invoke-TestScript (Join-Path $PSScriptRoot 'guarded-child.ps1') @(
+        '-TargetScript', $guardedTimeoutTarget, '-ScriptArguments', $processPath, '-GuardMinutes', '0.05',
+        '-StandardOutputPath', $guardedStdout, '-StandardErrorPath', $guardedStderr, '-Heartbeat'
+    )
+    Assert-Equal $guardedResult.ExitCode 1 'guarded child timeout status'
+    Assert-Contains $guardedResult.Output 'exceeded the 0.05-minute guard'
+    foreach ($processId in Get-Content -LiteralPath $processPath) {
+        Assert-Equal ($null -eq (Get-Process -Id $processId -ErrorAction SilentlyContinue)) $true "guarded tree process $processId exited"
+    }
 
     # Nonexistent working directory
     $badDirRequest = New-TestRequest $echoTarget @() 'baddir'
@@ -461,6 +500,7 @@ exit $LASTEXITCODE
     Assert-Equal $result.ExitCode 7 'real managed parent rejects failed child with report'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'report-called')) $false 'failed child cannot reach reportgenerator'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'delegated.json')) $true 'shared protocol was exercised'
+    $interactiveArguments = Get-Content -LiteralPath (Join-Path $managedFixture 'dotnet-arguments.json') -Raw | ConvertFrom-Json
     @'
 function Invoke-CoverageChild { throw 'Unexpected elevated child' }
 '@ | Set-Content -LiteralPath $sharedFixturePath -Encoding utf8
@@ -472,6 +512,10 @@ function Invoke-CoverageChild { throw 'Unexpected elevated child' }
     Assert-Equal ($arguments -contains '-p:CoverletOutputFormat=json%2Ccobertura') $true 'noninteractive JSON and Cobertura'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.json')) $true 'noninteractive keeps coverage.json'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.xml')) $true 'noninteractive Cobertura keeps its name'
+    $sharedArgumentCount = $interactiveArguments.Count - 2
+    Assert-Equal ($arguments[0..($sharedArgumentCount - 1)] | ConvertTo-Json -Compress) ($interactiveArguments[0..($sharedArgumentCount - 1)] | ConvertTo-Json -Compress) 'shared non-admin arguments'
+    Assert-Equal ($interactiveArguments -contains '-p:CoverletOutputFormat=json') $true 'interactive JSON output'
+    Assert-Equal ($interactiveArguments -contains 'console;verbosity=normal') $false 'interactive console logger remains unchanged'
 
     # Task 2: Non-elevated operation smokes
     # 1. Native non-elevated CLI smoke
@@ -642,5 +686,8 @@ finally {
     Reset-LogTailer
     if (Test-Path -LiteralPath $testDir) {
         Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $guardedFixtureDir) {
+        Remove-Item -LiteralPath $guardedFixtureDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
