@@ -10,16 +10,14 @@ public static class FileIndexTestAccess
     ///     <see cref="FileIndex.Changed" /> before returning the changes routed to <paramref name="index" />.
     /// </summary>
     /// <param name="index">The index receiving the synthetic batch.</param>
-    /// <param name="volume">The root whose block receives the entries.</param>
     /// <param name="entries">The synthetic journal records to apply.</param>
     /// <param name="cursor">The journal identifier and post-batch cursor stamped into the block.</param>
     /// <returns>The applied changes inside the receiving index's view.</returns>
-    /// <exception cref="ArgumentException"><paramref name="volume" /> is not part of <paramref name="index" />.</exception>
-    public static Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(FileIndex index, VolumeKey volume,
+    public static Task<IReadOnlyList<FileChange>> ApplyJournalEntriesAsync(FileIndex index,
         IReadOnlyList<SyntheticJournalRecord> entries, SyntheticJournalCursor cursor)
     {
         ArgumentNullException.ThrowIfNull(index);
-        return index.ApplyJournalEntriesAsync(volume, entries.ToProduction(), cursor.ToProduction());
+        return index.ApplyJournalEntriesAsync(entries.ToProduction(), cursor.ToProduction());
     }
 
     /// <summary>

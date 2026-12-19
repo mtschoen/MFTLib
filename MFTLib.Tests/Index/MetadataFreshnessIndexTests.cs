@@ -96,7 +96,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Seed();
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
 
-        var changes = await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        var changes = await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
             [Record(7, 6, "renamed.txt", SyntheticJournalReason.RenameNewName)], Cursor);
 
         Assert.AreEqual(FileChangeKind.Renamed, changes.Single().Kind);
@@ -116,7 +116,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Seed();
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
 
-        await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
             [Record(7, 6, "report.txt", SyntheticJournalReason.DataExtend)], Cursor);
 
         var changed = Named(index, "report.txt");
@@ -137,7 +137,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Seed();
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
 
-        await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
             [Record(7, 6, "report.txt", SyntheticJournalReason.BasicInformationChange, FileAttributes.Hidden)], Cursor);
 
         var changed = Named(index, "report.txt");
@@ -153,7 +153,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Seed();
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
 
-        var change = (await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        var change = (await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
             [Record(10, 6, "created.txt", SyntheticJournalReason.FileCreate)], Cursor)).Single();
 
         Assert.AreEqual(FileChangeKind.Created, change.Kind);
@@ -168,7 +168,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
     {
         Seed();
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
-        await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
         [
             Record(7, 6, "renamed.txt", SyntheticJournalReason.RenameNewName, FileAttributes.ReadOnly),
             Record(9, 6, "other.txt", SyntheticJournalReason.BasicInformationChange, FileAttributes.Hidden),
@@ -201,7 +201,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         var blockPath = Seed();
         await using (var first = await FileIndex.OpenAsync(CacheOnly(), Token))
         {
-            await FileIndexTestAccess.ApplyJournalEntriesAsync(first, 'T',
+            await FileIndexTestAccess.ApplyJournalEntriesAsync(first,
             [
                 Record(7, 6, "report.txt", SyntheticJournalReason.DataExtend),
                 Record(9, 6, "other.txt", SyntheticJournalReason.RenameNewName)
@@ -237,7 +237,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
             {
                 MftSource = new MftIndexSource(producer.Producer)
             }, Token);
-        await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
         [
             Record(7, 6, "report.txt", SyntheticJournalReason.DataExtend),
             Record(8, 6, "stamped-by-journal.txt", SyntheticJournalReason.BasicInformationChange)

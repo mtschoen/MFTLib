@@ -1811,6 +1811,9 @@ header field cannot answer.
 `MftVolume.ReadRecordBatches`, `MftResult`, `MftVolume.ParseToResult`, and the two whole-result native exports
 (`ParseMftRecordsWithProgress`, `ParseMftDumpInput`) with their tests and the Benchmark callers. None of it becomes public.
 
+**Decision (owner ruling 2026-12-19, issue 1587):** `MftDumpInput.ReadRecordBatches` and its four tests also stay as the
+dump-file twin of `MftVolume.ReadRecordBatches`.
+
 **Reason:** it is the one-call way to get parse results, a useful gut check on the parser. Without it, a caller or a
 test that wants the records of a small dump would have to assemble them from the streaming slices. The parser tests and
 two Benchmark callers (`native-timings` and its memory measurement, `MeasureNativeMemoryAsync`) use it.
@@ -1935,3 +1938,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** dropping the shared `WatchRequest` when one of two concurrent callers cancelled surprised the non-cancelled caller with a cancelled result (`OperationCanceledException("The watch request was withdrawn while it was starting.")`) and dropped a watch it had requested. Counting pending starts aligns `StartWatchingAsync` with `RescanAsync`, where cancelling one coalesced caller ends only that caller's wait while the last departing waiter cancels and drains the shared work.
 
 **Revisit only if:** a consumer needs a single caller's cancellation of a concurrent `StartWatchingAsync` to abort every sibling start on that view (which `StopWatchingAsync` already provides).
+
+## The synthetic journal helper uses the index's one root
+
+**Decision (owner ruling 2026-12-19, [issue 1586](/schoen/MFTLib/issues/1586)):** `MFTLibTestExtensions.FileIndexTestAccess.ApplyJournalEntriesAsync` takes the index, entries and cursor, with no `VolumeKey` argument. It forwards to the rootless internal `FileIndex.ApplyJournalEntriesAsync`; the volume-taking internal overload and its refusal tests stay.
+
+**Reason:** each `FileIndex` coordinates one root, so the removed argument carried no information and only allowed a caller to name the wrong volume.
+
+**Revisit only if:** the test package supports applying one synthetic batch to an index with more than one root.

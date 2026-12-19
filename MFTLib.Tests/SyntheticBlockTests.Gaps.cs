@@ -53,7 +53,7 @@ public partial class SyntheticBlockTests
 
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
         var zebra = index.Search(new SearchQuery("zebra.txt", NameMatchMode.Exact), TestContext.CancellationToken).Single();
-        await FileIndexTestAccess.ApplyJournalEntriesAsync(index, 'T',
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
             [new SyntheticJournalRecord
             {
                 RecordNumber = zebra.RecordKey.RecordNumber,

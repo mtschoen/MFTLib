@@ -162,7 +162,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
             }
         ];
         var applied = throughTestExtensions
-            ? await FileIndexTestAccess.ApplyJournalEntriesAsync(_index!, 'T', synthetic, new SyntheticJournalCursor(5, 100))
+            ? await FileIndexTestAccess.ApplyJournalEntriesAsync(_index!, synthetic, new SyntheticJournalCursor(5, 100))
             : await _index!.ApplyJournalEntriesAsync('T', entries, cursor: new UsnJournalCursor(5, 100));
 
         Assert.HasCount(1, applied);
@@ -180,7 +180,7 @@ public sealed class FileIndexWatchTests : IndexTreeTestBase, IAsyncDisposable
     public async Task ApplyJournalEntries_TestExtensionRejectsNullIndex()
     {
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
-            FileIndexTestAccess.ApplyJournalEntriesAsync(null!, 'T', [], new SyntheticJournalCursor(5, 100)));
+            FileIndexTestAccess.ApplyJournalEntriesAsync(null!, [], new SyntheticJournalCursor(5, 100)));
     }
 
     [TestMethod]
