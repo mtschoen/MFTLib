@@ -181,23 +181,16 @@ public class RowScanFailureTests
         try
         {
             var query = new SearchQuery("needle.txt", NameMatchMode.Exact);
-            var rented = RentedRowsOf(rootBlock, query);
+            using var poolEvents = new CandidatePoolListener();
 
             // A directory view with no admitted row fails after the candidates were gathered.
             Assert.ThrowsExactly<InvalidOperationException>(() =>
                 RootRowScan.ForQuery(PinnedRootBlock.Current(viewBlock), query, null, null,
                     TestContext.CancellationToken));
 
-            var reRented = ArrayPool<uint>.Shared.Rent(rented.Length);
-            try
-            {
-                Assert.AreSame(rented, reRented,
-                    "The failed scan returned its candidates to the pool.");
-            }
-            finally
-            {
-                ArrayPool<uint>.Shared.Return(reRented);
-            }
+            Assert.HasCount(1, poolEvents.Rented, "The scan rented one posting candidate buffer before failing.");
+            Assert.AreSequenceEqual(poolEvents.Rented, poolEvents.Returned,
+                "The failed scan returned its candidates to the pool.");
         }
         finally
         {
@@ -269,13 +262,6 @@ public class RowScanFailureTests
                     break;
             }
         }
-    }
-
-    static uint[] RentedRowsOf(RootBlock rootBlock, SearchQuery query)
-    {
-        using var scan = RootRowScan.ForQuery(PinnedRootBlock.Current(rootBlock), query, null, null,
-            CancellationToken.None);
-        return scan.Candidates!.Rows.Array!;
     }
 
     [TestMethod]
