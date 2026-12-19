@@ -1011,9 +1011,17 @@ read_capture decision "$capture"
 assert_equal true "$decision"
 
 # Parse the workflow and assert its job conditions, commands, dependencies and step guards structurally.
-python3 -B "$root/tools/test_check_workflow.py" > "$capture" 2>&1
+workflow_python=''
+for interpreter in python3 python; do
+    if "$interpreter" -c 'import yaml' > /dev/null 2>&1; then
+        workflow_python="$interpreter"
+        break
+    fi
+done
+[[ -n "$workflow_python" ]] || { printf 'Python with PyYAML is required for workflow checks.\n' >&2; exit 1; }
+"$workflow_python" -B "$root/tools/test_check_workflow.py" > "$capture" 2>&1
 assert_equal 0 "$?"
-python3 -B "$root/tools/check_workflow.py" "$root" > "$capture" 2>&1
+"$workflow_python" -B "$root/tools/check_workflow.py" "$root" > "$capture" 2>&1
 assert_equal 0 "$?"
 read_capture output "$capture"
 assert_contains "$output" 'check_workflow.py: 0 failures'
