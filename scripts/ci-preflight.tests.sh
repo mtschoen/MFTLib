@@ -1464,7 +1464,7 @@ assert_contains "$block" 'runs-on: ubuntu-latest'
 assert_contains "$block" 'needs: [windows-coverage, linux-coverage]'
 assert_contains "$block" "- name: Download the Windows coverage artifact
         if: needs.windows-coverage.result == 'success'"
-assert_contains "$block" 'skipped) windows_arguments=(--windows-skipped)'
+assert_contains "$block" 'run: bash scripts/publish-test-report-summary.sh'
 workflow_job linux
 assert_contains "$workflow_block" 'run: python3 -B tools/test_generate_test_report.py'
 root="$scratch/negative"
