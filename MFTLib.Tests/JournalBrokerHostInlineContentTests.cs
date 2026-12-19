@@ -39,7 +39,7 @@ public sealed class JournalBrokerHostInlineContentTests
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
         Assert.AreEqual(new VolumeKey('D'), readVolume);
-        Assert.AreSequenceEqual(sent, readRequests!);
+        Assert.AreSequenceEqual(sent, readRequests);
         Assert.AreSequenceEqual([BrokerFrameKind.InlineContentBatch, BrokerFrameKind.InlineContentCompleted],
             [.. frames.Select(frame => frame.Kind)]);
         var batch = (InlineContentBatchFrame)frames[0];

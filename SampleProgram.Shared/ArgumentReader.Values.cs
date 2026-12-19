@@ -11,7 +11,10 @@ namespace SampleProgram.Direct;
 // The typed readers of the option reader: whole numbers, drive letters and positional arguments.
 sealed partial class ArgumentReader
 {
-    internal long? Number(string name)
+#if !VOLUME_ACCURACY
+    internal
+#endif
+    long? Number(string name)
     {
         var text = Text(name);
         if (text is null)

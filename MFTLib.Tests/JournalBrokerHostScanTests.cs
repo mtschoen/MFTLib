@@ -84,7 +84,7 @@ public class JournalBrokerHostScanTests
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind);
         Assert.AreEqual(Armed, caughtUpFrom);
         Assert.AreEqual(sectionName, sectionWriter.LastSectionName);
-        Assert.StartsWith("mftlib-block-C-", sectionWriter.LastSectionName!);
+        Assert.StartsWith("mftlib-block-C-", sectionWriter.LastSectionName);
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames);
     }
 
@@ -393,7 +393,7 @@ public class JournalBrokerHostScanTests
 
         Assert.DoesNotContain(frame => frame.Kind == BrokerFrameKind.Error, frames);
         Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind);
-        Assert.StartsWith("mftlib-block-C-", blockWriter.LastSectionName!);
+        Assert.StartsWith("mftlib-block-C-", blockWriter.LastSectionName);
         Assert.AreEqual(RowFlags.InUse | RowFlags.Directory, blockWriter.Block.Rows[5].Flags);
         Assert.AreEqual(RowFlags.InUse, blockWriter.Block.Rows[20].Flags);
     }

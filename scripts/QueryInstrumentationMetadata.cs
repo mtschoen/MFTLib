@@ -75,13 +75,15 @@ public static class QueryInstrumentationMetadata
         AssertClean(stream);
     }
 
-    public static void AssertClean(Stream imageStream)
+#if !NET
+    public
+#endif
+    static void AssertClean(Stream imageStream)
     {
         var violations = Inspect(imageStream);
         if (violations.Length > 0)
         {
-            throw new InvalidDataException(
-                "MFTLib.dll contains query test instrumentation: " + string.Join("; ", violations));
+            throw new InvalidDataException("MFTLib.dll contains query test instrumentation: " + string.Join("; ", violations));
         }
     }
 

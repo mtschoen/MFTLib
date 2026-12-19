@@ -43,7 +43,10 @@ partial class SampleHost
 
     internal Func<IntPtr, string, string, uint, int> _messageBox = MessageBoxNative;
     internal Func<uint, bool> _messageBeep = MessageBeepNative;
-    internal readonly TimeProvider _timeProvider;
+#if !VOLUME_ACCURACY
+    internal
+#endif
+    readonly TimeProvider _timeProvider;
     internal TaskScheduler _dialogScheduler = TaskScheduler.Default;
 
     /// <summary>

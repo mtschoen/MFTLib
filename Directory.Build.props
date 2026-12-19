@@ -23,6 +23,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Turns the .editorconfig naming/style rules into build diagnostics. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <WarningsAsErrors>$(WarningsAsErrors);RCS1249;MSTEST0049</WarningsAsErrors>
     <QueryTestInstrumentation Condition="'$(QueryTestInstrumentation)' == ''">false</QueryTestInstrumentation>
   </PropertyGroup>
 

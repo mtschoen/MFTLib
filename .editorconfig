@@ -204,6 +204,10 @@ resharper_switch_statement_missing_some_enum_cases_no_default_highlighting = non
 # for Roslyn analyzers, so MFTLib.sln.DotSettings carries the same entry for jb.
 dotnet_diagnostic.RCS1163.severity = none
 
+#### Gated analyzer diagnostics ####
+dotnet_diagnostic.RCS1249.severity = warning
+dotnet_diagnostic.MSTEST0049.severity = warning
+
 #### Per-project relaxations ####
 # Test project: CA1707 (underscores in member names) is the NUnit
 # Method_Scenario_Expected convention, and CA1861 (constant-array-arg perf) is

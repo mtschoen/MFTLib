@@ -53,7 +53,7 @@ public sealed class JournalMutatorMappingTests : IDisposable
             var change = result.Changes.Single();
             Assert.AreEqual(FileChangeKind.Renamed, change.Kind);
             Assert.EndsWith("c.txt", change.Path);
-            Assert.EndsWith("a.txt", change.PreviousPath!);
+            Assert.EndsWith("a.txt", change.PreviousPath);
         }
         finally
         {

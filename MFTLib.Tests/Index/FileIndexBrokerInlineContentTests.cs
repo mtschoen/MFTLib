@@ -63,7 +63,7 @@ public sealed class FileIndexBrokerInlineContentTests
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.AreSequenceEqual([new MftRecordReadRequest(7, 3), new MftRecordReadRequest(8, 4)], hostRequests!,
+        Assert.AreSequenceEqual([new MftRecordReadRequest(7, 3), new MftRecordReadRequest(8, 4)], hostRequests,
             "the host sees only record and sequence; the caller's positions stay with the index");
         var byPosition = results.OrderBy(answer => answer.Index).ToArray();
         Assert.AreSequenceEqual([0, 1, 2, 3], byPosition.Select(answer => answer.Index));

@@ -227,6 +227,11 @@ To raise a threshold, edit that figure's `threshold` in `tools/nightly-coverage-
 
 **Local preflight.** `bash tools/ci-preflight.sh --only windows` and `--only linux` run the pull request commands; `--only windows-coverage` and `--only linux-coverage` run the nightly ones, which `--all` and `--changed-from` never select.
 
+## Compiler diagnostics
+
+Managed builds treat `RCS1249` and `MSTEST0049` as errors. MSVC builds
+`MFTLibNative` with `/W4 /WX` in both Debug and Release.
+
 ## Native build cache
 
 The Windows and Windows coverage jobs (`windows-release`), the Linux and Linux-package jobs (`linux-release`) and the Linux coverage job (`linux-coverage`) cache their native build output with
@@ -644,6 +649,11 @@ in `.aislop/fork-commit` to include it.
 silently skips them without the opt-in (required since aislop 0.14.1); the repository is first-party code, so
 evaluation is trusted. At the `lint.cpp.jbSeverityFloor` of `SUGGESTION`, the gate reports ReSharper C++ suggestions,
 warnings and errors, but not hints. The native tree is scored by cppcheck, clang-tidy, clang-format, ai-slop and jb inspectcode.
+
+`MFTLib.sln.DotSettings` raises `CppParameterNamesMismatch`,
+`FieldCanBeMadeReadOnly.Global`, `MemberCanBePrivate.Global`,
+`MemberCanBePrivate.Local`, and `UseAwaitUsing` to warning. These checks run
+when the InspectCode tier is enabled.
 
 `security.audit` is true so the security engine audits the seven solution `.csproj` files using the `obj/project.assets.json`
 files produced by `scripts/build-windows.ps1` (making at most one advisory index lookup to `api.nuget.org` per cold run,
