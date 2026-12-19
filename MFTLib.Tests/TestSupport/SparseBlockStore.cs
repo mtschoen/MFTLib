@@ -40,20 +40,11 @@ sealed partial class SparseBlockStore : BlockStore
                     IntPtr.Zero))
             {
                 var error = Marshal.GetLastWin32Error();
-                stream.Dispose();
                 throw new Win32Exception(error, $"FSCTL_SET_SPARSE failed for '{path}'.");
             }
         }
 
-        try
-        {
-            stream.SetLength(length);
-        }
-        catch
-        {
-            stream.Dispose();
-            throw;
-        }
+        stream.SetLength(length);
 
         var (mappedFile, view) = FileMapping.Map(stream, sectionName: null, mappingCapacity: length, viewLength: length);
         if (deleteOnClose && !OperatingSystem.IsWindows())
