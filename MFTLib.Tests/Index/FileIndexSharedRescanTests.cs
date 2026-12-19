@@ -253,6 +253,37 @@ public sealed class FileIndexSharedRescanTests
         Assert.AreEqual(volume.Status.Block.Generation, source.Status.Block!.Generation);
     }
 
+    [TestMethod]
+    public async Task Rescan_ViewMarkedDisposedBeforeAdmission_ThrowsOperationCanceledWithoutProduction_Issue1557()
+    {
+        using var fixture = new SharedScanFixture();
+        await using var volume = await fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
+        await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
+        var options = fixture.Options(RootKey.FromDirectory(fixture.SourcePath));
+        var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
+        var cacheDirectoryPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.CacheDirectoryPath));
+        var key = VolumeScanKey.For(resolved, options, cacheDirectoryPath)!.Value;
+        var scan = fixture.Registry.Attach(key, _ => throw new InvalidOperationException("must reuse live scan"));
+        try
+        {
+            var disposedView = new FileIndex.IndexView(source, resolved) { Scan = scan };
+            lock (scan.StateLock)
+            {
+                disposedView.MarkDisposedLocked();
+            }
+
+            var cancelled = await Assert.ThrowsExactlyAsync<OperationCanceledException>(
+                () => scan.RescanAsync(disposedView, TestContext.CancellationToken));
+
+            Assert.AreEqual(source.DisposalToken, cancelled.CancellationToken);
+            Assert.AreEqual(1, fixture.ProductionCount, "a disposed view queues no rescan production");
+        }
+        finally
+        {
+            fixture.Registry.Detach(key, scan);
+        }
+    }
+
     static async Task<(TestGate Gate, Task<RootOperationResult> Start)> HoldStartAsync(ScriptedWatchSource watches, FileIndex index)
     {
         var gate = new TestGate();
