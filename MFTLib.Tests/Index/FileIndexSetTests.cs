@@ -441,4 +441,29 @@ public sealed class FileIndexSetTests
             }
         });
     }
+
+    [TestMethod]
+    public async Task PreparedRootComparisonPaths_FollowTheRootAfterWalkFallback()
+    {
+        using var fixture = new SharedScanFixture();
+        var filePath = Path.Combine(fixture.SourcePath, "a.txt");
+        fixture.Tree.AddFile(filePath, 10);
+        await using var volume = await FileIndex.OpenAsync(
+            fixture.Options(fixture.Volume) with { MftSource = null }, Token);
+        await using var source = await FileIndex.OpenAsync(
+            fixture.Options(RootKey.FromDirectory(fixture.SourcePath)) with { MftSource = null }, Token);
+
+        Assert.AreEqual(ProducerKind.Enumeration, volume.Status.Producer);
+        Assert.AreEqual(ProducerKind.Enumeration, source.Status.Producer);
+        Assert.AreEqual(volume.Kind.ToMatchablePrefix(volume.Kind.NormalizeRoot(volume.RootDirectory)),
+            volume.MatchableRootDirectoryPath);
+        Assert.AreEqual(source.Kind.ToMatchablePrefix(source.Kind.NormalizeRoot(source.RootDirectory)),
+            source.MatchableRootDirectoryPath);
+        Assert.AreEqual(MftDumpPaths.Fold(source.RootDirectory), source.FoldedRootDirectoryPath);
+
+        var set = new FileIndexSet([source, volume]);
+        var found = set.Find(filePath, Token);
+        Assert.IsNotNull(found);
+        Assert.AreEqual(volume.Status.Root, found.Value.Root);
+    }
 }

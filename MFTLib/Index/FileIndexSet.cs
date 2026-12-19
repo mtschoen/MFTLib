@@ -51,7 +51,7 @@ public sealed class FileIndexSet
     // boundaries, case folding and real-path rules.
     static bool Contains(FileIndex outer, FileIndex inner)
     {
-        string? foldedPath = null;
+        string? foldedPath = inner.FoldedRootDirectoryPath;
         return RootPathMatcher.TryMatch(outer.Kind, outer.MatchableRootDirectoryPath, inner.RootDirectory,
             ref foldedPath, out _);
     }

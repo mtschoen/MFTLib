@@ -77,6 +77,8 @@ public sealed partial class FileIndex : IAsyncDisposable
 
     internal string? MatchableRootDirectoryPath => _view.MatchableRootDirectoryPath;
 
+    internal string FoldedRootDirectoryPath => _view.FoldedRootDirectoryPath;
+
     internal void ThrowIfDisposed()
     {
         lock (StateLock)

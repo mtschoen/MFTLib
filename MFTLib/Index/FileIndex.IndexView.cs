@@ -20,7 +20,17 @@ public sealed partial class FileIndex
     internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)
     {
         FileIndex Index { get; } = index;
-        internal ResolvedRoot Resolved { get; set; } = resolved;
+        ResolvedRoot _resolved = resolved;
+        internal ResolvedRoot Resolved
+        {
+            get => _resolved;
+            set
+            {
+                _resolved = value;
+                MatchableRootDirectoryPath = ComputeMatchableRootDirectoryPath(value);
+                FoldedRootDirectoryPath = MftDumpPaths.Fold(value.RootDirectory);
+            }
+        }
         // Assigned during OpenAsync, before the index can escape to a consumer. Publish/acquire
         // access also makes the binding explicit to callbacks from the creating scan.
         VolumeScan? _scan;
@@ -53,7 +63,11 @@ public sealed partial class FileIndex
         internal RootKey Root => Resolved.Root;
         internal RootKind Kind => Resolved.Kind;
         internal string RootDirectory => Resolved.RootDirectory;
-        internal string? MatchableRootDirectoryPath => Kind.ToMatchablePrefix(Kind.NormalizeRoot(RootDirectory));
+        internal string? MatchableRootDirectoryPath { get; private set; } = ComputeMatchableRootDirectoryPath(resolved);
+        internal string FoldedRootDirectoryPath { get; private set; } = MftDumpPaths.Fold(resolved.RootDirectory);
+
+        static string? ComputeMatchableRootDirectoryPath(ResolvedRoot root) =>
+            root.Kind.ToMatchablePrefix(root.Kind.NormalizeRoot(root.RootDirectory));
 
         internal RootBlock BindBlock(MappedBlock mapped)
         {
