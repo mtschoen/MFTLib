@@ -91,7 +91,7 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 $testResultsDirectory = Join-Path $reportDir 'test-results'
 
 $testArguments = @(
-    'test', $testProject, '--no-build', '-c', $Configuration, '-p:Platform=x64',
+    '--no-build', '-c', $Configuration, '-p:Platform=x64',
     '--filter', 'TestCategory!=RequiresAdmin', '--blame-hang-timeout', '15m', '-p:CollectCoverage=true',
     '--results-directory', $testResultsDirectory, '--logger', 'trx;LogFileName=non-admin.trx', '--verbosity', 'quiet'
 )
@@ -108,7 +108,7 @@ if ($NonInteractive) {
     $testArguments += @('-p:CoverletOutputFormat=json', "-p:CoverletOutput=$jsonFile")
 }
 
-& dotnet @testArguments
+dotnet test "$testProject" @testArguments
 if ($LASTEXITCODE -ne 0) {
     $message = if ($NonInteractive) { 'Tests failed.' } else { 'Non-admin tests failed.' }
     Write-Host $message -ForegroundColor Red
