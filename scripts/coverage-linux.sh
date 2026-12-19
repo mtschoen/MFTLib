@@ -104,35 +104,7 @@ coverage_linux_query_instrumentation() {
         [[ "$actual_hash" == "$expected_hash" ]] || { echo "error: SHA-256 mismatch for $copied" >&2; return 1; }
     done
 
-    python3 - "$trx" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-
-path = sys.argv[1]
-try:
-    root = ET.parse(path).getroot()
-except (OSError, ET.ParseError) as error:
-    raise SystemExit(f"Malformed query instrumentation TRX '{path}': {error}")
-if root.tag.rsplit('}', 1)[-1] != 'TestRun':
-    raise SystemExit(f"Malformed query instrumentation TRX '{path}': root element must be TestRun")
-counters = [node for node in root if node.tag.rsplit('}', 1)[-1] == 'ResultSummary']
-counters = [child for summary in counters for child in summary if child.tag.rsplit('}', 1)[-1] == 'Counters']
-if len(counters) != 1:
-    raise SystemExit(f"Malformed query instrumentation TRX '{path}': expected one Counters element")
-values = {}
-for name in ('total', 'passed', 'failed', 'notExecuted'):
-    raw = counters[0].get(name, '')
-    if not raw.isdecimal():
-        raise SystemExit(f"Malformed query instrumentation TRX '{path}': invalid '{name}' counter '{raw}'")
-    values[name] = int(raw)
-results = next((node for node in root if node.tag.rsplit('}', 1)[-1] == 'Results'), None)
-not_executed = 0 if results is None else sum(
-    node.get('outcome', '').lower() == 'notexecuted' for node in results
-)
-if values['failed'] or values['notExecuted'] or not_executed or values['total'] != values['passed'] or values['passed'] < 23:
-    raise SystemExit(f"Query instrumentation TRX failed validation: {values}, NotExecuted outcomes={not_executed}")
-print(f"Query instrumentation tests passed (Linux): {values['passed']}/{values['total']} passed, 0 failed, 0 skipped.")
-PY
+    python3 "$ROOT/tools/query_instrumentation_trx.py" "$trx"
 }
 
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then

@@ -64,6 +64,7 @@ EXPECTED_GUARDS = {
         "Run tests": "skip_build",
         "Write test timings even if tests failed": "skip_build",
         "Upload test timings": "skip_build",
+        "Test query instrumentation TRX validation": "skip_build",
         "Run query instrumentation tests": "skip_build",
     },
     "linux-package": {

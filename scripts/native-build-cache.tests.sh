@@ -333,6 +333,8 @@ for case_name in no-flag failed-restore supplied-valid supplied-partial-notes su
 done
 ROOT="$scratch/coverage-wrapper"
 BUILD_DIR="$ROOT/build/linux-coverage"
+mkdir -p "$ROOT/tools"
+cp "$root/tools/query_instrumentation_trx.py" "$ROOT/tools/"
 prepare_coverage_outputs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" first.cpp.o second.cpp.o\n' > "$stubs/ninja"
 chmod +x "$stubs/ninja"

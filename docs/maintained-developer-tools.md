@@ -60,6 +60,8 @@ have Syntax as their baseline coverage.
 | `scripts/coverage-log.ps1` | Incrementally stream coverage logs, retaining partial lines | attended, agent via coverage children | Syntax; Windows test-native-coverage-elevated.ps1 |
 | `scripts/guarded-child.ps1` | Run a PowerShell child with redirected logs, an optional heartbeat and a kill-tree guard | CI via Windows coverage | Syntax; Windows test-native-coverage-elevated.ps1 |
 | `scripts/coverage-status.ps1` | Validate measurements and choose coverage status | agent, CI via publisher | Syntax; Windows test-coverage-status.ps1 |
+| `tools/query_instrumentation_trx.py` | Validate query-instrumentation TRX counters and outcomes, and report their totals | Windows and Linux query-instrumentation runners, agent | Windows build-windows.tests.ps1; Linux Test query instrumentation TRX validation |
+| `tools/test_query_instrumentation_trx.py` | Exercise missing, malformed and invalid TRX files and valid counters through the validator command line | agent, CI | Linux Test query instrumentation TRX validation; Windows build-windows.tests.ps1 through the PowerShell caller |
 | `tools/generate_test_report.py` | Generate the deterministic CI summary from TRX and Cobertura artifacts | CI publish-report, agent with explicit output path | Linux Test summary report generator |
 | `tools/coverage_decrease.py` | List the coverage measurements 0.1 points or more below the previous generated report or the recorded figures, for the nightly decrease issue | CI publish-report, agent | Linux Test the coverage decrease tool |
 | `tools/test_coverage_decrease.py` | Exercise the decrease rule, its tolerance and command line offline | agent, CI, local preflight | Linux Test the coverage decrease tool |

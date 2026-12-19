@@ -83,60 +83,12 @@ function Assert-QueryInstrumentationNativeOutputs {
 function Assert-QueryInstrumentationTrx {
     param([Parameter(Mandatory)][string] $TrxPath)
 
-    if (-not (Test-Path -LiteralPath $TrxPath -PathType Leaf)) {
-        throw "Query instrumentation TRX not found: '$TrxPath'."
+    $validator = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools/query_instrumentation_trx.py'
+    $output = @(& python $validator $TrxPath 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw ($output -join [Environment]::NewLine)
     }
-
-    try {
-        [xml] $document = Get-Content -LiteralPath $TrxPath -Raw -ErrorAction Stop
-    }
-    catch {
-        throw "Malformed query instrumentation TRX '$TrxPath': $($_.Exception.Message)"
-    }
-
-    if ($null -eq $document.DocumentElement -or $document.DocumentElement.LocalName -cne 'TestRun') {
-        throw "Malformed query instrumentation TRX '$TrxPath': root element must be TestRun."
-    }
-
-    $countersNodes = @($document.SelectNodes('/*[local-name()="TestRun"]/*[local-name()="ResultSummary"]/*[local-name()="Counters"]'))
-    if ($countersNodes.Count -ne 1) {
-        throw "Malformed query instrumentation TRX '$TrxPath': expected one Counters element, found $($countersNodes.Count)."
-    }
-
-    $counters = $countersNodes[0]
-    $parsed = @{}
-    foreach ($attributeName in @('total', 'passed', 'failed', 'notExecuted')) {
-        $rawValue = [string] $counters.GetAttribute($attributeName)
-        if ($rawValue -notmatch '^\d+$') {
-            throw "Malformed query instrumentation TRX '$TrxPath': invalid '$attributeName' counter '$rawValue'."
-        }
-        $parsed[$attributeName] = [int]::Parse($rawValue, [Globalization.CultureInfo]::InvariantCulture)
-    }
-
-    $notExecutedOutcomes = @(
-        $document.SelectNodes('/*[local-name()="TestRun"]/*[local-name()="Results"]/*[local-name()="UnitTestResult"]') |
-            Where-Object { $_.GetAttribute('outcome') -ieq 'NotExecuted' }
-    ).Count
-
-    if ($parsed['failed'] -ne 0) {
-        throw "Query instrumentation TRX reported $($parsed['failed']) failed test(s)."
-    }
-    if ($parsed['notExecuted'] -ne 0 -or $notExecutedOutcomes -ne 0) {
-        throw "Query instrumentation TRX reported skipped test(s) (notExecuted=$($parsed['notExecuted']), NotExecuted outcomes=$notExecutedOutcomes)."
-    }
-    if ($parsed['total'] -ne $parsed['passed']) {
-        throw "Query instrumentation TRX total ($($parsed['total'])) does not equal passed ($($parsed['passed']))."
-    }
-    if ($parsed['passed'] -lt 23) {
-        throw "Query instrumentation TRX passed count ($($parsed['passed'])) is below the required 23."
-    }
-
-    return [pscustomobject]@{
-        Total = $parsed['total']
-        Passed = $parsed['passed']
-        Failed = $parsed['failed']
-        NotExecuted = $parsed['notExecuted']
-    }
+    return $output[0] | ConvertFrom-Json
 }
 
 function Invoke-QueryInstrumentationTests {

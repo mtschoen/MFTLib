@@ -545,6 +545,10 @@ jobs:
           path: ${{ steps.timing_fetch.outputs.directory }}/ci-timings.json
           retention-days: 7
 
+      - name: Test query instrumentation TRX validation
+        if: steps.changed-files.outputs.skip_build != 'true'
+        run: python3 -B tools/test_query_instrumentation_trx.py
+
       - name: Run query instrumentation tests
         if: steps.changed-files.outputs.skip_build != 'true'
         run: bash scripts/coverage-linux.sh --query-instrumentation-only --release-native

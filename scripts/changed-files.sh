@@ -32,6 +32,8 @@ changed_files_path_scope_rules=(
     'scripts/run-coverage.ps1' build-script
     'scripts/run-tests.ps1' build-script
     'scripts/test-query-instrumentation.ps1' build-script
+    'tools/query_instrumentation_trx.py' build-script
+    'tools/test_query_instrumentation_trx.py' build-script
     'scripts/release.ps1' build-script
     'scripts/Test-ReleasePackages.ps1' build-script
     'init.ps1' build-script
