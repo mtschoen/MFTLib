@@ -90,24 +90,32 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $testResultsDirectory = Join-Path $reportDir 'test-results'
 
+$testArguments = @(
+    '--no-build', '-c', $Configuration, '-p:Platform=x64',
+    '--filter', 'TestCategory!=RequiresAdmin', '--blame-hang-timeout', '15m', '-p:CollectCoverage=true',
+    '--results-directory', $testResultsDirectory, '--logger', 'trx;LogFileName=non-admin.trx', '--verbosity', 'quiet'
+)
+
 # Run non-admin tests - output JSON for MergeWith compatibility (or cobertura if non-interactive)
 if ($NonInteractive) {
     Write-Host "`nRunning tests (non-interactive, skipping admin tests)..." -ForegroundColor Cyan
-    dotnet test "$testProject" --no-build -c $Configuration -p:Platform=x64 `
-        --filter "TestCategory!=RequiresAdmin" `
-        --blame-hang-timeout 15m `
-        -p:CollectCoverage=true `
-        -p:CoverletOutputFormat=json%2Ccobertura `
-        "-p:CoverletOutput=$(Join-Path $coverageDir 'coverage')" `
-        --results-directory "$testResultsDirectory" `
-        --logger 'trx;LogFileName=non-admin.trx' `
-        --verbosity quiet `
-        --logger "console;verbosity=normal"
+    $testArguments += @(
+        '-p:CoverletOutputFormat=json%2Ccobertura', "-p:CoverletOutput=$(Join-Path $coverageDir 'coverage')",
+        '--logger', 'console;verbosity=normal'
+    )
+} else {
+    Write-Host "`nRunning non-admin tests with coverage..." -ForegroundColor Cyan
+    $testArguments += @('-p:CoverletOutputFormat=json', "-p:CoverletOutput=$jsonFile")
+}
 
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Tests failed." -ForegroundColor Red
-        exit 1
-    }
+dotnet test "$testProject" @testArguments
+if ($LASTEXITCODE -ne 0) {
+    $message = if ($NonInteractive) { 'Tests failed.' } else { 'Non-admin tests failed.' }
+    Write-Host $message -ForegroundColor Red
+    exit 1
+}
+
+if ($NonInteractive) {
     # An output name without an extension makes coverlet write coverage.json (read by tools/combine_coverage.py) and
     # coverage.cobertura.xml; the Cobertura file keeps the name the report steps read.
     $writtenCobertura = Join-Path $coverageDir 'coverage.cobertura.xml'
@@ -117,21 +125,6 @@ if ($NonInteractive) {
     }
     Move-Item -LiteralPath $writtenCobertura -Destination $coberturaFile -Force
 } else {
-    Write-Host "`nRunning non-admin tests with coverage..." -ForegroundColor Cyan
-    dotnet test "$testProject" --no-build -c $Configuration -p:Platform=x64 `
-        --filter "TestCategory!=RequiresAdmin" `
-        --blame-hang-timeout 15m `
-        -p:CollectCoverage=true `
-        -p:CoverletOutputFormat=json `
-        "-p:CoverletOutput=$jsonFile" `
-        --results-directory "$testResultsDirectory" `
-        --logger 'trx;LogFileName=non-admin.trx' `
-        --verbosity quiet
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Non-admin tests failed." -ForegroundColor Red
-        exit 1
-    }
     Write-Host "Non-admin coverage saved." -ForegroundColor Green
 
     # Run admin tests elevated
