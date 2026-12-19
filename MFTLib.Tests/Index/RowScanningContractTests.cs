@@ -289,6 +289,19 @@ public sealed class RowScanningContractTests
     }
 
     [TestMethod]
+    public async Task UndefinedMatchMode_OnDisposedIndex_ThrowsBeforeDisposal_Issue1556()
+    {
+        using var tree = new TwoRootQueryFixture();
+        var index = await tree.OpenAsync();
+        await index.DisposeAsync();
+        var query = new SearchQuery("readme", (NameMatchMode)99);
+
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => index.Search(query, TestContext.CancellationToken));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => index.Enumerate(query, TestContext.CancellationToken));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => index.EnumerateRows(query, TestContext.CancellationToken));
+    }
+
+    [TestMethod]
     [DynamicData(nameof(ApiCases))]
     public async Task CancelledToken_Throws_AndTakesNoBorrow(string api, QueryCall call, int expectedCount)
     {

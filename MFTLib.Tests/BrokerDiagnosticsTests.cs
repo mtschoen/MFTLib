@@ -176,6 +176,21 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(null, typeof(ArgumentNullException))]
+    [DataRow("", typeof(ArgumentException))]
+    [DataRow(" ", typeof(ArgumentException))]
+    public void Enable_InvalidLogDirectory_RejectsWithoutChangingDiagnostics_Issue1556(
+        string? logDirectory, Type expectedException)
+    {
+        var originalPath = BrokerDiagnostics.LogPath;
+
+        var exception = Assert.Throws<ArgumentException>(() => BrokerDiagnostics.Enable("client", logDirectory!));
+        Assert.AreEqual(expectedException, exception.GetType());
+        Assert.IsFalse(BrokerDiagnostics.Enabled);
+        Assert.AreEqual(originalPath, BrokerDiagnostics.LogPath);
+    }
+
+    [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public async Task Log_DifferentRoles_HeldFileDoesNotDropOtherRoleRecords()
     {

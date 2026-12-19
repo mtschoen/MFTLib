@@ -71,8 +71,7 @@ public sealed partial class FileIndex
     /// <seealso cref="Enumerate" />
     public IReadOnlyList<FileEntry> Search(SearchQuery query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        SubtreeAnchor.ThrowIfDefault(query);
+        QueryValidation.ThrowIfInvalid(query);
         using var scope = BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query));
         return SearchEngine.Search(scope.Pinned, query, scope.ViewRow, scope.CancellationToken);
     }

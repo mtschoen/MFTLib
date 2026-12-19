@@ -97,14 +97,15 @@ public static class BrokerDiagnostics
     /// <summary>
     ///     Force diagnostics on for this process and tag its log lines with
     ///     <paramref name="role" />. Each caller process that wants its own log calls it with its own role:
-    ///     the elevated broker child uses <see cref="EnableBroker" /> via child dispatch so its sink
-    ///     exclusively creates <c>broker-diagnostics.broker.log</c>, while a consumer's client or
-    ///     user-interface process calls <see cref="Enable" /> under its role and appends to
-    ///     <c>broker-diagnostics.&lt;role&gt;.log</c> in the supplied directory.
+    ///     child dispatch enables the elevated broker's sink, which exclusively creates
+    ///     <c>broker-diagnostics.broker.log</c>, while a consumer's client or user-interface process calls
+    ///     <see cref="Enable" /> under its role and appends to <c>broker-diagnostics.&lt;role&gt;.log</c>
+    ///     in the supplied directory.
     /// </summary>
     /// <param name="role">The nonempty role tag and file-name segment: ASCII letters, digits, dash and underscore only.</param>
-    /// <param name="logDirectory">The caller-owned log directory; it must not be null. The caller creates it before logging.</param>
-    /// <exception cref="ArgumentException">The role is not a valid file-name segment.</exception>
+    /// <param name="logDirectory">The caller-owned log directory; it must not be null or blank. The caller creates it before logging.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="logDirectory" /> is null.</exception>
+    /// <exception cref="ArgumentException">The role is not a valid file-name segment, or <paramref name="logDirectory" /> is blank.</exception>
     public static void Enable(string role, string logDirectory)
     {
         if (!IsValidRole(role))
@@ -112,6 +113,7 @@ public static class BrokerDiagnostics
             throw new ArgumentException("The diagnostics role must contain only ASCII letters, digits, dash and underscore.", nameof(role));
         }
 
+        ArgumentException.ThrowIfNullOrWhiteSpace(logDirectory);
         Dependencies.LogDirectory = logDirectory;
         Dependencies.Role = role;
         Dependencies.Forced = true;
