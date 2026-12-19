@@ -285,6 +285,22 @@ public sealed class WatchHostModeTests : IDisposable
         Assert.Contains("Elevated: False; can self-elevate: False; unattended: False", lines);
     }
 
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public void Run_NoNamedRootsOffWindows_EnumeratesNoDrivesAndExitsOne()
+    {
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
+        {
+            _isElevated = () => throw new AssertFailedException("No drives off Windows must not reach elevation.")
+        };
+
+        var result = host.Run(["scan"]);
+
+        Assert.AreEqual(1, result);
+        Assert.Contains("No root was named and no ready local NTFS drive was found. Name the roots to use, for example: C D", lines);
+    }
+
     SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null, Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new FakeTimeProvider(),

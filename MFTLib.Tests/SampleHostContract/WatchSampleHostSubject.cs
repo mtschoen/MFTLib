@@ -46,6 +46,8 @@ sealed class WatchSampleHostSubject(TextWriter output, TextReader input, FakeTim
 
     public override int RunGated(string[] arguments, Func<int> run) => _host.RunWithElevation(arguments, ElevationNeed.BrokerLaunch, run);
 
+    internal int Run(string[] arguments) => _host.Run(arguments);
+
     public override void PauseBeforeExit(bool ownsWindow) => _host.PauseBeforeExit(ownsWindow);
 
     public override bool OwnsConsoleWindow() => SampleHost.OwnsConsoleWindowNative();
