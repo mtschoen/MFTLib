@@ -315,10 +315,14 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     [TestMethod]
     public void Search_AfterARescanSeesNewFiles()
     {
-        MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "added.md"), length: 5);
+        const string fileName = "added.md";
+        var addedPath = Path.Combine(TreeRoot, "Documents", fileName);
+        MemoryTree.AddFile(addedPath, length: 5);
         _index!.RescanAsync(CancellationToken.None).GetAwaiter().GetResult();
 
-        Assert.HasCount(1, _index!.Search(new SearchQuery("added"), TestContext.CancellationToken));
+        var matches = _index.Search(new SearchQuery(fileName, NameMatchMode.Exact), TestContext.CancellationToken);
+        Assert.HasCount(1, matches, $"Matched paths: {string.Join(", ", matches.Select(match => match.Path))}");
+        Assert.AreEqual(addedPath, matches[0].Path);
     }
 
     [TestMethod]
