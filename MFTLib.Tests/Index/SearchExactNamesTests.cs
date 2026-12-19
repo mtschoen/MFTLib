@@ -74,10 +74,16 @@ public sealed class SearchExactNamesTests
     {
         using var fixture = new TwoRootQueryFixture();
         await using var index = await fixture.OpenAsync();
-        string[] names = ["readme.md", "README.MD", "report.pdf", "missing.txt", "readme.md"];
+        var borrows = 0;
+        index.Hooks.ReaderAdmitted = () => borrows++;
 
+        Assert.IsEmpty(index.SearchExactNames([], null, TestContext.CancellationToken));
+        Assert.AreEqual(0, borrows, "an empty name list returns without borrowing the block");
+
+        string[] names = ["readme.md", "README.MD", "report.pdf", "missing.txt", "readme.md"];
         var results = index.SearchExactNames(names, null, TestContext.CancellationToken);
 
+        Assert.AreEqual(1, borrows, "a multi-name search borrows the block once");
         Assert.HasCount(names.Length, results);
         for (var position = 0; position < names.Length; position++)
         {

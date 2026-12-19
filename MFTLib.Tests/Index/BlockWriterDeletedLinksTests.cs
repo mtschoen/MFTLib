@@ -96,4 +96,19 @@ public sealed class BlockWriterDeletedLinksTests : IDisposable
             Assert.AreEqual(DetachedRow, block.Rows[4].ParentRow);
         }
     }
+
+    [TestMethod]
+    public void InvalidatingAnAncestorPastRowCount_ReturnsWithoutBuildingLinksOrDetaching()
+    {
+        using var block = TestBlocks.Create(Path.Combine(_directory.Path, "T-000000000BADF00D.mlix"));
+        var writer = new BlockWriter(block);
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "", Directory));
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "orphan.txt", Deleted(2)));
+        Assert.AreEqual(2u, block.RowCount);
+
+        writer.InvalidateDeletedDescendants(block.RowCount);
+
+        Assert.IsNull(block._deletedChildren);
+        Assert.AreEqual(2u, block.Rows[1].ParentRow);
+    }
 }

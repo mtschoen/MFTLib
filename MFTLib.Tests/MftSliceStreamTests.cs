@@ -149,6 +149,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
         const int offeredSlices = 1000;
         var offered = 0;
         var stopped = false;
+        var lateReturn = 0;
         var record = new PinnedSlice(MftParsedSlice.Pack([new MftRecord(7, 5, new MftRecordFields(1), "a")]));
         try
         {
@@ -164,12 +165,18 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
                     stopped = deliver(sink.Context, entries, 1, strings, 1) != 0;
                 }
 
+                if (stopped)
+                {
+                    lateReturn = deliver(sink.Context, null, ulong.MaxValue, null, 0);
+                }
+
                 return CancelledResult();
             });
             var stream = volume.OpenSliceStream(null, null, new MftScanOptions(), TestContext.CancellationToken);
 
             stream.Slices().First().Return();
             stream.Dispose();
+            Assert.ThrowsExactly<OperationCanceledException>(() => stream.Finish());
         }
         finally
         {
@@ -178,6 +185,7 @@ public sealed unsafe class MftSliceStreamTests : IDisposable
         }
 
         Assert.IsTrue(stopped, "the parse saw the stop");
+        Assert.AreEqual(1, lateReturn, "a slice arriving after stop returns 1 before copying");
         Assert.IsLessThan(offeredSlices, offered, "the parse stopped long before its last slice");
     }
 

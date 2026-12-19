@@ -136,6 +136,29 @@ public sealed class PostingFindTests
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "live file")]
+    [DataRow(true, DisplayName = "deleted directory")]
+    public void TryDescendDirectories_FromANonLiveOrNonDirectoryStartRow_RefusesWithoutTracing(bool isDeletedDirectory)
+    {
+        var startFlags = isDeletedDirectory
+            ? RowFlags.InUse | RowFlags.Directory | RowFlags.Tombstone
+            : RowFlags.InUse;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 16, namePoolCapacity: 4096);
+        var root = builder.AddRoot();
+        var start = builder.AddRow("target", root, startFlags, 0, Support.Moment, 0);
+        builder.Complete(Support.Moment);
+        using var opened = new Support.OpenedRoot(builder);
+        var trace = new RowDescent.DescentTrace();
+
+        var found = RowDescent.TryDescendDirectories(PinnedRootBlock.Current(opened.Root), start, "",
+            trace, TestContext.CancellationToken, out var lastRow);
+
+        Assert.IsFalse(found);
+        Assert.AreEqual(start, lastRow);
+        Assert.IsEmpty(trace.Levels);
+    }
+
+    [TestMethod]
     public void TryDescend_PrefersTheExactSpellingThenTheLowestRow_ThroughPostings()
     {
         using var builder = CaseCollidingBuilder(ProducerKind.Mft, out var directory, out var upper, out var lower);
