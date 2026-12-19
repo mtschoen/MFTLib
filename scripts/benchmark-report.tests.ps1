@@ -253,6 +253,9 @@ Assert-Equal (Get-Decision 'ffff000000000000000000000000000000000000' @($bot, 'M
 Assert-Equal (Get-Decision 'ffff000000000000000000000000000000000000' $null) $true 'run when the measured revision is unknown'
 Assert-Equal (Get-Decision 'ffff000000000000000000000000000000000000' @()) $false 'skip when no commit follows the measured revision'
 Assert-Equal (Get-Decision 'ffff000000000000000000000000000000000000' @('Test-Report-Bot')) $true 'author comparison is exact'
+$refreshAst = [scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'benchmark-report-refresh.ps1'))).Ast
+$defaultBot = $refreshAst.ParamBlock.Parameters.Where({ $_.Name.VariablePath.UserPath -eq 'BotName' }).DefaultValue.Value
+Assert-Equal $defaultBot 'test-report-bot' 'the refresh command defaults to the publish-report bot'
 
 # Issue helper.
 function New-FakeApi($OpenIssues = @()) {
@@ -428,7 +431,8 @@ exit $LASTEXITCODE
 
 # Repository hygiene for the new scripts.
 foreach ($name in @('benchmark-quiet-gate.ps1', 'benchmark-report-capture.ps1', 'benchmark-report-issue.ps1',
-        'benchmark-report-refresh.ps1', 'benchmark-report.tests.ps1', 'benchmark-report-workflow.tests.sh', '../.gitea/workflows/benchmark-report.yml')) {
+        'benchmark-report-refresh.ps1', 'benchmark-report.tests.ps1', 'benchmark-report-workflow.tests.sh',
+        'publish-test-report-summary.sh', '../.gitea/workflows/benchmark-report.yml')) {
     $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $name))
     Assert-Equal $text.Contains([char] 0x2014) $false "$name has no em dash"
 }

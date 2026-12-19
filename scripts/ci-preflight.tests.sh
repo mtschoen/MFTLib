@@ -289,6 +289,7 @@ coverage-child init-pester|scripts/init.tests.ps1
 coverage-child init-pester|scripts/test-init-pester.ps1
 coverage-child benchmark-report|scripts/benchmark-report.tests.ps1
 coverage-child benchmark-report|scripts/benchmark-report-workflow.tests.sh
+coverage-child benchmark-report|scripts/publish-test-report-summary.sh
 coverage-child benchmark-report|scripts/benchmark-quiet-gate.ps1
 coverage-child benchmark-report|scripts/benchmark-report-refresh.ps1
 coverage-child native-build-cache|scripts/native-build-cache.tests.sh
@@ -1469,7 +1470,7 @@ assert_contains "$block" 'runs-on: ubuntu-latest'
 assert_contains "$block" 'needs: [windows-coverage, linux-coverage]'
 assert_contains "$block" "- name: Download the Windows coverage artifact
         if: needs.windows-coverage.result == 'success'"
-assert_contains "$block" 'skipped) windows_arguments=(--windows-skipped)'
+assert_contains "$block" 'run: bash scripts/publish-test-report-summary.sh'
 workflow_job linux
 assert_contains "$workflow_block" 'run: python3 -B tools/test_generate_test_report.py'
 root="$scratch/negative"
