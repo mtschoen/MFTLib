@@ -289,6 +289,7 @@ coverage-child init-pester|scripts/init.tests.ps1
 coverage-child init-pester|scripts/test-init-pester.ps1
 coverage-child benchmark-report|scripts/benchmark-report.tests.ps1
 coverage-child benchmark-report|scripts/benchmark-report-workflow.tests.sh
+coverage-child benchmark-report|scripts/publish-test-report-summary.sh
 coverage-child benchmark-report|scripts/benchmark-quiet-gate.ps1
 coverage-child benchmark-report|scripts/benchmark-report-refresh.ps1
 coverage-child native-build-cache|scripts/native-build-cache.tests.sh

@@ -94,6 +94,7 @@ changed_files_path_scope_rules=(
     'scripts/benchmark-report-refresh.ps1' benchmark-report
     'scripts/benchmark-report.tests.ps1' benchmark-report
     'scripts/benchmark-report-workflow.tests.sh' benchmark-report
+    'scripts/publish-test-report-summary.sh' benchmark-report
     'tools/nightly_alert_issue.py' nightly-alert
     'tools/test_nightly_alert_issue.py' nightly-alert
     'scripts/added-lines-report.sh' added-lines

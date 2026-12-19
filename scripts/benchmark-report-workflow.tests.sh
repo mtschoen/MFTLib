@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline assertions on the benchmark report workflow and the CI that must ignore its commits, with negative controls.
-# Files are read once into shell variables and matched with bash patterns, so a check launches no grep or subshell.
+# Files are read once into shell variables and matched with bash patterns; structural checks parse the workflows with PyYAML.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 workflow="$root/.gitea/workflows/benchmark-report.yml"
