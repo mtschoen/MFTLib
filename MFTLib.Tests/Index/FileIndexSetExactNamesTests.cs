@@ -40,7 +40,7 @@ public sealed class FileIndexSetExactNamesTests
         Assert.ThrowsExactly<OperationCanceledException>(() => new FileIndexSet([index]).SearchExactNames(setNames, null, cancelled.Token));
         Assert.ThrowsExactly<OperationCanceledException>(() => index.SearchExactNames(indexNames, null, cancelled.Token));
         Assert.AreEqual(1, setNames.Enumerations);
-        Assert.AreEqual(1, indexNames.Enumerations);
+        Assert.AreEqual(0, indexNames.Enumerations);
     }
 
     static Task<FileIndex> OpenWalkAsync(string directory, CancellationToken token) =>

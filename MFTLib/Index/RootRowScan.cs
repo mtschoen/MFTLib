@@ -77,7 +77,6 @@ sealed class RootRowScan : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         var block = pinned.Block;
-        var passes = new List<NameQueryMatches>(requested.Count);
         PostingCandidates? candidates = null;
         SubtreeMembership? membership = null;
         try
@@ -86,10 +85,9 @@ sealed class RootRowScan : IDisposable
             var map = new Dictionary<uint, List<int>>();
             for (var index = 0; index < requested.Count; index++)
             {
-                var pass = new NameQueryMatches(block,
+                using var pass = new NameQueryMatches(block,
                     filter with { NamePattern = requested[index], MatchMode = NameMatchMode.Exact },
                     cancellationToken);
-                passes.Add(pass);
                 for (var candidate = 0; candidate < pass.CandidateCount; candidate++)
                 {
                     var identifier = pass.CandidateAt(candidate);
@@ -113,13 +111,6 @@ sealed class RootRowScan : IDisposable
             membership?.Dispose();
             candidates?.Dispose();
             throw;
-        }
-        finally
-        {
-            foreach (var pass in passes)
-            {
-                pass.Dispose();
-            }
         }
     }
 

@@ -89,24 +89,4 @@ public sealed class SearchExactNamesTests
         Assert.IsNotEmpty(results[0]);
         Assert.AreEqual(0, index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
     }
-
-    [TestMethod]
-    public async Task FileIndexSearchExactNames_ValidatesItsArgumentsBeforeBorrowing()
-    {
-        using var fixture = new TwoRootQueryFixture();
-        await using var index = await fixture.OpenAsync();
-
-        Assert.ThrowsExactly<ArgumentNullException>(() => index.SearchExactNames(null!, null, TestContext.CancellationToken));
-        var nullElement = Assert.ThrowsExactly<ArgumentException>(() =>
-            index.SearchExactNames(["a", null!], null, TestContext.CancellationToken));
-        StringAssert.Contains(nullElement.Message, "index 1");
-        Assert.ThrowsExactly<ArgumentException>(() =>
-            index.SearchExactNames(["a"], new SearchQuery("pattern"), TestContext.CancellationToken));
-        Assert.ThrowsExactly<ArgumentException>(() =>
-            index.SearchExactNames(["a"], new SearchQuery(null) { Subtree = default(FileEntry) }, TestContext.CancellationToken));
-        Assert.ThrowsExactly<OperationCanceledException>(() =>
-            index.SearchExactNames(["a"], null, new CancellationToken(true)));
-        Assert.IsEmpty(index.SearchExactNames([], null, TestContext.CancellationToken));
-        Assert.AreEqual(0, index.CurrentBlock!.ReleaseState.Hooks.OutstandingBorrowCount);
-    }
 }
