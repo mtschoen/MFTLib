@@ -38,6 +38,26 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/script-syntax.tests.ps1
 
+      - name: Check PowerShell automatic variable assignments
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Repository PSGallery -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
+          $listing = git ls-files -z -- '*.ps1' '*.psm1' '*.psd1'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate tracked PowerShell files.' }
+          $paths = ($listing -join "`n").Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+          if ($paths.Length -eq 0) { throw 'No tracked PowerShell files to analyze.' }
+          $findings = @(foreach ($path in $paths) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing tracked PowerShell file: $path" }
+            Invoke-ScriptAnalyzer -Path ([WildcardPattern]::Escape("./$path")) -IncludeRule PSAvoidAssignmentToAutomaticVariable
+          })
+          if ($findings.Count -gt 0) {
+            $findings | Format-List ScriptPath, Line, RuleName, Message
+            throw "PSScriptAnalyzer found $($findings.Count) automatic variable assignment(s)."
+          }
+          Write-Host "PSScriptAnalyzer checked $($paths.Length) files without findings."
+
       # Filter steps only on PRs. Workflow-level paths leave required checks
       # pending on Gitea (issue 36895). See docs/quality-gates.md for path scopes.
       - name: Determine changed files (docs-only or pin-only early exit)
@@ -374,6 +394,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Report ShellCheck findings
+        continue-on-error: true
+        shell: bash
+        run: |
+          shellcheck --version
+          git ls-files -z -- '*.sh' '*.bash' |
+            xargs -0 -r shellcheck --norc --external-sources --source-path=SCRIPTDIR --source-path=. --format=gcc --
 
       - name: Determine changed files (docs-only or pin-only early exit)
         id: changed-files

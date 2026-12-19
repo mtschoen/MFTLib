@@ -50,6 +50,8 @@ scoring:
 ci:
   # Score 100 is required; any finding that lowers the score fails the gate.
   failBelow: 100
+  # Python lint on tools/ uses Ruff; the gate must not pass if it is absent.
+  failOnMissingTools: true
   format: json
 
 exclude:

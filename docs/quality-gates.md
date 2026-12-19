@@ -5,7 +5,12 @@
 Gitea Actions workflow at `.gitea/workflows/test.yml` defines four shared validation jobs on every PR and on push to `main` or to a `pr-crew/merge-train/**` branch (the merge train validates a batch there before landing it): `windows`, `linux`, `docs`, and `linux-package`. The `windows` and `linux` jobs run the suite without the `DumpFile` tests (`scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`), `windows` with advisory managed coverage on pull requests and merge-train pushes (ordinary main pushes pass `-NoCoverage` and post no coverage status) and `linux` with none; the full coverage gates run only in the nightly `windows-coverage` and `linux-coverage` jobs ([nightly coverage](#nightly-coverage-and-dump-file-tests)). The report-specific jobs are described below. Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / windows`, `test / linux`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
 
 The Windows job first parses every maintained script and runs the syntax gate's
-offline regression suite. Both steps run before `id: changed-files`, including
+offline regression suite. It then installs PSScriptAnalyzer 1.25.0 from PSGallery
+and gates tracked `.ps1`, `.psm1` and `.psd1` files on
+`PSAvoidAssignmentToAutomaticVariable`. An installation failure or a finding fails the job.
+The Linux job runs runner-provisioned ShellCheck on tracked `.sh` and `.bash` files,
+with diagnostics in the step log. Its advisory step tolerates a nonzero exit,
+including a missing tool. These checks run before `id: changed-files`, including
 on docs-only changes. Windows, Linux and Linux-package use `id: changed-files`
 to control their build and behavioral steps. All three call
 `bash scripts/ci-changed-files.sh`; Windows launches it from
@@ -636,6 +641,9 @@ MSBuild + MSVC, and both jb inspectcode and roslynator load the full solution.
 `lint.csharp.jbProjects` in `.aislop/config.yml` scopes the C# jb inspection to the six
 C# projects, and `lint.cpp.jbProjects` scopes the native ReSharper C++ inspection to
 `MFTLibNative`, which the same gate also scores with clang-tidy, cppcheck and clang-format.
+The pinned fork runs Ruff on the Python files under `tools/`, including tests, as part of
+its lint engine. The Windows gate requires Ruff and fails if the scanner cannot find it
+(`ci.failOnMissingTools`).
 
 `lint.jbTimeout` in `.aislop/config.yml` (aislop key, positive integer milliseconds, default 600000) is the
 time limit of the shared C#/C++ jb inspectcode pass for `MFTLib.sln`. It is 1200000 (20 minutes) because CI
