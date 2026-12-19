@@ -74,7 +74,7 @@ bool ReadExactly(const mftlib::platform::File* file, uint8_t* target, const size
 // allocated record size at byte 0x1C, which must be a size the parser supports and must
 // divide the file length exactly.
 DumpInspection InspectDump(const mftlib::platform::File* file) {
-    const int64_t fileSize = ShouldFailFileSize() ? -1 : mftlib::platform::size_of(file);
+    const int64_t fileSize = mftlib::platform::size_of(file);
     if (fileSize < 0) {
         return DumpInspection{L"Failed to get file size", false};
     }
@@ -249,6 +249,7 @@ EXPORT MftDumpInput* OpenMftDumpInput(const char* filePathUtf8, MftDumpInputInfo
     *info = MftDumpInputInfo{};
     return NativeBoundary(
         [&]() -> MftDumpInput* {
+            ThrowInjectedException(ExceptionTestPoint::DumpInputOpen);
             auto* file = mftlib::platform::open_read(filePathUtf8);
             const NativeScopeExit opened([&] { mftlib::platform::close_file(file); });
             if (file == nullptr) {
@@ -318,6 +319,7 @@ EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftIn
     *info = MftInlineReaderInfo{};
     return NativeBoundary(
         [&]() -> MftInlineReader* {
+            ThrowInjectedException(ExceptionTestPoint::InlineReaderOpen);
             if (input == nullptr) {
                 SetErrorMessage(info->errorMessage, L"Dump input is invalid");
                 return nullptr;

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.Extensions.Time.Testing;
@@ -7,6 +8,32 @@ namespace MFTLib.Tests;
 
 public partial class UsnJournalSyntheticTests
 {
+    [TestMethod]
+    [DataRow(6u, -1, 6u, DisplayName = "failed wait preserves its error")]
+    [DataRow(6u, -2, 6u, DisplayName = "failed cancellation preserves its error")]
+    [DataRow(6u, -3, 1u, DisplayName = "unexpected wait result reports invalid function")]
+    public async Task Watch_PendingPipeReadReportsWaitOrCancelFailure(uint injectedError, int mode, uint reportedError)
+    {
+        using var pipe = await IdleUsnPipe.CreateAsync();
+        using var cancellation = new EventWaitHandle(true, EventResetMode.ManualReset);
+        NativeTestHooks.NativeSetUsnIoFailError(injectedError, mode);
+
+        var resultPointer = MFTLibNative.NativeWatchUsnJournalBatchCancelable(pipe.Handle, Cursor.NextUsn,
+            Cursor.JournalIdentifier, cancellation.SafeWaitHandle);
+        Assert.AreNotEqual(IntPtr.Zero, resultPointer);
+        try
+        {
+            var result = Marshal.PtrToStructure<UsnJournalResultNative>(resultPointer);
+            Assert.AreEqual($"FSCTL_READ_USN_JOURNAL watch failed. Error: {reportedError}", result.ErrorMessage);
+            Assert.AreEqual(0UL, result.EntryCount);
+            Assert.AreEqual(Cursor.NextUsn, result.NextUsn);
+        }
+        finally
+        {
+            MFTLibNative.NativeFreeUsnJournalResult(resultPointer);
+        }
+    }
+
     [TestMethod]
     public async Task Watch_AlreadyCancelled_EndsWithoutYieldingABatch()
     {

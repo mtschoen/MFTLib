@@ -10,6 +10,22 @@ namespace MFTLib.Tests;
 public sealed partial class InlineContentReaderStateTests
 {
     [TestMethod]
+    public void Read_NativeOperationThrows_ReportsFailureBeforeAnswering()
+    {
+        var path = WriteDump(1024, 64, Files(64, 32));
+        using var input = MftDumpInput.Open(path);
+        using var reader = input.OpenMftRecordReader();
+        var requests = new[] { new MftRecordReadRequest(20, 1) };
+        NativeTestHooks.NativeSetAllocFailCountdown(NativeTestHooks.InlineReadException);
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(
+            () => reader.ReadContent(requests, (_, _, _) => Assert.Fail("The failed read must not answer."),
+                CancellationToken.None));
+
+        Assert.AreEqual("Out of memory in native operation", failure.Message);
+    }
+
+    [TestMethod]
     [DataRow(0u, 1u, DisplayName = "a file name request after a content request")]
     [DataRow(1u, 0u, DisplayName = "a content request after a file name request")]
     [DataRow(7u, 7u, DisplayName = "an unknown kind on every request")]

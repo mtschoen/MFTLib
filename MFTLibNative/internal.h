@@ -124,7 +124,7 @@ EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, uint64_t s
 EXPORT void ResetTestState();
 }
 bool ShouldFailAllocation();
-// Negative SetAllocFailCountdown modes inject exceptions without adding ABI exports.
+// Negative SetAllocFailCountdown modes select a native failure point.
 enum class ExceptionTestPoint : int8_t {
     ParseAllocation = -1,
     ThreadStart = -2,
@@ -132,7 +132,10 @@ enum class ExceptionTestPoint : int8_t {
     WorkerFailure = -4,
     ReadWorker = -5,
     UsnProcessing = -6,
-    DumpSetup = -7
+    DumpSetup = -7,
+    DumpInputOpen = -8,
+    InlineReaderOpen = -9,
+    InlineRead = -10
 };
 void ThrowInjectedException(ExceptionTestPoint point);
 // Whether the point's injection is armed and not yet consumed; reading it consumes nothing.
@@ -142,6 +145,7 @@ bool ShouldFailRead();
 // reports cancelled, so a test can cancel inside a chunk's workers.
 bool ShouldForceCancel();
 bool ShouldFailFileSize();
+bool ShouldFailFileAllocation();
 // Force the platform positioned read/write to take their failure branch, so
 // pread_at/pwrite_at error handling is coverable without a real I/O failure.
 bool ShouldFailPlatformRead();
@@ -203,6 +207,8 @@ bool UsnIoInjectSuccess(void* outBuffer, unsigned long outBufferSize, unsigned l
 bool UsnIoShouldAbortOverlapped();
 bool TryUsnWatchPipeRead(HANDLE handle, void* buffer, DWORD size, DWORD* bytesReturned, OVERLAPPED* overlapped,
                          BOOL& success);
+bool TryInjectUsnWatchWaitFailure(HANDLE handle, DWORD& waitResult);
+DWORD InjectedUsnWatchCancellationError(HANDLE handle);
 // Test seam: reports a CancelUsnJournalWatch on the test watch pipe and whether it found a request to cancel.
 void NoteUsnWatchCancel(HANDLE handle, BOOL foundRequest);
 // Test seam: reports a FreeUsnJournalResult while the test watch pipe is armed.

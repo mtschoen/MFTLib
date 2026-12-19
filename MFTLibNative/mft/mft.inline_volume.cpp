@@ -68,10 +68,14 @@ EXPORT MftInlineReader* OpenMftInlineReader(HANDLE volumeHandle, MftInlineReader
         return nullptr;
     }
     *info = MftInlineReaderInfo{};
-    return NativeBoundary([&] { return OpenVolumeInlineReader(volumeHandle, info); },
-                          [&](const wchar_t* message) -> MftInlineReader* {
-                              SetErrorMessage(info->errorMessage, message);
-                              return nullptr;
-                          });
+    return NativeBoundary(
+        [&] {
+            ThrowInjectedException(ExceptionTestPoint::InlineReaderOpen);
+            return OpenVolumeInlineReader(volumeHandle, info);
+        },
+        [&](const wchar_t* message) -> MftInlineReader* {
+            SetErrorMessage(info->errorMessage, message);
+            return nullptr;
+        });
 }
 }

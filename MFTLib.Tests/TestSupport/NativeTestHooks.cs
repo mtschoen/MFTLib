@@ -19,7 +19,12 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetMaxThreads", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetMaxThreads(uint maxThreads);
 
-    // Positive values fail the Nth allocation. Negative values inject one exception:
+    internal const int DumpInputException = -8;
+    internal const int InlineReaderException = -9;
+    internal const int InlineReadException = -10;
+    internal const int FileAllocationFailure = -11;
+
+    // Positive values fail the Nth allocation. Exception modes are consumed once:
     // -1 parse allocation, -2 third thread start, -3 USN result allocation,
     // -4 parse worker, -5 I/O worker, -6 USN processing allocation, -7 dump part allocation.
     [DllImport(LibraryName, EntryPoint = "SetAllocFailCountdown", CallingConvention = CallingConvention.Cdecl)]

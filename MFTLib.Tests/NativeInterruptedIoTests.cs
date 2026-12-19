@@ -123,14 +123,17 @@ public sealed class NativeInterruptedIoTests : IDisposable
 
     [TestMethod]
     [TestCategory("Smoke")]
-    public void Generate_GenuineWriteError_FailsOnTheFirstCall()
+    [DataRow((int)NativeTestHooks.InterruptedIoMode.GenuineError)]
+    [DataRow((int)NativeTestHooks.InterruptedIoMode.ZeroWithStaleInterrupt)]
+    public void Generate_WriteMakesNoProgress_FailsOnTheFirstCall(int mode)
     {
         var path = Path.Combine(TemporaryDirectoryPath, "failed.mft");
-        NativeTestHooks.NativeSetInterruptedIo(NativeTestHooks.InterruptedIoMode.GenuineError, 0);
+        NativeTestHooks.NativeSetInterruptedIo((NativeTestHooks.InterruptedIoMode)mode, 0);
 
         Assert.IsFalse(MFTLibNative.GenerateSyntheticMftSized(path, 100, 256, 1024));
 
         Assert.AreEqual(1, NativeTestHooks.NativeGetInterruptedIoCalls(), "a genuine error is never retried");
+        Assert.AreEqual(0L, new FileInfo(path).Length);
     }
 
     // The volume read is a plain pread, not the dump's hooked one, so the genuine error is the descriptor's own:

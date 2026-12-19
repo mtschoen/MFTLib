@@ -126,12 +126,19 @@ public sealed partial class DumpParseNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void GenerateFixtureMft_BufferAllocationFails_ReturnsFalseAndWritesNothing()
+    [DataRow(1, false, DisplayName = "buffer allocation fails before opening")]
+    [DataRow(NativeTestHooks.FileAllocationFailure, true, DisplayName = "file allocation fails after opening")]
+    public void GenerateFixtureMft_AllocationFails_ReturnsFalseAndWritesNothing(int fault, bool fileCreated)
     {
         var path = Path.Combine(TemporaryDirectoryPath, "fixture.mft");
-        NativeTestHooks.NativeSetAllocFailCountdown(1);
+        NativeTestHooks.NativeSetAllocFailCountdown(fault);
 
         Assert.IsFalse(NativeTestHooks.NativeGenerateFixtureMftUtf8(System.Text.Encoding.UTF8.GetBytes(path + '\0')));
-        Assert.IsFalse(File.Exists(path));
+        Assert.AreEqual(fileCreated, File.Exists(path));
+        if (fileCreated)
+        {
+            using var file = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.AreEqual(0L, file.Length);
+        }
     }
 }

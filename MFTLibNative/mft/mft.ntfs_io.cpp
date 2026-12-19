@@ -136,7 +136,7 @@ BOOL ReadThroughBounceBuffer(const RawVolume& volume, uint8_t* buffer, uint64_t 
         SetReadError(false);
         return FALSE;
     }
-    if (!bounce.TryReserve(static_cast<size_t>(span + memory))) {
+    if (ShouldFailAllocation() || !bounce.TryReserve(static_cast<size_t>(span + memory))) {
         SetReadError(true);
         return FALSE;
     }

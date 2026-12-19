@@ -456,6 +456,7 @@ EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCal
     result->nextRequest = request->startIndex;
     NativeBoundary(
         [&] {
+            ThrowInjectedException(ExceptionTestPoint::InlineRead);
             Call call;
             call.reader = reader;
             call.requests = request->requests;

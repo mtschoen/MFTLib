@@ -44,7 +44,7 @@ File* open_read(const char* path_utf8) {
     if (handle == INVALID_HANDLE_VALUE) {
         return nullptr;
     }
-    auto* file = new (std::nothrow) File{handle};
+    auto* file = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{handle};
     if (file == nullptr) {
         CloseHandle(handle);
     }
@@ -57,7 +57,7 @@ File* reopen_read(const File* file) {
     if (handle == INVALID_HANDLE_VALUE) {
         return nullptr;
     }
-    auto* reopened = new (std::nothrow) File{handle};
+    auto* reopened = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{handle};
     if (reopened == nullptr) {
         CloseHandle(handle);
     }
@@ -71,7 +71,7 @@ File* open_write(const char* path_utf8) {
     if (handle == INVALID_HANDLE_VALUE) {
         return nullptr;
     }
-    auto* file = new (std::nothrow) File{handle};
+    auto* file = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{handle};
     if (file == nullptr) {
         CloseHandle(handle);
     }

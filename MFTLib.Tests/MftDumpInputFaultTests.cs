@@ -95,15 +95,46 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
-    public void Open_InputAllocationFails_ThrowsIOExceptionAndReleasesTheFile()
+    [DataRow(1, "Failed to allocate dump input")]
+    [DataRow(NativeTestHooks.DumpInputException, "Out of memory in native operation")]
+    public void Open_WhenInputCannotBeCreated_ThrowsIOExceptionAndReleasesTheFile(int fault, string expected)
     {
-        NativeTestHooks.NativeSetAllocFailCountdown(1);
+        NativeTestHooks.NativeSetAllocFailCountdown(fault);
 
         var failure = Assert.ThrowsExactly<IOException>(() => MftDumpInput.Open(_path));
 
-        Assert.AreEqual("Failed to allocate dump input", failure.Message);
+        Assert.AreEqual(expected, failure.Message);
         File.Delete(_path);
         Assert.IsFalse(File.Exists(_path));
+    }
+
+    [TestMethod]
+    public void Open_PlatformFileAllocationFails_ReportsOpenFailure()
+    {
+        NativeTestHooks.NativeSetAllocFailCountdown(NativeTestHooks.FileAllocationFailure);
+
+        var failure = Assert.ThrowsExactly<IOException>(() => MftDumpInput.Open(_path));
+
+        Assert.StartsWith("Failed to open file. Error: ", failure.Message);
+    }
+
+    [TestMethod]
+    public void Parse_PlatformFileAllocationFailsOnReopen_UsesOriginalFile()
+    {
+        const uint recordsPerChunk = 16 * 1024;
+        using (var stream = File.OpenWrite(_path))
+        {
+            stream.SetLength(recordsPerChunk * 1024L);
+        }
+        using var input = MftDumpInput.Open(_path);
+        NativeTestHooks.NativeSetAllocFailCountdown(NativeTestHooks.FileAllocationFailure);
+        // A single read of the full chunk succeeds; reading it in parts hits the second-read failure.
+        NativeTestHooks.NativeSetFailPlatformRead(2);
+
+        using var result = input.Parse(new MftFileScanOptions(BufferSizeRecords: recordsPerChunk));
+
+        Assert.AreEqual(recordsPerChunk, result.TotalRecords);
+        Assert.AreEqual(7UL, result.UsedRecords);
     }
 
     [TestMethod]
@@ -225,15 +256,17 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
-    public void OpenInlineReader_ReaderAllocationFails_FailsWithTheAllocationError()
+    [DataRow(1, "Failed to allocate inline content reader")]
+    [DataRow(NativeTestHooks.InlineReaderException, "Out of memory in native operation")]
+    public void OpenInlineReader_ReaderAllocationFails_FailsWithTheAllocationError(int fault, string expected)
     {
         using var input = MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(_path), out _);
-        NativeTestHooks.NativeSetAllocFailCountdown(1);
+        NativeTestHooks.NativeSetAllocFailCountdown(fault);
 
         using var reader = MFTLibNative.OpenMftDumpInlineReader(input, out var info);
 
         Assert.IsTrue(reader.IsInvalid);
-        Assert.AreEqual("Failed to allocate inline content reader", info.ErrorMessage);
+        Assert.AreEqual(expected, info.ErrorMessage);
     }
 
     [TestMethod]

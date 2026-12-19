@@ -8,15 +8,17 @@ namespace MFTLib.Tests;
 public sealed partial class InlineContentReaderStateTests
 {
     [TestMethod]
-    public void OpenVolumeReader_ReaderAllocationFails_FailsWithTheAllocationErrorAndNoReader()
+    [DataRow(1, "Failed to allocate inline content reader")]
+    [DataRow(NativeTestHooks.InlineReaderException, "Out of memory in native operation")]
+    public void OpenVolumeReader_ReaderAllocationFails_FailsWithTheAllocationErrorAndNoReader(int fault, string expected)
     {
         using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(64));
-        NativeTestHooks.NativeSetAllocFailCountdown(1);
+        NativeTestHooks.NativeSetAllocFailCountdown(fault);
 
         using var failed = MFTLibNative.OpenMftInlineReader(volume.Handle, out var failure);
 
         Assert.IsTrue(failed.IsInvalid);
-        Assert.AreEqual("Failed to allocate inline content reader", failure.ErrorMessage);
+        Assert.AreEqual(expected, failure.ErrorMessage);
         Assert.AreEqual(0UL, failure.TotalRecords);
     }
 }

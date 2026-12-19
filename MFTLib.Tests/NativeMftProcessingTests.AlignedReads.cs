@@ -10,6 +10,19 @@ namespace MFTLib.Tests;
 // clusters, so 512 is an alignment the records keep and 4096 one they do not.
 public partial class NativeMftProcessingTests
 {
+    [TestMethod]
+    public void Scan_BootSectorBounceAllocationFails_ReportsOutOfMemory()
+    {
+        var image = BuildBootSector();
+        NativeTestHooks.NativeSetAllocFailCountdown(2); // The parse result is allocated before the boot sector read.
+
+        var result = ParseImageUnderAlignment(image, 4096);
+
+        var outOfMemory = OperatingSystem.IsWindows() ? 8 : 12;
+        Assert.AreEqual($"Failed to read boot sector. Error: {outOfMemory}", result.ErrorMessage);
+        Assert.AreEqual(0UL, result.UsedRecords);
+    }
+
     static (ulong Number, ulong Parent, string Name, long Size, ushort Sequence)[] ScanImage(string path)
     {
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);

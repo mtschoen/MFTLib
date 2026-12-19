@@ -25,7 +25,7 @@ File* open_read(const char* path_utf8) {
         return nullptr;
     }
     posix_fadvise(fileDescriptor, 0, 0, POSIX_FADV_SEQUENTIAL);
-    auto* file = new (std::nothrow) File{fileDescriptor};
+    auto* file = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{fileDescriptor};
     if (file == nullptr) {
         ::close(fileDescriptor);
     }
@@ -37,7 +37,7 @@ File* reopen_read(const File* file) {
     if (fileDescriptor < 0) {
         return nullptr;
     }
-    auto* reopened = new (std::nothrow) File{fileDescriptor};
+    auto* reopened = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{fileDescriptor};
     if (reopened == nullptr) {
         ::close(fileDescriptor);
     }
@@ -52,7 +52,7 @@ File* open_write(const char* path_utf8) {
     if (fileDescriptor < 0) {
         return nullptr;
     }
-    auto* file = new (std::nothrow) File{fileDescriptor};
+    auto* file = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{fileDescriptor};
     if (file == nullptr) {
         ::close(fileDescriptor);
     }
@@ -61,7 +61,7 @@ File* open_write(const char* path_utf8) {
 
 int64_t size_of(const File* file) {
     struct stat fileStat{};
-    if (::fstat(file->fileDescriptor, &fileStat) != 0) {
+    if (ShouldFailFileSize() || ::fstat(file->fileDescriptor, &fileStat) != 0) {
         return -1;
     }
     return static_cast<int64_t>(fileStat.st_size);

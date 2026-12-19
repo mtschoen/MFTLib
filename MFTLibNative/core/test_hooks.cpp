@@ -21,13 +21,14 @@ namespace {
 unsigned g_maximumThreads = 0;
 int g_allocationFailureCountdown = 0;
 std::atomic g_exceptionMode{0};
+constexpr int FileAllocationFailureMode = -11;
 std::atomic g_threadStartCountdown{0};
 int g_readFailCountdown = 0;
 // SetReadFailMask: which reads fail, and how many reads ShouldFailRead has seen since it was armed.
 uint64_t g_readFailMask = 0;
 uint64_t g_readFailMaskCalls = 0;
 int g_failFileSize = 0;
-int g_failPlatformReadCountdown = 0;
+std::atomic<int> g_failPlatformReadCountdown{0};
 int g_failPlatformWrite = 0;
 #ifndef _WIN32
 // Interrupted positioned I/O: the mode (see InterruptedIoMode in internal.h), the interruptions still to
@@ -62,6 +63,10 @@ void ClearRecordedParseThreadCounts() {
 std::atomic g_cancelCheckCountdownArmed{false};
 std::atomic g_cancelCheckCountdown{0};
 #ifdef _WIN32
+// Negative SetUsnIoFailError countdowns apply only to the overlapped watch pipe.
+constexpr int UsnWatchWaitFailed = -1;
+constexpr int UsnWatchCancelFailed = -2;
+constexpr int UsnWatchUnexpectedWaitResult = -3;
 DWORD g_usnIoFailError = 0;
 int g_usnIoFailCountdown = 0;
 // Ring queue of synthetic IOCTL success responses (buffers owned by the caller).
@@ -176,11 +181,11 @@ bool ShouldFailRead() {
 
 bool ShouldFailFileSize() { return g_failFileSize != 0; }
 
+bool ShouldFailFileAllocation() { return g_exceptionMode.load(std::memory_order_relaxed) == FileAllocationFailureMode; }
+
 bool ShouldFailPlatformRead() {
-    if (g_failPlatformReadCountdown <= 0) {
-        return false;
-    }
-    return --g_failPlatformReadCountdown == 0;
+    return g_failPlatformReadCountdown.load(std::memory_order_relaxed) > 0 &&
+           g_failPlatformReadCountdown.fetch_sub(1, std::memory_order_relaxed) == 1;
 }
 
 bool ShouldFailPlatformWrite() { return g_failPlatformWrite != 0; }
@@ -296,6 +301,23 @@ bool TryUsnWatchPipeRead(const HANDLE handle, void* buffer, const DWORD size, DW
     }
     SetLastError(error);
     return true;
+}
+
+bool TryInjectUsnWatchWaitFailure(const HANDLE handle, DWORD& waitResult) {
+    const int mode = g_usnIoFailCountdown;
+    if ((mode != UsnWatchWaitFailed && mode != UsnWatchUnexpectedWaitResult) || FindUsnWatchPipe(handle) == nullptr) {
+        return false;
+    }
+    waitResult = mode == UsnWatchWaitFailed ? WAIT_FAILED : WAIT_TIMEOUT;
+    SetLastError(g_usnIoFailError);
+    return true;
+}
+
+DWORD InjectedUsnWatchCancellationError(const HANDLE handle) {
+    if (g_usnIoFailCountdown == UsnWatchCancelFailed && FindUsnWatchPipe(handle) != nullptr) {
+        return g_usnIoFailError;
+    }
+    return ERROR_SUCCESS;
 }
 
 void NoteUsnWatchCancel(const HANDLE handle, const BOOL foundRequest) {

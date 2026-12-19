@@ -114,14 +114,29 @@ BOOL UsnGetOverlappedResult(const HANDLE handle, const LPOVERLAPPED overlapped, 
     return GetOverlappedResult(handle, overlapped, bytesReturned, wait);
 }
 
+DWORD WaitForWatchRead(const HANDLE volumeHandle, const std::array<HANDLE, 2>& events) {
+    DWORD injectedResult = 0;
+    if (TryInjectUsnWatchWaitFailure(volumeHandle, injectedResult)) {
+        return injectedResult;
+    }
+    return WaitForMultipleObjects(static_cast<DWORD>(events.size()), events.data(), FALSE, INFINITE);
+}
+
+DWORD CancelWatchRead(const HANDLE volumeHandle, OVERLAPPED* overlapped) {
+    // Cancel the real pipe I/O even when the test reports a cancellation error.
+    const BOOL cancelled = CancelIoEx(volumeHandle, overlapped);
+    const DWORD error = cancelled != FALSE ? ERROR_SUCCESS : GetLastError();
+    const DWORD injectedError = InjectedUsnWatchCancellationError(volumeHandle);
+    return injectedError != ERROR_SUCCESS ? injectedError : error;
+}
+
 BOOL CompleteWatchRead(const HANDLE volumeHandle, OVERLAPPED* overlapped, DWORD* bytesReturned,
                        const HANDLE cancellationEvent) {
     if (cancellationEvent != nullptr) {
         const std::array<HANDLE, 2> events = {cancellationEvent, overlapped->hEvent};
-        const DWORD waitResult = WaitForMultipleObjects(2, events.data(), FALSE, INFINITE);
+        const DWORD waitResult = WaitForWatchRead(volumeHandle, events);
         if (waitResult == WAIT_OBJECT_0) {
-            const BOOL cancelled = CancelIoEx(volumeHandle, overlapped);
-            const DWORD cancellationError = cancelled != FALSE ? ERROR_SUCCESS : GetLastError();
+            const DWORD cancellationError = CancelWatchRead(volumeHandle, overlapped);
             const BOOL completed = UsnGetOverlappedResult(volumeHandle, overlapped, bytesReturned, TRUE);
             const DWORD completionError = completed != FALSE ? ERROR_SUCCESS : GetLastError();
             if (cancellationError != ERROR_SUCCESS && cancellationError != ERROR_NOT_FOUND) {
