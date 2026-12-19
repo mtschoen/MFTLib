@@ -165,4 +165,91 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             EnumerationWalkLimit.Hooks.ResetToDefaults();
         }
     }
+
+    sealed class OverlongEntryDirectorySource(string rootPath) : IDirectorySource
+    {
+        readonly string _entryName = new('x', NamePool.MaximumNameLengthUnits + 1);
+
+        public void Read<TConsumer>(string path, TConsumer consumer) where TConsumer : struct, IDirectoryEntryConsumer
+        {
+            consumer.BeforeAdvance();
+            if (string.Equals(path, rootPath, DirectoryPathPolicy.Comparison))
+            {
+                var entry = new DirectoryEntry(_entryName, isDirectory: false, FileAttributes.Normal, 0,
+                    MemoryDirectoryTree.DefaultLastWriteTimeUtc);
+                consumer.Accept(in entry);
+                consumer.BeforeAdvance();
+            }
+        }
+
+        public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc)
+        {
+            attributes = FileAttributes.Directory;
+            lastWriteTimeUtc = MemoryDirectoryTree.DefaultLastWriteTimeUtc;
+            return string.Equals(path, rootPath, DirectoryPathPolicy.Comparison);
+        }
+    }
+
+    /// <summary>
+    ///     A walk whose exhausted region is already at its layout ceiling cannot grow any further: growth returns null,
+    ///     the walk stops with the capacity-exhausted flag set, and no replacement block is created.
+    /// </summary>
+    [TestMethod]
+    public async Task Rescan_AtTheSlotCapacityCeiling_StopsWithoutGrowing_Issue1557()
+    {
+        var directorySource = new OverlongEntryDirectorySource(TreeRoot);
+        var store = new SparseBlockStore();
+        var diagnostics = new List<string>();
+        var volume = new VolumeKey('T');
+        var options = SyntheticVolumeFacts.Apply(new FileIndexOptions
+        {
+            Root = volume,
+            Producer = ProducerSelection.WalkOnly,
+            CacheDirectory = CacheDirectoryPath,
+            BlockStore = store,
+            Diagnostics = diagnostics.Add,
+            DirectorySource = directorySource
+        }, UniqueVolumeSerial, volume: volume, volumeRootDirectory: TreeRoot);
+
+        store.PrepareDirectory(CacheDirectoryPath);
+        var canonicalPath = TestBlocks.CanonicalPath(CacheDirectoryPath, volume, UniqueVolumeSerial);
+        var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
+        var scanShape = ScanShape.For(resolved, options);
+        using (var seed = BlockFile.Create(new BlockFileCreateOptions
+        {
+            Path = canonicalPath,
+            Root = volume,
+            VolumeSerial = UniqueVolumeSerial,
+            ProducerKind = ProducerKind.Enumeration,
+            Store = store,
+            SlotCapacity = int.MaxValue - 1,
+            NameEntryCapacity = 69_632,
+            NamePoolCapacity = 1_671_168,
+            DeltaCapacity = 65_536,
+            ScanShape = scanShape
+        }))
+        {
+            var writer = new BlockWriter(seed);
+            Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, TreeRoot,
+                new RowColumns(0, RowFlags.InUse | RowFlags.Directory, (uint)FileAttributes.Directory, 0,
+                    MemoryDirectoryTree.DefaultLastWriteTimeUtc.Ticks, 0)));
+            writer.MarkCapacityExhausted();
+            writer.Complete(MemoryDirectoryTree.DefaultLastWriteTimeUtc, rangeFlushed: null,
+                cancellationToken: TestContext.CancellationToken);
+        }
+
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        Assert.AreEqual(int.MaxValue - 1, (int)index.CurrentBlock!.Block.SlotCapacity,
+            "the warm open adopts the ceiling-sized cached block");
+
+        var rescan = await index.RescanAsync(TestContext.CancellationToken);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, rescan.Outcome);
+        Assert.IsTrue(index.Status.Block!.IsCapacityExhausted,
+            "refusing to grow at the ceiling leaves the rescanned block marked capacity exhausted");
+        Assert.AreEqual(1u, index.Status.Block.LiveRowCount, "the walk stopped on the unstoreable entry");
+        Assert.IsFalse(diagnostics.Any(line => line.StartsWith("Grew block file", StringComparison.Ordinal)),
+            "no growth replacement is created once the exhausted region is at its ceiling");
+        Assert.IsEmpty(CacheFiles("*.growing-*"));
+    }
 }

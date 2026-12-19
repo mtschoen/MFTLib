@@ -382,4 +382,79 @@ public partial class FileIndexWatchRecoveryTests
             harness.Dispose();
         }
     }
+
+    [TestMethod]
+    public async Task ArrivalWhileClosing_IsIgnoredUntilDisposalReleasesTheSubscription_Issue1557()
+    {
+        using var harness = new WatchHarness('T');
+        await ExhaustRetriesWhileAbsentAsync(harness, Token);
+        var index = harness.IndexFor('T');
+        var registration = harness.ArrivalRegistration;
+        Action raiseArrival = harness.RaiseVolumeArrival;
+        var heldAfterArrivalWhileClosing = false;
+        index.Hooks.DisposedFlagSet = () =>
+        {
+            raiseArrival();
+            heldAfterArrivalWhileClosing = registration.IsHeld;
+        };
+
+        await index.DisposeAsync().AsTask().WaitAsync(Token);
+
+        Assert.IsTrue(heldAfterArrivalWhileClosing,
+            "an arrival once closing has begun returns early without touching the subscription");
+        Assert.IsFalse(registration.IsHeld, "disposal releases the arrival subscription");
+        Assert.AreEqual(1, harness.RecoveryCount('T'));
+    }
+
+    [TestMethod]
+    public async Task ArrivalPendingAtRecoveryEndWhileClosing_IsNotRevivedAndReleasesSubscription_Issue1557()
+    {
+        using var harness = await WatchHarness.StartedAsync('T', Token);
+        var index = harness.IndexFor('T');
+        var registration = harness.ArrivalRegistration;
+        Action raiseArrival = harness.RaiseVolumeArrival;
+        var secondScan = harness.TrackGate();
+        var disposedFlagSet = harness.TrackGate();
+        harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("T vanished mid-scan")),
+            new WatchHarnessScan(Failure: new IOException("T vanished again"), Hold: secondScan));
+
+        var revivedDuringClosing = false;
+        var heldAtCompletion = true;
+        index.Hooks.DisposedFlagSet = () =>
+        {
+            disposedFlagSet.MarkEntered();
+            disposedFlagSet.WaitForRelease(Token);
+        };
+        index.Hooks.RecoveryCompletionWrapper = complete =>
+        {
+            try
+            {
+                revivedDuringClosing = index.TryGetRecoveryCompletionForTest(out _);
+                heldAtCompletion = registration.IsHeld;
+                complete();
+            }
+            finally
+            {
+                disposedFlagSet.Release();
+            }
+        };
+
+        Task? disposal = null;
+        harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
+        await secondScan.Entered.WaitAsync(Token);
+        harness.OnNextProbeAfterCapture(() =>
+        {
+            raiseArrival();
+            disposal = Task.Run(() => index.DisposeAsync().AsTask(), CancellationToken.None);
+            disposedFlagSet.Entered.Wait(Token);
+        });
+        secondScan.Release();
+
+        await harness.WaitForRecoveryAsync('T');
+        await disposal!.WaitAsync(Token);
+
+        Assert.IsFalse(revivedDuringClosing, "closing makes the pending arrival ineligible to revive a recovery");
+        Assert.IsFalse(heldAtCompletion, "ineligible revival releases the arrival subscription");
+        Assert.AreEqual(1, harness.RecoveryCount('T'));
+    }
 }

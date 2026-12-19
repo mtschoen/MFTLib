@@ -37,11 +37,14 @@ sealed partial class WatchHarness
     ///     returned, makes the volume present and raises its arrival: the volume comes back behind
     ///     the back of a probe that still reports it absent.
     /// </summary>
-    public void ReturnVolumeDuringNextProbe(char driveLetter) => Volatile.Write(ref _afterVolumeFactsCaptured, () =>
+    public void ReturnVolumeDuringNextProbe(char driveLetter) => OnNextProbeAfterCapture(() =>
     {
         SetVolumeAbsent(driveLetter, absent: false);
         RaiseVolumeArrival();
     });
+
+    /// <summary>Runs <paramref name="action" /> inside the next volume facts read, after the facts are captured.</summary>
+    public void OnNextProbeAfterCapture(Action action) => Volatile.Write(ref _afterVolumeFactsCaptured, action);
 
     /// <summary>Every line the indices reported to <see cref="FileIndexOptions.Diagnostics" />.</summary>
     public IReadOnlyCollection<string> Diagnostics => _diagnostics;

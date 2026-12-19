@@ -334,4 +334,127 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fixture.Faults.Single().Kind);
         Assert.AreEqual("far.txt", fixture.Changes.Single().Entry.Name);
     }
+
+    /// <summary>
+    ///     A name pool already at its maximum capacity whose referenced names fill it causes the batch growth planner
+    ///     to clamp; the batch path remembers that clamp on the lineage and reuses it for later refusals.
+    /// </summary>
+    [TestMethod]
+    public async Task ANamePoolAtItsClamp_RemembersTheClampThroughTheBatchPath_Issue1557()
+    {
+        using var cacheDirectory = new TempDirectory();
+        var store = new SparseBlockStore();
+        var watches = new ScriptedWatchSource();
+        var diagnostics = new ConcurrentQueue<string>();
+        var faults = new ConcurrentQueue<WatchFault>();
+        var source = new MftIndexSource(ProduceClampedNamePoolBlock,
+            SyntheticIndexSource.Create(producer: null, watches).WatchSource);
+        var options = SyntheticVolumeFacts.Apply(new FileIndexOptions
+        {
+            Root = Volume,
+            Producer = ProducerSelection.Automatic,
+            CacheDirectory = cacheDirectory.Path,
+            CacheMode = CacheMode.Persistent,
+            BlockStore = store,
+            MftSource = source,
+            Diagnostics = diagnostics.Enqueue,
+            DirectorySource = MemoryTree
+        }, UniqueVolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot);
+
+        await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        index.WatchFaulted += faults.Enqueue;
+        var start = await index.StartWatchingAsync(TestContext.CancellationToken);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, start.Outcome);
+        var watch = await watches.WaitForStartAsync(Volume, 1, TestContext.CancellationToken);
+
+        await watch.PublishBatchAsync([CreateRecord(32_800, "first-overflow.txt", 4100)],
+            Cursor(5000), TestContext.CancellationToken);
+
+        var fault = faults.Single();
+        Assert.AreEqual(WatchFaultKind.CapacityExhausted, fault.Kind);
+        Assert.IsInstanceOfType<InvalidOperationException>(fault.Exception);
+        StringAssert.Contains(fault.Exception.Message, "name pool region is at its clamp");
+        Assert.AreSame(fault.Exception, index.CurrentBlock!.Mapped.Capacity.ClampFor(WriteRefusal.NamePool),
+            "TryGrow remembers a non-Slots clamp on the lineage");
+        Assert.IsTrue(index.Status.Block!.IsCapacityExhausted);
+
+        await watch.PublishBatchAsync([CreateRecord(32_801, "second-overflow.txt", 5100)],
+            Cursor(6000), TestContext.CancellationToken);
+
+        Assert.HasCount(1, faults, "the lineage notifies once");
+        Assert.AreSame(fault.Exception, index.CurrentBlock.Mapped.Capacity.ClampFor(WriteRefusal.NamePool));
+        Assert.AreEqual(2, diagnostics.Count(line => line.StartsWith("Skipped journal record", StringComparison.Ordinal)));
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(TestContext.CancellationToken)).Outcome);
+    }
+
+    static Task<MftBlockProduceResult> ProduceClampedNamePoolBlock(MftBlockProduceRequest request,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new MftBlockProduceResult(CreateClampedNamePoolBlock(request, cancellationToken),
+            SkippedRecordCount: 0));
+
+    static BlockFile CreateClampedNamePoolBlock(MftBlockProduceRequest request, CancellationToken cancellationToken)
+    {
+        const uint fullLengthEntryCount = 32_768;
+        const uint totalNameEntries = fullLengthEntryCount + 2; // 1 for ".", 32768 max UTF-16, 1 tail UTF-16
+        const ushort tailEntryUnits = 30_719; // 1 + 1 pad + 32768 * 65534 + 61438 == BlockLayout.MaximumNamePoolCapacity
+        var block = BlockFile.Create(new BlockFileCreateOptions
+        {
+            Path = request.BlockPath,
+            Root = request.Volume,
+            VolumeSerial = request.VolumeSerial,
+            ProducerKind = ProducerKind.Mft,
+            Store = request.Store,
+            RootRow = RootRow,
+            SlotCapacity = 33_000,
+            NameEntryCapacity = 33_000,
+            NamePoolCapacity = BlockLayout.MaximumNamePoolCapacity,
+            DeltaCapacity = 16,
+            DeleteOnClose = request.DeleteOnClose,
+            Diagnostics = request.Diagnostics,
+            CacheTag = request.CacheTag,
+            ScanShape = request.ScanShape
+        });
+        try
+        {
+            var writer = new BlockWriter(block);
+            Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(RootRow, ".",
+                new RowColumns(RootRow, RowFlags.InUse | RowFlags.Directory, (uint)FileAttributes.Directory, 0,
+                    Moment.Ticks, 1)));
+            var entries = block.NameEntries;
+            var rows = block.Rows;
+            for (var index = 0u; index < fullLengthEntryCount; index++)
+            {
+                var nameId = index + 2;
+                var rowIndex = RootRow + 1 + index;
+                entries[(int)nameId] = new NameEntry
+                {
+                    PoolOffsetBytes = 2,
+                    LengthAndEncoding = 0x8000 | NamePool.MaximumNameLengthUnits
+                };
+                rows[(int)rowIndex].ParentRow = RootRow;
+                MFTLib.Index.FileRow.WriteDescriptorWord(ref rows[(int)rowIndex], nameId, RowFlags.InUse);
+            }
+
+            const uint tailRowIndex = RootRow + 1 + fullLengthEntryCount;
+            entries[(int)totalNameEntries] = new NameEntry
+            {
+                PoolOffsetBytes = 2,
+                LengthAndEncoding = 0x8000 | tailEntryUnits
+            };
+            rows[(int)tailRowIndex].ParentRow = RootRow;
+            MFTLib.Index.FileRow.WriteDescriptorWord(ref rows[(int)tailRowIndex], totalNameEntries, RowFlags.InUse);
+
+            block.PublishRowCount(tailRowIndex + 1);
+            block.PublishNameEntryCount(totalNameEntries);
+            block.PublishNamePoolUsed(BlockLayout.MaximumNamePoolCapacity);
+            writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, StartUsn));
+            writer.Complete(Moment, rangeFlushed: null, cancellationToken: cancellationToken);
+            return block;
+        }
+        catch
+        {
+            block.Dispose();
+            throw;
+        }
+    }
 }
