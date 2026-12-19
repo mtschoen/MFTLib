@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -87,9 +88,36 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
     public async Task OpenAsync_DisabledCacheMode_CancelledMidScan_DeletesTheTempBlockImmediately()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-        var options = Options(cacheDisabled: true, progress: new CancelOnFirstReport(cancellationTokenSource));
+        var cancellationToken = cancellationTokenSource.Token;
+        Func<Task> cancelAsync = cancellationTokenSource.CancelAsync;
+        var callbackGate = new TestGate();
+        var cancelling = Task.CompletedTask;
+        var progress = new SynchronousProgress<IndexScanProgress>(sample =>
+        {
+            if (sample.Phase != IndexScanPhase.Enumerating || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
 
-        await AssertThrowsCancellation(() => FileIndex.OpenAsync(options, cancellationTokenSource.Token));
+            // Cancellation runs callbacks newest first. Hold propagation to the open's linked token
+            // while the scan settles, even though the caller's token is already cancelled.
+            _ = cancellationToken.Register(() => callbackGate.WaitForRelease(TestContext.CancellationToken));
+            cancelling = cancelAsync();
+        });
+        var options = Options(cacheDisabled: true, progress: progress);
+
+        try
+        {
+            await AssertThrowsCancellation(async () =>
+            {
+                await using var index = await FileIndex.OpenAsync(options, cancellationToken);
+            });
+        }
+        finally
+        {
+            callbackGate.Release();
+            await cancelling;
+        }
 
         // The scratch block's name is in the system temp directory, in the store the test opens over (the file system here).
         Assert.IsEmpty(CacheStore.EnumerateEntries(Path.GetTempPath(),

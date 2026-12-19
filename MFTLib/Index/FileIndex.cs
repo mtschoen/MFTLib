@@ -180,6 +180,11 @@ public sealed partial class FileIndex : IAsyncDisposable
         try
         {
             await index.SettleAsync(cancellationToken).ConfigureAwait(false);
+            lock (index.StateLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                index._view.CompleteOpenLocked();
+            }
         }
         catch
         {
@@ -195,10 +200,6 @@ public sealed partial class FileIndex : IAsyncDisposable
             throw;
         }
 
-        lock (index.StateLock)
-        {
-            index._view.CompleteOpenLocked();
-        }
         return index;
     }
 }
