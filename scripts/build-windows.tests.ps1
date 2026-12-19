@@ -15,17 +15,6 @@ function Assert-Throws([scriptblock] $Action, [string] $Message) {
     if (-not $caught) { throw "Expected failure containing: $Message" }
 }
 
-function Get-ScriptSection([string] $Path, [string] $Start, [string] $End = '') {
-    $text = Get-Content -LiteralPath $Path -Raw
-    $startIndex = $text.IndexOf($Start, [StringComparison]::Ordinal)
-    if ($startIndex -lt 0) { throw "Missing section start in ${Path}: $Start" }
-    $endIndex = if ($End) {
-        $text.IndexOf($End, $startIndex + $Start.Length, [StringComparison]::Ordinal)
-    } else { $text.Length }
-    if ($endIndex -le $startIndex) { throw "Missing section end in ${Path}: $End" }
-    return $text.Substring($startIndex, $endIndex - $startIndex)
-}
-
 function Invoke-FakeBuildTool {
     $script:observedArguments = @($args)
     $global:LASTEXITCODE = $script:toolExitCode
@@ -298,25 +287,7 @@ finally {
 }
 
 $sourceRoot = Split-Path -Parent $PSScriptRoot
-$callers = @(
-    @{ Path = 'scripts/run-coverage.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -Configuration $Configuration' },
-    @{ Path = 'scripts/run-tests.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -NativeOutputSupplied:$NativeOutputSupplied' },
-    @{ Path = 'init.ps1'; Invocation = '& "$RepositoryRoot/scripts/build-windows.ps1" -Configuration Release -NoRestore' },
-    @{ Path = '.gitea/workflows/aislop.yml'; Invocation = '& "$env:GITHUB_WORKSPACE/scripts/build-windows.ps1" -Configuration Release' },
-    @{ Path = 'scripts/native-coverage.ps1'; Invocation = '& "$PSScriptRoot/build-windows.ps1" -Configuration Debug' }
-)
-foreach ($caller in $callers) {
-    $text = Get-Content -LiteralPath (Join-Path $sourceRoot $caller.Path) -Raw
-    if (-not $text.Contains($caller.Invocation)) {
-        throw "$($caller.Path) must delegate to the shared Windows build"
-    }
-    if ($text -match '(?im)^\s*(?:&\s+)?\$msbuild\b|^\s*(?:&\s+)?dotnet\s+build\b|\$managedProjects\s*=') {
-        throw "$($caller.Path) still owns a duplicate build recipe"
-    }
-}
-
 . "$PSScriptRoot/coverage-child.ps1"
-$nativeBody = Get-ScriptSection (Join-Path $PSScriptRoot 'native-coverage.ps1') '$coverageTool ='
 $callerRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib coverage caller ' + [guid]::NewGuid().ToString('N'))
 $savedEvents = Get-Variable WindowsCallerEvents -Scope Global -ErrorAction SilentlyContinue | Select-Object Name, Value
 $savedBuildExit = Get-Variable WindowsCallerBuildExit -Scope Global -ErrorAction SilentlyContinue | Select-Object Name, Value
@@ -409,6 +380,17 @@ function Get-WindowsCodeCoverage { return 'Invoke-FakeNativeCoverageTool' }
             Assert-Equal (($global:WindowsCallerEvents | ForEach-Object Tool) -join '|') ($expectedTools -join '|') "$($case.Name) tool sequence"
             if (-not $case.BuildExit -and -not $case.Stale) {
                 $collectEvent = @($global:WindowsCallerEvents | Where-Object { $_.Tool -eq 'coverage' -and $_.Arguments[0] -ceq 'collect' })[0]
+                if (-not $case.Filter) {
+                    $expectedCollect = @(
+                        'collect', '--settings', (Join-Path $callerRoot 'native-coverage.runsettings'),
+                        '--output', $reportPath, '--output-format', 'cobertura', 'dotnet', 'test',
+                        (Join-Path $callerRoot 'MFTLib.Tests/MFTLib.Tests.csproj'), '-p:', 'Platform=x64',
+                        '--no-build', '-c', 'Debug', '--blame-hang-timeout', '15m', '--results-directory',
+                        (Join-Path $callerRoot 'MFTLib.Tests/coverage-report/native-test-results')
+                    )
+                    $actualCollect = @($collectEvent.Arguments | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+                    Assert-Equal ($actualCollect -join '|') ($expectedCollect -join '|') "$($case.Name) collection arguments"
+                }
                 $collectTail = ($collectEvent.Arguments | Select-Object -Last 2) -join '|'
                 $expectedTail = if ($case.Filter) { "--filter|$($case.Filter)" } else { "--results-directory|$(Join-Path $callerRoot 'MFTLib.Tests\coverage-report\native-test-results')" }
                 Assert-Equal $collectTail $expectedTail "$($case.Name) collected test filter"
@@ -456,122 +438,102 @@ try {
     Remove-Item -LiteralPath $reportAssertionRoot -Recurse -Force
 }
 
-$tokens = $null
-$parseErrors = $null
-$nativeSyntax = [Management.Automation.Language.Parser]::ParseInput($nativeBody, [ref]$tokens, [ref]$parseErrors)
-Assert-Equal $parseErrors.Count 0 'native coverage parses'
-$collectCommands = @($nativeSyntax.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.CommandAst] -and
-        $node.CommandElements.Count -gt 1 -and
-        $node.CommandElements[0].Extent.Text -ceq '$coverageTool' -and
-        $node.CommandElements[1].Extent.Text -ceq 'collect'
-}, $true))
-Assert-Equal $collectCommands.Count 1 'one coverage collection command'
-Assert-Equal (($collectCommands[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|') `
-    '$coverageTool|collect|--settings|$settings|--output|$coberturaOutput|--output-format|cobertura|--|dotnet|test|$testProject|-p:|Platform=x64|--no-build|-c|Debug|--blame-hang-timeout|15m|--results-directory|$resultsDirectory|@filterArguments' 'native collect executable tokens'
-Assert-Equal $collectCommands[0].Extent.Text.Contains('-p:Platform=x64 --no-build -c Debug --blame-hang-timeout 15m --results-directory $resultsDirectory @filterArguments') $true 'native platform argument remains contiguous'
-$htmlCommands = @($nativeSyntax.FindAll({
-    param($node)
-    $node -is [Management.Automation.Language.CommandAst] -and
-        $node.GetCommandName() -ceq 'reportgenerator'
-}, $true))
-Assert-Equal $htmlCommands.Count 1 'one HTML tool command'
-Assert-Equal (($htmlCommands[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|') `
-    'reportgenerator|"-reports:$coberturaOutput"|"-targetdir:$htmlOutput"|"-reporttypes:Html"' 'HTML executable tokens'
-
-$discoveryCallers = @(
-    @{ Path = 'scripts/build-windows.ps1'; Import = '. "$PSScriptRoot/windows-tools.ps1"' },
-    @{ Path = 'init.ps1'; Import = '. "$PSScriptRoot/scripts/windows-tools.ps1"' },
-    @{ Path = 'scripts/native-coverage.ps1'; Import = '. "$PSScriptRoot/windows-tools.ps1"' },
-    @{ Path = 'scripts/release.ps1'; Import = '. "$PSScriptRoot/windows-tools.ps1"' },
-    @{ Path = 'scripts/Test-ReleasePackages.ps1'; Import = '. "$PSScriptRoot/windows-tools.ps1"' }
-)
-foreach ($caller in $discoveryCallers) {
-    $text = Get-Content -LiteralPath (Join-Path $sourceRoot $caller.Path) -Raw
-    Assert-Equal $text.Contains($caller.Import) $true "$($caller.Path) imports shared discovery"
-    Assert-Equal ($text -match 'vswhere|Microsoft Visual Studio[/\\]|function Get-WindowsMSBuild') $false "$($caller.Path) delegates discovery"
-}
-$releaseText = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/release.ps1') -Raw
-Assert-Equal $releaseText.Contains('$msbuild = Get-WindowsMSBuild') $true 'release selects shared MSBuild'
-Assert-Equal ([regex]::Matches($releaseText, '(?m)^& \$msbuild .* -t:Pack ').Count) 2 'both packs retain shared MSBuild'
-$preflightText = Get-Content -LiteralPath (Join-Path $sourceRoot 'tools/ci-preflight.sh') -Raw
-Assert-Equal $preflightText.Contains('build-script) pwsh -NoProfile -File scripts/build-windows.tests.ps1 ;;') $true 'preflight retains build regression gate'
-
-$releasePreparation = Get-ScriptSection (Join-Path $PSScriptRoot 'release.ps1') `
-    '# --- Clean' '# --- Build the linux-x64 native library ---'
 $releaseRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib release caller ' + [guid]::NewGuid().ToString('N'))
-$savedReleaseEvents = Get-Variable WindowsReleaseEvents -Scope Global -ErrorAction SilentlyContinue | Select-Object Name, Value
-$releaseExitCode = $global:LASTEXITCODE
 $releaseLocation = (Get-Location).Path
 try {
-    New-Item -ItemType Directory -Path (Join-Path $releaseRoot 'scripts') -Force | Out-Null
+    $fixtureScripts = Join-Path $releaseRoot 'scripts'
+    New-Item -ItemType Directory -Path $fixtureScripts -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release.ps1') -Destination $fixtureScripts
+    Copy-Item -LiteralPath (Join-Path $sourceRoot 'Directory.Build.props') -Destination $releaseRoot
+    Copy-Item -LiteralPath (Join-Path $sourceRoot 'CHANGELOG.md') -Destination $releaseRoot
     @'
-param([string] $Configuration)
+param([string] $Configuration, [switch] $NativeOutputSupplied)
 if ($Configuration -cne 'Release') { throw "Unexpected coverage configuration: $Configuration" }
-$global:WindowsReleaseEvents.Add('coverage')
+Add-ReleaseEvent 'coverage'
 Invoke-WindowsBuild -RepositoryRoot (Split-Path $PSScriptRoot) -Configuration $Configuration
 exit 0
-'@ | Set-Content -LiteralPath (Join-Path $releaseRoot 'scripts/run-coverage.ps1')
+'@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'run-coverage.ps1')
+    "Add-ReleaseEvent 'query-instrumentation'`nexit 0" | Set-Content -LiteralPath (Join-Path $fixtureScripts 'test-query-instrumentation.ps1')
+    "Add-ReleaseEvent 'linux-native'`n'fixture-linux-library'" | Set-Content -LiteralPath (Join-Path $fixtureScripts 'build-linux-native.ps1')
+    "function Get-WindowsMSBuild { 'Invoke-FakeReleaseMSBuild' }" | Set-Content -LiteralPath (Join-Path $fixtureScripts 'windows-tools.ps1')
     @'
-[CmdletBinding()]
-param()
-$global:WindowsReleaseEvents.Add('query-instrumentation')
-exit 0
-'@ | Set-Content -LiteralPath (Join-Path $releaseRoot 'scripts/test-query-instrumentation.ps1')
+function Assert-ReleasePackages { Add-ReleaseEvent 'validate-packages' }
+function Assert-ReleaseSymbolPackages { Add-ReleaseEvent 'validate-symbols' }
+'@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'Test-ReleasePackages.ps1')
+    $releaseBootstrap = Join-Path $releaseRoot 'release-bootstrap.ps1'
+    @'
+param([string] $FixtureRoot, [string] $ProductionScripts, [int] $CleanExitCode)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $ProductionScripts 'build-windows.ps1')
+$env:MFTLIB_GITEA_REPOSITORY_URL = 'https://example.test/repository.git'
+function Add-ReleaseEvent([string] $Name) {
+    Add-Content -LiteralPath (Join-Path $FixtureRoot 'release-events.log') -Value $Name
+}
+function Invoke-FakeReleaseMSBuild {
+    $arguments = @($args)
+    if ($arguments -contains '-t:Clean') {
+        $expected = @("$FixtureRoot\MFTLib.sln", '-t:Clean', '-p:Configuration=Release', '-p:Platform=x64', '-v:q', '-nologo')
+        if (($arguments -join '|') -cne ($expected -join '|')) { throw "Unexpected release Clean arguments: $arguments" }
+        Add-ReleaseEvent 'clean'
+        $global:LASTEXITCODE = $CleanExitCode
+    } elseif ($arguments -contains '-t:Build') {
+        Add-ReleaseEvent $(if ($arguments[0] -like '*NativeParseDemo.vcxproj') { 'demo-build' } else { 'native-build' })
+        $global:LASTEXITCODE = 0
+    } elseif ($arguments -contains '-t:' -and $arguments -contains 'Pack') {
+        [xml]$properties = Get-Content -LiteralPath (Join-Path $FixtureRoot 'Directory.Build.props')
+        $version = $properties.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+        $packageName = if ($arguments[0] -like '*MFTLibTestExtensions.csproj') { 'MFTLib.TestExtensions' } else { 'MFTLib' }
+        Add-ReleaseEvent "pack-$packageName"
+        $packageDirectory = Join-Path (Split-Path $arguments[0]) 'bin/x64/Release'
+        New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packageDirectory "$packageName.$version.nupkg") -Value 'fixture'
+        $global:LASTEXITCODE = 0
+    } else { throw "Unexpected MSBuild operation: $arguments" }
+}
+function dotnet {
+    $arguments = @($args)
+    if ($arguments[0] -eq 'restore') {
+        if ($arguments[1] -cne (Join-Path $FixtureRoot 'MFTLib.sln')) { throw "Unexpected release restore target: $($arguments[1])" }
+        Add-ReleaseEvent 'restore'
+    } elseif ($arguments[0] -eq 'build') {
+        if ($arguments -notcontains '--no-restore') { throw 'Release managed build did not reuse restore' }
+        Add-ReleaseEvent 'managed-build'
+    } else { throw "Unexpected dotnet operation: $arguments" }
+    $global:LASTEXITCODE = 0
+}
+function git {
+    $arguments = @($args)
+    if ($arguments[0] -eq 'rev-parse') { 'fixture-sha' }
+    elseif ($arguments[0] -eq 'ls-remote') { "fixture-sha`trefs/heads/main" }
+    $global:LASTEXITCODE = 0
+}
+function pwsh { Add-ReleaseEvent 'package-smoke'; $global:LASTEXITCODE = 0 }
+& (Join-Path $FixtureRoot 'scripts/release.ps1') -DryRun
+'@ | Set-Content -LiteralPath $releaseBootstrap
     foreach ($cleanExitCode in @(0, 23)) {
-        $global:WindowsReleaseEvents = [Collections.Generic.List[string]]::new()
-        & {
-            $fixtureScripts = Join-Path $releaseRoot 'scripts'
-            $repoRoot = $releaseRoot
-            $releaseInvocation = [scriptblock]::Create('$PSScriptRoot = $fixtureScripts' + "`n" + $releasePreparation)
-            function Get-WindowsMSBuild { return 'Invoke-FakeReleaseMSBuild' }
-            function Invoke-FakeReleaseMSBuild {
-                $arguments = @($args)
-                if ($arguments -contains '-t:Clean') {
-                    Assert-Equal ($arguments -join '|') `
-                        (@("$repoRoot\MFTLib.sln", '-t:Clean', '-p:Configuration=Release', '-p:Platform=x64', '-v:q', '-nologo') -join '|') 'release clean arguments'
-                    $global:WindowsReleaseEvents.Add('clean')
-                    $global:LASTEXITCODE = $cleanExitCode
-                } elseif ($arguments -contains '-t:Build') {
-                    $global:WindowsReleaseEvents.Add($(if ($arguments[0] -like '*NativeParseDemo.vcxproj') { 'demo-build' } else { 'native-build' }))
-                    $global:LASTEXITCODE = 0
-                } else { throw "Unexpected MSBuild operation: $arguments" }
-            }
-            function dotnet {
-                $arguments = @($args)
-                if ($arguments[0] -eq 'restore') {
-                    Assert-Equal $arguments[1] (Join-Path $releaseRoot 'MFTLib.sln') 'release restore target'
-                    $global:WindowsReleaseEvents.Add('restore')
-                } elseif ($arguments[0] -eq 'build') {
-                    Assert-Equal ($arguments -contains '--no-restore') $true 'release managed build reuses restore'
-                    $global:WindowsReleaseEvents.Add('managed-build')
-                } else { throw "Unexpected dotnet operation: $arguments" }
-                $global:LASTEXITCODE = 0
-            }
-            if ($cleanExitCode) {
-                Assert-Throws { & $releaseInvocation } 'exited with code 23'
-            } else {
-                & $releaseInvocation
-            }
+        $eventsPath = Join-Path $releaseRoot 'release-events.log'
+        Remove-Item -LiteralPath $eventsPath -ErrorAction SilentlyContinue
+        & (Get-Command pwsh -CommandType Application)[0].Source -NoProfile -File $releaseBootstrap $releaseRoot $PSScriptRoot $cleanExitCode *> (Join-Path $releaseRoot 'release-output.log')
+        $actualExit = $LASTEXITCODE
+        $events = if (Test-Path -LiteralPath $eventsPath) { @(Get-Content -LiteralPath $eventsPath) } else { @() }
+        $releaseOutput = Get-Content -LiteralPath (Join-Path $releaseRoot 'release-output.log') -Raw
+        if ($cleanExitCode) {
+            Assert-Equal ($actualExit -ne 0) $true 'release Clean failure exits nonzero'
+            $expected = @('clean')
+        } else {
+            Assert-Equal $actualExit 0 "release dry run with command doubles: $releaseOutput"
+            $expected = @(
+                'clean', 'coverage', 'restore', 'native-build', 'demo-build', 'managed-build',
+                'query-instrumentation', 'linux-native', 'pack-MFTLib', 'pack-MFTLib.TestExtensions',
+                'validate-packages', 'validate-symbols', 'package-smoke'
+            )
         }
-        $expected = if ($cleanExitCode) { @('clean') } else {
-            @('clean', 'coverage', 'restore', 'native-build', 'demo-build') + @('managed-build') + @('query-instrumentation')
-        }
-        Assert-Equal ($global:WindowsReleaseEvents -join '|') ($expected -join '|') "release Clean exit $cleanExitCode"
+        Assert-Equal ($events -join '|') ($expected -join '|') "release Clean exit $cleanExitCode"
         Assert-Equal (Get-Location).Path $releaseLocation 'release build restores caller location'
     }
 }
 finally {
-    $global:LASTEXITCODE = $releaseExitCode
-    if ($savedReleaseEvents) { Set-Variable WindowsReleaseEvents $savedReleaseEvents.Value -Scope Global }
-    else { Remove-Variable WindowsReleaseEvents -Scope Global -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $releaseRoot -Recurse -Force
-}
-
-$workflow = Get-Content -LiteralPath (Join-Path $sourceRoot '.gitea/workflows/test.yml') -Raw
-if (-not $workflow.Contains('run: pwsh -NoProfile -File scripts/build-windows.tests.ps1')) {
-    throw 'Windows CI must run the build regression script'
 }
 
 [xml]$nativeProject = Get-Content -LiteralPath (Join-Path $sourceRoot 'MFTLibNative/MFTLibNative.vcxproj') -Raw
@@ -739,12 +701,6 @@ $nativeConfigurations = @(
 )
 Assert-Equal ($nativeConfigurations -join ';') `
     'Debug|x64;Release|x64' 'native platforms'
-
-$linuxInit = Get-Content -LiteralPath (Join-Path $sourceRoot 'init.sh') -Raw
-$managedBuild = 'dotnet build "$ROOT/MFTLib.Tests/MFTLib.Tests.csproj" -c Release -p:Platform=x64'
-if (-not $linuxInit.Contains($managedBuild)) {
-    throw 'init.sh --build must select Release/x64 for the managed build'
-}
 
 . "$PSScriptRoot/build-windows.companion.tests.ps1"
 

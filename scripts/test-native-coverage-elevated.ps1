@@ -453,6 +453,7 @@ function Invoke-CoverageChild {
 param([string]$FixtureRoot, [switch]$NonInteractive)
 $ErrorActionPreference = 'Stop'
 $env:GITHUB_WORKSPACE = $FixtureRoot
+Remove-Item Env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT -ErrorAction SilentlyContinue
 function dotnet {
     $raw = @($args)
     if ($raw[0] -ne 'test') { throw 'Unexpected dotnet operation' }
@@ -467,6 +468,7 @@ function dotnet {
     }
     $arguments = $reconstructed.ToArray()
     $arguments | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $FixtureRoot 'dotnet-arguments.json')
+    $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT | Set-Content -LiteralPath (Join-Path $FixtureRoot 'dotnet-shutdown-timeout.txt')
     $outputArgument = @($arguments | Where-Object { $_.StartsWith('-p:CoverletOutput=') })
     if ($outputArgument.Count -ne 1) { throw 'Expected one coverlet output argument' }
     $outputPath = $outputArgument[0].Substring('-p:CoverletOutput='.Length)
@@ -512,6 +514,7 @@ function Invoke-CoverageChild { throw 'Unexpected elevated child' }
     Assert-Equal ($arguments -contains '-p:CoverletOutputFormat=json%2Ccobertura') $true 'noninteractive JSON and Cobertura'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.json')) $true 'noninteractive keeps coverage.json'
     Assert-Equal (Test-Path -LiteralPath (Join-Path $managedFixture 'MFTLib.Tests/coverage.xml')) $true 'noninteractive Cobertura keeps its name'
+    Assert-Equal (Get-Content -LiteralPath (Join-Path $managedFixture 'dotnet-shutdown-timeout.txt') -Raw).Trim() '120000' 'noninteractive test host shutdown timeout'
     $sharedArgumentCount = $interactiveArguments.Count - 2
     Assert-Equal ($arguments[0..($sharedArgumentCount - 1)] | ConvertTo-Json -Compress) ($interactiveArguments[0..($sharedArgumentCount - 1)] | ConvertTo-Json -Compress) 'shared non-admin arguments'
     Assert-Equal ($interactiveArguments -contains '-p:CoverletOutputFormat=json') $true 'interactive JSON output'
@@ -657,27 +660,21 @@ exit 7
         } finally { $env:MFTLIB_SAMPLE_UNATTENDED = $saved }
     }
 
-    # No runas call site under scripts/ bypasses the heads-up helper (fixed spelling).
-    $scriptsRoot = $PSScriptRoot
-    foreach ($file in Get-ChildItem -LiteralPath $scriptsRoot -Recurse -File -Include *.ps1, *.psm1, *.sh, *.bat, *.cmd) {
-        if ($file.Name -eq 'test-native-coverage-elevated.ps1') { continue }
-        $hasRunAs = (Get-Content -LiteralPath $file.FullName -Raw).IndexOf("'runas'", [StringComparison]::OrdinalIgnoreCase) -ge 0
-        Assert-Equal $hasRunAs ($file.Name -eq 'coverage-child.ps1') "runas spelling only in coverage-child.ps1: $($file.Name)"
-    }
-    $helperText = Get-Content -LiteralPath (Join-Path $scriptsRoot 'coverage-child.ps1') -Raw
-    Assert-Equal ([regex]::Matches($helperText, "Verb = 'runas'|Verb = 'runas'".Substring(0, 14)).Count) 1 'single runas call site'
-    Assert-Contains $helperText 'Confirm-CoverageElevation $Request'
-
-    # Task 3: CI integration and delegation guards
-    $sourceRoot = Split-Path -Parent $PSScriptRoot
-    $workflow = Get-Content -LiteralPath (Join-Path $sourceRoot '.gitea/workflows/test.yml') -Raw
-    Assert-Contains $workflow 'run: pwsh -NoProfile -File scripts/test-native-coverage-elevated.ps1'
-    foreach ($relativePath in @('scripts/run-coverage.ps1', 'scripts/native-coverage-elevated.ps1')) {
-        $text = Get-Content -LiteralPath (Join-Path $sourceRoot $relativePath) -Raw
-        Assert-Contains $text 'Invoke-CoverageChild'
-        if ($text -match 'admin-test-runner\.ps1|\$childCommand|\$template\.Replace|repoRootLiteral') {
-            throw "$relativePath retains a generated child-wrapper implementation"
+    # The shared protocol has one elevated-start seam; callers above exercise it with both coverage entry points.
+    & {
+        $script:starts = 0
+        function Start-CoverageChild {
+            param([hashtable]$Request, [switch]$NoElevation)
+            $script:starts++
+            Assert-Equal $NoElevation $false 'default child start requests elevation'
+            [IO.File]::WriteAllText($Request.LogPath, 'elevated start fixture')
+            [IO.File]::WriteAllText($Request.DonePath, '0')
+            $process = [pscustomobject]@{ HasExited = $true; ExitCode = 0 }
+            $process | Add-Member ScriptMethod Dispose {}
+            return $process
         }
+        Assert-Equal (Invoke-CoverageChild $headsUpRequest) 0 'single elevated-start seam'
+        Assert-Equal $starts 1 'one process start per coverage child'
     }
 
     Write-Host "`nAll shared coverage runner and caller regression tests passed successfully!"

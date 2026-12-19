@@ -355,39 +355,86 @@ try {
     Assert-Equal ($posted[0].description -like 'coverage unavailable: *') $true 'missing report description'
     "<coverage line-rate=`"0.95`" branch-rate=`"0.9`"/>" | Set-Content -LiteralPath $cobertura
     Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $failedPost '') 1 'advisory POST failure'
-    # vstest kills a testhost that has not exited 100 ms after the run ends, which cuts coverlet's
-    # exit-time hit-file flush short and drops modules from the report (Benchmark 33.45 percent,
-    # SampleProgram.Watch 0 percent). Every coverage entry point must extend that grace period before it
-    # starts the test host, and child requests must carry it explicitly.
-    function Assert-ShutdownTimeout([string]$Text, [string]$Assignment, [int]$Assignments, [string]$Invocation, [string]$Label) {
-        $found = [regex]::Matches($Text, $Assignment, 'Multiline')
-        $valid = @($found | Where-Object { [long]$_.Groups[1].Value -ge 1000 })
-        $invocations = [regex]::Matches($Text, $Invocation, 'Multiline')
-        if ($valid.Count -lt $Assignments -or $invocations.Count -lt $Assignments) {
-            throw "$Label does not extend the vstest testhost shutdown timeout"
+    # The Windows launchers above observe the timeout in their dotnet stubs. Exercise the Linux entry point
+    # with command doubles and observe the environment at its test-host boundary as well.
+    $linuxRoot = Join-Path $directory 'linux coverage'
+    $linuxScripts = Join-Path $linuxRoot 'scripts'
+    $linuxCommands = Join-Path $directory 'linux commands'
+    New-Item -ItemType Directory $linuxScripts, $linuxCommands, (Join-Path $linuxRoot 'build/linux-coverage/native-parse-demo'), (Join-Path $linuxRoot '.git/objects'), (Join-Path $linuxRoot '.git/refs/heads') | Out-Null
+    Set-Content -LiteralPath (Join-Path $linuxRoot '.git/HEAD') 'ref: refs/heads/main'
+    Set-Content -LiteralPath (Join-Path $linuxRoot '.git/config') "[core]`nrepositoryformatversion = 0`nbare = false"
+    Set-Content -LiteralPath (Join-Path $linuxRoot '.git/refs/heads/main') ('a' * 40)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'coverage-linux.sh') -Destination $linuxScripts
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'build-linux.sh') -Destination $linuxScripts
+    @'
+#!/usr/bin/env bash
+if [ "${1:-}" = test ]; then
+    printf 'ShutdownTimeout=%s\n' "${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-}" >> "$FIXTURE_LOG"
+    mkdir -p coverage-report/managed/test-results
+    printf '<TestRun />' > coverage-report/managed/test-results/managed.trx
+    printf '{"modules":[]}' > coverage-report/managed/coverage.json
+    printf '<coverage line-rate="1" branch-rate="1" lines-covered="1" lines-valid="1" branches-covered="1" branches-valid="1" />' > coverage-report/managed/coverage.cobertura.xml
+fi
+'@ | Set-Content -LiteralPath (Join-Path $linuxCommands 'dotnet')
+    @'
+#!/usr/bin/env bash
+printf 'fixture-sha\n'
+'@ | Set-Content -LiteralPath (Join-Path $linuxCommands 'git')
+    @'
+#!/usr/bin/env bash
+if [ "${1:-}" = -S ]; then
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = -B ]; then
+            mkdir -p "$2"
+            break
+        fi
+        shift
+    done
+fi
+'@ | Set-Content -LiteralPath (Join-Path $linuxCommands 'cmake')
+    foreach ($tool in @('ninja', 'gcovr', 'python3')) {
+        "#!/usr/bin/env bash`nexit 0" | Set-Content -LiteralPath (Join-Path $linuxCommands $tool)
+    }
+    $bashPath = 'bash'
+    if ($env:OS -eq 'Windows_NT') {
+        $bashCandidates = [System.Collections.Generic.List[string]]::new()
+        $gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
+        if ($null -ne $gitCommand) {
+            $gitRoot = Split-Path (Split-Path $gitCommand.Source -Parent) -Parent
+            $bashCandidates.Add((Join-Path $gitRoot 'bin\bash.exe'))
+            $bashCandidates.Add((Join-Path $gitRoot 'usr\bin\bash.exe'))
         }
-        if ($valid[0].Index -gt $invocations[0].Index -or $valid[-1].Index -gt $invocations[-1].Index) {
-            throw "$Label sets the vstest testhost shutdown timeout after starting the test host"
+        foreach ($cmd in @(Get-Command bash.exe -All -ErrorAction SilentlyContinue)) {
+            if ($cmd.Source -notmatch '[\\/](WindowsApps|System32)[\\/]bash\.exe$') {
+                $bashCandidates.Add($cmd.Source)
+            }
+        }
+        $bashPath = $bashCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace($bashPath)) {
+            throw 'Could not locate Git Bash (bash.exe outside System32/WindowsApps)'
         }
     }
-    $dotnetTestInvocation = '^\s*dotnet test "'
-    $powerShellAssignment = '^\s*\$env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT\s*=\s*"(\d+)"'
-    $shellAssignment = '^\s*export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=(\d+)\s*$'
-    $runCoverage = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run-coverage.ps1') -Raw
-    $linuxCoverage = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'coverage-linux.sh') -Raw
-    Assert-ShutdownTimeout $runCoverage $powerShellAssignment 1 $dotnetTestInvocation 'run-coverage.ps1'
-    $runTests = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run-tests.ps1') -Raw
-    Assert-ShutdownTimeout $runTests $powerShellAssignment 1 $dotnetTestInvocation 'run-tests.ps1'
-    Assert-ShutdownTimeout $linuxCoverage $shellAssignment 1 $dotnetTestInvocation 'coverage-linux.sh'
-    Assert-Throws { Assert-ShutdownTimeout ($runCoverage -replace '(?m)^(\s*)\$env:VSTEST', '$1# $env:VSTEST') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'
-    Assert-Throws { Assert-ShutdownTimeout ($runCoverage -replace '"120000"', '"100"') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'
-    Assert-Throws { Assert-ShutdownTimeout ($runCoverage -replace '(?m)^\$env:VSTEST.*$', '') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'
-    Assert-Throws { Assert-ShutdownTimeout ($linuxCoverage -replace '=120000', '=1') $shellAssignment 1 $dotnetTestInvocation 'mutant' } 'does not extend'
-    Assert-Throws { Assert-ShutdownTimeout ('dotnet test "x"' + [Environment]::NewLine + '$env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = "120000"') $powerShellAssignment 1 $dotnetTestInvocation 'mutant' } 'after starting'
-    $childTimeoutAssignment = "VSTEST_TESTHOST_SHUTDOWN_TIMEOUT\s*=\s*'120000'"
-    if ($runCoverage -notmatch $childTimeoutAssignment) {
-        throw 'Managed coverage child request must carry the coverlet shutdown timeout'
+    & $bashPath -c 'chmod +x "${1:?}"/*' _ $linuxCommands
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare Linux command doubles' }
+    $previousPath = $env:PATH
+    $previousFixtureLog = $env:FIXTURE_LOG
+    $previousShutdownTimeout = $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT
+    $previousLocation = (Get-Location).Path
+    try {
+        $env:PATH = "$linuxCommands;$previousPath"
+        $env:FIXTURE_LOG = 'linux-coverage-fixture.log'
+        Remove-Item Env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT -ErrorAction SilentlyContinue
+        Set-Location -LiteralPath $linuxRoot
+        & $bashPath (Join-Path $linuxScripts 'coverage-linux.sh')
+        Assert-Equal $LASTEXITCODE 0 'Linux coverage with command doubles'
+    } finally {
+        Set-Location -LiteralPath $previousLocation
+        $env:PATH = $previousPath
+        if ($null -eq $previousFixtureLog) { Remove-Item Env:FIXTURE_LOG -ErrorAction SilentlyContinue } else { $env:FIXTURE_LOG = $previousFixtureLog }
+        if ($null -eq $previousShutdownTimeout) { Remove-Item Env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT -ErrorAction SilentlyContinue } else { $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = $previousShutdownTimeout }
     }
+    $linuxTimeout = Get-Content -LiteralPath (Join-Path $linuxRoot 'linux-coverage-fixture.log')
+    Assert-Equal ($linuxTimeout -join "`n") 'ShutdownTimeout=120000' 'Linux test host shutdown timeout'
     # Coverlet's default hit recorder is one locked increment on a process-wide counter per sequence point, so
     # parallel test classes running the same instrumented loops contend for its cache lines; SingleHit only reads after
     # the first hit. Every gate reads hits as zero or nonzero, so the measurement is unchanged.

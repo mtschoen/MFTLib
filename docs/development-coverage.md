@@ -53,9 +53,9 @@ merge path. The known cause of a passing run with missing hits is vstest killing
 the test host 100 ms after the run ends: coverlet writes each module's hit file
 from a ProcessExit handler, so a kill mid-flush leaves later modules partly or
 wholly unrecorded (Benchmark 33.45%, SampleProgram.Watch 0%, every test green).
-`run-coverage.ps1` (in its parent environment and child request data) and `coverage-linux.sh` therefore set
-`VSTEST_TESTHOST_SHUTDOWN_TIMEOUT`, and `test-coverage-status.ps1` fails if either
-drops it. Setting that variable to `1` reproduces the signature locally.
+`run-coverage.ps1` (in its parent environment and child request data), `run-tests.ps1`, and `coverage-linux.sh` therefore set
+`VSTEST_TESTHOST_SHUTDOWN_TIMEOUT`; `test-native-coverage-elevated.ps1` fails if `run-coverage.ps1` drops it, and
+`test-coverage-status.ps1` fails if `run-tests.ps1` or `coverage-linux.sh` drops it. Setting that variable to `1` reproduces the signature locally.
 
 `MFTLib.Tests.csproj` sets coverlet's `SingleHit`, so every coverage run records a
 line or branch once instead of counting it. Coverlet's default recorder performs one

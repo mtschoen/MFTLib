@@ -49,7 +49,7 @@ as the samples: a system-modal `WScript.Shell.Popup` (flags 4096 + 64 + 1, so it
 prompt follows and why (elevated admin tests and coverage), and listing the elevated command. OK continues; Cancel stops with a clear message and a nonzero exit.
 A dismissal within 0.75 seconds is shown again, and five minutes unanswered (Popup returns -1) counts as Cancel with no UAC prompt.
 `MFTLIB_SAMPLE_UNATTENDED=1` skips elevation with a message and the same nonzero exit, never showing the dialog; `run-coverage.ps1 -NonInteractive` and `native-coverage-elevated.ps1 -NoElevation` never elevate.
-The dialog is the replaceable function `Invoke-ElevationPopup`, which `test-native-coverage-elevated.ps1` stubs to cover OK, Cancel, quick dismissal and timeout, and that test also fails when a `'runas'` spelling appears in any other file under `scripts/`.
+The dialog is the replaceable function `Invoke-ElevationPopup`, which `test-native-coverage-elevated.ps1` stubs to cover OK, Cancel, quick dismissal and timeout. The same suite exercises both coverage callers through the shared `Start-CoverageChild` seam and verifies one process start per child without raising UAC.
 
 ## Double-click and bare launches
 
