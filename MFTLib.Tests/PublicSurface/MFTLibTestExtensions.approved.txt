@@ -121,7 +121,6 @@ MFTLibTestExtensions.SyntheticCacheSlot :: method public static Acquire(MFTLibTe
 MFTLibTestExtensions.SyntheticCacheSlot :: method public static Acquire(string cacheDirectory, MFTLib.Index.RootKey root, ulong volumeSerial) : MFTLibTestExtensions.SyntheticCacheSlot
 MFTLibTestExtensions.SyntheticCacheSlot :: method public static LockPathFor(string blockPath) : string
 MFTLibTestExtensions.SyntheticCacheSlot :: property public BlockPath { get; } : string
-MFTLibTestExtensions.SyntheticCacheSlot :: property public LockPath { get; } : string
 MFTLibTestExtensions.SyntheticCacheSlot :: type public sealed class : System.IDisposable
 MFTLibTestExtensions.SyntheticCacheTag :: method public static GetFourCharacterCode(MFTLib.Index.CacheTag tag) : string
 MFTLibTestExtensions.SyntheticCacheTag :: method public static GetVersion(MFTLib.Index.CacheTag tag) : uint

@@ -22,11 +22,8 @@ public sealed class SyntheticCacheSlot : IDisposable
     /// <summary>The canonical block file of the held slot, as <see cref="SyntheticBlock.CachedPath" /> returns it. The file may not exist.</summary>
     public string BlockPath { get; }
 
-    /// <summary>The sibling lock file of the block: created on first acquisition, present while the slot is held, and still present after release.</summary>
-    public string LockPath => LockPathFor(BlockPath);
-
-    /// <summary>The lock file the cache keeps beside a canonical block, for asserting that a cache command leaves it in place.</summary>
-    /// <param name="blockPath">The canonical block path, as <see cref="SyntheticBlock.CachedPath" /> or an inspected block's file returns it.</param>
+    /// <summary>The lock file the cache keeps beside a canonical block: created on first acquisition, present while the slot is held, and still present after release. For asserting that a cache command leaves it in place.</summary>
+    /// <param name="blockPath">The canonical block path, as <see cref="SyntheticBlock.CachedPath" />, <see cref="BlockPath" /> or an inspected block's file returns it.</param>
     /// <returns>The full path of the block's lock file.</returns>
     public static string LockPathFor(string blockPath)
     {

@@ -60,7 +60,7 @@ public sealed class SyntheticCacheSlotTests : IDisposable
         using var slot = SyntheticCacheSlot.Acquire(_cacheDirectory, Volume, Serial);
 
         Assert.IsFalse(File.Exists(slot.BlockPath));
-        Assert.IsTrue(File.Exists(slot.LockPath));
+        Assert.IsTrue(File.Exists(SyntheticCacheSlot.LockPathFor(slot.BlockPath)));
     }
 
     [TestMethod]
@@ -82,14 +82,14 @@ public sealed class SyntheticCacheSlotTests : IDisposable
 
         using var again = SyntheticCacheSlot.Acquire(_cacheDirectory, Volume, Serial);
 
-        Assert.IsTrue(File.Exists(again.LockPath));
+        Assert.IsTrue(File.Exists(SyntheticCacheSlot.LockPathFor(again.BlockPath)));
     }
 
     [TestMethod]
     public void Dispose_KeepsTheLockFileAndIsIdempotent()
     {
         var slot = SyntheticCacheSlot.Acquire(_cacheDirectory, Volume, Serial);
-        var lockPath = slot.LockPath;
+        var lockPath = SyntheticCacheSlot.LockPathFor(slot.BlockPath);
 
         slot.Dispose();
         slot.Dispose();
@@ -104,7 +104,7 @@ public sealed class SyntheticCacheSlotTests : IDisposable
 
         using var slot = SyntheticCacheSlot.Acquire(nested, Volume, Serial);
 
-        Assert.IsTrue(File.Exists(slot.LockPath));
+        Assert.IsTrue(File.Exists(SyntheticCacheSlot.LockPathFor(slot.BlockPath)));
     }
 
     [TestMethod]
@@ -113,8 +113,8 @@ public sealed class SyntheticCacheSlotTests : IDisposable
         var blockPath = SyntheticBlock.CachedPath(_cacheDirectory, Volume, Serial);
         using var slot = SyntheticCacheSlot.Acquire(_cacheDirectory, Volume, Serial);
 
-        Assert.AreEqual(slot.LockPath, SyntheticCacheSlot.LockPathFor(blockPath));
-        Assert.AreNotEqual(blockPath, slot.LockPath);
+        Assert.AreEqual(blockPath, slot.BlockPath);
+        Assert.AreEqual(blockPath + ".lock", SyntheticCacheSlot.LockPathFor(slot.BlockPath));
     }
 
     [TestMethod]

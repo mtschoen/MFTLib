@@ -1953,3 +1953,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** each `FileIndex` coordinates one root, so the removed argument carried no information and only allowed a caller to name the wrong volume.
 
 **Revisit only if:** the test package supports applying one synthetic batch to an index with more than one root.
+
+## `SyntheticCacheSlot` names a lock file through one member
+
+**Decision (owner ruling 2026-12-20, [issue 1614](/schoen/MFTLib/issues/1614)):** `MFTLibTestExtensions.SyntheticCacheSlot` exposes the static `LockPathFor(string blockPath)` and no instance `LockPath` property. A test names the held slot's lock file with `SyntheticCacheSlot.LockPathFor(slot.BlockPath)`.
+
+**Reason:** two members did one job; `LockPathFor` expresses every call, including blocks that no slot holds.
+
+**Revisit only if:** the test package gains a use for the held slot's lock file that `LockPathFor` over `BlockPath` cannot express.
