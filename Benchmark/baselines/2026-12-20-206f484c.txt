@@ -1,5 +1,5 @@
 System Info
-  Commit: 062620d198dbabeaba658f8fa371e738e02d50b1
+  Commit: 206f484c3896c9a674a701c5337ace27993371bc
   Build:   Release
   OS:      Microsoft Windows 11 Pro (10.0.26300.0)
   CPU:     AMD Ryzen 9 7950X3D 16-Core Processor
@@ -14,19 +14,19 @@ Root: T
   Name-pool bytes: 15000081 (14.48% of file)
   Name-pool capacity bytes: 30003200
   Query: file-0000000001 (median of 5 runs)
-  Multi-name exact (5 names): median 0.006 ms; Matches: 1; Differing rows vs per-name search: 0
+  Multi-name exact (5 names): median 0.005 ms; Matches: 1; Differing rows vs per-name search: 0
 --- exact-search ---
   Median: 0.002 ms; Matches: 1
-  Peak private bytes: 9302016
-  Peak working set: 34463744
+  Peak private bytes: 9773056
+  Peak working set: 35549184
   Memory measurement: windows-os-peak
 --- substring-search ---
-  Median: 51.143 ms; Matches: 1
-  Peak private bytes: 14430208
-  Peak working set: 99082240
+  Median: 48.653 ms; Matches: 1
+  Peak private bytes: 14336000
+  Peak working set: 99151872
   Memory measurement: windows-os-peak
 System Info
-  Commit: 062620d198dbabeaba658f8fa371e738e02d50b1
+  Commit: 206f484c3896c9a674a701c5337ace27993371bc
   Build:   Release
   OS:      Microsoft Windows 11 Pro (10.0.26300.0)
   CPU:     AMD Ryzen 9 7950X3D 16-Core Processor
@@ -41,18 +41,18 @@ Cache: warm filesystem cache; one untimed warm-up per mode; no OS cache eviction
 Timing: producer traversal and block row writes only; excludes tree generation, block creation and disposal
 Permits: sequential 1 (base only); parallel shared budget up to 32
 --- enumeration-walk-sequential ---
-  Median: 1749.723 ms; Rows: 65536
-  Peak private bytes: 97398784
-  Peak working set: 124551168
+  Median: 1666.284 ms; Rows: 65536
+  Peak private bytes: 90836992
+  Peak working set: 118448128
   Memory measurement: windows-os-peak
 --- enumeration-walk-parallel ---
-  Median: 359.377 ms; Rows: 65536
-  Peak private bytes: 99127296
-  Peak working set: 126763008
+  Median: 355.099 ms; Rows: 65536
+  Peak private bytes: 99262464
+  Peak working set: 127197184
   Memory measurement: windows-os-peak
-Speedup (sequential / parallel): 4.869x
+Speedup (sequential / parallel): 4.692x
 System Info
-  Commit: 062620d198dbabeaba658f8fa371e738e02d50b1
+  Commit: 206f484c3896c9a674a701c5337ace27993371bc
   Build:   Release
   OS:      Microsoft Windows 11 Pro (10.0.26300.0)
   CPU:     AMD Ryzen 9 7950X3D 16-Core Processor
@@ -66,149 +66,149 @@ Runs: one untimed warm-up, then the median of 5; each run opens a fresh index ov
 Timing: scan is FileIndex.OpenAsync until the root is Ready; row passes run on that open index; disposal is not timed
 Records per second: MFT records examined for the scan; index slots covered for row passes (exact matching reads name postings)
 --- mft-enumeration-scan ---
-  Median: 145.292 ms; Records: 1000000; Slots: 1000000; Live rows: 749599
-  Records per second: 6882691
-  Peak private bytes: 171159552
-  Peak working set: 224526336
+  Median: 130.888 ms; Records: 1000000; Slots: 1000000; Live rows: 749599
+  Records per second: 7640120
+  Peak private bytes: 170762240
+  Peak working set: 224579584
   Memory measurement: windows-os-peak
 --- mft-enumeration-rows ---
-  Median: 16.058 ms; Records: 1000000; Rows: 749599; Name checksum: -2444921985186030868
-  Records per second: 62274644
-  Peak private bytes: 165724160
-  Peak working set: 216440832
+  Median: 16.622 ms; Records: 1000000; Rows: 749599; Name checksum: -2444921985186030868
+  Records per second: 60161232
+  Peak private bytes: 165568512
+  Peak working set: 216797184
   Memory measurement: windows-os-peak
 --- mft-enumeration-exact-name ---
-  Median: 1.046 ms; Records: 1000000; Matches: 9407
-  Records per second: 955748829
-  Peak private bytes: 165052416
-  Peak working set: 215916544
+  Median: 1.096 ms; Records: 1000000; Matches: 9407
+  Records per second: 912492016
+  Peak private bytes: 165781504
+  Peak working set: 216997888
   Memory measurement: windows-os-peak
 --- mft-enumeration-substring-name ---
-  Median: 1.172 ms; Records: 1000000; Matches: 46958
-  Records per second: 853533629
-  Peak private bytes: 165609472
-  Peak working set: 216072192
+  Median: 1.824 ms; Records: 1000000; Matches: 46958
+  Records per second: 548155457
+  Peak private bytes: 165408768
+  Peak working set: 216678400
   Memory measurement: windows-os-peak
 --- mft-enumeration-rows-filtered ---
-  Median: 10.502 ms; Records: 1000000; Rows: 299342; Name checksum: 1028451612848785655
-  Records per second: 95217238
-  Peak private bytes: 165224448
-  Peak working set: 214589440
+  Median: 33.115 ms; Records: 1000000; Rows: 299342; Name checksum: 1028451612848785655
+  Records per second: 30197431
+  Peak private bytes: 165396480
+  Peak working set: 216256512
   Memory measurement: windows-os-peak
 --- mft-enumeration-rows-exact-name ---
-  Median: 1.101 ms; Records: 1000000; Rows: 9407; Name checksum: -6198165319030378468
-  Records per second: 908677874
-  Peak private bytes: 164995072
-  Peak working set: 215986176
+  Median: 2.170 ms; Records: 1000000; Rows: 9407; Name checksum: -6198165319030378468
+  Records per second: 460850730
+  Peak private bytes: 165339136
+  Peak working set: 216219648
   Memory measurement: windows-os-peak
 --- mft-enumeration-rows-subtree ---
-  Median: 32.272 ms; Records: 1000000; Rows: 126; Name checksum: -4582663412891069961
-  Records per second: 30986710
-  Peak private bytes: 165920768
-  Peak working set: 216522752
+  Median: 29.049 ms; Records: 1000000; Rows: 126; Name checksum: -4582663412891069961
+  Records per second: 34424711
+  Peak private bytes: 165560320
+  Peak working set: 216711168
   Memory measurement: windows-os-peak
 --- mft-enumeration-search-subtree ---
-  Median: 2.237 ms; Records: 1000000; Matches: 126
-  Records per second: 447087227
-  Peak private bytes: 164671488
-  Peak working set: 215810048
+  Median: 2.611 ms; Records: 1000000; Matches: 126
+  Records per second: 383024360
+  Peak private bytes: 164679680
+  Peak working set: 216367104
   Memory measurement: windows-os-peak
 --- mft-enumeration-search-all ---
-  Median: 5.250 ms; Records: 1000000; Matches: 749599
-  Records per second: 190465307
-  Peak private bytes: 238198784
-  Peak working set: 292265984
+  Median: 5.594 ms; Records: 1000000; Matches: 749599
+  Records per second: 178769352
+  Peak private bytes: 243179520
+  Peak working set: 296337408
   Memory measurement: windows-os-peak
 --- mft-enumeration-children-large ---
-  Median: 0.840 ms; Records: 1000000; Matches: 82
-  Records per second: 1190334484
-  Peak private bytes: 164876288
-  Peak working set: 215986176
+  Median: 0.776 ms; Records: 1000000; Matches: 82
+  Records per second: 1289158180
+  Peak private bytes: 165953536
+  Peak working set: 216887296
   Memory measurement: windows-os-peak
 Own inputs: generated dumps whatever the command input; exact-many reads 2000000 records ("README.md" needs about 2000000 for more than 65536 matches)
 Small-index: median of 5 samples of 100 consecutive calls; dump record counts 1000, 30000, 32768, 65536, 65538, 70000; the blocks report the real slots
 Input: synthetic dump 'exact-many.mft': 2000000 records
 --- mft-enumeration-exact-many ---
-  Median: 1.212 ms; Records: 2000000; Matches: 74838; Above 65536 (parallel candidate path): yes
-  Records per second: 1650709805
-  Peak private bytes: 166350848
-  Peak working set: 254328832
+  Median: 2.298 ms; Records: 2000000; Matches: 74838; Above 65536 (parallel candidate path): yes
+  Records per second: 870322019
+  Peak private bytes: 165879808
+  Peak working set: 254443520
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-1000.mft': 1000 records
 --- mft-enumeration-small-index-search-1000 ---
-  Median: 0.491 ms; Records: 100000; Matches: 43
-  Records per second: 203458800
-  Peak private bytes: 11771904
-  Peak working set: 37154816
+  Median: 0.840 ms; Records: 100000; Matches: 43
+  Records per second: 119104335
+  Peak private bytes: 11591680
+  Peak working set: 37523456
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-1000 ---
-  Median: 1.677 ms; Records: 100000; Rows: 750; Name checksum: 2813741254793064679
-  Records per second: 59633848
-  Peak private bytes: 11681792
-  Peak working set: 37138432
+  Median: 2.681 ms; Records: 100000; Rows: 750; Name checksum: 2813741254793064679
+  Records per second: 37295342
+  Peak private bytes: 11915264
+  Peak working set: 37879808
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-30000.mft': 30000 records
 --- mft-enumeration-small-index-search-30000 ---
-  Median: 10.282 ms; Records: 2999900; Matches: 1426
-  Records per second: 291759465
-  Peak private bytes: 74977280
-  Peak working set: 80941056
+  Median: 16.818 ms; Records: 2999900; Matches: 1426
+  Records per second: 178375421
+  Peak private bytes: 75350016
+  Peak working set: 83415040
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-30000 ---
-  Median: 73.194 ms; Records: 2999900; Rows: 22494; Name checksum: -6079662293155204525
-  Records per second: 40985824
-  Peak private bytes: 74985472
-  Peak working set: 67661824
+  Median: 105.659 ms; Records: 2999900; Rows: 22494; Name checksum: -6079662293155204525
+  Records per second: 28392281
+  Peak private bytes: 75194368
+  Peak working set: 68210688
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-32768.mft': 32768 records
 --- mft-enumeration-small-index-search-32768 ---
-  Median: 4.192 ms; Records: 3276800; Matches: 1555
-  Records per second: 781660743
-  Peak private bytes: 80769024
-  Peak working set: 93515776
+  Median: 32.446 ms; Records: 3276800; Matches: 1555
+  Records per second: 100993663
+  Peak private bytes: 80510976
+  Peak working set: 94937088
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-32768 ---
-  Median: 73.845 ms; Records: 3276800; Rows: 24596; Name checksum: -8658078262283609344
-  Records per second: 44374027
-  Peak private bytes: 80859136
-  Peak working set: 71012352
+  Median: 111.036 ms; Records: 3276800; Rows: 24596; Name checksum: -8658078262283609344
+  Records per second: 29511043
+  Peak private bytes: 80842752
+  Peak working set: 71426048
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-65536.mft': 65536 records
 --- mft-enumeration-small-index-search-65536 ---
-  Median: 16.960 ms; Records: 6553600; Matches: 3148
-  Records per second: 386403703
-  Peak private bytes: 153264128
-  Peak working set: 110395392
+  Median: 64.273 ms; Records: 6553600; Matches: 3148
+  Records per second: 101965214
+  Peak private bytes: 153300992
+  Peak working set: 111017984
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-65536 ---
-  Median: 148.625 ms; Records: 6553600; Rows: 49037; Name checksum: -2000393497808807272
-  Records per second: 44094810
-  Peak private bytes: 153120768
-  Peak working set: 110383104
+  Median: 230.503 ms; Records: 6553600; Rows: 49037; Name checksum: -2000393497808807272
+  Records per second: 28431783
+  Peak private bytes: 154222592
+  Peak working set: 111464448
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-65538.mft': 65538 records
 --- mft-enumeration-small-index-search-65538 ---
-  Median: 22.952 ms; Records: 6553800; Matches: 3149
-  Records per second: 285542499
-  Peak private bytes: 152797184
-  Peak working set: 110260224
+  Median: 37.693 ms; Records: 6553800; Matches: 3149
+  Records per second: 173872210
+  Peak private bytes: 153554944
+  Peak working set: 111321088
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-65538 ---
-  Median: 150.592 ms; Records: 6553800; Rows: 49038; Name checksum: 4796048977864821722
-  Records per second: 43520153
-  Peak private bytes: 153755648
-  Peak working set: 110845952
+  Median: 226.815 ms; Records: 6553800; Rows: 49038; Name checksum: 4796048977864821722
+  Records per second: 28894965
+  Peak private bytes: 153391104
+  Peak working set: 111247360
   Memory measurement: windows-os-peak
 Input: synthetic dump 'small-70000.mft': 70000 records
 --- mft-enumeration-small-index-search-70000 ---
-  Median: 18.310 ms; Records: 6999900; Matches: 3360
-  Records per second: 382290938
-  Peak private bytes: 153628672
-  Peak working set: 115429376
+  Median: 53.940 ms; Records: 6999900; Matches: 3360
+  Records per second: 129772209
+  Peak private bytes: 153366528
+  Peak working set: 115810304
   Memory measurement: windows-os-peak
 --- mft-enumeration-small-index-rows-70000 ---
-  Median: 160.068 ms; Records: 6999900; Rows: 52356; Name checksum: -137036128557018088
-  Records per second: 43730844
-  Peak private bytes: 153317376
-  Peak working set: 115261440
+  Median: 244.790 ms; Records: 6999900; Rows: 52356; Name checksum: -137036128557018088
+  Records per second: 28595519
+  Peak private bytes: 154804224
+  Peak working set: 118951936
   Memory measurement: windows-os-peak
