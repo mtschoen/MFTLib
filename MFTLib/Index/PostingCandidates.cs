@@ -1,10 +1,12 @@
 using System.Buffers;
+using System.Numerics;
 
 namespace MFTLib.Index;
 
 /// <summary>
-///     The candidate rows of an exact name query, gathered from the posting regions instead of a row pass: the base
-///     list of each matching name identifier plus the journal's delta entries for it, sorted ascending and de-duplicated.
+///     The candidate rows of an exact name query, or of a substring or glob query whose matches are sparse, gathered
+///     from the posting regions instead of a row pass: the base list of each matching name identifier plus the journal's
+///     delta entries for it, sorted ascending and de-duplicated.
 ///     A posting is a hint. The caller reads each candidate row's descriptor once and accepts it only if it still names
 ///     one of the identifiers, so postings left behind by a rename, delete or slot reuse are skipped and a row that
 ///     stayed unchanged during the query is never missed. See <c>docs/index-format.md</c>.
@@ -19,6 +21,18 @@ sealed class PostingCandidates : IDisposable
 {
     /// <summary>Candidate rows above which a materialized search verifies them on several threads.</summary>
     internal const int ParallelVerificationThreshold = 64 * 1024;
+
+    /// <summary>
+    ///     A substring or glob pass reads its candidates from the postings only when they are at most one in this many of
+    ///     the captured rows; denser matches verify so many scattered rows that one sequential row pass is faster.
+    /// </summary>
+    const int SparseRowDivisor = 16;
+
+    /// <summary>
+    ///     Candidates that need sorting go through a bitmap of the captured rows once they number at least one per this
+    ///     many bitmap words; fewer are sorted by comparison, which then costs less than clearing and reading the bitmap.
+    /// </summary>
+    internal const int BitmapSortDivisor = 8;
 
     readonly BlockFile _block;
     readonly CancellationToken _cancellationToken;
@@ -97,7 +111,56 @@ sealed class PostingCandidates : IDisposable
         );
         try
         {
-            candidates.Collect(nameIds);
+            var checkpoint = candidates.BeginVerification();
+            candidates.Collect(nameIds, candidates.BaseTotal(nameIds, ref checkpoint), ref checkpoint);
+            return candidates;
+        }
+        catch
+        {
+            candidates.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Gathers the candidate rows of a substring or glob pass when its postings are sparse: at most one in
+    ///     <see cref="SparseRowDivisor" /> of the captured rows, counting every delta entry as a possible candidate.
+    ///     Returns null when the rows are cheaper to scan: the postings are dense, the block's postings were never built,
+    ///     or the pass matched the unnamed rows, which only a row pass finds.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A posting offset or base row lies outside its region.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    internal static PostingCandidates? GatherIfSparse(BlockFile block, NameQueryMatches names,
+        CancellationToken cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+        , Action? checkpointObserver = null
+#endif
+    )
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(names);
+        if (!block.PostingsBuilt || names.MatchesUnnamed)
+        {
+            return null;
+        }
+
+        var nameIds = names.MatchedIdentifiers();
+        var candidates = new PostingCandidates(block, cancellationToken
+#if QUERY_TEST_INSTRUMENTATION
+            , checkpointObserver
+#endif
+        );
+        try
+        {
+            var checkpoint = candidates.BeginVerification();
+            var baseTotal = candidates.BaseTotal(nameIds, ref checkpoint);
+            if ((baseTotal + candidates._deltaCount) * SparseRowDivisor > candidates.RowCount)
+            {
+                candidates.Dispose();
+                return null;
+            }
+
+            candidates.Collect(nameIds, baseTotal, ref checkpoint);
             return candidates;
         }
         catch
@@ -120,13 +183,9 @@ sealed class PostingCandidates : IDisposable
         return identifiers;
     }
 
-    void Collect(ReadOnlySpan<uint> nameIds)
+    /// <summary>How many base rows the identifiers' lists hold, validating each list's offsets; observes the token first.</summary>
+    long BaseTotal(ReadOnlySpan<uint> nameIds, ref ScanCheckpoint checkpoint)
     {
-        var checkpoint = new ScanCheckpoint(_cancellationToken
-#if QUERY_TEST_INSTRUMENTATION
-            , _checkpointObserver
-#endif
-        );
         checkpoint.Check();
         var offsets = _block.PostingOffsets;
         var baseTotal = 0L;
@@ -139,6 +198,12 @@ sealed class PostingCandidates : IDisposable
             }
         }
 
+        return baseTotal;
+    }
+
+    void Collect(ReadOnlySpan<uint> nameIds, long baseTotal, ref ScanCheckpoint checkpoint)
+    {
+        var offsets = _block.PostingOffsets;
         _rows = ArrayPool<uint>.Shared.Rent((int)Math.Min(Math.Max(baseTotal, 16), Array.MaxLength));
         var addedDelta = false;
         foreach (var nameId in nameIds)
@@ -268,6 +333,13 @@ sealed class PostingCandidates : IDisposable
     void SortAndDeduplicate()
     {
         var span = _rows.AsSpan(0, _count);
+        var wordCount = (int)(RowCount / 64) + 1;
+        if ((long)_count * BitmapSortDivisor >= wordCount)
+        {
+            SortThroughRowBitmap(span, wordCount);
+            return;
+        }
+
         span.Sort();
         var kept = 0;
         for (var index = 0; index < span.Length; index++)
@@ -279,6 +351,45 @@ sealed class PostingCandidates : IDisposable
         }
 
         _count = kept;
+    }
+
+    /// <summary>
+    ///     Sorts and de-duplicates by marking each row in a bitmap of the captured rows and reading the marks back in
+    ///     order: linear in the rows and the candidates, where a comparison sort of a large candidate set is not. A row at
+    ///     or beyond the captured row count is dropped here, as verification would skip it.
+    /// </summary>
+    void SortThroughRowBitmap(Span<uint> span, int wordCount)
+    {
+        var bitmap = ArrayPool<ulong>.Shared.Rent(wordCount);
+        try
+        {
+            var words = bitmap.AsSpan(0, wordCount);
+            words.Clear();
+            foreach (var row in span)
+            {
+                if (row < RowCount)
+                {
+                    words[(int)(row >> 6)] |= 1UL << (int)(row & 63);
+                }
+            }
+
+            var kept = 0;
+            for (var wordIndex = 0; wordIndex < words.Length; wordIndex++)
+            {
+                var word = words[wordIndex];
+                while (word != 0)
+                {
+                    span[kept++] = (uint)(wordIndex * 64 + BitOperations.TrailingZeroCount(word));
+                    word &= word - 1;
+                }
+            }
+
+            _count = kept;
+        }
+        finally
+        {
+            ArrayPool<ulong>.Shared.Return(bitmap);
+        }
     }
 
     InvalidDataException Corrupt(string failure)

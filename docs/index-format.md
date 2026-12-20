@@ -669,9 +669,18 @@ The internal multi-name search (`SearchEngine.SearchExactNames`, `FileIndex.Sear
 name, gathers the union of their identifiers once and verifies each candidate row once. Result `i` is for `names[i]`,
 equal to the single-name search, in the same row order; identifiers two requests share answer both.
 
-Substring and glob queries first scan the published name entries into a rented `ulong[]` bitset, then scan rows by
-testing the bit for each row's identifier. The same setup serves materialized search and both enumeration APIs. A query
-without a name predicate skips name matching.
+Substring and glob queries first scan the published name entries into a rented `ulong[]` bitset. When the matching
+identifiers' base lists plus every captured delta entry come to at most one sixteenth of the captured rows, the bitset
+did not match the empty name, and the block's posting base is built, the query gathers and verifies their candidate rows
+exactly as an exact query does, testing each candidate's identifier against the bitset. Otherwise it scans rows by
+testing the bit for each row's identifier: dense matches verify so many scattered rows that one sequential pass is
+faster, and only a row pass finds unnamed rows. The same setup serves materialized search and both enumeration APIs. A
+query without a name predicate skips name matching.
+
+Sorting several identifiers' candidates goes through a rented bitmap of the captured rows when there is at least one
+candidate per eight bitmap words: each row sets its bit and the bits are read back in order, which sorts and
+de-duplicates in time linear in the rows and the candidates, and drops a row at or beyond the captured row count, which
+verification would skip. Fewer candidates are sorted by comparison.
 
 Ignore-case matching is defined once: a name matches a pattern exactly when the ordinal match of the fold of the name
 against the fold of the pattern succeeds. The pattern is folded and encoded once per query. An ASCII entry uses
@@ -684,9 +693,9 @@ own fold because .NET leaves it alone under invariant casing; `ſ` (U+017F) fold
 The entry pass captures its count once, so identifiers appended afterwards do not match that pass. Contents are not
 frozen: an existing row can change between matching and consumption. Borrow ownership spans both passes.
 Cancellation is checked before setup, at least every 4096 name entries, before the first row and at least every 4096
-examined rows, including rejected rows: table rows for a substring or glob query, and for an exact query posting
-entries (each 4096-entry slice of a base list, and each delta entry visited) and candidate rows verified, the first of
-each being a checkpoint. A materialized exact search above 65,536 candidates verifies partitions of the sorted candidate
+examined rows, including rejected rows: table rows for a substring or glob query that scans, and for an exact query
+or a substring or glob query that reads the postings, posting entries (each 4096-entry slice of a base list, and each delta entry visited) and candidate rows verified, the first of
+each being a checkpoint. A materialized search above 65,536 candidates verifies partitions of the sorted candidate
 array on several threads, in the same cadence, and concatenates them to keep ascending order. Bitsets and candidate
 buffers are returned on completion, disposal and failed setup. See
 [query lifetime](query-lifetime.md).

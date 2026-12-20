@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 
 namespace MFTLib.Index;
 
@@ -67,6 +68,34 @@ sealed class NameQueryMatches : IDisposable
 
     /// <summary>The <paramref name="index" />th matched identifier of an exact pass.</summary>
     internal uint CandidateAt(int index) => _candidates[index];
+
+    /// <summary>Whether a bitset pass matched identifier zero, the unnamed rows, which the posting regions do not list.</summary>
+    internal bool MatchesUnnamed => _matchingNames is { } bits && (bits[0] & 1) != 0;
+
+    /// <summary>The nonzero identifiers a bitset pass matched, ascending. Only a bitset pass (not <see cref="IsExactCandidates" />) has them.</summary>
+    internal uint[] MatchedIdentifiers()
+    {
+        var words = _matchingNames.AsSpan(0, checked((int)(((ulong)_entryCount + 64) / 64)));
+        var count = 0;
+        foreach (var word in words)
+        {
+            count += BitOperations.PopCount(word);
+        }
+
+        var identifiers = new uint[count - (MatchesUnnamed ? 1 : 0)];
+        var written = 0;
+        for (var wordIndex = 0; wordIndex < words.Length; wordIndex++)
+        {
+            var word = wordIndex == 0 ? words[0] & ~1UL : words[wordIndex];
+            while (word != 0)
+            {
+                identifiers[written++] = (uint)(wordIndex * 64 + BitOperations.TrailingZeroCount(word));
+                word &= word - 1;
+            }
+        }
+
+        return identifiers;
+    }
 
     /// <summary>Whether some candidate spells the pattern exactly, ignoring the case setting.</summary>
     internal bool HasOrdinalMatch { get; private set; }

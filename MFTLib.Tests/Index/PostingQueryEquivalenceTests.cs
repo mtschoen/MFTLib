@@ -109,7 +109,8 @@ public sealed class PostingQueryEquivalenceTests
     {
         // The posting path has no row-scan fallback: it answers from postings and verifies. A name the descriptor holds
         // without an association (which a writer that skips the append would leave) is therefore not found by an exact
-        // query, which is why the journal appends before it stores the descriptor.
+        // query, which is why the journal appends before it stores the descriptor. The substring query here matches one
+        // of three rows, too dense for the postings, so it reads the rows and sees the descriptor.
         using var builder = new SyntheticBlockBuilder(slotCapacity: 64, namePoolCapacity: 4096);
         var root = builder.AddRoot();
         builder.AddRow("a.txt", root, RowFlags.InUse, 1, Support.Moment, 0);

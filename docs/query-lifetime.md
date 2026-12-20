@@ -15,8 +15,8 @@
       row is also Root's answer and Find's descent anchor, and no query rereads the shared view binding. Closing one view waits for its own
       borrows only; another view's query can keep their shared mapping alive until last-detach teardown.
       Children borrows its handle's view and mapping. All of them observe cancellation before the first row and scans
-      check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries,
-      posting entries and candidate rows for exact queries. Root resolves one row directly. `ScanCheckpoint` and
+      check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries that scan,
+      posting entries and candidate rows for exact queries and for substring and glob queries that read the postings. Root resolves one row directly. `ScanCheckpoint` and
       `RowScanCore` supply the shared cadence for `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and
       `Children`, and `PostingCandidates` shares `ScanCheckpoint` for posting gathers and each path segment of `Find`. Children uses
       only its caller's token because a handle holds no index reference, so disposal waits for that listing.
@@ -102,8 +102,8 @@
       identifiers of the matching entries from one hash chain and then gather the candidate rows of those
       identifiers from the posting regions, reading only the candidate rows and keeping a row only if one
       descriptor read still shows a matching identifier (a stale posting is skipped, and a row unchanged during the
-      query is never missed); substring and glob queries scan the published name entries into a rented bitset before
-      scanning rows. Identifiers appended after that entry pass, delta entries and rows beyond the counts captured at
+      query is never missed); substring and glob queries scan the published name entries into a rented bitset, then gather
+      and verify the candidate rows of the matching identifiers the same way when they are sparse, or scan rows. Identifiers appended after that entry pass, delta entries and rows beyond the counts captured at
       gather time do not match it. The entry pass checks cancellation before starting and every
       4096 name entries, and bitset and candidate-buffer ownership ends on query completion or enumerator disposal.
       A path segment of `Find` is one such exact query, so a lookup costs its depth times that segment's matches.

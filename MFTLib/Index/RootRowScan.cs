@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     Per-root scan ownership built on the borrowing thread and read-only while scanning: the pinned mapping,
-///     captured row bound, optional name pass, optional exact-name candidate list, optional subtree membership,
+///     captured row bound, optional name pass, optional posting candidate list, optional subtree membership,
 ///     and cancellation token.
 /// </summary>
 sealed class RootRowScan : IDisposable
@@ -52,11 +52,9 @@ sealed class RootRowScan : IDisposable
             if (query.NamePattern is not null)
             {
                 names = new NameQueryMatches(pinned.Block, query, cancellationToken);
-                if (names.IsExactCandidates)
-                {
-                    candidates = PostingCandidates.Gather(pinned.Block, PostingCandidates.IdentifiersOf(names),
-                        cancellationToken);
-                }
+                candidates = names.IsExactCandidates
+                    ? PostingCandidates.Gather(pinned.Block, PostingCandidates.IdentifiersOf(names), cancellationToken)
+                    : PostingCandidates.GatherIfSparse(pinned.Block, names, cancellationToken);
             }
 
             membership = SubtreeAnchor.CreateMembership(pinned, explicitAnchor, admittedViewRow);
