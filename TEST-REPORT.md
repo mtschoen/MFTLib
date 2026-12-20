@@ -1,41 +1,41 @@
 # Test report: generated on main by CI; must not be edited in a pull request
 
-Source commit: 84dd208944853f7206e427da2d5893ad2cecdbbb
-Workflow run: 77795
-Generated at: 2026-12-19T05:23:01Z (workflow run creation time).
+Source commit: 62b9857476a98942245661457a8b6ae6119a69c0
+Workflow run: 79229
+Generated at: 2026-12-20T23:05:06Z (workflow run creation time).
 
 ## Windows unelevated
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 5556 | 5527 | 0 | 29 |
+| mftlib.tests | 5608 | 5576 | 0 | 32 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.xml | 98.89% | 97.61% |
+| coverage.xml | 99.44% | 98.00% |
 
-Native coverage: lines: 98.19% (2770 out of 2821)
+Native coverage: lines: 99.12% (2825 out of 2850)
 
 ## Linux
 
 | Test project | Total | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| mftlib.tests | 5392 | 5222 | 0 | 170 |
+| mftlib.tests | 5441 | 5266 | 0 | 175 |
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.cobertura.xml | 94.66% | 94.76% |
+| coverage.cobertura.xml | 96.41% | 95.17% |
 
-Native coverage: lines: 97.9% (2263 out of 2311)
-Native coverage: functions: 96.7% (295 out of 305)
-Native coverage: branches: 92.7% (1401 out of 1511)
+Native coverage: lines: 99.0% (2293 out of 2317)
+Native coverage: functions: 98.4% (301 out of 306)
+Native coverage: branches: 93.2% (1425 out of 1529)
 
 ## Combined
 
 | Managed coverage | Line | Branch |
 | --- | ---: | ---: |
-| coverage.json | 99.25% | 98.07% |
+| coverage.json | 99.70% | 98.47% |
 
-Combined counts: lines 16606 out of 16731; branches 7350 out of 7495.
+Combined counts: lines 16728 out of 16778; branches 7394 out of 7509.
 
 Full TRX and coverage reports are retained as CI artifacts.
