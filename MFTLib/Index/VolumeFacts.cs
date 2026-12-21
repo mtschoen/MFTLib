@@ -118,7 +118,7 @@ static class PlatformVolumeFacts
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                               or System.Security.SecurityException)
         {
-            return new VolumeFacts(true, fallbackVolume, fallbackVolume is { } volume ? $"{volume.Letter}:\\" : null, 0,
+            return new VolumeFacts(true, fallbackVolume, fallbackVolume?.RootDirectoryPath, 0,
                 false, DriveType.Unknown, null);
         }
     }

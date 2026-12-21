@@ -18,7 +18,7 @@ sealed partial class UsnJournalVolume
         ObjectDisposedException.ThrowIf(_volumeHandle.IsClosed, this);
         var current = since;
 
-        using var session = new UsnWatchSession(FileUtilities.Hooks._getWatchVolumeHandle(_volumePath));
+        using var session = new UsnWatchSession(FileUtilities.Hooks._getWatchVolumeHandle(MFTUtilities.GetVolumePath(_volume)));
         await using var registration = cancellationToken.Register(session.Cancel);
 
         while (!cancellationToken.IsCancellationRequested)

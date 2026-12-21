@@ -33,5 +33,5 @@ public readonly record struct UsnJournalSettings
     /// <exception cref="InvalidOperationException">Windows reported unusable volume geometry, the byte count overflowed, or the volume is too small for a positive cap.</exception>
     [SupportedOSPlatform("windows")]
     public static long QueryMaximumRecommendedSize(VolumeKey volume) =>
-        UsnJournalVolume.QueryMaximumRecommendedSize(MFTUtilities.GetVolumePath(volume.Validated()));
+        UsnJournalVolume.QueryMaximumRecommendedSize(volume);
 }

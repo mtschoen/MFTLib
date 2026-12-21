@@ -18,12 +18,12 @@ sealed partial class UsnJournalVolume
     const int NativeUsnEntrySize = 564;
 
     readonly SafeFileHandle _volumeHandle;
-    readonly string _volumePath;
+    readonly VolumeKey _volume;
 
-    internal UsnJournalVolume(SafeFileHandle volumeHandle, string volumePath)
+    internal UsnJournalVolume(SafeFileHandle volumeHandle, VolumeKey volume)
     {
         _volumeHandle = volumeHandle;
-        _volumePath = volumePath;
+        _volume = volume.Validated();
     }
 
     /// <summary>

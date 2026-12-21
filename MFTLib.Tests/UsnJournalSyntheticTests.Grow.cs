@@ -465,33 +465,6 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow("")]
-    [DataRow("C:")]
-    [DataRow(@"\\.\c:")]
-    [DataRow(@"\\.\C:\")]
-    [DataRow(@"\\.\1:")]
-    [DataRow(@"\\.\C!")]
-    public void GrowUsnJournal_InvalidVolumePath_ThrowsBeforeQueryingDiskSpaceOrIoctl(string invalidVolumePath)
-    {
-        var diskSpaceCalls = 0;
-        var ioctlCalls = 0;
-        Kernel32.Hooks._getDiskSpaceInformation = (_, out diskSpaceInformation) =>
-        {
-            Interlocked.Increment(ref diskSpaceCalls);
-            diskSpaceInformation = default;
-            return 0;
-        };
-        Kernel32.Hooks._deviceIoControl = CountedFailingIoctl(() => Interlocked.Increment(ref ioctlCalls));
-
-        using var handle = FakeVolumeHandle.Create();
-        var journal = new UsnJournalVolume(handle, invalidVolumePath);
-
-        Assert.ThrowsExactly<InvalidOperationException>(() => journal.GrowUsnJournal(0x400000, 0x100000, false));
-        Assert.AreEqual(0, diskSpaceCalls);
-        Assert.AreEqual(0, ioctlCalls);
-    }
-
-    [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public void GetDiskSpaceInformation_OnWindowsSystemRoot_ReturnsPositiveGeometry()
     {

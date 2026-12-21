@@ -146,13 +146,13 @@ public static class SyntheticVolumeFacts
 
         if (root.TryGetVolume(out var own))
         {
-            return (own, own.Letter + @":\");
+            return (own, own.RootDirectoryPath);
         }
 
         if (rootDirectory is [var letter, ':', ..] && char.IsAsciiLetter(letter))
         {
             var drive = new VolumeKey(letter);
-            return (drive, drive.Letter + @":\");
+            return (drive, drive.RootDirectoryPath);
         }
 
         return (null, null);

@@ -48,7 +48,7 @@ static class RootResolution
         }
 
         var root = prepared.Root;
-        var hostPath = root.TryGetVolume(out var volumeKey) ? $"{volumeKey.Letter}:\\" : root.ToString();
+        var hostPath = root.TryGetVolume(out var volumeKey) ? volumeKey.RootDirectoryPath : root.ToString();
         if (!root.IsVolume)
         {
             hostPath = ResolveDirectory(options, root, hostPath);

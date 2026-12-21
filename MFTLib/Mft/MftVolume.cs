@@ -44,11 +44,11 @@ sealed class MftVolume : IDisposable
 
     internal UsnJournalVolume Journal { get; }
 
-    MftVolume(SafeFileHandle volumeHandle, string volumePath, uint bufferSizeRecords)
+    MftVolume(SafeFileHandle volumeHandle, VolumeKey volume, uint bufferSizeRecords)
     {
         _volumeHandle = volumeHandle;
         _bufferSizeRecords = bufferSizeRecords;
-        Journal = new UsnJournalVolume(volumeHandle, volumePath);
+        Journal = new UsnJournalVolume(volumeHandle, volume);
     }
 
     /// <summary>Closes the volume handle. Safe to call more than once.</summary>
@@ -76,7 +76,7 @@ sealed class MftVolume : IDisposable
         var volumePath = MFTUtilities.GetVolumePath(volume);
         var handle = FileUtilities.Hooks._getVolumeHandle(volumePath);
 
-        return new MftVolume(handle, volumePath, bufferSizeRecords);
+        return new MftVolume(handle, volume, bufferSizeRecords);
     }
 
     /// <summary>

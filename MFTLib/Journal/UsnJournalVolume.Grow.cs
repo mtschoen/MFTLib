@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using MFTLib.Index;
 using MFTLib.NativeInterop;
 
 namespace MFTLib;
@@ -53,7 +54,7 @@ sealed partial class UsnJournalVolume
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maximumSize, 0L);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(allocationDelta, 0L);
 
-        var maximumRecommended = QueryMaximumRecommendedSize(_volumePath);
+        var maximumRecommended = QueryMaximumRecommendedSize(_volume);
         var exceedsMaximumRecommended = maximumSize > maximumRecommended;
         var effectiveMaximumSize = exceedsMaximumRecommended && !allowAboveMaximumRecommendedSize
             ? maximumRecommended
@@ -107,9 +108,9 @@ sealed partial class UsnJournalVolume
         };
     }
 
-    internal static long QueryMaximumRecommendedSize(string volumePath)
+    internal static long QueryMaximumRecommendedSize(VolumeKey volume)
     {
-        var rootPath = VolumeRootPath(volumePath);
+        var rootPath = volume.RootDirectoryPath;
         var hresult = Kernel32.Hooks._getDiskSpaceInformation(rootPath, out var diskSpace);
         if (hresult < 0)
         {
@@ -150,20 +151,6 @@ sealed partial class UsnJournalVolume
         }
 
         return (long)alignedCapBytes;
-    }
-
-    static string VolumeRootPath(string volumePath)
-    {
-        if (volumePath.Length == 6 &&
-            volumePath.StartsWith(@"\\.\", StringComparison.Ordinal) &&
-            char.IsAsciiLetterUpper(volumePath[4]) &&
-            volumePath[5] == ':')
-        {
-            return $"{volumePath[4]}:\\";
-        }
-
-        throw new InvalidOperationException(
-            $"Cannot determine an explicit volume root from volume path '{volumePath}'.");
     }
 
     const uint FsctlCreateUsnJournal = 0x000900E7;

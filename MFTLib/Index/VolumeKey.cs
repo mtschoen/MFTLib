@@ -62,6 +62,9 @@ public readonly record struct VolumeKey
     /// <summary>Returns the normalized letter. Rejects the default key.</summary>
     public override string ToString() => Letter.ToString();
 
+    /// <summary>The host path of the volume's root directory, such as <c>C:\</c>. Rejects the default key.</summary>
+    internal string RootDirectoryPath => $"{Letter}:\\";
+
     internal VolumeKey Validated()
     {
         _ = Letter;
