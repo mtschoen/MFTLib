@@ -119,6 +119,7 @@ public sealed partial class WallClockBanTests
             startInfo.ArgumentList.Add("--disable-build-servers");
             startInfo.ArgumentList.Add("-p:BuildProjectReferences=false");
             startInfo.ArgumentList.Add($"-p:CustomAfterMicrosoftCommonTargets={targetsPath}");
+            RemoveAmbientCoverageEnvironment(startInfo.Environment);
 
             using var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Could not start dotnet build.");
@@ -145,6 +146,54 @@ public sealed partial class WallClockBanTests
             }
         }
     }
+
+    [TestMethod]
+    public void RemoveAmbientCoverageEnvironment_StripsProfilerAndCoverageVariablesOnly()
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["COR_ENABLE_PROFILING"] = "1",
+            ["cor_profiler"] = "{guid}",
+            ["COR_PROFILER_PATH_32"] = @"C:\cov\x86.dll",
+            ["COR_PROFILER_PATH_64"] = @"C:\cov\x64.dll",
+            ["CORECLR_ENABLE_PROFILING"] = "1",
+            ["CoreClr_Profiler"] = "{guid}",
+            ["CORECLR_PROFILER_PATH_ARM64"] = @"C:\cov\arm64.dll",
+            ["CODE_COVERAGE_SESSION_NAME"] = "session",
+            ["code_coverage_pipe_name"] = "pipe",
+            ["MicrosoftInstrumentationEngine_LogLevel"] = "Info",
+            ["microsoftinstrumentationengine_configpath64_vanguard"] = "config.xml",
+            ["PATH"] = @"C:\Windows\System32",
+            ["DOTNET_ROOT"] = @"C:\Program Files\dotnet",
+            ["TEMP"] = @"C:\Temp",
+        };
+
+        RemoveAmbientCoverageEnvironment(environment);
+
+        CollectionAssert.AreEquivalent(new[] { "PATH", "DOTNET_ROOT", "TEMP" }, environment.Keys.ToArray());
+        Assert.AreEqual(@"C:\Windows\System32", environment["PATH"]);
+        Assert.AreEqual(@"C:\Program Files\dotnet", environment["DOTNET_ROOT"]);
+        Assert.AreEqual(@"C:\Temp", environment["TEMP"]);
+    }
+
+    private static void RemoveAmbientCoverageEnvironment(IDictionary<string, string?> environment)
+    {
+        var keysToRemove = environment.Keys.Where(IsAmbientCoverageVariable).ToArray();
+        foreach (var key in keysToRemove)
+        {
+            environment.Remove(key);
+        }
+    }
+
+    private static bool IsAmbientCoverageVariable(string name) =>
+        name.Equals("COR_ENABLE_PROFILING", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("COR_PROFILER", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("COR_PROFILER_PATH", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CORECLR_ENABLE_PROFILING", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CORECLR_PROFILER", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("CORECLR_PROFILER_PATH", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("CODE_COVERAGE_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MicrosoftInstrumentationEngine_", StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"WallClockBanProbe\.cs\((\d+),\d+\):\s*error RS0030:", RegexOptions.CultureInvariant)]
     private static partial Regex ProbeRs0030ErrorRegex();

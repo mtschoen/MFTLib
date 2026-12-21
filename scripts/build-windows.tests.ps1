@@ -426,6 +426,16 @@ try {
     Remove-Item -LiteralPath $reportAssertionRoot -Recurse -Force
 }
 
+[xml]$nativeRunsettings = Get-Content -LiteralPath (Join-Path $sourceRoot 'native-coverage.runsettings') -Raw
+$dynamicInstrumentation = $nativeRunsettings.SelectSingleNode('/RunSettings/DataCollectionRunSettings/DataCollectors/DataCollector/Configuration/CodeCoverage/EnableDynamicNativeInstrumentation')
+Assert-True ($null -ne $dynamicInstrumentation) 'native-coverage.runsettings declares EnableDynamicNativeInstrumentation'
+Assert-Equal $dynamicInstrumentation.InnerText.Trim().ToLowerInvariant() 'false' 'native-coverage.runsettings disables dynamic native instrumentation'
+$includedModulePaths = @(
+    $nativeRunsettings.SelectNodes('/RunSettings/DataCollectionRunSettings/DataCollectors/DataCollector/Configuration/CodeCoverage/ModulePaths/Include/ModulePath') |
+        ForEach-Object { $_.InnerText.Trim() }
+)
+Assert-True ($includedModulePaths -contains '.*MFTLibNative\.dll$') 'native-coverage.runsettings includes MFTLibNative.dll'
+
 $releaseRoot = Join-Path ([IO.Path]::GetTempPath()) ('MFTLib release caller ' + [guid]::NewGuid().ToString('N'))
 $releaseLocation = (Get-Location).Path
 try {
