@@ -90,8 +90,8 @@ Build, test, package, upload, status and post-clean steps keep the
 managed and native test suites.
 
 Changes to `.gitea/workflows/*`, `scripts/changed-files.sh`,
-`scripts/ci-changed-files.sh`, `tools/ci-preflight.sh` and
-`scripts/ci-preflight.tests.sh` select every scope. Paths under
+`scripts/ci-changed-files.sh`, `tools/ci-preflight.sh`,
+`scripts/ci-preflight.tests.sh` and `scripts/ci-preflight.tests.*.sh` select every scope. Paths under
 `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/`, the three sample
 directories, `Benchmark/`, `VolumeAccuracy/` and `ExternalAnnotations/`, plus
 `scripts/package-smoke/Directory.Build.props`, `Program.cs` and
@@ -117,7 +117,7 @@ directory are not inputs.
 | `generate-test-report` (`run_generate_test_report`) | Linux Test summary report generator | `tools/generate_test_report.py`, `tools/test_generate_test_report.py`, `tools/coverage_decrease.py`, `tools/test_coverage_decrease.py`, `tools/coverage_floor.py`, `tools/test_coverage_floor.py`, `tools/combine_coverage.py`, `tools/test_combine_coverage.py`, `tools/nightly-coverage-floors.json` |
 | `release-offline` (`run_release_offline`) | Windows Test offline release guards | `scripts/test-release-offline.sh`, `test-release-package-validation.ps1`, `test-release-package-validation.fixtures.ps1`, `test-release-package-validation.native-integration.ps1`, `test-release-package-validation.assembly-metadata.ps1`, `test-release-package-validation.native-inspection.ps1`, `test-release-package-validation.package-entries.ps1`, `test-release-notes.ps1`, `Test-ReleasePackages.ps1`, `QueryInstrumentationMetadata.cs`, `WindowsNativeInstructions.ps1`, `windows-tools.ps1`, `release.ps1`; `CHANGELOG.md` |
 | `init` (`run_init`) | Linux Test Linux init; Linux Verify Linux init Release x64 output | `init.ps1`, `init.sh`, `init.bat`, `scripts/build-windows.ps1`, `windows-tools.ps1`, `build-linux.sh`, `scripts/init.tests.sh` |
-| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers.tests.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh`, `consumer_inputs.sh`, `consumer_inputs.txt` |
+| `sync` (`run_sync`) | Linux Test the consumer sync script | `scripts/sync_consumers.sh`, `sync_consumers_*.sh`, `sync_consumers.tests.sh`, `sync_consumers.tests.*.sh`, `mftlib_submodules.sh`, `expected_consumers.sh`, `expected_consumers.txt`, `auto_bump_pull_request.sh`, `consumer_inputs.sh`, `consumer_inputs.txt` |
 | `linux-package-tests` (`run_linux_package_tests`) | Linux package Test Linux native acceptance checks | `scripts/check-linux-native.sh`, `check-linux-native.tests.sh` |
 | `init-pester` (`run_init_pester`) | Windows Test init.ps1 in process (Pester) | `init.ps1`, `init.bat`, `scripts/init.tests.ps1`, `scripts/test-init-pester.ps1`, `scripts/windows-tools.ps1` (the suite dot-sources `init.ps1`, which loads the Windows helper before mocks are installed; Pester is runner-provisioned) |
 | `benchmark-report` (`run_benchmark_report`) | Windows Test benchmark report tooling; Linux Test the benchmark report workflow | `scripts/benchmark-quiet-gate.ps1`, `benchmark-report-capture.ps1`, `benchmark-report-issue.ps1`, `benchmark-report-refresh.ps1`, `benchmark-report.tests.ps1`, `test-assertions.ps1`, `benchmark-report-workflow.tests.sh`, `publish-test-report-summary.sh`; the workflow test also reads `benchmark-report.yml`, `aislop.yml`, `sync-consumers.yml` and `test.yml`, all under the all-scope `.gitea/workflows/*` |

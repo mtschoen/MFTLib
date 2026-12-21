@@ -17,6 +17,7 @@ changed_files_path_scope_rules=(
     'scripts/changed-files.sh' all
     'scripts/ci-changed-files.sh' all
     'scripts/ci-preflight.tests.sh' all
+    'scripts/ci-preflight.tests.*.sh' all
     'tools/ci-preflight.sh' all
     'scripts/ci-post-clean-destructive.ps1' preflight-tests
     'tools/check_workflow.py' preflight-tests
@@ -93,6 +94,8 @@ changed_files_path_scope_rules=(
     'scripts/init.tests.sh' init
     'scripts/sync_consumers.sh' sync
     'scripts/sync_consumers.tests.sh' sync
+    'scripts/sync_consumers_*.sh' sync
+    'scripts/sync_consumers.tests.*.sh' sync
     'scripts/mftlib_submodules.sh' sync
     'scripts/expected_consumers.sh' sync
     'scripts/expected_consumers.txt' sync
