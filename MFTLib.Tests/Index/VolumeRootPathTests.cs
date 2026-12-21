@@ -70,6 +70,7 @@ public class VolumeRootPathTests
     [DataRow('C', @"C:\")]
     [DataRow('z', @"Z:\")]
     [DataRow('Z', @"Z:\")]
+    [SupportedOSPlatform("windows")]
     public void QueryMaximumRecommendedSize_AsksWindowsAboutTheDriveRootPath(char letter, string expected)
     {
         var observed = new List<string>();
