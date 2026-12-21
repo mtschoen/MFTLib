@@ -1,20 +1,10 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/coverage-status.ps1"
+. "$PSScriptRoot/test-assertions.ps1"
 $directory = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $directory | Out-Null
 $summary = Join-Path $directory 'Summary.txt'
 $coverage = Join-Path $directory 'coverage.xml'
-function Assert-Equal($Actual, $Expected, [string]$Label) {
-    if ($Actual -cne $Expected) { throw "$Label`: expected $Expected, got $Actual" }
-}
-function Assert-Throws([scriptblock]$Action, [string]$Message) {
-    $caught = $false
-    try { & $Action | Out-Null } catch {
-        $caught = $true
-        if ($_.Exception.Message -notlike "*$Message*") { throw }
-    }
-    if (-not $caught) { throw "Expected failure containing: $Message" }
-}
 function Write-Report([string]$Percentage, [int]$IndexHits = 1) {
     "Line coverage: $Percentage%" | Set-Content $summary
     @"

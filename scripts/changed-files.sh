@@ -26,6 +26,7 @@ changed_files_path_scope_rules=(
     'scripts/build-windows.tests.ps1' build-script
     'scripts/build-windows.companion.tests.ps1' build-script
     'scripts/windows-tools.ps1' build-script
+    'scripts/test-assertions.ps1' build-script
     'scripts/coverage-child.ps1' build-script
     'scripts/coverage-log.ps1' build-script
     'scripts/native-coverage.ps1' build-script
@@ -47,9 +48,11 @@ changed_files_path_scope_rules=(
     '*.vcxproj' build-script
     'scripts/ci-aislop.ps1' aislop-tests
     'scripts/ci-aislop.tests.ps1' aislop-tests
+    'scripts/test-assertions.ps1' aislop-tests
     '.gitignore' aislop-tests
     'scripts/coverage-status.ps1' coverage-status
     'scripts/test-coverage-status.ps1' coverage-status
+    'scripts/test-assertions.ps1' coverage-status
     'scripts/run-coverage.ps1' coverage-status
     'scripts/coverage-linux.sh' coverage-status
     'MFTLib.Tests/MFTLib.Tests.csproj' coverage-status
@@ -98,6 +101,7 @@ changed_files_path_scope_rules=(
     'scripts/benchmark-report-issue.ps1' benchmark-report
     'scripts/benchmark-report-refresh.ps1' benchmark-report
     'scripts/benchmark-report.tests.ps1' benchmark-report
+    'scripts/test-assertions.ps1' benchmark-report
     'scripts/benchmark-report-workflow.tests.sh' benchmark-report
     'scripts/publish-test-report-summary.sh' benchmark-report
     'tools/nightly_alert_issue.py' nightly-alert

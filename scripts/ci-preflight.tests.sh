@@ -257,6 +257,7 @@ build-script coverage-child|scripts/coverage-log.ps1
 build-script coverage-child init native-build-cache|scripts/build-windows.ps1
 build-script coverage-child release-offline init init-pester native-build-cache|scripts/windows-tools.ps1
 aislop-tests coverage-child|scripts/ci-aislop.ps1
+build-script aislop-tests coverage-child coverage-status benchmark-report|scripts/test-assertions.ps1
 aislop-tests|.gitignore
 coverage-child|scripts/native-coverage-elevated.ps1
 coverage-child|scripts/smoke-package-windows.ps1

@@ -3,13 +3,7 @@
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/coverage-child.ps1"
-
-function Assert-Equal($Actual, $Expected, [string]$Label) {
-    if ($Actual -cne $Expected) { throw "$Label`: expected $Expected, got $Actual" }
-}
-function Assert-Contains([string]$Actual, [string]$Expected) {
-    if (-not $Actual.Contains($Expected)) { throw "Missing output: $Expected" }
-}
+. "$PSScriptRoot/test-assertions.ps1"
 
 $processWatchdogSeconds = if ($env:MFTLIB_SCRIPT_TEST_TIMEOUT_SECONDS) {
     [int]$env:MFTLIB_SCRIPT_TEST_TIMEOUT_SECONDS

@@ -1,22 +1,9 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/benchmark-report-refresh.ps1"
+. "$PSScriptRoot/test-assertions.ps1"
 
-$failures = 0
-$checks = 0
-function Assert-Equal($Actual, $Expected, [string] $Name) {
-    $script:checks++
-    if ("$Expected" -cne "$Actual") {
-        $script:failures++
-        [Console]::Error.WriteLine("FAIL $Name`: expected [$Expected], got [$Actual]")
-    }
-}
-function Assert-Contains([string] $Text, [string] $Expected, [string] $Name) {
-    $script:checks++
-    if (-not $Text.Contains($Expected)) {
-        $script:failures++
-        [Console]::Error.WriteLine("FAIL $Name`: missing [$Expected] in [$Text]")
-    }
-}
+# Report every failing check in one run.
+Enable-AssertionCollection
 
 # A clock that only moves when the injected Sleep seam is called, so no test waits or reads real time.
 function New-FakeClock {
@@ -437,8 +424,9 @@ foreach ($name in @('benchmark-quiet-gate.ps1', 'benchmark-report-capture.ps1', 
     Assert-Equal $text.Contains([char] 0x2014) $false "$name has no em dash"
 }
 
-if ($failures -gt 0) {
-    [Console]::Error.WriteLine("$failures of $checks checks failed")
+$summary = Get-AssertionSummary
+if ($summary.Failures.Count -gt 0) {
+    [Console]::Error.WriteLine("$($summary.Failures.Count) of $($summary.Checks) checks failed")
     exit 1
 }
-Write-Host "benchmark-report tests passed: $checks checks"
+Write-Host "benchmark-report tests passed: $($summary.Checks) checks"

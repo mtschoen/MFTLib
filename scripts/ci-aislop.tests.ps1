@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/test-assertions.ps1"
+Enable-AssertionCollection
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $temporaryDirectory = Join-Path $sourceRoot ('.aislop/preflight/tests-' + [guid]::NewGuid().ToString('N'))
 $repository = Join-Path $temporaryDirectory 'repository with spaces'
@@ -12,13 +14,6 @@ $savedPath = $env:PATH
 $savedCheckout = $env:AISLOP_HOME
 $savedExitCode = $global:LASTEXITCODE
 $originalLocation = (Get-Location).Path
-$failures = [Collections.Generic.List[string]]::new()
-$checks = 0
-
-function Assert-True([bool] $Condition, [string] $Label) {
-    $script:checks++
-    if (-not $Condition) { $script:failures.Add($Label) }
-}
 
 function Invoke-FixtureGit {
     & $script:gitExecutable -C $script:checkout -c user.name=Fixture -c user.email=fixture@example.invalid `
@@ -375,6 +370,6 @@ Assert-True ($gateStep -notmatch '--skip-engine') 'Workflow leaves the scanner o
 $testWorkflow = Get-Content -LiteralPath (Join-Path $sourceRoot '.gitea/workflows/test.yml') -Raw
 Assert-True ($testWorkflow.Contains('run: pwsh -NoProfile -File scripts/ci-aislop.tests.ps1')) 'Windows CI retains gate regression tests'
 
-foreach ($failure in $failures) { Write-Host "FAIL: $failure" }
-Write-Host "ci-aislop.tests.ps1: $checks checks, $($failures.Count) failures"
-if ($failures.Count -gt 0) { exit 1 }
+$summary = Get-AssertionSummary
+Write-Host "ci-aislop.tests.ps1: $($summary.Checks) checks, $($summary.Failures.Count) failures"
+if ($summary.Failures.Count -gt 0) { exit 1 }
