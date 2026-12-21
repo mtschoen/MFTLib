@@ -1,3 +1,4 @@
+using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -317,6 +318,33 @@ public class BrokerDiagnosticsLogFilterTests
         // An embedded NUL makes Path.GetFullPath throw ArgumentException on Windows;
         // the filter treats the path as unmatchable rather than letting it escape.
         Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume("bad\0path.log", out var volume));
+        Assert.AreEqual(default(VolumeKey), volume);
+    }
+
+    [TestMethod]
+    public void PathResolution_HasNoUnconditionalCatchAll()
+    {
+        var methods = typeof(BrokerDiagnosticsLogFilter).GetMethods(
+            BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static | BindingFlags.Instance);
+        foreach (var method in methods)
+        {
+            var handlers = method.GetMethodBody()!.ExceptionHandlingClauses;
+            Assert.IsFalse(handlers.Any(handler => handler.Flags == ExceptionHandlingClauseOptions.Clause &&
+                                                  (handler.CatchType == typeof(object) ||
+                                                   handler.CatchType == typeof(Exception))),
+                $"{method.Name} must let unexpected exceptions propagate.");
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void TryGetVolume_ForAPathBeyondTheWindowsLengthLimit_ReturnsFalse()
+    {
+        // Longer than a Win32 UNICODE_STRING, without a drive prefix that skips normalization.
+        var path = new string('x', 33_000);
+
+        Assert.IsFalse(BrokerDiagnosticsLogFilter.TryGetVolume(path, isWindows: true, out var volume));
         Assert.AreEqual(default(VolumeKey), volume);
     }
 

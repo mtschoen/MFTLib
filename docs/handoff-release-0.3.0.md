@@ -3,7 +3,7 @@
 The [CHANGELOG](../CHANGELOG.md) describes the release contract: one `FileIndex`
 for broker-backed live volumes, in-process local scans, saved MFT dumps and
 enumeration, with a separate `MFTLib.TestExtensions` package and two samples.
-Run these steps at `<release commit>`; pins and measurements belong in the release checklist.
+Run these steps at `<release commit>`; pins and measurements belong in the maintainer's release checklist.
 
 ## Ordered release steps
 
@@ -13,7 +13,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
    library and consumer pins, test counts, coverage and results in the maintainer's release checklist.
    Verify the required checks in [quality gates](quality-gates.md).
    - Run the [standalone volume accuracy check on drive E](volume-accuracy.md#running-it) and record
-     `Result: PASS, no unexplained differences.` in the attended checklist.
+     `Result: PASS, no unexplained differences.` in the maintainer's release checklist.
    - Complete the [benchmark release checklist](#benchmark-release-checklist) on a quiet machine before the clean-tree release dry run. Record each scenario's comparison result and the measured code revision in the maintainer's release checklist.
 3. Run the dry run on a Windows release host with the documented toolchains and WSL distribution.
    For both modes, set `MFTLIB_GITEA_REPOSITORY_URL` to the canonical repository's
@@ -72,7 +72,7 @@ Run these steps at `<release commit>`; pins and measurements belong in the relea
      [Release measurement evidence](#release-measurement-evidence).
    - Record both workflow run links and results -- along with the attended
      `RequiresAdmin` result from step 3 and the local/independent InspectCode check
-     result -- in the attended checklist before step 6 (publish).
+     result -- in the maintainer's release checklist before step 6 (publish).
 6. **Owner only:** publish from the validated release commit:
 
    ```powershell
@@ -239,8 +239,8 @@ holds that exact checkout commit and that the TRX `<Counters>` element carries t
 total, passed, failed, and skipped counts. The Windows files are in
 `MFTLib.Tests/coverage-report/`; the Linux files are in `coverage-report/`. Retain the
 coverage reports with them and identify their workflow runs in
-the release checklist. Windows CI excludes admin tests; record attended admin
-testing, consumer pins, and consumer results separately in the release checklist.
+the maintainer's release checklist. Windows CI excludes admin tests; record attended admin
+testing, consumer pins, and consumer results separately in the maintainer's release checklist.
 
 ### Benchmark release checklist
 

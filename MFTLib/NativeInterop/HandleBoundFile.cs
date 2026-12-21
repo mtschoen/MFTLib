@@ -77,6 +77,7 @@ static partial class HandleBoundFile
     /// <summary>
     ///     A handle on the directory <paramref name="path" /> that follows junctions and symbolic links in every
     ///     component, including the last, so its final path is the real folder.
+    ///     This bypasses <see cref="Kernel32.Hooks" /> because final-path resolution needs a real directory handle.
     /// </summary>
     [SupportedOSPlatform("windows")]
     internal static SafeFileHandle OpenDirectoryFollowingLinks(string path) =>

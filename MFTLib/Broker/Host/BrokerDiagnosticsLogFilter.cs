@@ -167,18 +167,11 @@ sealed class BrokerDiagnosticsLogFilter
 
         if (isWindows)
         {
-            try
+            var fullPath = NormalizePath(path, isWindows);
+            if (fullPath.Length >= 2 && fullPath[1] == ':' && char.IsAsciiLetter(fullPath[0]))
             {
-                var fullPath = Path.GetFullPath(path);
-                if (fullPath.Length >= 2 && fullPath[1] == ':' && char.IsAsciiLetter(fullPath[0]))
-                {
-                    volume = new VolumeKey(fullPath[0]);
-                    return true;
-                }
-            }
-            catch
-            {
-                // Invalid path format
+                volume = new VolumeKey(fullPath[0]);
+                return true;
             }
         }
 
@@ -198,7 +191,8 @@ sealed class BrokerDiagnosticsLogFilter
             {
                 return Path.GetFullPath(path);
             }
-            catch
+            catch (Exception exception) when (exception is ArgumentException or IOException
+                                                  or System.Security.SecurityException)
             {
                 return path;
             }
