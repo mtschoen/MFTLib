@@ -1,22 +1,22 @@
 # Query and writer lifetime
 
 - Index contracts:
-    - **Query lifetime**: the query operations (`Find`, `Search`, `Enumerate`, `EnumerateRows`, `Root`,
+    - **Query lifetime**: the query operations (`Find`, `Search`, `Enumerate`, `EnumerateRows`, `RootEntry`,
       `FileEntry.Children`, and `FileIndexSet.SearchExactNames`) accept an optional CancellationToken and borrow only the mapping they read for the
       operation's duration. The borrow pins the lineage's current mapping (see Block lineage below), and the query
       reads rows, names and postings only through that pinned mapping, never through `RootBlock.Block`, so a
       replacement published mid-query cannot mix two mappings in one answer. Each FileIndex owns one view. Admission chooses its RootBlock under the scan's StateLock;
-      Find borrows only when the path matches the view, Root throws InvalidOperationException naming the root and
+      Find borrows only when the path matches the view, RootEntry throws InvalidOperationException naming the root and
       RootState when no block is available, and the three row-query forms validate any Subtree against that handle.
       FileIndexSet borrows one member at a time: Find chooses the outermost available containing member without fallback
       on a miss; an anchored query uses the anchor's own member; an unscoped query visits only outermost available
       members in Indices order. Shared members still borrow through their own view. A directory view binds its row at
       admission, on the mapping the query pinned, and intersects its implicit subtree with any explicit anchor; that
-      row is also Root's answer and Find's descent anchor, and no query rereads the shared view binding. Closing one view waits for its own
+      row is also RootEntry's answer and Find's descent anchor, and no query rereads the shared view binding. Closing one view waits for its own
       borrows only; another view's query can keep their shared mapping alive until last-detach teardown.
       Children borrows its handle's view and mapping. All of them observe cancellation before the first row and scans
       check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries that scan,
-      posting entries and candidate rows for exact queries and for substring and glob queries that read the postings. Root resolves one row directly. `ScanCheckpoint` and
+      posting entries and candidate rows for exact queries and for substring and glob queries that read the postings. RootEntry resolves one row directly. `ScanCheckpoint` and
       `RowScanCore` supply the shared cadence for `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and
       `Children`, and `PostingCandidates` shares `ScanCheckpoint` for posting gathers and each path segment of `Find`. Children uses
       only its caller's token because a handle holds no index reference, so disposal waits for that listing.

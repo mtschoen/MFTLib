@@ -959,8 +959,8 @@ A `Volume` or `Apply` fault moves the root to `WatchState.Recovering` and starts
 automatic rescan. A wait issued during recovery settles as `Failed` with the exception that
 ended the prior watch. After recovery starts the replacement watch and the root reads
 `CatchingUp`, call `WaitForCatchUpAsync(cancellationToken)` again to follow that instance. If
-recovery fails, or the replacement watch faults before reaching `CaughtUp`, the index raises a
-`Recovery` fault and leaves the volume `Faulted` until a consumer starts or rescans it. A
+recovery fails, or the replacement watch faults with a `Volume` or `Apply` fault before reaching
+`CaughtUp`, the index raises a `Recovery` fault and leaves the volume `Faulted` until a consumer starts or rescans it. A
 `Channel` fault does not recover automatically. A successful manual rescan whose replacement
 watch cannot start raises `RescanRestart` and leaves the root `Faulted` without automatic
 recovery; the scan returns normally. The fault and `RootWatchStatus.FailureMessage` name the

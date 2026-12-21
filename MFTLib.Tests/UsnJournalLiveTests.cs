@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -149,6 +150,7 @@ public class UsnJournalLiveTests
 
     [TestMethod]
     [TestCategory("RequiresAdmin")]
+    [SupportedOSPlatform("windows")]
     public void GrowUsnJournal_OnRealVolume_WithinMaximumRecommended_GrowsAsRequestedAndReadsBack()
     {
         if (!IsAdmin())
@@ -187,6 +189,7 @@ public class UsnJournalLiveTests
 
     [TestMethod]
     [TestCategory("RequiresAdmin")]
+    [SupportedOSPlatform("windows")]
     public void GrowUsnJournal_OnRealVolume_AboveMaximumRecommendedWithoutOverride_ClampsAndReadsBack()
     {
         if (!IsAdmin())
@@ -217,6 +220,7 @@ public class UsnJournalLiveTests
 
     [TestMethod]
     [TestCategory("RequiresAdmin")]
+    [SupportedOSPlatform("windows")]
     public void GrowUsnJournal_OnRealVolume_AboveMaximumRecommendedWithOverride_GrowsToRequestedAndReadsBack()
     {
         if (!IsAdmin())

@@ -223,7 +223,7 @@ and an exception it throws propagates unchanged, even when a cancellation was al
 `EnumerateRows`) across a fixed ordered list of distinct-root `FileIndex` instances exposed through
 `Indices`, borrowing one member's block at a time and owning no lifecycle or disposal of its
 members. `FileIndexSet.SearchExactNames(names, filter)` answers several exact names in one call:
-result `i` belongs to `names[i]` and equals `Search` with that name and `NameMatchMode.Exact`,
+result `i` belongs to `names[i]` and, absent concurrent mutation, equals `Search` with that name and `NameMatchMode.Exact`,
 borrowing each member once for all names; a filter carrying a name pattern is rejected. It exists on
 the set only
 ([ruling](api-decisions.md#one-exact-multi-name-search-returns-per-name-lists-aligned-with-the-request)).

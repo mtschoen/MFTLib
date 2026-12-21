@@ -1326,7 +1326,7 @@ while a consumer holds any index of that scan. A new scan after the last detach 
 cache or another process can restart it, so a consumer remembers the last value it saw and compares for inequality.
 
 **Reason:** MFTLib issue 844 ruling 5 makes generation a fact of shared storage, so every view must report the same
-change version. file-wizard `FileWizardMaui.Logic/DuplicateNameCounter.cs` uses it to skip a
+change version. file-wizard `FileWizardUI.Logic/DuplicateNameCounter.cs` uses it to skip a
 duplicate-name recount when no root's Generation changed.
 
 **Revisit only if:** a consumer needs change versions that survive a deleted cache or span processes.

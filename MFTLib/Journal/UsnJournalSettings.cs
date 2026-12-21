@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.Versioning;
 using MFTLib.Index;
 
 namespace MFTLib;
@@ -30,6 +31,7 @@ public readonly record struct UsnJournalSettings
     /// <exception cref="ArgumentException"><paramref name="volume" /> is the default (uninitialized) value.</exception>
     /// <exception cref="Win32Exception">Windows refused the volume disk-space query.</exception>
     /// <exception cref="InvalidOperationException">Windows reported unusable volume geometry, the byte count overflowed, or the volume is too small for a positive cap.</exception>
+    [SupportedOSPlatform("windows")]
     public static long QueryMaximumRecommendedSize(VolumeKey volume) =>
         UsnJournalVolume.QueryMaximumRecommendedSize(MFTUtilities.GetVolumePath(volume.Validated()));
 }

@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
@@ -251,6 +252,7 @@ public sealed partial class WatchVerbTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
     public async Task Run_JournalWithMaximumRecommended_ReportsCurrentSettingsAndRecommendedCap()
     {
         UsnJournalSettingsQuery.Dependencies._queryOverride =

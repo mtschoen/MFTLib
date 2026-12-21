@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
@@ -54,6 +55,7 @@ public partial class UsnJournalSyntheticTests
     [DataRow(20UL * 1024 * 1024, 1024L * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, 1024L * 1024)]
     [DataRow(4_292_866_048UL, 204L * 1024 * 1024)]
+    [SupportedOSPlatform("windows")]
     public void QueryMaximumRecommendedSize_MatchesPolicyOnSmallAndLargeVolumes(ulong volumeBytes, long expectedCapBytes)
     {
         UseDiskSpace(volumeBytes);
@@ -64,6 +66,7 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
+    [SupportedOSPlatform("windows")]
     public void QueryMaximumRecommendedSize_DefaultVolume_ThrowsBeforeQueryingDiskSpace()
     {
         var diskSpaceCalls = 0;
