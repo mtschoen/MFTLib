@@ -252,6 +252,11 @@ preflight-tests|tools/workflow_steps.py
 preflight-tests|tools/test_check_workflow.py
 build-script coverage-child|scripts/build-windows.tests.ps1
 build-script coverage-child|scripts/build-windows.companion.tests.ps1
+build-script coverage-child|scripts/build-windows.native-coverage.tests.ps1
+build-script coverage-child|scripts/build-windows.release-caller.tests.ps1
+build-script coverage-child|scripts/build-windows.project-contract.tests.ps1
+build-script coverage-child|scripts/build-windows.native-items.tests.ps1
+build-script coverage-child|scripts/build-windows.assertion-helpers.tests.ps1
 build-script coverage-child|scripts/test-query-instrumentation.ps1
 build-script coverage-child|scripts/coverage-log.ps1
 build-script coverage-child init native-build-cache|scripts/build-windows.ps1
@@ -281,6 +286,11 @@ nightly-alert|tools/nightly_alert_issue.py
 nightly-alert|tools/test_nightly_alert_issue.py
 coverage-child release-offline|scripts/test-release-notes.ps1
 coverage-child release-offline|scripts/test-release-package-validation.ps1
+coverage-child release-offline|scripts/test-release-package-validation.fixtures.ps1
+coverage-child release-offline|scripts/test-release-package-validation.native-integration.ps1
+coverage-child release-offline|scripts/test-release-package-validation.assembly-metadata.ps1
+coverage-child release-offline|scripts/test-release-package-validation.native-inspection.ps1
+coverage-child release-offline|scripts/test-release-package-validation.package-entries.ps1
 release-offline linux-package-build|scripts/QueryInstrumentationMetadata.cs
 build-script coverage-child release-offline|scripts/release.ps1
 release-offline|CHANGELOG.md

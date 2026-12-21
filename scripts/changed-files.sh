@@ -25,6 +25,11 @@ changed_files_path_scope_rules=(
     'scripts/build-windows.ps1' build-script
     'scripts/build-windows.tests.ps1' build-script
     'scripts/build-windows.companion.tests.ps1' build-script
+    'scripts/build-windows.native-coverage.tests.ps1' build-script
+    'scripts/build-windows.release-caller.tests.ps1' build-script
+    'scripts/build-windows.project-contract.tests.ps1' build-script
+    'scripts/build-windows.native-items.tests.ps1' build-script
+    'scripts/build-windows.assertion-helpers.tests.ps1' build-script
     'scripts/windows-tools.ps1' build-script
     'scripts/test-assertions.ps1' build-script
     'scripts/coverage-child.ps1' build-script
@@ -67,6 +72,11 @@ changed_files_path_scope_rules=(
     'tools/nightly-coverage-floors.json' generate-test-report
     'scripts/test-release-offline.sh' release-offline
     'scripts/test-release-package-validation.ps1' release-offline
+    'scripts/test-release-package-validation.fixtures.ps1' release-offline
+    'scripts/test-release-package-validation.native-integration.ps1' release-offline
+    'scripts/test-release-package-validation.assembly-metadata.ps1' release-offline
+    'scripts/test-release-package-validation.native-inspection.ps1' release-offline
+    'scripts/test-release-package-validation.package-entries.ps1' release-offline
     'scripts/test-release-notes.ps1' release-offline
     'scripts/Test-ReleasePackages.ps1' release-offline
     'scripts/QueryInstrumentationMetadata.cs' release-offline
