@@ -79,7 +79,7 @@ have Syntax as their baseline coverage.
 | `init.bat` | Launch init.ps1 from cmd | attended | Windows init.tests.ps1 (Pester real launches) and ci-post-clean-destructive.ps1 on main pushes; not covered by Syntax |
 | `init.sh` | Restore a checkout, check prerequisites and optionally build (Linux) | attended, agent, CI | Linux init.tests.sh and Verify Linux init Release x64 output step; not covered by Syntax |
 | `scripts/consumer_inputs.sh` | Library and replay CLI: decide whether a commit range changed any path a consumer builds, and list which of the last commits would bump | release, CI via sync, agent | Syntax; Linux sync_consumers.tests.sh (every input path and ignored path) |
-| `scripts/expected_consumers.sh` | Read and validate the expected-consumers list and report differences from the consumers found | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
+| `scripts/expected_consumers.sh` | Read and validate the expected-consumers list (`scripts/expected_consumers.txt`) and report differences from the consumers found | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
 | `scripts/mftlib_submodules.sh` | Resolve consumer submodule repository identities | release, CI via sync | Syntax; Linux sync_consumers.tests.sh |
 | `scripts/native-build-cache-key.sh` | Compute the exact CI cache key for a native build output | CI, agent | Syntax; the `.gitea/actions/native-build-cache` key step; Linux native-build-cache.tests.sh |
 | `scripts/native-build-cache.tests.sh` | Pin the key input list and regress key sensitivity and the supplied-output build inputs | agent, CI | Syntax; Linux Test the native build cache (`native-build-cache` path scope) |

@@ -235,7 +235,7 @@ contract in `docs/query-lifetime.md`.
 ### Index namespace boundary
 
 `MFTLib.Index` may use `MFTLib.NativeInterop` for the shared native boundary. Its dependencies on
-the flat `MFTLib` namespace and `MFTLib.Interop` remain restricted to `UsnJournalCursor`,
+the flat `MFTLib` namespace remain restricted to `UsnJournalCursor`,
 `UsnJournalEntry`, `UsnJournalSettings`, and `UsnReason`. `NamespaceBoundaryTests` enforces the
 compiled-IL rule, retains its deliberate `MftRecord` violation, and verifies the exact shared
 namespace permission. Not an aislop rule: the forbidden folders share the flat `MFTLib` namespace,

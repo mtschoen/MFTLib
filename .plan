@@ -14,6 +14,6 @@ query the `ship:mftlib-0.4.0` label across MFTLib, file-wizard and git-wizard fo
 
 ## CI / Build Follow-Ups (deferred)
 
-(Preserved 2026-06-19 from the reaped Gitea-CI plan/spec docs. CI is live; these are known residual items.)
+CI is live; these are known residual items.
 
 - **Tag-triggered release / benchmark workflow**: not yet designed; revisit when 0.4 ships.

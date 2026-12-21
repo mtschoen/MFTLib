@@ -28,7 +28,7 @@ public static class MftIndexSources
 
     /// <summary>
     ///     A source that loads an MFT dump file (a saved copy of a volume's <c>$MFT</c>) as one
-    ///     virtual volume. It needs no elevation and no broker, and it works on every platform.
+    ///     virtual volume. It needs no elevation and no broker, and it works on Windows and Linux.
     ///     Supply the result through <see cref="FileIndexOptions.MftSource" />. The source supplies its
     ///     one virtual volume (the normalized upper-case <paramref name="volume" />,
     ///     root <c>"dump:/" + letter</c>, serial zero, MFT producer), which

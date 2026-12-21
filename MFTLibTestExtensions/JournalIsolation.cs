@@ -44,7 +44,7 @@ public static class JournalIsolation
 
     /// <summary>Supplies synthetic journal observations until the returned scope is disposed.</summary>
     /// <param name="journal">
-    ///     Called for each open-time or watch-fault checkpoint query with its drive letter.
+    ///     Called for each open-time or watch-fault checkpoint query with its volume.
     ///     Return null when the journal cannot say whether the checkpoint is retained.
     /// </param>
     /// <returns>A process-global scope that restores the previous observation behavior.</returns>

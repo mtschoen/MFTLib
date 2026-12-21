@@ -27,7 +27,7 @@ public class NamespaceBoundaryTests
     // ResideInNamespaceMatching uses anchored regexes to select only these exact namespaces.
     // One forbidden namespace pattern keeps every allowlist exclusion under the same And chain.
     const string IndexNamespacePattern = @"^MFTLib\.Index$";
-    const string ForbiddenNamespacePattern = @"^MFTLib(\.Interop|\.NativeInterop)?$";
+    const string ForbiddenNamespacePattern = @"^MFTLib(\.NativeInterop)?$";
     const string SharedInteropNamespace = "MFTLib.NativeInterop";
 
     static readonly System.Reflection.Assembly ProductionAssembly = typeof(FileIndex).Assembly;

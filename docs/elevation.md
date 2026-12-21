@@ -11,8 +11,8 @@ The unelevated client creates the broker's pipes with a DACL that grants only th
 
 Once an elevated broker is running, it serves whole-volume metadata (the full MFT and live USN journal of any NTFS volume) to any same-user process able to reach the client; Windows UAC does not treat the boundary between an unelevated process and an elevated process under the same user account as a security boundary. Validating that channel pipe names match `mft-` plus 8 ASCII Base64Url characters and that scan section names match `mftlib-block-<volume>-` plus 32 ASCII hex digits for the channel's volume constrains which kernel objects the broker will open or map, without providing authentication or an ownership guarantee over those names. `UsnJournalSettings.QueryMaximumRecommendedSize` exposes the volume's maximum recommended journal size (the smaller of 8 GiB and 5% of the volume's total size read at request time, rounded down to a multiple of 1 MiB) before elevation, and `GrowUsnJournal` treats that recommended cap as a soft safety rail: without an explicit override it clamps requests above the cap and reports `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`, with `allowAboveMaximumRecommendedSize: true` it applies the requested size in full and reports `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`, and if the post-call read-back maximum does not exceed the pre-call maximum it reports `UsnJournalGrowthOutcome.Unchanged`.
 
-A full `dotnet test` run raises no prompt in either mode. The only test that reaches a sample's entry point
-is `SampleProgramWatch_EntryPoint_UnknownOption_PrintsUsageAndReturnsTwo` (a command line the parser refuses); every other test of the relaunch stubs the
+A full `dotnet test` run raises no prompt in either mode. Every test that reaches a program's entry point
+passes a command line the parser refuses, so it prints usage and returns before any elevation; every other test of the relaunch stubs the
 dialog, `_canSelfElevate` and `_tryRunElevated`. Tests that need an elevated process skip themselves when the
 process is not elevated.
 
