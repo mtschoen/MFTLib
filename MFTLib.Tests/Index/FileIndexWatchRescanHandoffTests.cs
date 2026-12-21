@@ -129,7 +129,7 @@ public class FileIndexWatchRescanHandoffTests
         Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock, "publication precedes the pump drain");
         Assert.IsFalse(rescan.IsCompleted);
         await RootResultAssertions.FailureAsync<OperationCanceledException>(() => catchUp).WaitAsync(Token);
-        await DrainRootWriteGateForTest(index, TestContext.CancellationToken);
+        await RootWriteGate.DrainAsync(index, TestContext.CancellationToken);
         applying.Release();
         await rescan.WaitAsync(TestContext.CancellationToken);
         await queued.WaitAsync(TestContext.CancellationToken);
@@ -226,7 +226,7 @@ public class FileIndexWatchRescanHandoffTests
         production.Release();
         // Publication can be observed while the faulted pump is held before queuing recovery.
         await publishing.Entered.WaitAsync(TestContext.CancellationToken);
-        await DrainRootWriteGateForTest(harness.Index, TestContext.CancellationToken);
+        await RootWriteGate.DrainAsync(harness.Index, TestContext.CancellationToken);
         faultSettled.Release();
         await restart.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreNotSame(original, harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock);
@@ -236,26 +236,5 @@ public class FileIndexWatchRescanHandoffTests
         await rescan.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, harness.ProductionCount('T'));
         await harness.IndexFor('T').StopWatchingAsync(Token);
-    }
-
-    static async Task DrainRootWriteGateForTest(FileIndex index, CancellationToken cancellationToken)
-    {
-        var waitTask = index.WaitForRootWriteGateForTest(cancellationToken);
-        try
-        {
-            await waitTask.WaitAsync(cancellationToken);
-            index.ReleaseRootWriteGateForTest();
-        }
-        catch
-        {
-            _ = waitTask.ContinueWith(task =>
-            {
-                if (task.Status == TaskStatus.RanToCompletion)
-                {
-                    index.ReleaseRootWriteGateForTest();
-                }
-            }, TaskScheduler.Default);
-            throw;
-        }
     }
 }

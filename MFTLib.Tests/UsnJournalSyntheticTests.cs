@@ -403,11 +403,10 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    public void CancelUsnJournalWatch_OnHandle_Returns()
+    public void CancelUsnJournalWatch_HandleWithNoPendingRead_FindsNoRequestToCancel()
     {
-        // Covers CancelUsnJournalWatch (CancelIoEx). On a handle with no pending
-        // I/O it returns false (ERROR_NOT_FOUND) - we only need the call covered.
-        MFTLibNative.NativeCancelUsnJournalWatch(FakeVolumeHandle.Create());
+        // CancelIoEx reports failure when the handle has no pending I/O to cancel.
+        Assert.IsFalse(MFTLibNative.NativeCancelUsnJournalWatch(FakeVolumeHandle.Create()));
     }
 
     [TestMethod]

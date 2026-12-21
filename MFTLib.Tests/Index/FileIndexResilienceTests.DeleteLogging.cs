@@ -129,7 +129,7 @@ public partial class FileIndexResilienceTests
         MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         progress.Armed = true;
 
-        await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
+        await CancellationAssertions.ThrowsCancellationAsync(() => index.RescanAsync(cancellationTokenSource.Token));
 
         var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         var line = deletions.SingleOrDefault(entry => entry.Contains(blockPath) && entry.Contains("partial"));

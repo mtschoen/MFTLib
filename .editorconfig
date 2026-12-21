@@ -1,4 +1,4 @@
-# Canonical C# fleet .editorconfig — naming + style standard.
+# Canonical C# fleet .editorconfig - naming + style standard.
 # Naming severity is `warning`; it becomes a build error per-repo via
 # <TreatWarningsAsErrors> in Directory.Build.props once that repo hits zero findings.
 root = true
@@ -211,7 +211,7 @@ dotnet_diagnostic.MSTEST0049.severity = warning
 #### Per-project relaxations ####
 # Test project: CA1707 (underscores in member names) is the NUnit
 # Method_Scenario_Expected convention, and CA1861 (constant-array-arg perf) is
-# irrelevant in one-shot test calls — both are noise here. All other analyzers
+# irrelevant in one-shot test calls, both are noise here. All other analyzers
 # (incl. naming) still apply to tests.
 [MFTLib.Tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none

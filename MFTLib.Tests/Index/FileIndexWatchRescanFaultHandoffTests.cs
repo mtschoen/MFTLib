@@ -253,7 +253,7 @@ public class FileIndexWatchRescanFaultHandoffTests
             }
         }
 
-        await DrainRootWriteGateForTest(index, TestContext.CancellationToken);
+        await RootWriteGate.DrainAsync(index, TestContext.CancellationToken);
 
         Assert.AreNotSame(original, index.RootEntry(TestContext.CancellationToken).RootBlock);
         Assert.AreEqual(0, handle.DisposeCount, "the fault handler still holds the old pump");
@@ -289,26 +289,5 @@ public class FileIndexWatchRescanFaultHandoffTests
         }
 
         return result.Failure;
-    }
-
-    static async Task DrainRootWriteGateForTest(FileIndex index, CancellationToken cancellationToken)
-    {
-        var waitTask = index.WaitForRootWriteGateForTest(cancellationToken);
-        try
-        {
-            await waitTask.WaitAsync(cancellationToken);
-            index.ReleaseRootWriteGateForTest();
-        }
-        catch
-        {
-            _ = waitTask.ContinueWith(task =>
-            {
-                if (task.Status == TaskStatus.RanToCompletion)
-                {
-                    index.ReleaseRootWriteGateForTest();
-                }
-            }, TaskScheduler.Default);
-            throw;
-        }
     }
 }

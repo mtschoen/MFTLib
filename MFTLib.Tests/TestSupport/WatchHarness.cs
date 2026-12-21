@@ -296,20 +296,6 @@ sealed partial class WatchHarness : IDisposable
         }
     }
 
-    /// <summary>
-    ///     The root's latest recovery's own completion, the task the index's disposal waits for,
-    ///     unwrapped.
-    /// </summary>
-    public Task RecoveryCompletion(char driveLetter)
-    {
-        lock (_faults)
-        {
-            return _recoveriesByDrive.TryGetValue(char.ToUpperInvariant(driveLetter), out var recoveries)
-                ? recoveries[^1]
-                : throw new InvalidOperationException($"No recovery of root {driveLetter} was queued.");
-        }
-    }
-
     /// <summary>How many distinct recoveries of the root were queued when one of its faults was raised.</summary>
     public int RecoveryCount(char driveLetter)
     {

@@ -144,7 +144,7 @@ public partial class FileIndexWatchRecoveryTests
         var held = harness.HoldNextProduction('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await held.Entered.WaitAsync(TestContext.CancellationToken);
-        var recovery = harness.RecoveryCompletion('T');
+        var recovery = harness.WaitForRecoveryAsync('T');
         Assert.IsFalse(recovery.IsCompleted);
 
         await harness.Index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);

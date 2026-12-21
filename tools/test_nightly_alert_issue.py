@@ -406,7 +406,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual("created 77\n", output.getvalue())
 
     def test_the_tool_text_has_no_em_dash(self):
-        self.assertNotIn("—", TOOL.read_text(encoding="utf-8"))
+        self.assertNotIn("\u2014", TOOL.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

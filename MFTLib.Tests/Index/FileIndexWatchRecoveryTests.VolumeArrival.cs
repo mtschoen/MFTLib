@@ -369,7 +369,7 @@ public partial class FileIndexWatchRecoveryTests
             await ExhaustRetriesWhileAbsentAsync(harness, Token);
             harness.RaiseVolumeArrival();
             await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
-            var recovery = harness.RecoveryCompletion('T');
+            var recovery = harness.WaitForRecoveryAsync('T');
 
             await harness.IndexFor('T').DisposeAsync().AsTask().WaitAsync(Token);
 

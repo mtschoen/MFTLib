@@ -47,27 +47,13 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         }
     }
 
-    static async Task AssertThrowsCancellation(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        Assert.Fail("Expected an OperationCanceledException (or a derived type such as TaskCanceledException).");
-    }
-
     [TestMethod]
     public async Task OpenAsync_CancelledMidScan_LeavesTheBlockUnlockedAndTheNextOpenColdScansCleanly()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
         var options = Options(progress: new CancelOnFirstReport(cancellationTokenSource));
 
-        await AssertThrowsCancellation(() => FileIndex.OpenAsync(options, cancellationTokenSource.Token));
+        await CancellationAssertions.ThrowsCancellationAsync(() => FileIndex.OpenAsync(options, cancellationTokenSource.Token));
 
         var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
         if (File.Exists(blockPath))
@@ -108,7 +94,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
 
         try
         {
-            await AssertThrowsCancellation(async () =>
+            await CancellationAssertions.ThrowsCancellationAsync(async () =>
             {
                 await using var index = await FileIndex.OpenAsync(options, cancellationToken);
             });
@@ -136,7 +122,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
         progress.Armed = true;
 
-        await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
+        await CancellationAssertions.ThrowsCancellationAsync(() => index.RescanAsync(cancellationTokenSource.Token));
 
         Assert.AreEqual(rowsBefore, index.HeaderOf().RowCount);
         Assert.AreEqual(timestampBefore, index.Status.Block!.ScanTimestamp);
@@ -159,7 +145,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
             MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "second.md"), length: 6);
             progress.Armed = true;
 
-            await AssertThrowsCancellation(() => index.RescanAsync(cancellationTokenSource.Token));
+            await CancellationAssertions.ThrowsCancellationAsync(() => index.RescanAsync(cancellationTokenSource.Token));
 
             var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);
             Assert.IsTrue(File.Exists(blockPath), "the canonical file must be restored, not left renamed aside");

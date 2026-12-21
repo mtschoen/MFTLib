@@ -117,7 +117,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
 
             await cancellationTokenSource.CancelAsync();
             progress.Release();
-            await AssertThrowsCancellation(() => rescan);
+            await CancellationAssertions.ThrowsCancellationAsync(() => rescan);
 
             Assert.IsTrue(CacheStore.Exists(CanonicalPath), "the canonical file must be restored");
             Assert.IsEmpty(Directory.EnumerateFiles(CacheDirectoryPath,
@@ -326,7 +326,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
                 progress.Release();
                 if (cancel)
                 {
-                    await AssertThrowsCancellation(() => rescan);
+                    await CancellationAssertions.ThrowsCancellationAsync(() => rescan);
                 }
                 else
                 {
@@ -371,7 +371,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
             progress.Release();
         }
 
-        await AssertThrowsCancellation(() => rescan);
+        await CancellationAssertions.ThrowsCancellationAsync(() => rescan);
         AssertPrivateBlockIntactWithCanonicalRestored(second);
         await AssertCanonicalSlotIsFreeAsync(cacheOnly => Options(cacheOnly: cacheOnly));
     }
@@ -407,7 +407,7 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         {
             await producerReturned.Task.WaitAsync(TestContext.CancellationToken);
             await cancellation.CancelAsync();
-            await AssertThrowsCancellation(() => rescan);
+            await CancellationAssertions.ThrowsCancellationAsync(() => rescan);
         }
         finally
         {
@@ -501,20 +501,6 @@ public sealed class FileIndexOwnerLockTests : IndexTreeTestBase
         await using var persistent = await FileIndex.OpenAsync(makeOptions(false), TestContext.CancellationToken);
         Assert.AreEqual(RootState.Ready, persistent.Status.State);
         Assert.AreEqual(CacheLocation.OwnedCanonical, persistent.Status.Block!.CacheLocation);
-    }
-
-    static async Task AssertThrowsCancellation(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        Assert.Fail("Expected an OperationCanceledException (or a derived type such as TaskCanceledException).");
     }
 
     public TestContext TestContext { get; set; } = null!;

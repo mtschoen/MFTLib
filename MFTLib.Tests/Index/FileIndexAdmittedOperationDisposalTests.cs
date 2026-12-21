@@ -65,15 +65,7 @@ public class FileIndexAdmittedOperationDisposalTests
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
-        harness.ScriptScans('T', new WatchHarnessScan(new JournalCheckpointLoss('T', JournalCheckpointLossDetection.ScanCatchUp, JournalCheckpointLossCause.CheckpointTrimmed,
-            new UsnJournalSettings { AllocationDelta = 4096, MaximumSize = 32768 })
-        {
-            CheckpointUsn = 1000,
-            FirstUsn = 5000,
-            NextUsn = 9000,
-            BytesBehind = 4000,
-            SizeThatWouldHaveRetained = 12288
-        }), new WatchHarnessScan());
+        harness.ScriptScans('T', CatchUpLossTestSupport.Lost('T'), new WatchHarnessScan());
         var lostRaised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
@@ -146,7 +138,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var producedBefore = harness.ProductionCount('T');
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await decisionReached.Task.WaitAsync(TestContext.CancellationToken);
-        var recovery = harness.RecoveryCompletion('T');
+        var recovery = harness.WaitForRecoveryAsync('T');
 
         await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
