@@ -9,7 +9,7 @@ namespace MFTLib.Index;
 ///     <c>FILE_WRITE_ATTRIBUTES</c> right and, before any read or write, <c>SetFileTime</c> is called with a
 ///     last-access value of -1, which tells NTFS not to update that field for this handle's operations. The marker
 ///     belongs to the handle, so it is set on the handle that does the I/O. Every failure of either step returns
-///     null, and the caller then makes its ordinary open, which reports its own errors in full.
+///     null, and the caller then uses its ordinary open, which reports its own errors in full.
 /// </summary>
 static class LastAccessMarker
 {

@@ -29,7 +29,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.Read);
+        using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.Read);
         using var reader = new StreamReader(stream);
 
         Assert.AreEqual("round trip", reader.ReadToEnd());
@@ -46,7 +46,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using (var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.Write))
+        using (var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.Write))
         {
             stream.SetLength(0);
             using var writer = new StreamWriter(stream);
@@ -67,7 +67,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.ReadWrite);
+        using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), FileAccess.ReadWrite);
         using var reader = new StreamReader(stream);
         Assert.AreEqual("before", reader.ReadToEnd());
 
@@ -96,7 +96,7 @@ public class WindowsFileByIdTests
         };
 
         var failure = Assert.ThrowsExactly<IOException>(
-            () => WindowsFileById.Open(missingPath, recordNumber: 5, sequenceNumber: 1, expectedVolumeSerial: 1, FileAccess.Read));
+            () => ByIdOpens.Open(missingPath, recordNumber: 5, sequenceNumber: 1, expectedVolumeSerial: 1, FileAccess.Read));
 
         Assert.Contains(missingPath, failure.Message);
     }
@@ -113,7 +113,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-            () => WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), default));
+            () => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot), default));
     }
 
     [TestMethod]
@@ -128,7 +128,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
         var failure = Assert.ThrowsExactly<IOException>(
-            () => WindowsFileById.Open(volumeRoot, recordNumber, (ushort)(sequenceNumber + 1), RealSerial(volumeRoot), FileAccess.Read));
+            () => ByIdOpens.Open(volumeRoot, recordNumber, (ushort)(sequenceNumber + 1), RealSerial(volumeRoot), FileAccess.Read));
 
         Assert.Contains(recordNumber.ToString(CultureInfo.InvariantCulture), failure.Message);
     }
@@ -145,17 +145,20 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
         var realSerial = RealSerial(volumeRoot);
         SafeFileHandle? inspected = null;
+        var serialReads = 0;
         Kernel32.Hooks._readVolumeSerialByHandle = (handle, out serial) =>
         {
+            // The reference handle is read first and is on the scanned volume; the file's own handle is not.
+            serial = ++serialReads == 1 ? realSerial : realSerial ^ (1UL << 63);
             inspected = handle;
-            serial = realSerial ^ (1UL << 63);
             return true;
         };
 
         var failure = Assert.ThrowsExactly<IOException>(
-            () => WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, realSerial, FileAccess.Read));
+            () => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, realSerial, FileAccess.Read));
 
         Assert.Contains("expected serial", failure.Message);
+        Assert.AreEqual(2, serialReads);
         Assert.IsNotNull(inspected);
         Assert.IsTrue(inspected.IsClosed, "the by-id handle must be closed when the serial differs");
     }
@@ -168,7 +171,7 @@ public class WindowsFileByIdTests
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(Path.GetTempPath()))!;
 
         var failure = Assert.ThrowsExactly<IOException>(
-            () => WindowsFileById.Open(volumeRoot, 5, 1, expectedVolumeSerial: 0, FileAccess.Read));
+            () => ByIdOpens.Open(volumeRoot, 5, 1, expectedVolumeSerial: 0, FileAccess.Read));
 
         Assert.Contains("records no volume serial", failure.Message);
     }
@@ -184,7 +187,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+        using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
             new FileEntry.ByIdOpenMode(FileAccess.Read, FileEntry.NoBuffering));
 
         using var aligned = AlignedBuffer.Allocate(4096);
@@ -205,7 +208,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+        using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
             new FileEntry.ByIdOpenMode(FileAccess.Read, FileOptions.Asynchronous));
 
         Assert.IsTrue(stream.IsAsync);
@@ -223,7 +226,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+        using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
             new FileEntry.ByIdOpenMode(FileAccess.Read, FileOptions.SequentialScan));
 
         Assert.IsFalse(stream.IsAsync);

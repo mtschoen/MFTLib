@@ -21,6 +21,12 @@ sealed unsafe partial class BlockFile
     /// </summary>
     internal IBlockContentReader? DumpContentReader { get; set; }
 
+    /// <summary>
+    ///     The directory handle by-id opens of this block's entries share. Nothing is open until the first such open;
+    ///     <see cref="Dispose" /> closes it.
+    /// </summary>
+    internal VolumeReference VolumeReference { get; } = new();
+
     /// <summary>Stores <paramref name="root" /> after the header: a ushort code-unit count, then the code units.</summary>
     void WriteRootKey(RootKey root)
     {

@@ -68,7 +68,8 @@ The retained native substitutions remain for targeted low-level testing:
 - `MFTLibNative.Hooks._freeMftResult`: freeing deliberately constructed malformed ABI buffers in `MftResultTests` and `MockVolumeTests`.
 - `FileUtilities.Hooks._getVolumeHandle` and `_getWatchVolumeHandle`: fixture-file scans and cancellable idle-pipe tests using owned handles without privileged live volumes.
 - `Kernel32.Hooks._createFile`, `_deviceIoControl`, and `_getDiskSpaceInformation`: volume-open flags and error paths in `MockVolumeTests`, plus synthetic geometry, disk-space and grow buffer injection.
-- `Kernel32.Hooks._openFileById`, `_markLastAccessUnchanged` and `_createFile`: refused marked opens and refused markers in `PreserveLastAccessTests`, which then fall back to the plain open.
+- `Kernel32.Hooks._openFileById`, `_markLastAccessUnchanged` and `_createFile`: refused plain opens, marked opens and markers in `PreserveLastAccessTests`; by id the plain handle opened first is kept when the marker is refused, and by path the plain open follows.
+- `Kernel32.Hooks._createFile`, `_openFileById` and `_readVolumeSerialByHandle`: opened reference handles counted, failed, raced and declared dead in `VolumeReferenceTests`.
 
 `Persistent` and `ExistingOnly` opens (null `FileIndexOptions.CacheMode` is `Persistent` for non-dump sources)
 require an explicit nonblank `FileIndexOptions.CacheDirectory` and a non-null `FileIndexOptions.Root`.

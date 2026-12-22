@@ -341,6 +341,7 @@ sealed unsafe partial class BlockFile : IDisposable
         drained?.Wait();
 
         _disposed = true;
+        VolumeReference.Dispose();
         if (_base is not null)
         {
             _view.SafeMemoryMappedViewHandle.ReleasePointer();

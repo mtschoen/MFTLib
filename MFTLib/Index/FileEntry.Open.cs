@@ -7,7 +7,7 @@ public readonly partial record struct FileEntry
     /// <summary>Process-global test dependencies for opening MFT entries by file id.</summary>
     internal sealed class OpenDependencies
     {
-        internal Func<string, uint, ushort, ulong, FileAccess, FileOptions, bool, FileStream> _openById = DefaultOpenById;
+        internal Func<ByIdVolume, uint, ushort, ByIdOpenMode, FileStream> _openById = DefaultOpenById;
 
         internal void ResetToDefaults() => _openById = DefaultOpenById;
     }
@@ -95,21 +95,28 @@ public readonly partial record struct FileEntry
                 $"{this}: Root block {rootBlock.Root} has no configured root directory to open by file id.");
         }
 
-        return Dependencies._openById(anyPathOnVolume, RowIndex, _sequenceNumber, pinned.Block.Header.VolumeSerial, access, options,
-            preserveLastAccess);
+        var volume = new ByIdVolume(pinned.Block.VolumeReference, anyPathOnVolume, pinned.Block.Header.VolumeSerial);
+        try
+        {
+            return Dependencies._openById(volume, RowIndex, _sequenceNumber,
+                new ByIdOpenMode(access, options, preserveLastAccess));
+        }
+        catch (ObjectDisposedException) when (rootBlock.IsReleased)
+        {
+            // The release closed the shared volume handle after this call's own check; report it as that check does.
+            throw ReleasedRootBlock();
+        }
     }
 
-    static FileStream DefaultOpenById(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileAccess access, FileOptions options, bool preserveLastAccess) =>
-        OpenById(OperatingSystem.IsWindows(), anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial,
-            new ByIdOpenMode(access, options, preserveLastAccess));
+    static FileStream DefaultOpenById(ByIdVolume volume, uint recordNumber, ushort sequenceNumber, ByIdOpenMode mode) =>
+        OpenById(OperatingSystem.IsWindows(), volume, recordNumber, sequenceNumber, mode);
 
     /// <summary>
     ///     The route behind <see cref="DefaultOpenById" />, given whether the host is Windows, so the
     ///     refusal off Windows is tested on every platform.
     /// </summary>
-    internal static FileStream OpenById(bool isWindows, string anyPathOnVolume, uint recordNumber,
-        ushort sequenceNumber, ulong expectedVolumeSerial, ByIdOpenMode mode)
+    internal static FileStream OpenById(bool isWindows, ByIdVolume volume, uint recordNumber,
+        ushort sequenceNumber, ByIdOpenMode mode)
     {
         if (!isWindows || !OperatingSystem.IsWindows())
         {
@@ -117,7 +124,7 @@ public readonly partial record struct FileEntry
                 "Opening an MFT entry by file id is only supported on Windows.");
         }
 
-        return WindowsFileById.Open(anyPathOnVolume, recordNumber, sequenceNumber, expectedVolumeSerial, mode);
+        return WindowsFileById.Open(volume, recordNumber, sequenceNumber, mode);
     }
 
     /// <summary>The access and file options a by-id open applies to the handle.</summary>

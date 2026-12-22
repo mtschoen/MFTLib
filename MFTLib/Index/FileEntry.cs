@@ -84,11 +84,14 @@ public readonly partial record struct FileEntry
                 "<invalid FileEntry> does not reference a root block.");
             if (rootBlock.IsReleased)
             {
-                throw new ObjectDisposedException(typeof(FileEntry).FullName, "<disposed FileEntry> has a released root block.");
+                throw ReleasedRootBlock();
             }
             return rootBlock;
         }
     }
+
+    static ObjectDisposedException ReleasedRootBlock() =>
+        new(typeof(FileEntry).FullName, "<disposed FileEntry> has a released root block.");
 
     /// <summary>
     ///     The row this handle was minted for, refused once a newer file has reused its slot.

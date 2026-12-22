@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
@@ -151,7 +152,7 @@ public class PreserveLastAccessTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
-    public async Task OpenById_WhenTheMarkedOpenIsRefused_OpensPlainlyOnceAndReturnsTheStream()
+    public async Task OpenById_WhenTheMarkedOpenIsRefused_ReturnsThePlainHandleOpenedFirst()
     {
         using var temporaryFile = new TempFile("mftlib-preserve-refused", create: false);
         await File.WriteAllTextAsync(temporaryFile.Path, "refused open", TestContext.CancellationToken);
@@ -168,25 +169,25 @@ public class PreserveLastAccessTests
         Kernel32.Hooks._openFileById = (volume, fileId, access, flags) =>
         {
             requestedAccess.Add(access);
-            return (access & FileWriteAttributes) != 0 && requestedAccess.Count == 1
+            return (access & FileWriteAttributes) != 0
                 ? new SafeFileHandle(IntPtr.Zero, ownsHandle: false)
                 : realOpen(volume, fileId, access, flags);
         };
 
-        await using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+        await using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
             new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: true));
 
         Assert.AreEqual("refused open", await new StreamReader(stream, leaveOpen: true).ReadToEndAsync(TestContext.CancellationToken));
         Assert.HasCount(2, requestedAccess);
-        Assert.AreNotEqual(0u, requestedAccess[0] & FileWriteAttributes, "the first attempt adds the attribute-write right");
-        Assert.AreEqual(requestedAccess[0] & ~FileWriteAttributes, requestedAccess[1], "the retry asks for the plain access");
+        Assert.AreEqual(0u, requestedAccess[0] & FileWriteAttributes, "the first open asks for the plain access");
+        Assert.AreEqual(requestedAccess[0] | FileWriteAttributes, requestedAccess[1], "the marked open adds the attribute-write right");
         Assert.AreEqual(0, markerCalls, "a refused open has no handle to mark");
     }
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
-    public async Task OpenById_WhenTheMarkerIsRefused_ClosesTheMarkedHandleAndOpensPlainly()
+    public async Task OpenById_WhenTheMarkerIsRefused_ClosesTheMarkedHandleAndReturnsThePlainOne()
     {
         using var temporaryFile = new TempFile("mftlib-preserve-marker-refused", create: false);
         await File.WriteAllTextAsync(temporaryFile.Path, "refused marker", TestContext.CancellationToken);
@@ -204,13 +205,66 @@ public class PreserveLastAccessTests
             return handle;
         };
 
-        await using var stream = WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+        await using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
             new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: true));
 
         Assert.AreEqual("refused marker", await new StreamReader(stream, leaveOpen: true).ReadToEndAsync(TestContext.CancellationToken));
         Assert.HasCount(2, handles);
-        Assert.IsTrue(handles[0].IsClosed, "the handle whose marker was refused is closed");
-        Assert.AreEqual(requestedAccess[0] & ~FileWriteAttributes, requestedAccess[1]);
+        Assert.IsFalse(handles[0].IsClosed, "the plain handle is the one returned");
+        Assert.IsTrue(handles[1].IsClosed, "the handle whose marker was refused is closed");
+        Assert.AreEqual(requestedAccess[0] | FileWriteAttributes, requestedAccess[1]);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public async Task OpenById_WhenThePlainOpenIsRefused_MakesNoMarkedOpenAndReportsItsError()
+    {
+        const int errorAccessDenied = 5;
+        using var temporaryFile = new TempFile("mftlib-preserve-denied", create: false);
+        await File.WriteAllTextAsync(temporaryFile.Path, "denied", TestContext.CancellationToken);
+        var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(temporaryFile.Path);
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(temporaryFile.Path))!;
+        List<uint> requestedAccess = [];
+        Kernel32.Hooks._openFileById = (_, _, access, _) =>
+        {
+            requestedAccess.Add(access);
+            Marshal.SetLastPInvokeError(errorAccessDenied);
+            return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
+        };
+
+        var failure = Assert.ThrowsExactly<IOException>(() => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber,
+            RealSerial(volumeRoot), new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: true)));
+
+        Assert.AreEqual(unchecked((int)0x80070000) | errorAccessDenied, failure.HResult);
+        Assert.HasCount(1, requestedAccess);
+        Assert.AreEqual(0u, requestedAccess[0] & FileWriteAttributes);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public async Task OpenById_WhenTheMarkerIsAccepted_ClosesThePlainHandle()
+    {
+        using var temporaryFile = new TempFile("mftlib-preserve-accepted", create: false);
+        await File.WriteAllTextAsync(temporaryFile.Path, "accepted", TestContext.CancellationToken);
+        var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(temporaryFile.Path);
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(temporaryFile.Path))!;
+        var realOpen = Kernel32.Hooks._openFileById;
+        List<SafeFileHandle> handles = [];
+        Kernel32.Hooks._openFileById = (volume, fileId, access, flags) =>
+        {
+            var handle = realOpen(volume, fileId, access, flags);
+            handles.Add(handle);
+            return handle;
+        };
+
+        await using var stream = ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, RealSerial(volumeRoot),
+            new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: true));
+
+        Assert.HasCount(2, handles);
+        Assert.IsTrue(handles[0].IsClosed, "the plain handle is closed");
+        Assert.AreSame(handles[1], stream.SafeFileHandle);
     }
 
     [TestMethod]
@@ -274,10 +328,10 @@ public class PreserveLastAccessTests
 
         (string Name, Action<bool> Open)[] failures =
         [
-            ("stale sequence", preserve => WindowsFileById.Open(volumeRoot, recordNumber, (ushort)(sequenceNumber + 1), serial, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
-            ("serial mismatch", preserve => WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, serial ^ 1, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
-            ("no recorded serial", preserve => WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, 0, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
-            ("missing volume path", preserve => WindowsFileById.Open(missingVolume, recordNumber, sequenceNumber, serial, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
+            ("stale sequence", preserve => ByIdOpens.Open(volumeRoot, recordNumber, (ushort)(sequenceNumber + 1), serial, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
+            ("serial mismatch", preserve => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, serial ^ 1, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
+            ("no recorded serial", preserve => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, 0, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
+            ("missing volume path", preserve => ByIdOpens.Open(missingVolume, recordNumber, sequenceNumber, serial, new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: preserve)).Dispose()),
         ];
         foreach (var (name, open) in failures)
         {
@@ -289,7 +343,7 @@ public class PreserveLastAccessTests
         }
 
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-            () => WindowsFileById.Open(volumeRoot, recordNumber, sequenceNumber, serial, new FileEntry.ByIdOpenMode((FileAccess)99, PreserveLastAccess: true)));
+            () => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber, serial, new FileEntry.ByIdOpenMode((FileAccess)99, PreserveLastAccess: true)));
     }
 
     [TestMethod]
@@ -388,32 +442,4 @@ public class PreserveLastAccessTests
     /// <summary>An MFT entry for <paramref name="path" />, backed by a block of its own, so the by-id route is real.</summary>
     [SupportedOSPlatform("windows")]
     static MftEntryScope MftEntryFor(string path) => new(path);
-
-    sealed class MftEntryScope : IAsyncDisposable
-    {
-        readonly MemoryBlockDirectory _directory = new("mftlib-preserve-block");
-        readonly BlockFile _block;
-        readonly RootBlock _rootBlock;
-
-        [SupportedOSPlatform("windows")]
-        public MftEntryScope(string path)
-        {
-            var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
-            var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
-            _block = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix"), ProducerKind.Mft,
-                recordNumber + 1, 256, volumeSerial: RealSerial(volumeRoot));
-            _block.SequenceNumbers[(int)recordNumber] = sequenceNumber;
-            _rootBlock = new RootBlock(new VolumeKey('T'), _block, rootDirectoryPath: volumeRoot);
-            Entry = FileEntry.Create(_rootBlock, recordNumber);
-        }
-
-        public FileEntry Entry { get; }
-
-        public async ValueTask DisposeAsync()
-        {
-            await new[] { _rootBlock }.ReleaseNowAsync();
-            _block.Dispose();
-            _directory.Dispose();
-        }
-    }
 }

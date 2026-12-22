@@ -154,6 +154,29 @@
       `OperationCanceledException` instead of that result. A handler exception takes precedence: when the handler
       cancels the token and then throws, its own exception propagates. The handler holds no borrow and receives bytes copied into the read's
       own buffer, valid only during each call.
+    - **By-id open and its volume handle**: `FileEntry.Open` on an MFT entry opens the file by its NTFS file reference
+      against a directory handle on the block's root directory. Each `BlockFile` owns one such handle in its
+      `VolumeReference`. Nothing is open until the block's first by-id open; every later open of any of the block's
+      entries, from any thread, shares the handle. Opening one per file makes concurrent opens queue in the kernel on
+      the one root directory. No lock is held across an open: racing first uses each open a handle, one is published
+      and the losers close theirs. A handle is published only after its full 64-bit volume serial equals the serial
+      the block records, so a failed open or a different volume publishes nothing and the next call tries again.
+      The per-file sequence is the plain open, then the marked open when last access is to be preserved, and one
+      serial read on the handle that is kept, which must also equal the block's serial. The marked handle replaces the
+      plain one, which is closed without a read and so does not move last access; when the marker is refused the plain
+      handle is kept. A plain open that fails ends the call with its error and no marked open is made: requesting
+      `FILE_WRITE_ATTRIBUTES` on a file the process may not read costs far more than the plain refusal.
+      When the file does not open through a handle an earlier call published, an error about the file (not found,
+      access denied, sharing violation, or invalid parameter, which a stale file reference gives) is reported at once.
+      For any other error the shared handle's serial is read again. While it still answers with the block's serial the
+      error is the file's and is reported; otherwise the handle is dead, as after a dismount, and a newly opened and
+      confirmed handle replaces it for one more try. A path that now leads to another volume is refused by the serial check.
+      `BlockFile.Dispose` closes the handle and any it replaced, so index disposal, last detach and a retired lineage's
+      finalizers release it with the mapping. Until then the open directory handle can keep the volume from being
+      dismounted, ejected or formatted without force; an index whose entries were never opened by id holds none. The
+      open takes no borrow: one already in the kernel finishes, and one that finds the handle closed by a release
+      throws the same `ObjectDisposedException` as any read of a released entry. A returned stream does not depend on
+      the shared handle.
     - **Resident page release**: `FileIndex.ReleaseResidentPages()` is the consumer's explicit, advisory way to drop the
       block's mapped pages (the whole view) from the process working set; MFTLib never calls it itself and no query,
       watch or rescan trims. It takes no query borrow: `BlockFile.TryReleaseResidentPages` pairs `TryTakeAccess` with

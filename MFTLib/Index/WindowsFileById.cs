@@ -16,65 +16,103 @@ static class WindowsFileById
     const uint GenericRead = 0x80000000;
     const uint GenericWrite = 0x40000000;
 
+    const int ErrorFileNotFound = 2;
+    const int ErrorAccessDenied = 5;
+    const int ErrorSharingViolation = 32;
+    const int ErrorInvalidParameter = 87;
+
     const int DefaultBufferSize = 4096;
 
     /// <summary>The <see cref="FileStream" /> buffer size for <paramref name="options" />: 0 when unbuffered, else the default.</summary>
     internal static int BufferSizeFor(FileOptions options) =>
         (options & FileEntry.NoBuffering) != 0 ? 0 : DefaultBufferSize;
 
+    /// <summary>
+    ///     Opens one file through the block's shared <see cref="VolumeReference" />. When the file does not open and the
+    ///     shared handle no longer answers for the scanned volume, as after a dismount, the open is made once more
+    ///     through a newly confirmed handle that replaces it.
+    /// </summary>
     [SupportedOSPlatform("windows")]
-    internal static FileStream Open(string anyPathOnVolume, uint recordNumber, ushort sequenceNumber,
-        ulong expectedVolumeSerial, FileEntry.ByIdOpenMode mode)
+    internal static FileStream Open(ByIdVolume volume, uint recordNumber, ushort sequenceNumber, FileEntry.ByIdOpenMode mode)
     {
-        if (expectedVolumeSerial == 0)
+        if (volume.ExpectedSerial == 0)
         {
             throw new IOException(
-                $"The block of '{anyPathOnVolume}' records no volume serial, so the volume cannot be confirmed as the one scanned.");
-        }
-
-        using var volumeHandle = Kernel32.OpenAttributesOnly(anyPathOnVolume);
-        if (volumeHandle.IsInvalid)
-        {
-            throw new IOException(
-                $"Could not open '{anyPathOnVolume}' to resolve record {recordNumber}.",
-                Marshal.GetHRForLastWin32Error());
+                $"The block of '{volume.AnyPathOnVolume}' records no volume serial, so the volume cannot be confirmed as the one scanned.");
         }
 
         var fileId = ((long)sequenceNumber << 48) | recordNumber;
-        var desiredAccess = ToDesiredAccess(mode.Access);
-        var flags = (uint)mode.Options;
-        var fileHandle = mode.PreserveLastAccess
-            ? LastAccessMarker.TryOpenMarked((volumeHandle, fileId, desiredAccess, flags),
-                static (call, extraAccess) =>
-                    Kernel32.Hooks._openFileById(call.volumeHandle, call.fileId, call.desiredAccess | extraAccess, call.flags))
-            : null;
-
-        // A refused marked open continues here with the plain access right, so the failure, the serial check
-        // and the stream below are the one path every open takes.
-        fileHandle ??= Kernel32.Hooks._openFileById(volumeHandle, fileId, desiredAccess, flags);
-        if (fileHandle.IsInvalid)
+        var shared = volume.Reference.Current;
+        var reference = shared ?? volume.Reference.Publish(VolumeReference.OpenConfirmed(volume, recordNumber), replaced: null);
+        var fileHandle = TryOpen(reference, fileId, mode, out var error);
+        if (fileHandle is null && shared is not null && !IsAboutTheFile(error) && !volume.Holds(shared))
         {
-            // Read before the handle is released, because disposing it can overwrite the last
-            // error, and released before the throw, which is what the volume handle's using above
-            // does for the sibling failure: an invalid handle still owns one until something
-            // frees it, and leaving that to the finalizer is a release this method can make now.
-            var error = Marshal.GetHRForLastWin32Error();
-            fileHandle.Dispose();
-            throw new IOException(
-                $"Could not open record {recordNumber} (sequence {sequenceNumber}) on '{anyPathOnVolume}'.",
-                error);
+            var renewed = volume.Reference.Publish(VolumeReference.OpenConfirmed(volume, recordNumber), shared);
+            fileHandle = TryOpen(renewed, fileId, mode, out error);
         }
 
-        if (!Kernel32.Hooks._readVolumeSerialByHandle(fileHandle, out var actualSerial) ||
-            actualSerial != expectedVolumeSerial)
+        if (fileHandle is null)
+        {
+            throw new IOException(
+                $"Could not open record {recordNumber} (sequence {sequenceNumber}) on '{volume.AnyPathOnVolume}'.",
+                HResultOf(error));
+        }
+
+        if (!volume.Holds(fileHandle))
         {
             fileHandle.Dispose();
-            throw new IOException(
-                $"The volume holding '{anyPathOnVolume}' does not have the expected serial; record {recordNumber} was not opened.");
+            throw volume.WrongSerial(recordNumber);
         }
 
         return AsStream(fileHandle, mode.Access, mode.Options);
     }
+
+    /// <summary>
+    ///     Opens the file, marked when asked and allowed, or returns null with the plain open's Win32 error. The plain
+    ///     open comes first: a file that may not be read is refused at once there, while asking for the marker's
+    ///     attribute-write right makes even a refusal many times slower.
+    /// </summary>
+    static SafeFileHandle? TryOpen(SafeFileHandle reference, long fileId, FileEntry.ByIdOpenMode mode, out int error)
+    {
+        var desiredAccess = ToDesiredAccess(mode.Access);
+        var flags = (uint)mode.Options;
+        var plain = Kernel32.Hooks._openFileById(reference, fileId, desiredAccess, flags);
+        error = 0;
+        if (plain.IsInvalid)
+        {
+            // Read before the handle is released, because disposing it can overwrite the last error.
+            error = Marshal.GetLastPInvokeError();
+            plain.Dispose();
+            return null;
+        }
+
+        if (!mode.PreserveLastAccess)
+        {
+            return plain;
+        }
+
+        var marked = LastAccessMarker.TryOpenMarked((reference, fileId, desiredAccess, flags),
+            static (call, extraAccess) =>
+                Kernel32.Hooks._openFileById(call.reference, call.fileId, call.desiredAccess | extraAccess, call.flags));
+        if (marked is null)
+        {
+            return plain;
+        }
+
+        // Closed without a read, so it leaves last access alone too.
+        plain.Dispose();
+        return marked;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="error" /> is one a mounted volume gives for the file itself: deleted, a stale file
+    ///     reference, no access, or in use. These need no check of the reference handle.
+    /// </summary>
+    static bool IsAboutTheFile(int error) =>
+        error is ErrorFileNotFound or ErrorAccessDenied or ErrorSharingViolation or ErrorInvalidParameter;
+
+    /// <summary>The <c>HRESULT_FROM_WIN32</c> form of a Win32 error, as <see cref="Marshal.GetHRForLastWin32Error" /> gives it.</summary>
+    static int HResultOf(int error) => error <= 0 ? error : unchecked((int)0x80070000) | (error & 0xFFFF);
 
     /// <summary>The stream over an opened <paramref name="handle" />, buffered and overlapped as <paramref name="options" /> ask.</summary>
     internal static FileStream AsStream(SafeFileHandle handle, FileAccess access, FileOptions options) =>
