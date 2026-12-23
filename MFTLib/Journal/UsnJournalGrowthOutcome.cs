@@ -7,7 +7,7 @@ public enum UsnJournalGrowthOutcome : byte
 {
     /// <summary>
     ///     The requested maximum size was within the volume's default cap and exceeded the live
-    ///     journal maximum, so the journal grew to the requested target.
+    ///     journal maximum, so the journal grew to the requested target rounded up to a multiple of 1 MiB.
     /// </summary>
     GrewAsRequested = 0,
 
@@ -21,7 +21,7 @@ public enum UsnJournalGrowthOutcome : byte
     /// <summary>
     ///     The requested maximum size exceeded the volume's maximum recommended size with an explicit caller
     ///     override and exceeded the live journal maximum, so the journal grew to the full requested
-    ///     target above <see cref="UsnJournalGrowthResult.MaximumRecommendedSize" />.
+    ///     target, rounded up to a multiple of 1 MiB, above <see cref="UsnJournalGrowthResult.MaximumRecommendedSize" />.
     /// </summary>
     GrewAboveMaximumRecommendedByOverride = 2,
 
@@ -41,11 +41,10 @@ public enum UsnJournalGrowthOutcome : byte
 
     /// <summary>
     ///     The journal grew, but the post-call read-back <see cref="UsnJournalSettings.MaximumSize" />
-    ///     is below the size Windows was asked for (the requested maximum, or the volume's cap when
-    ///     clamped without an override). <see cref="UsnJournalGrowthResult.RequestedMaximumSize" />
+    ///     is below the size Windows was asked for (the requested maximum rounded up to a multiple of
+    ///     1 MiB, or the volume's cap when clamped without an override). <see cref="UsnJournalGrowthResult.RequestedMaximumSize" />
     ///     is what the caller asked for and <see cref="UsnJournalGrowthResult.JournalSettings" />
-    ///     holds what the volume kept. Any shortfall counts, including NTFS rounding an unaligned
-    ///     size down.
+    ///     holds what the volume kept. Any shortfall from the size asked for counts.
     /// </summary>
     GrewLessThanRequested = 5
 }

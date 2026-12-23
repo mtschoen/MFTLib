@@ -253,20 +253,23 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024)]
-    [DataRow(4096UL * 1024 * 1024 * 1024, 11L * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)]
-    [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024)]
-    [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024)]
-    public void GrowUsnJournal_AboveCapWithOverride_AppliesFullSizeAndReportsOverrideOutcome(
+    [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024,
+        (5L * 1024 * 1024 * 1024) + (1024L * 1024))]
+    [DataRow(4096UL * 1024 * 1024 * 1024, 11L * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024,
+        11L * 1024 * 1024 * 1024)]
+    [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024, 2L * 1024 * 1024)]
+    [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024, 205L * 1024 * 1024)]
+    public void GrowUsnJournal_AboveCapWithOverride_AppliesAlignedSizeAndReportsOverrideOutcome(
         ulong volumeBytes,
         long requestedMaximumSize,
-        long expectedRecommendedBytes)
+        long expectedRecommendedBytes,
+        long expectedAsk)
     {
         UseFakeHandle();
         UseDiskSpace(volumeBytes);
         long capturedMaximum = 0;
         var createCalls = 0;
-        UseTwoQueriesAndCreate(0x1000, (ulong)requestedMaximumSize, (maximum, _) =>
+        UseTwoQueriesAndCreate(0x1000, (ulong)expectedAsk, (maximum, _) =>
         {
             Interlocked.Increment(ref createCalls);
             capturedMaximum = maximum;
@@ -276,11 +279,11 @@ public partial class UsnJournalSyntheticTests
         var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x1000, allowAboveMaximumRecommendedSize: true);
 
         Assert.AreEqual(1, createCalls);
-        Assert.AreEqual(requestedMaximumSize, capturedMaximum);
+        Assert.AreEqual(expectedAsk, capturedMaximum);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, result.Outcome);
         Assert.AreEqual(requestedMaximumSize, result.RequestedMaximumSize);
         Assert.AreEqual(expectedRecommendedBytes, result.MaximumRecommendedSize);
-        Assert.AreEqual(requestedMaximumSize, result.JournalSettings.MaximumSize);
+        Assert.AreEqual(expectedAsk, result.JournalSettings.MaximumSize);
     }
 
     [TestMethod]

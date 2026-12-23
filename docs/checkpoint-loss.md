@@ -124,8 +124,9 @@ the volume's recommended cap, and pass the target struct to
 `BrokerSession.GrowUsnJournalAsync(volume, target, cancellationToken, allowAboveMaximumRecommendedSize)`.
 Its `UsnJournalGrowthResult` classifies whether the journal grew as requested, clamped
 to the recommended cap, grew above the recommended cap by explicit override, grew to less than the size
-asked of Windows (`UsnJournalGrowthOutcome.GrewLessThanRequested`; `RequestedMaximumSize` and
-`JournalSettings.MaximumSize` say what was asked and what was kept), was already at or above the
+asked of Windows, which is the target rounded up to a multiple of 1 MiB
+(`UsnJournalGrowthOutcome.GrewLessThanRequested`; `RequestedMaximumSize` and
+`JournalSettings.MaximumSize` say what the caller requested and what was kept), was already at or above the
 target (`UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget`), or kept its maximum unchanged
 (`UsnJournalGrowthOutcome.Unchanged`). Growing cannot recover lost
 records; rescan afterward.

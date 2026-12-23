@@ -1452,14 +1452,18 @@ explicit `allowAboveMaximumRecommendedSize` override flag on the `GrowUsnJournal
 `MaximumSize` above `MaximumRecommendedSize` is clamped to `MaximumRecommendedSize` and reported as
 `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`; with `allowAboveMaximumRecommendedSize: true`, a request above the cap
 is applied in full and reported as `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`; a request at or below the
-cap is applied as asked and reported as `UsnJournalGrowthOutcome.GrewAsRequested`. When the effective target maximum
+cap is applied and reported as `UsnJournalGrowthOutcome.GrewAsRequested`. The size asked of Windows is that
+target (after clamping when not overridden) rounded up to a multiple of 1 MiB, which never passes the cap;
+`RequestedMaximumSize` stays the caller's own number, and an override with no such multiple inside a signed 64-bit
+value is refused. When the effective target maximum
 (after clamping when not overridden) is already at or below the volume's current `MaximumSize`, no
 `FSCTL_CREATE_USN_JOURNAL` control request is sent and the call returns
 `UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget` with the current settings. After `FSCTL_CREATE_USN_JOURNAL` succeeds,
 `GrowUsnJournal` reads the settings back: if the read-back `MaximumSize` is not greater than the pre-call `MaximumSize`,
-it returns `UsnJournalGrowthOutcome.Unchanged` and `JournalSettings` holds what the volume kept; otherwise it keeps the
-`GrewAsRequested`, `GrewClampedToMaximumRecommended`, or `GrewAboveMaximumRecommendedByOverride` classification and
-`JournalSettings` carries the stored (possibly NTFS-rounded) size. Nonpositive sizes and Windows errors throw.
+it returns `UsnJournalGrowthOutcome.Unchanged`; if it grew but is below the size asked of Windows, it returns
+`UsnJournalGrowthOutcome.GrewLessThanRequested`; otherwise it keeps the
+`GrewAsRequested`, `GrewClampedToMaximumRecommended`, or `GrewAboveMaximumRecommendedByOverride` classification.
+`JournalSettings` holds what the volume kept. Nonpositive sizes and Windows errors throw.
 `JournalCheckpointLoss.TryGetGrowthTarget` continues to report the uncapped retention size that would have kept the
 checkpoint. Broker channel pipe names must match `mft-` plus 8 ASCII Base64Url characters, and scan section names must
 match `mftlib-block-<volume>-` plus 32 ASCII hex digits for the channel's volume.
@@ -1482,6 +1486,13 @@ read back exactly 67,108,864 and 268,435,456. On that host, a freshly formatted 
 and Windows created a default 1 MiB / 256 KiB journal shortly after. No Windows API reports this ceiling in advance, which is why the
 soft cap stays and why MFTLib can only observe the ceiling after the fact, as `UsnJournalGrowthOutcome.Unchanged`. The exact ceiling
 rule between 1 and 4 GiB is unmeasured.
+
+**Update (owner ruling 2026-12-22, [issue 1636](/schoen/MFTLib/issues/1636)):** on a 3,725 GB volume (Windows 11 build 26300) a
+request for about 5.1 GB was accepted and the journal read back 4 GiB, one observation that is not hard-coded as a limit.
+Asked: "For MFTLib journal growth, should the library round each request up to a whole MiB before asking Windows and then report
+'grew less than requested' for any remaining shortfall?" The owner ruled: "Yes, round up then report (Recommended)". Reporting a
+grow that fell short as success is the same defect as silent clamping, and aligning the request removes the observed sub-MiB
+rounding as a source of shortfall, so no tolerance figure is needed.
 
 **Reason:** the consumer could not see the cap before elevating, and silent clamping or reporting a grow when Windows kept
 the old maximum would leave the tools misreporting the volume's journal state. Furthermore, 8 GiB proved too small for a real consumer volume (a 4 TB system drive needed 10.8 GB to

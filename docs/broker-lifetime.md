@@ -252,14 +252,15 @@ a requested maximum above the cap is clamped to `MaximumRecommendedSize` and rep
 `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`; with
 `allowAboveMaximumRecommendedSize: true`, a request above the cap is applied in full and
 reported as `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`; a request at or
-below the cap reports `UsnJournalGrowthOutcome.GrewAsRequested`. After `FSCTL_CREATE_USN_JOURNAL`
+below the cap reports `UsnJournalGrowthOutcome.GrewAsRequested`. The size asked of Windows is the
+target (after any clamp) rounded up to a multiple of 1 MiB, which never passes the cap; a size with
+no such multiple inside a signed 64-bit value is refused. After `FSCTL_CREATE_USN_JOURNAL`
 succeeds, the volume's journal settings are read back; if the read-back `MaximumSize` is not
 greater than the pre-call `MaximumSize`, the reply reports `UsnJournalGrowthOutcome.Unchanged`;
 if it is greater but below the size asked of Windows, the reply reports
 `UsnJournalGrowthOutcome.GrewLessThanRequested`, whichever of the three grew outcomes above
 would otherwise apply. Both carry the settings the volume kept, and the reply's
-`RequestedMaximumSize` stays what the caller asked for. Any shortfall counts, including NTFS
-rounding an unaligned size down. When the effective
+`RequestedMaximumSize` stays what the caller asked for, unaligned. When the effective
 target maximum is already at or below the current `MaximumSize`, no
 `FSCTL_CREATE_USN_JOURNAL` request is sent and the reply reports
 `UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget` with the current settings. Nonpositive

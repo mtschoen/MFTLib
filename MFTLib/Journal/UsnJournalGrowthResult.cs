@@ -10,7 +10,7 @@ public readonly record struct UsnJournalGrowthResult
     /// <summary>Classified outcome of the growth request.</summary>
     public required UsnJournalGrowthOutcome Outcome { get; init; }
 
-    /// <summary>Maximum journal size in bytes that the caller requested before any clamping.</summary>
+    /// <summary>Maximum journal size in bytes that the caller requested, before any clamping or alignment.</summary>
     public required long RequestedMaximumSize { get; init; }
 
     /// <summary>

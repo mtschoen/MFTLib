@@ -72,7 +72,8 @@ classified `UsnJournalGrowthOutcome` (`GrewAsRequested`, `GrewClampedToMaximumRe
 `GrewAboveMaximumRecommendedByOverride`, `GrewLessThanRequested` when the read-back maximum
 increased but stayed below the size asked of Windows, `AlreadyAtOrAboveTarget`, or `Unchanged`
 when the read-back maximum did not increase), the requested and maximum recommended sizes, and
-the settings read back from the volume. `target` is a `UsnJournalSettings` carrying the
+the settings read back from the volume. The size asked of Windows is the target rounded up to a
+multiple of 1 MiB. `target` is a `UsnJournalSettings` carrying the
 requested maximum size and allocation delta.
 
 A consumer that uses the broker creates its index source through `BrokerSession.CreateIndexSource(scanOptions)`.
