@@ -298,12 +298,9 @@ public sealed partial class FileIndexOwnerLockTests : IndexTreeTestBase
 
     static MftIndexSource NewSeededMftSource() => new((request, _) => Task.FromResult(ProduceSeededBlock(request)));
 
-    static MftBlockProduceResult ProduceSeededBlock(MftBlockProduceRequest request)
-    {
-        SeededBlocks.Write(request.BlockPath, request.VolumeSerial, journalIdentifier: 7, nextUsn: 4096,
-            moment: SeededBlocks.SeededMoment, store: request.Store);
-        return new MftBlockProduceResult(BlockFile.Open(request.Store, request.BlockPath, request.VolumeSerial, out _)!, 0);
-    }
+    // Built from the request, so a private block is delete-on-close as a real producer makes it.
+    static MftBlockProduceResult ProduceSeededBlock(MftBlockProduceRequest request) =>
+        new(SeededBlocks.Build(request, journalIdentifier: 7, nextUsn: 4096, SeededBlocks.SeededMoment), 0);
 
     async Task<FileIndex> OpenPrivateAfterFirstOwnerDisposesAsync(
         Func<FileIndexOptions> firstOptions, Func<FileIndexOptions> secondOptions)

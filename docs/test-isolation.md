@@ -248,6 +248,21 @@ Read a signalled state without waiting (`CancellationToken.IsCancellationRequest
 with `IdleUsnPipe.AwaitSignalAsync`. Protocol timeout assertions and fake-clock inputs
 remain independent scenario data.
 
+## Temporary entries
+
+A test removes what it creates under the temp folder, on every exit path: take
+files and folders from `TempDirectory` or `TempFile` with `using`, or from a
+field the class disposes. A fake producer builds its block from the request, so
+a delete-on-close request stays delete-on-close.
+
+`RunTemporaryRoot` enforces this in MFTLib.Tests. At assembly initialize it
+points `TEMP`, `TMP` and `TMPDIR` at a private `mft-run-<8 hex>` folder, so
+`Path.GetTempPath()` (and every child process) stays inside it and concurrent
+runs do not see each other. At assembly cleanup it retries the folders that
+were still locked when disposed, fails the run naming every `mftlib-` or
+`broker-process-block-` entry left in the root, and deletes the root. A killed
+test host runs no cleanup and leaves that one root behind.
+
 ## Wall-clock ban
 
 New tests must not introduce real time; existing uses are being retired in
