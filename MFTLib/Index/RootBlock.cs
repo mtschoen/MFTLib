@@ -69,7 +69,7 @@ sealed class RootBlock
 
     /// <summary>
     ///     The lineage's current mapping. A reader pins a mapping instead (<see cref="PinnedRootBlock" />); this is for
-    ///     a caller that holds the write gate, where no replacement can be published.
+    ///     a caller that holds the write gate or the state lock, where no replacement can be published.
     /// </summary>
     public BlockFile Block => Mapped.Block;
 

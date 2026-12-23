@@ -7,7 +7,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     MFTLib issue 953: an open index whose lineage replaces its mapping. Queries in flight finish on the mapping they
 ///     pinned, handles stay equal, disposal during and after the replacement waits for every reader before it unmaps
-///     anything, and the retired mapping's renamed-aside file is deleted when the lineage is released.
+///     anything, and the retired mapping's renamed-aside file is deleted with it.
 /// </summary>
 [TestClass]
 public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
@@ -55,7 +55,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
         CollectionAssert.Contains(names, "readme.md");
         CollectionAssert.DoesNotContain(names, "renamed.md");
         Assert.IsNotNull(growth);
-        Assert.AreEqual(0, growth.Retired.ReleaseState.Hooks.OutstandingBorrowCount);
+        Assert.AreEqual(0, growth.Retired.Hooks.OutstandingBorrowCount);
         var after = new List<string>();
         foreach (var row in index.EnumerateRows(new SearchQuery(null), TestContext.CancellationToken))
         {
@@ -71,12 +71,15 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
     {
         var index = await FileIndex.OpenAsync(Options(), TestContext.CancellationToken);
         var held = FindReadme(index);
+        // Held so that no collection releases the retired mapping before the disposal does.
+        var mapping = index.CurrentBlock!.Mapped.Current;
         var growth = Grow(index, renameReadmeTo: null);
-        Assert.IsTrue(File.Exists(growth.RetiredPath), "the retired file was deleted while its lineage lives");
+        Assert.IsTrue(File.Exists(growth.RetiredPath), "the retired file was deleted while a reader held its mapping");
 
         await index.DisposeAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        Assert.IsTrue(growth.Retired.ReleaseState.IsReleaseComplete);
+        GC.KeepAlive(mapping);
+        Assert.IsTrue(growth.Retired.IsReleaseComplete);
         Assert.IsTrue(held.IsDisposed);
         Assert.IsFalse(File.Exists(growth.RetiredPath));
         BlockFileHoldAssertions.AssertNotHeld(CanonicalPath);
@@ -92,7 +95,7 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
         {
             Assert.IsTrue(reader.MoveNext());
             var growth = Grow(index, renameReadmeTo: null);
-            Assert.AreEqual(1, growth.Retired.ReleaseState.Hooks.OutstandingBorrowCount);
+            Assert.AreEqual(1, growth.Retired.Hooks.OutstandingBorrowCount);
 
             var disposal = index.DisposeAsync().AsTask();
 
@@ -104,13 +107,13 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
             }
 
             Assert.IsFalse(disposal.IsCompleted, "disposal finished while a reader held the retired mapping");
-            Assert.IsFalse(growth.Retired.ReleaseState.IsReleaseComplete, "the retired mapping was unmapped under its reader");
+            Assert.IsFalse(growth.Retired.IsReleaseComplete, "the retired mapping was unmapped under its reader");
             Assert.IsTrue(File.Exists(growth.RetiredPath));
 
             reader.Dispose();
             await disposal.WaitAsync(TestContext.CancellationToken);
 
-            Assert.IsTrue(growth.Retired.ReleaseState.IsReleaseComplete);
+            Assert.IsTrue(growth.Retired.IsReleaseComplete);
             Assert.IsFalse(File.Exists(growth.RetiredPath));
             BlockFileHoldAssertions.AssertNotHeld(CanonicalPath);
         }
@@ -159,13 +162,13 @@ public sealed class FileIndexMappingReplacementTests : IndexTreeTestBase
 
         File.Move(CanonicalPath, retiredPath);
         File.Move(growingPath, CanonicalPath);
-        var retired = index.CurrentBlock!.Mapped.Replace(replacement);
-        retired.ReleaseState.ScheduleDeleteAt(retiredPath);
-        return new Growth(retired, retiredPath);
+        var lineage = index.CurrentBlock!.Mapped;
+        lineage.ReleaseState.ScheduleDeleteAt(retiredPath);
+        return new Growth(lineage.Replace(replacement), retiredPath);
     }
 
-    /// <summary>A replacement the test published: the retired mapping and the path its file was renamed aside to.</summary>
-    sealed record Growth(BlockMapping Retired, string RetiredPath);
+    /// <summary>A replacement the test published: the retired mapping's release state and the path its file was renamed aside to.</summary>
+    sealed record Growth(RootBlockRelease Retired, string RetiredPath);
 
     public TestContext TestContext { get; set; } = null!;
 }

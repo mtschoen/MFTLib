@@ -107,7 +107,9 @@ public sealed partial class FileIndex
             Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
             if (replacement.FlushesOnCompletion)
             {
-                Volatile.Write(ref _lastGrowthFlush, Task.Run(() => FlushGrownBlock(replacement), CancellationToken.None));
+                // The write gate is still held, so the current mapping is the one just published.
+                var grown = rootBlock.Mapped.Current;
+                Volatile.Write(ref _lastGrowthFlush, Task.Run(() => FlushGrownBlock(grown), CancellationToken.None));
             }
         }
 
@@ -204,16 +206,19 @@ public sealed partial class FileIndex
             var retained = FormattableString.Invariant($"{rootBlock.Mapped.RetiredBytes}");
             DiagnosticsReport.Send(Diagnostics,
                 $"Grew block file '{rootBlock.Block.Path}': {refused}; the watch continues with {grown}. " +
-                $"Retired mappings hold {retained} bytes until the root is rescanned or closed.");
+                $"Retired mappings hold {retained} bytes until their last readers finish and a garbage collection releases them.");
         }
 
         /// <summary>
         ///     Step 6: writes a canonical replacement's pages out under an access scope, off the pump. A process kill loses
         ///     nothing without it, because mapped pages live in the shared page cache; this bounds what a power loss costs.
-        ///     A replacement already being disposed is skipped, and a failed flush is reported, never thrown.
+        ///     A replacement already being disposed is skipped, and a failed flush is reported, never thrown. It holds the
+        ///     mapping to the end, so a later growth that retires it leaves its release to a collection after the flush
+        ///     instead of a finalizer that waits for the flush's access scope.
         /// </summary>
-        void FlushGrownBlock(BlockFile replacement)
+        void FlushGrownBlock(BlockMapping grown)
         {
+            var replacement = grown.Block;
             if (!replacement.TryTakeAccess())
             {
                 return;
@@ -231,6 +236,7 @@ public sealed partial class FileIndex
             finally
             {
                 replacement.ReturnAccess();
+                GC.KeepAlive(grown);
                 Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Flushed, CancellationToken.None);
             }
         }

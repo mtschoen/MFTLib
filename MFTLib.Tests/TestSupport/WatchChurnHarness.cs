@@ -102,7 +102,7 @@ sealed partial class WatchChurnHarness : IAsyncDisposable
 
     /// <summary>
     ///     Applies <paramref name="changes" /> changes of <paramref name="shape" /> and returns the state at every
-    ///     <paramref name="checkpointEvery" />th one and at the end.
+    ///     <paramref name="checkpointEvery" />th one and at the end, each measured after a full collection.
     /// </summary>
     public async Task<IReadOnlyList<ChurnCheckpoint>> RunAsync(ChurnShape shape, long changes, long checkpointEvery,
         CancellationToken cancellationToken)
@@ -128,6 +128,8 @@ sealed partial class WatchChurnHarness : IAsyncDisposable
                 continue;
             }
 
+            // What a collection leaves is what the lineage retains; how often one happens by itself is the runtime's choice.
+            Finalization.CollectAndFinalize();
             checkpoints.Add(Measure(applied));
             nextCheckpoint += checkpointEvery;
         }

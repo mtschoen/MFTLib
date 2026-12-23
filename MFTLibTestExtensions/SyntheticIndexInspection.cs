@@ -17,8 +17,8 @@ static class SyntheticIndexInspection
     {
         ArgumentNullException.ThrowIfNull(index);
         using var borrow = index.BorrowCurrentSnapshot();
-        return borrow.RootBlock is { } rootBlock && rootBlock.Root == root.Validated()
-            ? SyntheticRootHeader.From(rootBlock.Block)
+        return borrow.Pinned is { } pinned && pinned.RootBlock.Root == root.Validated()
+            ? SyntheticRootHeader.From(pinned.Block)
             : null;
     }
 }

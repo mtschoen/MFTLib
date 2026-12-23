@@ -172,10 +172,9 @@ public sealed class FileIndexDirectoryViewReplacementTests : IndexTreeTestBase
         File.Move(CanonicalPath, retiredPath);
         File.Move(growingPath, CanonicalPath);
         var rootBlock = index.CurrentBlock!;
-        var retired = rootBlock.Mapped.Replace(BlockFile.Open(CanonicalPath, UniqueVolumeSerial, out var validation)
-                                               ?? throw new AssertFailedException(
-                                                   $"The copied block did not open: {validation}"));
-        retired.ReleaseState.ScheduleDeleteAt(retiredPath);
+        rootBlock.ReleaseState.ScheduleDeleteAt(retiredPath);
+        rootBlock.Mapped.Replace(BlockFile.Open(CanonicalPath, UniqueVolumeSerial, out var validation)
+                                 ?? throw new AssertFailedException($"The copied block did not open: {validation}"));
         var writer = new BlockWriter(rootBlock.Block);
         foreach (var (row, name) in renames)
         {

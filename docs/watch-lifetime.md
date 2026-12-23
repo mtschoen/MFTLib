@@ -273,10 +273,15 @@ Automatic recovery is one ticket per scan and does not join manual requests.
            stops the growth.
         4. Under `StateLock`: refuse when closing, then `MappedBlock.Replace` moves every view onto the replacement
            in one volatile store. One diagnostics line names the refused record, the new capacities and the bytes
-           the retired mappings hold: a retired mapping stays mapped, and its file on disk, until the lineage is
-           released by a rescan or disposal, because unborrowed handle reads take no count to drain.
+           the retired mappings hold: a retired mapping stays mapped, and its file on disk, until a garbage collection
+           finds no reader on it ([query lifetime](query-lifetime.md), "Block lineage").
         5. Resume the apply at the refused record; route and deliver as for any batch.
-        6. A canonical replacement is flushed on a background task under an access scope.
+        6. A canonical replacement is flushed on a background task under an access scope. The task holds the
+           replacement's mapping, so a further growth during the flush cannot leave the finalizer thread waiting for it.
+        7. Once the batch has released the write gate, the size of every mapping it retired is reported to the garbage
+           collector as memory pressure, which prompts the collection that releases them: about one extra background
+           collection per growth, and in the long run about one retired block retained, plus one for each distinct
+           mapping a suspended reader still pins.
 
       The pause (steps 2 to 5) and the flush are measured by `Benchmark.exe index-growth`
       ([Measuring watch growth](index-format.md#measuring-watch-growth)).

@@ -83,6 +83,7 @@ public sealed partial class FileIndex
                 finally
                 {
                     WriteGate.Release();
+                    lineage?.ReportRetiredMemory();
                 }
 
                 if (park is null)

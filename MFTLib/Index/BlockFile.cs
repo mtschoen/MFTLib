@@ -13,7 +13,7 @@ namespace MFTLib.Index;
 ///     write racing disposal either finishes against mapped memory or, when disposal began first,
 ///     fails with <see cref="ObjectDisposedException" />. Raw property reads are not part of that
 ///     guarantee: their check-then-use pattern protects a single owner, and readers are expected
-///     to hold a snapshot borrow instead.
+///     to hold a snapshot borrow, or the <see cref="BlockMapping" /> itself for one unborrowed read.
 /// </summary>
 sealed unsafe partial class BlockFile : IDisposable
 {
@@ -190,8 +190,8 @@ sealed unsafe partial class BlockFile : IDisposable
     }
 
     /// <summary>
-    ///     True for a block this process created delete-on-close: no open outlives it and every mapping of the file
-    ///     shares the page cache, so its completion needs no flush to disk.
+    ///     True for a block this process created delete-on-close, and for one whose release is about to delete its file: no
+    ///     open outlives it and every mapping of the file shares the page cache, so it needs no flush to disk.
     /// </summary>
     internal bool DeletesOnClose { get; set; }
 

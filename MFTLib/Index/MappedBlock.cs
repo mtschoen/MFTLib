@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace MFTLib.Index;
 
@@ -10,17 +11,25 @@ namespace MFTLib.Index;
 ///     draining or finalization releases its mappings; closing an individual view never releases them.
 /// </summary>
 /// <remarks>
-///     A mapping that <see cref="Replace" /> retired stays mapped until the lineage itself is released, because an
-///     unborrowed <see cref="FileEntry" /> read can still be inside it and takes no count that a release could wait
-///     for. Its file is deleted then, when its release has a scheduled delete.
+///     A mapping that <see cref="Replace" /> retired is released once nothing reaches it. An unborrowed
+///     <see cref="FileEntry" /> read can still be inside it and takes no count that a release could wait for, so the
+///     lineage keeps the retired mapping's release state only: every reader holds the <see cref="BlockMapping" />
+///     itself, and the garbage collector is what proves that none does. The mapping's finalizer then unmaps it and
+///     deletes its file, when its release has a scheduled delete. Releasing the lineage releases whatever is left.
 /// </remarks>
 sealed class MappedBlock
 {
-    /// <summary>Guards <see cref="_retired" />, <see cref="_isSealed" /> and replacement of <see cref="_current" />.</summary>
+    /// <summary>Guards the retirement lists, <see cref="_isSealed" /> and replacement of <see cref="_current" />.</summary>
     readonly Lock _gate = new();
 
-    /// <summary>Every mapping this lineage replaced, held strongly so none is finalized while its lineage lives.</summary>
-    readonly List<BlockMapping> _retired = [];
+    /// <summary>
+    ///     The release state of every replaced mapping whose release has not completed. Never the mapping: a reference
+    ///     from here would keep it mapped for as long as the lineage lives.
+    /// </summary>
+    readonly List<RootBlockRelease> _retired = [];
+
+    /// <summary>The retired mappings <see cref="ReportRetiredMemory" /> has yet to report.</summary>
+    readonly List<RootBlockRelease> _unreported = [];
 
     BlockMapping _current;
 
@@ -33,10 +42,13 @@ sealed class MappedBlock
         ProducerKind = block.Header.ProducerKind;
     }
 
-    /// <summary>The mapping a reader admitted now reads. Read once per operation and pinned for its length.</summary>
+    /// <summary>
+    ///     The mapping a reader admitted now reads. Read once per operation and held for its length: a reader that keeps
+    ///     only the <see cref="BlockMapping.Block" /> can have it unmapped under it once a replacement is published.
+    /// </summary>
     internal BlockMapping Current => Volatile.Read(ref _current);
 
-    /// <summary>The current mapping's block, for a caller that holds the write gate, where it cannot move.</summary>
+    /// <summary>The current mapping's block, for a caller that holds the write gate or the state lock, where it cannot move.</summary>
     internal BlockFile Block => Current.Block;
 
     /// <summary>The current mapping's release state.</summary>
@@ -59,6 +71,21 @@ sealed class MappedBlock
 
     /// <summary>True from the moment the current mapping's release begins, which is the lineage's release.</summary>
     internal bool IsReleased => Current.IsReleased;
+
+    /// <summary>
+    ///     Trims the current mapping's pages (<see cref="BlockFile.TryReleaseResidentPages()" />) without a borrow: the block's
+    ///     own access scope makes a racing disposal wait for the call or skip it. Holding the mapping keeps a growth that
+    ///     retires it meanwhile from leaving that wait to the finalizer thread. Inlined, so a caller compiled optimized
+    ///     ends the mapping's life where this does.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool TryReleaseResidentPages()
+    {
+        var mapping = Current;
+        var trimmed = mapping.Block.TryReleaseResidentPages();
+        GC.KeepAlive(mapping);
+        return trimmed;
+    }
 
     /// <summary>
     ///     Counts one reader on the current mapping and pins it. A reader that raced a replacement retries on the
@@ -87,32 +114,60 @@ sealed class MappedBlock
 
     /// <summary>
     ///     Publishes <paramref name="replacement" /> as the lineage's current mapping in one volatile store and
-    ///     retires the mapping it replaces, which stays mapped until the lineage is released. Readers that pinned
-    ///     the retired mapping finish on it. The caller holds the write gate, so no writer is on the retired mapping.
+    ///     retires the mapping it replaces, which stays mapped while anything holds it. Readers that pinned
+    ///     the retired mapping finish on it. The caller holds the write gate, so no writer is on the retired mapping, and
+    ///     calls <see cref="ReportRetiredMemory" /> once it has released the gate.
     /// </summary>
-    /// <returns>The retired mapping, for its caller to schedule the deletion of a renamed-aside file on.</returns>
+    /// <returns>The retired mapping's release state, for its caller to schedule the deletion of a renamed-aside file on.</returns>
     /// <exception cref="ObjectDisposedException">The lineage has been handed to a release.</exception>
-    internal BlockMapping Replace(BlockFile replacement)
+    internal RootBlockRelease Replace(BlockFile replacement)
     {
         ArgumentNullException.ThrowIfNull(replacement);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_isSealed || _current.IsReleased, this);
-            var retired = _current;
+            var retired = _current.ReleaseState;
+            _retired.RemoveAll(release => release.IsReleaseComplete);
             _retired.Add(retired);
+            _unreported.Add(retired);
             Volatile.Write(ref _current, new BlockMapping(replacement));
             return retired;
         }
     }
 
-    /// <summary>The bytes of every mapping this lineage retired, which stay mapped and on disk until the lineage is released.</summary>
+    /// <summary>
+    ///     Reports the size of every mapping retired since the last call to the garbage collector, which sees only the few
+    ///     managed bytes of each and would otherwise have no reason to look for the last reader. It can start a
+    ///     collection, so the caller holds no gate or lock.
+    /// </summary>
+    internal void ReportRetiredMemory()
+    {
+        RootBlockRelease[] retired;
+        lock (_gate)
+        {
+            if (_unreported.Count == 0)
+            {
+                return;
+            }
+
+            retired = [.. _unreported];
+            _unreported.Clear();
+        }
+
+        foreach (var release in retired)
+        {
+            release.AddMemoryPressure();
+        }
+    }
+
+    /// <summary>The bytes of every retired mapping not released yet, which stay mapped and on disk until it is.</summary>
     internal long RetiredBytes
     {
         get
         {
             lock (_gate)
             {
-                return _retired.Sum(mapping => mapping.Block.Length);
+                return _retired.Where(release => !release.IsReleaseComplete).Sum(release => release.MappedBytes);
             }
         }
     }
@@ -126,7 +181,7 @@ sealed class MappedBlock
         lock (_gate)
         {
             _isSealed = true;
-            return [.. _retired.Select(mapping => mapping.ReleaseState), _current.ReleaseState];
+            return [.. _retired, _current.ReleaseState];
         }
     }
 

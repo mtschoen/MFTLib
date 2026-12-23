@@ -4,7 +4,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     A 16-byte value handle onto one file incarnation in one mapped block: an object reference to
-///     the root block, which stays mapped while the handle is held, plus a row index and the row's
+///     the root block, whose current mapping stays mapped while the handle is held, plus a row index and the row's
 ///     sequence number when the handle was minted. Row-backed property reads access the mapped
 ///     row. Only <see cref="Name" /> and <c>Path</c> allocate. Values are live, not frozen: a journal
 ///     batch that mutates the underlying row changes what this handle reports, and a deleted file
@@ -30,9 +30,10 @@ namespace MFTLib.Index;
 ///     query minted them.
 /// </remarks>
 /// <remarks>
-///     The root block reference keeps that block mapped for as long as the handle is held, so a
+///     The root block reference keeps that block's current mapping for as long as the handle is held, so a
 ///     rescan that supersedes the block cannot pull the memory out from under it while the
-///     owning <see cref="FileIndex" /> lives. It holds no other mapping. Once its view closes,
+///     owning <see cref="FileIndex" /> lives. It holds no other mapping, not even one a watch growth replaced:
+///     each read holds the mapping it reads until it ends. Once its view closes,
 ///     row-backed reads and access to
 ///     <see cref="Root" /> and <see cref="RecordKey" /> throw <see cref="ObjectDisposedException" />.
 ///     Equality and hashing use the stored handle identity and remain available, as do
@@ -94,12 +95,6 @@ public readonly partial record struct FileEntry
         new(typeof(FileEntry).FullName, "<disposed FileEntry> has a released root block.");
 
     /// <summary>
-    ///     The row this handle was minted for, refused once a newer file has reused its slot.
-    /// </summary>
-    internal ref readonly FileRow Row =>
-        ref Unsafe.AsRef(in CurrentBlock().Rows[(int)RowIndex]);
-
-    /// <summary>
     ///     The sequence number the root block holds for a row: the incarnation of the file there. Only an
     ///     MFT block stores one; an enumeration block is never mutated by the journal, so its rows keep
     ///     one incarnation for the life of the block.
@@ -113,32 +108,10 @@ public readonly partial record struct FileEntry
     /// </summary>
     /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
-    bool IsSuperseded => IsSupersededIn(PinnedRootBlock.Current(RootBlock));
+    bool IsSuperseded => Read<SupersededRead, bool>();
 
     /// <summary>Whether a newer file has reused this handle's row slot, judged on the mapping the caller pinned.</summary>
     internal bool IsSupersededIn(PinnedRootBlock pinned) => _sequenceNumber != SequenceNumberOf(pinned, RowIndex);
-
-    /// <summary>
-    ///     The one place a column read learns its slot was reused. Every row-backed getter reads through
-    ///     here, so none of them can return the replacement file's values for a superseded handle. The
-    ///     lineage's current mapping is read once, and the identity check and the getter's column reads
-    ///     all use it, so one read never mixes two mappings.
-    /// </summary>
-    BlockFile CurrentBlock() => CurrentPinned().Block;
-
-    /// <summary><see cref="CurrentBlock" /> with the root block it was read through.</summary>
-    PinnedRootBlock CurrentPinned()
-    {
-        var pinned = PinnedRootBlock.Current(RootBlock);
-        if (IsSupersededIn(pinned))
-        {
-            throw new InvalidOperationException(
-                "This FileEntry's row slot was reused after deletion by a newer file, so its columns no longer " +
-                "describe the entry. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
-        }
-
-        return pinned;
-    }
 
     /// <summary>
     ///     The root block this handle names, or null for the default value. Unlike <see cref="RootBlock" /> it
@@ -201,61 +174,43 @@ public readonly partial record struct FileEntry
     /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
     /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
-    public string Name
-    {
-        get
-        {
-            var block = CurrentBlock();
-            var descriptor = FileRow.ReadDescriptorWord(in block.Rows[(int)RowIndex]);
-            var name = NamePool.Read(block, FileRow.DescriptorNameId(descriptor));
-            return (FileRow.DescriptorFlags(descriptor) & RowFlags.DeletePending) != 0
-                ? IndexNavigation.LastPathSegmentString(name)
-                : name.ToString();
-        }
-    }
+    public string Name => Read<NameRead, string>();
 
     /// <summary>
     ///     Gets the file length in bytes, or zero for directories and unknown sizes. This is the length the
     ///     last scan produced. A journal content change or a journal-created row makes the size unknown instead of
     ///     leaving a stale value, so rescan or read the file for a current length.
     /// </summary>
-    public long Size => Row.Size;
+    public long Size => Read<SizeRead, long>();
 
     /// <summary>Determines whether <see cref="Size" /> is known.</summary>
-    public bool IsSizeKnown => Row.SizeKnown;
+    public bool IsSizeKnown => Read<SizeKnownRead, bool>();
 
     /// <summary>
     ///     Gets the last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
     ///     <see cref="IsLastWriteTimeKnown" /> is false. A journal event never writes its own time here: it marks the
     ///     value unknown instead, so a known value is always a file system observation.
     /// </summary>
-    public DateTime LastWriteTime => Row.ModifiedUtc;
+    public DateTime LastWriteTime => Read<LastWriteTimeRead, DateTime>();
 
     /// <summary>
     ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
     ///     whose content or basic information the journal reported changed, or whose last-write time enumeration
     ///     could not read or represent is unknown until a rescan observes a valid value.
     /// </summary>
-    public bool IsLastWriteTimeKnown => Row.LastWriteTimeKnown;
+    public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
 
     /// <summary>Gets the attribute flags captured in this snapshot, which can be stale after a later change.</summary>
-    public FileAttributes Attributes => (FileAttributes)Row.Attributes;
+    public FileAttributes Attributes => Read<AttributesRead, FileAttributes>();
 
     /// <summary>Determines whether the entry represents a directory.</summary>
-    public bool IsDirectory => Row.IsDirectory;
+    public bool IsDirectory => Read<DirectoryRead, bool>();
 
     /// <summary>
     ///     Determines whether the entry is deleted: a retained deletion tombstone, a delete-pending row, or an
     ///     entry whose row slot a newer file has since reused. Never throws for a superseded handle.
     /// </summary>
-    public bool IsDeleted
-    {
-        get
-        {
-            var pinned = PinnedRootBlock.Current(RootBlock);
-            return IsSupersededIn(pinned) || pinned.Block.Rows[(int)RowIndex].IsDeleted;
-        }
-    }
+    public bool IsDeleted => Read<DeletedRead, bool>();
 
     /// <summary>Formats this entry for logs and debugger watches. It never throws, whatever state the handle is in.</summary>
     /// <returns>

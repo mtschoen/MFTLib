@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLibTestExtensions;
 
@@ -192,6 +193,22 @@ sealed class WatchGrowthFixture : IAsyncDisposable
     /// <summary>Applies <paramref name="entries" /> as one batch through the index, ending at <paramref name="nextUsn" />.</summary>
     public Task<IReadOnlyList<FileChange>> ApplyAsync(long nextUsn, params UsnJournalEntry[] entries) =>
         Index.ApplyJournalEntriesAsync(Volume, entries, new UsnJournalCursor(JournalIdentifier, nextUsn));
+
+    /// <summary>Creates a record just past the block's slots, which only a growth can store.</summary>
+    public async Task GrowAsync()
+    {
+        var growths = GrowthLines.Count;
+        var record = Block.SlotCapacity;
+        await ApplyAsync(5000 + record, Create(record, FormattableString.Invariant($"far-{record}.txt"), 4200 + record));
+        if (GrowthLines.Count != growths + 1)
+        {
+            throw new InvalidOperationException($"Record {record} did not grow the block once.");
+        }
+    }
+
+    /// <summary>The current mapping's release state, taken in a frame of its own so that no caller's local holds the mapping.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public RootBlockRelease CurrentRelease() => RootBlock.ReleaseState;
 
     public static UsnJournalEntry Create(ulong record, string name, long usn, ulong parent = RootRow) =>
         Entry(record, parent, name, UsnReason.FileCreate | UsnReason.Close, usn);

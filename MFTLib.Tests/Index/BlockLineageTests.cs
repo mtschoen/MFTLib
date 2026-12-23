@@ -6,8 +6,8 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     MFTLib issue 953: a block lineage publishes one mapping at a time. Replacing it moves every view in one store,
-///     keeps handle identity and lineage state, lets readers that pinned the retired mapping finish on it, and keeps
-///     the retired mapping mapped until the lineage itself is released.
+///     keeps handle identity and lineage state, lets readers that pinned the retired mapping finish on it, and releases
+///     the retired mapping with the lineage at the latest (<see cref="RetiredMappingReleaseTests" /> has the earlier case).
 /// </summary>
 [TestClass]
 public sealed class BlockLineageTests
@@ -24,7 +24,7 @@ public sealed class BlockLineageTests
 
         var returned = fixture.Mapped.Replace(fixture.Replacement);
 
-        Assert.AreSame(retired, returned);
+        Assert.AreSame(retired.ReleaseState, returned);
         Assert.AreSame(fixture.Replacement, fixture.First.Block);
         Assert.AreSame(fixture.Replacement, fixture.Second.Block);
         Assert.AreSame(fixture.Mapped, fixture.First.Mapped);
@@ -124,20 +124,23 @@ public sealed class BlockLineageTests
     }
 
     [TestMethod]
-    public async Task RetiredMapping_StaysMappedWithoutBorrows_UntilTheLineageIsReleased()
+    public async Task RetiredMappingAReaderHoldsWithoutABorrow_IsReleasedWithTheLineage()
     {
         using var fixture = new Lineage();
+        var held = fixture.Mapped.Current;
         var retiredPath = fixture.RenameOriginalAside();
         var retired = fixture.Mapped.Replace(fixture.Replacement);
-        retired.ReleaseState.ScheduleDeleteAt(retiredPath);
+        Finalization.CollectAndFinalize();
 
-        Assert.IsFalse(retired.IsReleased);
-        Assert.IsFalse(retired.ReleaseState.IsReleaseComplete);
+        Assert.IsFalse(retired.IsReleaseStarted);
+        Assert.AreEqual(held.Block.Length, fixture.Mapped.RetiredBytes);
         Assert.IsTrue(File.Exists(retiredPath));
 
         await fixture.Mapped.DrainAndReleaseAsync().AsTask().WaitAsync(TestContext.CancellationToken);
 
-        Assert.IsTrue(retired.ReleaseState.IsReleaseComplete);
+        Assert.IsTrue(retired.IsReleaseComplete);
+        Assert.AreEqual(0L, fixture.Mapped.RetiredBytes);
+        GC.KeepAlive(held);
         Assert.IsTrue(fixture.Mapped.Current.ReleaseState.IsReleaseComplete);
         Assert.IsFalse(File.Exists(retiredPath));
         Assert.IsTrue(fixture.First.IsReleased);
@@ -150,15 +153,14 @@ public sealed class BlockLineageTests
         var retiredPath = fixture.RenameOriginalAside();
         var borrow = new SnapshotBorrow(fixture.First);
         var retired = fixture.Mapped.Replace(fixture.Replacement);
-        retired.ReleaseState.ScheduleDeleteAt(retiredPath);
         Task release;
         try
         {
             release = fixture.Mapped.DrainAndReleaseAsync().AsTask();
 
             Assert.IsFalse(release.IsCompleted);
-            Assert.IsTrue(retired.IsReleased, "the retired mapping refuses new readers once its release begins");
-            Assert.IsFalse(retired.ReleaseState.IsReleaseComplete, "a pinned mapping was unmapped under its reader");
+            Assert.IsTrue(retired.IsReleaseStarted, "the retired mapping refuses new readers once its release begins");
+            Assert.IsFalse(retired.IsReleaseComplete, "a pinned mapping was unmapped under its reader");
             Assert.AreEqual("readme.md", NamePool.ReadRowName(borrow.Pinned!.Value.Block, ReadmeRow).ToString());
             Assert.IsTrue(File.Exists(retiredPath));
         }
@@ -168,7 +170,7 @@ public sealed class BlockLineageTests
         }
 
         await release.WaitAsync(TestContext.CancellationToken);
-        Assert.IsTrue(retired.ReleaseState.IsReleaseComplete);
+        Assert.IsTrue(retired.IsReleaseComplete);
         Assert.IsFalse(File.Exists(retiredPath));
         Assert.ThrowsExactly<ObjectDisposedException>(() => new SnapshotBorrow(fixture.First));
     }
@@ -226,11 +228,15 @@ public sealed class BlockLineageTests
         internal RootBlock First { get; }
         internal RootBlock Second { get; }
 
-        /// <summary>Renames the original block's file aside, as a growth does before it publishes, and returns the new path.</summary>
+        /// <summary>
+        ///     Renames the original block's file aside and schedules its deletion, as a growth does before it publishes, and
+        ///     returns the new path.
+        /// </summary>
         internal string RenameOriginalAside()
         {
             var retiredPath = OriginalPath + ".retired-1";
             File.Move(OriginalPath, retiredPath);
+            Mapped.ReleaseState.ScheduleDeleteAt(retiredPath);
             return retiredPath;
         }
 

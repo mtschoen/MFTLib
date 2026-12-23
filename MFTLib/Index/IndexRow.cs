@@ -24,6 +24,9 @@ public readonly ref struct IndexRow
         _advanceVersion = advanceVersion;
     }
 
+    // Every mapped read ends by keeping _resources alive: they own the borrow that keeps the mapping, and an enumerator
+    // its caller never disposes is otherwise collectible, and its retired mapping unmapped, from the last use of the row.
+
     /// <summary>The captured name, resolved on first access, borrowing mapped UTF-16 text or the enumerator's reusable ASCII conversion buffer.</summary>
     public ReadOnlySpan<char> Name
     {
@@ -31,7 +34,9 @@ public readonly ref struct IndexRow
         {
             ObjectDisposedException.ThrowIf(_pinned.RootBlock.IsReleased, nameof(IndexRow));
             _resources.ValidateVersion(_advanceVersion);
-            return _resources.Capture(_pinned.Block, _nameId);
+            var name = _resources.Capture(_pinned.Block, _nameId);
+            GC.KeepAlive(_resources);
+            return name;
         }
     }
 
@@ -42,29 +47,90 @@ public readonly ref struct IndexRow
     ///     The file length in bytes, or zero for directories and unknown sizes. This is the length the last
     ///     scan produced; a journal content change or a journal-created row makes it unknown instead.
     /// </summary>
-    public long Size => _row.Size;
+    public long Size
+    {
+        get
+        {
+            var value = _row.Size;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>Whether <see cref="Size" /> is known.</summary>
-    public bool IsSizeKnown => _row.SizeKnown;
+    public bool IsSizeKnown
+    {
+        get
+        {
+            var value = _row.SizeKnown;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>
     ///     The last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
     ///     <see cref="IsLastWriteTimeKnown" /> is false. Same value as <see cref="FileEntry.LastWriteTime" />.
     /// </summary>
-    public DateTime LastWriteTime => _row.ModifiedUtc;
+    public DateTime LastWriteTime
+    {
+        get
+        {
+            var value = _row.ModifiedUtc;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>Whether <see cref="LastWriteTime" /> is a file system observation rather than unknown.</summary>
-    public bool IsLastWriteTimeKnown => _row.LastWriteTimeKnown;
+    public bool IsLastWriteTimeKnown
+    {
+        get
+        {
+            var value = _row.LastWriteTimeKnown;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>The attribute flags the index holds for the row. Same value as <see cref="FileEntry.Attributes" />.</summary>
-    public FileAttributes Attributes => (FileAttributes)_row.Attributes;
+    public FileAttributes Attributes
+    {
+        get
+        {
+            var value = (FileAttributes)_row.Attributes;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>Whether the row is a directory.</summary>
-    public bool IsDirectory => _row.IsDirectory;
+    public bool IsDirectory
+    {
+        get
+        {
+            var value = _row.IsDirectory;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>Whether the row is a retained deletion tombstone.</summary>
-    public bool IsDeleted => _row.IsDeleted;
+    public bool IsDeleted
+    {
+        get
+        {
+            var value = _row.IsDeleted;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
 
     /// <summary>Returns a durable handle for this row, usable after the enumeration ends.</summary>
-    public FileEntry ToEntry() => FileEntry.Create(_pinned, _rowIndex);
+    public FileEntry ToEntry()
+    {
+        var entry = FileEntry.Create(_pinned, _rowIndex);
+        GC.KeepAlive(_resources);
+        return entry;
+    }
 }

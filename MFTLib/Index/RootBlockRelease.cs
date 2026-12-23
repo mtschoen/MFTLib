@@ -4,9 +4,9 @@ namespace MFTLib.Index;
 ///     Owns one mapped block's release and readers independently of the
 ///     <see cref="BlockMapping" /> object's lifetime, so scan teardown can release a retired block
 ///     after garbage collection but before its finalizer runs. Released once: by the
-///     <see cref="BlockMapping" /> finalizer when the last handle on a retired block becomes
-///     unreachable, or by index disposal, which drains borrows first. A released block rejects
-///     subsequent handle reads.
+///     <see cref="BlockMapping" /> finalizer when the last reader of a retired mapping or the last handle on
+///     a retired block becomes unreachable, or by index disposal, which drains borrows first. A released
+///     block rejects subsequent handle reads.
 /// </summary>
 sealed class RootBlockRelease
 {
@@ -20,8 +20,8 @@ sealed class RootBlockRelease
     readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
-    ///     Guards <see cref="_borrowCount" />, <see cref="_borrowsDrained" /> and the scheduled
-    ///     delete.
+    ///     Guards <see cref="_borrowCount" />, <see cref="_borrowsDrained" />, the scheduled
+    ///     delete and <see cref="_reportedBytes" />.
     /// </summary>
     readonly Lock _gate = new();
 
@@ -38,7 +38,13 @@ sealed class RootBlockRelease
 
     List<(string Path, Action<string>? Diagnostics)>? _scheduledDeletes;
 
+    /// <summary>What the garbage collector was told this mapping holds, for its release to take back; zero when nothing was reported.</summary>
+    long _reportedBytes;
+
     internal ReleaseHooks Hooks { get; }
+
+    /// <summary>What releasing gives back in address space and, for a block with a file of its own, on disk.</summary>
+    internal long MappedBytes => _block.Length;
 
     /// <summary>Per-instance test hooks for this release state.</summary>
     internal sealed class ReleaseHooks(RootBlockRelease owner)
@@ -48,6 +54,9 @@ sealed class RootBlockRelease
 
         /// <summary>Invoked by <see cref="FileEntry.Children" /> once its borrow is counted, before it reads a row.</summary>
         internal Action? _readerAdmitted;
+
+        internal Action<long> _addMemoryPressure = GC.AddMemoryPressure;
+        internal Action<long> _removeMemoryPressure = GC.RemoveMemoryPressure;
 
         /// <summary>How many readers are holding this block open right now, read under the owner's gate.</summary>
         internal int OutstandingBorrowCount
@@ -104,6 +113,41 @@ sealed class RootBlockRelease
         lock (_gate)
         {
             _scheduledDeletes?.RemoveAll(scheduled => string.Equals(scheduled.Path, path, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    ///     Tells the garbage collector how much a retired mapping holds, once, until <see cref="CompleteRelease" /> takes it back. The
+    ///     bytes are added outside <see cref="_gate" />, because adding them can start a collection whose finalizer
+    ///     releases this very mapping; a release that began meanwhile found nothing to take back, so it is done here.
+    /// </summary>
+    internal void AddMemoryPressure()
+    {
+        Hooks._addMemoryPressure(MappedBytes);
+        lock (_gate)
+        {
+            if (!IsReleaseStarted)
+            {
+                _reportedBytes = MappedBytes;
+                return;
+            }
+        }
+
+        Hooks._removeMemoryPressure(MappedBytes);
+    }
+
+    /// <summary>Takes back what was reported. Called once, by the one <see cref="CompleteRelease" /> of this mapping.</summary>
+    void RemoveMemoryPressure()
+    {
+        long reported;
+        lock (_gate)
+        {
+            reported = _reportedBytes;
+        }
+
+        if (reported != 0)
+        {
+            Hooks._removeMemoryPressure(reported);
         }
     }
 
@@ -191,6 +235,7 @@ sealed class RootBlockRelease
             // Completed in a finally rather than after the unmap. A waiter parked forever on a
             // completion that never arrives would be a new failure on top of a failed release.
             // The exception still reaches this call's own caller.
+            RemoveMemoryPressure();
             _completed.TrySetResult();
         }
     }
@@ -201,6 +246,12 @@ sealed class RootBlockRelease
         lock (_gate)
         {
             scheduledDeletes = _scheduledDeletes?.ToArray() ?? [];
+        }
+
+        if (scheduledDeletes.Length != 0)
+        {
+            // Its file goes next, so writing its dirty pages out first would only hold up the finalizer thread.
+            _block.DeletesOnClose = true;
         }
 
         _block.Dispose();

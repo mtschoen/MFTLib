@@ -1,0 +1,132 @@
+using System.Runtime.CompilerServices;
+
+namespace MFTLib.Index;
+
+public readonly partial record struct FileEntry
+{
+    /// <summary>What one unborrowed read takes from the mapping <see cref="Read{TRead,TResult}" /> holds for it.</summary>
+    internal interface IMappingRead<out TResult>
+    {
+        /// <summary>Reads through <paramref name="pinned" /> only, and returns nothing that refers into the mapping.</summary>
+        static abstract TResult Read(in FileEntry entry, PinnedRootBlock pinned);
+    }
+
+    /// <summary>
+    ///     The one way an unborrowed read reaches the mapping. It loads the lineage's current mapping once, so the
+    ///     identity check and the column reads of one call never mix two mappings, and holds that mapping until the read has
+    ///     ended: once a growth retires it, this local is all that keeps the garbage collector from releasing it. Each
+    ///     read is a struct, so the runtime compiles every getter for itself with nothing between the load and the read.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal TResult Read<TRead, TResult>() where TRead : struct, IMappingRead<TResult>
+    {
+        var rootBlock = RootBlock;
+        var mapping = rootBlock.Mapped.Current;
+        var result = TRead.Read(in this, new PinnedRootBlock(rootBlock, mapping.Block));
+        GC.KeepAlive(mapping);
+        return result;
+    }
+
+    /// <summary>
+    ///     The one place a column read learns its slot was reused, so none of them can return the replacement file's
+    ///     values for a superseded handle.
+    /// </summary>
+    void ThrowIfSupersededIn(PinnedRootBlock pinned)
+    {
+        if (IsSupersededIn(pinned))
+        {
+            throw new InvalidOperationException(
+                "This FileEntry's row slot was reused after deletion by a newer file, so its columns no longer " +
+                "describe the entry. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
+        }
+    }
+
+    /// <summary>
+    ///     This handle's row on the mapping the caller holds, refused once a newer file has reused its slot. The reference
+    ///     points into the mapping and does not keep it.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    ref readonly FileRow RowIn(PinnedRootBlock pinned)
+    {
+        ThrowIfSupersededIn(pinned);
+        return ref Unsafe.AsRef(in pinned.Block.Rows[(int)RowIndex]);
+    }
+
+    readonly struct SupersededRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) => entry.IsSupersededIn(pinned);
+    }
+
+    readonly struct DeletedRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) =>
+            entry.IsSupersededIn(pinned) || pinned.Block.Rows[(int)entry.RowIndex].IsDeleted;
+    }
+
+    readonly struct SizeRead : IMappingRead<long>
+    {
+        public static long Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).Size;
+    }
+
+    readonly struct SizeKnownRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).SizeKnown;
+    }
+
+    readonly struct LastWriteTimeRead : IMappingRead<DateTime>
+    {
+        public static DateTime Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).ModifiedUtc;
+    }
+
+    readonly struct LastWriteTimeKnownRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).LastWriteTimeKnown;
+    }
+
+    readonly struct AttributesRead : IMappingRead<FileAttributes>
+    {
+        public static FileAttributes Read(in FileEntry entry, PinnedRootBlock pinned) =>
+            (FileAttributes)entry.RowIn(pinned).Attributes;
+    }
+
+    readonly struct DirectoryRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).IsDirectory;
+    }
+
+    readonly struct NameRead : IMappingRead<string>
+    {
+        public static string Read(in FileEntry entry, PinnedRootBlock pinned)
+        {
+            var descriptor = FileRow.ReadDescriptorWord(in entry.RowIn(pinned));
+            var name = NamePool.Read(pinned.Block, FileRow.DescriptorNameId(descriptor));
+            return (FileRow.DescriptorFlags(descriptor) & RowFlags.DeletePending) != 0
+                ? IndexNavigation.LastPathSegmentString(name)
+                : name.ToString();
+        }
+    }
+
+    readonly struct PathRead : IMappingRead<string>
+    {
+        public static string Read(in FileEntry entry, PinnedRootBlock pinned)
+        {
+            entry.ThrowIfSupersededIn(pinned);
+            return IndexNavigation.BuildPath(pinned, entry.RowIndex);
+        }
+    }
+
+    readonly struct ParentRead : IMappingRead<FileEntry?>
+    {
+        public static FileEntry? Read(in FileEntry entry, PinnedRootBlock pinned)
+        {
+            entry.ThrowIfSupersededIn(pinned);
+            if ((pinned.RootBlock.View.TryGetRow(out var viewRow) && entry.RowIndex == viewRow) ||
+                !IndexNavigation.TryGetParentRow(pinned.Block, entry.RowIndex, out var parentRow))
+            {
+                return null;
+            }
+
+            return Create(pinned, parentRow);
+        }
+    }
+}

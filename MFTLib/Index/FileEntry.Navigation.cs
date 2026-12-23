@@ -19,31 +19,12 @@ public readonly partial record struct FileEntry
     /// </exception>
     /// <exception cref="ObjectDisposedException">The owning index has been disposed and this handle's root block released.</exception>
     /// <exception cref="InvalidOperationException">The root block has no configured root directory, or a newer file has reused this entry's row slot.</exception>
-    public string Path
-    {
-        get
-        {
-            return IndexNavigation.BuildPath(CurrentPinned(), RowIndex);
-        }
-    }
+    public string Path => Read<PathRead, string>();
 
     /// <summary>The parent directory, or null for the index's root (the volume root, or the directory a view is rooted at) and for a detached row whose parent link is broken (out of range or not a directory).</summary>
     /// <exception cref="ObjectDisposedException">The owning index has been disposed and this handle's root block released.</exception>
     /// <exception cref="InvalidOperationException">A newer file has reused this entry's row slot.</exception>
-    public FileEntry? Parent
-    {
-        get
-        {
-            var current = CurrentPinned();
-            if ((current.RootBlock.View.TryGetRow(out var viewRow) && RowIndex == viewRow) ||
-                !IndexNavigation.TryGetParentRow(current.Block, RowIndex, out var parentRow))
-            {
-                return null;
-            }
-
-            return Create(current, parentRow);
-        }
-    }
+    public FileEntry? Parent => Read<ParentRead, FileEntry?>();
 
     /// <summary>
     ///     Live direct children only (deleted and delete-pending rows are omitted; the list is empty for a

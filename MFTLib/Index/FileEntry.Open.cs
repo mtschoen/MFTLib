@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 public readonly partial record struct FileEntry
@@ -60,8 +62,7 @@ public readonly partial record struct FileEntry
     public FileStream Open(FileAccess access, FileOptions options, bool preserveLastAccess)
     {
         var rootBlock = RootBlock;
-        var pinned = PinnedRootBlock.Current(rootBlock);
-        if (IsSupersededIn(pinned))
+        if (IsSuperseded)
         {
             throw new FileNotFoundException($"{this}: The entry has been deleted.");
         }
@@ -95,17 +96,29 @@ public readonly partial record struct FileEntry
                 $"{this}: Root block {rootBlock.Root} has no configured root directory to open by file id.");
         }
 
-        var volume = new ByIdVolume(pinned.Block.VolumeReference, anyPathOnVolume, pinned.Block.Header.VolumeSerial);
         try
         {
-            return Dependencies._openById(volume, RowIndex, _sequenceNumber,
-                new ByIdOpenMode(access, options, preserveLastAccess));
+            return OpenHoldingTheMapping(rootBlock.Mapped, anyPathOnVolume, new ByIdOpenMode(access, options, preserveLastAccess));
         }
         catch (ObjectDisposedException) when (rootBlock.IsReleased)
         {
             // The release closed the shared volume handle after this call's own check; report it as that check does.
             throw ReleasedRootBlock();
         }
+    }
+
+    /// <summary>
+    ///     Opens by id with the volume handle of the lineage's current mapping, held to the end of the open because its
+    ///     release closes that handle. Inlined, so a caller compiled optimized ends the mapping's life where this does.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal FileStream OpenHoldingTheMapping(MappedBlock lineage, string anyPathOnVolume, ByIdOpenMode mode)
+    {
+        var mapping = lineage.Current;
+        var volume = new ByIdVolume(mapping.Block.VolumeReference, anyPathOnVolume, mapping.Block.Header.VolumeSerial);
+        var stream = Dependencies._openById(volume, RowIndex, _sequenceNumber, mode);
+        GC.KeepAlive(mapping);
+        return stream;
     }
 
     static FileStream DefaultOpenById(ByIdVolume volume, uint recordNumber, ushort sequenceNumber, ByIdOpenMode mode) =>

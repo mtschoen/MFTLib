@@ -123,6 +123,7 @@ public ref struct IndexRowEnumerator
         {
             if (_activeScan is { } scan)
             {
+                // The scan reads the mapping the resources' borrow holds; ending the root below keeps them alive through it.
                 if (_flagsOnly ? MoveNextFlags() : MoveNextQuery(scan))
                 {
                     _hasCurrent = true;

@@ -6,9 +6,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     MFTLib issue 1638: what one block lineage retains under sustained churn. Every replaced mapping stays mapped until
-///     the lineage is released, so the number of growths is what a long watch pays. Each test writes its checkpoint table
-///     to the test output. The run parameters <c>ChurnLiveFiles</c>, <c>ChurnChanges</c> and <c>ChurnCheckpointEvery</c>
+///     MFTLib issue 1638: what one block lineage retains under sustained churn. A replaced mapping is released once a
+///     collection finds no reader on it, so what a long watch retains does not follow its number of growths. Every
+///     checkpoint is measured after a collection, and each test writes its checkpoint table to the test output. The run parameters <c>ChurnLiveFiles</c>, <c>ChurnChanges</c> and <c>ChurnCheckpointEvery</c>
 ///     raise the scale for a measurement, <c>ChurnDistinctSeedNames</c> makes the seed files repeat names and
 ///     <c>ChurnFiles</c> confines the churn to that many of them; the defaults keep the suite fast.
 /// </summary>
@@ -17,6 +17,9 @@ public sealed class FileIndexWatchGrowthChurnTests : IndexTreeTestBase
 {
     const int DefaultLiveFiles = 2000;
     const long DefaultChanges = 300_000;
+
+    /// <summary>Enough name changes for about thirty growths of the default block, far past the bound if they accumulated.</summary>
+    const long SustainedChanges = 2_000_000;
 
     protected override bool UsesMemoryTree => true;
 
@@ -45,10 +48,10 @@ public sealed class FileIndexWatchGrowthChurnTests : IndexTreeTestBase
             : capacities with { NameEntryCapacity = capacities.SlotCapacity };
     }
 
-    async Task<IReadOnlyList<ChurnCheckpoint>> RunAsync(ChurnShape shape)
+    async Task<IReadOnlyList<ChurnCheckpoint>> RunAsync(ChurnShape shape, long defaultChanges = DefaultChanges)
     {
         var liveFiles = LiveFiles;
-        var changes = Parameter("ChurnChanges", DefaultChanges);
+        var changes = Parameter("ChurnChanges", defaultChanges);
         var every = Parameter("ChurnCheckpointEvery", changes / 10);
         var capacities = Capacities();
         await using var harness = await WatchChurnHarness.OpenAsync(CacheDirectoryPath, CacheStore, MemoryTree,
@@ -62,7 +65,8 @@ public sealed class FileIndexWatchGrowthChurnTests : IndexTreeTestBase
             $"{shape}: {liveFiles} live files, initial block {initialBytes} bytes, {capacities}"));
         foreach (var checkpoint in checkpoints)
         {
-            TestContext.WriteLine(checkpoint.ToString());
+            TestContext.WriteLine(FormattableString.Invariant(
+                $"after {checkpoint.NameChanges} changes, refused by {checkpoint.Refusals}: {checkpoint}"));
         }
 
         return checkpoints;
@@ -80,11 +84,10 @@ public sealed class FileIndexWatchGrowthChurnTests : IndexTreeTestBase
     /// <summary>
     ///     With only new files arriving, every name is referenced and every growth enlarges at least one region: the
     ///     slots by a quarter or more, or a name or delta region by doubling. The capacities stay proportional to the row
-    ///     count, so the growths are logarithmic in the changes, and the retired blocks, a geometric series, sum to a few
-    ///     current blocks.
+    ///     count, so the growths are logarithmic in the changes.
     /// </summary>
     [TestMethod]
-    public async Task CreateOnly_GrowsLogarithmicallyAndRetainsAFewBlocks()
+    public async Task CreateOnly_GrowsLogarithmically()
     {
         var checkpoints = await RunAsync(ChurnShape.Create);
 
@@ -97,29 +100,39 @@ public sealed class FileIndexWatchGrowthChurnTests : IndexTreeTestBase
                                + Steps(initial.NamePoolCapacity, grown.NamePoolCapacity, 2)
                                + Steps(initial.DeltaCapacity, grown.DeltaCapacity, 2);
             Assert.IsLessThanOrEqualTo(enlargements, checkpoint.Growths, checkpoint.ToString());
-            Assert.IsLessThanOrEqualTo(8 * checkpoint.BlockBytes, checkpoint.RetiredBytes, checkpoint.ToString());
+            AssertRetainsAFewBlocks(checkpoint);
         }
     }
+
+    static void AssertRetainsAFewBlocks(ChurnCheckpoint checkpoint) =>
+        Assert.IsLessThanOrEqualTo(8 * checkpoint.BlockBytes, checkpoint.RetiredBytes, checkpoint.ToString());
 
     /// <summary>How many multiplications by <paramref name="factor" /> take a capacity from one value to another.</summary>
     static int Steps(uint from, uint to, double factor) => (int)Math.Ceiling(Math.Log((double)to / from, factor));
 
     /// <summary>
     ///     Name churn over a steady file count stops enlarging the block, yet keeps growing it: each later growth is a
-    ///     same-size copy, and the mapping and file it replaces are retained (MFTLib issue 1638). Nothing bounds how many
-    ///     there are, so this asserts only what each one costs.
+    ///     same-size copy, and nothing bounds how many there are. What they retain is bounded all the same, because a
+    ///     replaced mapping that no reader holds goes with its renamed-aside file at the next collection.
     /// </summary>
     [TestMethod]
     [DataRow(ChurnShape.CreateThenDelete)]
     [DataRow(ChurnShape.RenameToNewNames)]
     [DataRow(ChurnShape.RenameBetweenTwoNames)]
-    public async Task SteadyNameChurn_KeepsTheBlockSizeAndRetainsOneFilePerGrowth(ChurnShape shape)
+    public async Task SteadyNameChurn_KeepsTheBlockSizeAndRetainsNoReplacedBlock(ChurnShape shape)
     {
-        var checkpoints = await RunAsync(shape);
+        var checkpoints = await RunAsync(shape, SustainedChanges);
 
         var settled = checkpoints[checkpoints.Count / 2];
         var last = checkpoints[^1];
         Assert.AreEqual(settled.Capacities, last.Capacities, "the regions have stopped growing");
-        Assert.AreEqual(last.Growths, last.RetiredFiles, "every growth left one renamed-aside file");
+        Assert.IsGreaterThan(settled.Growths, last.Growths, "the block kept growing at the same size");
+        foreach (var checkpoint in checkpoints)
+        {
+            AssertRetainsAFewBlocks(checkpoint);
+        }
+
+        Assert.AreEqual(0L, last.RetiredBytes, "no reader held a replaced mapping");
+        Assert.AreEqual(0, last.RetiredFiles, "a released mapping's renamed-aside file is deleted");
     }
 }

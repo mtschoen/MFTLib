@@ -200,7 +200,7 @@ public partial class BenchmarkRunner
     static (uint Slots, uint LiveRows) MftEnumerationRowCounts(FileIndex index)
     {
         using var borrow = index.BorrowCurrentSnapshot();
-        var header = borrow.RootBlock?.Block.Header
+        var header = borrow.Pinned?.Block.Header
                      ?? throw new InvalidOperationException("The scanned index has no snapshot.");
         return (header.RowCount, header.LiveRowCount);
     }

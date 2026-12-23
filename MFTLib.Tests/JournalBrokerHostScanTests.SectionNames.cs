@@ -176,8 +176,8 @@ public partial class JournalBrokerHostScanTests
                 Assert.IsNotNull(entry, $"Expected lookup for {row.RelativePath}");
                 Assert.AreEqual(row.Row, entry.Value.RowIndex);
                 Assert.AreEqual(row.Name, entry.Value.Name);
-                Assert.AreEqual(row.Parent, entry.Value.Row.ParentRow);
-                Assert.AreEqual(row.Flags, entry.Value.Row.Flags);
+                Assert.AreEqual(row.Parent, rootBlock.Block.Rows[(int)row.Row].ParentRow);
+                Assert.AreEqual(row.Flags, rootBlock.Block.Rows[(int)row.Row].Flags);
             }
 
             Assert.IsNull(LookupEngine.Find(PinnedRootBlock.Current(rootBlock), Path.Combine(rootPath, "huge")));

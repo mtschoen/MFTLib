@@ -5,8 +5,8 @@ namespace MFTLib.Index;
 /// <summary>
 ///     One mapping of a block lineage: the mapped <see cref="BlockFile" />, the release state that counts its
 ///     readers, and the finalizer that releases it once nothing reaches it. A lineage (<see cref="MappedBlock" />)
-///     publishes one mapping at a time as <see cref="MappedBlock.Current" /> and keeps every mapping it retired, so
-///     a mapping stays reachable for as long as its lineage is.
+///     publishes one mapping at a time as <see cref="MappedBlock.Current" /> and keeps only the release state of those
+///     it retired, so a retired mapping stays reachable for as long as a reader holds it.
 /// </summary>
 sealed class BlockMapping(BlockFile block)
 {
@@ -15,7 +15,7 @@ sealed class BlockMapping(BlockFile block)
     internal bool IsReleased => ReleaseState.IsReleaseStarted;
 
     /// <summary>
-    ///     Releases the block for a caller who simply dropped every handle. The catch is
+    ///     Releases a block no reader holds: a mapping its lineage retired, or one whose every handle was dropped. The catch is
     ///     deliberately unconditional and local to this path: releasing unmaps a view and can
     ///     delete a retired block file, so a file the operating system will not unlink surfaces as
     ///     an exception, and an exception leaving a finalizer terminates the process with a stack

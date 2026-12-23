@@ -47,7 +47,10 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
                 }
             };
 
+            // Held so that no collection deletes the renamed-aside file before the snapshot copies it.
+            var retired = fixture.RootBlock.Mapped.Current;
             await fixture.ApplyAsync(5000, Create(10, "applied.txt", 4100), Create(100, "far.txt", 4200));
+            GC.KeepAlive(retired);
         }
 
         var siblingsAtTheKill = Directory.GetFiles(snapshot).Select(Path.GetFileName).ToArray();

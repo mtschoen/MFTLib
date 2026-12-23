@@ -21,8 +21,7 @@ public sealed partial class FileIndex
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     public bool ReleaseResidentPages()
     {
-        // No query borrow: the block's own access scope makes a racing release wait for the call or skip it.
-        return CurrentBlock is { IsReleased: false } rootBlock && rootBlock.Block.TryReleaseResidentPages();
+        return CurrentBlock is { IsReleased: false } rootBlock && rootBlock.Mapped.TryReleaseResidentPages();
     }
 
     /// <summary>

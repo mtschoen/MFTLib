@@ -39,6 +39,8 @@ public sealed class JournalMutatorMappingTests : IDisposable
         var rootBlock = new RootBlock(new VolumeKey('T'), written, rootDirectoryPath: TestRootDirectory.For('T'));
         using var other = TestBlocks.Create(Path.Combine(_directory.Path, "T-0000000000000001.mlix.other"), ProducerKind.Mft,
             slotCapacity: 8, namePoolCapacity: 1024, volumeSerial: 1);
+        // The test keeps writing to the retired mapping, so it holds it as a writer under the write gate would not have to.
+        var retired = rootBlock.Mapped.Current;
         try
         {
             using (var references = NameReferences.Count(written))
@@ -57,6 +59,7 @@ public sealed class JournalMutatorMappingTests : IDisposable
         }
         finally
         {
+            GC.KeepAlive(retired);
             rootBlock.Mapped.ReleaseUnborrowed();
         }
     }

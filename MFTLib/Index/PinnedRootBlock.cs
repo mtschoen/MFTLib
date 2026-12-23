@@ -11,8 +11,8 @@ namespace MFTLib.Index;
 readonly record struct PinnedRootBlock(RootBlock RootBlock, BlockFile Block)
 {
     /// <summary>
-    ///     Pins the current mapping without a borrow, for a caller that holds the write gate (where no replacement can
-    ///     be published) or for one unborrowed handle read that reads it once.
+    ///     The current mapping without a borrow, for a caller that holds the write gate, where no replacement can be
+    ///     published. Nothing here keeps the mapping: an unborrowed handle read holds the <see cref="BlockMapping" /> itself.
     /// </summary>
     internal static PinnedRootBlock Current(RootBlock rootBlock) => new(rootBlock, rootBlock.Block);
 }

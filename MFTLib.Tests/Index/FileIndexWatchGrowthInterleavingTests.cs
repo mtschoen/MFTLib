@@ -74,6 +74,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 
             await holder!.DisposeAsync();
             holder = null;
+            // Held so that the disposal, not a collection, releases the mapping that owns both files.
+            var retired = fixture.RootBlock.Mapped.Current;
             var changes = await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
 
             Assert.HasCount(1, changes);
@@ -81,6 +83,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
             var partialRetiredPath = CacheFiles("*.retired-*")
                 .Single(path => path != originalRetiredPath);
             await fixture.DisposeAsync();
+            GC.KeepAlive(retired);
 
             Assert.IsFalse(CacheStore.Exists(originalRetiredPath), "the original retired file remains owned until release");
             Assert.IsFalse(CacheStore.Exists(partialRetiredPath), "the partial retired file remains owned until release");

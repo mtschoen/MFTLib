@@ -24,8 +24,12 @@
       check; `Root` and `RecordKey` are also release-checked. Each such read loads the lineage's current mapping
       once and makes its incarnation check and every column, name and parent read of that call on it. It takes
       no read scope either: an interlocked count around each read was measured on the consumer loop and not
-      shipped, so a read can still race the unmapping by index disposal, and a mapping the lineage retired stays
-      mapped until the lineage is released. Equality, hashing,
+      shipped, so a read can still race the unmapping by index disposal. What protects it from a watch growth is the
+      `BlockMapping` it holds: `FileEntry.Read` is the one path from a handle to mapped memory, keeps the mapping in a
+      local and ends with `GC.KeepAlive`, and a retired mapping is released only once nothing reaches it. A `BlockFile`,
+      a span or a `ref` into a mapping keeps nothing mapped, so no unborrowed read returns one. `FileEntry.Open` (which
+      lends the mapping's volume handle), `ReleaseResidentPages` and the background flush of a grown block hold their
+      mapping the same way. Equality, hashing,
       `IsValid` and `IsDisposed` use stored identity/state and remain available after
       release. `ToString()` also remains safe and renders a disposed marker after
       release. Row-column getters access the mapped row; `Path` (and `ToString()`
@@ -37,7 +41,7 @@
       return the borrow. Dispose enumerators promptly; collection timing is not guaranteed. The 4096-row checkpoint
       bound applies to active scanning, not time spent suspended. Scanning on one thread while another
       disposes is therefore safe. The mapped block finalizer path
-      is unaffected: a borrow holds its block, so a borrowed block is never collected.
+      is unaffected: a borrow holds its mapping, so a borrowed mapping is never collected.
 
     - **Handle lifetime**: a retained FileEntry holds its view's RootBlock, which reaches one lineage
       (`MappedBlock`) and its view's borrow counter. It retains no scan or other lineage. A rescan replaces every
@@ -55,10 +59,15 @@
       `WatchInstance.ArmedBlock` reference checks and event routing hold by lineage identity. A handle minted
       before a replacement stays equal to one minted after and reads the replacement. A borrow that races a
       replacement returns its count and pins the replacement. A query that pinned the retired mapping finishes on
-      it and returns that mapping's rows. The retired mapping stays mapped, and its renamed-aside file (when its
-      release has a scheduled delete) stays on disk, until the lineage is released: by disposal, which drains the
-      borrows of every mapping before unmapping it, or by finalization once a rescan's retired lineage is
-      unreachable. A sealed lineage (retired by a rescan or handed to disposal) refuses a replacement with
+      it and returns that mapping's rows. The lineage keeps the retired mapping's release state, not the mapping, so
+      the retired mapping stays mapped, and its renamed-aside file (when its release has a scheduled delete) stays on
+      disk, only while something holds it: a borrow, or an unborrowed read for the length of its call. The first
+      garbage collection that finds neither lets the mapping's finalizer unmap it and delete the file while the index
+      stays open. The collector cannot see mapped memory, so the caller of `Replace` calls `ReportRetiredMemory` once
+      the write gate is free: it adds each retired mapping's length as memory pressure, which prompts that
+      collection, and the mapping's release takes the same length back once. A file about to be deleted is never flushed
+      first. Disposal does not wait for a collection: it drains the borrows of every mapping not released yet and
+      unmaps it. A sealed lineage (retired by a rescan or handed to disposal) refuses a replacement with
       `ObjectDisposedException`. A rescan always creates a new lineage; a watch growth ([watch lifetime](watch-lifetime.md), "Growth") is the one caller of `Replace`.
 
     - **Row enumeration**: `FileIndex.EnumerateRows` takes a snapshot borrow when `foreach` begins

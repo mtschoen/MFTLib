@@ -255,6 +255,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
     public async Task ACanonicalGrowth_RenamesTheReplacementIntoTheSlotAndRetiresTheOldFile()
     {
         await using var fixture = await OpenAsync();
+        var retired = fixture.RootBlock.Mapped.Current;
 
         await fixture.ApplyAsync(5000, Create(100, "far.txt", 4200));
         await fixture.Index.GrowthFlushForTest().WaitAsync(TestContext.CancellationToken);
@@ -264,7 +265,8 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         Assert.AreEqual(fixture.Block.Length, CacheStore.TryGetLength(fixture.CanonicalPath));
         Assert.IsEmpty(CacheFiles("*.growing-*"));
         Assert.HasCount(1, CacheFiles("*.retired-*"),
-            "the retired mapping keeps its renamed-aside file until the lineage is released");
+            "the retired mapping keeps its renamed-aside file while something holds it");
+        GC.KeepAlive(retired);
         StringAssert.Contains(fixture.GrowthLines.Single(), "Retired mappings hold");
     }
 

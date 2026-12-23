@@ -417,20 +417,29 @@ missing or inaccessible subtrees; neither is an operational producer failure by 
 
 **Revisit only if:** a consumer explicitly asks for a throwing open mode on operational producer failures.
 
-## A retained FileEntry keeps only its own root block mapped
+## A replaced block copy is released once nobody reads it
 
-**Decision:** A `FileEntry` holds its view's `RootBlock`, which holds one shared `MappedBlock` lineage. A held handle
-keeps only that lineage alive: every mapping the lineage has had, until the lineage is released by disposal or a
-rescan; it does not retain the scan, other views or a later lineage. The
+**Decision (owner, 2026-12-22; MFTLib issue 1638):** MFTLib releases the block copies a watch growth replaced once the
+garbage collector shows that nobody is reading them, and prompts that collection by reporting their size as memory
+pressure. The owner accepted about one extra background collection in the host process per growth. The growth policy is
+unchanged. The mechanism is in [query lifetime](query-lifetime.md), "Block lineage".
+
+A `FileEntry` holds its view's `RootBlock`, which holds one shared `MappedBlock` lineage. A held handle keeps that
+lineage's current mapping only: not a mapping the lineage replaced, the scan, other views or a later lineage. The
 16-byte layout holds (`RootBlock?`, `uint` row index, `ushort` sequence number); the root ordinal comes from
 the block. Queries acquire their view's borrow counter before the mapping's counter and return in reverse.
 Closing a view invalidates its handles and drains only its borrows. Last-detach teardown drains and releases every
 current and retired mapping regardless of held handles; an unreachable retired MappedBlock finalizes independently.
 
-**Reason:** MFTLib issue 844 ruling 5 requires independent view lifetime over shared storage. Retaining only its own
-lineage preserves the handle-isolation decision: a handle cannot pin unrelated blocks or a rescan's replacement.
+**Reason:** steady renaming grows the block again and again at the same size, so copies kept for the life of the watch
+cost 147 to 224 bytes per name change on a 3-million-file volume, without bound. An unborrowed handle read takes no count
+a release could wait for, and counting each read slowed the consumer loop by 4 to 7 percent on one thread and about 24
+times on 16, so the collector is what proves that no read is left. It cannot see mapped memory, so without the reported
+size nothing would prompt it to look. MFTLib issue 844 ruling 5 requires independent view lifetime over shared storage,
+and a handle cannot pin unrelated blocks or a rescan's replacement.
 
-**Revisit only if:** a consumer needs a handle to pin a consistent multi-root view.
+**Revisit only if:** a consumer needs a handle to pin a consistent multi-root view, or the prompted collections measurably
+hurt a consumer.
 
 ## FileEntry handles are bound to the row's sequence number
 
