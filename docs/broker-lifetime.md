@@ -244,7 +244,7 @@ journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECOR
 
 `BrokerSession.GrowUsnJournalAsync` is a control request, like the internal volume
 query. `UsnJournalSettings.QueryMaximumRecommendedSize(volume)` queries the recommended cap
-(`min(8 GiB, 5% of the volume's total size)` rounded down to a multiple of 1 MiB) without elevation through
+(5% of the volume's total size, rounded down to a multiple of 1 MiB) without elevation through
 `GetDiskSpaceInformationW` (`ActualTotalAllocationUnits * SectorsPerAllocationUnit *
 BytesPerSector`), and `GrowUsnJournalAsync` evaluates the same policy at request time.
 It grows a journal in place and never shrinks it: without `allowAboveMaximumRecommendedSize`,

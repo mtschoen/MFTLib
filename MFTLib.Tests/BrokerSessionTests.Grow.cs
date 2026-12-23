@@ -20,7 +20,7 @@ public partial class BrokerSessionTests
             {
                 Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
                 RequestedMaximumSize = target.MaximumSize,
-                MaximumRecommendedSize = 8L * 1024 * 1024 * 1024,
+                MaximumRecommendedSize = 6L * 1024 * 1024 * 1024,
                 JournalSettings = target
             };
         });

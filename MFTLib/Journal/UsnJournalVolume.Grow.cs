@@ -10,7 +10,6 @@ namespace MFTLib;
 /// </summary>
 sealed partial class UsnJournalVolume
 {
-    const long MaximumRecommendedGrowthBytes = 8L * 1024 * 1024 * 1024;
     const long GrowthAlignmentBytes = 1024L * 1024;
 
     /// <summary>
@@ -22,7 +21,7 @@ sealed partial class UsnJournalVolume
     ///     every journal consumer on the volume (Windows Search, backup agents, replication)
     ///     may still need. Without <paramref name="allowAboveMaximumRecommendedSize" />, a
     ///     requested <paramref name="maximumSize" /> above <see cref="QueryMaximumRecommendedSize" />
-    ///     (the smaller of 8 GiB and 5 percent of the volume's total size queried at request
+    ///     (5 percent of the volume's total size queried at request
     ///     time, rounded down to a multiple of 1 MiB) is clamped to that recommended cap and
     ///     reported as <see cref="UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended" />; with
     ///     <paramref name="allowAboveMaximumRecommendedSize" />, the full requested size is applied
@@ -185,8 +184,7 @@ sealed partial class UsnJournalVolume
         }
 
         var fivePercentBytes = totalBytes / 20UL;
-        var unalignedCapBytes = Math.Min(MaximumRecommendedGrowthBytes, fivePercentBytes);
-        var alignedCapBytes = unalignedCapBytes - (unalignedCapBytes % GrowthAlignmentBytes);
+        var alignedCapBytes = fivePercentBytes - (fivePercentBytes % GrowthAlignmentBytes);
         if (alignedCapBytes == 0)
         {
             throw new InvalidOperationException(

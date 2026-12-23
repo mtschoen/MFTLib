@@ -1436,11 +1436,11 @@ is skipped and is not a failure (B2). `VolumeKey.TryParse(string? text, out Volu
 
 **Revisit only if:** a concrete production consumer requirement needs in-place cache-tag mutation outside block creation and replacement rescans.
 
-## GrowUsnJournal exposes a soft 8 GiB / 5% recommended cap with clamping, override, and classified outcomes
+## GrowUsnJournal exposes a soft 5% recommended cap with clamping, override, and classified outcomes
 
 **Decision (owner rulings, 2026-11-10, [file-wizard issue 895](/schoen/file-wizard/issues/895) and [issue 936](/schoen/MFTLib/issues/936); broker name validation from 2026-10-27, [issue 778](/schoen/MFTLib/issues/778)):**
 `UsnJournalSettings.QueryMaximumRecommendedSize(VolumeKey volume)` queries the maximum recommended journal size for a volume without
-requiring elevation: the smaller of 8 GiB (`8,589,934,592` bytes) and 5% of the volume's total size (`totalBytes / 20`),
+requiring elevation: 5% of the volume's total size (`totalBytes / 20`, with no fixed byte ceiling),
 rounded down to a multiple of 1 MiB (`1,048,576` bytes), read at request time through `GetDiskSpaceInformationW`
 (`ActualTotalAllocationUnits * SectorsPerAllocationUnit * BytesPerSector`) with no caching and ignoring caller quota or
 free-space fields. A volume whose 1 MiB-aligned cap rounds down to zero throws `InvalidOperationException`. One policy
@@ -1494,12 +1494,19 @@ Asked: "For MFTLib journal growth, should the library round each request up to a
 grow that fell short as success is the same defect as silent clamping, and aligning the request removes the observed sub-MiB
 rounding as a source of shortfall, so no tolerance figure is needed.
 
+**Update (owner ruling 2026-12-22, [issue 1636](/schoen/MFTLib/issues/1636)):** asked: "remove the 8 GiB cap from MFTLib, keep
+the 5 percent bound, and have file-wizard remember per drive what a short grow kept?" The owner answered: "yes, remove the cap and
+learn per drive". The recommended cap is the 5% bound alone. MFTLib holds no per-drive or fixed journal ceiling and remembers
+nothing between calls; `UsnJournalGrowthResult.JournalSettings.MaximumSize` is what Windows kept, and the consumer decides what to
+remember from it.
+
 **Reason:** the consumer could not see the cap before elevating, and silent clamping or reporting a grow when Windows kept
-the old maximum would leave the tools misreporting the volume's journal state. Furthermore, 8 GiB proved too small for a real consumer volume (a 4 TB system drive needed 10.8 GB to
-retain one checkpoint gap), any fixed cap can be too small for a busy drive, UAC is not a security boundary so an
-in-request guard protects little, and the owner's standing position is that the tool gives the user the information and
-the levers and the user decides the size. Strict prefix-and-hex validation on pipe and section names remains so the
-broker does not connect to or map caller-supplied kernel object names outside MFTLib's own naming scheme.
+the old maximum would leave the tools misreporting the volume's journal state. No fixed byte ceiling fits every volume: a busy
+drive can need more than any chosen figure to retain one checkpoint gap, and what Windows will keep differs by volume and is only
+known from the read-back. UAC is not a security boundary so an in-request guard protects little, and the owner's standing position
+is that the tool gives the user the information and the levers and the user decides the size. Strict prefix-and-hex validation on
+pipe and section names remains so the broker does not connect to or map caller-supplied kernel object names outside MFTLib's own
+naming scheme.
 
 **Revisit only if:** Windows introduces a native volume query for a USN journal size limit or consumers need another
 growth outcome classification.

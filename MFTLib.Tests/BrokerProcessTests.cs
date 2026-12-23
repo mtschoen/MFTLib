@@ -43,7 +43,7 @@ public partial class BrokerProcessTests
                 {
                     Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
                     RequestedMaximumSize = maximumSize,
-                    MaximumRecommendedSize = 8L * 1024 * 1024 * 1024,
+                    MaximumRecommendedSize = 6L * 1024 * 1024 * 1024,
                     JournalSettings = new UsnJournalSettings { MaximumSize = maximumSize * 2, AllocationDelta = allocationDelta }
                 };
             }
@@ -54,7 +54,7 @@ public partial class BrokerProcessTests
 
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, growth.Outcome);
         Assert.AreEqual(65536L, growth.RequestedMaximumSize);
-        Assert.AreEqual(8L * 1024 * 1024 * 1024, growth.MaximumRecommendedSize);
+        Assert.AreEqual(6L * 1024 * 1024 * 1024, growth.MaximumRecommendedSize);
         Assert.AreEqual(131072L, growth.JournalSettings.MaximumSize);
         Assert.AreEqual(4096L, growth.JournalSettings.AllocationDelta);
     }

@@ -17,7 +17,7 @@ public partial class UsnJournalSyntheticTests
         long askedOfWindows)
     {
         UseFakeHandle();
-        UseDiskSpace(3725UL * OneGiB); // 8 GiB recommended cap
+        UseDiskSpace(160UL * OneGiB); // 5 percent is 8 GiB
         long capturedMaximum = 0;
         UseTwoQueriesAndCreate(OneGiB, 4UL * OneGiB, (maximum, _) => capturedMaximum = maximum, 0x4000000);
 

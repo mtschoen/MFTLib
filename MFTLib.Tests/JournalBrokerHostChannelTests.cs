@@ -51,7 +51,7 @@ public partial class JournalBrokerHostChannelTests
                 {
                     Outcome = UsnJournalGrowthOutcome.GrewAsRequested,
                     RequestedMaximumSize = maximumSize,
-                    MaximumRecommendedSize = 8L * 1024 * 1024 * 1024,
+                    MaximumRecommendedSize = 6L * 1024 * 1024 * 1024,
                     JournalSettings = new UsnJournalSettings { MaximumSize = maximumSize, AllocationDelta = allocationDelta }
                 };
             }
@@ -64,7 +64,7 @@ public partial class JournalBrokerHostChannelTests
         Assert.AreEqual(9u, reply.RequestId);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, reply.Growth.Outcome);
         Assert.AreEqual(65536L, reply.Growth.RequestedMaximumSize);
-        Assert.AreEqual(8L * 1024 * 1024 * 1024, reply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(6L * 1024 * 1024 * 1024, reply.Growth.MaximumRecommendedSize);
         Assert.AreEqual(65536L, reply.Growth.JournalSettings.MaximumSize);
         Assert.AreEqual(4096L, reply.Growth.JournalSettings.AllocationDelta);
     }

@@ -50,8 +50,9 @@ public partial class UsnJournalSyntheticTests
     [DataRow(40UL * 1024 * 1024 * 1024, 2L * 1024 * 1024 * 1024)]
     [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024)]
     [DataRow(160UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)]
-    [DataRow(4096UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)]
+    [DataRow(1024UL * 1024 * 1024 * 1024, 52_428L * 1024 * 1024)]
+    [DataRow(3725UL * 1024 * 1024 * 1024, 190_720L * 1024 * 1024)]
+    [DataRow(4096UL * 1024 * 1024 * 1024, 209_715L * 1024 * 1024)]
     [DataRow(20UL * 1024 * 1024, 1024L * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, 1024L * 1024)]
     [DataRow(4_292_866_048UL, 204L * 1024 * 1024)]
@@ -171,7 +172,7 @@ public partial class UsnJournalSyntheticTests
     [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024, false)]
     [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024, true)]
     [DataRow(160UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024, false)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024, false)]
+    [DataRow(1024UL * 1024 * 1024 * 1024, 52_428L * 1024 * 1024, false)]
     [DataRow((40UL * 1024 * 1024) - 1, 1024L * 1024, false)]
     [DataRow(4_292_866_048UL, 204L * 1024 * 1024, false)]
     public void GrowUsnJournal_AtExactCap_IssuesCreateAndReturnsSettings(
@@ -197,10 +198,10 @@ public partial class UsnJournalSyntheticTests
     [TestMethod]
     [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024)]
     [DataRow(160UL * 1024 * 1024 * 1024, (8L * 1024 * 1024 * 1024) + 1, 8L * 1024 * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, (8L * 1024 * 1024 * 1024) + 1, 8L * 1024 * 1024 * 1024)]
+    [DataRow(1024UL * 1024 * 1024 * 1024, (52_428L * 1024 * 1024) + 1, 52_428L * 1024 * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024)]
     [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, long.MaxValue, 8L * 1024 * 1024 * 1024)]
+    [DataRow(1024UL * 1024 * 1024 * 1024, long.MaxValue, 52_428L * 1024 * 1024)]
     public void GrowUsnJournal_AboveCapWithoutOverride_ClampsToCapAndReportsClampedOutcome(
         ulong volumeBytes,
         long requestedMaximumSize,
@@ -255,8 +256,8 @@ public partial class UsnJournalSyntheticTests
     [TestMethod]
     [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024,
         (5L * 1024 * 1024 * 1024) + (1024L * 1024))]
-    [DataRow(4096UL * 1024 * 1024 * 1024, 11L * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024,
-        11L * 1024 * 1024 * 1024)]
+    [DataRow(4096UL * 1024 * 1024 * 1024, (209_715L * 1024 * 1024) + 1, 209_715L * 1024 * 1024,
+        209_716L * 1024 * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024, 2L * 1024 * 1024)]
     [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024, 205L * 1024 * 1024)]
     public void GrowUsnJournal_AboveCapWithOverride_AppliesAlignedSizeAndReportsOverrideOutcome(
