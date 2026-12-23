@@ -240,7 +240,7 @@ journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECOR
 
 ## Control requests
 
-`OpenChannel`, `QueryVolume`, and `GrowUsnJournal` carry the request id followed by one uppercase ASCII drive character in two little-endian UTF-16 bytes, without a string-length prefix. `OpenChannel` then carries the length-prefixed pipe name, which must match `mft-` followed by 8 ASCII Base64Url characters (`0-9`, `a-z`, `A-Z`, `-`, `_`, 12 UTF-16 units); `GrowUsnJournal` then carries the two signed 64-bit sizes (`maximumSize`, `allocationDelta`) followed by a 1-byte `allowAboveMaximumRecommendedSize` flag (`0` or `1`), and `UsnJournalGrowthResult` replies with the request id, a 1-byte `UsnJournalGrowthOutcome` (`0`..`4`), and four signed 64-bit sizes (`requestedMaximumSize`, `maximumRecommendedSize`, `maximumSize`, `allocationDelta`). Invalid or noncanonical drive characters, unknown boolean or outcome bytes, truncated fields, and trailing request payload bytes are malformed control frames and end the session before a volume source or channel connector runs; an `OpenChannel` pipe name that fails the `mft-<8 Base64Url>` check replies with a request-id-correlated `Error` frame on the control pipe without connecting to the named pipe while the control session continues. Application character inputs normalize through `VolumeKey` before encoding. Progress frames inherit identity from their channel.
+`OpenChannel`, `QueryVolume`, and `GrowUsnJournal` carry the request id followed by one uppercase ASCII drive character in two little-endian UTF-16 bytes, without a string-length prefix. `OpenChannel` then carries the length-prefixed pipe name, which must match `mft-` followed by 8 ASCII Base64Url characters (`0-9`, `a-z`, `A-Z`, `-`, `_`, 12 UTF-16 units); `GrowUsnJournal` then carries the two signed 64-bit sizes (`maximumSize`, `allocationDelta`) followed by a 1-byte `allowAboveMaximumRecommendedSize` flag (`0` or `1`), and `UsnJournalGrowthResult` replies with the request id, a 1-byte `UsnJournalGrowthOutcome` (`0`..`5`), and four signed 64-bit sizes (`requestedMaximumSize`, `maximumRecommendedSize`, `maximumSize`, `allocationDelta`). Invalid or noncanonical drive characters, unknown boolean or outcome bytes, truncated fields, and trailing request payload bytes are malformed control frames and end the session before a volume source or channel connector runs; an `OpenChannel` pipe name that fails the `mft-<8 Base64Url>` check replies with a request-id-correlated `Error` frame on the control pipe without connecting to the named pipe while the control session continues. Application character inputs normalize through `VolumeKey` before encoding. Progress frames inherit identity from their channel.
 
 `BrokerSession.GrowUsnJournalAsync` is a control request, like the internal volume
 query. `UsnJournalSettings.QueryMaximumRecommendedSize(volume)` queries the recommended cap
@@ -254,8 +254,12 @@ a requested maximum above the cap is clamped to `MaximumRecommendedSize` and rep
 reported as `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`; a request at or
 below the cap reports `UsnJournalGrowthOutcome.GrewAsRequested`. After `FSCTL_CREATE_USN_JOURNAL`
 succeeds, the volume's journal settings are read back; if the read-back `MaximumSize` is not
-greater than the pre-call `MaximumSize`, the reply reports `UsnJournalGrowthOutcome.Unchanged`
-with the settings the volume kept. When the effective
+greater than the pre-call `MaximumSize`, the reply reports `UsnJournalGrowthOutcome.Unchanged`;
+if it is greater but below the size asked of Windows, the reply reports
+`UsnJournalGrowthOutcome.GrewLessThanRequested`, whichever of the three grew outcomes above
+would otherwise apply. Both carry the settings the volume kept, and the reply's
+`RequestedMaximumSize` stays what the caller asked for. Any shortfall counts, including NTFS
+rounding an unaligned size down. When the effective
 target maximum is already at or below the current `MaximumSize`, no
 `FSCTL_CREATE_USN_JOURNAL` request is sent and the reply reports
 `UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget` with the current settings. Nonpositive

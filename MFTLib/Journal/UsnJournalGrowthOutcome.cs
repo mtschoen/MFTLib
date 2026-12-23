@@ -37,5 +37,15 @@ public enum UsnJournalGrowthOutcome : byte
     ///     <see cref="UsnJournalSettings.MaximumSize" /> was not greater than the pre-call
     ///     maximum; <see cref="UsnJournalGrowthResult.JournalSettings" /> holds what the volume kept.
     /// </summary>
-    Unchanged = 4
+    Unchanged = 4,
+
+    /// <summary>
+    ///     The journal grew, but the post-call read-back <see cref="UsnJournalSettings.MaximumSize" />
+    ///     is below the size Windows was asked for (the requested maximum, or the volume's cap when
+    ///     clamped without an override). <see cref="UsnJournalGrowthResult.RequestedMaximumSize" />
+    ///     is what the caller asked for and <see cref="UsnJournalGrowthResult.JournalSettings" />
+    ///     holds what the volume kept. Any shortfall counts, including NTFS rounding an unaligned
+    ///     size down.
+    /// </summary>
+    GrewLessThanRequested = 5
 }

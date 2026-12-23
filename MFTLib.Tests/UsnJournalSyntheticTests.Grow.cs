@@ -284,37 +284,6 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(72L * 1024 * 1024, false, UsnJournalGrowthOutcome.GrewAsRequested)]
-    [DataRow(240L * 1024 * 1024, false, UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended)]
-    [DataRow(240L * 1024 * 1024, true, UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride)]
-    public void GrowUsnJournal_ReadBackRoundedDownButLargerThanBefore_KeepsGrewOutcomeAndStoredSize(
-        long requestedMaximumSize,
-        bool allowAboveMaximumRecommendedSize,
-        UsnJournalGrowthOutcome expectedOutcome)
-    {
-        UseFakeHandle();
-        UseDiskSpace(4_292_866_048UL); // 204 MiB recommended cap
-        const long recommendedBytes = 204L * 1024 * 1024;
-        const ulong preCallMaximumBytes = 64UL * 1024 * 1024;
-        var effectiveTarget = allowAboveMaximumRecommendedSize
-            ? requestedMaximumSize
-            : Math.Min(requestedMaximumSize, recommendedBytes);
-        var roundedReadBackBytes = effectiveTarget - (512L * 1024);
-        long capturedMaximum = 0;
-        UseTwoQueriesAndCreate(preCallMaximumBytes, (ulong)roundedReadBackBytes, (maximum, _) => capturedMaximum = maximum, 0x800000);
-
-        using var volume = MftVolume.Open('C');
-        var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x800000, allowAboveMaximumRecommendedSize);
-
-        Assert.AreEqual(effectiveTarget, capturedMaximum);
-        Assert.AreEqual(expectedOutcome, result.Outcome);
-        Assert.AreEqual(requestedMaximumSize, result.RequestedMaximumSize);
-        Assert.AreEqual(recommendedBytes, result.MaximumRecommendedSize);
-        Assert.AreEqual(roundedReadBackBytes, result.JournalSettings.MaximumSize);
-        Assert.AreEqual(0x800000L, result.JournalSettings.AllocationDelta);
-    }
-
-    [TestMethod]
     [DataRow(0x100000L, 0x200000L, 0x100000L, false)]
     [DataRow(0x200000L, 0x300000L, 0x100000L, false)]
     [DataRow(0x100000L, (5L * 1024 * 1024 * 1024) + 1, 0x100000L, false)]

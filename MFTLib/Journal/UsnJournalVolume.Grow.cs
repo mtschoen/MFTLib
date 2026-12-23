@@ -29,8 +29,10 @@ sealed partial class UsnJournalVolume
     ///     and reported as <see cref="UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride" />.
     ///     After <c>FSCTL_CREATE_USN_JOURNAL</c> succeeds, the volume's journal settings are read
     ///     back: if the read-back <see cref="UsnJournalSettings.MaximumSize" /> is not greater than
-    ///     the pre-call maximum, returns <see cref="UsnJournalGrowthOutcome.Unchanged" /> with the
-    ///     settings the volume kept. Requires an active journal and an elevated handle.
+    ///     the pre-call maximum, returns <see cref="UsnJournalGrowthOutcome.Unchanged" />; if it is
+    ///     greater but below the size asked of Windows, returns
+    ///     <see cref="UsnJournalGrowthOutcome.GrewLessThanRequested" />. Both carry the settings the
+    ///     volume kept. Requires an active journal and an elevated handle.
     /// </summary>
     /// <param name="maximumSize">Requested maximum journal size in bytes. Must be positive.</param>
     /// <param name="allocationDelta">Journal allocation granularity in bytes. Must be positive.</param>
@@ -91,21 +93,43 @@ sealed partial class UsnJournalVolume
         }
 
         var updated = QueryUsnJournalSettings();
-        var outcome = updated.MaximumSize <= current.MaximumSize
-            ? UsnJournalGrowthOutcome.Unchanged
-            : !exceedsMaximumRecommended
-                ? UsnJournalGrowthOutcome.GrewAsRequested
-                : allowAboveMaximumRecommendedSize
-                    ? UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride
-                    : UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended;
-
         return new UsnJournalGrowthResult
         {
-            Outcome = outcome,
+            Outcome = ClassifyGrowth(current.MaximumSize, effectiveMaximumSize, updated.MaximumSize,
+                exceedsMaximumRecommended, allowAboveMaximumRecommendedSize),
             RequestedMaximumSize = maximumSize,
             MaximumRecommendedSize = maximumRecommended,
             JournalSettings = updated
         };
+    }
+
+    // Judged on what the volume reads back, never on the request: NTFS can accept the control
+    // request and keep less than it was asked for, or nothing more than it had.
+    static UsnJournalGrowthOutcome ClassifyGrowth(
+        long previousMaximumSize,
+        long askedMaximumSize,
+        long keptMaximumSize,
+        bool exceedsMaximumRecommended,
+        bool allowAboveMaximumRecommendedSize)
+    {
+        if (keptMaximumSize <= previousMaximumSize)
+        {
+            return UsnJournalGrowthOutcome.Unchanged;
+        }
+
+        if (keptMaximumSize < askedMaximumSize)
+        {
+            return UsnJournalGrowthOutcome.GrewLessThanRequested;
+        }
+
+        if (!exceedsMaximumRecommended)
+        {
+            return UsnJournalGrowthOutcome.GrewAsRequested;
+        }
+
+        return allowAboveMaximumRecommendedSize
+            ? UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride
+            : UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended;
     }
 
     internal static long QueryMaximumRecommendedSize(VolumeKey volume)

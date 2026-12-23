@@ -283,7 +283,7 @@ public partial class BrokerProtocolTests
     }
 
     [TestMethod]
-    [DataRow(5)]
+    [DataRow(6)]
     [DataRow(255)]
     public void ReadFrame_UsnJournalGrowthResultWithUnknownOutcomeByte_ThrowsInvalidDataException(int rawOutcomeByte)
     {

@@ -150,7 +150,7 @@ static partial class BrokerProtocol
     static UsnJournalGrowthOutcome ReadJournalGrowthOutcome(ref PayloadReader payload)
     {
         var raw = payload.Byte();
-        if (raw > (byte)UsnJournalGrowthOutcome.Unchanged)
+        if (raw > (byte)UsnJournalGrowthOutcome.GrewLessThanRequested)
         {
             throw new InvalidDataException($"Unknown journal growth outcome: {raw}");
         }

@@ -108,7 +108,7 @@ static partial class BrokerProtocol
     static void WriteUsnJournalGrowthResult(IBufferWriter<byte> writer, UsnJournalGrowthResultFrame frame)
     {
         var growth = frame.Growth;
-        if ((byte)growth.Outcome > (byte)UsnJournalGrowthOutcome.Unchanged)
+        if ((byte)growth.Outcome > (byte)UsnJournalGrowthOutcome.GrewLessThanRequested)
         {
             throw new ArgumentOutOfRangeException(nameof(frame), growth.Outcome,
                 $"Unknown journal growth outcome: {growth.Outcome}");
