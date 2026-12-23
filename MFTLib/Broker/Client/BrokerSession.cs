@@ -143,7 +143,10 @@ public sealed class BrokerSession : IAsyncDisposable
     ///     is clamped to that recommended cap and reported as <see cref="UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended" />.
     ///     When the live journal maximum is already at or above the effective target, no control request is sent to
     ///     Windows and <see cref="UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget" /> is returned; when Windows accepts
-    ///     the request without increasing the read-back maximum, <see cref="UsnJournalGrowthOutcome.Unchanged" /> is returned.
+    ///     the request without increasing the read-back maximum, <see cref="UsnJournalGrowthOutcome.Unchanged" /> is returned,
+    ///     and when the read-back maximum grew but stayed below the size asked of Windows,
+    ///     <see cref="UsnJournalGrowthOutcome.GrewLessThanRequested" /> is returned. The size asked of Windows is the
+    ///     effective target rounded up to a multiple of 1 MiB.
     /// </param>
     /// <param name="cancellationToken">Ends this call's wait; it does not abort a launch other callers share.</param>
     /// <param name="allowAboveMaximumRecommendedSize">

@@ -10,13 +10,12 @@ public readonly record struct UsnJournalGrowthResult
     /// <summary>Classified outcome of the growth request.</summary>
     public required UsnJournalGrowthOutcome Outcome { get; init; }
 
-    /// <summary>Maximum journal size in bytes that the caller requested before any clamping.</summary>
+    /// <summary>Maximum journal size in bytes that the caller requested, before any clamping or alignment.</summary>
     public required long RequestedMaximumSize { get; init; }
 
     /// <summary>
     ///     Maximum recommended journal size in bytes under MFTLib's default policy for the volume
-    ///     at request time (the smaller of 8 GiB and 5 percent of the volume's total size, rounded
-    ///     down to a multiple of 1 MiB).
+    ///     at request time (5 percent of the volume's total size, rounded down to a multiple of 1 MiB).
     /// </summary>
     public required long MaximumRecommendedSize { get; init; }
 

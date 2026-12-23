@@ -116,16 +116,16 @@ public class GrowUsnJournalClientTests : BrokerBlockTestBase
     }
 
     [TestMethod]
-    [DataRow(false, UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, 8L * 1024 * 1024 * 1024)]
-    [DataRow(true, UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, (8L * 1024 * 1024 * 1024) + 1)]
+    [DataRow(false, UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, 6L * 1024 * 1024 * 1024)]
+    [DataRow(true, UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, (6L * 1024 * 1024 * 1024) + 1)]
     [DataRow(false, UsnJournalGrowthOutcome.Unchanged, 0x200000L)]
     public async Task GrowUsnJournalAsync_OverCap_ForwardsOverrideAndSurfacesOutcomeThroughBrokerSession(
         bool allowAboveMaximumRecommendedSize,
         UsnJournalGrowthOutcome expectedOutcome,
         long expectedAppliedMaximum)
     {
-        const long requested = (8L * 1024 * 1024 * 1024) + 1;
-        const long recommended = 8L * 1024 * 1024 * 1024;
+        const long requested = (6L * 1024 * 1024 * 1024) + 1;
+        const long recommended = 6L * 1024 * 1024 * 1024;
         var capturedOverrides = new List<bool>();
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()
         {

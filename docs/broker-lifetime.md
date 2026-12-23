@@ -240,11 +240,11 @@ journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECOR
 
 ## Control requests
 
-`OpenChannel`, `QueryVolume`, and `GrowUsnJournal` carry the request id followed by one uppercase ASCII drive character in two little-endian UTF-16 bytes, without a string-length prefix. `OpenChannel` then carries the length-prefixed pipe name, which must match `mft-` followed by 8 ASCII Base64Url characters (`0-9`, `a-z`, `A-Z`, `-`, `_`, 12 UTF-16 units); `GrowUsnJournal` then carries the two signed 64-bit sizes (`maximumSize`, `allocationDelta`) followed by a 1-byte `allowAboveMaximumRecommendedSize` flag (`0` or `1`), and `UsnJournalGrowthResult` replies with the request id, a 1-byte `UsnJournalGrowthOutcome` (`0`..`4`), and four signed 64-bit sizes (`requestedMaximumSize`, `maximumRecommendedSize`, `maximumSize`, `allocationDelta`). Invalid or noncanonical drive characters, unknown boolean or outcome bytes, truncated fields, and trailing request payload bytes are malformed control frames and end the session before a volume source or channel connector runs; an `OpenChannel` pipe name that fails the `mft-<8 Base64Url>` check replies with a request-id-correlated `Error` frame on the control pipe without connecting to the named pipe while the control session continues. Application character inputs normalize through `VolumeKey` before encoding. Progress frames inherit identity from their channel.
+`OpenChannel`, `QueryVolume`, and `GrowUsnJournal` carry the request id followed by one uppercase ASCII drive character in two little-endian UTF-16 bytes, without a string-length prefix. `OpenChannel` then carries the length-prefixed pipe name, which must match `mft-` followed by 8 ASCII Base64Url characters (`0-9`, `a-z`, `A-Z`, `-`, `_`, 12 UTF-16 units); `GrowUsnJournal` then carries the two signed 64-bit sizes (`maximumSize`, `allocationDelta`) followed by a 1-byte `allowAboveMaximumRecommendedSize` flag (`0` or `1`), and `UsnJournalGrowthResult` replies with the request id, a 1-byte `UsnJournalGrowthOutcome` (`0`..`5`), and four signed 64-bit sizes (`requestedMaximumSize`, `maximumRecommendedSize`, `maximumSize`, `allocationDelta`). Invalid or noncanonical drive characters, unknown boolean or outcome bytes, truncated fields, and trailing request payload bytes are malformed control frames and end the session before a volume source or channel connector runs; an `OpenChannel` pipe name that fails the `mft-<8 Base64Url>` check replies with a request-id-correlated `Error` frame on the control pipe without connecting to the named pipe while the control session continues. Application character inputs normalize through `VolumeKey` before encoding. Progress frames inherit identity from their channel.
 
 `BrokerSession.GrowUsnJournalAsync` is a control request, like the internal volume
 query. `UsnJournalSettings.QueryMaximumRecommendedSize(volume)` queries the recommended cap
-(`min(8 GiB, 5% of the volume's total size)` rounded down to a multiple of 1 MiB) without elevation through
+(5% of the volume's total size, rounded down to a multiple of 1 MiB) without elevation through
 `GetDiskSpaceInformationW` (`ActualTotalAllocationUnits * SectorsPerAllocationUnit *
 BytesPerSector`), and `GrowUsnJournalAsync` evaluates the same policy at request time.
 It grows a journal in place and never shrinks it: without `allowAboveMaximumRecommendedSize`,
@@ -252,10 +252,15 @@ a requested maximum above the cap is clamped to `MaximumRecommendedSize` and rep
 `UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended`; with
 `allowAboveMaximumRecommendedSize: true`, a request above the cap is applied in full and
 reported as `UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride`; a request at or
-below the cap reports `UsnJournalGrowthOutcome.GrewAsRequested`. After `FSCTL_CREATE_USN_JOURNAL`
+below the cap reports `UsnJournalGrowthOutcome.GrewAsRequested`. The size asked of Windows is the
+target (after any clamp) rounded up to a multiple of 1 MiB, which never passes the cap; a size with
+no such multiple inside a signed 64-bit value is refused. After `FSCTL_CREATE_USN_JOURNAL`
 succeeds, the volume's journal settings are read back; if the read-back `MaximumSize` is not
-greater than the pre-call `MaximumSize`, the reply reports `UsnJournalGrowthOutcome.Unchanged`
-with the settings the volume kept. When the effective
+greater than the pre-call `MaximumSize`, the reply reports `UsnJournalGrowthOutcome.Unchanged`;
+if it is greater but below the size asked of Windows, the reply reports
+`UsnJournalGrowthOutcome.GrewLessThanRequested`, whichever of the three grew outcomes above
+would otherwise apply. Both carry the settings the volume kept, and the reply's
+`RequestedMaximumSize` stays what the caller asked for, unaligned. When the effective
 target maximum is already at or below the current `MaximumSize`, no
 `FSCTL_CREATE_USN_JOURNAL` request is sent and the reply reports
 `UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget` with the current settings. Nonpositive
