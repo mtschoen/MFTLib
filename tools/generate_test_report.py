@@ -10,6 +10,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from combine_coverage import CombineError, combine
+from native_line_coverage import native_line_counts
 
 
 def test_counts(root):
@@ -137,22 +138,9 @@ def windows_native_lines(path):
     """The Windows native line figure from the Cobertura report of the instrumented Debug library, if there is one."""
     if not path.exists():
         return []
-    packages = (
-        ElementTree.parse(path)
-        .getroot()
-        .findall("./packages/package[@name='MFTLibNative']")
-    )
-    if len(packages) != 1:
-        raise ValueError(
-            "Expected one MFTLibNative package in the native coverage report"
-        )
-    lines = packages[0].findall("./classes/class/lines/line")
-    covered = sum(int(line.get("hits", "0")) > 0 for line in lines)
-    if not lines:
-        raise ValueError("The MFTLibNative package has no lines")
-    percentage = coverage_percentage(packages[0].get("line-rate", ""))
+    covered, total = native_line_counts(ElementTree.parse(path).getroot())
     return [
-        f"Native coverage: lines: {percentage} ({covered} out of {len(lines)})",
+        f"Native coverage: lines: {percent_text(covered, total)} ({covered} out of {total})",
         "",
     ]
 

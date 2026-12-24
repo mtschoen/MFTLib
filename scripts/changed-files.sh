@@ -69,6 +69,7 @@ changed_files_path_scope_rules=(
     'tools/coverage_floor.py' generate-test-report
     'tools/test_coverage_floor.py' generate-test-report
     'tools/combine_coverage.py' generate-test-report
+    'tools/native_line_coverage.py' generate-test-report
     'tools/test_combine_coverage.py' generate-test-report
     'tools/nightly-coverage-floors.json' generate-test-report
     'scripts/test-release-offline.sh' release-offline

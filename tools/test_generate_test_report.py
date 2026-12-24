@@ -244,7 +244,7 @@ class GenerateTestReportTests(unittest.TestCase):
         self.assert_report(
             HEADER
             + WINDOWS_SECTION
-            + "Native coverage: lines: 96.60% (2 out of 3)\n\n"
+            + "Native coverage: lines: 66.67% (2 out of 3)\n\n"
             + LINUX_SECTION
             + NATIVE
             + COMBINED

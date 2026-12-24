@@ -26,6 +26,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from combine_coverage import CombineError, combine
+from native_line_coverage import native_line_counts
 
 FIGURES = (
     "Combined managed line",
@@ -51,13 +52,6 @@ def percentage(value):
     if not (isinstance(value, Decimal) and value.is_finite() and 0 <= value <= HUNDRED):
         raise FigureError(f"not a percentage from 0 to 100: {value!r}")
     return value
-
-
-def rate_percentage(text):
-    """Percentage of a Cobertura rate attribute (a fraction from 0 to 1), as an exact Decimal."""
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", text or ""):
-        raise FigureError(f"not a Cobertura rate: {text!r}")
-    return percentage(Decimal(text) * HUNDRED)
 
 
 def cobertura_root(path):
@@ -90,14 +84,15 @@ def combined_figures(windows, linux, notes):
 
 def windows_native_figures(path):
     root = cobertura_root(path)
-    packages = root.findall("./packages/package[@name='MFTLibNative']")
-    if len(packages) != 1:
-        raise FigureError(
-            f"{path.name} has {len(packages)} MFTLibNative packages, expected one"
-        )
-    return {
-        "Windows native line": lambda: rate_percentage(packages[0].get("line-rate"))
-    }
+
+    def figure():
+        try:
+            covered, total = native_line_counts(root)
+        except ValueError as error:
+            raise FigureError(f"{path.name}: {error}") from error
+        return percentage(Decimal(covered) * HUNDRED / Decimal(total))
+
+    return {"Windows native line": figure}
 
 
 def linux_native_figures(path):

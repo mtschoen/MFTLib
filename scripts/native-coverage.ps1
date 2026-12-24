@@ -36,11 +36,13 @@ function Assert-NativeCoverageReport([string]$ReportPath) {
             throw "Invalid native coverage $attribute in $ReportPath"
         }
     }
-    $coveredLineCount = @($package.SelectNodes('.//line[@hits>0]')).Count
+    # Count class lines, as tools/native_line_coverage.py does: `line-rate` differs between collector versions.
+    $lines = @($package.SelectNodes('./classes/class/lines/line'))
+    $coveredLineCount = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
     if ($coveredLineCount -lt 1) {
         throw "MFTLibNative package in $ReportPath has no covered lines"
     }
-    [pscustomobject]@{ Package = $package; CoveredLineCount = $coveredLineCount }
+    [pscustomobject]@{ Package = $package; CoveredLineCount = $coveredLineCount; LineCount = $lines.Count }
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
@@ -97,24 +99,19 @@ if ($collectionExitCode -ne 0) {
 if (-not (Test-Path -LiteralPath $coberturaOutput -PathType Leaf)) {
     throw "Coverage output not found at $coberturaOutput"
 }
-$package = (Assert-NativeCoverageReport $coberturaOutput).Package
+$report = Assert-NativeCoverageReport $coberturaOutput
+$package = $report.Package
 
 Write-Host "`n=== Native Coverage Results ===" -ForegroundColor Cyan
-$lineRate = [math]::Round([double]$package.'line-rate' * 100, 1)
+$lineRate = [math]::Round($report.CoveredLineCount * 100 / $report.LineCount, 2)
 $branchRate = [math]::Round([double]$package.'branch-rate' * 100, 1)
 Write-Host "  MFTLibNative: ${lineRate}% line, ${branchRate}% branch" -ForegroundColor Green
 foreach ($class in $package.classes.class) {
     $className = if ($class.name) { $class.name } else { '(global)' }
-    $classLineRate = [math]::Round([double]$class.'line-rate' * 100, 1)
-    if ($classLineRate -lt 100) {
-        $uncoveredLines = @()
-        foreach ($line in $class.methods.method.lines.line) {
-            if ([int]$line.hits -eq 0) { $uncoveredLines += [int]$line.number }
-        }
-        foreach ($line in $class.lines.line) {
-            if ([int]$line.hits -eq 0) { $uncoveredLines += [int]$line.number }
-        }
-        $uncoveredLines = $uncoveredLines | Sort-Object -Unique
+    $lines = @($class.SelectNodes('./lines/line'))
+    $uncoveredLines = @($lines | Where-Object { [int]$_.hits -eq 0 } | ForEach-Object { [int]$_.number } | Sort-Object -Unique)
+    if ($uncoveredLines.Count -gt 0) {
+        $classLineRate = [math]::Round(($lines.Count - $uncoveredLines.Count) * 100 / $lines.Count, 1)
         Write-Host "    $className`: ${classLineRate}% ($($uncoveredLines.Count) uncovered lines)"
     }
 }

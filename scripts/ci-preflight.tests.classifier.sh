@@ -141,6 +141,7 @@ generate-test-report|tools/test_coverage_decrease.py
 generate-test-report|tools/coverage_floor.py
 generate-test-report|tools/test_coverage_floor.py
 generate-test-report|tools/combine_coverage.py
+generate-test-report|tools/native_line_coverage.py
 generate-test-report|tools/test_combine_coverage.py
 generate-test-report|tools/nightly-coverage-floors.json
 nightly-alert|tools/nightly_alert_issue.py

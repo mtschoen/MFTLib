@@ -1,7 +1,7 @@
 {
   "Combined managed line": {"threshold": 98.2, "recorded": 98.95},
   "Combined managed branch": {"threshold": 97, "recorded": 97.57},
-  "Windows native line": {"threshold": 97, "recorded": 97.79},
+  "Windows native line": {"threshold": 98.6, "recorded": 99.12},
   "Linux native line": {"threshold": 96.7, "recorded": 97.43},
   "Linux native function": {"threshold": 96.2, "recorded": 96.74},
   "Linux native branch": {"threshold": 91, "recorded": 91.51}

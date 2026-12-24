@@ -27,10 +27,16 @@ LINUX_ROOT_FILE = Path("linux/checkout-root.txt")
 SUMMARY = Path("linux/summary.txt")
 
 
-def native_xml(line):
+def native_xml(covered, total=1000, rate="1"):
+    """A native report with `covered` of `total` class lines hit and `rate` as the package `line-rate`."""
+    lines = "".join(
+        f'<line number="{number}" hits="{int(number <= covered)}"/>'
+        for number in range(1, total + 1)
+    )
     return (
         '<coverage><packages><package name="MFTLibNative" '
-        f'line-rate="{line}" branch-rate="1"/></packages></coverage>'
+        f'line-rate="{rate}" branch-rate="1"><classes><class><lines>{lines}</lines>'
+        "</class></classes></package></packages></coverage>"
     )
 
 
@@ -76,7 +82,7 @@ def passing():
         LINUX_COMMIT: fixtures.COMMIT,
         WINDOWS_ROOT_FILE: fixtures.RECORDED_ROOTS["windows"],
         LINUX_ROOT_FILE: fixtures.RECORDED_ROOTS["linux"],
-        NATIVE_XML: native_xml("0.966"),
+        NATIVE_XML: native_xml(966),
         SUMMARY: summary_text(),
     }
 
@@ -129,6 +135,14 @@ class CoverageFloorTests(unittest.TestCase):
     def test_every_figure_at_or_above_its_threshold_passes(self):
         self.assertEqual((0, []), self.run_tool())
 
+    def test_windows_native_line_is_counted_from_class_lines_not_line_rate(self):
+        # An older collector writes `line-rate` from the method lines; the class lines are the same either way.
+        self.write_floors(**{"Windows native line": 98})
+        for covered, rate, expected in ((991, "0.964", 0), (964, "0.991", 1)):
+            with self.subTest(covered=covered, rate=rate):
+                self.write_artifacts(**{str(NATIVE_XML): native_xml(covered, rate=rate)})
+                self.assertEqual(expected, self.run_tool()[0])
+
     def combined(self, lines, branches, commit=None):
         """Write Windows and Linux JSON whose combined figures are `lines` and `branches` as (covered, total)."""
         self.write_artifacts(
@@ -149,7 +163,7 @@ class CoverageFloorTests(unittest.TestCase):
             "Combined managed line": lambda: self.combined((159, 200), (9, 10)),
             "Combined managed branch": lambda: self.combined((9, 10), (159, 200)),
             "Windows native line": lambda: self.write_artifacts(
-                **{str(NATIVE_XML): native_xml("0.795")}
+                **{str(NATIVE_XML): native_xml(795)}
             ),
             "Linux native line": lambda: self.write_artifacts(
                 **{str(SUMMARY): summary_text(lines=(159, 200))}
@@ -248,14 +262,19 @@ class CoverageFloorTests(unittest.TestCase):
                 "<coverage><packages/></coverage>",
                 "Windows native line",
             ),
-            "native rate is text": (
+            "no native class lines": (
                 NATIVE_XML,
-                native_xml("high"),
+                native_xml(0, total=0),
                 "Windows native line",
             ),
-            "native rate above one": (
+            "native hits are text": (
                 NATIVE_XML,
-                native_xml("1.01"),
+                native_xml(1, total=1).replace('hits="1"', 'hits="many"'),
+                "Windows native line",
+            ),
+            "native hits are missing": (
+                NATIVE_XML,
+                native_xml(1, total=1).replace(' hits="1"', ""),
                 "Windows native line",
             ),
             "missing summary": (SUMMARY, None, "Linux native"),

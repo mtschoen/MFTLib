@@ -134,7 +134,9 @@ try {
             @{ Name = 'package without covered lines'; Error = 'no covered lines'
                Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0" branch-rate="0"><classes><class name="c"><lines><line number="1" hits="0" /></lines></class></classes></package></packages></coverage>' },
             @{ Name = 'package with a covered line'; Covered = 1
-               Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0.5" branch-rate="0"><classes><class name="c"><lines><line number="1" hits="0" /><line number="2" hits="3" /></lines></class></classes></package></packages></coverage>' }
+               Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0.5" branch-rate="0"><classes><class name="c"><lines><line number="1" hits="0" /><line number="2" hits="3" /></lines></class></classes></package></packages></coverage>' },
+            @{ Name = 'method lines beside class lines'; Covered = 1; Lines = 2
+               Xml = '<coverage><packages><package name="MFTLibNative" line-rate="0.75" branch-rate="0"><classes><class name="c"><methods><method name="m"><lines><line number="1" hits="1" /><line number="2" hits="1" /></lines></method></methods><lines><line number="1" hits="0" /><line number="2" hits="3" /></lines></class></classes></package></packages></coverage>' }
         )
         foreach ($reportCase in $reportCases) {
             $reportFile = Join-Path $reportAssertionRoot 'report.cobertura.xml'
@@ -144,6 +146,7 @@ try {
             } else {
                 $summary = Assert-NativeCoverageReport $reportFile
                 Assert-Equal $summary.CoveredLineCount $reportCase.Covered "$($reportCase.Name) covered lines"
+                if ($reportCase.Lines) { Assert-Equal $summary.LineCount $reportCase.Lines "$($reportCase.Name) lines" }
             }
         }
     }

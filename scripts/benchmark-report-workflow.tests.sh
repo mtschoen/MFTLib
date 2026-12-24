@@ -120,7 +120,7 @@ test_nightly_report_order() (
     local fixture="$scratch/nightly" measured output_text
     mkdir -p "$fixture/tools" "$fixture/artifacts/test-report-linux/managed" "$fixture/bin"
     cd "$fixture"
-    cp "$root"/tools/{generate_test_report,coverage_decrease,combine_coverage}.py tools/
+    cp "$root"/tools/{generate_test_report,coverage_decrease,combine_coverage,native_line_coverage}.py tools/
     cp "$root"/tools/nightly-coverage-floors.json tools/
     git init -q -b main
     git config user.name 'Report fixture'
