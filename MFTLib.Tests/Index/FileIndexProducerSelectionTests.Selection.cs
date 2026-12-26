@@ -67,9 +67,9 @@ public sealed partial class FileIndexProducerSelectionTests
 
         var status = index.Status;
         Assert.AreEqual(RootState.Ready, status.State);
-        Assert.AreEqual(ProducerKind.Enumeration, status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, status.Producer);
         Assert.AreEqual(reason, status.MftUnavailable);
-        Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
         Assert.AreEqual(0, counting.ProducerCalls);
     }
 
@@ -121,7 +121,7 @@ public sealed partial class FileIndexProducerSelectionTests
 
         var status = index.Status;
         Assert.AreEqual(RootState.Ready, status.State);
-        Assert.AreEqual(ProducerKind.Enumeration, status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, status.Producer);
         Assert.IsNull(status.MftUnavailable);
         Assert.AreEqual(0, counting.ProducerCalls);
     }
@@ -182,8 +182,8 @@ public sealed partial class FileIndexProducerSelectionTests
         var result = await index.RescanAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.AreEqual(ProducerKind.Enumeration, index.Status.Producer);
-        Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, index.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
         Assert.AreEqual(MftUnavailableReason.NotNtfs, index.Status.MftUnavailable);
         Assert.AreEqual(0, counting.ProducerCalls);
     }

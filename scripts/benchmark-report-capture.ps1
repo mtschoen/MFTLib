@@ -11,7 +11,7 @@ reported in the result and never blocks the replacement. Dot-source this file; i
 #>
 
 $script:BenchmarkRecipeScenarios = @(
-    'exact-search', 'substring-search', 'enumeration-walk-sequential', 'enumeration-walk-parallel',
+    'exact-search', 'substring-search', 'directory-walk-sequential', 'directory-walk-parallel',
     'mft-enumeration-scan', 'mft-enumeration-rows', 'mft-enumeration-exact-name', 'mft-enumeration-substring-name')
 
 function Invoke-BenchmarkProcess {
@@ -25,8 +25,8 @@ function Get-BenchmarkRecipeCommands {
     @(
         [pscustomobject]@{ Name = 'index'; Report = (Join-Path $ScratchDirectory 'index.txt')
             Arguments = @('index', '--synthetic', '1000000', '--iterations', '5', '--out') },
-        [pscustomobject]@{ Name = 'enumeration-walk'; Report = (Join-Path $ScratchDirectory 'walk.txt')
-            Arguments = @('enumeration-walk', '--directories', '32768', '--files-per-directory', '1', '--iterations', '5', '--out') },
+        [pscustomobject]@{ Name = 'directory-walk'; Report = (Join-Path $ScratchDirectory 'walk.txt')
+            Arguments = @('directory-walk', '--directories', '32768', '--files-per-directory', '1', '--iterations', '5', '--out') },
         [pscustomobject]@{ Name = 'mft-enumeration'; Report = (Join-Path $ScratchDirectory 'mft.txt')
             Arguments = @('mft-enumeration', '--synthetic', '1000000', '--iterations', '5', '--out') }
     )

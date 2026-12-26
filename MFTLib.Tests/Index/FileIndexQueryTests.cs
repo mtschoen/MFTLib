@@ -98,8 +98,8 @@ public sealed class FileIndexQueryTests : IndexTreeTestBase, IAsyncDisposable
     public async Task FileIndexSet_RejectsBlocklessDuplicateRootConfiguration(RootState blocklessState,
         char duplicateLetter, bool blocklessFirst)
     {
-        var policy = blocklessState == RootState.Offline ? ProducerKind.Enumeration : ProducerKind.Mft;
-        var ready = SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1, ProducerKind.Enumeration);
+        var policy = blocklessState == RootState.Offline ? ProducerKind.Walk : ProducerKind.Mft;
+        var ready = SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 1, ProducerKind.Walk);
         var blockless = SyntheticRoot.Create(new VolumeKey(duplicateLetter),
             blocklessState == RootState.Offline ? Path.Combine(TreeRoot, "absent") : TreeRoot, 2, policy);
         await using var readyIndex = await FileIndex.OpenAsync(Fixture.WithTree(new FileIndexOptions

@@ -3,7 +3,7 @@
 Waits until the benchmark host has a quiet trailing window, or gives up after a time limit.
 .DESCRIPTION
 Samples total CPU utilisation and the busy percentage of the volume that holds the temporary folder the
-enumeration-walk benchmark writes to. The box is quiet once a full trailing window of
+directory-walk benchmark writes to. The box is quiet once a full trailing window of
 Ceiling(QuietSeconds / SampleIntervalSeconds) samples has both its arithmetic mean CPU utilisation and its arithmetic
 mean disk busy percentage at or under their limits; individual spikes within a qualifying window mean do not restart
 the window. After TimeoutMinutes without a qualifying full window the gate reports the trailing window means (or that

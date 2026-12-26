@@ -67,9 +67,9 @@ public partial class BenchmarkRunnerTests
         CollectionAssert.Contains(startInfo.ArgumentList, "--measure-memory");
 
         var cache = Directory.CreateDirectory(Path.Combine(_directory, "cache with spaces")).FullName;
-        var expectedShape = SyntheticScanShape.Default(ProducerKind.Enumeration);
+        var expectedShape = SyntheticScanShape.Default(ProducerKind.Walk);
         WriteCacheBlock(cache, cache, 'T', expectedShape);
-        var input = new IndexMemoryInput("T:", cache, 1, ProducerKind.Enumeration,
+        var input = new IndexMemoryInput("T:", cache, 1, ProducerKind.Walk,
             new CacheTag("TEST", 'T').PackedFourCc, 'T', expectedShape);
         var first = await ScenarioMemoryProcess.MeasureAsync(
             new ScenarioMemoryRequest("exact-search", cache, 1, input), TestContext.CancellationToken);
@@ -83,7 +83,7 @@ public partial class BenchmarkRunnerTests
         Assert.IsTrue(File.Exists(Path.Combine(cache, "T-0000000000000001.mlix")));
 
         var walkRoot = Directory.CreateDirectory(Path.Combine(_directory, "walk-root")).FullName;
-        foreach (var walkScenario in new[] { "enumeration-walk-sequential", "enumeration-walk-parallel" })
+        foreach (var walkScenario in new[] { "directory-walk-sequential", "directory-walk-parallel" })
         {
             var walkResult = await ScenarioMemoryProcess.MeasureAsync(
                 new ScenarioMemoryRequest(walkScenario, walkRoot, 1, Rows: 1), TestContext.CancellationToken);
@@ -114,7 +114,7 @@ public partial class BenchmarkRunnerTests
             "{\"Scenario\":\"unknown\",\"InputPath\":\"x\",\"Iterations\":1}",
             "{\"Scenario\":\"exact-search\",\"InputPath\":\"x\",\"Iterations\":1}",
             "{\"Scenario\":\"native-parse-timings\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":1}",
-            "{\"Scenario\":\"enumeration-walk-sequential\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":0}"
+            "{\"Scenario\":\"directory-walk-sequential\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":0}"
         })
         {
             await using var workerOut = new StringWriter();

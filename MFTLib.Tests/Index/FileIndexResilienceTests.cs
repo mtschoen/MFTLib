@@ -80,7 +80,7 @@ public sealed partial class FileIndexResilienceTests : IndexTreeTestBase
         var cancelling = Task.CompletedTask;
         var progress = new SynchronousProgress<IndexScanProgress>(sample =>
         {
-            if (sample.Phase != IndexScanPhase.Enumerating || cancellationToken.IsCancellationRequested)
+            if (sample.Phase != IndexScanPhase.Walking || cancellationToken.IsCancellationRequested)
             {
                 return;
             }

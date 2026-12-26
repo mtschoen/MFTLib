@@ -49,9 +49,9 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
     string Seed(IEnumerable<SyntheticRow>? rows = null, SyntheticBlockOptions? options = null) =>
         SyntheticBlock.WriteCached(CacheDirectoryPath, new VolumeKey('T'), Serial, options ?? Options(), rows ?? SampleRows());
 
-    FileIndexOptions CacheOnly(bool enumeration = false) =>
+    FileIndexOptions CacheOnly(bool walk = false) =>
         Fixture.Options(volumeSerial: Serial,
-            producer: enumeration ? ProducerSelection.WalkOnly : ProducerSelection.MftOnly,
+            producer: walk ? ProducerSelection.WalkOnly : ProducerSelection.MftOnly,
             cacheMode: CacheMode.ExistingOnly) with
         {
             MftSource = new MftIndexSource((_, _) => throw new InvalidOperationException("the cache must satisfy the open"))
@@ -139,19 +139,19 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public void WriteCached_EnumerationBlockWithRootRowZeroInspectsAsEnumeration()
+    public void WriteCached_WalkBlockWithRootRowZeroInspectsAsWalk()
     {
         Seed(
             [
                 new SyntheticRow(0, "root", 0) { IsDirectory = true },
                 new SyntheticRow(1, "child.txt", 0)
             ],
-            Options() with { ProducerKind = ProducerKind.Enumeration, RootRow = 0 });
+            Options() with { ProducerKind = ProducerKind.Walk, RootRow = 0 });
 
         var status = CacheDirectory.InspectCached(CacheDirectoryPath).Single();
 
         Assert.AreEqual(CachedBlockAvailability.Available, status.Availability);
-        Assert.AreEqual(ProducerKind.Enumeration, status.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, status.ProducerKind);
     }
 
     [TestMethod]

@@ -141,7 +141,7 @@ function New-CaptureFixture([string] $ReferenceBody) {
     [IO.File]::WriteAllText((Join-Path $baselines '2026-11-18-98df2955.txt'), $ReferenceBody)
     [pscustomobject]@{ Root = $root; Baselines = $baselines; Scratch = (Join-Path $root 'scratch') }
 }
-$allScenarios = @('exact-search', 'substring-search', 'enumeration-walk-sequential', 'enumeration-walk-parallel',
+$allScenarios = @('exact-search', 'substring-search', 'directory-walk-sequential', 'directory-walk-parallel',
     'mft-enumeration-scan', 'mft-enumeration-rows', 'mft-enumeration-exact-name', 'mft-enumeration-substring-name')
 $fullReference = ($allScenarios | ForEach-Object { "--- $_ ---`n  Median: 1 ms" }) -join "`n"
 function New-FakeBenchmark([string[]] $FailCompare = @(), [string] $FailCommand = '') {
@@ -166,11 +166,11 @@ $capture = Invoke-BenchmarkReportCapture -BenchmarkPath 'unused' -BaselineDirect
     -ShortSha 'abcd1234' -RunBenchmark $benchmark.Run -GetNow $clock.GetNow
 $files = @(Get-ChildItem -LiteralPath $fixture.Baselines -File | ForEach-Object { $_.Name })
 Assert-Equal ($files -join ',') '2026-11-27-abcd1234.txt' 'exactly one report remains, named by clock date and sha'
-Assert-Equal ([IO.File]::ReadAllText($capture.ReportPath)) "section-index`nsection-enumeration-walk`nsection-mft-enumeration`n" 'sections are combined in recipe order'
+Assert-Equal ([IO.File]::ReadAllText($capture.ReportPath)) "section-index`nsection-directory-walk`nsection-mft-enumeration`n" 'sections are combined in recipe order'
 $commands = @($benchmark.Calls | Where-Object { -not $_.StartsWith('compare ') })
 Assert-Equal $commands.Count 3 'three capture commands'
 Assert-Contains $commands[0] 'index --synthetic 1000000 --iterations 5 --out' 'index arguments'
-Assert-Contains $commands[1] 'enumeration-walk --directories 32768 --files-per-directory 1 --iterations 5 --out' 'walk arguments'
+Assert-Contains $commands[1] 'directory-walk --directories 32768 --files-per-directory 1 --iterations 5 --out' 'walk arguments'
 Assert-Contains $commands[2] 'mft-enumeration --synthetic 1000000 --iterations 5 --out' 'mft arguments'
 Assert-Equal (@($benchmark.Calls | Where-Object { $_.StartsWith('compare ') }).Count) 8 'every recipe scenario is compared'
 Assert-Equal (@($capture.Comparison | Where-Object { $_.Scenario -eq 'substring-search' })[0].Status) 'failed' 'a failed compare is reported'
@@ -198,7 +198,7 @@ $fixture = New-CaptureFixture $fullReference
 $threw = $false
 try {
     $null = Invoke-BenchmarkReportCapture -BenchmarkPath 'unused' -BaselineDirectory $fixture.Baselines -ScratchDirectory $fixture.Scratch `
-        -ShortSha 'abcd1234' -RunBenchmark (New-FakeBenchmark -FailCommand 'enumeration-walk').Run -GetNow $clock.GetNow
+        -ShortSha 'abcd1234' -RunBenchmark (New-FakeBenchmark -FailCommand 'directory-walk').Run -GetNow $clock.GetNow
 } catch { $threw = $true }
 Assert-Equal $threw $true 'a failed benchmark command throws'
 Assert-Equal ((Get-ChildItem -LiteralPath $fixture.Baselines -File | ForEach-Object { $_.Name }) -join ',') '2026-11-18-98df2955.txt' 'a failed capture leaves the committed report untouched'

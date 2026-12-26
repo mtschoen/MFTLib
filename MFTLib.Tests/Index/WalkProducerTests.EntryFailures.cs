@@ -7,14 +7,14 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     A failure while reading one directory entry names the entry path and keeps its inner exception.
 /// </summary>
-public sealed partial class EnumerationProducerTests
+public sealed partial class WalkProducerTests
 {
     [TestMethod]
     public void DirectoryRead_UnexpectedPerEntryBufferFailure_WrapsWithEntryPathAndInnerException()
     {
         const string badName = "bad\0dir";
         var source = new SingleEntryDirectorySource(_treeRoot, badName, isDirectory: true);
-        var options = new EnumerationProducerOptions
+        var options = new WalkProducerOptions
         {
             DirectorySource = source,
             RootDirectory = _treeRoot,
@@ -24,10 +24,10 @@ public sealed partial class EnumerationProducerTests
                 PrunedDirectoryPaths = [TreePath("Documents")]
             })
         };
-        var reader = new EnumerationDirectoryReader(options);
+        var reader = new WalkDirectoryReader(options);
 
         var thrown = Assert.ThrowsExactly<InvalidOperationException>(
-            () => reader.Read(new EnumerationDirectoryWork(_treeRoot, 0), CancellationToken.None));
+            () => reader.Read(new WalkDirectoryWork(_treeRoot, 0), CancellationToken.None));
 
         var expectedPath = Path.Join(_treeRoot, badName);
         Assert.Contains(expectedPath, thrown.Message);
@@ -59,26 +59,26 @@ public sealed partial class EnumerationProducerTests
     [TestMethod]
     public void ShouldWrapEntryFailure_ExcludesCancellationAndSkippedSubtreeExceptions()
     {
-        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new OperationCanceledException()));
-        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new UnauthorizedAccessException()));
-        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new DirectoryNotFoundException()));
-        Assert.IsFalse(EnumerationDirectoryReader.ShouldWrapEntryFailure(new IOException()));
+        Assert.IsFalse(WalkDirectoryReader.ShouldWrapEntryFailure(new OperationCanceledException()));
+        Assert.IsFalse(WalkDirectoryReader.ShouldWrapEntryFailure(new UnauthorizedAccessException()));
+        Assert.IsFalse(WalkDirectoryReader.ShouldWrapEntryFailure(new DirectoryNotFoundException()));
+        Assert.IsFalse(WalkDirectoryReader.ShouldWrapEntryFailure(new IOException()));
 
-        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new ArgumentException("bad")));
-        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new InvalidOperationException("bad")));
-        Assert.IsTrue(EnumerationDirectoryReader.ShouldWrapEntryFailure(new FormatException("bad")));
+        Assert.IsTrue(WalkDirectoryReader.ShouldWrapEntryFailure(new ArgumentException("bad")));
+        Assert.IsTrue(WalkDirectoryReader.ShouldWrapEntryFailure(new InvalidOperationException("bad")));
+        Assert.IsTrue(WalkDirectoryReader.ShouldWrapEntryFailure(new FormatException("bad")));
     }
 
     [TestMethod]
     public void WrapEntryFailure_NamesEntryPathOrFallsBackToDirectoryPathWhenEntryNameIsEmpty()
     {
         var inner = new ArgumentException("bad entry");
-        var withName = EnumerationDirectoryReader.WrapEntryFailure(_treeRoot, "child.txt", inner);
+        var withName = WalkDirectoryReader.WrapEntryFailure(_treeRoot, "child.txt", inner);
         Assert.Contains(Path.Join(_treeRoot, "child.txt"), withName.Message);
         Assert.Contains("bad entry", withName.Message);
         Assert.AreSame(inner, withName.InnerException);
 
-        var withoutName = EnumerationDirectoryReader.WrapEntryFailure(_treeRoot, ReadOnlySpan<char>.Empty, inner);
+        var withoutName = WalkDirectoryReader.WrapEntryFailure(_treeRoot, ReadOnlySpan<char>.Empty, inner);
         Assert.Contains(_treeRoot, withoutName.Message);
         Assert.Contains("bad entry", withoutName.Message);
         Assert.AreSame(inner, withoutName.InnerException);

@@ -179,7 +179,7 @@ public sealed class PostingFindTests
     public void TryDescend_OverACaseSensitiveRoot_FindsOnlyTheExactSpelling()
     {
         DirectoryPathPolicy._caseSensitiveOverride = true;
-        using var builder = CaseCollidingBuilder(ProducerKind.Enumeration, out _, out var upper, out var lower);
+        using var builder = CaseCollidingBuilder(ProducerKind.Walk, out _, out var upper, out var lower);
         using var opened = new Support.OpenedRoot(builder);
         Assert.IsTrue(opened.Root.Kind.IsCaseSensitive);
 

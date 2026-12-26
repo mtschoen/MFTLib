@@ -21,7 +21,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
     ulong _secondSerial;
     int _rescanCount;
 
-    /// <summary>Creates two isolated enumeration trees and a shared cache location.</summary>
+    /// <summary>Creates two isolated walk trees and a shared cache location.</summary>
     [TestInitialize]
     public void Initialize()
     {
@@ -37,7 +37,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
 
         CacheDirectory = CacheDirectoryPath,
         BlockStore = CacheStore
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial, ProducerKind.Enumeration)));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, UniqueVolumeSerial, ProducerKind.Walk)));
 
     FileIndexOptions SecondRootOptions() => new FileIndexOptions
     {
@@ -45,7 +45,7 @@ public sealed class FileIndexPerQueryBorrowTests : IndexTreeTestBase
         CacheDirectory = CacheDirectoryPath,
         BlockStore = CacheStore,
         DirectorySource = _secondTree
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), _secondTree!.RootPath, _secondSerial, ProducerKind.Enumeration));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), _secondTree!.RootPath, _secondSerial, ProducerKind.Walk));
 
     string ReadmePath => Path.Combine(TreeRoot, "Documents", "readme.md");
 

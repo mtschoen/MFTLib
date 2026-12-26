@@ -20,7 +20,7 @@ public sealed class CacheDirectoryDirectoryOwnershipTests : IDisposable
 
     string Seed(RootKey root) =>
         SyntheticBlock.WriteCached(CacheDirectoryPath, root, Serial,
-            new SyntheticBlockOptions { ProducerKind = ProducerKind.Enumeration, RootRow = 0 },
+            new SyntheticBlockOptions { ProducerKind = ProducerKind.Walk, RootRow = 0 },
             [new SyntheticRow(0, root.ToString(), 0) { IsDirectory = true }]);
 
     string WriteRaw(RootKey root, byte[] bytes)

@@ -34,7 +34,7 @@ interface IDirectoryEntryConsumer
 }
 
 /// <summary>
-///     Where the enumeration walk reads directories from. Production reads the file system; tests may serve a
+///     Where the directory walk reads directories from. Production reads the file system; tests may serve a
 ///     tree held in memory. The walk's pruning, scheduling and buffering stay with the caller.
 /// </summary>
 interface IDirectorySource

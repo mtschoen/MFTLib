@@ -93,7 +93,7 @@ internal sealed class MftEnumerationPasses
             MftEnumerationSearchAll => new MftEnumerationPassResult(_index.Search(AllRows, CancellationToken.None).Count, 0),
             MftEnumerationChildrenLarge => new MftEnumerationPassResult(_root.Children(CancellationToken.None).Count, 0),
             MftEnumerationExactMany => new MftEnumerationPassResult(_index.Search(ExactMany, CancellationToken.None).Count, 0),
-            _ => throw new ArgumentException($"Unknown MFT enumeration row pass '{scenario}'.")
+            _ => throw new ArgumentException($"Unknown MFT walk row pass '{scenario}'.")
         };
     }
 

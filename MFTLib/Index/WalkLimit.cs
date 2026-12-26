@@ -3,17 +3,17 @@ namespace MFTLib.Index;
 /// <summary>
 ///     The process-wide directory-reader budget: one permit per processor, shared by base walks
 ///     and their opportunistic workers across every <see cref="FileIndex" /> and volume. An MFT scan
-///     is bounded by the broker's parse-thread allocator; an enumeration walk never reaches the
+///     is bounded by the broker's parse-thread allocator; a directory walk never reaches the
 ///     broker, so this limit is what keeps the bound on scans true wherever volumes are scanned.
 /// </summary>
-static class EnumerationWalkLimit
+static class WalkLimit
 {
     static readonly int Capacity = Environment.ProcessorCount;
     static readonly SemaphoreSlim Walks = new(Capacity, Capacity);
 
     internal static readonly WalkHooks Hooks = new();
 
-    /// <summary>Process-global test hooks for enumeration walk queueing.</summary>
+    /// <summary>Process-global test hooks for directory walk queueing.</summary>
     internal sealed class WalkHooks
     {
         /// <summary>Invoked when a walk is about to queue behind the limit.</summary>

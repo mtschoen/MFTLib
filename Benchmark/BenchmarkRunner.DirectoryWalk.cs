@@ -6,14 +6,14 @@ namespace Benchmark;
 
 public partial class BenchmarkRunner
 {
-    const int EnumerationTreeFanout = 8;
+    const int DirectoryWalkTreeFanout = 8;
 
-    async Task<int> RunEnumerationWalkAsync(string[] arguments)
+    async Task<int> RunDirectoryWalkAsync(string[] arguments)
     {
-        if (!TryParseEnumerationWalkArguments(arguments, out var directories, out var filesPerDirectory,
+        if (!TryParseDirectoryWalkArguments(arguments, out var directories, out var filesPerDirectory,
                 out var iterations, out var outputPath))
         {
-            await _output.WriteLineAsync("Usage: Benchmark.exe enumeration-walk [--directories N] [--files-per-directory N] [--iterations K] [--out report.txt]").ConfigureAwait(false);
+            await _output.WriteLineAsync("Usage: Benchmark.exe directory-walk [--directories N] [--files-per-directory N] [--iterations K] [--out report.txt]").ConfigureAwait(false);
             return 1;
         }
 
@@ -22,7 +22,7 @@ public partial class BenchmarkRunner
         try
         {
             LogSystemInfo(report.Log);
-            await MeasureEnumerationTreeAsync(directories, filesPerDirectory, iterations, report.Log).ConfigureAwait(false);
+            await MeasureDirectoryWalkTreeAsync(directories, filesPerDirectory, iterations, report.Log).ConfigureAwait(false);
             await report.SaveAsync(outputPath).ConfigureAwait(false);
             return 0;
         }
@@ -35,7 +35,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    static bool TryParseEnumerationWalkArguments(string[] arguments, out int directories,
+    static bool TryParseDirectoryWalkArguments(string[] arguments, out int directories,
         out int filesPerDirectory, out int iterations, out string? outputPath)
     {
         directories = 10_000;
@@ -51,41 +51,41 @@ public partial class BenchmarkRunner
                directories * (filesPerDirectory + 1L) <= 10_000_000;
     }
 
-    async Task MeasureEnumerationTreeAsync(int directories, int filesPerDirectory, int iterations, Action<string> log)
+    async Task MeasureDirectoryWalkTreeAsync(int directories, int filesPerDirectory, int iterations, Action<string> log)
     {
-        var temporary = Directory.CreateTempSubdirectory("mftlib-enumeration-benchmark-");
+        var temporary = Directory.CreateTempSubdirectory("mftlib-directory-walk-benchmark-");
         try
         {
             var root = Path.Combine(temporary.FullName, "tree");
-            log($"Directories: {directories} (including root); fanout: {EnumerationTreeFanout}");
+            log($"Directories: {directories} (including root); fanout: {DirectoryWalkTreeFanout}");
             log($"Files: {(long)directories * filesPerDirectory}; files per directory: {filesPerDirectory} (empty files)");
             log($"Walk: median of {iterations} runs per mode; alternating sequential/parallel order");
             log("Cache: warm filesystem cache; one untimed warm-up per mode; no OS cache eviction");
             log("Timing: producer traversal and block row writes only; excludes tree generation, block creation and disposal");
             log($"Permits: sequential 1 (base only); parallel shared budget up to {Environment.ProcessorCount}");
-            GenerateEnumerationTree(root, directories, filesPerDirectory);
+            GenerateDirectoryWalkTree(root, directories, filesPerDirectory);
             var rows = checked((uint)(directories * (filesPerDirectory + 1)));
             var blockPath = Path.Combine(temporary.FullName, "walk.mlix");
-            await MeasureEnumerationWalkAsync(root, blockPath, rows, sequential: true).ConfigureAwait(false);
-            await MeasureEnumerationWalkAsync(root, blockPath, rows, sequential: false).ConfigureAwait(false);
+            await MeasureDirectoryWalkAsync(root, blockPath, rows, sequential: true).ConfigureAwait(false);
+            await MeasureDirectoryWalkAsync(root, blockPath, rows, sequential: false).ConfigureAwait(false);
             var sequential = new double[iterations];
             var parallel = new double[iterations];
             for (var iteration = 0; iteration < iterations; iteration++)
             {
                 var sequentialFirst = iteration % 2 == 0;
-                var first = await MeasureEnumerationWalkAsync(root, blockPath, rows, sequentialFirst).ConfigureAwait(false);
-                var second = await MeasureEnumerationWalkAsync(root, blockPath, rows, !sequentialFirst).ConfigureAwait(false);
+                var first = await MeasureDirectoryWalkAsync(root, blockPath, rows, sequentialFirst).ConfigureAwait(false);
+                var second = await MeasureDirectoryWalkAsync(root, blockPath, rows, !sequentialFirst).ConfigureAwait(false);
                 sequential[iteration] = sequentialFirst ? first : second;
                 parallel[iteration] = sequentialFirst ? second : first;
             }
 
             var sequentialMemory = await _measureMemory(new ScenarioMemoryRequest(
-                "enumeration-walk-sequential", root, iterations, Rows: rows)).ConfigureAwait(false);
+                "directory-walk-sequential", root, iterations, Rows: rows)).ConfigureAwait(false);
             var parallelMemory = await _measureMemory(new ScenarioMemoryRequest(
-                "enumeration-walk-parallel", root, iterations, Rows: rows)).ConfigureAwait(false);
-            var sequentialMedian = PrintEnumerationMedian("sequential", sequential, rows, log);
+                "directory-walk-parallel", root, iterations, Rows: rows)).ConfigureAwait(false);
+            var sequentialMedian = PrintDirectoryWalkMedian("sequential", sequential, rows, log);
             PrintMemory(sequentialMemory, log);
-            var parallelMedian = PrintEnumerationMedian("parallel", parallel, rows, log);
+            var parallelMedian = PrintDirectoryWalkMedian("parallel", parallel, rows, log);
             PrintMemory(parallelMemory, log);
             log(parallelMedian > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"Speedup (sequential / parallel): {sequentialMedian / parallelMedian:F3}x")
@@ -97,7 +97,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    static void GenerateEnumerationTree(string root, int directoryCount, int filesPerDirectory)
+    static void GenerateDirectoryWalkTree(string root, int directoryCount, int filesPerDirectory)
     {
         var paths = new string[directoryCount];
         paths[0] = root;
@@ -105,7 +105,7 @@ public partial class BenchmarkRunner
         {
             if (directory > 0)
             {
-                paths[directory] = Path.Combine(paths[(directory - 1) / EnumerationTreeFanout],
+                paths[directory] = Path.Combine(paths[(directory - 1) / DirectoryWalkTreeFanout],
                     string.Create(CultureInfo.InvariantCulture, $"d-{directory:D8}"));
             }
             Directory.CreateDirectory(paths[directory]);
@@ -117,7 +117,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    async Task<double> MeasureEnumerationWalkAsync(
+    async Task<double> MeasureDirectoryWalkAsync(
         string root, string blockPath, uint rows, bool sequential, Action? afterProduce = null)
     {
         using var block = BlockFile.Create(new BlockFileCreateOptions
@@ -125,16 +125,16 @@ public partial class BenchmarkRunner
             Path = blockPath,
             Root = new VolumeKey('T'),
             VolumeSerial = 0,
-            ProducerKind = ProducerKind.Enumeration,
+            ProducerKind = ProducerKind.Walk,
             SlotCapacity = BlockLayout.ComputeSlotCapacity(rows),
             NameEntryCapacity = BlockLayout.ComputeSlotCapacity(rows),
             NamePoolCapacity = BlockLayout.ComputeNamePoolCapacity(BlockLayout.ComputeSlotCapacity(rows)),
             DeltaCapacity = BlockLayout.ComputeDeltaCapacity(BlockLayout.ComputeSlotCapacity(rows)),
-            ScanShape = ScanShape.ForEnumeration(new DirectoryWalkOptions(), RootKey.FromDirectory(root), root)
+            ScanShape = ScanShape.ForWalk(new DirectoryWalkOptions(), RootKey.FromDirectory(root), root)
         });
         var writer = new BlockWriter(block);
-        var producer = new EnumerationProducer(new EnumerationProducerOptions { RootDirectory = root, Root = new VolumeKey('T') });
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None).ConfigureAwait(false);
+        var producer = new WalkProducer(new WalkProducerOptions { RootDirectory = root, Root = new VolumeKey('T') });
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None).ConfigureAwait(false);
         // The existing per-walk ceiling prevents taking any extra shared permits in sequential mode.
         var started = _timeProvider.GetTimestamp();
         producer.Produce(writer, null, lease, CancellationToken.None,
@@ -143,16 +143,16 @@ public partial class BenchmarkRunner
         var header = block.Header;
         if (header.IsCapacityExhausted || header.AccessDeniedSubtreeCount != 0 || header.RowCount != rows)
         {
-            throw new InvalidOperationException($"Incomplete enumeration: expected {rows} rows, produced {header.RowCount}, skipped {header.AccessDeniedSubtreeCount}, capacity exhausted {header.IsCapacityExhausted}.");
+            throw new InvalidOperationException($"Incomplete directory walk: expected {rows} rows, produced {header.RowCount}, skipped {header.AccessDeniedSubtreeCount}, capacity exhausted {header.IsCapacityExhausted}.");
         }
         afterProduce?.Invoke();
         return elapsed;
     }
 
-    static double PrintEnumerationMedian(string mode, double[] samples, uint rows, Action<string> log)
+    static double PrintDirectoryWalkMedian(string mode, double[] samples, uint rows, Action<string> log)
     {
         var median = Median(samples);
-        log($"--- enumeration-walk-{mode} ---");
+        log($"--- directory-walk-{mode} ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Rows: {rows}"));
         return median;
     }

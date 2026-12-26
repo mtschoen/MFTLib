@@ -2,7 +2,7 @@
 
 The [CHANGELOG](../CHANGELOG.md) describes the release contract: one `FileIndex`
 for broker-backed live volumes, in-process local scans, saved MFT dumps and
-enumeration, with a separate `MFTLib.TestExtensions` package and two samples.
+directory walks, with a separate `MFTLib.TestExtensions` package and two samples.
 Run these steps at `<release commit>`; pins and measurements belong in the maintainer's release checklist.
 
 ## Ordered release steps
@@ -282,14 +282,14 @@ $mftReport = Join-Path $reportDirectory 'mft.txt'
 $candidateReport = Join-Path $reportDirectory 'release.txt'
 & $benchmark index --synthetic 1000000 --iterations 5 --out $indexReport
 if ($LASTEXITCODE -ne 0) { throw 'Index benchmark failed.' }
-& $benchmark enumeration-walk --directories 32768 --files-per-directory 1 --iterations 5 --out $walkReport
-if ($LASTEXITCODE -ne 0) { throw 'Enumeration benchmark failed.' }
+& $benchmark directory-walk --directories 32768 --files-per-directory 1 --iterations 5 --out $walkReport
+if ($LASTEXITCODE -ne 0) { throw 'Directory walk benchmark failed.' }
 & $benchmark mft-enumeration --synthetic 1000000 --iterations 5 --out $mftReport
 if ($LASTEXITCODE -ne 0) { throw 'MFT enumeration benchmark failed.' }
 $reportText = (@($indexReport, $walkReport, $mftReport) | ForEach-Object { (Get-Content -LiteralPath $_ -Raw).TrimEnd() }) -join [Environment]::NewLine
 Set-Content -LiteralPath $candidateReport -Value $reportText -Encoding utf8
 $referenceText = Get-Content -LiteralPath $reference -Raw
-foreach ($scenario in @('exact-search', 'substring-search', 'enumeration-walk-sequential', 'enumeration-walk-parallel',
+foreach ($scenario in @('exact-search', 'substring-search', 'directory-walk-sequential', 'directory-walk-parallel',
         'mft-enumeration-scan', 'mft-enumeration-rows', 'mft-enumeration-exact-name', 'mft-enumeration-substring-name')) {
     if (-not $referenceText.Contains("--- $scenario ---")) {
         Write-Output "$scenario has no reference in $reference; this release report becomes its first."

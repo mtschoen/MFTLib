@@ -56,7 +56,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration)));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Walk)));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
@@ -81,7 +81,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration))), TestContext.CancellationToken);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Walk))), TestContext.CancellationToken);
 
         var status = index.Status;
         Assert.AreEqual(3u, status.Block!.LiveRowCount);
@@ -103,7 +103,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
         {
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Enumeration)));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, 4242, ProducerKind.Walk)));
 
         await using (var walked = await FileIndex.OpenAsync(options, TestContext.CancellationToken))
         {
@@ -127,7 +127,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
 
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Enumeration)));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('Z'), Path.Combine(TreeRoot, "absent"), 1, ProducerKind.Walk)));
 
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
@@ -139,7 +139,7 @@ public sealed class FileIndexRootStatusTests : IndexTreeTestBase
     /// <summary>
     ///     Deletes <paramref name="directoryToDelete" /> the moment progress reports the walk
     ///     just finished <paramref name="triggerDirectory" />, which is exactly the point between
-    ///     that directory being enumerated (queuing its child for a later pass) and the child
+    ///     that directory being read (queuing its child for a later pass) and the child
     ///     actually being dequeued and opened. Deterministic and admin-free: it provokes a real
     ///     DirectoryNotFoundException from the production access-denied handling path without
     ///     touching an ACL.

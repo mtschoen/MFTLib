@@ -11,7 +11,7 @@ public partial class FileIndexResilienceTests
 {
     /// <summary>
     ///     A renamed-aside file and a replacement a growth was still writing are both swept; this root is an
-    ///     enumeration walk, so the <c>.growing-*</c> case is the leftover of an enumeration growth.
+    ///     directory walk, so the <c>.growing-*</c> case is the leftover of a walk growth.
     /// </summary>
     [TestMethod]
     [DataRow(".retired-", DisplayName = "a renamed-aside file")]

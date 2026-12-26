@@ -29,7 +29,7 @@ public class PreserveLastAccessTests
     }
 
     [TestMethod]
-    public async Task Open_PreserveOnAnEnumerationEntry_ReadsTheContentOnEveryPlatform()
+    public async Task Open_PreserveOnAWalkEntry_ReadsTheContentOnEveryPlatform()
     {
         using var fixture = new IndexTreeFixture();
         await using var index = await FileIndex.OpenAsync(

@@ -6,8 +6,8 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     How <see cref="FileIndex.OpenAsync" /> selects between the MFT producer and the
-///     enumeration producer. MFT failures mark only that volume failed, while explicit
-///     enumeration ignores the MFT producer entirely. Every fake producer writes a small
+///     walk producer. MFT failures mark only that volume failed, while explicit
+///     walking ignores the MFT producer entirely. Every fake producer writes a small
 ///     MFT-shaped block directly through
 ///     <see cref="BlockFile" /> and <see cref="BlockWriter" />, so these tests run on Linux too.
 /// </summary>

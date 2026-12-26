@@ -17,7 +17,7 @@ static class PrivateRegistryReferenceFixture
 
 static class WalkHooksReferenceFixture
 {
-    public static void Reference() => EnumerationWalkLimit.Hooks._walkQueued = null;
+    public static void Reference() => WalkLimit.Hooks._walkQueued = null;
 }
 
 static class DeletionHooksReferenceFixture

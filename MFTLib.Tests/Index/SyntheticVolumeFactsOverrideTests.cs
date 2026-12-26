@@ -46,7 +46,7 @@ public sealed class SyntheticVolumeFactsOverrideTests
         Assert.AreEqual(@"T:\", observedDirectory);
         Assert.AreEqual(RootState.Ready, index.Status.State);
         Assert.AreEqual(0x0BADF00Du, index.Status.VolumeSerial);
-        Assert.AreEqual(ProducerKind.Enumeration, index.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, index.Status.Producer);
         Assert.AreEqual(MftUnavailableReason.NotNtfs, index.Status.MftUnavailable);
         Assert.HasCount(1, index.Search(new SearchQuery("readme.md"), Token));
     }

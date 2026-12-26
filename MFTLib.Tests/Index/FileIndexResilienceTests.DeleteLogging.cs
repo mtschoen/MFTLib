@@ -89,7 +89,7 @@ public partial class FileIndexResilienceTests
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             Diagnostics = deletions.Add
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), secondRoot, UniqueVolumeSerial, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), secondRoot, UniqueVolumeSerial, ProducerKind.Walk));
         await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
 
         var blockPath = TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial);

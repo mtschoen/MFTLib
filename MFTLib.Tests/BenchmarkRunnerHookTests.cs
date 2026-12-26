@@ -12,7 +12,7 @@ using static MFTLib.Tests.BenchmarkRunnerTests;
 
 namespace MFTLib.Tests;
 
-// The enumeration-walk cases that install EnumerationWalkLimit's process-wide hooks.
+// The directory-walk cases that install WalkLimit's process-wide hooks.
 [TestClass]
 [DoNotParallelize]
 [SuppressMessage("Design", "CA1001",
@@ -81,12 +81,12 @@ public sealed class BenchmarkRunnerHookTests
     [TestMethod]
     [DataRow(1, 0, 3)]
     [DataRow(10, 2, 4)]
-    public async Task Run_EnumerationWalk_ReportsBothModesAndDeletesGeneratedTree(int directories,
+    public async Task Run_DirectoryWalk_ReportsBothModesAndDeletesGeneratedTree(int directories,
         int filesPerDirectory, int iterations)
     {
         var clock = new FakeTimeProvider();
         var visits = new ConcurrentDictionary<string, int>();
-        EnumerationWalkLimit.Hooks._directoryEntered = (_, path, _) =>
+        WalkLimit.Hooks._directoryEntered = (_, path, _) =>
         {
             visits.AddOrUpdate(path, 1, (_, count) => count + 1);
             clock.Advance(TimeSpan.FromMilliseconds(1));
@@ -96,7 +96,7 @@ public sealed class BenchmarkRunnerHookTests
             var reportPath = Path.Combine(_directory, "walk report.txt");
             await using var output = new StringWriter();
             var runner = new BenchmarkRunner(output, clock, FixedMemoryAsync);
-            Assert.AreEqual(0, await runner.RunAsync(["ENUMERATION-WALK",
+            Assert.AreEqual(0, await runner.RunAsync(["DIRECTORY-WALK",
                 "--directories", directories.ToString(CultureInfo.InvariantCulture),
                 "--files-per-directory", filesPerDirectory.ToString(CultureInfo.InvariantCulture),
                 "--iterations", iterations.ToString(CultureInfo.InvariantCulture), "--out", reportPath]),
@@ -107,8 +107,8 @@ public sealed class BenchmarkRunnerHookTests
             Assert.Contains($"Directories: {directories} (including root)", report);
             Assert.Contains($"Files: {directories * filesPerDirectory}", report);
             Assert.Contains($"median of {iterations} runs", report);
-            Assert.Contains("--- enumeration-walk-sequential ---", report);
-            Assert.Contains("--- enumeration-walk-parallel ---", report);
+            Assert.Contains("--- directory-walk-sequential ---", report);
+            Assert.Contains("--- directory-walk-parallel ---", report);
             Assert.Contains(string.Create(CultureInfo.InvariantCulture,
                 $"Median: {directories:F3} ms; Rows: {directories * (filesPerDirectory + 1)}"), report);
             Assert.Contains("Speedup (sequential / parallel): 1.000x", report);
@@ -125,21 +125,21 @@ public sealed class BenchmarkRunnerHookTests
             foreach (var mode in new[] { "sequential", "parallel" })
             {
                 Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath,
-                    $"enumeration-walk-{mode}"]));
+                    $"directory-walk-{mode}"]));
             }
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
     }
 
     [TestMethod]
-    public async Task Run_EnumerationWalk_UsesBaseOnlyThenDefaultSharedWorkers()
+    public async Task Run_DirectoryWalk_UsesBaseOnlyThenDefaultSharedWorkers()
     {
         if (Environment.ProcessorCount < 2)
         {
-            Assert.Inconclusive("Additional enumeration workers require at least two processors.");
+            Assert.Inconclusive("Additional walk workers require at least two processors.");
         }
 
         // Two warm-ups, then pairs that alternate their order. Every root starts a new walk;
@@ -147,7 +147,7 @@ public sealed class BenchmarkRunnerHookTests
         bool[] sequential = [true, false, true, false, false, true];
         string? root = null;
         var walks = new List<WalkReads>();
-        EnumerationWalkLimit.Hooks._directoryEntered = (_, path, _) =>
+        WalkLimit.Hooks._directoryEntered = (_, path, _) =>
         {
             WalkReads current;
             lock (walks)
@@ -167,7 +167,7 @@ public sealed class BenchmarkRunnerHookTests
                 TestGate.WaitSynchronously(current.SecondChildEntered, TestContext.CancellationToken);
             }
         };
-        EnumerationWalkLimit.Hooks._directoryExited = (_, _) =>
+        WalkLimit.Hooks._directoryExited = (_, _) =>
         {
             lock (walks)
             {
@@ -176,7 +176,7 @@ public sealed class BenchmarkRunnerHookTests
         };
         try
         {
-            Assert.AreEqual(0, await _runner.RunAsync(["enumeration-walk", "--directories", "9",
+            Assert.AreEqual(0, await _runner.RunAsync(["directory-walk", "--directories", "9",
                 "--files-per-directory", "0", "--iterations", "2"]), _output.ToString());
             Assert.HasCount(sequential.Length, walks);
             for (var walk = 0; walk < sequential.Length; walk++)
@@ -193,7 +193,7 @@ public sealed class BenchmarkRunnerHookTests
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
     }
 
@@ -201,11 +201,11 @@ public sealed class BenchmarkRunnerHookTests
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]
-    public async Task Run_EnumerationWalk_IncompleteWalk_ReportsFailureAndCleansUp(
+    public async Task Run_DirectoryWalk_IncompleteWalk_ReportsFailureAndCleansUp(
         bool throwBeforeReading, bool throwDuringMemory)
     {
         var visits = new ConcurrentBag<string>();
-        EnumerationWalkLimit.Hooks._directoryEntered = (_, path, _) =>
+        WalkLimit.Hooks._directoryEntered = (_, path, _) =>
         {
             visits.Add(path);
             if (throwBeforeReading)
@@ -225,11 +225,11 @@ public sealed class BenchmarkRunnerHookTests
                 ? new BenchmarkRunner(_output, new FakeTimeProvider(),
                     _ => throw new InvalidOperationException("injected memory failure"))
                 : _runner;
-            Assert.AreEqual(1, await runner.RunAsync(["enumeration-walk", "--directories", "2", "--out", report]));
+            Assert.AreEqual(1, await runner.RunAsync(["directory-walk", "--directories", "2", "--out", report]));
             Assert.Contains("Error:", _output.ToString());
             var expectedMessage = throwBeforeReading
                 ? "injected read failure"
-                : throwDuringMemory ? "injected memory failure" : "Incomplete enumeration:";
+                : throwDuringMemory ? "injected memory failure" : "Incomplete directory walk:";
             Assert.Contains(expectedMessage, _output.ToString());
             Assert.AreEqual("keep me", await File.ReadAllTextAsync(report, TestContext.CancellationToken));
             Assert.IsNotEmpty(visits);
@@ -240,7 +240,7 @@ public sealed class BenchmarkRunnerHookTests
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
     }
 

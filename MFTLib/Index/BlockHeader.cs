@@ -68,11 +68,11 @@ struct BlockHeader
     [FieldOffset(84)] public uint CacheTagVersion;
     /// <summary>
     ///     The library's identity for the options that shaped the rows: freed-record inclusion for an MFT
-    ///     block, and the directory walk options for an enumeration block. See
+    ///     block, and the directory walk options for a walk block. See
     ///     <see cref="MFTLib.Index.ScanShape" />. A warm start rejects a block whose value differs from the requested one.
     /// </summary>
     [FieldOffset(88)] public ulong ScanShape;
-    /// <summary>The enumeration producer's count of subtrees it could not enter; zero for an MFT block.</summary>
+    /// <summary>The walk producer's count of subtrees it could not enter; zero for an MFT block.</summary>
     [FieldOffset(96)] public uint AccessDeniedSubtreeCount;
     /// <summary>Published name entries, excluding reserved entry zero.</summary>
     [FieldOffset(100)] public uint NameEntryCount;
@@ -89,7 +89,7 @@ struct BlockHeader
     /// <summary>Number of allocatable delta entries, excluding reserved entry zero.</summary>
     [FieldOffset(124)] public uint DeltaCapacity;
     /// <summary>
-    ///     Row index of the indexed root. An enumeration block writes its configured starting
+    ///     Row index of the indexed root. A walk block writes its configured starting
     ///     directory, which can be any directory, at row 0, so zero is the correct value there. An MFT block sets 5, the NTFS root directory
     ///     record, because record 0 is $MFT.
     /// </summary>

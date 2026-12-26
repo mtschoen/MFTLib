@@ -8,7 +8,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     <see cref="IndexScanPhase.Finished" />'s contract: <see cref="FileIndex" /> reports exactly
 ///     one per root scan, after the producer's last sample for that root, carrying how the scan
-///     ended, for enumeration-backed and MFT-backed volumes, in open and in rescans.
+///     ended, for walk-backed and MFT-backed volumes, in open and in rescans.
 /// </summary>
 [TestClass]
 public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
@@ -26,7 +26,7 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
     }
 
     FileIndexOptions Options(SyntheticRoot root, ConcurrentQueue<IndexScanProgress> samples,
-        ProducerKind producer = ProducerKind.Enumeration, MftBlockProducer? mftProducer = null)
+        ProducerKind producer = ProducerKind.Walk, MftBlockProducer? mftProducer = null)
     {
         return Fixture.WithTree(new FileIndexOptions
         {
@@ -60,7 +60,7 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task OpenAsync_ConcurrentEnumerationRoots_EachFinishOnceAfterTheirLastSample()
+    public async Task OpenAsync_ConcurrentWalkRoots_EachFinishOnceAfterTheirLastSample()
     {
         var samples = new ConcurrentQueue<IndexScanProgress>();
         var roots = new[]
@@ -80,7 +80,7 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
                 Assert.AreEqual(IndexScanOutcome.Succeeded, finished.Outcome);
                 Assert.IsGreaterThan(0u, finished.WrittenRowCount);
                 Assert.Contains(sample =>
-                    sample.Root == new VolumeKey(driveLetter) && sample.Phase == IndexScanPhase.Enumerating, samples);
+                    sample.Root == new VolumeKey(driveLetter) && sample.Phase == IndexScanPhase.Walking, samples);
             }
         }
         finally
@@ -123,7 +123,7 @@ public sealed class FileIndexScanFinishedTests : IndexTreeTestBase
                 foreach (var (phase, count) in new[]
                          {
                              (IndexScanPhase.Scanning, 40u), (IndexScanPhase.Scanning, 5u),
-                             (IndexScanPhase.Enumerating, 60u), (IndexScanPhase.Scanning, 50u)
+                             (IndexScanPhase.Walking, 60u), (IndexScanPhase.Scanning, 50u)
                          })
                 {
                     request.Progress!.Report(new IndexScanProgress(request.Volume, phase, count));

@@ -96,7 +96,7 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
             {
                 case "Incomplete": block.Header.Flags &= ~BlockFlags.Complete; break;
                 case "WrongVolumeSerial": block.Header.VolumeSerial++; break;
-                case "ProducerKind": block.Header.ProducerKind = ProducerKind.Enumeration; break;
+                case "ProducerKind": block.Header.ProducerKind = ProducerKind.Walk; break;
                 case "InconsistentRegions": block.Header.RowCount = 0; break; // Published postings still refer to rows.
                 case "cursor next usn": block.Header.UsnNextUsn++; break;
                 case "cursor journal id": block.Header.UsnJournalIdentifier++; break;

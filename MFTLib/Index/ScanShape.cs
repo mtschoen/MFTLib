@@ -22,7 +22,7 @@ static class ScanShape
     /// <returns>The expected scan shape.</returns>
     public static ulong For(ResolvedRoot root, FileIndexOptions options) =>
         root.Kind == RootKind.DirectoryWalk
-            ? ForEnumeration(options.DirectoryWalk, root.Root, root.RootDirectory)
+            ? ForWalk(options.DirectoryWalk, root.Root, root.RootDirectory)
             : ForMft(options.MftSource?.IncludeFreed ?? false);
 
     /// <summary>The shape of an MFT block: producer kind, then freed-record inclusion.</summary>
@@ -37,17 +37,17 @@ static class ScanShape
     }
 
     /// <summary>
-    ///     The shape of an enumeration block: producer kind, then the walk options, keeping the configured-root
+    ///     The shape of a walk block: producer kind, then the walk options, keeping the configured-root
     ///     pruned paths rebased onto <paramref name="rootDirectory" />.
     /// </summary>
     /// <param name="walk">The admitted walk options.</param>
     /// <param name="configuredRoot">The root key the consumer configured.</param>
     /// <param name="rootDirectory">The root's resolved directory.</param>
     /// <returns>The scan shape.</returns>
-    public static ulong ForEnumeration(DirectoryWalkOptions walk, RootKey configuredRoot, string rootDirectory)
+    public static ulong ForWalk(DirectoryWalkOptions walk, RootKey configuredRoot, string rootDirectory)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        WriteUInt32(buffer, (uint)ProducerKind.Enumeration);
+        WriteUInt32(buffer, (uint)ProducerKind.Walk);
         WriteStrings(buffer, walk.PrunedDirectoryNames.Select(FoldForVolume));
         WriteUInt32(buffer, (uint)walk.PrunedDirectoryAttributes);
         WriteFlag(buffer, walk.PruneDotDirectories);

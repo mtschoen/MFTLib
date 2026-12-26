@@ -60,7 +60,7 @@ static class RowDescent
 
     /// <summary>
     ///     How this block's names compare. An MFT block describes an NTFS volume, which folds
-    ///     case, so it is case-insensitive wherever the process runs. An enumeration block
+    ///     case, so it is case-insensitive wherever the process runs. A walk block
     ///     inherits the host's rule, which is the same decision
     ///     <c>CanonicalCacheSlot.TryOpenExistingBlock</c> already makes when it compares a cached root.
     /// </summary>

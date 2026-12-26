@@ -5,10 +5,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
 
-// The producer cases that install EnumerationWalkLimit's process-wide hooks or hold its shared permits.
+// The producer cases that install WalkLimit's process-wide hooks or hold its shared permits.
 [TestClass]
 [DoNotParallelize]
-public sealed partial class EnumerationProducerHookTests : EnumerationProducerTestBase
+public sealed partial class WalkProducerHookTests : WalkProducerTestBase
 {
     [TestMethod]
     public async Task Produce_OverlappingDirectoriesUseTwoAvailableSlots()
@@ -18,18 +18,18 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             Assert.Inconclusive("Requires at least two processors to test overlapping directories.");
         }
 
-        var leases = new List<EnumerationWalkLimit.Lease>();
+        var leases = new List<WalkLimit.Lease>();
         try
         {
             for (var i = 2; i < Environment.ProcessorCount; i++)
             {
-                leases.Add(await EnumerationWalkLimit.EnterAsync(CancellationToken.None));
+                leases.Add(await WalkLimit.EnterAsync(CancellationToken.None));
             }
 
             var documentsGate = new TestGate();
             var picturesGate = new TestGate();
 
-            EnumerationWalkLimit.Hooks._directoryEntered = (_, path, _) =>
+            WalkLimit.Hooks._directoryEntered = (_, path, _) =>
             {
                 if (path.EndsWith("Documents", StringComparison.OrdinalIgnoreCase))
                 {
@@ -47,14 +47,14 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
                 slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
             var created = (Block: block, Writer: new BlockWriter(block));
-            var producer = new EnumerationProducer(new EnumerationProducerOptions
+            var producer = new WalkProducer(new WalkProducerOptions
             {
                 DirectorySource = Source,
                 RootDirectory = _treeRoot,
                 Root = new VolumeKey('T')
             });
 
-            var task = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, null, CancellationToken.None);
+            var task = WalkTestSupport.ProduceAsync(producer, created.Writer, null, CancellationToken.None);
             try
             {
                 await Task.WhenAll(documentsGate.Entered, picturesGate.Entered).WaitAsync(TestContext.CancellationToken);
@@ -68,7 +68,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
             foreach (var lease in leases)
             {
                 lease.Dispose();
@@ -92,12 +92,12 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         AddFile(Path.Combine(_treeRoot, "Sub2", "file2.txt"), 8);
         AddFile(Path.Combine(_treeRoot, "Sub3", "file3.txt"), 8);
 
-        var leases = new List<EnumerationWalkLimit.Lease>();
+        var leases = new List<WalkLimit.Lease>();
         try
         {
             for (var i = minimumProcessors; i < Environment.ProcessorCount; i++)
             {
-                leases.Add(await EnumerationWalkLimit.EnterAsync(CancellationToken.None));
+                leases.Add(await WalkLimit.EnterAsync(CancellationToken.None));
             }
 
             var firstExtraGate = new TestGate();
@@ -107,7 +107,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             string? secondExtraPath = null;
             var secondExtraFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            EnumerationWalkLimit.Hooks._directoryEntered = (_, path, _) =>
+            WalkLimit.Hooks._directoryEntered = (_, path, _) =>
             {
                 if (string.Equals(path, _treeRoot, StringComparison.OrdinalIgnoreCase))
                 {
@@ -128,7 +128,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 }
             };
 
-            EnumerationWalkLimit.Hooks._directoryExited = (_, path) =>
+            WalkLimit.Hooks._directoryExited = (_, path) =>
             {
                 if (secondExtraPath is not null &&
                     string.Equals(path, secondExtraPath, StringComparison.OrdinalIgnoreCase))
@@ -141,7 +141,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
                 slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
             var created = (Block: block, Writer: new BlockWriter(block));
-            var producer = new EnumerationProducer(new EnumerationProducerOptions
+            var producer = new WalkProducer(new WalkProducerOptions
             {
                 DirectorySource = Source,
                 RootDirectory = _treeRoot,
@@ -160,7 +160,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                 }
             });
 
-            var task = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, progress,
+            var task = WalkTestSupport.ProduceAsync(producer, created.Writer, progress,
                 CancellationToken.None);
 
             try
@@ -180,7 +180,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
             foreach (var lease in leases)
             {
                 lease.Dispose();
@@ -191,7 +191,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
     [TestMethod]
     public async Task Produce_HonoursCancellation_MidWalkDrainsAllWorkers()
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, _treeRoot, 3, 2, 2);
+        WalkTestSupport.GenerateBranchingTree(MemoryTree, _treeRoot, 3, 2, 2);
         using var block = TestBlocks.Create(
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
@@ -200,18 +200,18 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         var token = cancellation.Token;
         Action cancel = cancellation.Cancel;
 
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
 
-        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
+        var observation = new WalkReadObservation(TestContext.CancellationToken);
         var exitGate = new TestGate();
         var childEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        EnumerationWalkLimit.Hooks._directoryEntered = (root, path, readerToken) =>
+        WalkLimit.Hooks._directoryEntered = (root, path, readerToken) =>
         {
             observation.Enter(root, path, readerToken);
             if (!string.Equals(path, _treeRoot, StringComparison.OrdinalIgnoreCase))
@@ -223,7 +223,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
             }
         };
 
-        EnumerationWalkLimit.Hooks._directoryExited = (root, path) =>
+        WalkLimit.Hooks._directoryExited = (root, path) =>
         {
             try
             {
@@ -243,7 +243,7 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
         {
             try
             {
-                produceTask = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, null, token);
+                produceTask = WalkTestSupport.ProduceAsync(producer, created.Writer, null, token);
                 await childEntered.Task.WaitAsync(TestContext.CancellationToken);
                 await exitGate.Entered.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Produce must wait for workers to drain before completing");
@@ -266,12 +266,12 @@ public sealed partial class EnumerationProducerHookTests : EnumerationProducerTe
                         // Expected cancellation drain
                     }
                 }
-                EnumerationWalkLimit.Hooks.ResetToDefaults();
+                WalkLimit.Hooks.ResetToDefaults();
             }
         }
 
         using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
+        using var verifyAll = await WalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
     static void RequireParallelWorkers()

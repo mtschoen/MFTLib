@@ -60,7 +60,7 @@ struct FileRow
     /// <summary>Determines whether <see cref="ModifiedTicks" /> is a file system observation.</summary>
     public readonly bool LastWriteTimeKnown => (Flags & RowFlags.LastWriteTimeUnknown) == 0;
 
-    /// <summary>Determines whether enumeration skipped this directory's subtree after an access denial.</summary>
+    /// <summary>Determines whether the walk skipped this directory's subtree after an access denial.</summary>
     public readonly bool SubtreeSkipped => (Flags & RowFlags.SubtreeSkipped) != 0;
 
     /// <summary>

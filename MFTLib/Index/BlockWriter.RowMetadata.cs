@@ -56,7 +56,7 @@ sealed partial class BlockWriter
         return AddRowFlags(rowIndex, RowFlags.DeletePending, preMovePath);
     }
 
-    /// <summary>Marks a directory whose subtree enumeration was skipped after an access denial.</summary>
+    /// <summary>Marks a directory whose subtree was skipped after an access denial.</summary>
     /// <param name="rowIndex">Zero-based directory row slot to mark.</param>
     /// <returns><see cref="WriteRefusal.Slots" /> when the index is past the slot capacity; otherwise <see cref="WriteRefusal.None" />.</returns>
     public WriteRefusal MarkSubtreeSkipped(uint rowIndex)

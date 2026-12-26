@@ -30,7 +30,7 @@ public sealed class FileIndexBlockReleaseTests : IndexTreeTestBase
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             DirectorySource = secondTree
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondTree.RootPath, secondVolumeSerial, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('U'), secondTree.RootPath, secondVolumeSerial, ProducerKind.Walk));
     }
 
     /// <summary>Disposal closes the current block even when a query handle is retained.</summary>

@@ -4,7 +4,7 @@ namespace MFTLib.Index;
 ///     Why a root failed, as <see cref="RootFailure.Kind" />. The distinction a consumer
 ///     needs to decide whether a scan would recover the root: cache failures can be recovered
 ///     by an available producer (<see cref="FileIndex.RescanAsync" />), <see cref="ProducerFailed" />
-///     means a selected producer (MFT or enumeration) ran and failed, and <see cref="MftUnavailable" />
+///     means a selected producer (MFT or walk) ran and failed, and <see cref="MftUnavailable" />
 ///     means the MFT could not serve the root at all.
 /// </summary>
 public enum RootFailureKind

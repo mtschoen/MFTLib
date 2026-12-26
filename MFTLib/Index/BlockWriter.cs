@@ -323,7 +323,7 @@ sealed partial class BlockWriter
         header.UsnNextUsn = cursor.NextUsn;
     }
 
-    /// <summary>Stores the enumeration producer's count of subtrees it could not enter, so a warm start reports it.</summary>
+    /// <summary>Stores the walk producer's count of subtrees it could not enter, so a warm start reports it.</summary>
     /// <param name="count">The walk's access-denied subtree count.</param>
     public void SetAccessDeniedSubtreeCount(uint count)
     {

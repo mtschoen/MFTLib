@@ -7,7 +7,7 @@ public sealed partial class FileIndex
         /// <summary>
         ///     Picks the producer for one root's scan and returns what it produced, keyed by nothing:
         ///     the finished block with its access-denied count and its lost catch-up, or no block and
-        ///     the selected producer's failure. Enumeration walks the directory tree; operational
+        ///     the selected producer's failure. The walk reads the directory tree; operational
         ///     failures from either policy are returned so only that root fails. Cancellation propagates.
         ///     The caller builds the <see cref="RootBlock" /> when it publishes; <paramref name="cacheLocation" /> is
         ///     the backing its target gives the block.
@@ -19,7 +19,7 @@ public sealed partial class FileIndex
             {
                 if (Resolved.Kind == RootKind.DirectoryWalk)
                 {
-                    using var walkLease = await EnumerationWalkLimit.EnterAsync(cancellationToken).ConfigureAwait(false);
+                    using var walkLease = await WalkLimit.EnterAsync(cancellationToken).ConfigureAwait(false);
                     // ReSharper disable once AccessToDisposedClosure
                     var scannedBlock = await Task
                         .Run(() => CreateAndPopulateBlock(blockPath, deleteOnClose, walkLease, cancellationToken),
@@ -121,7 +121,7 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Creates a fresh block at <paramref name="blockPath" /> and runs the enumeration
+        ///     Creates a fresh block at <paramref name="blockPath" /> and runs the walk
         ///     producer to completion. If the producer throws for any reason, including
         ///     cancellation, the partially written block is disposed (deleting its file when
         ///     <paramref name="deleteOnClose" /> is set) before the exception propagates, so a failed
@@ -132,14 +132,14 @@ public sealed partial class FileIndex
         ///     only its exhausted regions double, and no directory is read twice.
         /// </summary>
         BlockFile CreateAndPopulateBlock(string blockPath, bool deleteOnClose,
-            EnumerationWalkLimit.Lease walkLease, CancellationToken cancellationToken)
+            WalkLimit.Lease walkLease, CancellationToken cancellationToken)
         {
             var capacities = BlockLayout.PlanCapacities(
-                EnumerationProducer.EstimateRowCount(Resolved.RootDirectory, DirectorySource), GrowthMinimumLocked());
+                WalkProducer.EstimateRowCount(Resolved.RootDirectory, DirectorySource), GrowthMinimumLocked());
 
             cancellationToken.ThrowIfCancellationRequested();
-            using var growth = new EnumerationBlockGrowth(this, blockPath, deleteOnClose, capacities);
-            var producer = new EnumerationProducer(new EnumerationProducerOptions
+            using var growth = new WalkBlockGrowth(this, blockPath, deleteOnClose, capacities);
+            var producer = new WalkProducer(new WalkProducerOptions
             {
                 RootDirectory = Resolved.RootDirectory,
                 Root = BlockRoot,
@@ -157,13 +157,13 @@ public sealed partial class FileIndex
             return growth.Release();
         }
 
-        BlockFile CreateEnumerationBlock(string blockPath, bool deleteOnClose, BlockCapacities capacities) =>
+        BlockFile CreateWalkBlock(string blockPath, bool deleteOnClose, BlockCapacities capacities) =>
             BlockFile.Create(new BlockFileCreateOptions
             {
                 Path = blockPath,
                 Root = BlockRoot,
                 VolumeSerial = Resolved.VolumeSerial,
-                ProducerKind = ProducerKind.Enumeration,
+                ProducerKind = ProducerKind.Walk,
                 Store = Store,
                 SlotCapacity = capacities.SlotCapacity,
                 NameEntryCapacity = capacities.NameEntryCapacity,

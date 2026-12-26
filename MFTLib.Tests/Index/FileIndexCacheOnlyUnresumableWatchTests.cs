@@ -210,7 +210,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
             producedBlock = result.Block;
             return result;
         }, source.IndexSource, root: rootT), Token);
-        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
+        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Walk;
         try
         {
             Assert.AreEqual(ProducerKind.Mft, index.HeaderOf().ProducerKind, "the cached MFT block warm-started");
@@ -225,7 +225,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
                 () => wait.WaitAsync(TestContext.CancellationToken));
             Assert.Contains("no MFT-backed block", failure.Message);
             var status = index.Status;
-            Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+            Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
             Assert.IsFalse(status.Watch.IsRequested);
             Assert.AreEqual(WatchState.NotStarted, status.Watch.State);
             Assert.HasCount(1, source.TargetsFor('T'));
@@ -256,7 +256,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
             producedBlock = result.Block;
             return result;
         }, source.IndexSource, root: rootT), Token);
-        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Enumeration;
+        index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Walk;
         var channelFaulted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.WatchFaulted += fault =>
         {
@@ -273,7 +273,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));
 
         var status = index.Status;
-        Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
         Assert.IsFalse(status.Watch.IsRequested);
         Assert.AreEqual(WatchState.NotStarted, status.Watch.State);
         Assert.IsNull(status.Watch.FailureMessage, "the superseded watch's channel failure no longer describes the volume");

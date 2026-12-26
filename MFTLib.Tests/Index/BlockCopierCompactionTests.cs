@@ -7,7 +7,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     MFTLib issue 953: a compacting copy stores only the names some row references, renumbered in ascending order,
 ///     and every row, tombstoned, delete-pending and freed rows included, reads the same name afterwards. The verbatim
-///     copy, which enumeration growth uses, keeps every name and identifier.
+///     copy, which walk growth uses, keeps every name and identifier.
 /// </summary>
 [TestClass]
 public sealed class BlockCopierCompactionTests
@@ -160,7 +160,7 @@ public sealed class BlockCopierCompactionTests
         Assert.Throws<InvalidDataException>(() => NameReferences.Count(source));
     }
 
-    /// <summary>Enumeration growth copies this way: an unfinished walk keeps every name and identifier.</summary>
+    /// <summary>Walk growth copies this way: an unfinished walk keeps every name and identifier.</summary>
     [TestMethod]
     public void Copy_KeepsUnusedNamesAndEveryIdentifierVerbatim()
     {

@@ -8,7 +8,7 @@ namespace MFTLib.Index;
 ///     One writer commits completed directories before scheduling their children. File names
 ///     stay in character buffers; only the directory frontier needs full path strings.
 /// </summary>
-sealed class EnumerationProducer
+sealed class WalkProducer
 {
     /// <summary>A root is never sized below this, so a tiny sample cannot starve the block.</summary>
     const uint MinimumEstimatedRowCount = 4096;
@@ -16,14 +16,14 @@ sealed class EnumerationProducer
     /// <summary>Creates a producer that walks the tree named by the options.</summary>
     /// <param name="options">The root directory to walk and the drive letter to report progress under.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is null.</exception>
-    public EnumerationProducer(EnumerationProducerOptions options)
+    public WalkProducer(WalkProducerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
     }
 
     /// <summary>The root directory and progress drive letter fixed at construction; they never change during a walk.</summary>
-    EnumerationProducerOptions Options { get; }
+    WalkProducerOptions Options { get; }
 
     /// <summary>
     ///     Replaces an exhausted writer with one over a larger block that already holds every row written so
@@ -97,15 +97,15 @@ sealed class EnumerationProducer
     ///     when no larger block is available.
     /// </summary>
     /// <param name="writer">The block to write rows into.</param>
-    /// <param name="progress">Receives one sample after each directory is enumerated, on the calling thread; may be null.</param>
-    /// <param name="baseLease">The base lease for this walk from <see cref="EnumerationWalkLimit" />.</param>
+    /// <param name="progress">Receives one sample after each directory is read, on the calling thread; may be null.</param>
+    /// <param name="baseLease">The base lease for this walk from <see cref="WalkLimit" />.</param>
     /// <param name="cancellationToken">Observed before the root row, each directory entry read and each row write.</param>
     /// <param name="maximumWorkers">Maximum concurrent directory readers for the walk, including the one on the base permit.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer" /> or <paramref name="baseLease" /> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumWorkers" /> is less than 1.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; the block is left partially written.</exception>
     public void Produce(BlockWriter writer, IProgress<IndexScanProgress>? progress,
-        EnumerationWalkLimit.Lease baseLease, CancellationToken cancellationToken, int maximumWorkers = int.MaxValue)
+        WalkLimit.Lease baseLease, CancellationToken cancellationToken, int maximumWorkers = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(baseLease);
@@ -121,14 +121,14 @@ sealed class EnumerationProducer
 
         var state = (NextRow: 1u, SkippedCount: 0);
 
-        var reader = new EnumerationDirectoryReader(Options)
+        var reader = new WalkDirectoryReader(Options)
         {
             BeforeMoveNext = BeforeMoveNext
         };
-        var pending = new Queue<EnumerationDirectoryWork>();
-        pending.Enqueue(new EnumerationDirectoryWork(Options.RootDirectory, 0u));
+        var pending = new Queue<WalkDirectoryWork>();
+        pending.Enqueue(new WalkDirectoryWork(Options.RootDirectory, 0u));
 
-        using var scheduler = new EnumerationWalkScheduler(reader, Options.Root, workers, cancellationToken)
+        using var scheduler = new WalkScheduler(reader, Options.Root, workers, cancellationToken)
         {
             HandoffWaiting = HandoffWaiting,
             HandoffPublished = HandoffPublished
@@ -153,13 +153,13 @@ sealed class EnumerationProducer
     }
 
     void RootFrontier(ref BlockWriter writer, IProgress<IndexScanProgress>? progress,
-        EnumerationWalkScheduler scheduler, Queue<EnumerationDirectoryWork> pending,
+        WalkScheduler scheduler, Queue<WalkDirectoryWork> pending,
         ref (uint NextRow, int SkippedCount) state, CancellationToken cancellationToken)
     {
         while (pending.Count != 0 || scheduler.OutstandingCount != 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EnumerationDirectoryBuffer completed;
+            WalkDirectoryBuffer completed;
             if (scheduler.IsSequential)
             {
                 completed = scheduler.ReadInline(pending.Dequeue());
@@ -176,7 +176,7 @@ sealed class EnumerationProducer
             }
 
             CommitDirectory(completed, ref writer, pending, ref state.NextRow, ref state.SkippedCount, cancellationToken);
-            progress?.Report(new IndexScanProgress(Options.Root, IndexScanPhase.Enumerating, state.NextRow)
+            progress?.Report(new IndexScanProgress(Options.Root, IndexScanPhase.Walking, state.NextRow)
             {
                 CurrentDirectory = completed.Directory.Path
             });
@@ -188,11 +188,11 @@ sealed class EnumerationProducer
         }
     }
 
-    void CommitDirectory(EnumerationDirectoryBuffer directory, ref BlockWriter writer,
-        Queue<EnumerationDirectoryWork> pending, ref uint nextRow, ref int skippedCount,
+    void CommitDirectory(WalkDirectoryBuffer directory, ref BlockWriter writer,
+        Queue<WalkDirectoryWork> pending, ref uint nextRow, ref int skippedCount,
         CancellationToken cancellationToken)
     {
-        var children = new List<EnumerationDirectoryWork>();
+        var children = new List<WalkDirectoryWork>();
         foreach (var entry in directory.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -205,7 +205,7 @@ sealed class EnumerationProducer
             nextRow = rowIndex + 1;
             if (entry.CanDescend)
             {
-                children.Add(new EnumerationDirectoryWork(
+                children.Add(new WalkDirectoryWork(
                     Path.Join(directory.Directory.Path, directory.Name(entry).ToString()), rowIndex));
             }
         }
@@ -281,6 +281,6 @@ sealed class EnumerationProducer
         }
 
         return new RowColumns(ParentRow: 0, flags, (uint)attributes, Size: 0, modifiedTicks,
-            SequenceNumber: 0); // Enumeration has no NTFS sequence number.
+            SequenceNumber: 0); // A walk has no NTFS sequence number.
     }
 }

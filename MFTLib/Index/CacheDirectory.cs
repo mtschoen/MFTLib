@@ -192,7 +192,7 @@ public static class CacheDirectory
         {
             rootDirectory = $"{file.Root}:\\";
         }
-        else if (producerKind == ProducerKind.Enumeration && block.Header.RowCount > 0)
+        else if (producerKind == ProducerKind.Walk && block.Header.RowCount > 0)
         {
             try
             {

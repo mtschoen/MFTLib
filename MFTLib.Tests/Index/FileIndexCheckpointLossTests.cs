@@ -104,19 +104,19 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
     }
 
     /// <summary>
-    ///     An enumeration-backed block carries no journal checkpoint, so nothing about it can
+    ///     A walk-backed block carries no journal checkpoint, so nothing about it can
     ///     have fallen out of a journal and the check never runs for it.
     /// </summary>
     [TestMethod]
-    public async Task EnumerationBlock_IsNeverCheckedAgainstTheJournal()
+    public async Task WalkBlock_IsNeverCheckedAgainstTheJournal()
     {
-        var enumerationOptions = _fixture.WithTree(new FileIndexOptions
+        var walkOptions = _fixture.WithTree(new FileIndexOptions
         {
 
             CacheDirectory = _fixture.CacheDirectory,
             BlockStore = _fixture.CacheStore
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _fixture.Root().RootDirectory, 0x0BADF00D, ProducerKind.Enumeration)));
-        await using (await FileIndex.OpenAsync(enumerationOptions, CancellationToken.None))
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), _fixture.Root().RootDirectory, 0x0BADF00D, ProducerKind.Walk)));
+        await using (await FileIndex.OpenAsync(walkOptions, CancellationToken.None))
         {
         }
 
@@ -127,7 +127,7 @@ public sealed class FileIndexCheckpointLossTests : IDisposable
             return null;
         });
 
-        await using var reopened = await FileIndex.OpenAsync(enumerationOptions, CancellationToken.None);
+        await using var reopened = await FileIndex.OpenAsync(walkOptions, CancellationToken.None);
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Status.Block!.Origin);
         Assert.IsNull(reopened.Status.Watch.CheckpointLoss);

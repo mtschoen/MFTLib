@@ -8,7 +8,7 @@ namespace MFTLib.Tests.Index;
 ///     Walk failures, cancellation and capacity exhaustion that must drain every worker before the producer
 ///     returns.
 /// </summary>
-public sealed partial class EnumerationProducerHookTests
+public sealed partial class WalkProducerHookTests
 {
     [TestMethod]
     public async Task Produce_PartialReadFailure_RetainsPrefixAndSkipsDescendants()
@@ -23,12 +23,12 @@ public sealed partial class EnumerationProducerHookTests
         AddFile(Path.Combine(failingDir, "file1.txt"));
         AddFile(Path.Combine(healthyDir, "healthy.txt"));
 
-        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
-        EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
-        EnumerationWalkLimit.Hooks._directoryExited = observation.Exit;
+        var observation = new WalkReadObservation(TestContext.CancellationToken);
+        WalkLimit.Hooks._directoryEntered = observation.Enter;
+        WalkLimit.Hooks._directoryExited = observation.Exit;
         var failedDirectories = new List<string>();
 
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -51,7 +51,7 @@ public sealed partial class EnumerationProducerHookTests
         var created = (Block: block, Writer: new BlockWriter(block));
         try
         {
-            using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+            using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
             producer.Produce(created.Writer, progress: null, lease, CancellationToken.None, maximumWorkers: 2);
 
             Assert.IsFalse(created.Writer.CapacityExhausted);
@@ -61,14 +61,14 @@ public sealed partial class EnumerationProducerHookTests
             Assert.IsTrue(observation.Visits.ContainsKey(healthyDir), "Healthy sibling directory must be visited");
 
             var snapshot = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: _treeRoot);
-            var healthyEntry = EnumerationLookupTestAccess.FindByPath([snapshot], Path.Combine(healthyDir, "healthy.txt"));
+            var healthyEntry = WalkLookupTestAccess.FindByPath([snapshot], Path.Combine(healthyDir, "healthy.txt"));
             Assert.IsNotNull(healthyEntry);
-            Assert.IsNotNull(EnumerationLookupTestAccess.FindByPath([snapshot], childOfFailing));
-            Assert.IsNotNull(EnumerationLookupTestAccess.FindByPath([snapshot], Path.Combine(failingDir, "file1.txt")));
+            Assert.IsNotNull(WalkLookupTestAccess.FindByPath([snapshot], childOfFailing));
+            Assert.IsNotNull(WalkLookupTestAccess.FindByPath([snapshot], Path.Combine(failingDir, "file1.txt")));
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
     }
 
@@ -78,8 +78,8 @@ public sealed partial class EnumerationProducerHookTests
         RequireParallelWorkers();
         CreateDrainTree(2);
         var sentinel = new InvalidOperationException("sentinel reader fault");
-        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        using var observation = new WalkDrainObservation(_treeRoot, TestContext.CancellationToken);
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -97,7 +97,7 @@ public sealed partial class EnumerationProducerHookTests
         {
             try
             {
-                produceTask = EnumerationDrainObservation.Start(producer, created.Writer, null);
+                produceTask = WalkDrainObservation.Start(producer, created.Writer, null);
                 await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Caller cannot finish before sibling cleanup");
                 observation.WorkerExit.Release();
@@ -124,7 +124,7 @@ public sealed partial class EnumerationProducerHookTests
         }
 
         using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
+        using var verifyAll = await WalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
     [TestMethod]
@@ -135,7 +135,7 @@ public sealed partial class EnumerationProducerHookTests
         RequireParallelWorkers();
         CreateDrainTree(2);
         var sentinel = new IOException("sentinel writer or progress fault");
-        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
+        using var observation = new WalkDrainObservation(_treeRoot, TestContext.CancellationToken);
         var failedDirectories = new List<string>();
         var progress = new SynchronousProgress<IndexScanProgress>(report =>
         {
@@ -146,7 +146,7 @@ public sealed partial class EnumerationProducerHookTests
             }
         });
 
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -172,7 +172,7 @@ public sealed partial class EnumerationProducerHookTests
         {
             try
             {
-                produceTask = EnumerationDrainObservation.Start(producer, created.Writer, progress);
+                produceTask = WalkDrainObservation.Start(producer, created.Writer, progress);
                 await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Caller cannot finish before sibling cleanup");
                 observation.WorkerExit.Release();
@@ -200,7 +200,7 @@ public sealed partial class EnumerationProducerHookTests
         }
 
         using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
+        using var verifyAll = await WalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
     [TestMethod]
@@ -214,10 +214,10 @@ public sealed partial class EnumerationProducerHookTests
         {
             AddDirectory(Path.Combine(_treeRoot, $"child-{child}", "deep"));
         }
-        using var observation = new EnumerationDrainObservation(_treeRoot, TestContext.CancellationToken);
+        using var observation = new WalkDrainObservation(_treeRoot, TestContext.CancellationToken);
         var directories = new List<string?>();
         var progress = new SynchronousProgress<IndexScanProgress>(report => directories.Add(report.CurrentDirectory));
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -235,7 +235,7 @@ public sealed partial class EnumerationProducerHookTests
         {
             try
             {
-                produceTask = EnumerationDrainObservation.Start(producer, created.Writer, progress);
+                produceTask = WalkDrainObservation.Start(producer, created.Writer, progress);
                 await observation.Stopped.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(produceTask.IsCompleted, "Exhaustion must drain the held reader");
                 observation.WorkerExit.Release();
@@ -266,7 +266,7 @@ public sealed partial class EnumerationProducerHookTests
         }
 
         using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
+        using var verifyAll = await WalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
     void CreateDrainTree(int children)

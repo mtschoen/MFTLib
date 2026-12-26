@@ -38,7 +38,7 @@ public class BlockFileTests
 
         Assert.AreEqual(BlockLayout.Magic, block.Header.Magic);
         Assert.AreEqual(BlockLayout.FormatVersion, block.Header.FormatVersion);
-        Assert.AreEqual(ProducerKind.Enumeration, block.Header.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, block.Header.ProducerKind);
         Assert.AreEqual(2u, block.Header.RowCount);
         Assert.AreEqual(2u, block.Header.LiveRowCount);
         Assert.AreEqual(ScanMoment, block.Header.ScanTimestampUtc);

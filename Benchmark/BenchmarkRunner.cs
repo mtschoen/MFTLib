@@ -33,7 +33,7 @@ public partial class BenchmarkRunner
         ("index-growth", (runner, arguments) => runner.RunIndexGrowthAsync(arguments)),
         ("compare", (runner, arguments) => Task.FromResult(runner.RunCompare(arguments))),
         ("native-timings", (runner, arguments) => runner.RunNativeTimingsAsync(arguments)),
-        ("enumeration-walk", (runner, arguments) => runner.RunEnumerationWalkAsync(arguments)),
+        ("directory-walk", (runner, arguments) => runner.RunDirectoryWalkAsync(arguments)),
         ("mft-enumeration", (runner, arguments) => runner.RunMftEnumerationAsync(arguments)),
     ];
 

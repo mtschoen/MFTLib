@@ -51,7 +51,7 @@ public class NativeSeamIsolationTests
     [DataRow(typeof(ProductionResetReferenceFixture), "LaunchDependencies.ResetToDefaults")]
     [DataRow(typeof(LaunchOwnerReferenceFixture), "BrokerLauncher.Dependencies")]
     [DataRow(typeof(LaunchMemberReferenceFixture), "LaunchDependencies._startProcess")]
-    [DataRow(typeof(WalkHooksReferenceFixture), "EnumerationWalkLimit.Hooks")]
+    [DataRow(typeof(WalkHooksReferenceFixture), "WalkLimit.Hooks")]
     [DataRow(typeof(DeletionHooksReferenceFixture), "CacheDirectory.Hooks")]
     [DataRow(typeof(OpenDependenciesReferenceFixture), "FileEntry.Dependencies")]
     [DataRow(typeof(QueryDependenciesReferenceFixture), "UsnJournalSettingsQuery.Dependencies")]
@@ -168,7 +168,7 @@ public class NativeSeamIsolationTests
         type == typeof(Kernel32.Win32Hooks) ||
         type == typeof(BrokerLauncher.LaunchDependencies) ||
         type == typeof(BrokerDiagnostics.DiagnosticsDependencies) ||
-        type == typeof(EnumerationWalkLimit.WalkHooks) ||
+        type == typeof(WalkLimit.WalkHooks) ||
         type == typeof(CacheDirectory.DeletionHooks) ||
         type == typeof(FileEntry.OpenDependencies) ||
         type == typeof(UsnJournalSettingsQuery.QueryDependencies) ||

@@ -100,9 +100,9 @@ sealed class FileSystemDirectorySource : IDirectorySource
                 length = entry.Length;
                 lastWriteTimeUtc = TryReadLastWriteTimeUtc(ref entry);
             }
-            catch (Exception exception) when (EnumerationDirectoryReader.ShouldWrapEntryFailure(exception))
+            catch (Exception exception) when (WalkDirectoryReader.ShouldWrapEntryFailure(exception))
             {
-                throw EnumerationDirectoryReader.WrapEntryFailure(_path, name, exception);
+                throw WalkDirectoryReader.WrapEntryFailure(_path, name, exception);
             }
 
             _consumer.Accept(new DirectoryEntry(name, isDirectory, attributes, length, lastWriteTimeUtc));

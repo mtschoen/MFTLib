@@ -3,10 +3,10 @@ using System.Text.RegularExpressions;
 namespace MFTLib.Index;
 
 /// <summary>
-///     How enumeration roots walk their tree. A pruned directory is written as a row, like any other
-///     entry, but its children are not enumerated. The walk's root directory is never pruned. Hidden and system
+///     How walk roots walk their tree. A pruned directory is written as a row, like any other
+///     entry, but its children are not walked. The walk's root directory is never pruned. Hidden and system
 ///     entries are walked unless a rule prunes them, and a reparse point is always recorded and never
-///     entered. MFT volumes ignore these options. A cached enumeration block records the options that
+///     entered. MFT volumes ignore these options. A cached walk block records the options that
 ///     shaped it, so a writing warm start under different options discards the block and scans again, while a
 ///     <see cref="CacheMode.ExistingOnly" /> open leaves it in place and fails the root.
 /// </summary>

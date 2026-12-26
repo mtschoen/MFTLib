@@ -40,7 +40,7 @@ public sealed class ScanProgressOrderTests
 
         Assert.IsTrue(order.Admit(Sample(IndexScanPhase.Finished, 0)));
         Assert.IsTrue(order.Admit(Sample(IndexScanPhase.Finished, 0)), "Finished passes after Finished");
-        Assert.IsTrue(order.Admit(Sample(IndexScanPhase.Enumerating, 0)), "a rescan starts from its first phase");
+        Assert.IsTrue(order.Admit(Sample(IndexScanPhase.Walking, 0)), "a rescan starts from its first phase");
         Assert.IsTrue(order.Admit(Sample(IndexScanPhase.Scanning, 0)), "a later phase with a lower count passes");
     }
 

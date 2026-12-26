@@ -18,34 +18,34 @@ public partial class BenchmarkRunnerTests
     [DataRow("--out")]
     [DataRow("--out", " ")]
     [DataRow("--directories", "2", "--directories", "3")]
-    public async Task Run_EnumerationWalk_InvalidArguments_ReportUsage(params string[] arguments)
+    public async Task Run_DirectoryWalk_InvalidArguments_ReportUsage(params string[] arguments)
     {
-        Assert.AreEqual(1, await _runner.RunAsync(["enumeration-walk", .. arguments]));
-        Assert.Contains("Usage: Benchmark.exe enumeration-walk", _output.ToString());
+        Assert.AreEqual(1, await _runner.RunAsync(["directory-walk", .. arguments]));
+        Assert.Contains("Usage: Benchmark.exe directory-walk", _output.ToString());
     }
 
     [TestMethod]
-    public async Task Run_EnumerationWalk_DefaultsAndZeroClock_ReportUnavailableRatio()
+    public async Task Run_DirectoryWalk_DefaultsAndZeroClock_ReportUnavailableRatio()
     {
         await using var output = new StringWriter();
         var runner = new BenchmarkRunner(output, new FakeTimeProvider(), FixedMemoryAsync);
-        Assert.AreEqual(0, await runner.RunAsync(["enumeration-walk", "--directories", "2"]));
+        Assert.AreEqual(0, await runner.RunAsync(["directory-walk", "--directories", "2"]));
         Assert.Contains("Files: 2", output.ToString());
         Assert.Contains("median of 5 runs", output.ToString());
         Assert.Contains("Speedup (sequential / parallel): unavailable", output.ToString());
     }
 
     [TestMethod]
-    public async Task Run_EnumerationWalk_CaseInsensitiveIterations_IsAccepted()
+    public async Task Run_DirectoryWalk_CaseInsensitiveIterations_IsAccepted()
     {
-        Assert.AreEqual(0, await _runner.RunAsync(["enumeration-walk", "--directories", "1", "--ITERATIONS", "2"]));
+        Assert.AreEqual(0, await _runner.RunAsync(["directory-walk", "--directories", "1", "--ITERATIONS", "2"]));
         Assert.Contains("median of 2 runs", _output.ToString());
     }
 
     [TestMethod]
-    public async Task Run_EnumerationWalk_WriteFailure_ReportsError()
+    public async Task Run_DirectoryWalk_WriteFailure_ReportsError()
     {
-        Assert.AreEqual(1, await _runner.RunAsync(["enumeration-walk", "--directories", "1", "--out", _directory]));
+        Assert.AreEqual(1, await _runner.RunAsync(["directory-walk", "--directories", "1", "--out", _directory]));
         Assert.Contains("Error:", _output.ToString());
     }
 }

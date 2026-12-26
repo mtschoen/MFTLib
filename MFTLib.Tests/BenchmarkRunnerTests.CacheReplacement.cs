@@ -24,13 +24,13 @@ public partial class BenchmarkRunnerTests
         Directory.CreateDirectory(staging);
 
         // Slot A is declined before any open, so its report line marks the window between
-        // inspection and the opens of B (enumeration) and C (MFT, whose root must exist).
+        // inspection and the opens of B (walk) and C (MFT, whose root must exist).
         WriteCacheBlock(directory, directory, 'A',
-            ScanShape.ForEnumeration(new DirectoryWalkOptions { PruneDotDirectories = true }, RootKey.FromDirectory(directory), directory));
-        WriteCacheBlock(directory, directory, 'B', SyntheticScanShape.Default(ProducerKind.Enumeration));
+            ScanShape.ForWalk(new DirectoryWalkOptions { PruneDotDirectories = true }, RootKey.FromDirectory(directory), directory));
+        WriteCacheBlock(directory, directory, 'B', SyntheticScanShape.Default(ProducerKind.Walk));
         WriteCacheBlock(directory, directory, 'C', SyntheticScanShape.Default(ProducerKind.Mft), ProducerKind.Mft);
         WriteCacheBlock(staging, directory, 'B',
-            ScanShape.ForEnumeration(new DirectoryWalkOptions { PrunedDirectoryNames = ["build"] }, RootKey.FromDirectory(directory), directory));
+            ScanShape.ForWalk(new DirectoryWalkOptions { PrunedDirectoryNames = ["build"] }, RootKey.FromDirectory(directory), directory));
         WriteCacheBlock(staging, directory, 'C', ScanShape.ForMft(includeFreed: true), ProducerKind.Mft);
 
         var replacements = Directory.GetFiles(staging, "*.mlix")
@@ -63,7 +63,7 @@ public partial class BenchmarkRunnerTests
     }
 
     static void WriteCacheBlock(string directory, string rootDirectory, char drive, ulong scanShape,
-        ProducerKind producer = ProducerKind.Enumeration)
+        ProducerKind producer = ProducerKind.Walk)
     {
         var rootRow = producer == ProducerKind.Mft ? 5u : 0u;
         using var block = TestBlocks.Create(Path.Combine(directory, $"{drive}-0000000000000001.mlix"),
@@ -72,7 +72,7 @@ public partial class BenchmarkRunnerTests
         var writer = new BlockWriter(block);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(rootRow, producer == ProducerKind.Mft ? "" : rootDirectory,
             new RowColumns(rootRow, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0)));
-        if (producer == ProducerKind.Enumeration)
+        if (producer == ProducerKind.Walk)
         {
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "file-0000000001", new RowColumns(0, RowFlags.InUse, 0, 1, 0, 0)));
         }

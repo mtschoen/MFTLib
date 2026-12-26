@@ -27,9 +27,9 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
                 diagnostics.Add(line);
             }
         }
-    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('A'), RootA, 1, ProducerKind.Enumeration));
+    }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('A'), RootA, 1, ProducerKind.Walk));
 
-    FileIndexOptions ForB(FileIndexOptions baseOptions) => baseOptions.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('B'), RootB, 2, ProducerKind.Enumeration));
+    FileIndexOptions ForB(FileIndexOptions baseOptions) => baseOptions.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('B'), RootB, 2, ProducerKind.Walk));
 
     async Task OpenOnce(FileIndexOptions options)
     {
@@ -73,7 +73,7 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
     [DataRow("paths")]
     [DataRow("attributes")]
     [DataRow("dot")]
-    public async Task ChangingAnEnumerationOption_RecordsWrongScanShapeAndColdScans(string label)
+    public async Task ChangingAWalkOption_RecordsWrongScanShapeAndColdScans(string label)
     {
         var diagnostics = new List<string>();
         await OpenOnce(EnumerationOptions(diagnostics));
@@ -115,10 +115,10 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
     }
 
     [TestMethod]
-    public void ForEnumeration_DistinguishesPatternTextOptionsAndUnpairedSurrogatesWhileIgnoringOrderDuplicatesAndTimeout()
+    public void ForWalk_DistinguishesPatternTextOptionsAndUnpairedSurrogatesWhileIgnoringOrderDuplicatesAndTimeout()
     {
         static ulong Shape(params Regex[] patterns) =>
-            ScanShape.ForEnumeration(new DirectoryWalkOptions { PrunedDirectoryNamePatterns = patterns },
+            ScanShape.ForWalk(new DirectoryWalkOptions { PrunedDirectoryNamePatterns = patterns },
                 RootKey.FromDirectory(Path.GetFullPath("/root")), "/root");
 
         var lower = Shape(new Regex(@"^\.git$", RegexOptions.None));

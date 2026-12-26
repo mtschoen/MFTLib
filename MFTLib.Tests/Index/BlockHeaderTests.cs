@@ -14,7 +14,7 @@ public class BlockHeaderTests
         {
             Magic = BlockLayout.Magic,
             FormatVersion = BlockLayout.FormatVersion,
-            ProducerKind = ProducerKind.Enumeration,
+            ProducerKind = ProducerKind.Walk,
             Flags = BlockFlags.Complete,
             VolumeSerial = 0xDEADBEEF,
             RootRow = 0,

@@ -10,11 +10,11 @@ public partial class FileIndexPerRootProducerKindTests
     [TestMethod]
     [DataRow(CacheMode.Persistent)]
     [DataRow(CacheMode.Disabled)]
-    public async Task MixedOpen_EnumerationFailureSettlesWithoutLosingHealthyMftSibling(CacheMode cacheMode)
+    public async Task MixedOpen_WalkFailureSettlesWithoutLosingHealthyMftSibling(CacheMode cacheMode)
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
+        WalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
         var samples = new ConcurrentQueue<IndexScanProgress>();
-        var failure = new IOException("enumeration progress failed");
+        var failure = new IOException("walk progress failed");
         var progress = new SynchronousProgress<IndexScanProgress>(sample =>
         {
             samples.Enqueue(sample);
@@ -28,7 +28,7 @@ public partial class FileIndexPerRootProducerKindTests
             CacheMode = cacheMode,
             ScanProgress = progress
         };
-        var optionsU = Options(Root('U', ProducerKind.Enumeration)) with
+        var optionsU = Options(Root('U', ProducerKind.Walk)) with
         {
             CacheMode = cacheMode,
             ScanProgress = progress
@@ -52,12 +52,12 @@ public partial class FileIndexPerRootProducerKindTests
     [TestMethod]
     [DataRow(CacheMode.Persistent)]
     [DataRow(CacheMode.Disabled)]
-    public async Task EnumerationRescan_ProducerFailurePreservesOldBlockAndRecordsFailure(CacheMode cacheMode)
+    public async Task WalkRescan_ProducerFailurePreservesOldBlockAndRecordsFailure(CacheMode cacheMode)
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
-        var failure = new IOException("enumeration rescan failed");
+        WalkTestSupport.GenerateBranchingTree(MemoryTree, Fixture.TreeRoot, 2, 2, 2);
+        var failure = new IOException("walk rescan failed");
         var progress = new FailingScanProgress();
-        var options = Options(Root('T', ProducerKind.Enumeration)) with
+        var options = Options(Root('T', ProducerKind.Walk)) with
         {
             CacheMode = cacheMode,
             ScanProgress = progress
@@ -95,14 +95,14 @@ public partial class FileIndexPerRootProducerKindTests
     [TestMethod]
     [DataRow(CacheMode.Persistent)]
     [DataRow(CacheMode.Disabled)]
-    public async Task Open_EnumerationCancellationReleasesNoBlock(CacheMode cacheMode)
+    public async Task Open_WalkCancellationReleasesNoBlock(CacheMode cacheMode)
     {
         using var cancellation = new CancellationTokenSource();
         var token = cancellation.Token;
-        var options = Options(Root('U', ProducerKind.Enumeration)) with
+        var options = Options(Root('U', ProducerKind.Walk)) with
         {
             CacheMode = cacheMode,
-            ScanProgress = new CancelEnumerationProgress(cancellation)
+            ScanProgress = new CancelWalkProgress(cancellation)
         };
 
         var thrown = await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () =>
@@ -116,7 +116,7 @@ public partial class FileIndexPerRootProducerKindTests
         {
             ScanProgress = null
         }, CancellationToken.None);
-        AssertRoot(reopened, 'U', ProducerKind.Enumeration);
+        AssertRoot(reopened, 'U', ProducerKind.Walk);
         Assert.AreEqual(cacheMode == CacheMode.Persistent ? CacheLocation.OwnedCanonical : null,
             reopened.Status.Block?.CacheLocation);
     }
@@ -136,7 +136,7 @@ public partial class FileIndexPerRootProducerKindTests
         }
     }
 
-    sealed class CancelEnumerationProgress(CancellationTokenSource cancellation)
+    sealed class CancelWalkProgress(CancellationTokenSource cancellation)
         : IProgress<IndexScanProgress>
     {
         public void Report(IndexScanProgress value)

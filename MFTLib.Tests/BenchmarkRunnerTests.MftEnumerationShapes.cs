@@ -55,7 +55,7 @@ public partial class BenchmarkRunnerTests
             () => rowCalls++);
         Assert.AreEqual(MftEnumerationPasses.SmallIndexCallsPerSample, rowCalls);
         var unknown = Assert.ThrowsExactly<ArgumentException>(() => passes.Run("bogus"));
-        Assert.Contains("Unknown MFT enumeration row pass 'bogus'", unknown.Message);
+        Assert.Contains("Unknown MFT walk row pass 'bogus'", unknown.Message);
     }
 
     [TestMethod]
@@ -66,7 +66,7 @@ public partial class BenchmarkRunnerTests
         builder.Complete(DateTime.UnixEpoch);
         await using var index = await FileIndex.OpenAsync(builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly })
             .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), builder.DirectoryPath,
-                builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+                builder.VolumeSerial, ProducerKind.Walk)), CancellationToken.None);
         var passes = MftEnumerationPasses.Prepare(index);
 
         var result = passes.Run(MftEnumerationScenario.MftEnumerationSearchSubtree);

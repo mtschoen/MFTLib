@@ -140,7 +140,7 @@ public sealed class WatchHostModeTests : IDisposable
         var result = await scanner.RunThroughBrokerAsync(new WatchArguments(WatchVerb.Scan, [new VolumeKey('C')]), session, CancellationToken.None);
 
         Assert.AreEqual(0, result);
-        Assert.Contains("producer Enumeration; MFT unavailable: NotNtfs", lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains("producer Walk; MFT unavailable: NotNtfs", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains($"Volume serial: {expectedSerial}", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("Volume: C", lines, string.Join(Environment.NewLine, lines));
     }

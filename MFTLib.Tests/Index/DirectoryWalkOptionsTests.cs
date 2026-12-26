@@ -60,8 +60,8 @@ public sealed class DirectoryWalkOptionsTests
             PrunedDirectoryPaths = [Path.Combine(root, "CACHE")]
         });
 
-        var first = ScanShape.ForEnumeration(lower, key, root);
-        var second = ScanShape.ForEnumeration(upper, key, root);
+        var first = ScanShape.ForWalk(lower, key, root);
+        var second = ScanShape.ForWalk(upper, key, root);
 
         Assert.AreEqual(expectEqual, first == second);
     }
