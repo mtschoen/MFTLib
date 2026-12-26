@@ -106,6 +106,29 @@ public sealed class WatchHostModeTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow("scan")]
+    [DataRow("watch")]
+    public void Run_WalkProducerUnattendedAndUnelevated_RunsTheVerbWithoutElevation(string verb)
+    {
+        using var unattended = new UnattendedEnvironmentScope("1");
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
+        {
+            _isElevated = () => false
+        };
+        var runs = 0;
+
+        var result = host.Run([verb, _directory, "--producer", "walk"], [], _ =>
+        {
+            runs++;
+            return 0;
+        });
+
+        Assert.AreEqual(0, result, string.Join(Environment.NewLine, lines));
+        Assert.AreEqual(1, runs);
+    }
+
+    [TestMethod]
     public async Task Run_Scan_NotElevated_ScansThroughTheBrokerWithoutSelfElevating()
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create());

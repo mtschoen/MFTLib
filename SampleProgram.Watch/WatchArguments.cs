@@ -20,9 +20,9 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     internal static string Usage =>
         "Usage: SampleProgram.Watch [verb] [root ...] [--producer automatic|mft|walk] [--connect-timeout N]" + Environment.NewLine +
         "  verbs: " + string.Join(", ", WatchVerbs.Names.Keys) + " (default watch); a root is a drive letter or a full directory path; with no root, every ready local NTFS drive" + Environment.NewLine +
-        "  --producer picks how a root is read: automatic (default) scans the MFT when the volume allows it and otherwise walks, mft never walks, walk never reads the MFT" + Environment.NewLine +
+        "  --producer picks how a root is read: automatic (default) scans the MFT when the volume allows it and otherwise walks, mft never walks, walk never reads the MFT and needs no elevation (except journal --maximum-size)" + Environment.NewLine +
         "  --prune-name NAME (repeatable; scan, watch, rescan) records a directory with that exact name but does not walk into it; only walked roots prune, so use --producer walk on NTFS" + Environment.NewLine +
-        "  watch [--seconds N] [--cache-directory D]  (without --seconds an attended watch accepts add-root <path> until Enter, an unattended elevated one for " + DefaultSeconds + " seconds; an unattended run that is not elevated exits 1 without watching)" + Environment.NewLine +
+        "  watch [--seconds N] [--cache-directory D]  (without --seconds an attended watch accepts add-root <path> until Enter, an unattended elevated or --producer walk one for " + DefaultSeconds + " seconds; an unattended run that is not elevated and not --producer walk exits 1 without watching)" + Environment.NewLine +
         "  rescan [--cache-directory D]  journal [--cache-directory D] [--maximum-recommended] [--maximum-size B --allocation-delta B [--allow-above-maximum]]  cache [--cache-directory D] [--clear]" + Environment.NewLine +
         "  cache exits 0 when listing; --clear attempts every selected block and exits 1 if any is InUse or Failed, otherwise 0" + Environment.NewLine +
         "  --connect-timeout N waits N seconds (default 30) for the elevated broker to connect; one cache directory D serves every drive and scan shape; scan never caches and refuses --cache-directory";
@@ -56,8 +56,15 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     /// <summary>Whether the verb opens an index, so it needs the roots it works on.</summary>
     internal bool NeedsRoots => Verb is not (WatchVerb.Cache or WatchVerb.ElevationStatus);
 
-    // Verbs that open an index launch the broker, which asks for elevation itself; cache and elevation-status touch no volume.
-    internal ElevationNeed Need => Verb is WatchVerb.Cache or WatchVerb.ElevationStatus ? ElevationNeed.None : ElevationNeed.BrokerLaunch;
+    // The broker asks for elevation itself. cache and elevation-status touch no volume, and a walked root reads no MFT,
+    // so only journal growth, which goes through the broker whichever producer opened the root, launches one for a walk.
+    internal ElevationNeed Need => this switch
+    {
+        { Verb: WatchVerb.Cache or WatchVerb.ElevationStatus } => ElevationNeed.None,
+        { Verb: WatchVerb.Journal, MaximumSize: not null } => ElevationNeed.BrokerLaunch,
+        { Producer: ProducerSelection.WalkOnly } => ElevationNeed.None,
+        _ => ElevationNeed.BrokerLaunch
+    };
 
     /// <summary>The consumer tag; the library compares row-shaping options and rebuilds a block whose shape differs.</summary>
     internal static CacheTag CacheTag => new("SMPW", 3);

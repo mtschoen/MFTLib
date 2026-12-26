@@ -33,7 +33,9 @@ hang: no UAC prompt, the manual-elevation fallback, exit code 1.
 A Watch verb that opens an index (`scan`, `watch`, `rescan`, `journal`) stays unelevated and the broker it
 launches asks for elevation, so an attended, unelevated run shows the same heads-up dialog before the broker launch;
 Cancel or the five-minute timeout skips the launch with the same fallback text and exit code 1. `cache` and
-`elevation-status` touch no volume and show no dialog, and neither does Direct with `--source dump`.
+`elevation-status` touch no volume and show no dialog, and neither does Direct with `--source dump`. A Watch index verb
+run with `--producer walk` reads no MFT and launches no broker, so it shows no dialog either; `journal` with
+`--maximum-size` is the exception, because journal growth goes through the broker whichever producer opened the root.
 
 The heads-up gate precedes creation of the scan's `BrokerSession`. One session serves the
 whole run and launches its broker only when a volume needs a scan; offline volumes do not
@@ -67,7 +69,7 @@ Watch with no arguments is `watch` over every ready local NTFS volume: it prints
 running row count (a line each 250000 rows within a scan phase), then prints changes while accepting `add-root <path>`.
 Enter or end of input stops. `--seconds N` replaces the command loop with a fixed length, and an unattended run that is elevated, and any run whose input is redirected,
 watches for ten seconds. An unattended run that is not elevated exits 1 without watching, as the Unattended section
-below describes. `scan` makes one pass per listed root and returns. Any root that failed makes the exit code 1.
+below describes, unless it runs with `--producer walk`, which needs no elevation. `scan` makes one pass per listed root and returns. Any root that failed makes the exit code 1.
 
 ## Windows Defender process exclusions
 
@@ -120,12 +122,13 @@ export MFTLIB_SAMPLE_UNATTENDED=1        # bash
 
 With the value exactly `1`, an unelevated command that requires elevation (Direct local-volume verbs on Windows and
 `exclude-defender`, `VolumeAccuracy` on Windows, and the Watch index verbs `scan`, `watch`, `rescan` and `journal`, whose broker would otherwise
-prompt) shows no dialog, requests no elevation, prints one line saying it is running unattended and elevation was
+prompt; a `--producer walk` run of those verbs requires none, except `journal` with `--maximum-size`) shows no dialog, requests no elevation, prints one line saying it is running unattended and elevation was
 skipped, prints the manual-elevation fallback, and exits with code 1, the same code as a declined prompt. Commands that
-require no elevation, such as a Direct `--source dump` scan, a Watch `cache` listing or Watch `elevation-status`,
+require no elevation, such as a Direct `--source dump` scan, a Watch `cache` listing, Watch `elevation-status` or a
+Watch `scan --producer walk`,
 bypass the unattended elevation guard and run normally without prompting or exiting 1 from skipped elevation.
 For an already elevated Direct or `VolumeAccuracy` process, the variable does not affect the elevation decision. An
-elevated Watch run that is watching uses the variable to limit the watch to ten seconds when `--seconds` is omitted.
+elevated or `--producer walk` Watch run that is watching uses the variable to limit the watch to ten seconds when `--seconds` is omitted.
 Both samples and `VolumeAccuracy` skip an otherwise applicable exit pause when unattended, including an already
 elevated Direct `--source dump` run in its own unredirected console when the value is `1`. Any other value, or no
 variable, means the attended behavior. The MFTLib library has no such switch.

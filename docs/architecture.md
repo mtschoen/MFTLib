@@ -772,7 +772,7 @@ The dialog lives in the samples, never in `ElevationUtilities`, so a consumer's 
 none; it is skipped when already elevated and in an unattended run, and a Direct run that cannot
 self-elevate (including a session with no interactive desktop) shows none and prints the
 manual-elevation fallback; a Watch broker launch does not consult self-elevation and shows it in
-every attended unelevated run. Verbs call the library through `internal Func` seams on `SampleHost`
+every attended unelevated run that can reach the broker (not `--producer walk`, except journal growth). Verbs call the library through `internal Func` seams on `SampleHost`
 that `MFTLib.Tests` replaces.
 
 ## Benchmark (C# Console App)

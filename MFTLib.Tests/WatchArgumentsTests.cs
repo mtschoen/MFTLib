@@ -87,6 +87,32 @@ public class WatchArgumentsTests
     }
 
     [TestMethod]
+    [DataRow(new[] { "scan", "C" }, true)]
+    [DataRow(new[] { "scan", "C", "--producer", "automatic" }, true)]
+    [DataRow(new[] { "scan", "C", "--producer", "mft" }, true)]
+    [DataRow(new[] { "scan", "C", "--producer", "walk" }, false)]
+    [DataRow(new[] { "C" }, true)]
+    [DataRow(new[] { "C", "--producer", "walk" }, false)]
+    [DataRow(new[] { "watch", "C", "--producer", "automatic" }, true)]
+    [DataRow(new[] { "watch", "C", "--producer", "mft" }, true)]
+    [DataRow(new[] { "watch", "C", "--producer", "WALK" }, false)]
+    [DataRow(new[] { "rescan", "C" }, true)]
+    [DataRow(new[] { "rescan", "C", "--producer", "mft" }, true)]
+    [DataRow(new[] { "rescan", "C", "--producer", "walk" }, false)]
+    [DataRow(new[] { "journal", "C" }, true)]
+    [DataRow(new[] { "journal", "C", "--producer", "mft" }, true)]
+    [DataRow(new[] { "journal", "C", "--producer", "walk" }, false)]
+    [DataRow(new[] { "journal", "C", "--producer", "walk", "--maximum-recommended" }, false)]
+    // Journal growth goes through the broker whichever producer opened the root.
+    [DataRow(new[] { "journal", "C", "--producer", "walk", "--maximum-size", "64", "--allocation-delta", "8" }, true)]
+    public void Need_FollowsWhetherTheRunCanReachTheBroker(string[] arguments, bool launchesBroker)
+    {
+        Assert.IsTrue(WatchArguments.TryParse(arguments, out var parsed, out var error), error);
+
+        Assert.AreEqual(launchesBroker ? ElevationNeed.BrokerLaunch : ElevationNeed.None, parsed!.Need);
+    }
+
+    [TestMethod]
     public void Usage_NamesEveryVerb()
     {
         foreach (var name in WatchVerbs.Names.Keys)
@@ -98,8 +124,8 @@ public class WatchArgumentsTests
     [TestMethod]
     public void Usage_QualifiesTheUnattendedDefaultAsElevated()
     {
-        Assert.Contains($"an unattended elevated one for {WatchArguments.DefaultSeconds} seconds", WatchArguments.Usage);
-        Assert.Contains("an unattended run that is not elevated exits 1 without watching", WatchArguments.Usage);
+        Assert.Contains($"an unattended elevated or --producer walk one for {WatchArguments.DefaultSeconds} seconds", WatchArguments.Usage);
+        Assert.Contains("an unattended run that is not elevated and not --producer walk exits 1 without watching", WatchArguments.Usage);
     }
 
     [TestMethod]

@@ -263,7 +263,8 @@ another root. An empty line or end of input stops; `--seconds N` keeps a timed r
 beneath it. MFT scans ignore it, so on NTFS pass `--producer walk`.
 
 Run the compiled executables so they can request elevation. Set `MFTLIB_SAMPLE_UNATTENDED=1`
-to suppress the elevation dialog and UAC prompt. If the command requires elevation and the
+to suppress the elevation dialog and UAC prompt. A Watch run with `--producer walk` needs no elevation,
+except `journal` with `--maximum-size`. If the command requires elevation and the
 process is not elevated, it reports that elevation was skipped and exits 1.
 
 ## Where to go next
