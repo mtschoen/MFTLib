@@ -166,6 +166,17 @@ CURL
         exit 1
     fi
 
+    local forged_commit
+    git checkout -q --detach "$measured"
+    : > "$GITHUB_OUTPUT"
+    for forged_commit in '' 0000000000000000000000000000000000000000; do
+        if SOURCE_COMMIT="$forged_commit" bash "$root/scripts/publish-test-report-summary.sh" 2> /dev/null; then
+            echo 'A missing or different run commit must fail the summary.' >&2
+            exit 1
+        fi
+    done
+    [[ ! -s "$GITHUB_OUTPUT" ]]
+
     export WORKFLOW_RUN=30
     CREATED_AT=2026-12-07T12:30:00Z
     git checkout -q --detach "$measured"
