@@ -114,7 +114,8 @@ sealed class WalkProducer
         cancellationToken.ThrowIfCancellationRequested();
 
         var workers = Math.Min(maximumWorkers, Environment.ProcessorCount);
-        if (!TryWriteRowGrowing(ref writer, 0, Options.RootDirectory, ReadRootColumns(Options.RootDirectory, Options.DirectorySource)))
+        if (!TryWriteRowGrowing(ref writer, 0, PlatformFinalPath.StripDosPrefix(Options.RootDirectory),
+                ReadRootColumns(Options.RootDirectory, Options.DirectorySource)))
         {
             return;
         }
@@ -178,7 +179,7 @@ sealed class WalkProducer
             CommitDirectory(completed, ref writer, pending, ref state.NextRow, ref state.SkippedCount, cancellationToken);
             progress?.Report(new IndexScanProgress(Options.Root, IndexScanPhase.Walking, state.NextRow)
             {
-                CurrentDirectory = completed.Directory.Path
+                CurrentDirectory = PlatformFinalPath.StripDosPrefix(completed.Directory.Path)
             });
 
             if (writer.CapacityExhausted)

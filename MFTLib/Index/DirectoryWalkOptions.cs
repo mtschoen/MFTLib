@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MFTLib.NativeInterop;
 
 namespace MFTLib.Index;
 
@@ -29,8 +30,10 @@ public sealed record DirectoryWalkOptions
 
     /// <summary>
     ///     Fully qualified directory paths that are recorded but not entered. A directory is pruned when its
-    ///     full path equals one of these after <see cref="Path.GetFullPath(string)" /> and
-    ///     <see cref="Path.TrimEndingDirectorySeparator(string)" />, so everything beneath it is skipped too.
+    ///     full path equals one of these once separators, relative segments, a trailing separator and
+    ///     existing 8.3 names are resolved, so everything beneath it is skipped too. Names compare as spelled: on Windows <c>C:\x\dir </c> with its final
+    ///     space prunes that folder, not its sibling <c>dir</c>, with or without the extended-length prefix
+    ///     (<c>\\?\C:\x\dir </c>).
     ///     For an aliased root, a path at or under the configured root is rebased onto the resolved root;
     ///     a path outside the configured root has no effect. <see cref="FileIndex.OpenAsync" />
     ///     rejects a null collection and a null, blank, relative or unpaired-surrogate path.
@@ -87,12 +90,17 @@ public sealed record DirectoryWalkOptions
     internal string[] PathsWithin(RootKey configuredRoot, string rootDirectory)
     {
         var root = NormalizePath(rootDirectory);
-        var configured = configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString());
+        // Compared without the extended-length prefix, so a path as named and the same path as rendered both match.
+        var configured = PlatformFinalPath.StripDosPrefix(
+            configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString()));
         var configuredWithSeparator = Path.EndsInDirectorySeparator(configured) ? configured : configured + Path.DirectorySeparatorChar;
         var comparison = DirectoryPathPolicy.Comparison;
         return [.. PrunedDirectoryPaths
+            .Select(PlatformFinalPath.StripDosPrefix)
             .Where(path => string.Equals(path, configured, comparison) || path.StartsWith(configuredWithSeparator, comparison))
-            .Select(path => NormalizePath(Path.Combine(root, Path.GetRelativePath(configured, path))))];
+            .Select(path => path.Length <= configuredWithSeparator.Length
+                ? root
+                : Path.Join(root, path.AsSpan(configuredWithSeparator.Length)))];
     }
 
     /// <summary>
@@ -100,6 +108,47 @@ public sealed record DirectoryWalkOptions
     ///     volume root's, so two spellings of one directory compare equal.
     /// </summary>
     internal static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    /// <summary>
+    ///     <see cref="NormalizePath" /> for a path whose names must stay as spelled: on Windows it resolves separators,
+    ///     relative segments and existing 8.3 names, and keeps the spaces and periods that
+    ///     <see cref="Path.GetFullPath(string)" /> drops.
+    /// </summary>
+    static string ResolveLiterally(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        if (!OperatingSystem.IsWindows() || string.Equals(fullPath, path, StringComparison.Ordinal))
+        {
+            return Path.TrimEndingDirectorySeparator(fullPath);
+        }
+
+        var root = Path.GetPathRoot(path.AsSpan()).ToString();
+        var names = new List<string>();
+        foreach (var name in path[root.Length..].Split(SeparatorCharacters, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (name == "..")
+            {
+                names.RemoveRange(Math.Max(0, names.Count - 1), Math.Min(1, names.Count));
+            }
+            else if (name != ".")
+            {
+                names.Add(name);
+            }
+        }
+
+        var resolved = Path.GetFullPath(root);
+        foreach (var name in names)
+        {
+            resolved = Path.Join(resolved, name);
+            if (name.Contains('~') &&
+                HandleBoundFile.LongPathOf(PlatformFinalPath.ToHostPath(resolved)) is { } longPath)
+            {
+                resolved = PlatformFinalPath.StripDosPrefix(longPath);
+            }
+        }
+
+        return Path.TrimEndingDirectorySeparator(resolved);
+    }
 
     static string[] AdmitNames(IReadOnlyCollection<string>? names)
     {
@@ -177,7 +226,7 @@ public sealed record DirectoryWalkOptions
                     nameof(paths));
             }
 
-            copy.Add(NormalizePath(path));
+            copy.Add(ResolveLiterally(path));
         }
 
         return [.. copy];

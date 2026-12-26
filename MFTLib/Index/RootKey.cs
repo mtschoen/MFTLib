@@ -44,7 +44,11 @@ public readonly record struct RootKey : IComparable<RootKey>
 
     /// <summary>Creates a key from a fully qualified directory path, detecting a Windows volume root.</summary>
     /// <exception cref="ArgumentException">
-    ///     The path is blank, relative, not well-formed UTF-16, or longer than 1,981 UTF-16 code units after normalization.
+    ///     The path is blank, relative, not well-formed UTF-16, longer than 1,981 UTF-16 code units after normalization,
+    ///     or normalizes to text that names another folder. On Windows a last name ending in a space or a period, followed
+    ///     by a separator, does that, and so does any earlier name ending in a single period; the extended-length form
+    ///     (<c>\\?\C:\...</c>) names such a folder. The key keeps that form; entry paths render without the prefix. A last name with no separator after it loses its final spaces and
+    ///     periods without an exception, as in every Windows program.
     /// </exception>
     public static RootKey FromDirectory(string path) => FromDirectory(path, out _);
 
@@ -56,7 +60,7 @@ public readonly record struct RootKey : IComparable<RootKey>
             throw new ArgumentException("The root directory path must be fully qualified.", nameof(path));
         }
 
-        normalizedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        normalizedPath = Normalize(path);
         if (!WellFormedText.IsWellFormed(normalizedPath))
         {
             throw new ArgumentException("The root directory path must be well-formed UTF-16.", nameof(path));
@@ -67,9 +71,67 @@ public readonly record struct RootKey : IComparable<RootKey>
                 $"The normalized root directory path cannot exceed {MaximumTextUnits} UTF-16 code units.", nameof(path));
         }
 
+        if (!string.Equals(Normalize(normalizedPath), normalizedPath, StringComparison.Ordinal) ||
+            LosesAPeriod(path, normalizedPath))
+        {
+            throw new ArgumentException(
+                "The root directory path cannot be kept as named: Windows drops the spaces or periods that end one of " +
+                "its names. Use the extended-length (\\\\?\\) form.", nameof(path));
+        }
+
         return OperatingSystem.IsWindows() && VolumeKey.TryParse(normalizedPath, out var volume)
             ? new RootKey(volume)
             : new RootKey(normalizedPath);
+    }
+
+    /// <summary>
+    ///     Whether normalizing dropped the single period that ends a name followed by a separator (<c>dir.\</c> becomes
+    ///     <c>dir\</c>), which the normalized text no longer shows. A name that a later <c>..</c> removes does not count.
+    /// </summary>
+    static bool LosesAPeriod(string path, string normalizedPath)
+    {
+        // An extended-length path is never rewritten, so it always leaves here.
+        if (!OperatingSystem.IsWindows() ||
+            string.Equals(Path.TrimEndingDirectorySeparator(path), normalizedPath, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var losses = new Stack<bool>();
+        var remaining = path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length);
+        for (var end = remaining.IndexOfAny('\\', '/'); end >= 0; end = remaining.IndexOfAny('\\', '/'))
+        {
+            var name = remaining[..end];
+            remaining = remaining[(end + 1)..];
+            if (name is "..")
+            {
+                losses.TryPop(out _);
+            }
+            else if (name is not ("" or "."))
+            {
+                losses.Push(name is [.., not '.', '.']);
+            }
+        }
+
+        if (remaining is "..")
+        {
+            losses.TryPop(out _);
+        }
+
+        return losses.Contains(true);
+    }
+
+    static string Normalize(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (PathTooLongException exception)
+        {
+            // Windows refuses a very long path before the key's own length limit can be judged.
+            throw new ArgumentException("The root directory path is too long for this platform.", nameof(path), exception);
+        }
     }
 
     /// <summary>Parses a volume spec as a volume or any other valid full path as a normalized directory.</summary>

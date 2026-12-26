@@ -12,7 +12,8 @@ sealed record ResolvedRoot
 
     /// <summary>
     ///     The normalized host path of the root: the volume root for a volume key, the directory for a directory key,
-    ///     the virtual dump root for a dump.
+    ///     the virtual dump root for a dump. A directory only its extended-length form names keeps that form, so every
+    ///     read of the host opens the right folder; <see cref="RenderedDirectory" /> is what its rows render under.
     /// </summary>
     public required string RootDirectory { get; init; }
 
@@ -52,8 +53,14 @@ sealed record ResolvedRoot
     /// </summary>
     public RootKey BlockRoot => Kind.ProducerKind == ProducerKind.Mft && Volume is { } volume ? volume : Root;
 
+    /// <summary>
+    ///     The root's path in the one form entry paths render and match in, for an MFT view and a walk alike:
+    ///     <see cref="RootDirectory" /> without the extended-length prefix of a drive or share path.
+    /// </summary>
+    public string RenderedDirectory => PlatformFinalPath.StripDosPrefix(RootDirectory);
+
     /// <summary>The root that entry paths render under: the volume root for an MFT block, the walked root otherwise.</summary>
-    public string RenderRootDirectory => Kind.ProducerKind == ProducerKind.Mft ? VolumeRootDirectory ?? RootDirectory : RootDirectory;
+    public string RenderRootDirectory => Kind.ProducerKind == ProducerKind.Mft ? VolumeRootDirectory ?? RenderedDirectory : RenderedDirectory;
 
     /// <summary>The same root served by a walk because the MFT could not be used for <paramref name="reason" />.</summary>
     public ResolvedRoot AsWalk(MftUnavailableReason reason) =>

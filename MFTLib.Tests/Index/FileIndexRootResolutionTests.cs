@@ -236,8 +236,26 @@ public sealed class FileIndexRootResolutionTests
     [DataRow(@"\\?\D:\", @"D:\")]
     [DataRow(@"\\?\UNC\server\share\dir", @"\\server\share\dir")]
     [DataRow(@"C:\plain", @"C:\plain")]
+    [DataRow(@"\\?\Volume{0}\dir", @"\\?\Volume{0}\dir")]
+    [DataRow(@"\\?\GLOBALROOT\Device\HarddiskVolume1\dir", @"\\?\GLOBALROOT\Device\HarddiskVolume1\dir")]
+    [DataRow(@"\\?\C:", @"\\?\C:")]
     public void StripDosPrefix_MapsTheFinalPathToAHostPath(string finalPath, string expected) =>
         Assert.AreEqual(expected, PlatformFinalPath.StripDosPrefix(finalPath));
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(@"C:\", @"C:\")]
+    [DataRow(@"C:\work\src\", @"C:\work\src")]
+    [DataRow(@"C:\work\dir ", @"\\?\C:\work\dir ")]
+    [DataRow(@"C:\work\dir \", @"\\?\C:\work\dir ")]
+    [DataRow(@"C:\work\x.\sub", @"\\?\C:\work\x.\sub")]
+    [DataRow(@"\\server\share\dir", @"\\server\share\dir")]
+    [DataRow(@"\\server\share\dir ", @"\\?\UNC\server\share\dir ")]
+    [DataRow(@"unrooted\dir ", @"unrooted\dir ")]
+    [DataRow(@"\\.\C:\work\dir ", @"\\.\C:\work\dir ")]
+    public void ToHostPath_PrefixesOnlyAFullPathThatNormalizationRewrites(string literalPath, string expected) =>
+        Assert.AreEqual(expected, PlatformFinalPath.ToHostPath(literalPath));
 
     [TestMethod]
     [DataRow(false)]
@@ -356,13 +374,13 @@ public sealed class FileIndexRootResolutionTests
     }
 
     // Removes only the link, not its target, so the temporary directory's recursive delete never crosses it.
-    sealed class LinkRemoval(string link) : IDisposable
+    internal sealed class LinkRemoval(string link) : IDisposable
     {
         public void Dispose() => Directory.Delete(link);
     }
 
     // A junction on Windows (no privilege needed, unlike a symbolic link) and a symbolic link elsewhere.
-    static void CreateLink(string link, string target)
+    internal static void CreateLink(string link, string target)
     {
         if (!OperatingSystem.IsWindows())
         {

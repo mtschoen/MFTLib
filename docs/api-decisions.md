@@ -1586,6 +1586,11 @@ throws. The result is read once per open: a re-targeted link needs a reopen. Cac
 back at a local drive stay distinct roots, and no volume-serial plus file-ID identity is used. **Revisit only if:**
 consumers need alias detection beyond the path (hard links, shares).
 
+Added 2026-12-26 by the implementation of issue 1663, not part of the owner's ruling: when Windows normalization would
+rewrite the mapped path, because a name ends in a space or a period, the host path keeps its `\\?\` or `\\?\UNC\`
+prefix. The volume facts and a walk read the host through that path. `RootDirectory`, the matchable prefix `Find` and set
+containment use, and the set's duplicate check use the form entry paths render, which has no such prefix.
+
 Callback reentrancy is one process-wide rule, not a per-index one: a lifecycle call (`StartWatchingAsync`, `StopWatchingAsync`,
 `RescanAsync`, `DisposeAsync`, an unsettled `WaitForCatchUpAsync`) from inside a `Changed`, `WatchFaulted` or
 `WatchStateChanged` handler of any `FileIndex` throws `InvalidOperationException`, whichever index the call names, because separated indices

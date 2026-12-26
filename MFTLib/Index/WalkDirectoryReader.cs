@@ -94,8 +94,8 @@ sealed class WalkDirectoryReader
             }
             else
             {
-                var fullPath = Path.Join(directory.Path, entry.Name);
-                canDescend = !_prunedPaths.Contains(DirectoryWalkOptions.NormalizePath(fullPath));
+                // Literal on both sides: normalizing here would confuse "dir " with its sibling "dir".
+                canDescend = !_prunedPaths.Contains(Path.Join(directory.Path, entry.Name));
             }
         }
 

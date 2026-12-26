@@ -139,8 +139,25 @@ columnar block format and query engine; see `docs/index-format.md`.
 a trimmed ASCII letter, an optional colon, and an optional final slash or backslash, returning a
 normalized key. Invalid input returns false with the default key. `RootKey` is what the index holds:
 a `VolumeKey` or a normalized directory path (`RootKey.FromDirectory`, `RootKey.TryParse`), widened
-implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and no `Letter`. The
-open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
+implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and no `Letter`. A
+directory path whose normalized text normalizes again to something else is refused: on Windows
+`...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. A name ending in a
+single period before a separator (`...\dir.\`, `...\dir.\sub`) is refused too, because Windows drops
+that period. A path with no trailing separator is read as every Windows program reads it, so
+`...\dir ` still names `dir`.
+
+The extended-length form `\\?\C:\...\dir ` names such a folder. At open every directory root becomes
+its final path, links followed; one that normalization would rewrite is read from the host in its
+extended-length form (`PlatformFinalPath.ToHostPath`), so a link to such a folder, or a link or 8.3
+name above it, reaches the real folder through the MFT or a walk alike. Entry paths have one form
+whichever way the root was named and produced: a drive or share path without the `\\?\` prefix, and
+the drive letter as Windows reports it, so `\\?\c:\...\dir ` renders `C:\...\dir \...`. A root whose final
+path cannot be resolved and that only a device path names (`\\?\Volume{...}\...`) keeps its prefix, which
+is part of the path. `Find`, set containment and `IndexScanProgress.CurrentDirectory` use that form;
+pruned paths compare names as spelled, with or without the prefix. `FileEntry.Open` adds the prefix
+again where it is needed; a consumer that opens a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
+
+The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and
 key-bearing record initializers.
 

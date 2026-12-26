@@ -56,7 +56,7 @@ internal sealed partial class CanonicalCacheSlot
                     return new WarmStartResult(null, BlockValidationResult.InvalidNameDescriptor);
                 }
 
-                if (!NameMatching.EqualsName(cachedRoot, resolved.RootDirectory, caseSensitive: DirectoryPathPolicy.IsCaseSensitive))
+                if (!NameMatching.EqualsName(cachedRoot, resolved.RenderedDirectory, caseSensitive: DirectoryPathPolicy.IsCaseSensitive))
                 {
                     block.Dispose();
                     DiscardRejectedBlock(writes, path, $"cache validation failed: {BlockValidationResult.WrongRootDirectory}");

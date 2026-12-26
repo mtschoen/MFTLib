@@ -79,8 +79,10 @@ static class RootResolution
     /// <summary>
     ///     The host path a directory root is read, indexed and matched under: its final path with every junction,
     ///     symbolic link and mount point followed, so two keys for one folder resolve alike and the volume facts are
-    ///     those of the volume that really holds the folder. A directory missing at open keeps the path as named (the root
-    ///     settles Offline, is never rescanned and gets no resolved path; a reopen resolves it); a failed resolution keeps it too and reports the reason once to
+    ///     those of the volume that really holds the folder. A final path that Windows normalization would rewrite is kept
+    ///     in its extended-length form (<see cref="PlatformFinalPath.ToHostPath" />). A directory missing at open keeps the path as named (the root
+    ///     settles Offline, is never rescanned and gets no resolved path; a reopen resolves it); a failed resolution
+    ///     keeps it too and reports the reason once to
     ///     <see cref="FileIndexOptions.Diagnostics" />. Never throws.
     /// </summary>
     static string ResolveDirectory(FileIndexOptions prepared, RootKey root, string named)
@@ -91,21 +93,14 @@ static class RootResolution
         }
 
         var resolution = (prepared.FinalPath ?? PlatformFinalPath.Resolve)(named);
-        if (resolution.Path is { } finalPath)
+        if (resolution.Path is { } finalPath && Path.IsPathFullyQualified(finalPath))
         {
-            try
-            {
-                _ = RootKey.FromDirectory(finalPath, out var normalized);
-                return normalized;
-            }
-            catch (ArgumentException exception)
-            {
-                resolution = new FinalPathResolution(null, exception.Message);
-            }
+            return PlatformFinalPath.ToHostPath(finalPath);
         }
 
         DiagnosticsReport.Send(prepared.Diagnostics,
-            $"Root {root}: its final path could not be resolved ({resolution.Failure}); the path as named is used.");
+            $"Root {root}: its final path could not be resolved " +
+            $"({resolution.Failure ?? $"'{resolution.Path}' is not a full path"}); the path as named is used.");
         return named;
     }
 }
