@@ -223,7 +223,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       request and refused-start fault with a successful result. A manual rescan's failed restart
       retains a faulted instance with a RescanRestart copy on each requesting view, returned once by its stop as Failed.
       Last-detach disposal cancels and drains all instances and recovery work without
-      throwing a watch fault.
+      throwing a watch fault. A withdrawal of the last request that leaves the scan open (a stop, a cancelled
+      start, or the disposal of one of several views) supersedes a recovery and waits only for the watch's own drain: a
+      recovery scan already producing is not cancelled, can still publish its block for the remaining views, and
+      restarts no watch.
     - **Open and scan progress**: `OpenAsync` settles the configured root before returning the index or throwing.
       Open-time catch-up retries and the exhausted root's `Ready` unresumable block follow
       [checkpoint loss](checkpoint-loss.md). A warm adoption, the cold open's scan, a rescan and a recovery

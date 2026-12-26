@@ -34,12 +34,15 @@ public sealed partial class FileIndex
                     cancellationFailure = ExceptionDispatchInfo.Capture(exception);
                 }
                 WatchHandoff handoff;
+                Task recoveries;
                 lock (StateLock)
                 {
-                    handoff = PrepareDisposalLocked();
+                    handoff = WithdrawEveryRequestLocked();
+                    recoveries = Task.WhenAll(_recoveryCompletions);
                 }
                 RaiseWatchStateChanged();
                 await handoff.DrainAsync().ConfigureAwait(false);
+                await recoveries.ConfigureAwait(false);
                 await DrainRescansAsync().ConfigureAwait(false);
                 await LifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 Hooks.LifecycleGatesTakenForDisposal?.Invoke();

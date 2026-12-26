@@ -50,7 +50,7 @@ public sealed partial class FileIndex
                     view.WithdrawalDrain = null;
                     return Task.CompletedTask;
                 }
-                handoff = PrepareDisposalLocked();
+                handoff = WithdrawEveryRequestLocked();
                 view.WithdrawalDrain = handoff.Drained;
             }
             RaiseWatchStateChanged();
@@ -70,11 +70,12 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Prepares this root for disposal under <see cref="StateLock" />. Cancels any pending
-        ///     restart waiter, clears active recovery, retires the current instance, and gathers
-        ///     the watch drain and any in-flight recovery tasks.
+        ///     Leaves the watch unwanted: cancels any pending restart waiter, supersedes active recovery and
+        ///     retires the current instance, returning the watch's drain. A superseded recovery can still be
+        ///     scanning, uncancelled, for the views that stay, so only the scan's own teardown waits for it. The
+        ///     caller holds <see cref="StateLock" />.
         /// </summary>
-        WatchHandoff PrepareDisposalLocked()
+        WatchHandoff WithdrawEveryRequestLocked()
         {
             _consumerStart = null;
             _requests.Clear();
@@ -82,14 +83,9 @@ public sealed partial class FileIndex
             CancelRestartPendingWaiterLocked();
             ClearRecoveryLocked();
             var retired = RetireCurrentLocked();
-            var drains = new List<Task>(_recoveryCompletions);
-            if ((retired ?? _retiring) is { } draining)
-            {
-                drains.Add(draining.Drained);
-            }
-
+            var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;
             NoteWatchStateLocked();
-            return new WatchHandoff(retired, Task.WhenAll(drains));
+            return new WatchHandoff(retired, drain);
         }
 
         /// <summary>
