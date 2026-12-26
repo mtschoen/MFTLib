@@ -708,12 +708,19 @@ jobs:
       needs.linux-coverage.result == 'success' &&
       (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
       ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 10
+    env:
+      # Windows Python otherwise reads and writes text in the machine's code page.
+      PYTHONUTF8: '1'
     outputs:
       failures: ${{ steps.floor.outputs.failures }}
     steps:
       - uses: actions/checkout@v4
+      # PYTHON_COMMAND is this host's Python 3 (Windows runners have python and no python3).
+      - name: Select the host Python
+        shell: bash
+        run: bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"
       - name: Download the Windows coverage artifact
         if: needs.windows-coverage.result == 'success'
         uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7
@@ -738,11 +745,12 @@ jobs:
             *) echo "Unexpected Windows job result: $WINDOWS_RESULT" >&2; exit 1 ;;
           esac
           status=0
-          python3 -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json "${windows_arguments[@]}" \
+          "$PYTHON_COMMAND" -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json "${windows_arguments[@]}" \
             --linux-artifact "$RUNNER_TEMP/floor-linux" > "$RUNNER_TEMP/coverage-floor.txt" || status=$?
           cat "$RUNNER_TEMP/coverage-floor.txt"
           if [[ -s "$RUNNER_TEMP/coverage-floor.txt" ]]; then
-            printf 'failures=%s\n' "$(paste -sd ';' "$RUNNER_TEMP/coverage-floor.txt")" >> "$GITHUB_OUTPUT"
+            # Windows Python ends lines with a carriage return.
+            printf 'failures=%s\n' "$(tr -d '\r' < "$RUNNER_TEMP/coverage-floor.txt" | paste -sd ';' -)" >> "$GITHUB_OUTPUT"
           fi
           exit "$status"
 
@@ -751,7 +759,7 @@ jobs:
   # the native C++ library or running the full test suite.
   docs:
     if: (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -767,6 +775,7 @@ jobs:
 
       - name: Restore, build and run agent instruction tests (managed only)
         if: steps.changed-files.outputs.pin_only != 'true' && steps.changed-files.outputs.verified_run == ''
+        shell: bash
         run: bash scripts/test-agent-instructions.sh
 
   # Checks the Release linux-x64 library and packaged MFT dump loading. A pull request that changes none of the build's
@@ -832,7 +841,7 @@ jobs:
 
   report-guard:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -870,13 +879,20 @@ jobs:
       (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 10
+    env:
+      # Windows Python otherwise reads and writes text in the machine's code page.
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           token: ${{ secrets.CI_REPORT_TOKEN }}
+      # PYTHON_COMMAND is this host's Python 3 (Windows runners have python and no python3).
+      - name: Select the host Python
+        shell: bash
+        run: bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"
       - name: Download the Windows coverage artifact
         if: needs.windows-coverage.result == 'success'
         # Gitea-native fork, paired with the upload pin: the stock download action cannot read artifacts uploaded by it.
@@ -913,7 +929,7 @@ jobs:
         run: |
           DECREASES=$(cat "$RUNNER_TEMP/coverage-decreases.txt")
           export DECREASES
-          python3 -B tools/nightly_alert_issue.py decrease
+          "$PYTHON_COMMAND" -B tools/nightly_alert_issue.py decrease
 
       - name: Commit the generated report as test-report-bot
         if: steps.summary.outputs.publish == 'true'
@@ -943,10 +959,17 @@ jobs:
   nightly-alert:
     needs: [windows-coverage, windows-debug, linux-coverage, coverage-floor, docs, linux-package, publish-report]
     if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 5
+    env:
+      # Windows Python otherwise reads and writes text in the machine's code page.
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
+      # PYTHON_COMMAND is this host's Python 3 (Windows runners have python and no python3).
+      - name: Select the host Python
+        shell: bash
+        run: bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"
       - name: File, update or close the nightly failure issue
         shell: bash
         env:
@@ -963,4 +986,4 @@ jobs:
             docs=${{ needs.docs.result }}
             linux-package=${{ needs.linux-package.result }}
             publish-report=${{ needs.publish-report.result }}
-        run: python3 -B tools/nightly_alert_issue.py
+        run: '"$PYTHON_COMMAND" -B tools/nightly_alert_issue.py'

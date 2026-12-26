@@ -164,6 +164,40 @@ def check_timings(checks, core):
     )
 
 
+# The cheap gate jobs, which either operating system takes.
+LIGHT_JOBS = (
+    "docs",
+    "report-guard",
+    "coverage-floor",
+    "publish-report",
+    "nightly-alert",
+)
+
+
+def check_light_jobs(checks, jobs):
+    """Every step runs in Bash, and Python is the one the host step found, never a system's spelling."""
+    for job_name in LIGHT_JOBS:
+        job = jobs[job_name]
+        checks.equal(
+            "platform-agnostic-light", job.get("runs-on"), f"{job_name} runner label"
+        )
+        uses_python = False
+        for item in job["steps"]:
+            if "run" not in item:
+                continue
+            label = f"{job_name} step '{item.get('name')}'"
+            checks.equal("bash", item.get("shell"), f"{label} shell")
+            for tool in ("pwsh", "python3 ", "python -", "jq "):
+                checks.absent(item["run"], tool, label)
+            uses_python = uses_python or "$PYTHON_COMMAND" in item["run"]
+        if uses_python:
+            checks.equal(
+                'bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"',
+                command(step(job, "Select the host Python")),
+                f"{job_name} host Python",
+            )
+
+
 def check_core(checks, jobs):
     for identifier, name in DISPLAY_NAMES.items():
         checks.equal(name, jobs[identifier].get("name"), f"{identifier} display name")
@@ -173,3 +207,4 @@ def check_core(checks, jobs):
     check_test_run(checks, core)
     check_advisory_coverage(checks, jobs)
     check_timings(checks, core)
+    check_light_jobs(checks, jobs)
