@@ -73,10 +73,14 @@ public partial class BenchmarkRunnerTests
         Assert.IsEmpty(Directory.GetFileSystemEntries(cache));
     }
 
+    // Refusals happen before a reading matters, so these need no operating system memory counters.
+    static ScenarioMemoryCapture FixedMemoryCapture() =>
+        new(() => new MemoryReading(1, 1, 1), useOperatingSystemPeak: true, new FakeTimeProvider());
+
     [TestMethod]
     public async Task MeasureIndexMemory_AnotherScenarioName_IsRefused()
     {
-        await using var capture = new ScenarioMemoryCapture();
+        await using var capture = FixedMemoryCapture();
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             BenchmarkRunner.MeasureIndexMemoryAsync(
                 new ScenarioMemoryRequest("native-parse-timings", _directory, 1, ValidIndexInput(_directory)), capture));
@@ -104,7 +108,7 @@ public partial class BenchmarkRunnerTests
     [DataRow(false)]
     public async Task MeasureNativeAndWalkMemory_AnotherScenarioName_IsRefused(bool native)
     {
-        await using var capture = new ScenarioMemoryCapture();
+        await using var capture = FixedMemoryCapture();
         var request = new ScenarioMemoryRequest("exact-search", _directory, 1, null, native ? 0u : 1u);
 
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => native

@@ -1,3 +1,4 @@
+using MFTLib.NativeInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.TestSupport;
@@ -19,13 +20,23 @@ public sealed class RunTemporaryRoot
     [AssemblyInitialize]
     public static void Redirect(TestContext _)
     {
-        // Short, because Linux socket paths under it have a length budget, and outside the guarded prefixes.
-        Current = Path.Combine(Path.GetTempPath(), "mft-run-" + Guid.NewGuid().ToString("N")[..8]);
+        // Short, because Unix socket paths under it have a length budget, and outside the guarded prefixes.
+        Current = Path.Combine(AmbientTemporaryPath(), "mft-run-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Current);
         foreach (var variable in Variables)
         {
             Environment.SetEnvironmentVariable(variable, Current);
         }
+    }
+
+    // macOS keeps temp under /var, a link to /private/var. Tests compare paths they build with paths the library
+    // resolved, so the run's root is the resolved spelling; tests about links make their own.
+    static string AmbientTemporaryPath()
+    {
+        var path = Path.GetTempPath();
+        return OperatingSystem.IsMacOS()
+            ? PosixPath.RealPath(path, out var error) ?? throw new IOException($"realpath of {path} failed with errno {error}.")
+            : path;
     }
 
     [AssemblyCleanup]
