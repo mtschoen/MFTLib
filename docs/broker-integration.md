@@ -128,7 +128,7 @@ A root the volume itself rules out (a platform without an MFT, a non-local volum
 not NTFS) reports that earlier volume reason instead, under `Automatic` and under `MftOnly`, whether or not a source
 is present; `NoMftSource` is the last eligibility fact, so it names a missing source only where a source could help.
 A rescan cannot recover the root while the source remains null. Usable cached
-blocks still open, and a failed rescan retains an existing block. Enumeration
+blocks still open, and a failed rescan retains an existing block. Walk
 roots ignore the source. Watch start reports `NotApplicable`, carries no
 failure exception, and records no watch request.
 
@@ -148,12 +148,12 @@ default, scans the MFT through `MftSource` when the volume is eligible and other
 var roots = new RootKey[]
 {
     new VolumeKey('C'),
-    RootKey.FromDirectory(enumerationRoot)
+    RootKey.FromDirectory(walkRoot)
 };
 ```
 
 A broker launch that the user declines or that times out is an eligibility reason at an open's cold scan
-(`ElevationDeclined`, `BrokerUnavailable`), so `Automatic` walks. A failed MFT scan never falls back to a directory walk. Enumeration roots accept a null
+(`ElevationDeclined`, `BrokerUnavailable`), so `Automatic` walks. A failed MFT scan never falls back to a directory walk. Walk roots accept a null
 `MftSource` and report `Watch.IsSupported == false`; a watch start reports `NotApplicable` for
 them, and `RescanAsync` refreshes them.
 

@@ -17,7 +17,7 @@ leaves the file in place for a writing open to rebuild.
 
 ## Scan diagnostics
 
-`RootBlockStatus.AccessDeniedSubtreeCount` counts subtrees the enumeration producer could
+`RootBlockStatus.AccessDeniedSubtreeCount` counts subtrees the walk producer could
 not enter during the scan that built the block, including directories that vanished before entry.
 The header stores it, so a warm start reports the count of the scan that built the block.
 `RootBlockStatus.SkippedRecordCount` counts records the MFT producer could not place,
@@ -190,7 +190,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | --- | --- | --- | --- |
 | 0 | magic | u32 | `MLIX`, stored as `0x58494C4D` |
 | 4 | format version | u32 | Mismatch means discard and rescan |
-| 8 | producer kind | u32 | 1 = MFT, 2 = enumeration |
+| 8 | producer kind | u32 | 1 = MFT, 2 = walk |
 | 12 | flags | u32 | 1 = complete, 2 = capacity exhausted |
 | 16 | volume serial | u64 | The full serial the file system reports; compared in all 64 bits |
 | 24 | scan timestamp | i64 | UTC ticks |
@@ -198,7 +198,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 36 | slot capacity | u32 | Rows region size, in rows |
 | 40 | name pool used | u32 | Bytes |
 | 44 | name pool capacity | u32 | Bytes |
-| 48 | USN journal identifier | u64 | Zero for enumeration blocks |
+| 48 | USN journal identifier | u64 | Zero for walk blocks |
 | 56 | USN next USN | i64 | |
 | 64 | generation | u64 | Change version: bumped once per applied mutation prefix that changes rows or emits changes (once per mutating batch normally, or once per mutating prefix when a refusal splits a batch across growth, parking, or a skipped unstorable record; a watch growth copies the current generation unchanged); a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
 | 72 | live row count | u32 | Rows in use and neither tombstoned nor delete-pending; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
@@ -206,7 +206,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
 | 84 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
 | 88 | scan shape | u64 | Library identity of the row-shaping options; see [Scan shape](#scan-shape) |
-| 96 | access-denied subtree count | u32 | Subtrees the enumeration producer could not enter; zero for MFT blocks |
+| 96 | access-denied subtree count | u32 | Subtrees the walk producer could not enter; zero for MFT blocks |
 | 100 | name entry count | u32 | Published entries, excluding entry zero |
 | 104 | name entry capacity | u32 | Allocatable entries `E`, excluding entry zero; from `S` in the volume plan (at most `S`), or larger after independent growth |
 | 108 | bucket count | u32 | `max(1024, ceil(E / 4))` rounded up to a power of two |
@@ -214,7 +214,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 116 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count |
 | 120 | delta entry count | u32 | Published delta entries, excluding entry zero; at most `D` |
 | 124 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
-| 128 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
+| 128 | root row | u32 | Row index of the indexed root; 0 for walk, normally 5 for MFT |
 
 The format version is 14. The declared header ends at byte 132 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
@@ -277,7 +277,7 @@ flushes either. A cached block flushes, and so does a section the broker opened 
 [watch growth](watch-lifetime.md) publishes its replacement before the flush, so the file in the canonical slot stays
 incomplete until the background flush ends. The running index does not read the flag of the block it publishes.
 
-The root row is a row index, not a producer-independent constant. Enumeration
+The root row is a row index, not a producer-independent constant. Walk
 blocks assign the configured starting directory, which can be any directory and not
 only a volume root, to row 0. MFT blocks preserve NTFS record indexes, so the
 volume root is normally row 5. Readers begin root lookup and path descent
@@ -333,9 +333,9 @@ u32 (`MatchTimeout` is excluded).
 | Producer | Canonical encoding, in order |
 | --- | --- |
 | MFT | producer kind u32 (1); `MftScanOptions.IncludeFreed` flag |
-| Enumeration | producer kind u32 (2); pruned directory names; pruned directory attributes u32; `PruneDotDirectories` flag; pruned directory paths; pruned directory name patterns |
+| Walk | producer kind u32 (2); pruned directory names; pruned directory attributes u32; `PruneDotDirectories` flag; pruned directory paths; pruned directory name patterns |
 
-For an enumeration block, exact pruned names and pruned paths fold to upper-invariant on
+For a walk block, exact pruned names and pruned paths fold to upper-invariant on
 Windows and stay as given elsewhere, matching the root's path comparison; regex pattern
 text is never folded by the root comparison because each `Regex` carries its own
 `RegexOptions`. Paths are normalized with `Path.GetFullPath` and
@@ -347,7 +347,7 @@ MFT blocks ignore `FileIndexOptions.DirectoryWalk`, including
 `FileIndexOptions.MftSource`; an open with no source computes it as false.
 
 The index computes the expected shape for each root and passes it to the producer in
-`MftBlockProduceRequest.ScanShape`, or writes it itself for an enumeration block. A
+`MftBlockProduceRequest.ScanShape`, or writes it itself for a walk block. A
 custom `MftBlockProducer` copies the value into `BlockFileCreateOptions.ScanShape`, as it
 copies the cache tag; returning a block with another shape is a producer failure.
 `BrokerMftBlockProducer` forwards it through the client-created block target.
@@ -390,7 +390,7 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
 only refreshes the attributes. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root or entry whose
+no usable size remains size-unknown, and a walk root or entry whose
 last-write time cannot be read or represented remains last-write-time-unknown. A last-write range
 query excludes every row flagged last-write-unknown, as a size range query excludes size-unknown rows.
 
@@ -468,7 +468,7 @@ The volume plan clamps the row estimate to 1,717,986,917 rows, then sets slot ca
 25 percent or 65536 rows, whichever is larger. Entry capacity `E` starts at `S` for `S` up to 2,000,000 and adds one entry per five slots beyond that,
 because interning leaves distinct names at 9 to 61 percent of rows (the large volumes sit at the low end). The name byte pool reserves
 `P = pageAlign(max(1 MiB, 24 * S))`, with no second headroom, clamped to 2147479552 bytes (`0x7FFFF000`) so every
-pool span length fits an `int`. One planner serves the MFT and enumeration producers. The reservation is generous:
+pool span length fits an `int`. One planner serves the MFT and walk producers. The reservation is generous:
 measured use is 2.7 to 15.2 bytes per slot.
 
 Delta capacity is `D = max(65536, ceil(S / 8))`: every journal name change consumes one delta entry, so the
@@ -490,7 +490,7 @@ span; the entry capacity clamps at 2147483645, leaving room for the reserved zer
 offsets; the pool clamps at `0x7FFFF000`. Every other region keeps its volume-plan value. For MFT, the index sends
 these minima to the producer, which combines them with fresh volume geometry where that geometry is known.
 
-An enumeration walk grows the same way without starting again: FileIndex creates a replacement at a
+A directory walk grows the same way without starting again: FileIndex creates a replacement at a
 `<block>.growing-<guid>` sibling with only the exhausted regions doubled, and `BlockCopier` copies the used rows,
 sequence numbers, name entries and name bytes into it region to region, with no managed staging. The exhausted block
 is then disposed and deleted, and the replacement is renamed into its place. A delete-on-close block (private or
@@ -547,7 +547,7 @@ builds the posting base from the rewritten rows, so the base name count `B` is t
 the block holds a name identifier: handles hold a row and a sequence number, and every reader resolves a row and its
 name on one mapping ([Query and writer lifetime](query-lifetime.md)), so the renumbering is invisible. The thresholds
 are `WatchGrowthPlan.UnusedNameShareDenominator` (8) and `WatchGrowthPlan.FullNameRegionShareDenominator` (2).
-Enumeration growth always copies verbatim: a walk interns each name for the row it writes and never renames, so it
+Walk growth always copies verbatim: a walk interns each name for the row it writes and never renames, so it
 has no unused names to drop.
 
 A record no growth can store is skipped whole and sets the capacity-exhausted flag: a record or parent number above
@@ -603,7 +603,7 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 | Run only by tests | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the checkers `NamePoolIntegrity` and `PostingIntegrity` in `MFTLib.Tests/TestSupport` |
 
 Nothing is rebuilt or rehashed at open: `BlockFile.Open` touches no name entry, bucket or pool page, and an MFT
-warm start touches none either; an enumeration warm start (and `CacheDirectory.InspectCached` for an enumeration
+warm start touches none either; a walk warm start (and `CacheDirectory.InspectCached` for a walk
 block with rows) reads row zero's name entry to verify or report the walked root directory, rejecting a corrupt
 entry as `InvalidNameDescriptor`. The writer trusts the chains it finds; a block written by MFTLib under the
 owner-only cache directory is the only input, and the next rescan rewrites it.
@@ -634,7 +634,7 @@ base from the rows and restarts the delta chain empty.
 The base needs no stored "built" flag: an incomplete block is rejected, and a complete block that is read has its base. The
 writer keeps an in-memory `PostingsBuilt` bit, set by the posting build, by opening a complete block and by adopting a
 broker-completed section; a journal name change appends a delta entry only while it is set. The base is never rewritten
-after completion. A rescan, an enumeration walk's completion or a watch growth builds a new base in the replacement
+after completion. A rescan, a directory walk's completion or a watch growth builds a new base in the replacement
 block; after a compacting watch growth the base name count is the compacted name count.
 
 The journal appends in four writer members: `BlockWriter.TryWriteRow`, `BlockWriter.TryRenameRow`,
@@ -843,14 +843,14 @@ is still more than half of `E`, so `E` doubles. The thresholds stay at their def
 unused names stay below one eighth for one delta period, so the first growth copies verbatim at the cheaper pause.
 Under sustained churn they pass one eighth by the next growth, so names are shed every other growth or so.
 
-## Enumeration blocks
+## Walk blocks
 
-An enumeration producer has no record numbers. Its single writer assigns dense
+A walk producer has no record numbers. Its single writer assigns dense
 row numbers as directory results arrive, with root row 0 parenting itself and
 every other parent row preceding its children. Row order between directories is
 unspecified and can differ between scans. Parent columns retain the same shape
-as other blocks. Enumeration blocks have no journal cursor and their
-`IndexRecordKey` reports `ProducerKind.Enumeration` and sequence number zero. Because traversal order can change between scans, its record number and key hold only within one scan.
+as other blocks. Walk blocks have no journal cursor and their
+`IndexRecordKey` reports `ProducerKind.Walk` and sequence number zero. Because traversal order can change between scans, its record number and key hold only within one scan.
 
 A walk writes one row per path. Each hard link of a file gets its own row with the full size, and nothing in the block
 says that two rows are one file; an MFT block has one row per file.

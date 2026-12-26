@@ -7,7 +7,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>
 ///     Entries and roots whose last write time cannot be read are marked unknown and stay indexed.
 /// </summary>
-public sealed partial class EnumerationProducerTests
+public sealed partial class WalkProducerTests
 {
     [TestMethod]
     public async Task Produce_UnknownLastWriteTimeEntries_MarksUnknownAndIndexesSiblingsAndQueryFiltersExcludeThem()
@@ -36,7 +36,7 @@ public sealed partial class EnumerationProducerTests
                 Assert.AreEqual(11u, block.Header.RowCount);
                 Assert.AreEqual(11u, block.Header.LiveRowCount);
 
-                var badFileEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badFile);
+                var badFileEntry = WalkLookupTestAccess.FindByPath(snapshot, badFile);
                 Assert.IsTrue(badFileEntry.HasValue);
                 var badFileVal = badFileEntry.GetValueOrDefault();
                 Assert.IsFalse(badFileVal.IsLastWriteTimeKnown);
@@ -46,7 +46,7 @@ public sealed partial class EnumerationProducerTests
                 Assert.AreNotEqual(RowFlags.None, badFileRow.Flags & RowFlags.LastWriteTimeUnknown);
                 Assert.AreEqual(0L, badFileRow.ModifiedTicks);
 
-                var badDirEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badDir);
+                var badDirEntry = WalkLookupTestAccess.FindByPath(snapshot, badDir);
                 Assert.IsTrue(badDirEntry.HasValue);
                 var badDirVal = badDirEntry.GetValueOrDefault();
                 Assert.IsTrue(badDirVal.IsDirectory);
@@ -56,13 +56,13 @@ public sealed partial class EnumerationProducerTests
                 Assert.AreNotEqual(RowFlags.None, badDirRow.Flags & RowFlags.LastWriteTimeUnknown);
                 Assert.AreEqual(0L, badDirRow.ModifiedTicks);
 
-                var siblingEntry = EnumerationLookupTestAccess.FindByPath(snapshot, healthySibling);
+                var siblingEntry = WalkLookupTestAccess.FindByPath(snapshot, healthySibling);
                 Assert.IsTrue(siblingEntry.HasValue);
                 var siblingVal = siblingEntry.GetValueOrDefault();
                 Assert.IsTrue(siblingVal.IsLastWriteTimeKnown);
                 Assert.AreEqual(healthyTime, siblingVal.LastWriteTime);
 
-                var childEntry = EnumerationLookupTestAccess.FindByPath(snapshot, childInBadDir);
+                var childEntry = WalkLookupTestAccess.FindByPath(snapshot, childInBadDir);
                 Assert.IsTrue(childEntry.HasValue);
                 var childVal = childEntry.GetValueOrDefault();
                 Assert.IsTrue(childVal.IsLastWriteTimeKnown);

@@ -10,7 +10,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     MFTLib#118. The packed index is substrate-neutral by design: the block format, queries,
-///     snapshots, mutation and the enumeration producer must not reach into the MFT, broker,
+///     snapshots, mutation and the walk producer must not reach into the MFT, broker,
 ///     elevation or interop code. That is a namespace boundary, and because this repository uses
 ///     a flat <c>MFTLib</c> namespace, <c>namespace MFTLib.Index</c> resolves every one of those
 ///     types with no <c>using</c> at all, so the boundary can be crossed by accident and no

@@ -29,7 +29,7 @@ public sealed class CacheDirectoryNamingTests : TempDirectoryTestBase
 
     string Seed(RootKey root, ulong serial = Serial) =>
         SyntheticBlock.WriteCached(TestDirectory, root, serial,
-            new SyntheticBlockOptions { ProducerKind = ProducerKind.Enumeration, RootRow = 0 },
+            new SyntheticBlockOptions { ProducerKind = ProducerKind.Walk, RootRow = 0 },
             [new SyntheticRow(0, root.ToString(), 0) { IsDirectory = true }]);
 
     [TestMethod]

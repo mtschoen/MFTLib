@@ -173,11 +173,11 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
     }
 
     /// <summary>
-    ///     An enumeration block passes the header checks but its root row names a name entry the block never published:
+    ///     A walk block passes the header checks but its root row names a name entry the block never published:
     ///     the root's stored directory cannot be read, so the open discards the block and cold-scans.
     /// </summary>
     [TestMethod]
-    public async Task EnumerationRootRowNamingAnUnpublishedEntry_ColdScans()
+    public async Task WalkRootRowNamingAnUnpublishedEntry_ColdScans()
     {
         await SeedCacheAsync();
         PointRootRowPastThePublishedNames();
@@ -189,7 +189,7 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
     {
         using var block = BlockFile.OpenCanonical(CacheStore, BlockPath(), 0x0BADF00D, out var validation)
                           ?? throw new AssertFailedException($"the seeded block did not open: {validation}");
-        Assert.AreEqual(ProducerKind.Enumeration, block.Header.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, block.Header.ProducerKind);
         using var access = block.TakeAccess();
         ref var root = ref block.Rows[0];
         FileRow.WriteDescriptorWord(ref root, block.NameEntryCount + 1, FileRow.DescriptorFlags(FileRow.ReadDescriptorWord(in root)));
@@ -208,7 +208,7 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
             CacheDirectory = CacheDirectoryPath,
             BlockStore = CacheStore,
             DirectorySource = differentTree
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), differentTreeRoot, 0x0BADF00D, ProducerKind.Enumeration));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), differentTreeRoot, 0x0BADF00D, ProducerKind.Walk));
 
         await AssertColdScansAsync(options, BlockValidationResult.WrongRootDirectory);
     }

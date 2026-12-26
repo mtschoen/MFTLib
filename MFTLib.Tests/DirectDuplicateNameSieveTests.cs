@@ -15,7 +15,7 @@ public class DirectDuplicateNameSieveTests
     static async Task<FileIndex> OpenIndexAsync(SyntheticBlockBuilder builder)
     {
         var index = await FileIndex.OpenAsync(builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(builder.Drive), builder.DirectoryPath,
-                builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+                builder.VolumeSerial, ProducerKind.Walk)), CancellationToken.None);
         Assert.AreEqual(RootState.Ready, index.Status.State, index.Status.Failure?.Message);
 
         return index;
@@ -57,7 +57,7 @@ public class DirectDuplicateNameSieveTests
         await using var index = await FileIndex.OpenAsync(
             builder.Apply(new FileIndexOptions { CacheMode = CacheMode.ExistingOnly, StatedRootPresence = false })
                 .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(builder.Drive), builder.DirectoryPath,
-                    builder.VolumeSerial, ProducerKind.Enumeration)), CancellationToken.None);
+                    builder.VolumeSerial, ProducerKind.Walk)), CancellationToken.None);
         Assert.IsNull(index.Status.Block);
 
         var groups = DuplicateNameSieve.Find(index, CancellationToken.None);

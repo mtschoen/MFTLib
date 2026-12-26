@@ -83,7 +83,7 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
     [TestMethod]
     public void InspectCached_AvailableRootsAreMaterializedAndMappingsReleased()
     {
-        var enumeration = TestBlocks.WriteCache(TestDirectory, 'C');
+        var walk = TestBlocks.WriteCache(TestDirectory, 'C');
         var mft = TestBlocks.WriteCache(TestDirectory, 'D', producer: ProducerKind.Mft);
         var statuses = CacheDirectory.InspectCached(TestDirectory)
             .OrderBy(status => status.File.Root).ToArray();
@@ -91,7 +91,7 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
         Assert.HasCount(2, statuses);
         Assert.AreEqual(TestDirectory, statuses[0].RootDirectory);
         Assert.AreEqual("D:\\", statuses[1].RootDirectory);
-        Assert.AreEqual(ProducerKind.Enumeration, statuses[0].ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, statuses[0].ProducerKind);
         Assert.AreEqual(ProducerKind.Mft, statuses[1].ProducerKind);
         foreach (var status in statuses)
         {
@@ -101,7 +101,7 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
             Assert.AreEqual(new FileInfo(status.File.Path).Length, status.File.Size);
             AssertReleased(status.File.Path);
         }
-        File.Delete(enumeration);
+        File.Delete(walk);
         File.Delete(mft);
         Assert.AreEqual(TestDirectory, statuses[0].RootDirectory);
         Assert.AreEqual("D:\\", statuses[1].RootDirectory);
@@ -190,7 +190,7 @@ public sealed class CacheDirectoryInspectionTests : TempDirectoryTestBase
         Assert.AreEqual(healthy, statuses[1].File.Path);
         Assert.AreEqual(CachedBlockAvailability.Available, statuses[1].Availability);
         Assert.IsNull(statuses[1].Validation);
-        Assert.AreEqual(ProducerKind.Enumeration, statuses[1].ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, statuses[1].ProducerKind);
         Assert.AreEqual(TestDirectory, statuses[1].RootDirectory);
         AssertReleased(healthy);
     }

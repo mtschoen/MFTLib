@@ -2,7 +2,7 @@ namespace MFTLibTestExtensions;
 
 /// <summary>
 ///     One row of a synthetic block: the description the real block writer consumes. A
-///     <see cref="Size" /> of null writes the size-unknown flag, the way an enumeration
+///     <see cref="Size" /> of null writes the size-unknown flag, the way a walk
 ///     producer records a file it could not stat.
 /// </summary>
 /// <param name="Row">Row number, which is the NTFS record number for an MFT block.</param>

@@ -42,7 +42,7 @@ internal sealed partial class CanonicalCacheSlot
                 return RejectScanShape(block, path, writes);
             }
 
-            if (block.Header.ProducerKind == ProducerKind.Enumeration)
+            if (block.Header.ProducerKind == ProducerKind.Walk)
             {
                 string cachedRoot;
                 try
@@ -83,7 +83,7 @@ internal sealed partial class CanonicalCacheSlot
     ///     rather than publishing stale rows or arming a watch from a lost position.
     ///     A watch-capable source checks retention and catches
     ///     up later; a scan-only source requires the journal's next USN to equal its stamped cursor.
-    ///     Dump sources are never cached and never reach warm start. An enumeration block is also not
+    ///     Dump sources are never cached and never reach warm start. A walk block is also not
     ///     watched through the journal, so nothing about it can have fallen out of one.
     ///     <para>
     ///         <see cref="CacheMode.ExistingOnly" /> forbids the scan that would

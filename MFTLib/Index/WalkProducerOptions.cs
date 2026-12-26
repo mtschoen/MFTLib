@@ -1,15 +1,15 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     Where an enumeration walk starts and which root key its entries report. It is a
+///     Where a directory walk starts and which root key its entries report. It is a
 ///     display and lookup key, not a device identifier.
 /// </summary>
-sealed record EnumerationProducerOptions
+sealed record WalkProducerOptions
 {
-    /// <summary>Directory from which recursive enumeration begins.</summary>
+    /// <summary>Directory from which the recursive walk begins.</summary>
     public required string RootDirectory { get; init; }
 
-    /// <summary>Root key reported by entries produced by this enumeration.</summary>
+    /// <summary>Root key reported by entries produced by this walk.</summary>
     public required RootKey Root { get; init; }
 
     /// <summary>The admitted walk options: which directories are recorded but not entered.</summary>

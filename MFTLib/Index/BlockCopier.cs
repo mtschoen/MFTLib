@@ -15,7 +15,7 @@ static class BlockCopier
     ///     only the names <paramref name="references" /> marks are stored, renumbered in ascending old-identifier order,
     ///     and each copied row's descriptor word is rewritten to its name's new identifier. The posting base is built
     ///     from the rewritten rows, so its name count is the compacted count. The target is left incomplete. A watch
-    ///     growth copies this way; enumeration growth copies verbatim, because every name a walk interns is referenced.
+    ///     growth copies this way; walk growth copies verbatim, because every name a walk interns is referenced.
     /// </summary>
     /// <param name="source">The block to copy from; the caller keeps it unchanged until the copy returns.</param>
     /// <param name="target">An empty block with at least the source's used extents in every region.</param>

@@ -26,7 +26,7 @@ public sealed record IndexScanProgress
     public IndexScanPhase Phase { get; init; }
 
     /// <summary>
-    ///     The phase's count: rows written while <see cref="IndexScanPhase.Enumerating" />; records processed, which
+    ///     The phase's count: rows written while <see cref="IndexScanPhase.Walking" />; records processed, which
     ///     never decreases, while <see cref="IndexScanPhase.Scanning" />; zero while
     ///     <see cref="IndexScanPhase.Indexing" />; and on <see cref="IndexScanPhase.Finished" />, the finished block's
     ///     row count on success and zero otherwise.
@@ -35,12 +35,12 @@ public sealed record IndexScanProgress
 
     /// <summary>
     ///     While <see cref="IndexScanPhase.Scanning" />, the records the scan expects to process (the volume's MFT slot
-    ///     count), or null when the producer does not know it. Null in every other phase: an enumeration walk never
+    ///     count), or null when the producer does not know it. Null in every other phase: a directory walk never
     ///     knows its total.
     /// </summary>
     public uint? ExpectedRowCount { get; init; }
 
-    /// <summary>Current directory during enumeration, or null for producers without directories.</summary>
+    /// <summary>Current directory during a walk, or null for producers without directories.</summary>
     public string? CurrentDirectory { get; init; }
 
     /// <summary>Terminal scan outcome on a finished sample; otherwise, null.</summary>

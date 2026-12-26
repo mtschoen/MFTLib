@@ -91,7 +91,7 @@ are not control flow in the source.
 
 **Decision (owner ruling 2026-11-05):** `Benchmark.exe mft-enumeration` measures records per second through the
 production dump-source `FileIndex` scan and its row and name-matching passes, and ships in 0.3.0. The committed release report
-under `Benchmark/baselines/` includes its four `mft-enumeration-*` blocks beside the index and enumeration-walk blocks.
+under `Benchmark/baselines/` includes its four `mft-enumeration-*` blocks beside the index and directory-walk blocks.
 A pull request that claims or risks a performance change pastes `compare` output for the affected scenarios, as
 [quality gates](quality-gates.md#performance-claims-in-pull-requests) describe. The 0.3.0 release waits for the first
 quiet-machine report that contains these blocks. This ruling also changes B13's reference: instead of a fixed retained
@@ -171,11 +171,11 @@ descriptor word written atomically. A create or hydration of an unseen row, and 
 (`DataOverwrite`, `DataExtend`, `DataTruncation`), zero the size and last-write columns and set both unknown
 flags. `BasicInfoChange` zeroes the last-write column, sets
 `LastWriteTimeUnknown` and keeps the size with its flag. Rename, move, close and every other reason update the
-parent, name and attributes only. The enumeration producer stamps root row 0 with the root directory's real
+parent, name and attributes only. The walk producer stamps root row 0 with the root directory's real
 attributes and last-write time, or sets `LastWriteTimeUnknown` when the directory cannot be read; it never
 reads the clock. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root whose metadata
+no usable size remains size-unknown, and a walk root whose metadata
 cannot be read remains last-write-time-unknown.
 
 **Reason:** the owner wants fast read-only queries and explicitly chose honest freshness over hidden reads, plus
@@ -219,8 +219,13 @@ reads the volume facts once at open, before cache lookup, and picks the producer
 (the MFT when the volume is eligible, otherwise a directory walk with the reason on `RootStatus.MftUnavailable`),
 `MftOnly = 2` (the MFT or `RootFailureKind.MftUnavailable`, never a walk) and `WalkOnly = 3` (never touches the MFT
 source); the default value and every undefined value are rejected before filesystem side effects. `ProducerKind`
-(`Mft = 1`, `Enumeration = 2`) stays the observed producer in `RootStatus.Producer`, `IndexRecordKey.ProducerKind`,
+(`Mft = 1`, `Walk = 2`) stays the observed producer in `RootStatus.Producer`, `IndexRecordKey.ProducerKind`,
 `CachedBlockStatus.ProducerKind` and the block header. A root is a `RootKey`; no wrapper type carries it.
+
+**Amended (owner ruling 2026-12-26, [issue 1693](/schoen/MFTLib/issues/1693)):** the directory-walk producer is
+named Walk everywhere, public and internal: `ProducerKind.Walk` (header value 2, unchanged) and
+`IndexScanPhase.Walking`. "Enumerate" means only reading rows from an index (`Enumerate`, `EnumerateRows`); `Mft`
+and `Scanning` stay for the MFT producer. **Reason:** one thing had two names, and "enumerate" had two meanings.
 
 Eligibility is one predicate over the volume facts, checked in this order with the first failure winning:
 `PlatformWithoutMft`; a root with no drive letter (a UNC path or an unlettered mount point) is `NotLocalVolume`;
@@ -400,7 +405,7 @@ side effects.
 ## Cold production failures settle per root across both producers
 
 **Decision:**
-a cold-production failure on a `ProducerKind.Enumeration` root settles that root as `RootState.Failed` with
+a cold-production failure on a `ProducerKind.Walk` root settles that root as `RootState.Failed` with
 `RootFailureKind.ProducerFailed`, matching `ProducerKind.Mft` and
 `RescanAsync`. A failed rescan preserves the previous block and reports `RootStatus.Failure` with
 `RootFailureKind.ProducerFailed`. Argument validation performed at admission (null options, null `Root` on a non-dump open, an undefined
@@ -412,7 +417,7 @@ cancelled `OpenAsync` releases its adopted block.
 
 **Reason:** the producer is selected per root so an application can open indexes over MFT-scanned and directory-walked
 roots alike. An operational production failure must have the same status reporting regardless of the selected
-producer, both during initial open and during rescan. Missing roots settle Offline, and enumeration skips
+producer, both during initial open and during rescan. Missing roots settle Offline, and a walk skips
 missing or inaccessible subtrees; neither is an operational producer failure by itself.
 
 **Revisit only if:** a consumer explicitly asks for a throwing open mode on operational producer failures.
@@ -446,7 +451,7 @@ hurt a consumer.
 **Decision:**
 `FileEntry` captures the row's `ushort` sequence number at construction, in its 16-byte struct
 (`RootBlock?`, `uint` row index, `ushort` sequence number, padded; `BlockFile` layout is
-unchanged, and an enumeration block, which the journal never mutates, captures zero). `BlockWriter.TryWriteRow`
+unchanged, and a walk block, which the journal never mutates, captures zero). `BlockWriter.TryWriteRow`
 stores the supplied NTFS sequence number exactly, publishing it before it overwrites the columns. A handle is
 bound to the NTFS file reference (record number plus sequence number) it was created from. Distinct references
 never alias; a reference NTFS itself reuses (a freed record's incremented sequence handed to the next file) is the
@@ -489,11 +494,11 @@ identity from it.
 
 ## IndexRecordKey carries the handle's sequence number
 
-**Decision (2026-12-16):** `IndexRecordKey` is a non-positional record struct with required init-only `Root`, `RecordNumber`, `ProducerKind` and `SequenceNumber` properties, so code that builds a key cannot leave out the sequence. `FileEntry.RecordKey` uses the sequence captured when the handle was created, including after the row is reused. Enumeration keys use sequence zero and hold only within one scan. The key carries no volume serial.
+**Decision (2026-12-16):** `IndexRecordKey` is a non-positional record struct with required init-only `Root`, `RecordNumber`, `ProducerKind` and `SequenceNumber` properties, so code that builds a key cannot leave out the sequence. `FileEntry.RecordKey` uses the sequence captured when the handle was created, including after the row is reused. Walk keys use sequence zero and hold only within one scan. The key carries no volume serial.
 
 **Reason:** NTFS reuses record numbers. Without the sequence, a retained key for a deleted file aliases the replacement in consumer dictionaries. Hard links of one file retain the same record and sequence and therefore the same key. Init-only properties allow later identity fields without another positional constructor break.
 
-**Revisit only if:** a consumer needs identity across volumes or across enumeration scans; either requires additional identity rather than changing the captured sequence rule.
+**Revisit only if:** a consumer needs identity across volumes or across walk scans; either requires additional identity rather than changing the captured sequence rule.
 
 ## FileEntry identity is validated per access without a lock
 
@@ -576,9 +581,9 @@ does not decide whether growth is worth it, and a consumer reads fresh settings 
 **Revisit only if:** the consumers need a different retention calculation or a journal setting not carried by
 `UsnJournalSettings`. The proposed reason names are listed in the implementing pull request for owner review.
 
-## Enumeration fans out across directories with one block writer
+## The walk fans out across directories with one block writer
 
-**Decision (2026-10-20):** Enumeration scans use concurrent directory readers and
+**Decision (2026-10-20):** Directory walks use concurrent directory readers and
 one block writer. Every walk holds a base permit and borrows only immediately
 available extra permits from the process-wide processor-sized budget. Readers
 copy every entry's name and metadata into owned directory buffers, handed off through
@@ -588,7 +593,7 @@ permit the same pipeline runs sequentially. Parallel traversal ships
 unconditionally in 0.3.0.
 
 **Reason:** The [single-core cold walk, issue 676](/schoen/MFTLib/issues/676)
-records 104.1 seconds for uncached enumeration-backed discovery versus 13.5 seconds
+records 104.1 seconds for uncached walk-backed discovery versus 13.5 seconds
 for git-wizard's parallel walk, a 7.7-times difference exceeding the consumer's
 1.5-times bound. Traversal belongs in the producer; git-specific discovery and
 pruning policy belong in git-wizard. Walked roots have no journal or live watch,
@@ -599,7 +604,7 @@ buffer handoff as the bottleneck, or a concrete consumer requires separately
 specified stable ordering. Revisit with evidence and an explicit owner ruling
 while preserving bounded work, parent links and worker-drain ownership.
 
-## The enumeration producer is a product feature, chosen per root
+## The walk producer is a product feature, chosen per root
 
 **Decision (API review finding F6):** the directory-walk producer stays public. It is how an index
 is built where the MFT is not available: Linux, non-NTFS volumes, and a run without elevation. The producer
@@ -612,7 +617,7 @@ no way to select it, and git-wizard
 carries a separate hand-rolled walk.
 
 **Rule:** a volume whose MFT scan fails is `Failed`; it is never rebuilt by a directory walk on the
-caller's behalf. Enumeration runs for a root that asks for it (`WalkOnly`) and, under `Automatic`, only when a fact
+caller's behalf. The walk runs for a root that asks for it (`WalkOnly`) and, under `Automatic`, only when a fact
 known before the scan makes the volume ineligible for the MFT (see "ProducerSelection selects, ProducerKind observes").
 
 **Revisit only if:** both consumers decide against indexing anything but elevated NTFS volumes.
@@ -836,7 +841,10 @@ follows what it reports.
 **Decision (API review findings F11 and F26):** `IElevationProvider`,
 the production provider exposed through `ElevationUtilities.DefaultProvider`, and both
 `BrokerSession` constructor parameters stay as they are (F11).
-`ProducerKind.Enumeration` and all three query methods `Search`, `Enumerate` and `EnumerateRows` stay (F26).
+`ProducerKind.Walk` and all three query methods `Search`, `Enumerate` and `EnumerateRows` stay (F26). The member
+is named `Walk` under the owner ruling of 2026-12-26 recorded in
+[ProducerSelection selects, ProducerKind observes](#producerselection-selects-producerkind-observes), because one
+thing had two names and "enumerate" had two meanings.
 
 **Reason:** F11 found no defect to correct in the elevation provider shape or the session constructors. For F26,
 `EnumerateRows` is a `ref struct` and cannot be used with LINQ or `await`, and `Search` is the only form that
@@ -885,7 +893,7 @@ such as a production need for rejected-filename reporting during deletion.
 **Decision (owner ruling 2026-10-26):** MFTLib makes no promise to hide any file's metadata from a
 process running as the indexing user. MFT scans offer no subtree-exclusion option, and full metadata
 retention is their default. `DirectoryWalkOptions.PrunedDirectoryPaths` and the other directory-walk
-pruning rules can skip enumeration subtrees. These rules are not privacy boundaries. What MFTLib
+pruning rules can skip walk subtrees. These rules are not privacy boundaries. What MFTLib
 does do: cached opens and `CacheDirectory.EnsureCreated` give the cache directory an
 access list of the current user plus SYSTEM with inheritance removed (owner-only mode on Unix), and
 a scan never stores file contents: the cache block and the shared block section hold names and metadata only. The one
@@ -897,7 +905,7 @@ names and does not consult file permissions
 read applies no per-file access checks. With default retention, the index and its cache file hold
 the name, parent folder, attributes, size and timestamps of every file on the volume, including
 files the user's account cannot open. At some point the full table is in the consuming process's
-memory, where anything able to read that process can read it. Enumeration pruning is not a privacy
+memory, where anything able to read that process can read it. Walk pruning is not a privacy
 guarantee. An MFT subtree-exclusion option presented as a privacy boundary would be a promise MFTLib
 cannot keep.
 
@@ -1090,7 +1098,7 @@ one root comparison: ignoring case on Windows, ordinal elsewhere. `PrunedDirecto
 `IReadOnlyCollection<Regex>` defaulting to `[]`: each `Regex` carries its own `RegexOptions` and match timeout (for example
 `new Regex(@"^\.git$", RegexOptions.IgnoreCase)`) rather than using the root comparison, and a directory whose name matches
 any pattern is pruned the same way. `PrunedDirectoryNames` stays as the exact-name hash lookup. Each pattern's `ToString()`
-and `RegexOptions` (without `MatchTimeout`) are written into the enumeration `ScanShape` in a canonical order, so changing a
+and `RegexOptions` (without `MatchTimeout`) are written into the walk `ScanShape` in a canonical order, so changing a
 pattern or its options discards the block and cold-scans. Paths match a directory whose full path
 equals them after `Path.GetFullPath` and
 `Path.TrimEndingDirectorySeparator`, so a path outside a root's directory has no effect on it. Hidden and system
@@ -1229,7 +1237,7 @@ branches on `DriveType`, `IsReady` and `Format` instead of parsing the reason te
 
 ## Block completion uses an internal TimeProvider
 
-**Decision (2026-10-16):** producers and section writers take an internal `TimeProvider`; enumeration uses internal `FileIndexOptions.TimeProvider`, defaulting to `TimeProvider.System`. Tests reach the option through internal `MFTLibTestExtensions` forwarding. Completion stores `GetUtcNow().UtcDateTime` after production. **Reason:** one clock abstraction makes completion deterministic without public configuration. **Revisit only if:** a consumer production requirement needs clock configuration.
+**Decision (2026-10-16):** producers and section writers take an internal `TimeProvider`; the walk uses internal `FileIndexOptions.TimeProvider`, defaulting to `TimeProvider.System`. Tests reach the option through internal `MFTLibTestExtensions` forwarding. Completion stores `GetUtcNow().UtcDateTime` after production. **Reason:** one clock abstraction makes completion deterministic without public configuration. **Revisit only if:** a consumer production requirement needs clock configuration.
 
 ## Origin, cache location and journal position have distinct names
 
@@ -1239,9 +1247,9 @@ branches on `DriveType`, `IsReady` and `Format` instead of parsing the reason te
 
 ## Live watch is MFT-only in 0.3.0; walked roots refresh when asked
 
-**Decision (2026-10-20):** in MFTLib 0.3.0, live watch is an MFT-only feature. Enumeration (directory-walk)
+**Decision (2026-10-20):** in MFTLib 0.3.0, live watch is an MFT-only feature. Directory-walk
 roots report `RootWatchStatus.IsSupported` false. Their list is as old as `RootBlockStatus.ScanTimestamp`
-until the consumer calls `FileIndex.RescanAsync`. Live watch for enumeration roots is deferred to 0.4.0.
+until the consumer calls `FileIndex.RescanAsync`. Live watch for walk roots is deferred to 0.4.0.
 
 **Update (owner ruling 2026-12-17):** file-wizard shows the scan age of a walked root and the user starts the
 rescan; no walk starts by itself. This replaces the earlier rescan-by-age contract.
@@ -1639,7 +1647,7 @@ so a single-index form has no consumer production caller. The three single-patte
 
 **Decision (owner ruling 2026-11-13, issue 939):** every MFT producer (local volume, dump and broker) writes rows
 while the volume or dump is still being parsed, in the ideal-API shape rather than interleaved phases.
-`IndexScanPhase` is `Enumerating`, `Scanning`, `Indexing`, `Finished`; `ParsingMft` and `Transferring` are deleted,
+`IndexScanPhase` is `Walking`, `Scanning`, `Indexing`, `Finished`; `ParsingMft` and `Transferring` are deleted,
 and a root never moves back to an earlier phase within a scan. `Scanning` carries one counter that never decreases:
 `IndexScanProgress.WrittenRowCount` is the records processed, out of `ExpectedRowCount`, the native slot count.
 `Indexing` (posting build plus flush) carries no count, and `Finished` is unchanged. Among several faults in one scan
@@ -1925,7 +1933,7 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 ## `FileEntry.Open(FileAccess, FileOptions)` plus a public `FileEntry.NoBuffering` constant
 
-**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry` has `Open(FileAccess access, FileOptions options)`, and `Open(FileAccess)` forwards `FileOptions.None`. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
+**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry` has `Open(FileAccess access, FileOptions options)`, and `Open(FileAccess)` forwards `FileOptions.None`. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of a walk entry alike.
 
 **Reason:** one member carries `Asynchronous`, `SequentialScan` and the unbuffered flag together, where a dedicated unbuffered overload would need a sibling for each combination, and no consumer writes a magic `(FileOptions)0x20000000` cast. `FileOptions` has no public member for `FILE_FLAG_NO_BUFFERING`, so the constant lives on the type that accepts it.
 

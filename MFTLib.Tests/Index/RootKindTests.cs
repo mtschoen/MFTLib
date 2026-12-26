@@ -19,11 +19,11 @@ public class RootKindTests
     }
 
     [TestMethod]
-    public void DirectoryWalk_ReportsEnumerationAndIsNotALiveVolume()
+    public void DirectoryWalk_ReportsWalkAndIsNotALiveVolume()
     {
         var kind = RootKind.DirectoryWalk;
 
-        Assert.AreEqual(ProducerKind.Enumeration, kind.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, kind.ProducerKind);
         Assert.IsFalse(kind.IsLiveVolume);
         Assert.IsFalse(kind.IsDump);
         Assert.IsTrue(kind.CanOpen);
@@ -46,7 +46,7 @@ public class RootKindTests
     public void ForBlockHeader_ReadsAProducerKindWithoutNamingADump()
     {
         Assert.AreSame(RootKind.LiveVolume, RootKind.ForBlockHeader(ProducerKind.Mft));
-        Assert.AreSame(RootKind.DirectoryWalk, RootKind.ForBlockHeader(ProducerKind.Enumeration));
+        Assert.AreSame(RootKind.DirectoryWalk, RootKind.ForBlockHeader(ProducerKind.Walk));
     }
 
     [TestMethod]

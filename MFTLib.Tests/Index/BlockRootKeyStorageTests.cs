@@ -21,7 +21,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
 
     string Seed(RootKey root) =>
         SyntheticBlock.WriteCached(_directoryOwner.Path, root, Serial,
-            new SyntheticBlockOptions { ProducerKind = ProducerKind.Enumeration, RootRow = 0 },
+            new SyntheticBlockOptions { ProducerKind = ProducerKind.Walk, RootRow = 0 },
             [new SyntheticRow(0, root.ToString(), 0) { IsDirectory = true }]);
 
     static void WriteBytes(string path, int offset, byte[] bytes)
@@ -103,7 +103,7 @@ public sealed class BlockRootKeyStorageTests : IDisposable
             Path = path,
             Root = default,
             VolumeSerial = Serial,
-            ProducerKind = ProducerKind.Enumeration,
+            ProducerKind = ProducerKind.Walk,
             SlotCapacity = 16,
             NameEntryCapacity = 16,
             NamePoolCapacity = 4096,

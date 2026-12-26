@@ -6,7 +6,7 @@ namespace MFTLib.Tests.TestSupport;
 ///     Resolves an entry by full path with a linear scan of the first root's rows, so a test can look an
 ///     entry up without going through the lookup engine.
 /// </summary>
-static class EnumerationLookupTestAccess
+static class WalkLookupTestAccess
 {
     public static FileEntry? FindByPath(RootBlock[] snapshot, string fullPath)
     {

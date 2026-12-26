@@ -9,7 +9,7 @@ delegate void HeaderMutation(ref BlockHeader header);
 
 /// <summary>
 ///     Builds a small, complete block by writing rows and names directly through the mapped spans.
-///     Deliberately independent of the production BlockWriter and enumeration producer so a failure
+///     Deliberately independent of the production BlockWriter and walk producer so a failure
 ///     points at one component. The block lives in memory under a fresh temp directory's name (the
 ///     directory exists, the block file never does) unless <c>onDisk</c> is set, which a test whose
 ///     point is the real file passes: byte rewrites, truncation, renames or a stream opened on the path.
@@ -41,12 +41,12 @@ sealed class SyntheticBlockBuilder : IDisposable
                 Path = BlockPath,
                 Root = new VolumeKey(driveLetter),
                 VolumeSerial = volumeSerial,
-                ProducerKind = ProducerKind.Enumeration,
+                ProducerKind = ProducerKind.Walk,
                 SlotCapacity = slotCapacity,
                 NameEntryCapacity = nameEntryCapacity ?? slotCapacity,
                 NamePoolCapacity = namePoolCapacity,
                 DeltaCapacity = BlockLayout.ComputeDeltaCapacity(slotCapacity),
-                ScanShape = SyntheticScanShape.Default(ProducerKind.Enumeration),
+                ScanShape = SyntheticScanShape.Default(ProducerKind.Walk),
                 Store = Store
             });
         }

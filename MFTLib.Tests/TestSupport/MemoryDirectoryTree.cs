@@ -3,7 +3,7 @@ using MFTLib.Index;
 namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     A directory tree held in memory that an enumeration walk reads instead of the file system. The tree's root
+///     A directory tree held in memory that a directory walk reads instead of the file system. The tree's root
 ///     names no directory on the disk: a test that wants the real file system's behavior (attributes, reparse points,
 ///     long or non-ASCII names, change notifications) builds a real tree instead. Pruning, scheduling and
 ///     buffering stay the walk's own; only the directory read is replaced. Safe for concurrent reads while a test edits it.

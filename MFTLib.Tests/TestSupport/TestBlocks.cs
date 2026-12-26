@@ -10,7 +10,7 @@ namespace MFTLib.Tests.TestSupport;
 static class TestBlocks
 {
     public static BlockFile Create(string? path = null,
-        ProducerKind producer = ProducerKind.Enumeration,
+        ProducerKind producer = ProducerKind.Walk,
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
         bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
@@ -19,7 +19,7 @@ static class TestBlocks
             volumeSerial, rootRow, deleteOnClose, cacheTag, scanShape, deltaCapacity, store));
 
     public static BlockFileCreateOptions Options(string? path = null,
-        ProducerKind producer = ProducerKind.Enumeration,
+        ProducerKind producer = ProducerKind.Walk,
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
         bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
@@ -47,7 +47,7 @@ static class TestBlocks
 
     public static string WriteCache(string directory, char letter,
         ulong volumeSerial = 0x0BADF00D,
-        ProducerKind producer = ProducerKind.Enumeration,
+        ProducerKind producer = ProducerKind.Walk,
         Action<BlockFile>? mutate = null, BlockStore? store = null)
     {
         var path = CanonicalPath(directory, new VolumeKey(letter), volumeSerial);

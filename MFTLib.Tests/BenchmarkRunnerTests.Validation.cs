@@ -37,7 +37,7 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(0, await _runner.RunAsync(["compare", before, after, "exact-search"]));
     }
 
-    static IndexMemoryInput ValidIndexInput(string root, ProducerKind producer = ProducerKind.Enumeration,
+    static IndexMemoryInput ValidIndexInput(string root, ProducerKind producer = ProducerKind.Walk,
         ulong? scanShape = null) =>
         new("T:", root, 1, producer, new CacheTag("TEST", 'T').PackedFourCc, 1,
             scanShape ?? SyntheticScanShape.Default(producer));
@@ -48,8 +48,8 @@ public partial class BenchmarkRunnerTests
     [DataRow("exact-search", 0u, "bad-drive", "Invalid index memory identity")]
     [DataRow("exact-search", 0u, "bad-producer", "Invalid index memory identity")]
     [DataRow("exact-search", 0u, "bad-fourcc", "Invalid index memory identity")]
-    [DataRow("substring-search", 0u, "enumeration-with-mft-shape", "Unsupported index memory scan shape")]
-    [DataRow("substring-search", 0u, "mft-with-enumeration-shape", "Unsupported index memory scan shape")]
+    [DataRow("substring-search", 0u, "walk-with-mft-shape", "Unsupported index memory scan shape")]
+    [DataRow("substring-search", 0u, "mft-with-walk-shape", "Unsupported index memory scan shape")]
     public async Task MeasureMemory_InvalidIndexRequest_IsRefusedBeforeTheCacheIsTouched(
         string scenario, uint rows, string? defect, string message)
     {
@@ -61,8 +61,8 @@ public partial class BenchmarkRunnerTests
             "bad-drive" => valid with { Drive = "1:" },
             "bad-producer" => valid with { Producer = (ProducerKind)99 },
             "bad-fourcc" => valid with { PackedFourCc = 0x80808080 },
-            "enumeration-with-mft-shape" => valid with { ScanShape = SyntheticScanShape.Default(ProducerKind.Mft) },
-            "mft-with-enumeration-shape" => valid with { Producer = ProducerKind.Mft },
+            "walk-with-mft-shape" => valid with { ScanShape = SyntheticScanShape.Default(ProducerKind.Mft) },
+            "mft-with-walk-shape" => valid with { Producer = ProducerKind.Mft },
             _ => valid
         };
 
@@ -86,9 +86,9 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     [DataRow("native-parse-timings", true, 0u, "Invalid native memory request")]
     [DataRow("native-parse-timings", false, 1u, "Invalid native memory request")]
-    [DataRow("enumeration-walk-sequential", true, 1u, "Invalid enumeration walk memory request")]
-    [DataRow("enumeration-walk-parallel", false, 0u, "Invalid enumeration walk memory request")]
-    [DataRow("enumeration-walk-parallel", false, 10_000_001u, "Invalid enumeration walk memory request")]
+    [DataRow("directory-walk-sequential", true, 1u, "Invalid directory walk memory request")]
+    [DataRow("directory-walk-parallel", false, 0u, "Invalid directory walk memory request")]
+    [DataRow("directory-walk-parallel", false, 10_000_001u, "Invalid directory walk memory request")]
     public async Task MeasureMemory_NativeAndWalkRequestsWithAnIndexOrBadRows_AreRefused(
         string scenario, bool withIndex, uint rows, string message)
     {
@@ -111,7 +111,7 @@ public partial class BenchmarkRunnerTests
             ? BenchmarkRunner.MeasureNativeMemoryAsync(request, capture)
             : BenchmarkRunner.MeasureWalkMemoryAsync(request, capture));
 
-        Assert.StartsWith(native ? "Invalid native memory request" : "Invalid enumeration walk memory request", exception.Message);
+        Assert.StartsWith(native ? "Invalid native memory request" : "Invalid directory walk memory request", exception.Message);
     }
 
     [TestMethod]
@@ -119,7 +119,7 @@ public partial class BenchmarkRunnerTests
     {
         var root = RootKey.FromDirectory(_directory);
 
-        var options = CachedBlockOptionsFactory.Create(root, _directory, 7, ProducerKind.Enumeration);
+        var options = CachedBlockOptionsFactory.Create(root, _directory, 7, ProducerKind.Walk);
 
         Assert.AreEqual(ProducerSelection.WalkOnly, options.Producer);
         var facts = options.VolumeFacts!(root, _directory);

@@ -112,13 +112,13 @@ public static class SyntheticNotifications
     /// <param name="root">The root whose block is being produced.</param>
     /// <param name="phase">The current stage of the scan.</param>
     /// <param name="writtenRowCount">
-    ///     Rows written while enumerating, records processed while scanning, zero while indexing,
+    ///     Rows written while walking, records processed while scanning, zero while indexing,
     ///     or the final block's row count on successful completion (zero on failure or cancellation).
     /// </param>
     /// <param name="expectedRowCount">
     ///     Expected number of MFT slots while scanning, when known; otherwise null.
     /// </param>
-    /// <param name="currentDirectory">The directory being enumerated, or null.</param>
+    /// <param name="currentDirectory">The directory being walked, or null.</param>
     /// <param name="outcome">The terminal outcome on a finished sample; otherwise null.</param>
     /// <returns>The sample.</returns>
     public static IndexScanProgress CreateIndexScanProgress(RootKey root, IndexScanPhase phase,

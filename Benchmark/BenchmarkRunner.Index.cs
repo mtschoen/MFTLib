@@ -118,12 +118,12 @@ public partial class BenchmarkRunner
                 Path = Path.Combine(directory, "T-0000000000000000.mlix"),
                 Root = new VolumeKey('T'),
                 VolumeSerial = 0,
-                ProducerKind = ProducerKind.Enumeration,
+                ProducerKind = ProducerKind.Walk,
                 SlotCapacity = BlockLayout.ComputeSlotCapacity(rows),
                 NameEntryCapacity = BlockLayout.ComputeSlotCapacity(rows),
                 NamePoolCapacity = BlockLayout.ComputeNamePoolCapacity(BlockLayout.ComputeSlotCapacity(rows)),
                 DeltaCapacity = BlockLayout.ComputeDeltaCapacity(BlockLayout.ComputeSlotCapacity(rows)),
-                ScanShape = ScanShape.ForEnumeration(new DirectoryWalkOptions(), RootKey.FromDirectory(directory), directory)
+                ScanShape = ScanShape.ForWalk(new DirectoryWalkOptions(), RootKey.FromDirectory(directory), directory)
             }))
             {
                 var writer = new BlockWriter(block);
@@ -167,8 +167,8 @@ public partial class BenchmarkRunner
             // The benchmark queries with default row-shaping options, so it names a block shaped by
             // any others here. A block replaced after inspection is refused by the cache-only open,
             // which never deletes a block, and reported as a failed drive below.
-            var benchmarkShape = producer == ProducerKind.Enumeration
-                ? ScanShape.ForEnumeration(new DirectoryWalkOptions(), candidate.File.Root, candidate.RootDirectory)
+            var benchmarkShape = producer == ProducerKind.Walk
+                ? ScanShape.ForWalk(new DirectoryWalkOptions(), candidate.File.Root, candidate.RootDirectory)
                 : ScanShape.ForMft(includeFreed: false);
             if (storedShape != benchmarkShape)
             {

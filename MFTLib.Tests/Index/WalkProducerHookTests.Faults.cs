@@ -5,15 +5,15 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
 
-public sealed partial class EnumerationProducerHookTests
+public sealed partial class WalkProducerHookTests
 {
     BlockFile CreateWalkBlock(uint slotCapacity = 4096, uint namePoolCapacity = 1048576) =>
         TestBlocks.Create(
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: slotCapacity, namePoolCapacity: namePoolCapacity, volumeSerial: 1);
 
-    EnumerationProducer CreateProducer(IDirectorySource source, Action<string>? handoffPublished = null) =>
-        new(new EnumerationProducerOptions
+    WalkProducer CreateProducer(IDirectorySource source, Action<string>? handoffPublished = null) =>
+        new(new WalkProducerOptions
         {
             DirectorySource = source,
             RootDirectory = _treeRoot,
@@ -29,7 +29,7 @@ public sealed partial class EnumerationProducerHookTests
         using var block = CreateWalkBlock(slotCapacity: 4, namePoolCapacity: 16);
         var writer = new BlockWriter(block);
 
-        await EnumerationWalkTestSupport.ProduceAsync(CreateProducer(Source), writer, null, CancellationToken.None)
+        await WalkTestSupport.ProduceAsync(CreateProducer(Source), writer, null, CancellationToken.None)
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.IsTrue(writer.CapacityExhausted);
@@ -44,10 +44,10 @@ public sealed partial class EnumerationProducerHookTests
         var producer = CreateProducer(Source, _ => throw failure);
         using var block = CreateWalkBlock();
         var writer = new BlockWriter(block);
-        using var reservation = await EnumerationWalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken);
+        using var reservation = await WalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken);
 
         var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            EnumerationWalkTestSupport.ProduceAsync(producer, writer, null, TestContext.CancellationToken,
+            WalkTestSupport.ProduceAsync(producer, writer, null, TestContext.CancellationToken,
                 maximumWorkers: 2).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreSame(failure, thrown);
@@ -64,7 +64,7 @@ public sealed partial class EnumerationProducerHookTests
         using var block = CreateWalkBlock();
         var writer = new BlockWriter(block);
 
-        await EnumerationWalkTestSupport.ProduceAsync(CreateProducer(source), writer, null, CancellationToken.None)
+        await WalkTestSupport.ProduceAsync(CreateProducer(source), writer, null, CancellationToken.None)
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.IsFalse(block.Rows[0].LastWriteTimeKnown);
@@ -104,9 +104,9 @@ public sealed partial class EnumerationProducerHookTests
 
         try
         {
-            using (await EnumerationWalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken))
+            using (await WalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken))
             {
-                var produce = EnumerationWalkTestSupport.ProduceAsync(CreateProducer(source), writer, progress,
+                var produce = WalkTestSupport.ProduceAsync(CreateProducer(source), writer, progress,
                     CancellationToken.None, maximumWorkers: 2);
                 await Task.WhenAll(capacityReached.Entered, readerStarted.Entered)
                     .WaitAsync(TestContext.CancellationToken);
@@ -163,10 +163,10 @@ public sealed partial class EnumerationProducerHookTests
         using var block = CreateWalkBlock();
         var writer = new BlockWriter(block);
 
-        using (await EnumerationWalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken))
+        using (await WalkTestSupport.ReserveSlotsAsync(2, TestContext.CancellationToken))
         {
             var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-                EnumerationWalkTestSupport.ProduceAsync(producer, writer, null, CancellationToken.None,
+                WalkTestSupport.ProduceAsync(producer, writer, null, CancellationToken.None,
                     maximumWorkers: 2).WaitAsync(TestContext.CancellationToken));
 
             Assert.IsTrue(sentinels.Any(sentinel => ReferenceEquals(sentinel, thrown)), thrown.Message);

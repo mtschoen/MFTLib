@@ -206,7 +206,7 @@ before reporting success. `BrokerSession.CreateIndexSource` sources carry a
 `BrokerInlineContentReader` that chunks the requests onto broker volume channels
 ([protocol](broker-lifetime.md#inline-content-protocol)). `FileIndex.CanReadInlineContent` exposes
 the same current-block reader test without performing I/O, returning false for a blockless or
-enumeration root and throwing after disposal; it makes no elevation or read-success promise.
+walk root and throwing after disposal; it makes no elevation or read-success promise.
 
 A root with no reader (a walk, an index opened without a source, a source built without a reader)
 reports `NotApplicable` for its own entries. `NativeMftRecordReader` batches at most 65,536 requests
@@ -390,7 +390,7 @@ shape, the first eight bytes of SHA-256 over a canonical encoding: `MftScanOptio
 an MFT block (the index reads `IncludeFreed` from an internal flag on the source), and
 `FileIndexOptions.DirectoryWalk` (`PrunedDirectoryNames`, `PrunedDirectoryNamePatterns` by pattern
 text and `RegexOptions` without `MatchTimeout`, `PrunedDirectoryAttributes`, `PruneDotDirectories`
-and the `PrunedDirectoryPaths` within that root's directory) for an enumeration block. For an
+and the `PrunedDirectoryPaths` within that root's directory) for a walk block. For an
 aliased root, configured-root pruned paths are rebased onto the resolved final directory before the
 shape is computed. Every producer writes every eligible record; the walk records but does not enter
 a pruned directory.
@@ -462,7 +462,7 @@ rescans privately because the volume identity is unknown. `ExistingOnly` reports
 even if a zero-serial block exists.
 
 An operational producer failure leaves the root `Failed` with `RootFailureKind.ProducerFailed`, for
-MFT and enumeration alike. A failed rescan keeps the previous block and records `RootStatus.Failure`
+MFT and walk alike. A failed rescan keeps the previous block and records `RootStatus.Failure`
 with the scan attempt's kind (`ProducerFailed` or `MftUnavailable`); a successful replacement clears
 it. Argument validation at admission (null options, null `Root` on a non-dump open, undefined
 `CacheMode`, missing cache directory, dump-source option conflicts) throws before any root is
@@ -470,14 +470,14 @@ produced. A root that cannot start production, including an MFT-only volume need
 null `MftSource`, settles `Failed` / `RootFailureKind.MftUnavailable`. Caller cancellation aborts
 the operation, and a cancelled open releases its adopted block. An `Automatic` open whose cold scan
 finds the MFT unavailable (`NoMftSource`, `BrokerUnavailable`, or `ElevationDeclined`) falls back to
-enumeration with that reason in `RootStatus.MftUnavailable`; an operational MFT scan failure
-(`ProducerFailed`), a rescan failure, or any `MftOnly` failure never selects enumeration.
+a walk with that reason in `RootStatus.MftUnavailable`; an operational MFT scan failure
+(`ProducerFailed`), a rescan failure, or any `MftOnly` failure never selects a walk.
 
 Warm adoption compares the header's `ProducerKind` directly with the selected producer before
 cache-tag, root and journal checks. A mismatch closes and best-effort deletes the rejected block
 under the owner lock, then cold-scans; cache-only opens report `CacheDeclined`. A cache-only open
 never scans, so it never deletes a rejected block: every rejection (format, serial, producer kind,
-root, tag, shape) leaves the file in place for a writing open to rebuild. Enumeration roots have no
+root, tag, shape) leaves the file in place for a writing open to rebuild. Walk roots have no
 live watch, even when MFT roots use a watch-capable source. Their list is as old as
 `RootBlockStatus.ScanTimestamp` until the consumer calls `FileIndex.RescanAsync`
 ([API decisions](api-decisions.md#live-watch-is-mft-only-in-030-walked-roots-refresh-when-asked)).
@@ -487,22 +487,22 @@ live watch, even when MFT roots use a watch-capable source. Their list is as old
 The walk reads a directory, the root's own attributes and the root's presence through the internal
 `IDirectorySource`, never the file system directly. Production uses `FileSystemDirectorySource` (a
 `FileSystemEnumerator`); `FileIndexOptions.DirectorySource` and
-`EnumerationProducerOptions.DirectorySource` are internal, so only the test assemblies can replace
+`WalkProducerOptions.DirectorySource` are internal, so only the test assemblies can replace
 it, with an in-memory tree (`MFTLib.Tests.TestSupport.MemoryDirectoryTree`). The seam is one generic
 call per directory: the source takes the reader's consumer as a struct type argument, so each entry
 is a direct call and the hot path has no per-entry interface dispatch or allocation. Pruning by
 name, pattern, attribute, reparse point and path, scheduling and buffering stay in
-`EnumerationDirectoryReader` and the producer, so an in-memory tree exercises them for real. A walk
-benchmark gate (`Benchmark.exe enumeration-walk`, medians over alternating runs, base against
+`WalkDirectoryReader` and the producer, so an in-memory tree exercises them for real. A walk
+benchmark gate (`Benchmark.exe directory-walk`, medians over alternating runs, base against
 branch) guards the seam against regression.
 
-### Enumeration traversal
+### Walk traversal
 
 Concurrent directory readers copy every entry's name and metadata into owned buffers. One
 calling-thread writer commits completed directories and reports progress, writing every parent
 before scheduling its children. Root is row zero and parents itself; row order between directories
 is unspecified. Every walk holds one base permit and borrows only immediately available extra
-permits from the process-wide processor-sized `EnumerationWalkLimit` budget, shared across indexes
+permits from the process-wide processor-sized `WalkLimit` budget, shared across indexes
 and roots. A walk limited to one reader is sequential: the writer reads each directory itself.
 Otherwise the writer only commits and dispatches: it lends the base permit to one reader at a time,
 dispatches before every take, and never reads while it could dispatch. A reader returns its permit
@@ -543,7 +543,7 @@ leaves `FileIndexOptions.MftSource` null. When an MFT volume needs a scan, its f
 display text using its known context.
 
 A rescan cannot recover the root while the source remains null. Usable cached blocks still open, and
-a failed rescan retains an existing block. Enumeration roots ignore the source. Watch start reports
+a failed rescan retains an existing block. Walk roots ignore the source. Watch start reports
 `NotApplicable`, carries no failure exception, and records no watch request. The block producer
 delegate, the watch source and root watch interfaces and their records are internal; only MFTLib
 implements them, and tests build sources through `MFTLibTestExtensions`. `JournalBrokerHost` and
@@ -725,7 +725,7 @@ that `MFTLib.Tests` replaces.
 
 ## Benchmark (C# Console App)
 
-Measures warm packed-index queries, directory-walk and MFT enumeration, and the index write and
+Measures warm packed-index queries, the directory walk and MFT enumeration, and the index write and
 growth paths. Commands, report contract, comparison rules and the committed release report are in
 [benchmark](benchmark.md).
 
@@ -1004,7 +1004,7 @@ these folders share the flat `MFTLib` namespace.
 
 The managed source is organized by responsibility:
 
-- `MFTLib/Index` - the substrate-neutral packed index: block format, `FileIndex`, snapshots, queries, mutation, and the enumeration producer. It depends on the shared native boundary in `MFTLib/NativeInterop` and on four journal value types (`UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, `UsnReason`), a boundary `NamespaceBoundaryTests` enforces.
+- `MFTLib/Index` - the substrate-neutral packed index: block format, `FileIndex`, snapshots, queries, mutation, and the walk producer. It depends on the shared native boundary in `MFTLib/NativeInterop` and on four journal value types (`UsnJournalCursor`, `UsnJournalEntry`, `UsnJournalSettings`, `UsnReason`), a boundary `NamespaceBoundaryTests` enforces.
 - `MFTLib/Mft` - scans, records, results and timings
 - `MFTLib/Journal` - journal values and journal-volume read, watch, and growth operations
 - `MFTLib/Sources` - direct producers, shared producer pipeline, capacity, validation, parse admission, row writing and neutral progress/operation contracts.

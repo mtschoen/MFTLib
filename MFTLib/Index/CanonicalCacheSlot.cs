@@ -107,7 +107,7 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
 
     /// <summary>
     ///     Deletes the siblings a killed process can leave beside the canonical file: a <c>.retired-*</c> file a
-    ///     rescan or a watch growth renamed aside, and a <c>.growing-*</c> replacement an enumeration or a watch
+    ///     rescan or a watch growth renamed aside, and a <c>.growing-*</c> replacement a walk or a watch
     ///     growth was still writing. Runs under the owner lock, before this index writes the slot.
     /// </summary>
     void CleanupStaleSiblings()

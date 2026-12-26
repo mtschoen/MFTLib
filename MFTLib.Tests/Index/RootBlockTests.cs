@@ -19,7 +19,7 @@ public class RootBlockTests
 
         Assert.IsFalse(rootBlock.IsReleased);
         Assert.AreEqual(new VolumeKey('T'), rootBlock.Root);
-        Assert.AreEqual(ProducerKind.Enumeration, rootBlock.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, rootBlock.ProducerKind);
 
         Assert.IsTrue(rootBlock.ReleaseState.ReleaseUnborrowed());
     }

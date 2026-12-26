@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
 
-public sealed partial class EnumerationProducerHookTests
+public sealed partial class WalkProducerHookTests
 {
     const int HandoffReaders = 3;
     const int HandoffChildren = 3;
@@ -51,9 +51,9 @@ public sealed partial class EnumerationProducerHookTests
         var firstRoundExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstRoundPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handoffWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
-        EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
-        EnumerationWalkLimit.Hooks._directoryExited = (root, path) =>
+        var observation = new WalkReadObservation(TestContext.CancellationToken);
+        WalkLimit.Hooks._directoryEntered = observation.Enter;
+        WalkLimit.Hooks._directoryExited = (root, path) =>
         {
             observation.Exit(root, path);
             if (path != _treeRoot && Interlocked.Increment(ref childReadsExited) == HandoffReaders)
@@ -79,7 +79,7 @@ public sealed partial class EnumerationProducerHookTests
             gate?.WaitForRelease(TestContext.CancellationToken);
         });
 
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -104,10 +104,10 @@ public sealed partial class EnumerationProducerHookTests
         Task? produceTask = null;
         try
         {
-            using (await EnumerationWalkTestSupport.ReserveSlotsAsync(HandoffReaders, CancellationToken.None)
+            using (await WalkTestSupport.ReserveSlotsAsync(HandoffReaders, CancellationToken.None)
                        .WaitAsync(TestContext.CancellationToken))
             {
-                produceTask = EnumerationWalkTestSupport.ProduceAsync(producer, created.Writer, progress,
+                produceTask = WalkTestSupport.ProduceAsync(producer, created.Writer, progress,
                     cancellation.Token, maximumWorkers: HandoffReaders);
 
                 // The writer holds the first child; the other two first-round readers finish meanwhile.
@@ -118,7 +118,7 @@ public sealed partial class EnumerationProducerHookTests
                 // Both extra permits come back while the writer is still held, so no reader idles on one.
                 // Reserving all but (readers - 1) takes exactly the walk's two extra permits.
                 using var returnedPermits = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-                using (await EnumerationWalkTestSupport.ReserveSlotsAsync(
+                using (await WalkTestSupport.ReserveSlotsAsync(
                            Environment.ProcessorCount - (HandoffReaders - 1), returnedPermits.Token))
                 {
                     Assert.IsFalse(handoffWaiting.Task.IsCompleted,
@@ -169,11 +169,11 @@ public sealed partial class EnumerationProducerHookTests
                 }
             }
 
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
 
         using var verifyReservationCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        using var verifyAll = await EnumerationWalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
+        using var verifyAll = await WalkTestSupport.ReserveSlotsAsync(0, verifyReservationCts.Token);
     }
 
     void CreateHandoffTree(int children, int grandchildrenPerChild)

@@ -44,7 +44,7 @@ public class LookupEngineRootMatchingTests
     }
 
     [TestMethod]
-    public async Task Find_AnEnumerationBlockFollowsTheHostCaseRule()
+    public async Task Find_AWalkBlockFollowsTheHostCaseRule()
     {
         using var rootDirectory = new TempDirectory("mftlib-case", create: false);
         var root = rootDirectory.Path;
@@ -57,11 +57,11 @@ public class LookupEngineRootMatchingTests
             var mismatchedCase = LookupEngine.Find(PinnedRootBlock.Current(rootBlock), Path.Combine(root, "README.MD"), cancellationToken: TestContext.CancellationToken);
             if (OperatingSystem.IsWindows())
             {
-                Assert.IsNotNull(mismatchedCase, "a Windows enumeration block folds case the way the host does");
+                Assert.IsNotNull(mismatchedCase, "a Windows walk block folds case the way the host does");
             }
             else
             {
-                Assert.IsNull(mismatchedCase, "an enumeration block over a case-sensitive root matches ordinally");
+                Assert.IsNull(mismatchedCase, "a walk block over a case-sensitive root matches ordinally");
             }
         }
         finally
@@ -179,7 +179,7 @@ public class LookupEngineRootMatchingTests
         foreach (var indexedRoot in new[] { root, root + Path.DirectorySeparatorChar })
         {
             await using var index = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions()
-                .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), indexedRoot, TestVolumeSerial.GetNext(), ProducerKind.Enumeration))), CancellationToken.None);
+                .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('E'), indexedRoot, TestVolumeSerial.GetNext(), ProducerKind.Walk))), CancellationToken.None);
 
             var entry = index.Find(Path.Combine(root, "file.txt"), TestContext.CancellationToken);
             Assert.IsTrue(entry.HasValue);

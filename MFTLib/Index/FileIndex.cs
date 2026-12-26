@@ -126,7 +126,7 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     Opens an index over the configured root, adopting a valid cached block or
     ///     producing a fresh one. A missing root settles as <see cref="RootState.Offline" />, and an
     ///     operational scan failure settles as <see cref="RootState.Failed" /> in <see cref="Status" />
-    ///     without failing the open, for both MFT and enumeration producers; this includes
+    ///     without failing the open, for both MFT and walk producers; this includes
     ///     <see cref="ProducerSelection.MftOnly" /> over a root the MFT cannot serve. Argument validation
     ///     performed before production throws. Caller cancellation fails the open and releases any adopted block.
     /// </summary>

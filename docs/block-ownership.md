@@ -52,7 +52,7 @@ in its tests.
       `FileShare.None`, an exclusive non-blocking `flock` on Unix) for as long as it owns a canonical
       cache block, and that lock is taken before any validation, sibling sweep, rename, or
       delete. The sweep, run once when the scan takes the lock, deletes the `<block>.retired-*` files a rescan or a
-      watch growth renamed aside and the `<block>.growing-*` replacements an enumeration growth or a watch growth was
+      watch growth renamed aside and the `<block>.growing-*` replacements a walk growth or a watch growth was
       still writing, all of which a killed process can leave behind. The scan takes the lock at open, or on a rescan
       of a root it scanned privately once the slot is free; that rescan sweeps before it renames the slot's file
       aside, so its own renamed-aside file is never swept. A scan that already holds the lock never sweeps again. Views of the same process share key attach to that scan and lock. A different share key or process that cannot take the
@@ -61,7 +61,7 @@ in its tests.
       cache untouched. `.lock` files are deliberately never unlinked (unlinking races a fresh
       create-and-lock), so cache-pruning tooling must leave `*.mlix.lock` alone. `FileIndexOptions.Diagnostics`
       receives one line with the path and reason for each block file the index deletes
-      explicitly, except that an enumeration growth reports the superseded file only through its single
+      explicitly, except that a walk growth reports the superseded file only through its single
       "Grew block file" line and a discarded replacement not at all; null by default (the internal block
       creation options forward it). Sharing is decided at root resolution: volume roots and directory
       views that resolve to the same MFT-eligible volume (not a dump, and no resolution fact such as platform, drive
@@ -78,7 +78,7 @@ in its tests.
       block is unlinked right after it is created and mapped and its open descriptor keeps the data
       alive. After that unlink, a killed process leaves no block file behind; a kill during
       creation before the unlink can still leave one. A delete-on-close
-      block therefore has no path to rename: enumeration growth and watch growth create the
+      block therefore has no path to rename: walk growth and watch growth create the
       replacement of such a block at a fresh private path and never move it into the old one.
       The operating system likewise
       releases the owner lock when its process dies, so a killed index never strands its slot.

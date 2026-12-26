@@ -5,17 +5,17 @@ public sealed partial class FileIndex
     internal sealed partial class VolumeScan
     {
         /// <summary>
-        ///     Owns the enumeration block while a walk fills it. <see cref="Grow" /> replaces an exhausted
+        ///     Owns the walk block while a walk fills it. <see cref="Grow" /> replaces an exhausted
         ///     block with one whose exhausted regions have grown, holding the same rows; disposal releases
         ///     whatever block is current unless <see cref="Release" /> handed it to the caller.
         /// </summary>
-        sealed class EnumerationBlockGrowth(VolumeScan runtime, string blockPath, bool deleteOnClose,
+        sealed class WalkBlockGrowth(VolumeScan runtime, string blockPath, bool deleteOnClose,
             BlockCapacities capacities) : IDisposable
         {
             BlockCapacities _capacities = capacities;
-            BlockFile? _block = runtime.CreateEnumerationBlock(blockPath, deleteOnClose, capacities);
+            BlockFile? _block = runtime.CreateWalkBlock(blockPath, deleteOnClose, capacities);
 
-            public BlockFile Block => _block ?? throw new ObjectDisposedException(nameof(EnumerationBlockGrowth));
+            public BlockFile Block => _block ?? throw new ObjectDisposedException(nameof(WalkBlockGrowth));
 
             /// <summary>
             ///     Copies the exhausted block's regions straight into a replacement created at a sibling path, with
@@ -35,7 +35,7 @@ public sealed partial class FileIndex
                 }
 
                 var replacementPath = $"{blockPath}{(deleteOnClose ? ".grown-" : ".growing-")}{Guid.NewGuid():N}";
-                var replacement = runtime.CreateEnumerationBlock(replacementPath, deleteOnClose, next);
+                var replacement = runtime.CreateWalkBlock(replacementPath, deleteOnClose, next);
                 var rowCount = exhausted.Block.RowCount;
                 try
                 {
@@ -71,7 +71,7 @@ public sealed partial class FileIndex
                 _capacities = next;
                 _block = replacement;
                 DiagnosticsReport.Send(runtime.Diagnostics,
-                    $"Grew block file '{(deleteOnClose ? replacementPath : blockPath)}': enumeration capacity exhausted at {rowCount} rows; " +
+                    $"Grew block file '{(deleteOnClose ? replacementPath : blockPath)}': walk capacity exhausted at {rowCount} rows; " +
                     $"the walk continues with {_capacities.SlotCapacity} slots, {_capacities.NameEntryCapacity} name entries " +
                     $"and {_capacities.NamePoolCapacity} name-pool bytes.");
                 return new BlockWriter(replacement);

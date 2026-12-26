@@ -177,10 +177,10 @@ public partial class BenchmarkRunnerTests
         using var directoryOwner = new TempDirectory("benchmark-index-test");
         var directory = directoryOwner.Path;
 
-        void WriteBlock(char drive, ulong scanShape, ProducerKind producer = ProducerKind.Enumeration) =>
+        void WriteBlock(char drive, ulong scanShape, ProducerKind producer = ProducerKind.Walk) =>
             WriteCacheBlock(directory, directory, drive, scanShape, producer);
 
-        var expectedShape = SyntheticScanShape.Default(ProducerKind.Enumeration);
+        var expectedShape = SyntheticScanShape.Default(ProducerKind.Walk);
         WriteBlock('T', expectedShape);
         WriteBlock('U', expectedShape);
 
@@ -188,10 +188,10 @@ public partial class BenchmarkRunnerTests
         // be declined as an unsupported scan shape and its bytes left intact.
         var declined = new (char Drive, ulong Shape, ProducerKind Producer)[]
         {
-            ('X', ScanShape.ForEnumeration(new DirectoryWalkOptions { PrunedDirectoryNames = ["build"] }, RootKey.FromDirectory(directory), directory), ProducerKind.Enumeration),
-            ('Y', ScanShape.ForEnumeration(new DirectoryWalkOptions { PrunedDirectoryPaths = [Path.Combine(directory, "build")] }, RootKey.FromDirectory(directory), directory), ProducerKind.Enumeration),
-            ('Z', ScanShape.ForEnumeration(new DirectoryWalkOptions { PrunedDirectoryAttributes = FileAttributes.Hidden }, RootKey.FromDirectory(directory), directory), ProducerKind.Enumeration),
-            ('S', ScanShape.ForEnumeration(new DirectoryWalkOptions { PruneDotDirectories = true }, RootKey.FromDirectory(directory), directory), ProducerKind.Enumeration),
+            ('X', ScanShape.ForWalk(new DirectoryWalkOptions { PrunedDirectoryNames = ["build"] }, RootKey.FromDirectory(directory), directory), ProducerKind.Walk),
+            ('Y', ScanShape.ForWalk(new DirectoryWalkOptions { PrunedDirectoryPaths = [Path.Combine(directory, "build")] }, RootKey.FromDirectory(directory), directory), ProducerKind.Walk),
+            ('Z', ScanShape.ForWalk(new DirectoryWalkOptions { PrunedDirectoryAttributes = FileAttributes.Hidden }, RootKey.FromDirectory(directory), directory), ProducerKind.Walk),
+            ('S', ScanShape.ForWalk(new DirectoryWalkOptions { PruneDotDirectories = true }, RootKey.FromDirectory(directory), directory), ProducerKind.Walk),
             ('N', ScanShape.ForMft(includeFreed: true), ProducerKind.Mft)
         };
         foreach (var (drive, shape, producer) in declined)
@@ -270,7 +270,7 @@ public partial class BenchmarkRunnerTests
         var directory = directoryOwner.Path;
         var path = Path.Combine(directory, "T-0000000000000001.mlix");
         using (var block = TestBlocks.Create(path, slotCapacity: 8, namePoolCapacity: 4096,
-            volumeSerial: 1, scanShape: SyntheticScanShape.Default(ProducerKind.Enumeration)))
+            volumeSerial: 1, scanShape: SyntheticScanShape.Default(ProducerKind.Walk)))
         {
             var writer = new BlockWriter(block);
             writer.TryWriteRow(0, Path.Combine(directory, "missing-root"),
@@ -309,7 +309,7 @@ public partial class BenchmarkRunnerTests
     public async Task Run_NoVerb_ReportsUsage()
     {
         Assert.AreEqual(1, await _runner.RunAsync([]));
-        Assert.Contains("Usage: Benchmark.exe <index|index-storage|index-pipeline|index-write|index-growth|compare|native-timings|enumeration-walk|mft-enumeration>", _output.ToString());
+        Assert.Contains("Usage: Benchmark.exe <index|index-storage|index-pipeline|index-write|index-growth|compare|native-timings|directory-walk|mft-enumeration>", _output.ToString());
     }
 
     [TestMethod]

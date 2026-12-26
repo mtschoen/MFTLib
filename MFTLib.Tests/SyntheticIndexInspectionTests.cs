@@ -31,7 +31,7 @@ public sealed class SyntheticIndexInspectionTests : IndexTreeTestBase
         {
 
             CacheTag = cacheTag
-        }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), root, Serial, ProducerKind.Enumeration));
+        }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), root, Serial, ProducerKind.Walk));
 
     [TestMethod]
     public async Task ReadHeader_OfAReadyRoot_ReportsTheBlockTheIndexHolds()
@@ -42,7 +42,7 @@ public sealed class SyntheticIndexInspectionTests : IndexTreeTestBase
         var header = SyntheticIndexInspection.ReadHeader(index, new VolumeKey('t'));
 
         Assert.IsNotNull(header);
-        Assert.AreEqual(ProducerKind.Enumeration, header.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, header.ProducerKind);
         Assert.IsGreaterThanOrEqualTo(index.Status.Block!.LiveRowCount, header.RowCount, "slots include every live row");
         Assert.AreEqual(tag, header.CacheTag);
     }
@@ -73,7 +73,7 @@ public sealed class SyntheticIndexInspectionTests : IndexTreeTestBase
         await index.DisposeAsync();
 
         Assert.IsNotNull(header);
-        Assert.AreEqual(ProducerKind.Enumeration, header.ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, header.ProducerKind);
         Assert.ThrowsExactly<ObjectDisposedException>(() => SyntheticIndexInspection.ReadHeader(index, new VolumeKey('T')));
     }
 

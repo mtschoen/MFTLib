@@ -93,9 +93,9 @@ public sealed class FileIndexCacheTagTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow(ProducerKind.Enumeration, false)]
+    [DataRow(ProducerKind.Walk, false)]
     [DataRow(ProducerKind.Mft, false)]
-    [DataRow(ProducerKind.Enumeration, true)]
+    [DataRow(ProducerKind.Walk, true)]
     [DataRow(ProducerKind.Mft, true)]
     public async Task CreationAndRescanKeepTheRequestedTag(ProducerKind producerKind, bool cacheDisabled)
     {

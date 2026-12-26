@@ -135,10 +135,10 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
         block.Dispose();
         Assert.IsFalse(File.Exists(path), "a delete-on-close block is removed when the index releases it");
 
-        await using var enumeration = await FileIndex.OpenAsync(
+        await using var walk = await FileIndex.OpenAsync(
             Fixture.Options(volumeSerial: 123, cacheMode: CacheMode.Disabled) with { TimeProvider = timeProvider },
             TestContext.CancellationToken);
-        Assert.AreEqual(timeProvider.GetUtcNow().UtcDateTime, enumeration.Status.Block!.ScanTimestamp);
+        Assert.AreEqual(timeProvider.GetUtcNow().UtcDateTime, walk.Status.Block!.ScanTimestamp);
     }
 
     [TestMethod]

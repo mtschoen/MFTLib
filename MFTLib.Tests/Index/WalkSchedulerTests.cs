@@ -5,19 +5,19 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 [TestClass]
-public sealed class EnumerationWalkSchedulerTests
+public sealed class WalkSchedulerTests
 {
     [TestMethod]
     public void Take_WhenNoJobIsOutstanding_ThrowsInvalidOperationException()
     {
         var tree = MemoryDirectoryTree.CreateUnique();
-        var reader = new EnumerationDirectoryReader(new EnumerationProducerOptions
+        var reader = new WalkDirectoryReader(new WalkProducerOptions
         {
             DirectorySource = tree,
             RootDirectory = tree.RootPath,
             Root = new VolumeKey('T')
         });
-        using var scheduler = new EnumerationWalkScheduler(reader, new VolumeKey('T'), maximumReaders: 2,
+        using var scheduler = new WalkScheduler(reader, new VolumeKey('T'), maximumReaders: 2,
             new CancellationToken(canceled: true));
 
         var thrown = Assert.ThrowsExactly<InvalidOperationException>(() => scheduler.Take());

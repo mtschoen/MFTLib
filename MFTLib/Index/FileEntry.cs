@@ -96,7 +96,7 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     The sequence number the root block holds for a row: the incarnation of the file there. Only an
-    ///     MFT block stores one; an enumeration block is never mutated by the journal, so its rows keep
+    ///     MFT block stores one; a walk block is never mutated by the journal, so its rows keep
     ///     one incarnation for the life of the block.
     /// </summary>
     static ushort SequenceNumberOf(PinnedRootBlock pinned, uint rowIndex) =>
@@ -153,7 +153,7 @@ public readonly partial record struct FileEntry
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public RootKey Root => RootBlock.Root;
 
-    /// <summary>Gets this entry's root, record number, producer and the sequence number this handle was bound to. An enumeration key holds only within one scan. See <see cref="IndexRecordKey" />.</summary>
+    /// <summary>Gets this entry's root, record number, producer and the sequence number this handle was bound to. A walk key holds only within one scan. See <see cref="IndexRecordKey" />.</summary>
     /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public IndexRecordKey RecordKey
@@ -199,7 +199,7 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
-    ///     whose content or basic information the journal reported changed, or whose last-write time enumeration
+    ///     whose content or basic information the journal reported changed, or whose last-write time the walk
     ///     could not read or represent is unknown until a rescan observes a valid value.
     /// </summary>
     public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();

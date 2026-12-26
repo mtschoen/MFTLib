@@ -11,15 +11,15 @@ namespace MFTLib.Tests;
 /// </summary>
 public partial class SyntheticBlockTests
 {
-    static SyntheticRow[] EnumerationRows() =>
+    static SyntheticRow[] WalkRows() =>
     [
         new SyntheticRow(0, "root", 0) { IsDirectory = true, LastWriteTime = Moment },
         new SyntheticRow(1, "keep.txt", 0) { Size = 10, LastWriteTime = Moment },
         new SyntheticRow(2, "zebra.txt", 0) { Size = 20, LastWriteTime = Moment }
     ];
 
-    string SeedEnumerationBlock() =>
-        Seed(EnumerationRows(), Options() with { ProducerKind = ProducerKind.Enumeration, RootRow = 0 });
+    string SeedWalkBlock() =>
+        Seed(WalkRows(), Options() with { ProducerKind = ProducerKind.Walk, RootRow = 0 });
 
     [TestMethod]
     public async Task WriteCached_AFreeRow_IsSkippedByReadersAndByTheIndex()
@@ -45,9 +45,9 @@ public partial class SyntheticBlockTests
     }
 
     [TestMethod]
-    public async Task SetProducerKind_MakesAnEnumerationBlockAcceptJournalMutation()
+    public async Task SetProducerKind_MakesAWalkBlockAcceptJournalMutation()
     {
-        var path = SeedEnumerationBlock();
+        var path = SeedWalkBlock();
         SyntheticBlock.Edit(path, Serial, editor => editor.SetProducerKind(ProducerKind.Mft));
         Assert.AreEqual(ProducerKind.Mft, SyntheticBlock.ReadHeader(path, Serial).ProducerKind);
 
@@ -72,7 +72,7 @@ public partial class SyntheticBlockTests
     [TestMethod]
     public void SetProducerKind_AfterTheEditReturned_Throws()
     {
-        var path = SeedEnumerationBlock();
+        var path = SeedWalkBlock();
         SyntheticBlockEditor? kept = null;
         SyntheticBlock.Edit(path, Serial, editor => kept = editor);
 
@@ -153,21 +153,21 @@ public partial class SyntheticBlockTests
 
     [TestMethod]
     [DataRow(false, false, DisplayName = "cache-tag-edit-mft-foreign")]
-    [DataRow(true, false, DisplayName = "cache-tag-edit-enumeration-foreign")]
+    [DataRow(true, false, DisplayName = "cache-tag-edit-walk-foreign")]
     [DataRow(false, true, DisplayName = "cache-tag-edit-mft-zero")]
-    [DataRow(true, true, DisplayName = "cache-tag-edit-enumeration-zero")]
+    [DataRow(true, true, DisplayName = "cache-tag-edit-walk-zero")]
     public async Task SetCacheTag_PreservesTheBlockAndDeclinesTheOriginalIdentity(
-        bool enumeration, bool clearTag)
+        bool walk, bool clearTag)
     {
         var originalTag = new CacheTag("SYNT", 3);
         var replacementTag = clearTag ? default : new CacheTag("TEST", 7);
         var options = Options() with
         {
             CacheTag = originalTag,
-            ProducerKind = enumeration ? ProducerKind.Enumeration : ProducerKind.Mft,
-            RootRow = enumeration ? 0u : 5u
+            ProducerKind = walk ? ProducerKind.Walk : ProducerKind.Mft,
+            RootRow = walk ? 0u : 5u
         };
-        var path = Seed(enumeration ? EnumerationRows() : SampleRows(), options);
+        var path = Seed(walk ? WalkRows() : SampleRows(), options);
         var headerBefore = SyntheticBlock.ReadHeader(path, Serial);
         var rowsBefore = SyntheticBlock.ReadRows(path, Serial).ToArray();
         var bytesBefore = await File.ReadAllBytesAsync(path, Token);
@@ -186,7 +186,7 @@ public partial class SyntheticBlockTests
         Assert.AreSequenceEqual(bytesBefore[tagEnd..], bytesAfter[tagEnd..], "Header padding, all row slots, sequence numbers and the name pool must be unchanged.");
 
         await using var index = await FileIndex.OpenAsync(
-            CacheOnly(enumeration) with { CacheTag = originalTag }, Token);
+            CacheOnly(walk) with { CacheTag = originalTag }, Token);
         var root = index.Status;
         Assert.AreEqual(RootState.Failed, root.State);
         Assert.AreEqual(RootFailureKind.CacheIdentityMismatch, root.Failure?.Kind);

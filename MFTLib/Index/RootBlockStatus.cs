@@ -69,13 +69,13 @@ public sealed record RootBlockStatus
     ///     The MFT producer's count of records it could not place during the latest scan:
     ///     unsupported record identifiers, empty names, exhausted block capacity and allocated records
     ///     the native parser omitted because their fixups are invalid. Zero for
-    ///     an enumeration-backed root and after a warm start, because the count is not stored
+    ///     a walk-backed root and after a warm start, because the count is not stored
     ///     in the block.
     /// </summary>
     public uint SkippedRecordCount { get; init; }
 
     /// <summary>
-    ///     The enumeration producer's count of subtrees it could not enter during the scan that
+    ///     The walk producer's count of subtrees it could not enter during the scan that
     ///     built the block, including directories that vanished before entry. The block stores it,
     ///     so a warm start reports the count of the scan that built it. Zero for an MFT-backed volume.
     /// </summary>

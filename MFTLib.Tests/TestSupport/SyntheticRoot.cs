@@ -5,7 +5,7 @@ namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
 ///     A synthetic volume for an index open: a root key mapped to a host directory with a serial, read through the
-///     MFT (<see cref="ProducerKind.Mft" />, selected as MftOnly) or walked (<see cref="ProducerKind.Enumeration" />, WalkOnly).
+///     MFT (<see cref="ProducerKind.Mft" />, selected as MftOnly) or walked (<see cref="ProducerKind.Walk" />, WalkOnly).
 ///     Applying it routes the open through <see cref="SyntheticVolumeFacts.Apply" /> so no host drive is consulted.
 /// </summary>
 /// <param name="Root">The root key the index opens; a volume key is mapped to <paramref name="RootDirectory" />.</param>

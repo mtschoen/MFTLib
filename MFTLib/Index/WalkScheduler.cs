@@ -6,14 +6,14 @@ using System.Threading.Channels;
 /// <summary>
 ///     Runs directory reads for one walk on worker tasks while the calling thread only commits and
 ///     dispatches. The walk's base permit is lent to one reader at a time, and further readers borrow
-///     only immediately available <see cref="EnumerationWalkLimit" /> permits. A reader returns its
+///     only immediately available <see cref="WalkLimit" /> permits. A reader returns its
 ///     permit as soon as its directory is read, so a slow writer never idles a permit. Completed
 ///     directories wait in a channel holding one per reader slot; outstanding jobs, reading or
 ///     completed, are capped at twice the slot count, and a publisher that finds the channel full waits.
 /// </summary>
-sealed class EnumerationWalkScheduler : IDisposable
+sealed class WalkScheduler : IDisposable
 {
-    readonly EnumerationDirectoryReader _reader;
+    readonly WalkDirectoryReader _reader;
     readonly RootKey _root;
     readonly int _maximumReaders;
     readonly int _maximumOutstandingJobs;
@@ -34,7 +34,7 @@ sealed class EnumerationWalkScheduler : IDisposable
     /// <param name="root">The root reported to the walk hooks.</param>
     /// <param name="maximumReaders">Concurrent readers for this walk, including the one on the base permit.</param>
     /// <param name="cancellationToken">Stops the walk; joined with the scheduler's own stop.</param>
-    public EnumerationWalkScheduler(EnumerationDirectoryReader reader, RootKey root,
+    public WalkScheduler(WalkDirectoryReader reader, RootKey root,
         int maximumReaders, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -65,7 +65,7 @@ sealed class EnumerationWalkScheduler : IDisposable
     ///     Starts reading <paramref name="directory" /> on a worker when a reader slot, an outstanding-job
     ///     slot and a permit are all free right now; never waits for any of them.
     /// </summary>
-    public bool TryStart(EnumerationDirectoryWork directory)
+    public bool TryStart(WalkDirectoryWork directory)
     {
         if (_stopSource.IsCancellationRequested || _outstandingJobs.Count >= _maximumOutstandingJobs ||
             Volatile.Read(ref _readingCount) >= _maximumReaders)
@@ -73,11 +73,11 @@ sealed class EnumerationWalkScheduler : IDisposable
             return false;
         }
 
-        EnumerationWalkLimit.Lease? extraLease = null;
+        WalkLimit.Lease? extraLease = null;
         if (Interlocked.CompareExchange(ref _baseLent, 1, 0) != 0)
         {
             // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the job, whose worker releases it after reading
-            extraLease = EnumerationWalkLimit.TryEnter();
+            extraLease = WalkLimit.TryEnter();
             if (extraLease is null)
             {
                 return false;
@@ -93,7 +93,7 @@ sealed class EnumerationWalkScheduler : IDisposable
 
     async Task RunJobAsync(ReadJob job)
     {
-        EnumerationDirectoryBuffer? buffer = null;
+        WalkDirectoryBuffer? buffer = null;
         ExceptionDispatchInfo? fault = null;
         try
         {
@@ -156,26 +156,26 @@ sealed class EnumerationWalkScheduler : IDisposable
         Interlocked.CompareExchange(ref _capturedWorkerFault, fault, null);
     }
 
-    EnumerationDirectoryBuffer ReadWithHooks(EnumerationDirectoryWork directory, CancellationToken token)
+    WalkDirectoryBuffer ReadWithHooks(WalkDirectoryWork directory, CancellationToken token)
     {
-        EnumerationWalkLimit.Hooks._directoryEntered?.Invoke(_root, directory.Path, token);
+        WalkLimit.Hooks._directoryEntered?.Invoke(_root, directory.Path, token);
         try
         {
             return _reader.Read(directory, token);
         }
         finally
         {
-            EnumerationWalkLimit.Hooks._directoryExited?.Invoke(_root, directory.Path);
+            WalkLimit.Hooks._directoryExited?.Invoke(_root, directory.Path);
         }
     }
 
     /// <summary>Reads a directory on the calling thread under the base permit; only for a sequential walk.</summary>
-    public EnumerationDirectoryBuffer ReadInline(EnumerationDirectoryWork directory) =>
+    public WalkDirectoryBuffer ReadInline(WalkDirectoryWork directory) =>
         ReadWithHooks(directory, _stopSource.Token);
 
     /// <summary>Waits for the next completed directory; at least one job must be outstanding.</summary>
     /// <exception cref="InvalidOperationException">No job is outstanding, so nothing could ever complete.</exception>
-    public EnumerationDirectoryBuffer Take()
+    public WalkDirectoryBuffer Take()
     {
         if (_outstandingJobs.Count == 0)
         {
@@ -249,17 +249,17 @@ sealed class EnumerationWalkScheduler : IDisposable
     }
 
     /// <summary>One directory read; <see cref="ExtraLease" /> is null when it reads on the walk's base permit.</summary>
-    sealed class ReadJob(EnumerationDirectoryWork directory, EnumerationWalkLimit.Lease? extraLease)
+    sealed class ReadJob(WalkDirectoryWork directory, WalkLimit.Lease? extraLease)
     {
-        internal EnumerationDirectoryWork Directory { get; } = directory;
-        internal EnumerationWalkLimit.Lease? ExtraLease { get; } = extraLease;
+        internal WalkDirectoryWork Directory { get; } = directory;
+        internal WalkLimit.Lease? ExtraLease { get; } = extraLease;
         internal Task Task { get; set; } = Task.CompletedTask;
     }
 
-    readonly struct SchedulerCompletion(ReadJob job, EnumerationDirectoryBuffer? buffer, ExceptionDispatchInfo? fault)
+    readonly struct SchedulerCompletion(ReadJob job, WalkDirectoryBuffer? buffer, ExceptionDispatchInfo? fault)
     {
         internal ReadJob Job { get; } = job;
-        internal EnumerationDirectoryBuffer? Buffer { get; } = buffer;
+        internal WalkDirectoryBuffer? Buffer { get; } = buffer;
         internal ExceptionDispatchInfo? Fault { get; } = fault;
     }
 }

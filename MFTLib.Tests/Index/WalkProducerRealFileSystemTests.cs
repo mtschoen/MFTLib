@@ -8,12 +8,12 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     The producer cases whose subject is the real file system: the attributes, times, reparse points and hidden entries
-///     its enumeration reports, and its own inventory of a generated tree. The rest of the producer's behavior runs over
-///     an in-memory tree in <see cref="EnumerationProducerTests" />.
+///     its walk reports, and its own inventory of a generated tree. The rest of the producer's behavior runs over
+///     an in-memory tree in <see cref="WalkProducerTests" />.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed partial class EnumerationProducerRealFileSystemTests : EnumerationProducerTestBase
+public sealed partial class WalkProducerRealFileSystemTests : WalkProducerTestBase
 {
     protected override bool UsesMemoryTree => false;
 
@@ -33,7 +33,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
                 throw cause;
             }
         };
-        var reader = new EnumerationDirectoryReader(new EnumerationProducerOptions
+        var reader = new WalkDirectoryReader(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = directory,
@@ -41,7 +41,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         });
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            reader.Read(new EnumerationDirectoryWork(directory, 0), TestContext.CancellationToken));
+            reader.Read(new WalkDirectoryWork(directory, 0), TestContext.CancellationToken));
 
         Assert.Contains(entryPath, failure.Message);
         Assert.AreSame(cause, failure.InnerException);
@@ -91,7 +91,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
             Assert.AreEqual(8u, block.Header.RowCount);
             Assert.IsFalse(block.Header.IsCapacityExhausted);
 
-            var link = EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "RootLink"));
+            var link = WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "RootLink"));
             Assert.IsTrue(link.HasValue);
         }
         finally
@@ -116,7 +116,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         var snapshot = Produce(out _);
         try
         {
-            var entry = EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, hiddenName));
+            var entry = WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, hiddenName));
             Assert.IsTrue(entry.HasValue);
         }
         finally
@@ -128,7 +128,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
     [TestMethod]
     public async Task Produce_ParallelAndSequentialHaveEquivalentGeneratedTreeContent()
     {
-        EnumerationWalkTestSupport.GenerateBranchingTree(_treeRoot, 4, 3, 3);
+        WalkTestSupport.GenerateBranchingTree(_treeRoot, 4, 3, 3);
         AddFile(Path.Combine(_treeRoot, ((char)0xE9).ToString() + new string('n', 253)));
         const int fixedYear = 2026;
         const int fixedHour = 12;
@@ -141,7 +141,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         {
             File.SetLastWriteTimeUtc(file, fixedTime);
         }
-        var expected = EnumerationWalkTestSupport.FileSystemInventory(_treeRoot).ToHashSet();
+        var expected = WalkTestSupport.FileSystemInventory(_treeRoot).ToHashSet();
         var sequential = Produce(out var firstBlock, maximumWorkers: 1);
         try
         {
@@ -151,10 +151,10 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
                 Assert.IsFalse(firstBlock.Header.IsCapacityExhausted);
                 Assert.IsFalse(secondBlock.Header.IsCapacityExhausted);
                 Assert.AreEqual(firstBlock.Header.AccessDeniedSubtreeCount, secondBlock.Header.AccessDeniedSubtreeCount);
-                Assert.IsTrue(EnumerationWalkTestSupport.Inventory(sequential[0])
-                    .SetEquals(EnumerationWalkTestSupport.Inventory(parallel[0])));
-                Assert.IsTrue(expected.SetEquals(EnumerationWalkTestSupport.Inventory(sequential[0])));
-                Assert.IsTrue(expected.SetEquals(EnumerationWalkTestSupport.Inventory(parallel[0])));
+                Assert.IsTrue(WalkTestSupport.Inventory(sequential[0])
+                    .SetEquals(WalkTestSupport.Inventory(parallel[0])));
+                Assert.IsTrue(expected.SetEquals(WalkTestSupport.Inventory(sequential[0])));
+                Assert.IsTrue(expected.SetEquals(WalkTestSupport.Inventory(parallel[0])));
             }
             finally
             {
@@ -182,8 +182,8 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         {
             AddFile(Path.Combine(directory, $"entry-{entry}"), 7);
         }
-        var options = new EnumerationProducerOptions { DirectorySource = Source, RootDirectory = directory, Root = new VolumeKey('T') };
-        var reader = new EnumerationDirectoryReader(options)
+        var options = new WalkProducerOptions { DirectorySource = Source, RootDirectory = directory, Root = new VolumeKey('T') };
+        var reader = new WalkDirectoryReader(options)
         {
             BeforeMoveNext = (_, observed) =>
             {
@@ -194,15 +194,15 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
             }
         };
         var thrown = Assert.ThrowsExactly<OperationCanceledException>(
-            () => reader.Read(new EnumerationDirectoryWork(directory, 0), token));
+            () => reader.Read(new WalkDirectoryWork(directory, 0), token));
         Assert.AreEqual(token, thrown.CancellationToken);
     }
 
     [TestMethod]
     public void EstimateRowCount_IsAtLeastTheMinimumAndDoesNotThrowOnAMissingDirectory()
     {
-        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(_treeRoot, FileSystemDirectorySource.Instance));
-        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(Path.Combine(_treeRoot, "nope"), FileSystemDirectorySource.Instance));
+        Assert.IsGreaterThan(0u, WalkProducer.EstimateRowCount(_treeRoot, FileSystemDirectorySource.Instance));
+        Assert.IsGreaterThan(0u, WalkProducer.EstimateRowCount(Path.Combine(_treeRoot, "nope"), FileSystemDirectorySource.Instance));
     }
 
     [TestMethod]
@@ -263,7 +263,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
         SetRawLastWriteFileTime(badFile, outOfRangeFileTime);
         SetRawLastWriteFileTime(badDirectory, outOfRangeFileTime);
 
-        Assert.IsGreaterThan(0u, EnumerationProducer.EstimateRowCount(walkRoot, FileSystemDirectorySource.Instance));
+        Assert.IsGreaterThan(0u, WalkProducer.EstimateRowCount(walkRoot, FileSystemDirectorySource.Instance));
 
         var snapshot = Produce(out var block, rootDirectory: walkRoot);
         try
@@ -274,7 +274,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
             Assert.AreEqual(5u, block.Header.RowCount);
             Assert.AreEqual(5u, block.Header.LiveRowCount);
 
-            var badFileEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badFile);
+            var badFileEntry = WalkLookupTestAccess.FindByPath(snapshot, badFile);
             Assert.IsTrue(badFileEntry.HasValue);
             var badFileVal = badFileEntry.GetValueOrDefault();
             Assert.IsFalse(badFileVal.IsLastWriteTimeKnown);
@@ -284,7 +284,7 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
             Assert.AreNotEqual(RowFlags.None, badFileRow.Flags & RowFlags.LastWriteTimeUnknown);
             Assert.AreEqual(0L, badFileRow.ModifiedTicks);
 
-            var badDirEntry = EnumerationLookupTestAccess.FindByPath(snapshot, badDirectory);
+            var badDirEntry = WalkLookupTestAccess.FindByPath(snapshot, badDirectory);
             Assert.IsTrue(badDirEntry.HasValue);
             var badDirVal = badDirEntry.GetValueOrDefault();
             Assert.IsTrue(badDirVal.IsDirectory);
@@ -294,14 +294,14 @@ public sealed partial class EnumerationProducerRealFileSystemTests : Enumeration
             Assert.AreNotEqual(RowFlags.None, badDirRow.Flags & RowFlags.LastWriteTimeUnknown);
             Assert.AreEqual(0L, badDirRow.ModifiedTicks);
 
-            var siblingEntry = EnumerationLookupTestAccess.FindByPath(snapshot, healthySibling);
+            var siblingEntry = WalkLookupTestAccess.FindByPath(snapshot, healthySibling);
             Assert.IsTrue(siblingEntry.HasValue);
             var siblingVal = siblingEntry.GetValueOrDefault();
             Assert.IsTrue(siblingVal.IsLastWriteTimeKnown);
             Assert.AreEqual(healthyTime, siblingVal.LastWriteTime);
             Assert.AreEqual(9L, siblingVal.Size);
 
-            var childEntry = EnumerationLookupTestAccess.FindByPath(snapshot, childInBadDirectory);
+            var childEntry = WalkLookupTestAccess.FindByPath(snapshot, childInBadDirectory);
             Assert.IsTrue(childEntry.HasValue);
             var childVal = childEntry.GetValueOrDefault();
             Assert.IsTrue(childVal.IsLastWriteTimeKnown);

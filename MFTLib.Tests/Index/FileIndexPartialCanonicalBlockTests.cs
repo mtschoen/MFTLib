@@ -35,7 +35,7 @@ public sealed partial class FileIndexPartialCanonicalBlockTests : IndexTreeTestB
     }
 
     [TestCleanup]
-    public void Cleanup() => EnumerationWalkLimit.Hooks.ResetToDefaults();
+    public void Cleanup() => WalkLimit.Hooks.ResetToDefaults();
 
     FileIndexOptions Options(MftBlockProducer producer, ConcurrentQueue<string> diagnostics, bool cacheOnly = false) =>
         Fixture.Options(volumeSerial: VolumeSerial, producer: ProducerSelection.MftOnly, cacheMode: cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent) with
@@ -70,14 +70,14 @@ public sealed partial class FileIndexPartialCanonicalBlockTests : IndexTreeTestB
     }
 
     [TestMethod]
-    public async Task OpenAsync_EnumerationScanCancelledMidScan_DeletesThePartialCanonicalBlock()
+    public async Task OpenAsync_WalkScanCancelledMidScan_DeletesThePartialCanonicalBlock()
     {
         MemoryTree.AddDirectory(Path.Combine(TreeRoot, "Documents"));
         MemoryTree.AddFile(Path.Combine(TreeRoot, "Documents", "readme.md"), length: 5);
         using var cancellation = new CancellationTokenSource();
         var diagnostics = new ConcurrentQueue<string>();
         var producerCancellation = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-        EnumerationWalkLimit.Hooks._directoryEntered = (_, _, token) => producerCancellation.TrySetResult(token);
+        WalkLimit.Hooks._directoryEntered = (_, _, token) => producerCancellation.TrySetResult(token);
         var options = Fixture.WithTree(new FileIndexOptions
         {
 
@@ -85,7 +85,7 @@ public sealed partial class FileIndexPartialCanonicalBlockTests : IndexTreeTestB
             BlockStore = CacheStore,
             ScanProgress = new CancelingProgress(cancellation, producerCancellation.Task, TestContext.CancellationToken),
             Diagnostics = diagnostics.Enqueue
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Enumeration)));
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), TreeRoot, VolumeSerial, ProducerKind.Walk)));
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
             () => FileIndex.OpenAsync(options, cancellation.Token));

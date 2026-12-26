@@ -15,7 +15,7 @@ public readonly partial record struct FileEntry
     }
 
     /// <summary>
-    ///     Opens the underlying file. Enumeration entries open by path. For MFT entries,
+    ///     Opens the underlying file. Walk entries open by path. For MFT entries,
     ///     the route is the NTFS file id opened against a handle on the target volume,
     ///     which needs no elevation, with the sequence number this handle was minted with, so it can
     ///     only ever open the file it names. The opened handle's full 64-bit volume serial must equal the
@@ -38,7 +38,7 @@ public readonly partial record struct FileEntry
     ///     block records none; nothing is returned.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    ///     An enumeration entry's <see cref="Path" /> cannot be built because the block is corrupt.
+    ///     A walk entry's <see cref="Path" /> cannot be built because the block is corrupt.
     ///     <see cref="FileIndex.RescanAsync" /> rebuilds the block.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The owning index has released this handle's root block. The message includes this entry's <see cref="ToString" /> text.</exception>
@@ -89,7 +89,7 @@ public readonly partial record struct FileEntry
             throw new InvalidOperationException($"{this}: Files in an MFT dump cannot be opened through the index.");
         }
 
-        if (rootBlock.ProducerKind == ProducerKind.Enumeration)
+        if (rootBlock.ProducerKind == ProducerKind.Walk)
         {
             if (preserveLastAccess && OperatingSystem.IsWindows() &&
                 LastAccessMarker.TryOpenByPath(Path, access, options) is { } marked)

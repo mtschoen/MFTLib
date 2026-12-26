@@ -47,11 +47,11 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
     public async Task MixedOpen_EachRootUsesItsProducerAndSetQueriesCombineTheirRows()
     {
         await using var indexT = await FileIndex.OpenAsync(Options(Root('T', ProducerKind.Mft)), CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Enumeration)), CancellationToken.None);
+        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Walk)), CancellationToken.None);
         var set = new FileIndexSet([indexT, indexU]);
 
         AssertRoot(indexT, 'T', ProducerKind.Mft);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
         var rows = set.Search(new SearchQuery(".txt"), TestContext.CancellationToken);
         Assert.AreSequenceEqual(["scanned.txt", "walked.txt"], [.. rows.Select(row => row.Name)], SequenceOrder.InAnyOrder);
         Assert.AreSequenceEqual([new VolumeKey('T'), new VolumeKey('U')], [.. rows.Select(row => row.RecordKey.Root)], SequenceOrder.InAnyOrder);
@@ -59,21 +59,21 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
         await indexT.RescanAsync(CancellationToken.None);
         await indexU.RescanAsync(CancellationToken.None);
         AssertRoot(indexT, 'T', ProducerKind.Mft);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
     }
 
     [TestMethod]
-    public async Task MixedOpen_MftFailureNeverWalksItsTreeAndEnumerationSiblingIsReady()
+    public async Task MixedOpen_MftFailureNeverWalksItsTreeAndWalkSiblingIsReady()
     {
         await using var indexT = await FileIndex.OpenAsync(Options(Root('T', ProducerKind.Mft)) with { MftSource = null }, CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Enumeration)) with { MftSource = null }, CancellationToken.None);
+        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Walk)) with { MftSource = null }, CancellationToken.None);
         var set = new FileIndexSet([indexT, indexU]);
 
         var failed = indexT.Status;
         Assert.AreEqual(RootState.Failed, failed.State);
         Assert.AreEqual(RootFailureKind.MftUnavailable, failed.Failure?.Kind);
         Assert.IsNull(failed.Block);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
         Assert.AreEqual(new VolumeKey('U'), set.Search(new SearchQuery("walked.txt"), TestContext.CancellationToken).Single().RecordKey.Root);
 
         var resultT = await indexT.RescanAsync(CancellationToken.None);
@@ -81,14 +81,14 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
         Assert.AreEqual(RootOperationOutcome.Succeeded, resultU.Outcome);
         Assert.AreEqual(RootFailureKind.MftUnavailable, indexT.Status.Failure?.Kind);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
         Assert.AreEqual(new VolumeKey('U'), set.Search(new SearchQuery("walked.txt"), TestContext.CancellationToken).Single().Root);
     }
 
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task EnumerationOnly_IgnoresMftSource(bool configured)
+    public async Task WalkOnly_IgnoresMftSource(bool configured)
     {
         var invocationCount = 0;
         var mftSource = configured ? new MftIndexSource((_, _) =>
@@ -96,12 +96,12 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
             Interlocked.Increment(ref invocationCount);
             throw new InvalidOperationException("the MFT producer must not be called");
         }) : null;
-        await using var indexT = await FileIndex.OpenAsync(Options(Root('T', ProducerKind.Enumeration)) with { MftSource = mftSource }, CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Enumeration)) with { MftSource = mftSource }, CancellationToken.None);
+        await using var indexT = await FileIndex.OpenAsync(Options(Root('T', ProducerKind.Walk)) with { MftSource = mftSource }, CancellationToken.None);
+        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Walk)) with { MftSource = mftSource }, CancellationToken.None);
         var set = new FileIndexSet([indexT, indexU]);
 
-        AssertRoot(indexT, 'T', ProducerKind.Enumeration);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexT, 'T', ProducerKind.Walk);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
         Assert.IsNull(indexT.Status.Failure);
         Assert.IsNull(indexU.Status.Failure);
 
@@ -114,7 +114,7 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
     public async Task MixedOpen_NullMftSourceFailsOnlyTheRootNeedingAScan()
     {
         await using var indexT = await FileIndex.OpenAsync(Options(SyntheticRoot.Create(new VolumeKey('T'), LetterDirectory('T'), 123)) with { MftSource = null }, CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Enumeration)) with { MftSource = null }, CancellationToken.None);
+        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Walk)) with { MftSource = null }, CancellationToken.None);
         var set = new FileIndexSet([indexT, indexU]);
 
         var failed = indexT.Status;
@@ -122,7 +122,7 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
         Assert.AreEqual(RootFailureKind.MftUnavailable, failed.Failure?.Kind);
         Assert.AreEqual("Volume T: no MFT source is available to scan this volume.", failed.Failure?.Message);
         Assert.IsNull(failed.Block);
-        AssertRoot(indexU, 'U', ProducerKind.Enumeration);
+        AssertRoot(indexU, 'U', ProducerKind.Walk);
         Assert.AreEqual(new VolumeKey('U'), set.Search(new SearchQuery("walked.txt"), TestContext.CancellationToken).Single().Root);
     }
 
@@ -144,12 +144,12 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
 
     [TestMethod]
     [DataRow(ProducerKind.Mft, false)]
-    [DataRow(ProducerKind.Enumeration, false)]
+    [DataRow(ProducerKind.Walk, false)]
     [DataRow(ProducerKind.Mft, true)]
-    [DataRow(ProducerKind.Enumeration, true)]
+    [DataRow(ProducerKind.Walk, true)]
     public async Task CacheProducerMismatch_ColdScansOrDeclinesCacheOnly(ProducerKind requested, bool cacheOnly)
     {
-        var stored = requested == ProducerKind.Mft ? ProducerKind.Enumeration : ProducerKind.Mft;
+        var stored = requested == ProducerKind.Mft ? ProducerKind.Walk : ProducerKind.Mft;
         var options = Options(Root('T', stored));
         await using (var seeded = await FileIndex.OpenAsync(options, CancellationToken.None))
         {
@@ -161,7 +161,7 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
         {
 
             CacheMode = cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent,
-            MftSource = requested == ProducerKind.Enumeration ? null : options.MftSource,
+            MftSource = requested == ProducerKind.Walk ? null : options.MftSource,
             Diagnostics = diagnostics.Add
         }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), LetterDirectory('T'), 123, producer: requested)), CancellationToken.None);
 
@@ -190,12 +190,12 @@ public sealed partial class FileIndexPerRootProducerKindTests : IndexTreeTestBas
     }
 
     [TestMethod]
-    public async Task MixedWatch_EnumerationIsUnsupportedWhileMftSiblingStartsAndCatchesUp()
+    public async Task MixedWatch_WalkRootIsUnsupportedWhileMftSiblingStartsAndCatchesUp()
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         var source = SyntheticIndexSource.Create(Producer(), watches);
         await using var indexT = await FileIndex.OpenAsync(Options(Root('T', ProducerKind.Mft)) with { MftSource = source }, CancellationToken.None);
-        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Enumeration)) with { MftSource = source }, CancellationToken.None);
+        await using var indexU = await FileIndex.OpenAsync(Options(Root('U', ProducerKind.Walk)) with { MftSource = source }, CancellationToken.None);
 
         Assert.IsFalse(indexU.Status.Watch.IsSupported);
         await RootResultAssertions.NotApplicableAsync(

@@ -225,7 +225,7 @@ public sealed class FileIndexSetTests
             CacheMode = CacheMode.Disabled,
 
             BlockStore = MemoryBlockDirectory.Anonymous
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Enumeration)), Token);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Walk)), Token);
         await using var repoIndex = await FileIndex.OpenAsync(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(repoRoot),
@@ -275,7 +275,7 @@ public sealed class FileIndexSetTests
             CacheMode = CacheMode.Disabled,
 
             BlockStore = MemoryBlockDirectory.Anonymous
-        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Enumeration)), Token);
+        }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), volumeRoot, 1, ProducerKind.Walk)), Token);
         await using var declinedRepoIndex = await FileIndex.OpenAsync(cache.Apply(new FileIndexOptions
         {
             Root = RootKey.FromDirectory(repoRoot),
@@ -453,8 +453,8 @@ public sealed class FileIndexSetTests
         await using var source = await FileIndex.OpenAsync(
             fixture.Options(RootKey.FromDirectory(fixture.SourcePath)) with { MftSource = null }, Token);
 
-        Assert.AreEqual(ProducerKind.Enumeration, volume.Status.Producer);
-        Assert.AreEqual(ProducerKind.Enumeration, source.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, volume.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, source.Status.Producer);
         Assert.AreEqual(volume.Kind.ToMatchablePrefix(volume.Kind.NormalizeRoot(volume.RootDirectory)),
             volume.MatchableRootDirectoryPath);
         Assert.AreEqual(source.Kind.ToMatchablePrefix(source.Kind.NormalizeRoot(source.RootDirectory)),

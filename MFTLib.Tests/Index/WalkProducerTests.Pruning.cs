@@ -11,7 +11,7 @@ namespace MFTLib.Tests.Index;
 ///     regex patterns follow each <see cref="Regex" /> instance's own options.
 ///     The fixture tree is root, Documents (readme.md, Projects/report.pdf) and Pictures (holiday.jpg).
 /// </summary>
-public sealed partial class EnumerationProducerTests
+public sealed partial class WalkProducerTests
 {
     static readonly bool RootComparisonIgnoresCase = OperatingSystem.IsWindows();
 
@@ -65,7 +65,7 @@ public sealed partial class EnumerationProducerTests
             {
                 // Root, Documents, Pictures, holiday.jpg.
                 Assert.AreEqual(4u, block.Header.RowCount);
-                var documents = EnumerationLookupTestAccess.FindByPath(snapshot, TreePath("Documents"));
+                var documents = WalkLookupTestAccess.FindByPath(snapshot, TreePath("Documents"));
                 Assert.IsTrue(documents.HasValue);
                 Assert.IsTrue(documents.GetValueOrDefault().IsDirectory);
                 Assert.IsEmpty(documents.GetValueOrDefault().Children(CancellationToken.None));
@@ -142,14 +142,14 @@ public sealed partial class EnumerationProducerTests
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = TreePath("absent"),
             Root = new VolumeKey('T')
         });
 
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
         producer.Produce(created.Writer, progress: null, lease, CancellationToken.None);
 
         Assert.AreEqual(1u, block.Header.AccessDeniedSubtreeCount);

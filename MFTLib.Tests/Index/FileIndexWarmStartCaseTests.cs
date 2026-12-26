@@ -49,7 +49,7 @@ public sealed class FileIndexWarmStartCaseTests
         var status = cache.InspectCached().Single();
         var recased = Path.Combine(temp.Path, "TARGET");
         SyntheticBlock.WriteCached(cache, RootKey.FromDirectory(root), status.File.VolumeSerial,
-            new SyntheticBlockOptions { ProducerKind = ProducerKind.Enumeration, RootRow = 0 },
+            new SyntheticBlockOptions { ProducerKind = ProducerKind.Walk, RootRow = 0 },
             [new SyntheticRow(0, recased, 0) { IsDirectory = true }]);
         diagnostics.Clear();
 

@@ -94,13 +94,13 @@ partial class SharedSampleHostTests
         using var output = new StringWriter();
         var reporter = Probe.CreateReporter(output);
 
-        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Enumerating, 7) { CurrentDirectory = @"D:\data" });
-        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Enumerating, 9) { CurrentDirectory = @"D:\other" });
+        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Walking, 7) { CurrentDirectory = @"D:\data" });
+        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Walking, 9) { CurrentDirectory = @"D:\other" });
         reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Scanning, 9));
 
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.AreSequenceEqual(
-            [@"  D: Enumerating: 7 rows in D:\data", "  D: Scanning: 9 records"], lines);
+            [@"  D: Walking: 7 rows in D:\data", "  D: Scanning: 9 records"], lines);
     }
 
     [TestMethod]
@@ -134,8 +134,8 @@ partial class SharedSampleHostTests
 
         reporter.Report(new IndexScanProgress(new VolumeKey('C'), IndexScanPhase.Scanning, 5));
         reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Scanning, 5));
-        reporter.Report(new IndexScanProgress(new VolumeKey('C'), IndexScanPhase.Enumerating, 5));
-        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Enumerating, 5));
+        reporter.Report(new IndexScanProgress(new VolumeKey('C'), IndexScanPhase.Walking, 5));
+        reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Walking, 5));
         reporter.Report(new IndexScanProgress(new VolumeKey('C'), IndexScanPhase.Finished, 5));
         reporter.Report(new IndexScanProgress(new VolumeKey('D'), IndexScanPhase.Finished, 5));
 
@@ -143,7 +143,7 @@ partial class SharedSampleHostTests
         Assert.AreSequenceEqual(
             [
                 "  C: Scanning: 5 records", "  D: Scanning: 5 records",
-                "  C: Enumerating: 5 rows", "  D: Enumerating: 5 rows",
+                "  C: Walking: 5 rows", "  D: Walking: 5 rows",
                 "  C: Finished: 5 rows", "  D: Finished: 5 rows"
             ], lines);
     }

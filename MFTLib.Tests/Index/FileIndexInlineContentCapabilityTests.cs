@@ -54,7 +54,7 @@ public sealed class FileIndexInlineContentCapabilityTests : IDisposable
     }
 
     [TestMethod]
-    public async Task EnumerationBlock_CannotReadInlineContent()
+    public async Task WalkBlock_CannotReadInlineContent()
     {
         using var directory = new TempDirectory("mftlib-inline-capability-walk");
         await using var index = await FileIndex.OpenAsync(new FileIndexOptions

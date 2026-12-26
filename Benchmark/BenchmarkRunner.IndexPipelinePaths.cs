@@ -12,7 +12,7 @@ public partial class BenchmarkRunner
             Path = Path.Combine(directory, "paths.mlix"),
             Root = new VolumeKey('T'),
             VolumeSerial = 0,
-            ProducerKind = ProducerKind.Enumeration,
+            ProducerKind = ProducerKind.Walk,
             SlotCapacity = rows,
             NameEntryCapacity = rows,
             NamePoolCapacity = checked(rows * 32),

@@ -63,7 +63,7 @@ public sealed partial class FileIndex
                     if (rootBlock.ProducerKind != ProducerKind.Mft)
                     {
                         throw new InvalidOperationException(
-                            $"Volume {Root} was indexed by an enumeration producer and does not support journal mutation.");
+                            $"Volume {Root} was indexed by a walk producer and does not support journal mutation.");
                     }
 
                     Hooks.ApplyJournalEntriesInsideWriteGate?.Invoke();

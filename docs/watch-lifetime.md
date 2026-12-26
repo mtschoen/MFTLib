@@ -231,7 +231,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replaces at once only while no view has returned from its open, since only then can no handle reach it.
       `FileIndexOptions.ScanProgress` samples a scan while its producer runs, then `VolumeScan`
       emits one `IndexScanPhase.Finished` sample after the producer's last sample for each
-      scan, for MFT and enumeration producers, in opens and rescans. A scan moves through `Enumerating` or
+      scan, for MFT and walk producers, in opens and rescans. A scan moves through `Walking` or
       `Scanning`, then `Indexing`, then `Finished`, and never back: `VolumeScan` (`ScanProgressOrder`) drops a sample
       that would return to an earlier phase or lower the count within one, so a growth retry's restarted `Scanning`
       count stays hidden until it passes what was already reported.
@@ -337,7 +337,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
           tombstones and the capacity flag of a skipped record (`ApplyJournalEntriesCoreAsync`, write gate);
         - the generation advance of a replacement at commit (`PublishBlockAsync`), which writes the unpublished
           replacement under the write gate;
-        - producers, broker cursor adoption, freed-row trust and enumeration growth, which write only a block no
+        - producers, broker cursor adoption, freed-row trust and walk growth, which write only a block no
           view has yet;
         - the growth itself (write gate) and its background flush, whose one write is the complete flag, set atomically beside
           the capacity flag a skipped record sets.

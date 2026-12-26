@@ -6,14 +6,14 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     An enumeration scan grows its block while the walk continues, until the whole tree fits. Both cases read one
+///     A walk scan grows its block while the walk continues, until the whole tree fits. Both cases read one
 ///     crowded tree, held in memory and built once for the class because the walk never writes to it; each case owns its cache directory.
-///     The class is serial because one case observes every directory read through EnumerationWalkLimit's process-wide
+///     The class is serial because one case observes every directory read through WalkLimit's process-wide
 ///     hooks.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
+public sealed class FileIndexWalkGrowthTests : IndexTreeTestBase
 {
     protected override bool UsesMemoryTree => true;
 
@@ -120,14 +120,14 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
     [TestMethod]
     public async Task Open_ATreeBeyondTheFirstCapacityPlanProducesACompleteBlockReadingEachDirectoryOnce()
     {
-        var observation = new EnumerationReadObservation(TestContext.CancellationToken);
-        EnumerationWalkLimit.Hooks._directoryEntered = observation.Enter;
-        EnumerationWalkLimit.Hooks._directoryExited = observation.Exit;
+        var observation = new WalkReadObservation(TestContext.CancellationToken);
+        WalkLimit.Hooks._directoryEntered = observation.Enter;
+        WalkLimit.Hooks._directoryExited = observation.Exit;
         try
         {
             var diagnostics = new List<string>();
             var options = CrowdedTreeOptions(diagnostics);
-            var firstPlan = BlockLayout.PlanCapacities(EnumerationProducer.EstimateRowCount(CrowdedTreeRoot, _crowdedTree!), default);
+            var firstPlan = BlockLayout.PlanCapacities(WalkProducer.EstimateRowCount(CrowdedTreeRoot, _crowdedTree!), default);
 
             await using var index = await FileIndex.OpenAsync(options, CancellationToken.None);
             Assert.Contains(line => line.Contains("capacity exhausted", StringComparison.OrdinalIgnoreCase), diagnostics);
@@ -162,7 +162,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
         }
         finally
         {
-            EnumerationWalkLimit.Hooks.ResetToDefaults();
+            WalkLimit.Hooks.ResetToDefaults();
         }
     }
 
@@ -220,7 +220,7 @@ public sealed class FileIndexEnumerationGrowthTests : IndexTreeTestBase
             Path = canonicalPath,
             Root = volume,
             VolumeSerial = UniqueVolumeSerial,
-            ProducerKind = ProducerKind.Enumeration,
+            ProducerKind = ProducerKind.Walk,
             Store = store,
             SlotCapacity = int.MaxValue - 1,
             NameEntryCapacity = 69_632,

@@ -15,7 +15,7 @@ volume I/O and record parsing run in a native C++ core.
   needs an elevated process. Live USN watching runs through `BrokerSession`, which keeps your
   application unelevated and performs volume access in one elevated child process.
 - Windows or Linux x64, with no elevation, for saved MFT dumps (`MftIndexSources.FromMftDumpFile`)
-  and for directory-walk indexing (`ProducerKind.Enumeration`).
+  and for directory-walk indexing (`ProducerKind.Walk`).
 - The Windows native library requires plain x64 (SSE2 baseline); AVX and AVX2 are not required.
 
 Windows-only members carry `[SupportedOSPlatform("windows")]`. Target `net10.0-windows`, or guard
@@ -40,7 +40,7 @@ process can read it. Cached blocks live in the application's cache directory.
 (owner-only mode on Linux), but does not recursively repair existing files' permissions. Anything
 running as that user can read the cache. MFT scans offer no subtree exclusion.
 `DirectoryWalkOptions.PrunedDirectoryPaths` and the other directory-walk pruning rules skip
-subtrees during enumeration. Enumeration pruning is not a privacy boundary.
+subtrees during a walk. Walk pruning is not a privacy boundary.
 
 ## Where an MFT scan and a directory walk differ
 

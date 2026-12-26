@@ -56,7 +56,7 @@ public sealed record FileIndexOptions
     ///     fails with <see cref="RootFailureKind.MftUnavailable" />. A later rescan that needs the source fails the
     ///     same way, keeps the retained block and never walks. Watching reports
     ///     <see cref="RootOperationOutcome.NotApplicable" /> without recording a watch request;
-    ///     enumeration roots ignore the source. A rescan of a watched root stops its watch
+    ///     walk roots ignore the source. A rescan of a watched root stops its watch
     ///     when the replacement block commits and starts a fresh one from the new block's cursor through
     ///     the same source; a rescan whose production fails or is cancelled leaves a healthy watch running.
     /// </summary>
@@ -107,10 +107,10 @@ public sealed record FileIndexOptions
     public CacheTag CacheTag { get; init; }
 
     /// <summary>
-    ///     How enumeration roots walk: the directories they record but do not enter. MFT volumes ignore it.
+    ///     How walk roots walk: the directories they record but do not enter. MFT volumes ignore it.
     ///     <see cref="FileIndex.OpenAsync" /> rejects a null value and invalid rules (see
     ///     <see cref="DirectoryWalkOptions" />) before creating a cache directory or starting a scan. A cached
-    ///     enumeration block records the options that shaped it, counting only pruned paths within its root's
+    ///     walk block records the options that shaped it, counting only pruned paths within its root's
     ///     root, so a writing warm start under other options discards the block and scans again, while a
     ///     <see cref="MFTLib.Index.CacheMode.ExistingOnly" /> open leaves it in place and fails the root with
     ///     <see cref="RootFailureKind.CacheIdentityMismatch" />.
@@ -131,7 +131,7 @@ public sealed record FileIndexOptions
     /// <summary>Test root presence, used before and after final-path resolution. Null probes the file system.</summary>
     internal bool? StatedRootPresence { get; init; }
 
-    /// <summary>Where an enumeration walk reads directories from. Null reads the file system; tests may serve a tree in memory.</summary>
+    /// <summary>Where a directory walk reads directories from. Null reads the file system; tests may serve a tree in memory.</summary>
     internal IDirectorySource? DirectorySource { get; init; }
 
     /// <summary>Resolves a directory root's final path at open. Null reads the platform; tests choose what a path resolves to.</summary>

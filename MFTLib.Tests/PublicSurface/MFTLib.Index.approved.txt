@@ -224,10 +224,10 @@ MFTLib.Index.IndexScanOutcome :: field public const Cancelled : MFTLib.Index.Ind
 MFTLib.Index.IndexScanOutcome :: field public const Failed : MFTLib.Index.IndexScanOutcome = 1
 MFTLib.Index.IndexScanOutcome :: field public const Succeeded : MFTLib.Index.IndexScanOutcome = 0
 MFTLib.Index.IndexScanOutcome :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
-MFTLib.Index.IndexScanPhase :: field public const Enumerating : MFTLib.Index.IndexScanPhase = 0
 MFTLib.Index.IndexScanPhase :: field public const Finished : MFTLib.Index.IndexScanPhase = 3
 MFTLib.Index.IndexScanPhase :: field public const Indexing : MFTLib.Index.IndexScanPhase = 2
 MFTLib.Index.IndexScanPhase :: field public const Scanning : MFTLib.Index.IndexScanPhase = 1
+MFTLib.Index.IndexScanPhase :: field public const Walking : MFTLib.Index.IndexScanPhase = 0
 MFTLib.Index.IndexScanPhase :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 MFTLib.Index.IndexScanProgress :: method public <Clone>$() : MFTLib.Index.IndexScanProgress
 MFTLib.Index.IndexScanProgress :: method public Equals(MFTLib.Index.IndexScanProgress? other) : bool
@@ -302,8 +302,8 @@ MFTLib.Index.NameMatchMode :: field public const Exact : MFTLib.Index.NameMatchM
 MFTLib.Index.NameMatchMode :: field public const Glob : MFTLib.Index.NameMatchMode = 2
 MFTLib.Index.NameMatchMode :: field public const Substring : MFTLib.Index.NameMatchMode = 1
 MFTLib.Index.NameMatchMode :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
-MFTLib.Index.ProducerKind :: field public const Enumeration : MFTLib.Index.ProducerKind = 2
 MFTLib.Index.ProducerKind :: field public const Mft : MFTLib.Index.ProducerKind = 1
+MFTLib.Index.ProducerKind :: field public const Walk : MFTLib.Index.ProducerKind = 2
 MFTLib.Index.ProducerKind :: type public enum : uint, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 MFTLib.Index.ProducerSelection :: field public const Automatic : MFTLib.Index.ProducerSelection = 1
 MFTLib.Index.ProducerSelection :: field public const MftOnly : MFTLib.Index.ProducerSelection = 2

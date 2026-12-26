@@ -61,10 +61,10 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
 
         var status = index.Status;
         Assert.AreEqual(RootState.Ready, status.State);
-        Assert.AreEqual(ProducerKind.Enumeration, status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, status.Producer);
         Assert.AreEqual(MftUnavailableReason.ElevationDeclined, status.MftUnavailable);
         Assert.IsNull(status.Failure);
-        Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
     }
 
     [TestMethod]
@@ -76,7 +76,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
             Options(ProducerSelection.Automatic, session.CreateIndexSource()), TestContext.CancellationToken);
 
         Assert.AreEqual(RootState.Ready, index.Status.State);
-        Assert.AreEqual(ProducerKind.Enumeration, index.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, index.Status.Producer);
         Assert.AreEqual(MftUnavailableReason.BrokerUnavailable, index.Status.MftUnavailable);
     }
 
@@ -135,7 +135,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
         foreach (var index in new[] { indexT, indexU })
         {
             Assert.AreEqual(RootState.Ready, index.Status.State);
-            Assert.AreEqual(ProducerKind.Enumeration, index.Status.Producer);
+            Assert.AreEqual(ProducerKind.Walk, index.Status.Producer);
             Assert.AreEqual(MftUnavailableReason.ElevationDeclined, index.Status.MftUnavailable);
         }
     }
@@ -152,7 +152,7 @@ public sealed class FileIndexMftFallbackTests : IndexTreeTestBase
             Options(ProducerSelection.Automatic, session.CreateIndexSource(), root: directoryKey),
             TestContext.CancellationToken);
 
-        Assert.AreEqual(ProducerKind.Enumeration, walked.Status.Producer);
+        Assert.AreEqual(ProducerKind.Walk, walked.Status.Producer);
         var files = CacheFiles("*.mlix").Select(Path.GetFileName).ToArray();
         Assert.AreSequenceEqual([BlockFile.BlockFileName(directoryKey, UniqueVolumeSerial)], files);
 

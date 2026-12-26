@@ -205,8 +205,8 @@ entries for one tree. A read of a path outside the tree finds no directory, as o
 A second root beside the first takes its own tree from `AddMemoryTree` and `DirectorySource` on that root's options.
 The shared fixtures (`CheckpointLossFixture`, `SharedScanFixture`, `OpenScenario`, `TwoRootQueryFixture`) and every
 class that builds an `IndexTreeFixture` for a walk or an MFT source use memory trees. The real trees left are
-`FileEntryOpenTests` (the file behind an entry) and `EnumerationProducerRealFileSystemTests`, which turns
-`UsesMemoryTree` off on `EnumerationProducerTestBase`.
+`FileEntryOpenTests` (the file behind an entry) and `WalkProducerRealFileSystemTests`, which turns
+`UsesMemoryTree` off on `WalkProducerTestBase`.
 
 MSTest classes sharing an index tree inherit `IndexTreeTestBase`. Its inherited
 `InitializeIndexTree` creates the fixture and a unique serial before derived
@@ -451,17 +451,17 @@ before disposing the host harness.
 
 ## Index-support seam ownership
 
-`EnumerationWalkLimit` holds a fixed capacity of `Environment.ProcessorCount`; tests that need contention reserve real leases with `EnterAsync` and release them in `finally`, never resize the semaphore. A test class touching a process-global owner below carries class-level `[DoNotParallelize]` and resets it in cleanup.
+`WalkLimit` holds a fixed capacity of `Environment.ProcessorCount`; tests that need contention reserve real leases with `EnterAsync` and release them in `finally`, never resize the semaphore. A test class touching a process-global owner below carries class-level `[DoNotParallelize]` and resets it in cleanup.
 
 | Component owner/members | Lifetime | Tests |
 | --- | --- | --- |
-| `EnumerationWalkLimit.Hooks` (`_walkQueued`, `_directoryEntered`, `_directoryExited`) | Process-global; reset after opens drain. | `FileIndexConcurrentOpenTests.Open_EnumerationWalks_NeverExceedTheWalkLimit` |
+| `WalkLimit.Hooks` (`_walkQueued`, `_directoryEntered`, `_directoryExited`) | Process-global; reset after opens drain. | `FileIndexConcurrentOpenTests.Open_Walks_NeverExceedTheWalkLimit` |
 | `CacheDirectory.Hooks._beforeDelete` | Process-global; runs under the owner lock, reset after deletion drains. | `CacheDirectoryDeletionLiveOwnerTests`; `CacheDirectoryDeletionTests` |
 | `FileEntry.Dependencies._openById` | Process-global; defaults to `DefaultOpenById`. | `FileEntryOpenTests`; `FileEntryIncarnationTests`; `MftDumpPathTests`; `DirectHostTests` |
 | `UsnJournalSettingsQuery.Dependencies._queryOverride` | Process-global; null selects the platform query. | `FileIndexJournalSettingsTests`; `MftDumpApplicabilityTests`; `UsnJournalSettingsQueryLiveTests` |
 | `JournalCheckpointCheck.Hooks.ObservationOverride` and one-way guard | Process-global; exclusive scope only through public `JournalIsolation`, the guard never resets. | `JournalWindowOverrideTests`; `ConsumerJournalIsolationTests`; `UsnJournalVolumeInteropTests` |
 | `RootResolution.Hooks.VolumeFactsOverride` and one-way activation | Process-global; exclusive scope through public `SyntheticVolumeFacts.Override` after `AllowOverrides`, null restores the platform read, the activation never resets. | `SyntheticVolumeFactsOverrideTests` |
-| `FileSystemDirectorySource.Hooks._beforeEntryRead` | Process-global; null by default. Inside the per-entry metadata read's `try`, before reading metadata; reset after enumeration drains. | `EnumerationProducerRealFileSystemTests` |
+| `FileSystemDirectorySource.Hooks._beforeEntryRead` | Process-global; null by default. Inside the per-entry metadata read's `try`, before reading metadata; reset after the walk drains. | `WalkProducerRealFileSystemTests` |
 | `PlatformVolumeFacts.Hooks` (`_readVolumePath`, `_openDrive`) | Process-global on Windows; substitutes volume-path lookup and lazy drive probes once per root open. | `PlatformVolumeSerialTests` |
 | `VolumeArrivalRegistration.Hooks._registerNotification` | Process-global on Windows; substitutes only `CM_Register_Notification`, once per registration. | `VolumeArrivalSignalTests` |
 | `BlockWriter.Hooks._rowCaptured`, `_completeAccessTaken` | Per writer; set before work, no reset. | `BlockWriterDisposalRaceTests`; `BlockWriterCompleteDisposalRaceTests`; `JournalMutatorMetadataDisposalRaceTests` |
@@ -470,7 +470,7 @@ before disposing the host harness.
 | `BlockFile.Hooks` (`_disposeStarted`, `_freedRowCheckpoint`, `_viewReleased`, `_flushRangeBytes`, `_flushViewRange`, `_synchronizeViewRange`, `_flushFile`, `_trimViewRange`, `_pauseMilliseconds`, `_spinOnce`) | Per block; set before work, ends with the block. | `BlockFileFlushDisposalRaceTests`; `BlockFileRangedFlushTests`; the writer race classes |
 | `RootBlockRelease.Hooks` (`_releaseStarted`, `_readerAdmitted`, `OutstandingBorrowCount`) | Per release object; count read under `_gate`. | `RootBlockTests`; `FileIndexBlockReleaseTests`; `FileIndexDisposeCancelsQueryTests`; `SnapshotBorrowTests`; `FileIndexPublicationTests` |
 | `DeletedChildLinks.Observations` (`_descendantsVisited`, `_siblingsExamined`) | Per links object; accumulates, no reset. | `DeletedChildLinksTests`; `JournalMutatorFreedRowTests` |
-| `EnumerationProducer.HandoffWaiting`, `HandoffPublished`, `BeforeMoveNext` | Per producer; `init` properties forwarded at construction to `EnumerationWalkScheduler` (the first two) and `EnumerationDirectoryReader` (`BeforeMoveNext`); set before the walk, no reset. | `EnumerationProducerHookTests`; `EnumerationProducerHookTests.Handoff`; `EnumerationProducerTests` (the `BeforeMoveNext` cases) |
+| `WalkProducer.HandoffWaiting`, `HandoffPublished`, `BeforeMoveNext` | Per producer; `init` properties forwarded at construction to `WalkScheduler` (the first two) and `WalkDirectoryReader` (`BeforeMoveNext`); set before the walk, no reset. | `WalkProducerHookTests`; `WalkProducerHookTests.Handoff`; `WalkProducerTests` (the `BeforeMoveNext` cases) |
 | `DirectoryPathPolicy._caseSensitiveOverride` | Process-global static; null selects the platform default (case sensitive off Windows); each test class resets it to null in `Cleanup` and carries class-level `[DoNotParallelize]`. | `CacheDirectoryNamingTests`; `PostingFindTests`; `RootKeyTests` |
 | `NativeMftRecordReader.NativeReadCalls`, `NativeBytesRead`, `TotalRecords` | Per reader; the two counters add once per native read call (not per row) and are never reset, `TotalRecords` is read-only from open. Counted rather than summed through the process-global `MFTLibNative.Hooks._readMftInlineContent`, which would add process-global state to tests that are per instance. | `InlineContentReaderStateTests` (all partials); `TestSupport/InlineContentDump.cs` |
 

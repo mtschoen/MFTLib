@@ -10,7 +10,7 @@ public sealed class FileIndexLifetimeTests : IndexTreeTestBase
 {
     protected override bool UsesMemoryTree => true;
 
-    FileIndexOptions Options(bool cacheDisabled = false, ProducerKind producerKind = ProducerKind.Enumeration) =>
+    FileIndexOptions Options(bool cacheDisabled = false, ProducerKind producerKind = ProducerKind.Walk) =>
         Fixture.Options(volumeSerial: UniqueVolumeSerial, producer: SyntheticRoot.SelectionFor(producerKind),
             cacheMode: cacheDisabled ? CacheMode.Disabled : CacheMode.Persistent);
 
@@ -21,7 +21,7 @@ public sealed class FileIndexLifetimeTests : IndexTreeTestBase
 
         Assert.AreEqual(new VolumeKey('T'), index.Status.Root);
         Assert.AreEqual(RootState.Ready, index.Status.State);
-        Assert.AreEqual(ProducerKind.Enumeration, index.HeaderOf().ProducerKind);
+        Assert.AreEqual(ProducerKind.Walk, index.HeaderOf().ProducerKind);
         Assert.IsGreaterThanOrEqualTo(3u, index.HeaderOf().RowCount);
         Assert.IsFalse(index.Status.Watch.IsSupported);
         Assert.IsTrue(CacheStore.Exists(TestBlocks.CanonicalPath(CacheDirectoryPath, new VolumeKey('T'), UniqueVolumeSerial)));

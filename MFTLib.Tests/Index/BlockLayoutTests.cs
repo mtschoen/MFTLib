@@ -237,7 +237,7 @@ public class BlockLayoutTests
     public void ProducerKind_MatchesSpecNumbering()
     {
         Assert.AreEqual(1u, (uint)ProducerKind.Mft);
-        Assert.AreEqual(2u, (uint)ProducerKind.Enumeration);
+        Assert.AreEqual(2u, (uint)ProducerKind.Walk);
     }
 
     [TestMethod]

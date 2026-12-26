@@ -52,7 +52,7 @@ public partial class BenchmarkRunner
         {
             "exact-search" or "substring-search" => await MeasureIndexMemoryAsync(request, capture).ConfigureAwait(false),
             "native-parse-timings" => await MeasureNativeMemoryAsync(request, capture).ConfigureAwait(false),
-            "enumeration-walk-sequential" or "enumeration-walk-parallel" =>
+            "directory-walk-sequential" or "directory-walk-parallel" =>
                 await MeasureWalkMemoryAsync(request, capture).ConfigureAwait(false),
             var scenario when IsMftEnumerationScenario(scenario) =>
                 await MeasureMftEnumerationMemoryAsync(request, capture).ConfigureAwait(false),
@@ -76,8 +76,8 @@ public partial class BenchmarkRunner
             throw new ArgumentException("Invalid index memory identity.");
         }
 
-        var expectedShape = input.Producer == ProducerKind.Enumeration
-            ? ScanShape.ForEnumeration(new DirectoryWalkOptions(), rootKey, input.RootDirectory)
+        var expectedShape = input.Producer == ProducerKind.Walk
+            ? ScanShape.ForWalk(new DirectoryWalkOptions(), rootKey, input.RootDirectory)
             : ScanShape.ForMft(includeFreed: false);
         if (input.ScanShape != expectedShape)
         {
@@ -134,21 +134,21 @@ public partial class BenchmarkRunner
     internal static async Task<ScenarioMemoryResult> MeasureWalkMemoryAsync(
         ScenarioMemoryRequest request, ScenarioMemoryCapture capture)
     {
-        if (request.Scenario is not ("enumeration-walk-sequential" or "enumeration-walk-parallel") ||
+        if (request.Scenario is not ("directory-walk-sequential" or "directory-walk-parallel") ||
             request.Index is not null || request.Rows is 0 or > 10_000_000 ||
             !Directory.Exists(request.InputPath))
         {
-            throw new ArgumentException("Invalid enumeration walk memory request.");
+            throw new ArgumentException("Invalid directory walk memory request.");
         }
 
         var temporary = Directory.CreateTempSubdirectory("mftlib-walk-memory-");
         try
         {
             var runner = new BenchmarkRunner(TextWriter.Null, TimeProvider.System);
-            var sequential = request.Scenario == "enumeration-walk-sequential";
+            var sequential = request.Scenario == "directory-walk-sequential";
             for (long iteration = 0; iteration <= request.Iterations; iteration++)
             {
-                await runner.MeasureEnumerationWalkAsync(request.InputPath,
+                await runner.MeasureDirectoryWalkAsync(request.InputPath,
                     Path.Combine(temporary.FullName, "walk.mlix"), request.Rows,
                     sequential, capture.Sample).ConfigureAwait(false);
             }

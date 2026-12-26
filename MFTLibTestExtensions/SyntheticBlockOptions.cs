@@ -5,7 +5,7 @@ namespace MFTLibTestExtensions;
 /// <summary>The header values of a block written by <see cref="SyntheticBlock" />.</summary>
 public sealed record SyntheticBlockOptions
 {
-    /// <summary>The producer recorded in the header. An enumeration block uses <see cref="RootRow" /> 0.</summary>
+    /// <summary>The producer recorded in the header. A walk block uses <see cref="RootRow" /> 0.</summary>
     public ProducerKind ProducerKind { get; init; } = ProducerKind.Mft;
 
     /// <summary>The row of the volume root. The rows written must include it.</summary>

@@ -14,10 +14,10 @@ sealed partial class RootKind
 
     /// <summary>The kind a reader that holds only a block header can name: a dump reads as a live volume there.</summary>
     internal static RootKind ForBlockHeader(ProducerKind producer) =>
-        producer == ProducerKind.Enumeration ? DirectoryWalk : LiveVolume;
+        producer == ProducerKind.Walk ? DirectoryWalk : LiveVolume;
 
     /// <summary>What the rows are: the stamp in the block header, the status report and the record keys.</summary>
-    internal ProducerKind ProducerKind => _kind == Kind.DirectoryWalk ? ProducerKind.Enumeration : ProducerKind.Mft;
+    internal ProducerKind ProducerKind => _kind == Kind.DirectoryWalk ? ProducerKind.Walk : ProducerKind.Mft;
 
     /// <summary>True for rows read from a live volume's MFT. Only this kind is eligible for a watch.</summary>
     internal bool IsLiveVolume => _kind == Kind.LiveVolume;

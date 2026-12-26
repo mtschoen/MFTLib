@@ -255,14 +255,14 @@ SyntheticBlock.Edit(path, 0x1234, editor =>
 - `CachedPath` is the canonical file path for a root, so a test never builds the
   file name itself.
 - `WriteCached` writes a complete block into the root's cache slot. Set
-  `ProducerKind = ProducerKind.Enumeration` and `RootRow = 0` for an enumeration block.
+  `ProducerKind = ProducerKind.Walk` and `RootRow = 0` for a walk block.
 - `Edit` opens an existing block and hands a `SyntheticBlockEditor` to the callback,
   then flushes and closes it. The editor sets attributes, marks sizes unknown
   (`MarkSizesUnknown` for every matching row, returning how many) or capacity exhausted,
   and sets the scan timestamp through `Complete`. Read `index.Status.Block!.ScanTimestamp`
   to preserve the timestamp for a later edit after disposal.
   `SetProducerKind(ProducerKind.Mft)` turns a block
-  written by an enumeration scan into one an index warm-starts without a producer and
+  written by a walk scan into one an index warm-starts without a producer and
   whose rows accept `FileIndexTestAccess.ApplyJournalEntriesAsync`.
   `SetCacheTag(new CacheTag("TEST", 7))` replaces only the stored cache identity,
   preserving the scan timestamp, journal cursor, other header fields and every row;

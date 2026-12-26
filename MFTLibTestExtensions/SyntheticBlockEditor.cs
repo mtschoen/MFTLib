@@ -58,7 +58,7 @@ public sealed class SyntheticBlockEditor
     }
 
     /// <summary>
-    ///     Marks a row's size as unknown, the way an enumeration producer records a file it could not
+    ///     Marks a row's size as unknown, the way a walk producer records a file it could not
     ///     stat: the unknown flag is set and the stored size becomes zero. The name is not rewritten.
     /// </summary>
     /// <param name="row">The row number; it must be in use.</param>
@@ -120,7 +120,7 @@ public sealed class SyntheticBlockEditor
     }
 
     /// <summary>
-    ///     Replaces the producer recorded in the header. A block written by <see cref="ProducerKind.Enumeration" />
+    ///     Replaces the producer recorded in the header. A block written by <see cref="ProducerKind.Walk" />
     ///     becomes one an index treats as an MFT block: it can be warm-started without a producer and its
     ///     rows accept journal entries. Only the header changes: the producer, and the scan shape an index opened
     ///     with default row-shaping options requires for it. The rows must already suit the new kind.

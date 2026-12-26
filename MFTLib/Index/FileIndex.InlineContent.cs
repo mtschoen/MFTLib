@@ -8,7 +8,7 @@ public sealed partial class FileIndex
     /// <remarks>
     ///     This reports reader availability only. It does not report whether elevation has been granted and does not
     ///     promise that a read will succeed. It is <see langword="false" /> when the root has no block, for an
-    ///     enumeration block, and for an MFT block opened from cache without a source. The value follows block
+    ///     walk block, and for an MFT block opened from cache without a source. The value follows block
     ///     replacement by a rescan. Reading it has no side effects.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>

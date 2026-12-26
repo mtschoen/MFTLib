@@ -26,7 +26,7 @@ public sealed class FileIndexOpenProgressTests : IndexTreeTestBase
     }
 
     FileIndexOptions Options(SyntheticRoot root, bool cacheOnly = false,
-        ProducerKind producer = ProducerKind.Enumeration, MftBlockProducer? mftProducer = null) =>
+        ProducerKind producer = ProducerKind.Walk, MftBlockProducer? mftProducer = null) =>
         (Fixture.Options(producer: SyntheticRoot.SelectionFor(producer),
             cacheMode: cacheOnly ? CacheMode.ExistingOnly : CacheMode.Persistent) with
         {

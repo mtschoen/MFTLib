@@ -4,13 +4,13 @@ using MFTLibTestExtensions;
 
 namespace MFTLib.Tests.TestSupport;
 
-static class EnumerationWalkTestSupport
+static class WalkTestSupport
 {
-    internal static Task ProduceAsync(EnumerationProducer producer, BlockWriter writer,
+    internal static Task ProduceAsync(WalkProducer producer, BlockWriter writer,
         IProgress<IndexScanProgress>? progress, CancellationToken cancellationToken,
         int maximumWorkers = int.MaxValue) => Task.Run(async () =>
     {
-        using var lease = await EnumerationWalkLimit.EnterAsync(cancellationToken);
+        using var lease = await WalkLimit.EnterAsync(cancellationToken);
         producer.Produce(writer, progress, lease, cancellationToken, maximumWorkers);
     }, cancellationToken);
 
@@ -125,12 +125,12 @@ static class EnumerationWalkTestSupport
         ArgumentOutOfRangeException.ThrowIfGreaterThan(available, Environment.ProcessorCount);
 
         var needed = Environment.ProcessorCount - available;
-        var leases = new List<EnumerationWalkLimit.Lease>(needed);
+        var leases = new List<WalkLimit.Lease>(needed);
         try
         {
             for (var i = 0; i < needed; i++)
             {
-                leases.Add(await EnumerationWalkLimit.EnterAsync(token));
+                leases.Add(await WalkLimit.EnterAsync(token));
             }
 
             return new Reservation(leases);
@@ -146,7 +146,7 @@ static class EnumerationWalkTestSupport
         }
     }
 
-    sealed class Reservation(List<EnumerationWalkLimit.Lease> leases) : IDisposable
+    sealed class Reservation(List<WalkLimit.Lease> leases) : IDisposable
     {
         int _disposed;
 
@@ -163,7 +163,7 @@ static class EnumerationWalkTestSupport
     }
 }
 
-sealed class EnumerationReadObservation(CancellationToken testToken)
+sealed class WalkReadObservation(CancellationToken testToken)
 {
     int _active;
     int _peak;

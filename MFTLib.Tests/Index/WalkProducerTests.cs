@@ -6,7 +6,7 @@ namespace MFTLib.Tests.Index;
 
 // The partial fixture keeps the producer's content and concurrency contracts together with shared block ownership.
 [TestClass]
-public sealed partial class EnumerationProducerTests : EnumerationProducerTestBase
+public sealed partial class WalkProducerTests : WalkProducerTestBase
 {
     [TestMethod]
     public async Task Produce_WritesARootPlusEveryDirectoryAndFile()
@@ -26,15 +26,15 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     }
 
     [TestMethod]
-    public async Task EnumerationWalk_WritesEveryFileWhateverItsName()
+    public async Task Walk_WritesEveryFileWhateverItsName()
     {
         var snapshot = Produce(out var block);
         try
         {
             Assert.AreEqual(7u, block.Header.RowCount);
-            Assert.IsTrue(EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "readme.md")).HasValue);
-            Assert.IsTrue(EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "Projects", "report.pdf")).HasValue);
-            Assert.IsTrue(EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Pictures", "holiday.jpg")).HasValue);
+            Assert.IsTrue(WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "readme.md")).HasValue);
+            Assert.IsTrue(WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "Projects", "report.pdf")).HasValue);
+            Assert.IsTrue(WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Pictures", "holiday.jpg")).HasValue);
         }
         finally
         {
@@ -56,7 +56,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var snapshot = Produce(out _);
         try
         {
-            var entry = EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "Projects", "report.pdf"));
+            var entry = WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents", "Projects", "report.pdf"));
             Assert.IsTrue(entry.HasValue);
             var entryVal = entry.GetValueOrDefault();
             Assert.AreEqual(100L, entryVal.Size);
@@ -74,7 +74,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var snapshot = Produce(out _);
         try
         {
-            var documents = EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents"));
+            var documents = WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Documents"));
             Assert.IsTrue(documents.HasValue);
             var docVal = documents.GetValueOrDefault();
             Assert.IsTrue(docVal.IsDirectory);
@@ -132,13 +132,13 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     }
 
     [TestMethod]
-    public async Task Produce_ProducerKindOnTheBlockIsEnumerationSoIdsCarryThatKind()
+    public async Task Produce_ProducerKindOnTheBlockIsWalkSoIdsCarryThatKind()
     {
         var snapshot = Produce(out _);
         try
         {
-            var entry = EnumerationLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Pictures", "holiday.jpg"));
-            Assert.AreEqual(ProducerKind.Enumeration, entry!.Value.RecordKey.ProducerKind);
+            var entry = WalkLookupTestAccess.FindByPath(snapshot, Path.Combine(_treeRoot, "Pictures", "holiday.jpg"));
+            Assert.AreEqual(ProducerKind.Walk, entry!.Value.RecordKey.ProducerKind);
         }
         finally
         {
@@ -156,14 +156,14 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
 
         var observed = new List<IndexScanProgress>();
         var reportingThreadIds = new HashSet<int>();
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
 
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
         var callingThreadId = Environment.CurrentManagedThreadId;
         producer.Produce(created.Writer, new SynchronousProgress<IndexScanProgress>(report =>
         {
@@ -175,7 +175,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         Assert.IsNotEmpty(observed, "the walk visited at least one directory");
         Assert.HasCount(1, reportingThreadIds, "all progress reports came from one thread");
         Assert.AreEqual(callingThreadId, reportingThreadIds.Single(), "all progress reports came from the calling thread");
-        Assert.AreEqual(IndexScanPhase.Enumerating, observed[0].Phase);
+        Assert.AreEqual(IndexScanPhase.Walking, observed[0].Phase);
         Assert.AreEqual(new VolumeKey('T'), observed[0].Root);
         Assert.AreAllDistinct(observed.Select(report => report.CurrentDirectory!).ToArray());
         for (var i = 1; i < observed.Count; i++)
@@ -192,7 +192,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 3, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
@@ -201,7 +201,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         var directories = new List<string?>();
         var progress = new SynchronousProgress<IndexScanProgress>(report => directories.Add(report.CurrentDirectory));
 
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
         producer.Produce(created.Writer, progress, lease, CancellationToken.None, maximumWorkers: 1);
 
         Assert.IsTrue(created.Writer.CapacityExhausted);
@@ -220,15 +220,15 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
             Path.Combine(CacheDirectoryPath, $"T-{Interlocked.Increment(ref _blockId):D8}.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var created = (Block: block, Writer: new BlockWriter(block));
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = Path.Combine(_treeRoot, "does-not-exist"),
             Root = new VolumeKey('T')
         });
 
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
-        Action<BlockWriter, IProgress<IndexScanProgress>?, EnumerationWalkLimit.Lease,
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
+        Action<BlockWriter, IProgress<IndexScanProgress>?, WalkLimit.Lease,
             CancellationToken, int> produce = producer.Produce;
         produce(created.Writer, null, lease, CancellationToken.None, int.MaxValue);
 
@@ -248,14 +248,14 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         await cancellation.CancelAsync();
         var token = cancellation.Token;
 
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             DirectorySource = Source,
             RootDirectory = _treeRoot,
             Root = new VolumeKey('T')
         });
 
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
         Assert.ThrowsExactly<OperationCanceledException>(
             () => producer.Produce(created.Writer, progress: null, lease, token));
     }
@@ -275,8 +275,8 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
         };
 
         var observations = new List<int>();
-        var options = new EnumerationProducerOptions { DirectorySource = Source, RootDirectory = _treeRoot, Root = new VolumeKey('T') };
-        var reader = new EnumerationDirectoryReader(options)
+        var options = new WalkProducerOptions { DirectorySource = Source, RootDirectory = _treeRoot, Root = new VolumeKey('T') };
+        var reader = new WalkDirectoryReader(options)
         {
             BeforeMoveNext = (_, observed) =>
             {
@@ -287,7 +287,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
                 }
             }
         };
-        var result = reader.Read(new EnumerationDirectoryWork(_treeRoot, 0), CancellationToken.None);
+        var result = reader.Read(new WalkDirectoryWork(_treeRoot, 0), CancellationToken.None);
         Assert.IsTrue(result.SubtreeSkipped);
         Assert.HasCount(1, result.Entries);
         Assert.IsGreaterThan(0, result.Name(result.Entries[0]).Length);
@@ -301,8 +301,8 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     {
         var observations = new List<int>();
         var failure = new InvalidOperationException("unexpected reader fault");
-        var options = new EnumerationProducerOptions { DirectorySource = Source, RootDirectory = _treeRoot, Root = new VolumeKey('T') };
-        var reader = new EnumerationDirectoryReader(options)
+        var options = new WalkProducerOptions { DirectorySource = Source, RootDirectory = _treeRoot, Root = new VolumeKey('T') };
+        var reader = new WalkDirectoryReader(options)
         {
             BeforeMoveNext = (_, observed) =>
             {
@@ -314,7 +314,7 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
             }
         };
         var thrown = Assert.ThrowsExactly<InvalidOperationException>(
-            () => reader.Read(new EnumerationDirectoryWork(_treeRoot, 0), CancellationToken.None));
+            () => reader.Read(new WalkDirectoryWork(_treeRoot, 0), CancellationToken.None));
         Assert.AreSame(failure, thrown);
         Assert.AreSequenceEqual([0, 1], observations);
     }
@@ -322,13 +322,13 @@ public sealed partial class EnumerationProducerTests : EnumerationProducerTestBa
     [TestMethod]
     public void EstimateFromCounts_ProductBeyondThirtyTwoBits_ClampsToTheLayoutMaximum()
     {
-        Assert.AreEqual(1717986917u, EnumerationProducer.EstimateFromCounts(100000, 100000));
+        Assert.AreEqual(1717986917u, WalkProducer.EstimateFromCounts(100000, 100000));
     }
 
     [TestMethod]
     public void EstimateFromCounts_SmallTree_IsTheMinimum()
     {
-        Assert.AreEqual(4096u, EnumerationProducer.EstimateFromCounts(3, 2));
+        Assert.AreEqual(4096u, WalkProducer.EstimateFromCounts(3, 2));
     }
 
 }

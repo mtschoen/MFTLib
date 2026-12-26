@@ -11,7 +11,7 @@ public sealed partial class FileIndexPartialCanonicalBlockTests
     {
         public void Report(IndexScanProgress value)
         {
-            if (value.Phase != IndexScanPhase.Enumerating)
+            if (value.Phase != IndexScanPhase.Walking)
             {
                 return;
             }

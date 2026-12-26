@@ -20,7 +20,7 @@ sealed record BlockFileCreateOptions
     public required ProducerKind ProducerKind { get; init; }
 
     /// <summary>
-    ///     Row index of the volume root. Leave at zero for an enumeration producer, which
+    ///     Row index of the volume root. Leave at zero for a walk producer, which
     ///     writes its root at row 0; the MFT producer sets 5.
     /// </summary>
     public uint RootRow { get; init; }

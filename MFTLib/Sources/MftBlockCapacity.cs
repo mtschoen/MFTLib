@@ -4,7 +4,7 @@ namespace MFTLib;
 
 /// <summary>
 ///     Calculates slot, name entry and name pool capacities for packed index blocks from NTFS volume information.
-///     The layout's one planner is shared with the enumeration producer.
+///     The layout's one planner is shared with the walk producer.
 /// </summary>
 static class MftBlockCapacity
 {

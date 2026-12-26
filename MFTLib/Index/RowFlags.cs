@@ -21,12 +21,12 @@ enum RowFlags : ushort
     /// <summary>The producer could not determine the size, or a journal event invalidated the scanned size; the size column holds zero.</summary>
     SizeUnknown = 8,
 
-    /// <summary>Enumeration hit an access denial under this directory and skipped its subtree.</summary>
+    /// <summary>An access denial stopped the walk from reading below this directory, so its subtree is absent.</summary>
     SubtreeSkipped = 16,
 
     /// <summary>
     ///     The last-write time is not an observation of the file system: a journal event created the row or
-    ///     invalidated the scanned value, or enumeration could not read or represent the entry's last-write time.
+    ///     invalidated the scanned value, or the walk could not read or represent the entry's last-write time.
     ///     The last-write column holds zero.
     /// </summary>
     LastWriteTimeUnknown = 32,

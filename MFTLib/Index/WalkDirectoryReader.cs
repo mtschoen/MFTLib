@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace MFTLib.Index;
 
-sealed class EnumerationDirectoryReader
+sealed class WalkDirectoryReader
 {
     readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> _prunedNames;
     readonly Regex[] _prunedNamePatterns;
@@ -11,7 +11,7 @@ sealed class EnumerationDirectoryReader
     readonly bool _pruneDotDirectories;
     readonly IDirectorySource _source;
 
-    public EnumerationDirectoryReader(EnumerationProducerOptions options)
+    public WalkDirectoryReader(WalkProducerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var walk = options.DirectoryWalk;
@@ -27,9 +27,9 @@ sealed class EnumerationDirectoryReader
 
     internal Action<string, int>? BeforeMoveNext { get; set; }
 
-    public EnumerationDirectoryBuffer Read(EnumerationDirectoryWork directory, CancellationToken cancellationToken)
+    public WalkDirectoryBuffer Read(WalkDirectoryWork directory, CancellationToken cancellationToken)
     {
-        var result = new EnumerationDirectoryBuffer(directory);
+        var result = new WalkDirectoryBuffer(directory);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -56,8 +56,8 @@ sealed class EnumerationDirectoryReader
     }
 
     /// <summary>Copies each entry into the directory's buffer; a struct, so the source calls it without dispatch.</summary>
-    struct EntryBuffer(EnumerationDirectoryReader reader, EnumerationDirectoryWork directory,
-        EnumerationDirectoryBuffer result, CancellationToken cancellationToken) : IDirectoryEntryConsumer
+    struct EntryBuffer(WalkDirectoryReader reader, WalkDirectoryWork directory,
+        WalkDirectoryBuffer result, CancellationToken cancellationToken) : IDirectoryEntryConsumer
     {
         int _observed;
 
@@ -81,7 +81,7 @@ sealed class EnumerationDirectoryReader
         }
     }
 
-    void Buffer(in DirectoryEntry entry, EnumerationDirectoryWork directory, EnumerationDirectoryBuffer result)
+    void Buffer(in DirectoryEntry entry, WalkDirectoryWork directory, WalkDirectoryBuffer result)
     {
         var isDirectory = entry.IsDirectory;
         var isReparsePoint = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -119,7 +119,7 @@ sealed class EnumerationDirectoryReader
             (uint)entry.Attributes, isDirectory ? 0 : entry.Length,
             modifiedTicks, SequenceNumber: 0);
 
-        result.Entries.Add(new EnumerationBufferedEntry(offset, entry.Name.Length, columns, canDescend));
+        result.Entries.Add(new WalkBufferedEntry(offset, entry.Name.Length, columns, canDescend));
     }
 
     bool IsPrunedByName(in DirectoryEntry entry) =>

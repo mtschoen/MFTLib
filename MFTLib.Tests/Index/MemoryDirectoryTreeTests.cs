@@ -16,8 +16,8 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
 
     public TestContext TestContext { get; set; } = null!;
 
-    EnumerationDirectoryReader Reader(DirectoryWalkOptions? walk = null) =>
-        new(new EnumerationProducerOptions
+    WalkDirectoryReader Reader(DirectoryWalkOptions? walk = null) =>
+        new(new WalkProducerOptions
         {
             RootDirectory = TreeRoot,
             Root = new VolumeKey('T'),
@@ -34,7 +34,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         MemoryTree.AddFile(InTree("big.bin"), length: 123, lastWriteTimeUtc: moment);
         MemoryTree.AddDirectory(InTree("Pictures"));
 
-        var result = Reader().Read(new EnumerationDirectoryWork(TreeRoot, 7), CancellationToken.None);
+        var result = Reader().Read(new WalkDirectoryWork(TreeRoot, 7), CancellationToken.None);
 
         var entries = result.Entries.ToDictionary(entry => result.Name(entry).ToString());
         Assert.AreEqual(3, entries.Count);
@@ -51,7 +51,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
     [TestMethod]
     public void Read_ADirectoryTheTreeDoesNotHoldSkipsItsSubtree()
     {
-        var result = Reader().Read(new EnumerationDirectoryWork(InTree("absent"), 0), CancellationToken.None);
+        var result = Reader().Read(new WalkDirectoryWork(InTree("absent"), 0), CancellationToken.None);
 
         Assert.IsTrue(result.SubtreeSkipped);
         Assert.IsEmpty(result.Entries);
@@ -66,7 +66,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
             ? new IOException("scripted")
             : new UnauthorizedAccessException("scripted"));
 
-        var result = Reader().Read(new EnumerationDirectoryWork(InTree("Documents"), 0), CancellationToken.None);
+        var result = Reader().Read(new WalkDirectoryWork(InTree("Documents"), 0), CancellationToken.None);
 
         Assert.IsTrue(result.SubtreeSkipped);
     }
@@ -79,7 +79,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         reader.BeforeMoveNext = (_, observed) => observations.Add(observed);
         MemoryTree.AddFile(InTree("second.md"));
 
-        reader.Read(new EnumerationDirectoryWork(TreeRoot, 0), CancellationToken.None);
+        reader.Read(new WalkDirectoryWork(TreeRoot, 0), CancellationToken.None);
 
         Assert.AreSequenceEqual([0, 1, 2], observations);
     }
@@ -91,7 +91,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         cancellation.Cancel();
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
-            Reader().Read(new EnumerationDirectoryWork(TreeRoot, 0), cancellation.Token));
+            Reader().Read(new WalkDirectoryWork(TreeRoot, 0), cancellation.Token));
     }
 
     [TestMethod]
@@ -110,7 +110,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
             PrunedDirectoryAttributes = FileAttributes.Offline,
             PruneDotDirectories = true
         };
-        var result = Reader(walk).Read(new EnumerationDirectoryWork(TreeRoot, 0), CancellationToken.None);
+        var result = Reader(walk).Read(new WalkDirectoryWork(TreeRoot, 0), CancellationToken.None);
 
         var descended = result.Entries.Where(entry => entry.CanDescend)
             .Select(entry => result.Name(entry).ToString()).ToArray();
@@ -124,7 +124,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         MemoryTree.AddDirectory(InTree("Skipped"));
 
         var walk = new DirectoryWalkOptions { PrunedDirectoryPaths = [InTree("Skipped")] };
-        var result = Reader(walk).Read(new EnumerationDirectoryWork(TreeRoot, 0), CancellationToken.None);
+        var result = Reader(walk).Read(new WalkDirectoryWork(TreeRoot, 0), CancellationToken.None);
 
         var descended = result.Entries.Where(entry => entry.CanDescend)
             .Select(entry => result.Name(entry).ToString()).ToArray();
@@ -137,7 +137,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
     {
         MemoryTree.AddFile(InTree(Path.Combine("Documents", "Projects", "report.pdf")), length: 100);
         MemoryTree.AddFile(InTree(Path.Combine("Pictures", "holiday.jpg")), length: 50);
-        var producer = new EnumerationProducer(new EnumerationProducerOptions
+        var producer = new WalkProducer(new WalkProducerOptions
         {
             RootDirectory = TreeRoot,
             Root = new VolumeKey('T'),
@@ -148,7 +148,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         var block = TestBlocks.Create(Path.Combine(CacheDirectoryPath, "T-00000001.mlix"), store: CacheStore,
             slotCapacity: 4096, namePoolCapacity: 1048576, volumeSerial: 1);
         var writer = new BlockWriter(block);
-        using var lease = await EnumerationWalkLimit.EnterAsync(CancellationToken.None);
+        using var lease = await WalkLimit.EnterAsync(CancellationToken.None);
 
         producer.Produce(writer, progress: null, lease, CancellationToken.None);
         writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: TestContext.CancellationToken);
@@ -159,7 +159,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
             // Root, Documents, readme.md, Projects, report.pdf, Pictures, holiday.jpg.
             Assert.AreEqual(7u, block.Header.RowCount);
             Assert.AreEqual(0u, block.Header.AccessDeniedSubtreeCount);
-            var report = EnumerationLookupTestAccess.FindByPath(snapshot,
+            var report = WalkLookupTestAccess.FindByPath(snapshot,
                 Path.Combine(TreeRoot, "Documents", "Projects", "report.pdf"));
             Assert.AreEqual(100L, report.GetValueOrDefault().Size);
         }
@@ -183,8 +183,8 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
             MemoryTree.AddFile(InTree($"file-{i:D2}.txt"));
         }
 
-        Assert.AreEqual(8100u, EnumerationProducer.EstimateRowCount(TreeRoot, MemoryTree));
-        Assert.AreEqual(4096u, EnumerationProducer.EstimateRowCount(InTree("absent"), MemoryTree));
+        Assert.AreEqual(8100u, WalkProducer.EstimateRowCount(TreeRoot, MemoryTree));
+        Assert.AreEqual(4096u, WalkProducer.EstimateRowCount(InTree("absent"), MemoryTree));
     }
 
     [TestMethod]
@@ -193,7 +193,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
         Assert.IsTrue(MemoryTree.Remove(InTree("Documents")));
         Assert.IsFalse(MemoryTree.Remove(InTree("Documents")));
 
-        var result = Reader().Read(new EnumerationDirectoryWork(TreeRoot, 0), CancellationToken.None);
+        var result = Reader().Read(new WalkDirectoryWork(TreeRoot, 0), CancellationToken.None);
         Assert.IsEmpty(result.Entries);
     }
 
@@ -224,7 +224,7 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
 
         Assert.IsFalse(MemoryTree.TryReadDirectory(sibling, out _, out _));
         Assert.IsFalse(MemoryTree.TryReadDirectory(Path.GetDirectoryName(TreeRoot)!, out _, out _));
-        Assert.IsTrue(Reader().Read(new EnumerationDirectoryWork(sibling, 0), CancellationToken.None).SubtreeSkipped);
+        Assert.IsTrue(Reader().Read(new WalkDirectoryWork(sibling, 0), CancellationToken.None).SubtreeSkipped);
     }
 
     [TestMethod]
@@ -245,13 +245,13 @@ public sealed class MemoryDirectoryTreeTests : IndexTreeTestBase
 
         string[] Describe(IDirectorySource source, string root)
         {
-            var reader = new EnumerationDirectoryReader(new EnumerationProducerOptions
+            var reader = new WalkDirectoryReader(new WalkProducerOptions
             {
                 RootDirectory = root,
                 Root = new VolumeKey('T'),
                 DirectorySource = source
             });
-            var result = reader.Read(new EnumerationDirectoryWork(root, 0), CancellationToken.None);
+            var result = reader.Read(new WalkDirectoryWork(root, 0), CancellationToken.None);
             return [.. result.Entries.Select(entry =>
                     $"{result.Name(entry)}|{entry.Columns.Flags}|{entry.Columns.Size}|{entry.CanDescend}")
                 .OrderBy(line => line, StringComparer.Ordinal)];
