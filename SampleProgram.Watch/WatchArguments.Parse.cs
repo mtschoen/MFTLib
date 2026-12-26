@@ -37,7 +37,7 @@ sealed partial record WatchArguments
         };
         var tokens = reader.Positionals();
         error = reader.Error ?? Validate(candidate, seconds, connectTimeout) ?? UnknownProducer(producerText)
-            ?? PruneWithoutWalk(candidate)
+            ?? WalkWithoutMft(candidate) ?? PruneWithoutWalk(candidate)
             ?? NotApplicable(candidate.Verb, reader.Supplied) ?? NotARoot(tokens);
         if (error is not null)
         {
@@ -59,6 +59,16 @@ sealed partial record WatchArguments
 
         return values;
     }
+
+    // Live watch and the USN journal exist only on a root read from the MFT.
+    static string? WalkWithoutMft(WatchArguments candidate) => candidate switch
+    {
+        { Producer: ProducerSelection.WalkOnly, Verb: WatchVerb.Watch } =>
+            "watch cannot use --producer walk: a walked root has no live watch. Use --producer automatic or mft.",
+        { Producer: ProducerSelection.WalkOnly, Verb: WatchVerb.Journal } =>
+            "journal cannot use --producer walk: a walked root has no USN journal to read or resize.",
+        _ => null
+    };
 
     static string? PruneWithoutWalk(WatchArguments candidate) =>
         candidate is { Producer: ProducerSelection.MftOnly, PrunedDirectoryNames.Count: > 0 }
