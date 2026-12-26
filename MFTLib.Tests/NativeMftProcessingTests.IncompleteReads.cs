@@ -117,9 +117,8 @@ public partial class NativeMftProcessingTests
         var image = BuildMultiBatchImage();
         const int list = MftRunOffset + 0x38 + 0x48;
         Array.Clear(image, list, sizeof(uint)); // replace the existing end marker's complete type code
-        WriteEndMarker(image, list + WriteResidentAttributeList(image, list, 1));
-        WriteFileRecord(image, 5120, 2);
-        WriteEndMarker(image, 5120 + 0x38);
+        WriteEndMarker(image, list + WriteResidentAttributeList(image, list, (1, 256)));
+        WriteMftExtensionRecord(image, 5120, 2, 256, 100, 1);
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
         var outcome = NativeTestHooks.ParseImage(image[..length]);
         AssertParseFailedWithNoOutput(outcome);

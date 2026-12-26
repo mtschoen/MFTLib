@@ -463,6 +463,7 @@ EXPORT void ResetTestState() {
             g_volumeMemoryAlignmentOverride = 0;
             g_bouncedVolumeReads = 0;
             SetVolumeMemorySource(nullptr, nullptr, 0);
+            SetMountedValidDataLengthSource(nullptr);
             ClearRecordedParseThreadCounts();
             g_cancelCheckCountdownArmed = false;
             g_cancelCheckCountdown = 0;

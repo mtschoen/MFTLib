@@ -20,12 +20,10 @@ public partial class NativeMftProcessingTests
         var a1Len = WriteNonResidentDataAttribute(data, a1, 1024L * 1024, 1, 256);
 
         var a2 = a1 + a1Len;
-        var a2Len = WriteResidentAttributeList(data, a2, 1);
+        var a2Len = WriteResidentAttributeList(data, a2, (1, 256));
 
         WriteEndMarker(data, a2 + a2Len);
-        WriteFileRecord(data, 5120, 0x0002);
-        const int ext1 = 5120 + 0x38;
-        WriteEndMarker(data, ext1); // Just end marker  -  no Data attribute on extension record
+        WriteMftExtensionRecord(data, 5120, 0x0002, 256, 100, 1);
 
         NativeTestHooks.NativeSetReadFailCountdown(3);
         var result = NativeTestHooks.ParseImage(data);
@@ -154,26 +152,33 @@ public partial class NativeMftProcessingTests
 
     // --- Helpers for building synthetic NTFS data ---
 
-    static int WriteResidentAttributeList(byte[] data, int offset, params uint[] segmentNumbers)
+    const int AttributeListEntrySize = 28;
+
+    // An unnamed $DATA extent starting at lowestVcn, in the segment's incarnation with sequence number 1.
+    static void WriteAttributeListEntry(byte[] data, int entry, uint segment, long lowestVcn)
     {
-        const int entrySize = 28;
+        data[entry] = 0x80;
+        data[entry + 4] = AttributeListEntrySize;
+        data[entry + 5] = 0;
+        BitConverter.GetBytes(lowestVcn).CopyTo(data, entry + 8);
+        BitConverter.GetBytes((1UL << 48) | segment).CopyTo(data, entry + 16);
+    }
+
+    static int WriteResidentAttributeList(byte[] data, int offset, params (uint Segment, long LowestVcn)[] extents)
+    {
         const int valueOffset = 0x18;
 
         data[offset] = 0x20;
         data[offset + 8] = 0x00;
-        var valueLength = entrySize * segmentNumbers.Length;
+        var valueLength = AttributeListEntrySize * extents.Length;
         data[offset + 0x10] = (byte)(valueLength & 0xFF);
         data[offset + 0x11] = (byte)((valueLength >> 8) & 0xFF);
         data[offset + 0x14] = valueOffset;
 
-        for (var index = 0; index < segmentNumbers.Length; index++)
+        for (var index = 0; index < extents.Length; index++)
         {
-            var segmentNumber = segmentNumbers[index];
-            var entry = offset + valueOffset + (index * entrySize);
-            data[entry] = 0x80;
-            data[entry + 4] = entrySize;
-            data[entry + 5] = 0;
-            BitConverter.GetBytes(segmentNumber).CopyTo(data, entry + 16);
+            WriteAttributeListEntry(data, offset + valueOffset + (index * AttributeListEntrySize),
+                extents[index].Segment, extents[index].LowestVcn);
         }
 
         var totalLength = (valueOffset + valueLength + 7) & ~7;

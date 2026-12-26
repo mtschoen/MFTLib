@@ -6,7 +6,9 @@ namespace MFTLib;
 ///     cannot starve it. The interval comes from a timer on the host's <see cref="TimeProvider" />,
 ///     which signals the event the thread waits on, so a fake clock drives it. A visit only starts
 ///     writes (<see cref="HostPipeWriter.Visit" />); it never waits for one, so a pipe whose write is
-///     blocked delays no other pipe's heartbeat.
+///     blocked delays no other pipe's heartbeat. A visit that comes late, as after the machine sleeps
+///     (the timer does not count sleep, elapsed time does), starts
+///     <see cref="BrokerLiveness.ResumeGrace" />, during which no pipe is reported stalled.
 /// </summary>
 sealed class BrokerHeartbeatSender : IDisposable
 {
@@ -19,6 +21,10 @@ sealed class BrokerHeartbeatSender : IDisposable
     readonly ITimer _timer;
     volatile bool _stopping;
 
+    // Owned by the sender thread after construction.
+    long _previousVisit;
+    long? _lateVisit;
+
     /// <summary>Starts the sender thread and its interval timer; pipes join through <see cref="Register" />.</summary>
     /// <param name="timeProvider">The host's clock.</param>
     /// <param name="visited">Test hook: runs on the sender thread after each visit.</param>
@@ -26,6 +32,7 @@ sealed class BrokerHeartbeatSender : IDisposable
     {
         _timeProvider = timeProvider;
         _visited = visited;
+        _previousVisit = timeProvider.GetTimestamp();
         _thread = new Thread(Run) { IsBackground = true, Name = "MFTLib broker heartbeat" };
         _thread.Start();
         _timer = timeProvider.CreateTimer(_ => _wake.Set(), null, BrokerLiveness.HeartbeatInterval,
@@ -67,14 +74,27 @@ sealed class BrokerHeartbeatSender : IDisposable
                 pipes = [.. _pipes];
             }
 
-            var now = _timeProvider.GetUtcNow();
+            var inResumeGrace = InResumeGrace();
             foreach (var pipe in pipes)
             {
-                pipe.Visit(now);
+                pipe.Visit(inResumeGrace);
             }
 
             _visited?.Invoke();
         }
+    }
+
+    bool InResumeGrace()
+    {
+        var now = _timeProvider.GetTimestamp();
+        var sinceVisit = _timeProvider.GetElapsedTime(_previousVisit, now);
+        _previousVisit = now;
+        if (sinceVisit - BrokerLiveness.HeartbeatInterval > BrokerLiveness.LateCheckTolerance)
+        {
+            _lateVisit = now;
+        }
+
+        return _lateVisit is { } late && _timeProvider.GetElapsedTime(late, now) < BrokerLiveness.ResumeGrace;
     }
 
     /// <summary>

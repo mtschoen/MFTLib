@@ -30,7 +30,13 @@ static partial class NativeTestHooks
     // A volume handle whose native reads come from image until the returned volume is disposed.
     internal static MemoryVolume OpenMemoryVolume(byte[] image)
     {
-        return new MemoryVolume(image);
+        return OpenMemoryVolume(image, OperatingSystem.IsWindows() ? @"\\.\NUL" : "/dev/null");
+    }
+
+    // As above, over a handle to handlePath instead of the null device: volume queries reach that handle.
+    internal static MemoryVolume OpenMemoryVolume(byte[] image, string handlePath)
+    {
+        return new MemoryVolume(image, handlePath);
     }
 
     // Borrows the handle; owns and frees any allocated result before returning.
@@ -53,7 +59,7 @@ static partial class NativeTestHooks
         }
     }
 
-    // The handle is the null device: a real handle, unique while open, that no other code reads and whose volume
+    // The handle is the null device unless a test names another file. The null device is a real handle, unique while open, that no other code reads and whose volume
     // queries fail, so the native parser answers its reads from the pinned image (SetVolumeMemorySource) instead.
     internal sealed class MemoryVolume : IDisposable
     {
@@ -61,9 +67,9 @@ static partial class NativeTestHooks
 
         public SafeFileHandle Handle { get; }
 
-        public MemoryVolume(byte[] image)
+        public MemoryVolume(byte[] image, string handlePath)
         {
-            Handle = File.OpenHandle(OperatingSystem.IsWindows() ? @"\\.\NUL" : "/dev/null");
+            Handle = File.OpenHandle(handlePath);
             _pin = GCHandle.Alloc(image, GCHandleType.Pinned);
             NativeSetVolumeMemorySource(Handle.DangerousGetHandle(), _pin.AddrOfPinnedObject(), (ulong)image.Length);
         }

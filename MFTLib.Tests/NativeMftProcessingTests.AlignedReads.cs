@@ -73,19 +73,17 @@ public partial class NativeMftProcessingTests
         var data = BuildBootSector();
         WriteFileRecord(data, 4096);
         const int dataAttribute = 4096 + 0x38;
-        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 1024L * 1024, 1, 256);
+        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 18L * 4096, 1, 16);
         var attributeList = dataAttribute + dataLength;
-        var attributeListLength = WriteResidentAttributeList(data, attributeList, 1, 2);
+        var attributeListLength = WriteResidentAttributeList(data, attributeList, (1, 16), (2, 17));
         WriteEndMarker(data, attributeList + attributeListLength);
-        WriteFileRecord(data, 5120, 2);
-        WriteEndMarker(data, 5120 + 0x38);
-        WriteFileRecord(data, 6144, 3);
-        WriteEndMarker(data, 6144 + 0x38);
+        WriteMftExtensionRecord(data, 5120, 2, 16, 100, 1);
+        WriteMftExtensionRecord(data, 6144, 3, 17, 102, 1);
 
         var result = ParseImageUnderAlignment(data, alignment);
 
         Assert.AreEqual(string.Empty, result.ErrorMessage);
-        Assert.AreEqual(1024UL, result.TotalRecords);
+        Assert.AreEqual(72UL, result.TotalRecords);
         Assert.AreEqual(bouncedReads, NativeTestHooks.NativeGetBouncedVolumeReads());
     }
 
@@ -102,7 +100,7 @@ public partial class NativeMftProcessingTests
         var data = BuildBootSector();
         WriteFileRecord(data, 4096);
         const int dataAttribute = 4096 + 0x38;
-        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 64L * 4096, 1, 64);
+        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 96L * 4096, 1, 64);
         var attributeList = dataAttribute + dataLength;
         data[attributeList] = 0x20;
         data[attributeList + 4] = 0x48;
@@ -118,14 +116,8 @@ public partial class NativeMftProcessingTests
         data[attributeList + 0x41] = 0x01;
         data[attributeList + 0x42] = 0x80;
         WriteEndMarker(data, attributeList + 0x48);
-        const int entry = 128 * 4096;
-        data[entry] = 0x80;
-        data[entry + 4] = 28;
-        data[entry + 16] = 1;
-
-        WriteFileRecord(data, 5120, 2);
-        WriteNonResidentDataAttribute(data, 5120 + 0x38, 32L * 4096, 65, 32);
-        WriteEndMarker(data, 5120 + 0x38 + 0x48);
+        WriteAttributeListEntry(data, 128 * 4096, 1, 64);
+        WriteMftExtensionRecord(data, 5120, 2, 64, 65, 32);
 
         var result = ParseImageUnderAlignment(data, alignment);
 

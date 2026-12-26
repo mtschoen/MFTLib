@@ -68,6 +68,9 @@
     <ClCompile Include="core\platform_win32.cpp">
       <Filter>Source Files\core</Filter>
     </ClCompile>
+    <ClCompile Include="mft\mft.layout.cpp">
+      <Filter>Source Files\mft</Filter>
+    <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>
     <ClCompile Include="mft\mft.parse.cpp">
       <Filter>Source Files\mft</Filter>
     <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>

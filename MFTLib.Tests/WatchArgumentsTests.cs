@@ -372,6 +372,32 @@ public class WatchArgumentsTests
     }
 
     [TestMethod]
+    [DataRow("scan")]
+    [DataRow("watch")]
+    [DataRow("rescan")]
+    public void TryParse_PruneName_RepeatsOnEveryVerbThatWalks(string verb)
+    {
+        Assert.IsTrue(WatchArguments.TryParse([verb, "C", "--prune-name", "node_modules", "--prune-name", "a,b"], out var parsed, out var error), error);
+        Assert.IsTrue(WatchArguments.TryParse([verb, "C"], out var plain, out _));
+
+        Assert.AreSequenceEqual(["node_modules", "a,b"], [.. parsed!.PrunedDirectoryNames]);
+        Assert.IsEmpty(plain!.PrunedDirectoryNames);
+    }
+
+    [TestMethod]
+    [DataRow(new[] { "journal", "C", "--prune-name", "bin" }, "Option --prune-name does not apply to journal.")]
+    [DataRow(new[] { "cache", "--prune-name", "bin" }, "Option --prune-name does not apply to cache.")]
+    [DataRow(new[] { "scan", "C", "--prune-name" }, "Option --prune-name needs a value.")]
+    [DataRow(new[] { "scan", "C", "--prune-name", "bin", "--prune-name" }, "Option --prune-name needs a value.")]
+    [DataRow(new[] { "scan", "C", "--producer", "mft", "--prune-name", "bin" }, "Option --prune-name cannot be combined with --producer mft, which never walks.")]
+    public void TryParse_BadPruneName_IsRefusedWithItsReason(string[] arguments, string expected)
+    {
+        Assert.IsFalse(WatchArguments.TryParse(arguments, out _, out var error));
+
+        Assert.AreEqual(expected, error);
+    }
+
+    [TestMethod]
     public void CacheTag_IsSmpw3() =>
         Assert.AreEqual(new CacheTag("SMPW", 3), WatchArguments.CacheTag);
 }
