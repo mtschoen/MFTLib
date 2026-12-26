@@ -49,10 +49,9 @@ static class RootResolution
 
         var root = prepared.Root;
         var hostPath = root.TryGetVolume(out var volumeKey) ? volumeKey.RootDirectoryPath : root.ToString();
-        string? mftRefusal = null;
         if (!root.IsVolume)
         {
-            hostPath = ResolveDirectory(options, root, hostPath, out mftRefusal);
+            hostPath = ResolveDirectory(options, root, hostPath);
         }
 
         var facts = ReadVolumeFacts(options, root, hostPath);
@@ -67,76 +66,41 @@ static class RootResolution
             VolumeNotReady = unavailable == MftUnavailableReason.VolumeNotReady,
             StatedPresence = options.StatedRootPresence ?? facts.IsRootPresent,
             DirectorySource = options.DirectorySource,
-            Kind = RootKind.LiveVolume,
-            MftRefusal = mftRefusal
+            Kind = RootKind.LiveVolume
         };
         return options.Producer switch
         {
             ProducerSelection.WalkOnly => resolved with { Kind = RootKind.DirectoryWalk },
             ProducerSelection.MftOnly => resolved with { MftUnavailable = unavailable },
-            _ when unavailable is { } reason => resolved.AsWalk(reason),
-            _ => mftRefusal is null ? resolved : resolved with { Kind = RootKind.DirectoryWalk }
+            _ => unavailable is { } reason ? resolved.AsWalk(reason) : resolved
         };
     }
 
     /// <summary>
     ///     The host path a directory root is read, indexed and matched under: its final path with every junction,
     ///     symbolic link and mount point followed, so two keys for one folder resolve alike and the volume facts are
-    ///     those of the volume that really holds the folder. A directory missing at open keeps the path as named (the root
-    ///     settles Offline, is never rescanned and gets no resolved path; a reopen resolves it); a failed resolution, or a
-    ///     final path no root can carry, keeps it too and reports the reason once to
+    ///     those of the volume that really holds the folder. A final path that Windows normalization would rewrite is kept
+    ///     in its extended-length form (<see cref="PlatformFinalPath.ToHostPath" />). A directory missing at open keeps the path as named (the root
+    ///     settles Offline, is never rescanned and gets no resolved path; a reopen resolves it); a failed resolution
+    ///     keeps it too and reports the reason once to
     ///     <see cref="FileIndexOptions.Diagnostics" />. Never throws.
     /// </summary>
-    /// <param name="prepared">The admitted options.</param>
-    /// <param name="root">The root, for the diagnostic.</param>
-    /// <param name="named">The path as named.</param>
-    /// <param name="mftRefusal">
-    ///     Why the path returned must not become an MFT view: the final path is known but cannot be used, so the path as
-    ///     named crosses a link whose own row has no children. Null when a view may be built.
-    /// </param>
-    static string ResolveDirectory(FileIndexOptions prepared, RootKey root, string named, out string? mftRefusal)
+    static string ResolveDirectory(FileIndexOptions prepared, RootKey root, string named)
     {
-        mftRefusal = null;
         if (!(prepared.StatedRootPresence ?? ResolvedRoot.Exists(prepared.DirectorySource, named)))
         {
             return named;
         }
 
         var resolution = (prepared.FinalPath ?? PlatformFinalPath.Resolve)(named);
-        if (resolution.Path is not { } finalPath)
+        if (resolution.Path is { } finalPath && Path.IsPathFullyQualified(finalPath))
         {
-            DiagnosticsReport.Send(prepared.Diagnostics,
-                $"Root {root}: its final path could not be resolved ({resolution.Failure}); the path as named is used.");
-            return named;
+            return PlatformFinalPath.ToHostPath(finalPath);
         }
 
-        string reason;
-        try
-        {
-            // A final path is literal: a normalization that rewrites it names another folder.
-            _ = RootKey.FromDirectory(finalPath, out var normalized);
-            if (string.Equals(normalized, Path.TrimEndingDirectorySeparator(finalPath), StringComparison.Ordinal))
-            {
-                return normalized;
-            }
-
-            if (string.Equals(PlatformFinalPath.StripDosPrefix(named), Path.TrimEndingDirectorySeparator(finalPath),
-                    DirectoryPathPolicy.Comparison))
-            {
-                // Named in extended-length form with no link followed: the path as named is the final path.
-                return named;
-            }
-
-            reason = "normalizing it names another folder";
-        }
-        catch (ArgumentException exception)
-        {
-            reason = exception.Message;
-        }
-
-        mftRefusal = $"its final path '{finalPath}' cannot be used: {reason}";
         DiagnosticsReport.Send(prepared.Diagnostics,
-            $"Root {root}: {mftRefusal}; the path as named is used, without the MFT.");
+            $"Root {root}: its final path could not be resolved " +
+            $"({resolution.Failure ?? $"'{resolution.Path}' is not a full path"}); the path as named is used.");
         return named;
     }
 }

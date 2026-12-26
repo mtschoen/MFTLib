@@ -47,7 +47,7 @@ public readonly record struct RootKey : IComparable<RootKey>
     ///     The path is blank, relative, not well-formed UTF-16, longer than 1,981 UTF-16 code units after normalization,
     ///     or normalizes to text that names another folder. On Windows a last name ending in a space or a period, followed
     ///     by a separator, does that, and so does any earlier name ending in a single period; the extended-length form
-    ///     (<c>\\?\C:\...</c>) names such a folder. A last name with no separator after it loses its final spaces and
+    ///     (<c>\\?\C:\...</c>) names such a folder. The key keeps that form; entry paths render without the prefix. A last name with no separator after it loses its final spaces and
     ///     periods without an exception, as in every Windows program.
     /// </exception>
     public static RootKey FromDirectory(string path) => FromDirectory(path, out _);

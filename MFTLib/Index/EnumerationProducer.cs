@@ -114,7 +114,8 @@ sealed class EnumerationProducer
         cancellationToken.ThrowIfCancellationRequested();
 
         var workers = Math.Min(maximumWorkers, Environment.ProcessorCount);
-        if (!TryWriteRowGrowing(ref writer, 0, Options.RootDirectory, ReadRootColumns(Options.RootDirectory, Options.DirectorySource)))
+        if (!TryWriteRowGrowing(ref writer, 0, PlatformFinalPath.StripDosPrefix(Options.RootDirectory),
+                ReadRootColumns(Options.RootDirectory, Options.DirectorySource)))
         {
             return;
         }

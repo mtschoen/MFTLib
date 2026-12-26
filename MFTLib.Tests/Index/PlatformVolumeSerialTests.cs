@@ -40,6 +40,7 @@ public class PlatformVolumeSerialTests
     [DataRow(@"Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Network drive")]
     [DataRow(@"Q:\", @"Q:\", DriveType.Fixed, false, false, DisplayName = "Not-ready fixed drive")]
     [DataRow(@"\\?\Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Extended-length drive root")]
+    [DataRow(@"\\?\q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Lower-case extended-length drive root")]
     public void Read_WhenFormatIsUnavailable_ReturnsVolumeFactsWithoutProbingIt(
         string volumePath, string? expectedRoot, DriveType driveType, bool? driveReady, bool expectedReady)
     {

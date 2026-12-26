@@ -91,13 +91,14 @@ public readonly partial record struct FileEntry
 
         if (rootBlock.ProducerKind == ProducerKind.Enumeration)
         {
+            var hostPath = PlatformFinalPath.ToHostPath(Path);
             if (preserveLastAccess && OperatingSystem.IsWindows() &&
-                LastAccessMarker.TryOpenByPath(Path, access, options) is { } marked)
+                LastAccessMarker.TryOpenByPath(hostPath, access, options) is { } marked)
             {
                 return marked;
             }
 
-            return new FileStream(Path, new FileStreamOptions
+            return new FileStream(hostPath, new FileStreamOptions
             {
                 Mode = FileMode.Open,
                 Access = access,

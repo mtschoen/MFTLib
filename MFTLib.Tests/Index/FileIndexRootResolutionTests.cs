@@ -240,6 +240,20 @@ public sealed class FileIndexRootResolutionTests
         Assert.AreEqual(expected, PlatformFinalPath.StripDosPrefix(finalPath));
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(@"C:\", @"C:\")]
+    [DataRow(@"C:\work\src\", @"C:\work\src")]
+    [DataRow(@"C:\work\dir ", @"\\?\C:\work\dir ")]
+    [DataRow(@"C:\work\dir \", @"\\?\C:\work\dir ")]
+    [DataRow(@"C:\work\x.\sub", @"\\?\C:\work\x.\sub")]
+    [DataRow(@"\\server\share\dir", @"\\server\share\dir")]
+    [DataRow(@"\\server\share\dir ", @"\\?\UNC\server\share\dir ")]
+    [DataRow(@"unrooted\dir ", @"unrooted\dir ")]
+    public void ToHostPath_PrefixesOnlyAFullPathThatNormalizationRewrites(string literalPath, string expected) =>
+        Assert.AreEqual(expected, PlatformFinalPath.ToHostPath(literalPath));
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void PlatformResolver_FollowsARealLinkAndReportsAMissingPathAsAFailure(bool longTarget)

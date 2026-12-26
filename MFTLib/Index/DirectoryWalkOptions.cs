@@ -32,7 +32,9 @@ public sealed record DirectoryWalkOptions
     ///     full path equals one of these after <see cref="Path.GetFullPath(string)" /> and
     ///     <see cref="Path.TrimEndingDirectorySeparator(string)" />, so everything beneath it is skipped too.
     ///     For an aliased root, a path at or under the configured root is rebased onto the resolved root;
-    ///     a path outside the configured root has no effect. <see cref="FileIndex.OpenAsync" />
+    ///     a path outside the configured root has no effect. A path with and one without the extended-length prefix
+    ///     (<c>\\?\</c>) are the same path here; a name <see cref="Path.GetFullPath(string)" /> rewrites needs the prefix.
+    ///     <see cref="FileIndex.OpenAsync" />
     ///     rejects a null collection and a null, blank, relative or unpaired-surrogate path.
     /// </summary>
     public IReadOnlyCollection<string> PrunedDirectoryPaths { get; init; } = [];
@@ -87,12 +89,17 @@ public sealed record DirectoryWalkOptions
     internal string[] PathsWithin(RootKey configuredRoot, string rootDirectory)
     {
         var root = NormalizePath(rootDirectory);
-        var configured = configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString());
+        // Compared without the extended-length prefix, so a path as named and the same path as rendered both match.
+        var configured = PlatformFinalPath.StripDosPrefix(
+            configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString()));
         var configuredWithSeparator = Path.EndsInDirectorySeparator(configured) ? configured : configured + Path.DirectorySeparatorChar;
         var comparison = DirectoryPathPolicy.Comparison;
         return [.. PrunedDirectoryPaths
+            .Select(PlatformFinalPath.StripDosPrefix)
             .Where(path => string.Equals(path, configured, comparison) || path.StartsWith(configuredWithSeparator, comparison))
-            .Select(path => NormalizePath(Path.Combine(root, Path.GetRelativePath(configured, path))))];
+            .Select(path => path.Length <= configuredWithSeparator.Length
+                ? root
+                : NormalizePath(Path.Join(root, path.AsSpan(configuredWithSeparator.Length))))];
     }
 
     /// <summary>

@@ -1554,7 +1554,8 @@ drive, folder-mounted volume or 8.3 name would be neither duplicates nor nested,
 lexical path would name the wrong volume (a junction `C:\repos` to `D:\repos` is volume D). For a directory key the open
 resolves the final path once, before reading the volume facts: Windows opens the directory following links
 (`FILE_FLAG_BACKUP_SEMANTICS`, no `FILE_FLAG_OPEN_REPARSE_POINT`) and reads `GetFinalPathNameByHandleW` with the DOS
-volume name, mapping the `\\?\` prefix to nothing and `\\?\UNC\` to `\\`; elsewhere libc `realpath`. The result is the
+volume name, mapping the `\\?\` prefix to nothing and `\\?\UNC\` to `\\` unless Windows normalization would then rewrite the
+path (a name ending in a space or a period), whose host reads keep the prefix while its entry paths render without it; elsewhere libc `realpath`. The result is the
 resolved root's host path: the volume facts, `RootDirectory`, the matchable prefix `Find` and set containment use, and
 the set's duplicate check, which rejects two members whose resolved roots are equal, naming both keys and the path.
 The consumer's `RootKey` stays the index's key. A missing directory settles Offline (an Offline root is never rescanned,

@@ -77,9 +77,6 @@ public sealed record RootStatus
     ///     walked or <see cref="ProducerSelection.MftOnly" /> found the root ineligible, and from the last scan attempt
     ///     when a broker launch or elevation failed. A successful MFT publication clears it. It is the reason the MFT
     ///     was not used, not a record that the producer ran and failed: that is <see cref="RootFailureKind.ProducerFailed" />.
-    ///     It is null when the volume is eligible but the root's own path rules an MFT view out (a link to a folder whose
-    ///     name Windows normalization rewrites): <see cref="FileIndexOptions.Diagnostics" /> says so at open, and an
-    ///     <see cref="ProducerSelection.MftOnly" /> root says why in <see cref="RootFailure.Message" />.
     /// </summary>
     public MftUnavailableReason? MftUnavailable { get; init; }
 }

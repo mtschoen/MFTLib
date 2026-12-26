@@ -13,7 +13,7 @@ sealed record ResolvedRoot
     /// <summary>
     ///     The normalized host path of the root: the volume root for a volume key, the directory for a directory key,
     ///     the virtual dump root for a dump. A directory only its extended-length form names keeps that form, so every
-    ///     read of the host opens the right folder; <see cref="RenderedDirectory" /> is what its rows are matched under.
+    ///     read of the host opens the right folder; <see cref="RenderedDirectory" /> is what its rows render under.
     /// </summary>
     public required string RootDirectory { get; init; }
 
@@ -35,12 +35,6 @@ sealed record ResolvedRoot
     /// <summary>Why the MFT cannot serve this root; null when it can, or when a walk was asked for.</summary>
     public MftUnavailableReason? MftUnavailable { get; init; }
 
-    /// <summary>
-    ///     Why the root's own path, rather than its volume, rules out an MFT view; null when it does not. No
-    ///     <see cref="MftUnavailableReason" /> describes it, so status reports it as the failure's message.
-    /// </summary>
-    public string? MftRefusal { get; init; }
-
     /// <summary>Whether the root is present, as test volume facts stated it; null asks the file system.</summary>
     public bool? StatedPresence { get; init; }
 
@@ -60,13 +54,13 @@ sealed record ResolvedRoot
     public RootKey BlockRoot => Kind.ProducerKind == ProducerKind.Mft && Volume is { } volume ? volume : Root;
 
     /// <summary>
-    ///     The root's path in the form its entry paths render: <see cref="RootDirectory" />, without the extended-length
-    ///     prefix for an MFT view, whose rows render under the volume root (<c>C:\</c>).
+    ///     The root's path in the one form entry paths render and match in, for an MFT view and a walk alike:
+    ///     <see cref="RootDirectory" /> without the extended-length prefix.
     /// </summary>
-    public string RenderedDirectory => Kind.IsLiveVolume ? PlatformFinalPath.StripDosPrefix(RootDirectory) : RootDirectory;
+    public string RenderedDirectory => PlatformFinalPath.StripDosPrefix(RootDirectory);
 
     /// <summary>The root that entry paths render under: the volume root for an MFT block, the walked root otherwise.</summary>
-    public string RenderRootDirectory => Kind.ProducerKind == ProducerKind.Mft ? VolumeRootDirectory ?? RootDirectory : RootDirectory;
+    public string RenderRootDirectory => Kind.ProducerKind == ProducerKind.Mft ? VolumeRootDirectory ?? RenderedDirectory : RenderedDirectory;
 
     /// <summary>The same root served by a walk because the MFT could not be used for <paramref name="reason" />.</summary>
     public ResolvedRoot AsWalk(MftUnavailableReason reason) =>

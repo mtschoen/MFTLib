@@ -48,6 +48,24 @@ static class PlatformFinalPath
             : new FinalPathResolution(resolved, null);
     }
 
+    /// <summary>
+    ///     The path that opens exactly the file or folder <paramref name="literalPath" /> spells: the path itself, or its
+    ///     extended-length form when Windows normalization would rewrite it (a name ending in a space or a period).
+    ///     <see cref="StripDosPrefix" /> gives the literal path back.
+    /// </summary>
+    /// <param name="literalPath">A full path as the file system spells it. A path that is not full is returned as it is.</param>
+    internal static string ToHostPath(string literalPath)
+    {
+        var trimmed = Path.TrimEndingDirectorySeparator(literalPath);
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(trimmed) ||
+            string.Equals(Path.GetFullPath(trimmed), trimmed, StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        return trimmed.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + trimmed[2..] : @"\\?\" + trimmed;
+    }
+
     /// <summary>Maps <c>\\?\C:\x</c> to <c>C:\x</c> and <c>\\?\UNC\server\share</c> to <c>\\server\share</c>.</summary>
     internal static string StripDosPrefix(string finalPath)
     {

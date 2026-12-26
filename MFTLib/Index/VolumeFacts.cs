@@ -85,14 +85,14 @@ static class PlatformVolumeFacts
         VolumeKey? fallbackVolume = root.TryGetVolume(out var rootVolume) ? rootVolume : null;
         try
         {
-            // Windows answers an extended-length root (\\?\C:\x) with an extended-length volume root (\\?\C:\).
+            // Windows answers an extended-length root (\\?\c:\x) with a volume root in the same form and case (\\?\c:\).
             var volumePath = PlatformFinalPath.StripDosPrefix(Hooks._readVolumePath(rootDirectory));
-            var volume = LetterOf(volumePath);
-            if (volume is null)
+            if (LetterOf(volumePath) is not { } volume)
             {
                 return new VolumeFacts(true, null, null, 0, true, DriveType.Unknown, null);
             }
 
+            volumePath = volume.RootDirectoryPath;
             var drive = Hooks._openDrive(volumePath);
             var driveType = drive.DriveType;
             if (driveType is not (DriveType.Fixed or DriveType.Removable))

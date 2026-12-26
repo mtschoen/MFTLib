@@ -146,13 +146,14 @@ single period before a separator (`...\dir.\`, `...\dir.\sub`) is refused too, b
 that period. A path with no trailing separator is read as every Windows program reads it, so
 `...\dir ` still names `dir`.
 
-The extended-length form `\\?\C:\...\dir ` names such a folder. The volume facts are then those of
-`C:\`, an MFT view matches and renders its rows as `C:\...\dir \...`, and a walk reads and renders them
-under the extended-length path. A link to such a folder has a final path that no plain root can
-carry: the open reads the root under the path as named, says so in `Diagnostics`, and never builds an
-MFT view, because the row at that path is the link itself and has no children. `Automatic` walks;
-`MftOnly` fails with `RootFailureKind.MftUnavailable`, a null `RootStatus.MftUnavailable` and the
-reason in the failure's message.
+The extended-length form `\\?\C:\...\dir ` names such a folder. At open every directory root becomes
+its final path, links followed; one that normalization would rewrite is read from the host in its
+extended-length form (`PlatformFinalPath.ToHostPath`), so a link to such a folder, or a link or 8.3
+name above it, reaches the real folder through the MFT or a walk alike. Entry paths have one form
+whichever way the root was named and produced: no `\\?\` prefix, and the drive letter as Windows
+reports it, so `\\?\c:\...\dir ` renders `C:\...\dir \...`. `Find`, set containment and pruned paths
+match that form, and `FileEntry.Open` adds the prefix again where it is needed. A consumer that opens
+a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
 
 The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and

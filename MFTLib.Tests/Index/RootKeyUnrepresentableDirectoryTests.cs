@@ -10,10 +10,6 @@ public sealed class RootKeyUnrepresentableDirectoryTests
 {
     const string ExtendedPrefix = @"\\?\";
 
-    public TestContext TestContext { get; set; } = null!;
-
-    CancellationToken Token => TestContext.CancellationToken;
-
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
@@ -93,39 +89,5 @@ public sealed class RootKeyUnrepresentableDirectoryTests
         Assert.AreEqual(spaced, key.ToString());
         Assert.IsTrue(RootKey.TryParse(key.ToString(), out var parsed));
         Assert.AreEqual(key, parsed);
-    }
-
-    [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
-    [TestCategory("OsSpecific")]
-    public async Task ExtendedLengthRoot_EndingInASpace_IndexesThatFolderAndNotItsSibling()
-    {
-        using var temp = new TempDirectory("mftlib-rootkey-spaced");
-        var plain = Path.Combine(temp.Path, "dir");
-        var spaced = ExtendedPrefix + plain + " ";
-        Directory.CreateDirectory(plain);
-        Directory.CreateDirectory(spaced);
-        try
-        {
-            await File.WriteAllTextAsync(Path.Combine(plain, "plain.txt"), "x", Token);
-            await File.WriteAllTextAsync(spaced + "\\spaced.txt", "x", Token);
-            var options = new FileIndexOptions
-            {
-                Root = RootKey.FromDirectory(spaced),
-                Producer = ProducerSelection.WalkOnly,
-                CacheMode = CacheMode.Disabled,
-                BlockStore = MemoryBlockDirectory.Anonymous
-            };
-
-            await using var index = await FileIndex.OpenAsync(options, Token);
-
-            Assert.HasCount(1, index.Search(new SearchQuery("spaced.txt"), Token));
-            Assert.IsEmpty(index.Search(new SearchQuery("plain.txt"), Token));
-        }
-        finally
-        {
-            // The temporary directory's own removal cannot name a folder ending in a space.
-            Directory.Delete(spaced, recursive: true);
-        }
     }
 }
