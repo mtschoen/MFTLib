@@ -1,0 +1,2 @@
+# Core tests that may be skipped (tools/trx_outcomes.py skipped). One fully qualified test name per line, then its reason:
+#   MFTLib.Tests.ExampleTests.Example # why this host may skip it

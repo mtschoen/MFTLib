@@ -1,15 +1,19 @@
 <#
 .SYNOPSIS
-Builds Release x64 and runs the pull request test selection, with optional advisory managed coverage.
+Builds Release x64 and runs a pull request test selection, with optional advisory managed coverage.
 .DESCRIPTION
-The pull request, main-push and merge-train command on Windows. It skips the RequiresAdmin tests (no elevation) and
-the DumpFile tests, which write MFT dump files and run in the nightly coverage run (scripts/run-coverage.ps1).
-By default (pull requests, merge-train pushes and local preflight), Coverlet measures the managed code only (no native
-coverage). If collection fails after the tests pass, the step discards the measurement and
-scripts/post-coverage-status.ps1 -Advisory reports coverage unavailable. With -NoCoverage (ordinary main pushes),
+The Windows half of the pull request, main-push and merge-train test commands: scripts/run-tests-core.sh runs it with
+-Selection Core, and the Windows job with -Selection OsSpecific. Every selection skips the RequiresAdmin tests (no
+elevation) and the DumpFile tests, which write MFT dump files and run in the nightly coverage run
+(scripts/run-coverage.ps1).
+By default, Coverlet measures the managed code only (no native coverage). If collection fails after the tests pass, the
+step discards the measurement and tools/post_advisory_coverage.py reports coverage unavailable. With -NoCoverage,
 Coverlet collection is disabled and the actual dotnet test exit code is returned directly. The TRX file lands in
 TestResults/windows/tests.trx and, when collecting coverage, the Cobertura report lands in
 TestResults/windows/coverage.cobertura.xml.
+.PARAMETER Selection
+Core runs the tests that behave alike on every operating system, OsSpecific the tests marked
+[TestCategory("OsSpecific")], and All (the default) both.
 .PARAMETER NativeOutputSupplied
 Passed to scripts/build-windows.ps1: CI restored the Release native output from its cache.
 .PARAMETER NoCoverage
@@ -17,6 +21,8 @@ Disables Coverlet instrumentation and returns the actual dotnet test exit code w
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet('All', 'Core', 'OsSpecific')]
+    [string] $Selection = 'All',
     [switch] $NativeOutputSupplied,
     [switch] $NoCoverage
 )
@@ -37,9 +43,14 @@ foreach ($resultFile in @($coberturaFile, $trxFile)) {
 & "$PSScriptRoot/build-windows.ps1" -NativeOutputSupplied:$NativeOutputSupplied
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+$selectionFilter = @{
+    All        = ''
+    Core       = 'TestCategory!=OsSpecific&'
+    OsSpecific = 'TestCategory=OsSpecific&'
+}[$Selection]
 $testArguments = @(
     '--no-build', '-c', 'Release', '-p:Platform=x64',
-    '--filter', 'TestCategory!=RequiresAdmin&TestCategory!=DumpFile'
+    '--filter', "${selectionFilter}TestCategory!=RequiresAdmin&TestCategory!=DumpFile"
 )
 if ($NoCoverage) {
     $testArguments += '-p:CollectCoverage=false'
