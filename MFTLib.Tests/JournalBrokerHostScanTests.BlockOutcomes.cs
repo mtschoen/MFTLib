@@ -34,7 +34,8 @@ public partial class JournalBrokerHostScanTests
             Assert.AreEqual(101L, written.RowCount);
             Assert.AreEqual(18L, written.NamePoolUsedBytes);
             Assert.AreEqual(0L, written.SkippedRecordCount);
-            Assert.IsTrue(block.Header.IsComplete);
+            Assert.IsFalse(block.Header.IsComplete, "the host leaves a flushed block for the client to mark");
+            block.CommitAndMarkComplete();
             Assert.AreEqual(cursor.JournalIdentifier, block.Header.UsnJournalIdentifier);
             Assert.AreEqual(cursor.NextUsn, block.Header.UsnNextUsn);
             var published = block.Header;

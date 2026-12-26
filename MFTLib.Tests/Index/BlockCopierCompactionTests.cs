@@ -88,7 +88,7 @@ public sealed class BlockCopierCompactionTests
 
         Assert.IsNull(NamePoolIntegrity.Check(target));
         Assert.IsNull(PostingIntegrity.Check(target));
-        Assert.IsTrue(target.Header.IsComplete);
+        Assert.IsFalse(target.Header.IsComplete, "the caller sets the flag once the copy is flushed");
         Assert.AreEqual(target.NameEntryCount, target.PostingBaseNameCount);
         Assert.AreEqual(0u, target.DeltaEntryCount);
         foreach (var spelling in survivors)
@@ -167,7 +167,7 @@ public sealed class BlockCopierCompactionTests
         using var source = CreateSourceWithUnusedNames();
         using var target = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 128, namePoolCapacity: 8192);
 
-        BlockCopier.Copy(source, target, buildPostings: false, complete: false, CancellationToken.None);
+        BlockCopier.Copy(source, target, buildPostings: false, CancellationToken.None);
 
         CollectionAssert.AreEqual(StoredNames(source), StoredNames(target));
         for (var row = 0; row < source.RowCount; row++)

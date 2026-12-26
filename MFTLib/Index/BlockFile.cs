@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.CompilerServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Index;
 
@@ -20,6 +21,12 @@ sealed unsafe partial class BlockFile : IDisposable
     /// <summary>What keeps the mapping alive: the memory-mapped file, or a memory store's lease on its section.</summary>
     readonly IDisposable _mappingOwner;
     readonly MemoryMappedViewAccessor _view;
+
+    /// <summary>
+    ///     The file under the mapping, closed by <see cref="_mappingOwner" />. Null for a block in a memory store and for
+    ///     a section opened by name, whose creator holds the file.
+    /// </summary>
+    readonly SafeFileHandle? _file;
 
     /// <summary>
     ///     Guards <see cref="_activeAccessCount" />, <see cref="_disposeStarted" /> and
@@ -60,8 +67,7 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     validated against <paramref name="length" />. Only that copy's capacities and cursors are
     ///     kept; the offsets are derived from the capacities, and the mapped header is never read.
     /// </summary>
-    BlockFile(string path, long length, IDisposable mappingOwner,
-        MemoryMappedViewAccessor view, BlockHeader layout, RootKey root)
+    BlockFile(string path, long length, BlockMappingParts mapping, BlockHeader layout, RootKey root)
     {
         if (BlockLayout.TotalBlockBytes(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity,
                 layout.NamePoolCapacity) > length ||
@@ -79,8 +85,9 @@ sealed unsafe partial class BlockFile : IDisposable
         Path = path;
         Root = root;
         Length = length;
-        _mappingOwner = mappingOwner;
-        _view = view;
+        _mappingOwner = mapping.Owner;
+        _view = mapping.View;
+        _file = mapping.File;
         SlotCapacity = layout.SlotCapacity;
         NamePoolCapacity = layout.NamePoolCapacity;
         NameEntryCapacity = layout.NameEntryCapacity;
@@ -231,19 +238,19 @@ sealed unsafe partial class BlockFile : IDisposable
     ///     verify that neither a handle nor a file survives it.
     /// </summary>
     internal static BlockFile BuildAndInitialize(BlockFileCreateOptions options, long length,
-        IDisposable mappingOwner, MemoryMappedViewAccessor view)
+        BlockMappingParts mapping)
     {
         BlockFile block;
         var header = InitialHeader(options);
         try
         {
-            block = new BlockFile(options.Path, length, mappingOwner, view, header, options.Root.Validated());
+            block = new BlockFile(options.Path, length, mapping, header, options.Root.Validated());
         }
         catch
         {
             // The constructor never returned, so nothing else owns these two yet.
-            view.Dispose();
-            mappingOwner.Dispose();
+            mapping.View.Dispose();
+            mapping.Owner.Dispose();
             options.Store.TryDeleteFailedCreate(options.Path, options.Diagnostics);
             throw;
         }
@@ -263,7 +270,7 @@ sealed unsafe partial class BlockFile : IDisposable
     /// </summary>
     internal BlockFile(MemoryMappedFile mappedFile, MemoryMappedViewAccessor view, long length,
         BlockHeader layout)
-        : this(string.Empty, length, mappedFile, view, layout, root: default)
+        : this(string.Empty, length, new BlockMappingParts(mappedFile, view), layout, root: default)
     {
     }
 
@@ -364,7 +371,7 @@ sealed unsafe partial class BlockFile : IDisposable
         MemoryMappedViewAccessor? view = null;
         try
         {
-            (mappingOwner, view) = store.OpenMapping(path, length);
+            (mappingOwner, view, var file) = store.OpenMapping(path, length);
             view.Read(0, out BlockHeader header);
             validation = BlockHeader.Validate(in header, expectedVolumeSerial, length);
             RootKey storedRoot = default;
@@ -375,7 +382,7 @@ sealed unsafe partial class BlockFile : IDisposable
 
             if (validation is null)
             {
-                var block = new BlockFile(path, length, mappingOwner, view, header, storedRoot) { Store = store };
+                var block = new BlockFile(path, length, new BlockMappingParts(mappingOwner, view, file), header, storedRoot) { Store = store };
                 view = null;
                 mappingOwner = null;
                 return block;

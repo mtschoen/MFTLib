@@ -30,7 +30,7 @@ public sealed class FileBlockStoreTests
         var unlinkedPaths = new List<string>();
         var store = new FileBlockStore(unlinkedPaths.Add);
 
-        var (owner, view) = store.CreateMapping(path, 4096, deleteOnClose: true);
+        var (owner, view, _) = store.CreateMapping(path, 4096, deleteOnClose: true);
         using (owner)
         using (view)
         {
@@ -46,7 +46,7 @@ public sealed class FileBlockStoreTests
         var unlinkCalls = 0;
         var store = new FileBlockStore(_ => unlinkCalls++);
 
-        var (owner, view) = store.CreateMapping(path, 4096, deleteOnClose: false);
+        var (owner, view, _) = store.CreateMapping(path, 4096, deleteOnClose: false);
         using (owner)
         using (view)
         {

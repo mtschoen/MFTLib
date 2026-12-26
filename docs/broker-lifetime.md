@@ -108,7 +108,7 @@ a scan channel. The host captures the journal cursor, opens the section, validat
 a private copy of its header against the mapped length and fails the request with
 an `Error` frame when the layout disagrees ([MFT blocks](index-format.md#mft-blocks)
 lists the checks), scans MFT records into the shared block using only that copy's
-geometry, completes and flushes it, then reads the journal from the armed cursor
+geometry, builds its postings and flushes it, then reads the journal from the armed cursor
 to the tip in bounded chunks, retaining none of those entries. It reports successful
 catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
@@ -120,12 +120,17 @@ The broker-internal scan result carries the completed block, independently recei
 
 Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written, except that a scan sends none when its name entries or name pool ran out and a larger region exists to retry with, because it is re-run; a flagged block that ran out of rows or sits at its region limit is not re-run and still sends one, so the sample signals posting construction, not that the block is adopted), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure.
 
-When postings will be built, `Indexing` starts before posting construction. The host completes the block, disposes
+When postings will be built, `Indexing` starts before posting construction. The host finishes the block, disposes
 its view and releases its parse registration before `ScanReady`. The client then
 releases the section name and waits for catch-up, the terminal frame and channel EOF
 before returning the block. A cached block (`ArmAndScan` delete-on-close byte 0) is
-explicitly flushed, and its view disposal flushes it again, before publication. An
-uncached block (byte 1) is never read back from disk, so the host skips the explicit
+explicitly flushed by the host and left incomplete, and its view disposal flushes the view again, before `ScanReady`.
+The host opened the section by name and has no handle to the file, so it cannot commit it. The client holds the file:
+on `ScanReady`, before it releases the section name (which closes that handle), it commits the file with
+`FlushFileBuffers`, sets the complete flag and flushes the header page ([index format](index-format.md)). The host's
+catch-up runs meanwhile. A client killed or a power loss before the flag is written leaves an incomplete file, which the
+next open rejects and scans again; a failed commit fails the scan. An
+uncached block (byte 1) is never read back from disk, so the host marks it complete itself, skips the explicit
 flush and unmaps its view without `FlushViewOfFile`: a writable
 `MemoryMappedViewAccessor.Dispose` flushes the whole view synchronously, so
 `BlockFile.Dispose` disposes the view handle alone for a delete-on-close block, in

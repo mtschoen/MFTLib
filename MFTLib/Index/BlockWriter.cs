@@ -310,7 +310,7 @@ sealed partial class BlockWriter
     public void MarkCapacityExhausted()
     {
         using var access = Block.TakeAccess();
-        Block.Header.Flags |= BlockFlags.CapacityExhausted;
+        Block.SetFlags(BlockFlags.CapacityExhausted);
     }
 
     /// <summary>Stores the journal checkpoint from which this completed block can be watched.</summary>
@@ -353,10 +353,13 @@ sealed partial class BlockWriter
     }
 
     /// <summary>
-    ///     Builds the posting base from every row, stamps the scan timestamp and sets the complete flag last, then
-    ///     flushes, reporting cumulative bytes flushed to <paramref name="rangeFlushed" /> after each range when it is
-    ///     not null. A block created delete-on-close is not flushed: nothing reads it back from disk. A producer that dies, or a build that is cancelled, before the flag is set leaves a block that
-    ///     validation rejects.
+    ///     Builds the posting base from every row, stamps the scan timestamp, flushes, commits the file and sets the
+    ///     complete flag last, so the flag never reaches the disk before the data
+    ///     (<see cref="BlockFile.FlushThenMarkComplete" />, which leaves a flushed section opened by name for its creator
+    ///     to mark). Cumulative bytes flushed go to
+    ///     <paramref name="rangeFlushed" /> after each range when it is not null. A block created delete-on-close is not
+    ///     flushed: nothing reads it back from disk. A producer that dies, a build that is cancelled or a flush that
+    ///     fails before the flag is set leaves a block that validation rejects.
     /// </summary>
     /// <param name="scanTimestampUtc">UTC time at which production completed.</param>
     /// <param name="rangeFlushed">Optional callback receiving cumulative bytes flushed so far after each range.</param>
@@ -382,11 +385,14 @@ sealed partial class BlockWriter
             Block.PublishGeneration(1);
         }
 
-        header.Flags |= BlockFlags.Complete;
-        // A delete-on-close block is never read back from disk: every mapping of its file shares the page cache.
         if (Block.FlushesOnCompletion)
         {
-            Block.FlushUnderHeldAccess(rangeFlushed);
+            Block.FlushThenMarkComplete(rangeFlushed);
+        }
+        else
+        {
+            // A delete-on-close block is never read back from disk: every mapping of its file shares the page cache.
+            Block.SetFlags(BlockFlags.Complete);
         }
     }
 

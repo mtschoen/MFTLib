@@ -47,7 +47,8 @@ public sealed class BrokerRepeatedScanTests
                 var lastDetail = frames[^1] is ErrorFrame err ? err.Message : frames[^1].Kind.ToString();
                 Assert.AreEqual(BrokerFrameKind.ScanReady, frames[^2].Kind, $"Scan {iteration}: {lastDetail}");
                 Assert.AreEqual(BrokerFrameKind.ScanCompleted, frames[^1].Kind, $"Scan {iteration}: {lastDetail}");
-                Assert.IsTrue(block.Header.IsComplete);
+                Assert.IsFalse(block.Header.IsComplete, "the host leaves a flushed block for the client to mark");
+                block.CommitAndMarkComplete();
                 var published = block.Header;
                 Assert.IsNull(BlockHeader.ValidateSection(in published, block.Length));
                 Assert.IsTrue(block.TryAdoptPublishedCursors(published));

@@ -35,14 +35,14 @@ public sealed class BlockStoreContractTests
     {
         Use(kind);
         var path = Named("a.mlix");
-        var (owner, view) = Store.CreateMapping(path, Length, deleteOnClose: false);
+        var (owner, view, _) = Store.CreateMapping(path, Length, deleteOnClose: false);
         using (owner)
         using (view)
         {
             view.Write(4096, (byte)42);
             Assert.IsTrue(Store.Exists(path));
             Assert.AreEqual(Length, Store.TryGetLength(path));
-            var (secondOwner, secondView) = Store.OpenMapping(path, Length);
+            var (secondOwner, secondView, _) = Store.OpenMapping(path, Length);
             using (secondOwner)
             using (secondView)
             {
@@ -65,7 +65,7 @@ public sealed class BlockStoreContractTests
     {
         Use(kind);
         var path = Named("a.mlix");
-        var (owner, view) = Store.CreateMapping(path, Length, deleteOnClose: false);
+        var (owner, view, _) = Store.CreateMapping(path, Length, deleteOnClose: false);
         using (owner)
         using (view)
         {
@@ -119,7 +119,7 @@ public sealed class BlockStoreContractTests
         var path = Named("a.mlix");
         CreateClosed(path, marker: 3);
 
-        var (owner, view) = Store.CreateMapping(path, Length * 2, deleteOnClose: false);
+        var (owner, view, _) = Store.CreateMapping(path, Length * 2, deleteOnClose: false);
         using (owner)
         using (view)
         {
@@ -136,7 +136,7 @@ public sealed class BlockStoreContractTests
     {
         Use(kind);
         var path = Named("scratch.mlix");
-        var (owner, view) = Store.CreateMapping(path, Length, deleteOnClose: true);
+        var (owner, view, _) = Store.CreateMapping(path, Length, deleteOnClose: true);
         view.Write(0, (byte)1);
         view.SafeMemoryMappedViewHandle.Dispose();
         owner.Dispose();
@@ -243,7 +243,7 @@ public sealed class BlockStoreContractTests
 
     void CreateClosed(string path, byte marker)
     {
-        var (owner, view) = Store.CreateMapping(path, Length, deleteOnClose: false);
+        var (owner, view, _) = Store.CreateMapping(path, Length, deleteOnClose: false);
         using (owner)
         using (view)
         {
@@ -253,7 +253,7 @@ public sealed class BlockStoreContractTests
 
     byte ReadMarker(string path)
     {
-        var (owner, view) = Store.OpenMapping(path, Length);
+        var (owner, view, _) = Store.OpenMapping(path, Length);
         using (owner)
         using (view)
         {

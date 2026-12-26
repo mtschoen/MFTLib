@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Index;
 
@@ -41,7 +42,7 @@ sealed class FileBlockStore : BlockStore
     /// </summary>
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose)
     {
-        var (mappedFile, view) = FileMapping.Open(path, FileMode.Create, length, length,
+        var (mappedFile, view, file) = FileMapping.Open(path, FileMode.Create, length, length,
             deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None);
         if (deleteOnClose)
         {
@@ -57,11 +58,11 @@ sealed class FileBlockStore : BlockStore
             }
         }
 
-        return new BlockMappingParts(mappedFile, view);
+        return new BlockMappingParts(mappedFile, view, file);
     }
 
     [SupportedOSPlatform("windows")]
-    internal override (MemoryMappedFile Owner, MemoryMappedViewAccessor View) CreateNamedMapping(string path,
+    internal override (MemoryMappedFile Owner, MemoryMappedViewAccessor View, SafeFileHandle File) CreateNamedMapping(string path,
         long length, bool deleteOnClose,
         string sectionName, Action<string>? diagnostics)
     {
@@ -80,9 +81,9 @@ sealed class FileBlockStore : BlockStore
 
     internal override BlockMappingParts OpenMapping(string path, long length)
     {
-        var (mappedFile, view) = FileMapping.Open(path, FileMode.Open, mappingCapacity: 0, viewLength: length,
+        var (mappedFile, view, file) = FileMapping.Open(path, FileMode.Open, mappingCapacity: 0, viewLength: length,
             fileOptions: FileOptions.None);
-        return new BlockMappingParts(mappedFile, view);
+        return new BlockMappingParts(mappedFile, view, file);
     }
 
     internal override void Move(string source, string destination) => File.Move(source, destination);

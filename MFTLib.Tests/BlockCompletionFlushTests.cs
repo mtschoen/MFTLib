@@ -38,7 +38,7 @@ public sealed class BlockCompletionFlushTests : IDisposable
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
     [DataRow(true, false, DisplayName = "uncached client block is not flushed")]
-    [DataRow(false, true, DisplayName = "cached client block flushes before publication")]
+    [DataRow(false, true, DisplayName = "cached client block is flushed and left for the client to mark")]
     public void BrokerSectionWrite_FlushesOnlyACachedBlock(bool deleteOnClose, bool expectFlush)
     {
         var sectionName = NamedBlockSection.BuildSectionName('C');
@@ -50,14 +50,32 @@ public sealed class BlockCompletionFlushTests : IDisposable
         using (lifetime)
         {
             var steps = new RecordingOperationReporter();
+            var completeDuringFlush = false;
+            var observer = new FlushObserver(steps, () => completeDuringFlush |= block.Header.IsComplete);
             using var source = RowWriting.Source([[new MftRecord(5, 5, new MftRecordFields(3), ".")]]);
 
             new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, deleteOnClose),
                 new UsnJournalCursor(7, 100), source, new MftScanOptions(),
-                new BlockWriteReporting(null, steps), CancellationToken.None);
+                new BlockWriteReporting(null, observer), CancellationToken.None);
 
-            Assert.IsTrue(block.Header.IsComplete);
+            Assert.AreEqual(deleteOnClose, block.Header.IsComplete, "the host cannot commit a cached block's file");
+            Assert.IsFalse(completeDuringFlush, "the shared section was marked complete before its data was flushed");
             Assert.AreEqual(expectFlush, steps.Count(MftBlockScan.FlushStep) > 0);
+        }
+    }
+
+    /// <summary>Runs <paramref name="flushed" /> after each flushed range of the block.</summary>
+    sealed class FlushObserver(ISourceOperationReporter inner, Action flushed) : ISourceOperationReporter
+    {
+        public void WaitingOnVolume() => inner.WaitingOnVolume();
+
+        public void Processing(string stepName)
+        {
+            inner.Processing(stepName);
+            if (stepName == MftBlockScan.FlushStep)
+            {
+                flushed();
+            }
         }
     }
 }

@@ -78,10 +78,10 @@ public sealed class FileIndexConcurrentRescanTests : IndexTreeTestBase
         await producers.BothEnteredAsync(Token);
         producers.Release('T');
         await rescanT.WaitAsync(TestContext.CancellationToken);
-        // Windows flushes the view and retries the scripted lock violation once; Unix syncs each range once.
+        // One flush of the data and one of the header page. Windows also retries the scripted lock violation once.
         var flushesOfT = OperatingSystem.IsWindows()
-            ? "completed native flush calls 2 (1 failed, last error 33), flush retry pauses 1"
-            : "completed native flush calls 1 (0 failed, last error 0), flush retry pauses 0";
+            ? "completed native flush calls 3 (1 failed, last error 33), flush retry pauses 1"
+            : "completed native flush calls 2 (0 failed, last error 0), flush retry pauses 0";
 
         using var cancelledWait = new CancellationTokenSource();
         await cancelledWait.CancelAsync();

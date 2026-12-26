@@ -31,7 +31,7 @@ public abstract class IndexTreeTestBase : IDisposable
     private protected void WriteInvalidBlock(string path)
     {
         CacheStore.PrepareDirectory(CacheDirectoryPath);
-        var (owner, view) = CacheStore.CreateMapping(path, BlockLayout.PageSize, deleteOnClose: false);
+        var (owner, view, _) = CacheStore.CreateMapping(path, BlockLayout.PageSize, deleteOnClose: false);
         view.Dispose();
         owner.Dispose();
     }
@@ -40,7 +40,7 @@ public abstract class IndexTreeTestBase : IDisposable
     private protected byte[] ReadCachedBytes(string path)
     {
         var length = CacheStore.TryGetLength(path) ?? throw new FileNotFoundException(path);
-        var (owner, view) = CacheStore.OpenMapping(path, length);
+        var (owner, view, _) = CacheStore.OpenMapping(path, length);
         using (owner)
         using (view)
         {

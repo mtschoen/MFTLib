@@ -92,7 +92,9 @@ public sealed class FileIndexWatchGrowthStoreFailureTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task AGrowthWhoseBackgroundFlushFails_ReportsTheFailureAndKeepsTheGrownBlock()
+    [DataRow(false, DisplayName = "the view flush fails")]
+    [DataRow(true, DisplayName = "the file flush fails")]
+    public async Task AGrowthWhoseBackgroundFlushFails_ReportsTheFailureAndKeepsTheGrownBlock(bool atTheFile)
     {
         await using var fixture = await OpenAsync(CacheStore);
         var index = fixture.Index;
@@ -100,8 +102,14 @@ public sealed class FileIndexWatchGrowthStoreFailureTests : IndexTreeTestBase
         {
             if (step == FileIndex.WatchGrowthStep.Published)
             {
-                // ERROR_ACCESS_DENIED from FlushViewOfFile on Windows, EIO from msync elsewhere.
                 var replacement = index.CurrentBlock!.Block;
+                if (atTheFile)
+                {
+                    replacement.Hooks._flushFile = () => throw new UnauthorizedAccessException("the device refused the flush");
+                    return;
+                }
+
+                // ERROR_ACCESS_DENIED from FlushViewOfFile on Windows, EIO from msync elsewhere.
                 replacement.Hooks._flushViewRange = (_, _) => 5;
                 replacement.Hooks._synchronizeViewRange = (_, _, _) => 5;
             }
@@ -112,6 +120,7 @@ public sealed class FileIndexWatchGrowthStoreFailureTests : IndexTreeTestBase
 
         Assert.AreEqual("far.txt", changes.Single().Entry.Name);
         Assert.HasCount(1, fixture.GrowthLines);
+        Assert.IsFalse(fixture.Block.Header.IsComplete);
         Assert.AreEqual(fixture.CanonicalPath, fixture.Block.Path);
         StringAssert.StartsWith(
             fixture.DiagnosticsLines.Single(line => line.StartsWith("Could not flush", StringComparison.Ordinal)),

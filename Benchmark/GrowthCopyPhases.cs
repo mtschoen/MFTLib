@@ -48,10 +48,9 @@ static class GrowthCopyPhases
             var carryHeader = lap.Next();
             PostingBuilder.Build(target, null, CancellationToken.None);
             var postingBuild = lap.Next();
-            target.Header.Flags |= BlockFlags.Complete;
             var bytesWritten = UsedBytes(target);
             lap.Next();
-            target.FlushUnderHeldAccess(null);
+            target.FlushThenMarkComplete(null);
             var flush = lap.Next();
             double? bucketRebuild = null;
             if (!compacting)

@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Index;
 
@@ -47,7 +48,7 @@ abstract class BlockStore
     ///     Only the file store supports named sections; other stores throw <see cref="NotSupportedException" />.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    internal virtual (MemoryMappedFile Owner, MemoryMappedViewAccessor View) CreateNamedMapping(string path,
+    internal virtual (MemoryMappedFile Owner, MemoryMappedViewAccessor View, SafeFileHandle File) CreateNamedMapping(string path,
         long length, bool deleteOnClose,
         string sectionName, Action<string>? diagnostics) =>
         throw new NotSupportedException(
@@ -97,8 +98,11 @@ abstract class BlockStore
     }
 }
 
-/// <summary>A block's mapping owner (released when the block is disposed) and its view over the whole block.</summary>
-readonly record struct BlockMappingParts(IDisposable Owner, MemoryMappedViewAccessor View);
+/// <summary>
+///     A block's mapping owner (released when the block is disposed), its view over the whole block, and the file under
+///     it, which the owner closes; null for a store that keeps its blocks in memory.
+/// </summary>
+readonly record struct BlockMappingParts(IDisposable Owner, MemoryMappedViewAccessor View, SafeFileHandle? File = null);
 
 /// <summary>One listed store entry: its full path, length and last write time.</summary>
 readonly record struct BlockStoreEntry(string Path, long Length, DateTime LastWriteTimeUtc);

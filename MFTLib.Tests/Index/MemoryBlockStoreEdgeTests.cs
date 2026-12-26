@@ -19,7 +19,7 @@ public sealed class MemoryBlockStoreEdgeTests : IDisposable
 
     void StoreBlock(string path, long length)
     {
-        var (owner, view) = _store.CreateMapping(path, length, deleteOnClose: false);
+        var (owner, view, _) = _store.CreateMapping(path, length, deleteOnClose: false);
         owner.Dispose();
         view.Dispose();
     }
@@ -106,7 +106,7 @@ public sealed class MemoryBlockStoreEdgeTests : IDisposable
         var failure = Assert.Throws<Exception>(() => _store.OpenMapping(BlockPath, 1 << 20));
         Assert.IsTrue(failure is UnauthorizedAccessException or ArgumentOutOfRangeException, failure.GetType().Name);
 
-        var (owner, view) = _store.OpenMapping(BlockPath, 4096);
+        var (owner, view, _) = _store.OpenMapping(BlockPath, 4096);
         owner.Dispose();
         view.Dispose();
         _store.Delete(BlockPath);

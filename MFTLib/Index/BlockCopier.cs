@@ -4,17 +4,17 @@ namespace MFTLib.Index;
 ///     Copies the used regions of one mapped block into an empty, larger mapped block with span copies and no
 ///     managed staging: rows and sequence numbers, name entries, and name-pool bytes. Posting regions are never
 ///     copied; the caller chooses whether a fresh posting base is built. Each phase is a separate member so a
-///     caller that must observe cancellation between phases can compose them. <see cref="Copy(BlockFile, BlockFile, bool, bool, CancellationToken)" /> is verbatim: name
+///     caller that must observe cancellation between phases can compose them. <see cref="Copy(BlockFile, BlockFile, bool, CancellationToken)" /> is verbatim: name
 ///     identifiers are preserved, so no row changes. <see cref="CopyCompacting" /> stores only the names some row
 ///     references and renumbers them (<see cref="NameCompaction" />); every row still reads the same name.
 /// </summary>
 static class BlockCopier
 {
     /// <summary>
-    ///     Copies <paramref name="source" /> into <paramref name="target" /> as <see cref="Copy(BlockFile, BlockFile, bool, bool, CancellationToken)" /> does, except that
+    ///     Copies <paramref name="source" /> into <paramref name="target" /> as <see cref="Copy(BlockFile, BlockFile, bool, CancellationToken)" /> does, except that
     ///     only the names <paramref name="references" /> marks are stored, renumbered in ascending old-identifier order,
     ///     and each copied row's descriptor word is rewritten to its name's new identifier. The posting base is built
-    ///     from the rewritten rows, so its name count is the compacted count, and the target is completed. A watch
+    ///     from the rewritten rows, so its name count is the compacted count. The target is left incomplete. A watch
     ///     growth copies this way; enumeration growth copies verbatim, because every name a walk interns is referenced.
     /// </summary>
     /// <param name="source">The block to copy from; the caller keeps it unchanged until the copy returns.</param>
@@ -31,39 +31,32 @@ static class BlockCopier
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(references);
-        Copy(source, target, references, buildPostings: true, complete: true, cancellationToken);
+        Copy(source, target, references, buildPostings: true, cancellationToken);
     }
 
     /// <summary>
     ///     Copies <paramref name="source" /> into <paramref name="target" /> and carries the header fields that
-    ///     describe the data. The generation is not bumped: the rows are identical.
+    ///     describe the data. The generation is not bumped: the rows are identical. The target is left incomplete: a
+    ///     block still being filled must stay so, and a caller whose copy is final sets the flag once the copy is flushed
+    ///     (<see cref="BlockFile.FlushThenMarkComplete" />).
     /// </summary>
     /// <param name="source">The block to copy from; the caller keeps it unchanged until the copy returns.</param>
     /// <param name="target">An empty block with at least the source's used extents in every region.</param>
     /// <param name="buildPostings">True builds a fresh posting base from the copied rows; false leaves the target unindexed.</param>
-    /// <param name="complete">
-    ///     True sets the complete flag last, which requires <paramref name="buildPostings" />; false leaves the target
-    ///     incomplete, as a block still being filled must stay.
-    /// </param>
     /// <param name="cancellationToken">Observed between phases and, with a posting build, every 4096 rows.</param>
     /// <exception cref="ArgumentException">
-    ///     The blocks are the same object, the target is not empty or too small, or completion is requested without a
-    ///     posting build.
+    ///     The blocks are the same object, or the target is not empty or too small.
     /// </exception>
     /// <exception cref="OperationCanceledException">Cancelled; the target is left incomplete for the caller to discard.</exception>
-    internal static void Copy(BlockFile source, BlockFile target, bool buildPostings, bool complete,
+    internal static void Copy(BlockFile source, BlockFile target, bool buildPostings,
         CancellationToken cancellationToken) =>
-        Copy(source, target, null, buildPostings, complete, cancellationToken);
+        Copy(source, target, null, buildPostings, cancellationToken);
 
-    static void Copy(BlockFile source, BlockFile target, NameReferences? compaction, bool buildPostings, bool complete,
+    static void Copy(BlockFile source, BlockFile target, NameReferences? compaction, bool buildPostings,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        if (complete && !buildPostings)
-        {
-            throw new ArgumentException("A completed block needs its posting base.", nameof(complete));
-        }
 
         using var sourceAccess = source.TakeAccess();
         using var targetAccess = target.TakeAccess();
@@ -85,11 +78,6 @@ static class BlockCopier
         if (buildPostings)
         {
             PostingBuilder.Build(target, null, cancellationToken);
-        }
-
-        if (complete)
-        {
-            target.Header.Flags |= BlockFlags.Complete;
         }
     }
 

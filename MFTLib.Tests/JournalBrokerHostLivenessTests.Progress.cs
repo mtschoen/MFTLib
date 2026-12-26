@@ -168,7 +168,7 @@ public partial class JournalBrokerHostLivenessTests
                 [
                     BrokerFrameKind.ScanReady, BrokerFrameKind.ScanCompleted
                 ], [.. frames.Select(frame => frame.Kind)]);
-                Assert.IsTrue(block.Header.IsComplete);
+                Assert.IsFalse(block.Header.IsComplete, "the host leaves a flushed block for the client to mark");
                 GC.KeepAlive(block);
             }
             finally

@@ -46,7 +46,7 @@ sealed partial class SparseBlockStore : BlockStore
 
         stream.SetLength(length);
 
-        var (mappedFile, view) = FileMapping.Map(stream, sectionName: null, mappingCapacity: length, viewLength: length);
+        var (mappedFile, view, _) = FileMapping.Map(stream, sectionName: null, mappingCapacity: length, viewLength: length);
         if (deleteOnClose && !OperatingSystem.IsWindows())
         {
             try

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MFTLib.NativeInterop;
 
@@ -47,6 +48,55 @@ sealed unsafe partial class BlockFile
             rangeFlushed?.Invoke(end);
         }
     }
+
+    /// <summary>
+    ///     Writes the whole block out with <see cref="BlockFlags.Complete" /> clear, then marks it complete with
+    ///     <see cref="CommitAndMarkComplete" />, so the flag reaches the disk only after everything it vouches for. A
+    ///     section opened by name has no file to commit: it is left incomplete, and its creator, which holds the file,
+    ///     marks it once the writer is done. A failed flush of the data throws with the flag still clear, and an open
+    ///     rejects the block. <paramref name="rangeFlushed" /> is invoked as <see cref="Flush" /> does and not again for
+    ///     the header page. Only for a block that <see cref="FlushesOnCompletion" />, not yet complete, and with a
+    ///     <see cref="BlockAccessScope" /> held by the caller, or no other owner, for the whole call.
+    /// </summary>
+    internal void FlushThenMarkComplete(Action<long>? rangeFlushed)
+    {
+        FlushUnderHeldAccess(rangeFlushed);
+        if (_file is not null)
+        {
+            CommitAndMarkComplete();
+        }
+    }
+
+    /// <summary>
+    ///     Commits a block whose views have been flushed to the disk itself, then sets
+    ///     <see cref="BlockFlags.Complete" /> and flushes the header page. The commit is needed because, in Microsoft's
+    ///     words, <c>FlushViewOfFile</c> "does not flush the file metadata, and it does not wait to return until the
+    ///     changes are flushed from the underlying hardware disk cache and physically written to disk": without it a power loss could
+    ///     keep the header page and lose the data, or keep a file whose recorded valid length ends before the data, which
+    ///     then reads as zeros. The header page is not committed again, because losing the flag only costs a scan. A
+    ///     failed commit throws with the flag still clear.
+    /// </summary>
+    internal void CommitAndMarkComplete()
+    {
+        Hooks._flushFile();
+        SetFlags(BlockFlags.Complete);
+        FlushRange(0, BlockLayout.HeaderRegionBytes);
+    }
+
+    /// <summary>
+    ///     <c>FlushFileBuffers</c> on Windows and <c>fsync</c> on Linux (<c>F_FULLFSYNC</c> on macOS), through the
+    ///     runtime. The Linux manual says only that <c>msync(MS_SYNC)</c> waits for the update to complete, while
+    ///     <c>fsync</c> is documented to flush the disk cache and the file's metadata, so both platforms commit here.
+    /// </summary>
+    void FlushFileNatively() =>
+        RandomAccess.FlushToDisk(_file ?? throw new InvalidOperationException("The block has no file to flush."));
+
+    /// <summary>
+    ///     Sets header flags in one atomic operation: a watch can set <see cref="BlockFlags.CapacityExhausted" /> on a
+    ///     grown block while its background flush sets <see cref="BlockFlags.Complete" />, and neither may be lost.
+    /// </summary>
+    internal void SetFlags(BlockFlags flags) =>
+        Interlocked.Or(ref Unsafe.As<BlockFlags, uint>(ref Header.Flags), (uint)flags);
 
     int FlushViewRangeNatively(long start, long end)
     {

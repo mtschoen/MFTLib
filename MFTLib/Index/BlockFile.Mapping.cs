@@ -14,8 +14,8 @@ sealed partial class BlockFile
         ArgumentNullException.ThrowIfNull(options);
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
             options.NamePoolCapacity);
-        var (mappingOwner, view) = options.Store.CreateMapping(options.Path, length, options.DeleteOnClose);
-        return BuildAndInitialize(options, length, mappingOwner, view);
+        return BuildAndInitialize(options, length,
+            options.Store.CreateMapping(options.Path, length, options.DeleteOnClose));
     }
 
     /// <summary>

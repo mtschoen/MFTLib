@@ -38,7 +38,7 @@ public sealed class RootBlockReleaseDeleteFailureTests : IDisposable
 
     void Retire(string path)
     {
-        var (owner, view) = _store.CreateMapping(path, 4096, deleteOnClose: false);
+        var (owner, view, _) = _store.CreateMapping(path, 4096, deleteOnClose: false);
         owner.Dispose();
         view.Dispose();
     }

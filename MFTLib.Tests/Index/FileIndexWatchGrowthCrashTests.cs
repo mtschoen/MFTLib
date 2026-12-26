@@ -10,7 +10,8 @@ namespace MFTLib.Tests.Index;
 ///     step, which is what the disk holds when the process dies there (mapped pages live in the page cache), lets the
 ///     growth finish, and opens a new index over the copy. Before the renames the slot holds the old block at the
 ///     refused record's cursor; between them it holds no file, so the open cold-scans; after them it holds the
-///     replacement at that cursor. The open's sweep removes every sibling.
+///     replacement, incomplete until its flush ends, so the open rejects it and cold-scans. The open's sweep removes
+///     every sibling.
 /// </summary>
 [TestClass]
 public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
@@ -28,8 +29,8 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
     [DataRow(nameof(FileIndex.WatchGrowthStep.ReplacementCreated), "old", DisplayName = "killed after the replacement is created")]
     [DataRow(nameof(FileIndex.WatchGrowthStep.Copied), "old", DisplayName = "killed after the copy")]
     [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedAside), "none", DisplayName = "killed between the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedIntoPlace), "grown", DisplayName = "killed after the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Published), "grown", DisplayName = "killed after publication")]
+    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedIntoPlace), "incomplete", DisplayName = "killed after the renames")]
+    [DataRow(nameof(FileIndex.WatchGrowthStep.Published), "incomplete", DisplayName = "killed after publication")]
     public async Task AKillAtEachStep_ReopensToTheDocumentedOutcome(string atStep, string slot)
     {
         var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
@@ -74,11 +75,10 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
                 break;
             default:
                 Assert.IsTrue(siblingsAtTheKill.Any(name => name!.Contains(".retired-", StringComparison.Ordinal)));
-                Assert.AreEqual(BlockOrigin.WarmStartedFromCache, block.Origin);
-                Assert.AreEqual(BlockLayout.PlanCapacities(101, SmallCapacities), WatchGrowthPlan.CapacitiesOf(reopened.Block));
-                Assert.AreEqual(4200L, reopened.Block.Header.UsnNextUsn, "replay from the refused record is exact");
-                Assert.IsNull(reopened.Index.Find(Path.Combine(TreeRoot, "far.txt"), TestContext.CancellationToken),
-                    "the refused record is replayed, not already applied");
+                Assert.AreEqual(BlockOrigin.ProducedByScan, block.Origin, "the replacement is not complete before its flush ends");
+                Assert.IsTrue(reopened.DiagnosticsLines.Any(line =>
+                    line.EndsWith($"cache validation failed: {BlockValidationResult.Incomplete}.", StringComparison.Ordinal)));
+                Assert.AreEqual(StartUsn, reopened.Block.Header.UsnNextUsn);
                 break;
         }
 

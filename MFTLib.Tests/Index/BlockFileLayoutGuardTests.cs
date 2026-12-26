@@ -57,9 +57,9 @@ public sealed class BlockFileLayoutGuardTests
             ? mappingLength
             : BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity,
                 options.DeltaCapacity, options.NamePoolCapacity);
-        var (owner, view) = store.CreateMapping(path, mappingLength, deleteOnClose: false);
+        var (owner, view, file) = store.CreateMapping(path, mappingLength, deleteOnClose: false);
 
-        Assert.ThrowsExactly<ArgumentException>(() => BlockFile.BuildAndInitialize(options, length, owner, view));
+        Assert.ThrowsExactly<ArgumentException>(() => BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file)));
 
         Assert.IsFalse(store.Exists(path));
         Assert.ThrowsExactly<ObjectDisposedException>(() => view.ReadByte(0));

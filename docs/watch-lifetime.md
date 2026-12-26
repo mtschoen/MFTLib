@@ -258,8 +258,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
         2. Create the replacement: at `<canonical>.growing-<guid>` when this index owns the canonical slot and the
            block is the canonical file, otherwise a new private delete-on-close temp file (a private or
            cache-disabled root). Count the names the rows reference, plan the capacities from the compacted sizes,
-           copy with `BlockCopier` (compacting the names when the plan says so), build the posting base and set
-           `Complete`. The pump's stop
+           copy with `BlockCopier` (compacting the names when the plan says so) and build the posting base. A
+           delete-on-close replacement is marked `Complete` here; a canonical one stays incomplete until step 6. The pump's stop
            token and the scan's closing token are observed between phases and every 4096 rows of the build;
            cancellation deletes the replacement and leaves the old block published at `u`, so the batch ends there
            and a later watch replays the record.
@@ -276,7 +276,11 @@ Automatic recovery is one ticket per scan and does not join manual requests.
            the retired mappings hold: a retired mapping stays mapped, and its file on disk, until a garbage collection
            finds no reader on it ([query lifetime](query-lifetime.md), "Block lineage").
         5. Resume the apply at the refused record; route and deliver as for any batch.
-        6. A canonical replacement is flushed on a background task under an access scope. The task holds the
+        6. A canonical replacement is flushed on a background task under an access scope, its file is committed
+           (`FlushFileBuffers`), and only then is it marked `Complete`, with a flush of its header page. The access is taken before the write gate is released, so a
+           disposal waits for the flush and a clean shutdown leaves a complete file. A growth that ends after the renames
+           without publishing flushes and completes the file before unmapping it. A failed flush is one diagnostics line; the published block
+           stays in use, and the next open may reject its file and scan again. The task holds the
            replacement's mapping, so a further growth during the flush cannot leave the finalizer thread waiting for it.
         7. Once the batch has released the write gate, the size of every mapping it retired is reported to the garbage
            collector as memory pressure, which prompts the collection that releases them: about one extra background
@@ -311,8 +315,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       direct journal apply (no pump) flags and skips without notifying, and leaves the lineage's notification for its
       watch. A rescan starts a new lineage, which can notify again.
       A process killed before step 3 leaves the old block at `u` or an earlier cursor and a `.growing-*` sibling;
-      killed between the renames it leaves no canonical file, so the next open follows its cache mode; killed after them it
-      leaves the replacement at `u`, from which replay is exact. The next owner sweeps both kinds of sibling
+      killed between the renames it leaves no canonical file, so the next open follows its cache mode; killed after them and
+      before the background flush has ended, it leaves an incomplete canonical file, as a power loss there does: the next
+      open rejects it as `Incomplete` and scans, or, cache-only, fails the root and leaves the file. Killed after the flush it
+      leaves the replacement, from whose cursor replay is exact. The next owner sweeps both kinds of sibling
       ([block ownership](block-ownership.md)).
     - **Growth during production**: a rescan, a recovery or the open's lost-catch-up retry takes the write gate
       briefly to find the block it supersedes, rename the canonical file aside and set a `StateLock`-protected
@@ -333,7 +339,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
           replacement under the write gate;
         - producers, broker cursor adoption, freed-row trust and enumeration growth, which write only a block no
           view has yet;
-        - the growth itself (write gate) and its background flush, which writes no content.
+        - the growth itself (write gate) and its background flush, whose one write is the complete flag, set atomically beside
+          the capacity flag a skipped record sets.
 
       `FileIndex.ReleaseResidentPages` unlocks resident pages without changing content, and the view binding,
       deleted-child links and name ordinal lookups are managed caches, not block writes.

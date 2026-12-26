@@ -261,10 +261,21 @@ The path length limit follows from the page: `RootKey.FromDirectory` throws `Arg
 directory path longer than 1981 UTF-16 code units, so no walked root can produce a block whose key does not fit.
 
 The complete flag is written last. A producer that dies mid-write leaves a block
-without it, which a reader rejects. Completion then flushes the block to its file, except for a block created
-delete-on-close (`BlockFile.DeletesOnClose`): no open outlives it and every mapping shares the page cache, so nothing
+without it, which a reader rejects. The write order holds on disk too: completion flushes the whole block with the
+flag clear, commits the file, then sets the flag and flushes the header page (`BlockFile.FlushThenMarkComplete`), so a
+power loss before the flag is written leaves a block without it, not a complete one with zeroed regions, and the next open
+scans. The commit is `FlushFileBuffers` on Windows, because `FlushViewOfFile` neither flushes file metadata nor waits for
+the drive's write cache: without it the drive could keep the header page and lose earlier pages, or the file's recorded
+valid length could end before them. On Linux the ranges are flushed with `msync(MS_SYNC)` and the commit is an `fsync`, which is documented to flush the disk cache and metadata. The
+header page is not committed again: losing the flag only costs a scan. A section the broker opened by name has no file to
+commit there, so the host leaves it flushed and incomplete and the client commits and marks it
+([broker lifetime](broker-lifetime.md)). The order covers what completion writes: a watch later updates rows, names and the
+journal cursor in place, with no ordered flush.
+Completion does not flush a block created delete-on-close (`BlockFile.DeletesOnClose`): no open outlives it and every mapping shares the page cache, so nothing
 ever reads it back from disk. A block in the test-only memory store ([block store](block-ownership.md#block-store)) never
-flushes either. A cached block flushes as before, and so does a section the broker opened by name unless the request asked for delete-on-close.
+flushes either. A cached block flushes, and so does a section the broker opened by name unless the request asked for delete-on-close. A
+[watch growth](watch-lifetime.md) publishes its replacement before the flush, so the file in the canonical slot stays
+incomplete until the background flush ends. The running index does not read the flag of the block it publishes.
 
 The root row is a row index, not a producer-independent constant. Enumeration
 blocks assign the configured starting directory, which can be any directory and not
@@ -611,7 +622,7 @@ nothing to the posting regions.
 | Delta heads | u32 newest delta entry for each head, one head per name bucket. Zero is an empty chain. The head of name `n` is `n & (bucket count - 1)`, the identifier rather than the hash, so the writer needs no hash |
 | Delta entries | 12-byte `{ row u32, name identifier u32, next u32 }`; entry zero is reserved. `next` is strictly smaller than the entry's own index, or zero |
 
-`BlockWriter.Complete` builds the base before it sets the complete flag (except for a block a re-runnable producer is about to discard, which is never read), by a two-pass counting sort over the descriptor
+`BlockWriter.Complete` builds the base before it flushes and sets the complete flag (except for a block a re-runnable producer is about to discard, which is never read), by a two-pass counting sort over the descriptor
 of every row: count the rows per name, turn the counts into list starts, then place each row at its name's next slot.
 Rows are visited in ascending order, so every list is ascending with no sort, and no array proportional to the block is
 allocated on the managed heap. `Complete` takes a `CancellationToken` that is observed every 4096 rows in both passes;
@@ -621,7 +632,7 @@ processing-progress rule holds on a huge volume. A `Complete` on a block complet
 base from the rows and restarts the delta chain empty.
 
 The base needs no stored "built" flag: an incomplete block is rejected, and a complete block that is read has its base. The
-writer keeps an in-memory `PostingsBuilt` bit, set by `Complete`, by opening a complete block and by adopting a
+writer keeps an in-memory `PostingsBuilt` bit, set by the posting build, by opening a complete block and by adopting a
 broker-completed section; a journal name change appends a delta entry only while it is set. The base is never rewritten
 after completion. A rescan, an enumeration walk's completion or a watch growth builds a new base in the replacement
 block; after a compacting watch growth the base name count is the compacted name count.
@@ -724,7 +735,7 @@ not a model of NTFS record gaps, watch churn, name lengths or directory structur
 
 The runner warms up one fresh block, then measures each iteration in another fresh,
 exactly sized block. `block-completion` times `BlockWriter.Complete`, including posting construction,
-the complete flag and flush. `posting-rebuild` separately times the posting builder over the resident,
+the flush and the complete flag. `posting-rebuild` separately times the posting builder over the resident,
 completed block. These observations do not isolate flush by subtraction: their page conditions differ.
 Input generation, row writing, allocation and disposal are outside both timed intervals.
 
@@ -782,7 +793,8 @@ there are half as many distinct names as file rows, capped at half of `E`. The s
   into each replacement: rows, sequence numbers, entries, pool, buckets and posting base) and the bytes per name
   change.
 
-The pause is every phase except the flush, which a watch growth runs on a background task. Each copy run warms up
+The pause is every phase except the flush, which a watch growth runs on a background task. The flush phase includes the
+file commit and the header page; the figures below were measured before the commit was added. Each copy run warms up
 once, then reports the median, minimum and maximum of K runs. Each burst run starts from a fresh copy of the block.
 Temporary files are deleted.
 

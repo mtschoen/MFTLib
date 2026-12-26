@@ -74,6 +74,13 @@ sealed partial class BrokerProcess
         var armed = await collector.ReadArmedCursorAsync(cancellationToken).ConfigureAwait(false);
         var ready = await collector.ReadToScanReadyAsync(cancellationToken).ConfigureAwait(false);
 
+        // The host cannot commit the file under a section it opened by name, so it leaves a cached block flushed but
+        // incomplete. This side holds the file until the lifetime is released, so it finishes the block first.
+        if (section.Block.FlushesOnCompletion)
+        {
+            await Task.Run(section.Block.CommitAndMarkComplete, cancellationToken).ConfigureAwait(false);
+        }
+
         // The section is written: unpublish its name. The block's own view keeps it mapped.
         section.Lifetime.Release();
         var terminal = await collector.ReadTerminalAsync(cancellationToken).ConfigureAwait(false);

@@ -382,7 +382,7 @@ public sealed class LiveFileCountTests
         writer.TryWriteRow(4, "c.txt", in LiveFile);
         using var target = TestBlocks.Create(slotCapacity: 64, namePoolCapacity: 2048);
 
-        BlockCopier.Copy(source, target, buildPostings: true, complete: true, TestContext.CancellationToken);
+        BlockCopier.Copy(source, target, buildPostings: true, TestContext.CancellationToken);
 
         AssertCountMatchesRows(target, 2);
     }

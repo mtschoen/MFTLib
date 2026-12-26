@@ -364,7 +364,7 @@ public class BlockFileTests
         var path = Path.Combine(directory, "partial.mlix");
         var options = TestBlocks.Options(path, namePoolCapacity: 4096);
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.SlotCapacity, BlockLayout.ComputeDeltaCapacity(options.SlotCapacity), options.NamePoolCapacity);
-        var (mappedFile, view) = FileMapping.Open(path, FileMode.Create, length, length, FileOptions.None);
+        var (mappedFile, view, file) = FileMapping.Open(path, FileMode.Create, length, length, FileOptions.None);
 
         // Disposing the view before handing it over makes acquiring the base pointer in the
         // constructor throw, reproducing the state a real failure leaves behind: the mapping
@@ -372,7 +372,7 @@ public class BlockFileTests
         view.Dispose();
 
         Assert.ThrowsExactly<ObjectDisposedException>(
-            () => BlockFile.BuildAndInitialize(options, length, mappedFile, view));
+            () => BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(mappedFile, view, file)));
 
         // Cache mode does not delete on close, so nothing else would ever remove this file:
         // it would occupy the canonical path carrying no valid header at all.

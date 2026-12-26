@@ -22,7 +22,9 @@ static class NamedBlockSection
     ///     accessor holds its own reference and Windows keeps a memory-mapped section alive while
     ///     any view of it remains mapped. The Block also disposes this same
     ///     <see cref="MemoryMappedFile" /> in its own Dispose, which is safe because a second
-    ///     dispose of an already-disposed safe handle is a no-op.
+    ///     dispose of an already-disposed safe handle is a no-op. Disposing the Lifetime also closes the block's file
+    ///     handle, so a section another process filled is marked complete
+    ///     (<see cref="BlockFile.CommitAndMarkComplete" />) before the Lifetime goes.
     /// </remarks>
     [SupportedOSPlatform("windows")]
     public static (BlockFile Block, IDisposable Lifetime) Create(BlockFileCreateOptions options, string sectionName)
@@ -32,9 +34,9 @@ static class NamedBlockSection
 
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
             options.NamePoolCapacity);
-        var (owner, view) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
+        var (owner, view, file) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
             sectionName, options.Diagnostics);
-        return (BlockFile.BuildAndInitialize(options, length, owner, view), owner);
+        return (BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file)), owner);
     }
 
     /// <summary>
@@ -42,7 +44,8 @@ static class NamedBlockSection
     ///     length is the section's own size rather than anything its header claims. One private copy
     ///     of the header is then validated against that length, and the block is built from the
     ///     copy alone: a process that rewrites the shared header afterwards cannot move the regions
-    ///     the block writes into.
+    ///     the block writes into. The block has no handle to the file under the section, so completing it flushes the
+    ///     view and leaves the complete flag to the section's creator (<see cref="BlockFile.FlushThenMarkComplete" />).
     /// </summary>
     /// <exception cref="InvalidDataException">The section's header does not describe a block that exactly fills it.</exception>
     [SupportedOSPlatform("windows")]

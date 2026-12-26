@@ -101,7 +101,7 @@ public sealed class MemoryBlockStoreIndexTests : IDisposable
     public void InspectCached_OfABlockWithNoValidHeader_ReportsItInvalid()
     {
         _store.PrepareDirectory(_cacheDirectory);
-        var (owner, view) = _store.CreateMapping(CanonicalPath, 2 * 4096, deleteOnClose: false);
+        var (owner, view, _) = _store.CreateMapping(CanonicalPath, 2 * 4096, deleteOnClose: false);
         owner.Dispose();
         view.Dispose();
 

@@ -200,8 +200,12 @@ public class BrokerProcessLaunchTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
-    public async Task LaunchAsync_EndToEnd_UsesRealPipeAndRealBlockSeams()
+    [DataRow(true, DisplayName = "uncached block")]
+    [DataRow(false, DisplayName = "cached block")]
+    public async Task LaunchAsync_EndToEnd_UsesRealPipeAndRealBlockSeams(bool deleteOnClose)
     {
+        using var directory = new TempDirectory("mftlib-broker-launch");
+        FlushRecorder? clientFlushes = null;
         Task? brokerTask = null;
         var token = TestContext.CancellationToken;
         var launchBroker = new Func<string, bool>(arguments =>
@@ -230,18 +234,33 @@ public class BrokerProcessLaunchTests
             return true;
         });
 
-        var process = await BrokerProcess.LaunchAsync(launchBroker, null, BrokerProcess.CreateRealVolumeBlockSection,
-            token);
+        var process = await BrokerProcess.LaunchAsync(launchBroker, null, (volume, options) =>
+        {
+            var section = BrokerProcess.CreateRealVolumeBlockSection(volume, options);
+            clientFlushes = FlushRecorder.Attach(section.Block);
+            return section;
+        }, token);
         try
         {
             var result = await process.ScanVolumeAsync(
-                TestBlockSections.Target() with { Store = MFTLib.Index.FileBlockStore.Instance }, new MftScanOptions(),
+                TestBlockSections.Target() with
+                {
+                    Store = MFTLib.Index.FileBlockStore.Instance,
+                    BlockPath = Path.Combine(directory.Path, "block.mlix"),
+                    DeleteOnClose = deleteOnClose
+                }, new MftScanOptions(),
                 null, token);
             // The real section factory built this block; a block returned from a scan is the caller's.
             using var block = result.Block;
 
             Assert.AreEqual(new UsnJournalCursor(7UL, 0L), result.ArmedCursor);
             Assert.IsGreaterThan(0u, block.Header.RowCount);
+            Assert.IsTrue(block.Header.IsComplete);
+            // The host flushed the data through its own view; the client commits the file, then marks the block.
+            FlushRecorder.Flush[] expected = deleteOnClose
+                ? []
+                : [FlushRecorder.Flush.OfFile(flagSet: false), FlushRecorder.Flush.OfCompleteHeader];
+            Assert.AreSequenceEqual(expected, clientFlushes!.Flushes);
         }
         finally
         {

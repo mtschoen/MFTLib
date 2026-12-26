@@ -10,19 +10,19 @@ public sealed partial class FileIndex
         /// <summary>The empty replacement exists; nothing is copied yet.</summary>
         ReplacementCreated,
 
-        /// <summary>The replacement is complete; the canonical file is still the published block.</summary>
+        /// <summary>The replacement holds the copy, and is complete unless it is still to be flushed; the canonical file is still the published block.</summary>
         Copied,
 
         /// <summary>Between the two renames of a canonical growth: no file holds the canonical name.</summary>
         RenamedAside,
 
-        /// <summary>The replacement holds the canonical name, or is complete in its private file; not published yet.</summary>
+        /// <summary>The replacement holds the canonical name, still incomplete on disk, or is complete in its private file; not published yet.</summary>
         RenamedIntoPlace,
 
         /// <summary>Every view reads the replacement, and the diagnostics line has been sent.</summary>
         Published,
 
-        /// <summary>A canonical replacement's pages are written out by the background task, which has returned.</summary>
+        /// <summary>The background task is done: a canonical replacement is written out and then marked complete, or the flush failed and it stays incomplete.</summary>
         Flushed
     }
 
@@ -37,7 +37,8 @@ public sealed partial class FileIndex
         ///     Steps 2 to 4 and 6 of a watch growth (docs/watch-lifetime.md, "Growth"): copies the published block of
         ///     <paramref name="rootBlock" /> into a replacement planned for <paramref name="refusal" />, renames it into
         ///     the canonical slot when this index owns it, publishes it as the lineage's current mapping, and flushes it
-        ///     in the background. A compacting copy stores only the referenced names; nothing outside the block holds a
+        ///     in the background. The complete flag of a flushed replacement stays clear until that flush ends, so a power
+        ///     loss or a kill before then leaves a canonical file the next open rejects. A compacting copy stores only the referenced names; nothing outside the block holds a
         ///     name identifier, so no reader observes the renumbering. The caller holds <see cref="WriteGate" />, not <see cref="StateLock" />, and found no
         ///     production marker. Until the renames begin, cancellation deletes the replacement and leaves the old
         ///     block published at the refused record's cursor; after them only disposal stops the growth.
@@ -76,7 +77,12 @@ public sealed partial class FileIndex
                 }
                 else
                 {
-                    BlockCopier.Copy(source, replacement, buildPostings: true, complete: true, cancellation.Token);
+                    BlockCopier.Copy(source, replacement, buildPostings: true, cancellation.Token);
+                }
+
+                if (!replacement.FlushesOnCompletion)
+                {
+                    replacement.SetFlags(BlockFlags.Complete);
                 }
 
                 Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Copied, cancellation.Token);
@@ -93,7 +99,13 @@ public sealed partial class FileIndex
             catch
             {
                 // A renamed replacement already holds the canonical name at the refused record's cursor, the same rows as
-                // the published block, so only its mapping goes; an unrenamed canonical replacement is deleted here.
+                // the published block, so it is completed for the next open and only its mapping goes; an unrenamed
+                // canonical replacement is deleted here.
+                if (renamed && replacement.FlushesOnCompletion)
+                {
+                    FlushAndCompleteGrownBlock(replacement);
+                }
+
                 replacement.Dispose();
                 if (canonicalPath is not null && !renamed)
                 {
@@ -105,7 +117,9 @@ public sealed partial class FileIndex
 
             ReportGrowth(rootBlock, refusal, entry, capacities, plan.CompactsNames ? references.Usage : null);
             Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
-            if (replacement.FlushesOnCompletion)
+            // The access is taken here, under the write gate that disposal waits for, and not in the task: a disposal
+            // that began before the task ran would otherwise unmap the replacement without ever completing it.
+            if (replacement.FlushesOnCompletion && replacement.TryTakeAccess())
             {
                 // The write gate is still held, so the current mapping is the one just published.
                 var grown = rootBlock.Mapped.Current;
@@ -210,34 +224,40 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Step 6: writes a canonical replacement's pages out under an access scope, off the pump. A process kill loses
-        ///     nothing without it, because mapped pages live in the shared page cache; this bounds what a power loss costs.
-        ///     A replacement already being disposed is skipped, and a failed flush is reported, never thrown. It holds the
+        ///     Step 6: writes a canonical replacement's pages out and then marks it complete, off the pump, under the access
+        ///     its caller took, which it returns. Until it ends the canonical file is incomplete, so a process killed or a
+        ///     machine that loses power before then costs the next open a scan. It holds the
         ///     mapping to the end, so a later growth that retires it leaves its release to a collection after the flush
         ///     instead of a finalizer that waits for the flush's access scope.
         /// </summary>
         void FlushGrownBlock(BlockMapping grown)
         {
-            var replacement = grown.Block;
-            if (!replacement.TryTakeAccess())
-            {
-                return;
-            }
-
             try
             {
-                replacement.FlushUnderHeldAccess(null);
-            }
-            catch (Exception exception) when (exception is IOException or Win32Exception)
-            {
-                DiagnosticsReport.Send(Diagnostics,
-                    $"Could not flush grown block file '{replacement.Path}': {exception.Message}");
+                FlushAndCompleteGrownBlock(grown.Block);
             }
             finally
             {
-                replacement.ReturnAccess();
+                grown.Block.ReturnAccess();
                 GC.KeepAlive(grown);
                 Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Flushed, CancellationToken.None);
+            }
+        }
+
+        /// <summary>
+        ///     Writes a canonical replacement out and marks it complete. A failed flush is reported, never thrown; the
+        ///     published block stays usable, and its file is rejected by the next open.
+        /// </summary>
+        void FlushAndCompleteGrownBlock(BlockFile replacement)
+        {
+            try
+            {
+                replacement.FlushThenMarkComplete(null);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+            {
+                DiagnosticsReport.Send(Diagnostics,
+                    $"Could not flush grown block file '{replacement.Path}': {exception.Message} The next open may reject the file and scan again.");
             }
         }
     }
