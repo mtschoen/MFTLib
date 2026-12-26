@@ -8,9 +8,9 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
-        ///     <paramref name="request" /> and <paramref name="start" /> it joined, decrementing its
-        ///     pending-start count and withdrawing only when that request is still current and no
-        ///     sibling start remains on it or settled without cancelling. Disposal passes none.
+        ///     <paramref name="request" /> and <paramref name="start" /> it joined, removing its pending start
+        ///     and withdrawing only when that request is still current, no sibling start remains on it and no start on it
+        ///     ever settled without cancelling. Disposal passes none.
         /// </summary>
         internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null,
             ConsumerStart? start = null)
@@ -20,9 +20,9 @@ public sealed partial class FileIndex
             {
                 // A different request present on the view replaced this one and keeps its own fault; an absent
                 // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
-                if (request is not null)
+                if (request is not null && start is not null)
                 {
-                    request.PendingStarts--;
+                    request.PendingStarts.Remove(start);
                     if (_requests.TryGetValue(view, out var present))
                     {
                         if (!ReferenceEquals(present, request))
@@ -30,9 +30,7 @@ public sealed partial class FileIndex
                             return Task.CompletedTask;
                         }
 
-                        if (!view.IsDisposed &&
-                            (request.PendingStarts > 0 ||
-                             (start is not null && ReferenceEquals(request.RetainedStart, start))))
+                        if (!view.IsDisposed && (request.PendingStarts.Count > 0 || request.HasSettledStart))
                         {
                             return Task.CompletedTask;
                         }
@@ -50,7 +48,7 @@ public sealed partial class FileIndex
                     view.WithdrawalDrain = null;
                     return Task.CompletedTask;
                 }
-                handoff = PrepareDisposalLocked();
+                handoff = WithdrawEveryRequestLocked();
                 view.WithdrawalDrain = handoff.Drained;
             }
             RaiseWatchStateChanged();
@@ -70,11 +68,12 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Prepares this root for disposal under <see cref="StateLock" />. Cancels any pending
-        ///     restart waiter, clears active recovery, retires the current instance, and gathers
-        ///     the watch drain and any in-flight recovery tasks.
+        ///     Leaves the watch unwanted: cancels any pending restart waiter, supersedes active recovery and
+        ///     retires the current instance, returning the watch's drain. A superseded recovery can still be
+        ///     scanning, uncancelled, for the views that stay, so only the scan's own teardown waits for it. The
+        ///     caller holds <see cref="StateLock" />.
         /// </summary>
-        WatchHandoff PrepareDisposalLocked()
+        WatchHandoff WithdrawEveryRequestLocked()
         {
             _consumerStart = null;
             _requests.Clear();
@@ -82,14 +81,9 @@ public sealed partial class FileIndex
             CancelRestartPendingWaiterLocked();
             ClearRecoveryLocked();
             var retired = RetireCurrentLocked();
-            var drains = new List<Task>(_recoveryCompletions);
-            if ((retired ?? _retiring) is { } draining)
-            {
-                drains.Add(draining.Drained);
-            }
-
+            var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;
             NoteWatchStateLocked();
-            return new WatchHandoff(retired, Task.WhenAll(drains));
+            return new WatchHandoff(retired, drain);
         }
 
         /// <summary>

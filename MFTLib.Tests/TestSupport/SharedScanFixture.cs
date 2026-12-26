@@ -33,6 +33,8 @@ sealed class SharedScanFixture : IDisposable
                     gate.MarkEntered();
                     await gate.WaitForReleaseAsync(cancellationToken);
                 }
+
+                AfterProductionHold?.Invoke();
             }
         };
         Source = SyntheticIndexSource.Create(_producer, watches);
@@ -50,6 +52,9 @@ sealed class SharedScanFixture : IDisposable
     internal int ProductionCount => _producer.ProducedVolumes.Count;
     internal CancellationToken LastProductionToken { get; private set; }
     internal Action? BeforeProduction { get; set; }
+
+    /// <summary>Runs in every production once any hold on it is released; a throw fails that production.</summary>
+    internal Action? AfterProductionHold { get; set; }
     internal Func<JournalCheckpointLoss?>? CatchUpLoss { get; set; }
 
     internal TestGate HoldProduction()

@@ -15,7 +15,7 @@ public sealed partial class FileIndex
         /// <summary>
         ///     The completion of every recovery that has been queued and has not ended, including one
         ///     whose ticket a stop, start, or rescan has since cleared. Guarded by
-        ///     <see cref="StateLock" />; disposal waits for all of them.
+        ///     <see cref="StateLock" />; the last view's disposal waits for all of them.
         /// </summary>
         readonly HashSet<Task> _recoveryCompletions = [];
 

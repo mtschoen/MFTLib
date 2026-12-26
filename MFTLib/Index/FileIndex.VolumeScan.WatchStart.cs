@@ -4,24 +4,6 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan
     {
-        // I7 Watch requests: this map, under StateLock, is the one store of membership. Each value is the request
-        // object a start admitted, which that start's cancellation cleanup compares.
-        readonly Dictionary<IndexView, WatchRequest> _requests = [];
-        bool AnyRequestLocked => _requests.Count != 0;
-        bool IsRequestedLocked(IndexView view) => _requests.ContainsKey(view);
-        ConsumerStart? _consumerStart;
-
-        internal sealed class ConsumerStart
-        {
-            readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            public Task Task => _completion.Task;
-            public void Complete() => _completion.TrySetResult();
-            public void Fail(Exception exception) => _completion.TrySetException(exception);
-        }
-
-        bool IsCurrentConsumerStartLocked(ConsumerStart? start) =>
-            AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
-
         /// <summary>Starts this root for an admitted consumer request; readiness is handle publication.</summary>
         public Task StartRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
         {
@@ -58,7 +40,7 @@ public sealed partial class FileIndex
                 view.WithdrawalDrain = null;
                 if (Current is { IsHealthyRunning: true })
                 {
-                    request.RetainedStart = request.ActiveStart;
+                    request.HasSettledStart = true;
                     return Task.CompletedTask;
                 }
                 if (_consumerStart is null)
@@ -72,8 +54,7 @@ public sealed partial class FileIndex
                     start = _consumerStart;
                 }
 
-                request.ActiveStart = start;
-                request.PendingStarts++;
+                request.PendingStarts.Add(start);
             }
             return AwaitConsumerStartAsync(view, request, start, cancellationToken);
         }
@@ -104,7 +85,7 @@ public sealed partial class FileIndex
                 wait.Token.ThrowIfCancellationRequested();
                 lock (StateLock)
                 {
-                    request.PendingStarts--;
+                    request.PendingStarts.Remove(start);
                     released = true;
                     // A sibling's request can carry the shared start to readiness after this one was stopped.
                     if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
@@ -112,7 +93,7 @@ public sealed partial class FileIndex
                         throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
                     }
 
-                    request.RetainedStart = start;
+                    request.HasSettledStart = true;
                 }
             }
             catch (OperationCanceledException) when (wait is { IsCancellationRequested: true } && !IsClosing)
@@ -125,14 +106,12 @@ public sealed partial class FileIndex
             {
                 if (!released)
                 {
+                    // The attempt itself failed. A request already withdrawn is never consulted again, so
+                    // marking it changes nothing.
                     lock (StateLock)
                     {
-                        request.PendingStarts--;
-                        if (!IsClosing && wait is { IsCancellationRequested: false } &&
-                            _requests.TryGetValue(view, out var current) && ReferenceEquals(current, request))
-                        {
-                            request.RetainedStart = start;
-                        }
+                        request.PendingStarts.Remove(start);
+                        request.HasSettledStart = true;
                     }
                 }
 
@@ -153,10 +132,7 @@ public sealed partial class FileIndex
                 LifecycleGate.Release();
                 lock (StateLock)
                 {
-                    if (ReferenceEquals(_consumerStart, start))
-                    {
-                        _consumerStart = null;
-                    }
+                    DetachConsumerStartLocked(start);
                 }
             }
         }
@@ -212,8 +188,11 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                if (!restart && !IsCurrentConsumerStartLocked(consumerStart))
+                // An attempt whose every caller cancelled or stopped while it waited for the lifecycle gate ends
+                // here, before it could supersede a recovery that pauses between scans and still serves the request.
+                if (!restart && !(IsCurrentConsumerStartLocked(consumerStart) && IsAwaitedLocked(consumerStart)))
                 {
+                    DetachConsumerStartLocked(consumerStart);
                     throw new OperationCanceledException("The watch request was withdrawn before registration.");
                 }
 
@@ -249,6 +228,7 @@ public sealed partial class FileIndex
 
                     if (Current is { IsHealthyRunning: true })
                     {
+                        DetachConsumerStartLocked(consumerStart);
                         return null;
                     }
 
@@ -265,7 +245,8 @@ public sealed partial class FileIndex
             }
         }
 
-        readonly record struct RegisteredWatchStart(WatchInstance Instance, IndexWatchTarget Target);
+        readonly record struct RegisteredWatchStart(WatchInstance Instance, IndexWatchTarget Target,
+            ConsumerStart? ConsumerStart);
 
         async Task RunRegisteredStartAsync(IIndexWatchSource source, RegisteredWatchStart registration,
             bool restart, RecoveryTicket? recovery, CancellationToken cancellationToken)
@@ -289,7 +270,7 @@ public sealed partial class FileIndex
                 throw;
             }
 
-            var published = TryPublishHandle(instance, handle);
+            var published = TryPublishHandle(registration, handle);
             RaiseWatchStateChanged();
             if (published)
             {
@@ -354,7 +335,7 @@ public sealed partial class FileIndex
                     : RecoveryState.None;
                 _watchFailureMessage = null;
                 NoteWatchStateLocked();
-                return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock));
+                return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
             }
         }
 
@@ -395,8 +376,9 @@ public sealed partial class FileIndex
             CompleteInstanceDrain(instance);
         }
 
-        bool TryPublishHandle(WatchInstance instance, IIndexVolumeWatch handle)
+        bool TryPublishHandle(RegisteredWatchStart registration, IIndexVolumeWatch handle)
         {
+            var instance = registration.Instance;
             lock (StateLock)
             {
                 if (!ReferenceEquals(Current, instance) || instance.State != WatchInstanceState.Starting)
@@ -405,6 +387,7 @@ public sealed partial class FileIndex
                 }
 
                 instance.State = WatchInstanceState.Running;
+                DetachConsumerStartLocked(registration.ConsumerStart);
                 NoteWatchStateLocked();
 
                 // Queued rather than run inline, so no source code runs while this lock is held. The
