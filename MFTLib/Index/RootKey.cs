@@ -44,7 +44,9 @@ public readonly record struct RootKey : IComparable<RootKey>
 
     /// <summary>Creates a key from a fully qualified directory path, detecting a Windows volume root.</summary>
     /// <exception cref="ArgumentException">
-    ///     The path is blank, relative, not well-formed UTF-16, or longer than 1,981 UTF-16 code units after normalization.
+    ///     The path is blank, relative, not well-formed UTF-16, longer than 1,981 UTF-16 code units after normalization,
+    ///     or normalizes to text that names another folder. On Windows a last name ending in a space or a period, followed
+    ///     by a separator, does that; its extended-length form (<c>\\?\C:\...</c>, no trailing separator) names it.
     /// </exception>
     public static RootKey FromDirectory(string path) => FromDirectory(path, out _);
 
@@ -56,7 +58,7 @@ public readonly record struct RootKey : IComparable<RootKey>
             throw new ArgumentException("The root directory path must be fully qualified.", nameof(path));
         }
 
-        normalizedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        normalizedPath = Normalize(path);
         if (!WellFormedText.IsWellFormed(normalizedPath))
         {
             throw new ArgumentException("The root directory path must be well-formed UTF-16.", nameof(path));
@@ -67,10 +69,19 @@ public readonly record struct RootKey : IComparable<RootKey>
                 $"The normalized root directory path cannot exceed {MaximumTextUnits} UTF-16 code units.", nameof(path));
         }
 
+        if (!string.Equals(Normalize(normalizedPath), normalizedPath, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "The root directory path cannot be kept as named: without its trailing separator Windows drops the " +
+                "spaces or periods that end its last name. Use the extended-length (\\\\?\\) form.", nameof(path));
+        }
+
         return OperatingSystem.IsWindows() && VolumeKey.TryParse(normalizedPath, out var volume)
             ? new RootKey(volume)
             : new RootKey(normalizedPath);
     }
+
+    static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     /// <summary>Parses a volume spec as a volume or any other valid full path as a normalized directory.</summary>
     public static bool TryParse(string? text, out RootKey result)

@@ -95,8 +95,14 @@ static class RootResolution
         {
             try
             {
+                // A final path is literal: a normalization that rewrites it names another folder.
                 _ = RootKey.FromDirectory(finalPath, out var normalized);
-                return normalized;
+                if (string.Equals(normalized, Path.TrimEndingDirectorySeparator(finalPath), StringComparison.Ordinal))
+                {
+                    return normalized;
+                }
+
+                resolution = new FinalPathResolution(null, $"normalizing {finalPath} names another folder");
             }
             catch (ArgumentException exception)
             {

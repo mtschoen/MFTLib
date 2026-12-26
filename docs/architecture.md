@@ -139,7 +139,12 @@ columnar block format and query engine; see `docs/index-format.md`.
 a trimmed ASCII letter, an optional colon, and an optional final slash or backslash, returning a
 normalized key. Invalid input returns false with the default key. `RootKey` is what the index holds:
 a `VolumeKey` or a normalized directory path (`RootKey.FromDirectory`, `RootKey.TryParse`), widened
-implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and no `Letter`. The
+implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and no `Letter`. A
+directory path whose normalized text normalizes again to something else is refused: on Windows
+`...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. The extended-length
+form `\\?\C:\...\dir ` names such a folder. Windows rewrites a path with no trailing separator as
+every Windows program sees it, so `...\dir ` still names `dir`. A resolved final path that
+normalization would rewrite is not used; the root is read under the path as named. The
 open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and
 key-bearing record initializers.
