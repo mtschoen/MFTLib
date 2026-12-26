@@ -16,7 +16,8 @@ public sealed record FileIndexOptions
     ///     every junction, symbolic link and mount point followed, read once at open: the key stays the index's key,
     ///     but the volume facts, the walk or MFT view and the containment tests of a <see cref="FileIndexSet" /> use the
     ///     real folder. A resolution that fails falls back to the path as named and reports once to
-    ///     <see cref="Diagnostics" />; a directory missing at open settles Offline and is never resolved.
+    ///     <see cref="Diagnostics" />; so does a final path no root can carry, which is then walked and never read from
+    ///     the MFT; a directory missing at open settles Offline and is never resolved.
     /// </summary>
     public RootKey? Root { get; init; }
 
@@ -84,7 +85,7 @@ public sealed record FileIndexOptions
     ///     deletions, failed deletions and failed restores, cache-tag and scan-shape mismatches (naming
     ///     the stored and requested values even when deletion fails), a rejected block left in place for
     ///     a cache-only open, block growth during a walk or a watch, a failed flush of a grown block, a
-    ///     skipped journal record, a directory root whose final path could not be resolved, unavailable
+    ///     skipped journal record, a directory root whose final path could not be resolved or used, unavailable
     ///     volume-arrival notifications, a corrupt block region found while reading, a failed cleanup of
     ///     a cancelled open, and a progress handler that threw on its Finished sample.
     ///     Invoked synchronously on whatever thread performs the delete or encounters the condition,

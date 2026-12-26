@@ -34,6 +34,12 @@ sealed record ResolvedRoot
     /// <summary>Why the MFT cannot serve this root; null when it can, or when a walk was asked for.</summary>
     public MftUnavailableReason? MftUnavailable { get; init; }
 
+    /// <summary>
+    ///     Why the root's own path, rather than its volume, rules out an MFT view; null when it does not. No
+    ///     <see cref="MftUnavailableReason" /> describes it, so status reports it as the failure's message.
+    /// </summary>
+    public string? MftRefusal { get; init; }
+
     /// <summary>Whether the root is present, as test volume facts stated it; null asks the file system.</summary>
     public bool? StatedPresence { get; init; }
 

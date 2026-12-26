@@ -143,8 +143,12 @@ implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and 
 directory path whose normalized text normalizes again to something else is refused: on Windows
 `...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. The extended-length
 form `\\?\C:\...\dir ` names such a folder. Windows rewrites a path with no trailing separator as
-every Windows program sees it, so `...\dir ` still names `dir`. A resolved final path that
-normalization would rewrite is not used; the root is read under the path as named. The
+every Windows program sees it, so `...\dir ` still names `dir`. A link to such
+a folder has a final path that no plain root can carry. The open then reads the root under the path
+as named and says so in `Diagnostics`, and never as an MFT view, because the row at that path is the
+link itself and has no children: `Automatic` walks, and `MftOnly` fails with
+`RootFailureKind.MftUnavailable`, a null `RootStatus.MftUnavailable` and the reason in the failure's
+message. The
 open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and
 key-bearing record initializers.

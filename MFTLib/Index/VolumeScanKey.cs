@@ -14,7 +14,7 @@ readonly record struct VolumeScanKey(MftIndexSource? Source, BlockStore Store, V
 
     /// <summary><paramref name="cacheDirectoryPath" /> is the already normalized cache directory, as the open produces it.</summary>
     internal static VolumeScanKey? For(ResolvedRoot resolved, FileIndexOptions options, string cacheDirectoryPath) =>
-        resolved is { Kind.IsLiveVolume: true, MftUnavailable: null, Volume: { } volume }
+        resolved is { Kind.IsLiveVolume: true, MftUnavailable: null, MftRefusal: null, Volume: { } volume }
             ? new VolumeScanKey(options.MftSource, options.BlockStore, volume, resolved.VolumeSerial,
                 options.CacheMode == CacheMode.Disabled ? null : cacheDirectoryPath,
                 options.CacheTag)

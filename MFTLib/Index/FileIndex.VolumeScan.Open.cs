@@ -30,9 +30,9 @@ public sealed partial class FileIndex
                 return;
             }
 
-            if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
+            if (Resolved.Kind.ProducerKind == ProducerKind.Mft && DescribeIneligible() is { } ineligible)
             {
-                RecordOutcome(DescribeUnavailable(ineligible));
+                RecordOutcome(ineligible);
                 return;
             }
 

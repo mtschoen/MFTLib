@@ -355,13 +355,13 @@ public sealed class FileIndexRootResolutionTests
     }
 
     // Removes only the link, not its target, so the temporary directory's recursive delete never crosses it.
-    sealed class LinkRemoval(string link) : IDisposable
+    internal sealed class LinkRemoval(string link) : IDisposable
     {
         public void Dispose() => Directory.Delete(link);
     }
 
     // A junction on Windows (no privilege needed, unlike a symbolic link) and a symbolic link elsewhere.
-    static void CreateLink(string link, string target)
+    internal static void CreateLink(string link, string target)
     {
         if (!OperatingSystem.IsWindows())
         {

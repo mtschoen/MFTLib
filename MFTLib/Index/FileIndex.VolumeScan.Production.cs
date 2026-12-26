@@ -30,10 +30,10 @@ public sealed partial class FileIndex
                 }
 
                 // The producer is fixed at open, so a root the MFT cannot serve fails here, on every attempt, and
-                // never walks. MftOnly over an ineligible volume is the only way Resolved carries a reason.
-                if (Resolved.MftUnavailable is { } ineligible)
+                // never walks. MftOnly over an ineligible volume or path is the only way Resolved carries a reason.
+                if (DescribeIneligible() is { } ineligible)
                 {
-                    return DescribeUnavailable(ineligible);
+                    return ineligible;
                 }
 
                 if (Options.MftSource is not { } source)
@@ -69,6 +69,16 @@ public sealed partial class FileIndex
         string RequireFailureMessage(Exception failure) =>
             (string?)failure.Message ?? throw new InvalidOperationException(
                 $"Root {Root} failed without a failure message.", failure);
+
+        /// <summary>
+        ///     The failed outcome of a root the open found the MFT cannot serve, for its volume or for its own path; null
+        ///     when the MFT can.
+        /// </summary>
+        ScanOutcome? DescribeIneligible() =>
+            Resolved.MftUnavailable is { } reason ? DescribeUnavailable(reason)
+            : Resolved.MftRefusal is { } refusal ? ScanOutcome.Failed(RootFailureKind.MftUnavailable,
+                $"Root {Root}: the MFT cannot serve this root ({refusal}) and FileIndexOptions.Producer is MftOnly.")
+            : null;
 
         /// <summary>The failed outcome of an attempt the MFT could not serve because of a volume fact or a missing source.</summary>
         ScanOutcome DescribeUnavailable(MftUnavailableReason reason) => ScanOutcome.Failed(
