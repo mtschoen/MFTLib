@@ -34,6 +34,8 @@ public sealed record DirectoryWalkOptions
     ///     existing 8.3 names are resolved, so everything beneath it is skipped too. Names compare as spelled: on Windows <c>C:\x\dir </c> with its final
     ///     space prunes that folder, not its sibling <c>dir</c>, with or without the extended-length prefix
     ///     (<c>\\?\C:\x\dir </c>).
+    ///     A path written with that prefix is otherwise taken as written apart from a trailing separator: its 8.3
+    ///     names are not expanded and its relative segments and forward slashes are not resolved.
     ///     For an aliased root, a path at or under the configured root is rebased onto the resolved root;
     ///     a path outside the configured root has no effect. <see cref="FileIndex.OpenAsync" />
     ///     rejects a null collection and a null, blank, relative or unpaired-surrogate path.

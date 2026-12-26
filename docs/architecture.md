@@ -154,7 +154,8 @@ whichever way the root was named and produced: a drive or share path without the
 the drive letter as Windows reports it, so `\\?\c:\...\dir ` renders `C:\...\dir \...`. A root whose final
 path cannot be resolved and that only a device path names (`\\?\Volume{...}\...`) keeps its prefix, which
 is part of the path. `Find`, set containment and `IndexScanProgress.CurrentDirectory` use that form;
-pruned paths compare names as spelled, with or without the prefix. `FileEntry.Open` adds the prefix
+pruned paths compare names as spelled, with or without the prefix, though a pruned path written with the prefix gets
+no 8.3 name expansion. `FileEntry.Open` adds the prefix
 again where it is needed; a consumer that opens a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
 
 The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
