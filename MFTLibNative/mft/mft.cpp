@@ -9,6 +9,7 @@
 #include "mft.ntfs_io.cpp"
 #include "mft.records.cpp"
 #include "mft.parse_core.cpp"
+#include "mft.layout.cpp"
 #include "mft.parse.cpp"
 #include "mft.inline_volume.cpp"
 // ReSharper restore CppUnusedIncludeDirective

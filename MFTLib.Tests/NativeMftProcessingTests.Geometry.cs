@@ -149,4 +149,43 @@ public partial class NativeMftProcessingTests
             Assert.AreEqual(1024UL, result.TotalRecords);
         }
     }
+
+    // Above 128 sectors the boot sector's sectors-per-cluster byte is the negative base-2 logarithm of the count.
+    [TestMethod]
+    [DataRow((byte)0x80, 64 * 1024, DisplayName = "128 sectors, the largest plain count")]
+    [DataRow((byte)0xF8, 128 * 1024, DisplayName = "-8 declares 256 sectors")]
+    [DataRow((byte)0xF4, 2 * 1024 * 1024, DisplayName = "-12 declares 4096 sectors, the largest cluster")]
+    public void ParseMFTRecords_LargeClusters_FindsTheMftAtItsCluster(byte sectorsPerCluster, int clusterSize)
+    {
+        var result = NativeTestHooks.ParseImage(BuildClusterSizedImage(sectorsPerCluster, clusterSize));
+
+        Assert.AreEqual(string.Empty, result.ErrorMessage);
+        Assert.AreEqual((ulong)(clusterSize / 1024), result.TotalRecords);
+    }
+
+    [TestMethod]
+    [DataRow((byte)0x00, DisplayName = "no sectors")]
+    [DataRow((byte)0x03, DisplayName = "not a power of two")]
+    [DataRow((byte)0x81, DisplayName = "above the largest plain count")]
+    [DataRow((byte)0xF3, DisplayName = "-13 declares a cluster past 4096 sectors")]
+    public void ParseMFTRecords_ClusterSizeNtfsDoesNotDefine_FailsTheParse(byte sectorsPerCluster)
+    {
+        var result = NativeTestHooks.ParseImage(BuildClusterSizedImage(sectorsPerCluster, 4096));
+
+        Assert.AreEqual("The boot sector declares an unsupported cluster size", result.ErrorMessage);
+        Assert.AreEqual(0UL, result.UsedRecords);
+        Assert.AreEqual(IntPtr.Zero, result.Entries);
+    }
+
+    // A one-cluster $MFT at cluster 1, under a boot sector declaring sectorsPerCluster.
+    static byte[] BuildClusterSizedImage(byte sectorsPerCluster, int clusterSize)
+    {
+        var data = BuildBootSector(2 * clusterSize);
+        data[0x0D] = sectorsPerCluster;
+        WriteFileRecord(data, clusterSize);
+        var dataAttribute = clusterSize + 0x38;
+        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, clusterSize, 1, 1);
+        WriteEndMarker(data, dataAttribute + dataLength);
+        return data;
+    }
 }

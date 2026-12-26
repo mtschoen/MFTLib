@@ -50,6 +50,8 @@ bool TryMeasureRuns(const std::vector<DataRun>& runs, uint32_t bytesPerCluster, 
 // of the attribute: a run list is complete or not used.
 std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute);
 
+inline bool IsPowerOfTwo(const uint32_t value) { return value != 0 && (value & (value - 1)) == 0; }
+
 constexpr size_t kMinimumFirstAttributeOffset = 42;
 constexpr size_t kResidentAttributeHeaderSize = 0x18;
 constexpr size_t kNonresidentAttributeHeaderSize = 0x40;
@@ -63,6 +65,14 @@ inline bool IsBaseRecord(const FILE_RECORD_SEGMENT_HEADER& header) {
 inline uint64_t SegmentNumber(const MFT_SEGMENT_REFERENCE& reference) {
     return static_cast<uint64_t>(reference.SegmentNumberLowPart) |
            (static_cast<uint64_t>(reference.SegmentNumberHighPart) << 32);
+}
+
+// Whether a fixed-up record is an in-use extension of one incarnation of a base record. An all-zero base reference
+// marks a base record, which extends nothing.
+inline bool IsExtensionOf(const FILE_RECORD_SEGMENT_HEADER& header, uint64_t baseRecordNumber, uint16_t baseSequence) {
+    return (header.Flags & kRecordInUse) != 0 && !IsBaseRecord(header) &&
+           SegmentNumber(header.BaseFileRecordSegment) == baseRecordNumber &&
+           header.BaseFileRecordSegment.SequenceNumber == baseSequence;
 }
 
 inline bool IsCancelRequested(const MftParseControl* control) {
