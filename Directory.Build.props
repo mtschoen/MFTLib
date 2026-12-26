@@ -18,6 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Platforms>x64</Platforms>
+    <!-- Platform names the output path; off Windows on a machine that is not x64 (an Apple Silicon Mac), x64 assemblies
+         have no runtime to load them. The managed code is architecture-neutral, so compile it that way there. -->
+    <PlatformTarget Condition="'$(PlatformTarget)' == '' And '$(MFTLibHostIsWindows)' != 'true' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' != 'X64'">AnyCPU</PlatformTarget>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-Recommended</AnalysisLevel>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

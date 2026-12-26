@@ -59,6 +59,23 @@ and run the instruction checks with the same configuration and platform.
 
 Both are idempotent, so they are safe to run at any time, not only after a clean.
 
+### macOS
+
+macOS is supported for tests and development only. The `MFTLib` package ships no macOS native library, and no CI job
+runs the suite on macOS yet (issue 1694 adds one). With cmake, ninja, the Xcode command line tools and the .NET 10 SDK on `PATH`:
+
+```bash
+bash scripts/run-tests-macos.sh              # native build, then the Linux pull request selection
+bash scripts/run-tests-macos.sh --dump-file  # native build, then only the DumpFile tests
+```
+
+The script builds `build/macos/libMFTLibNative.dylib` and writes `TestResults/macos/tests.trx` or `dump-file.trx`.
+Live NTFS volumes, the USN journal and elevation are Windows-only. Benchmark memory measurement
+supports Windows and Linux only, and its tests are conditioned accordingly. On a machine that is not x64,
+`Directory.Build.props` compiles managed code as AnyCPU so the native .NET runtime can load it; `-p:Platform=x64` still names the output path.
+
+`init.sh --build` and native coverage are not supported on macOS.
+
 ### Worktree-only mode (pr-crew review worktrees)
 
 `.\init.ps1 -WorktreeOnly -Build` and `./init.sh --worktree-only --build` prepare a bare review worktree: NuGet restore and, with the build flag, the same native and managed Release|x64 build as normal mode (on Linux including the managed Smoke tier), and nothing else. Worktree-only mode writes no git configuration, runs no `git` command, installs no agent instruction files (`aislop hook install`), so it touches nothing outside the worktree beyond package-manager caches. A missing prerequisite (the dotnet SDK; with build, also amd64 MSBuild with the MSVC workload on Windows, or cmake, ninja and g++ on Linux) exits non-zero with one line naming it, and nothing prompts. Without the build flag it restores only. `init.bat` forwards `-WorktreeOnly` like any other argument.
@@ -76,7 +93,8 @@ non-Windows hosts, `MFTLibNative.Linux.props`, explicitly imported by MFTLib and
 MFTLib.Tests, copies one library with `Always`, so a flavor switch overwrites the output library whatever the file timestamps, chosen by `MFTLibNativeLinuxFlavor`: `Release` is
 `build/linux/libMFTLibNative.so` (`scripts/build-linux.sh` passes it) and `Coverage` is
 `build/linux-coverage/libMFTLibNative.so` (`scripts/coverage-linux.sh` passes it). The unselected library is
-never included. An unset flavor, as in a plain `dotnet build`, means Coverage when that library exists,
+never included. On macOS the only flavor is `Release`: `build/macos/libMFTLibNative.dylib`
+(`scripts/run-tests-macos.sh` builds it). An unset flavor, as in a plain `dotnet build`, means Coverage when that library exists,
 otherwise Release.
 Referencing managed projects receive that item through the SDK. With neither
 source present, managed-only builds remain available. Package runtime assets

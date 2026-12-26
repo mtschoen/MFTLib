@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -182,11 +181,9 @@ public class BrokerPipeHardeningTests
         Assert.AreEqual(TokenImpersonationLevel.Identification, level);
     }
 
-    // No-server deadline fixtures never pass this name across the broker protocol; on Linux, rooting a 22-byte
-    // Base64Url GUID under temp skips .NET's CoreFxPipe_ prefix so nested temp directories fit in the 108-byte socket limit.
-    static string UniqueMissingPipeName(string prefix) => OperatingSystem.IsLinux()
-        ? Path.Combine(Path.GetTempPath(), Base64Url.EncodeToString(Guid.NewGuid().ToByteArray()))
-        : PipeNames.Unique(prefix);
+    // No-server deadline fixtures never pass this name across the broker protocol, so they use the short
+    // local form, which fits the Unix socket limit.
+    static string UniqueMissingPipeName(string prefix) => PipeNames.UniqueLocal(prefix);
 
     [TestMethod]
     public async Task ConnectVolumePipeAsync_NoServerAnswers_TimesOutOnTheInjectedClock()
@@ -228,7 +225,7 @@ public class BrokerPipeHardeningTests
     public async Task Listen_VolumePipe_ConnectsAClientOfTheSameUserAndCarriesItsBytes()
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
-        var pipeName = PipeNames.Unique("mftlib-hardening-test");
+        var pipeName = PipeNames.UniqueLocal("mftlib-hardening-test");
         await using var listener = new NamedPipeBrokerPipeFactory().Listen(pipeName);
         var accepted = listener.WaitForConnectionAsync(cancellation.Token);
 

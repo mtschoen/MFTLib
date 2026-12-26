@@ -106,6 +106,8 @@ public partial class BenchmarkRunnerTests
 
     [TestMethod]
     [TestCategory("DumpFile")]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_NativeTimings_Synthetic_PrintsTheIoFixupParseTotalBreakdown()
     {
         var runner = new BenchmarkRunner(_output, new FakeTimeProvider());
@@ -137,6 +139,29 @@ public partial class BenchmarkRunnerTests
         var reportPath = Path.Combine(_directory, "native-report.txt");
         await File.WriteAllTextAsync(reportPath, output, TestContext.CancellationToken);
         Assert.AreEqual(0, await runner.RunAsync(["compare", reportPath, reportPath, "native-parse-timings"]));
+    }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public async Task Run_NativeTimings_OverAFixedMemoryReading_PrintsTheBreakdownOnEveryPlatform()
+    {
+        // The test above measures in a worker process, which macOS refuses; this one keeps the breakdown covered there.
+        var runner = new BenchmarkRunner(_output, new FakeTimeProvider(), async request =>
+        {
+            await using var capture = FixedMemoryCapture();
+            return await BenchmarkRunner.MeasureNativeMemoryAsync(request, capture);
+        });
+
+        Assert.AreEqual(0, await runner.RunAsync(["native-timings", "--synthetic", "4096", "--iterations", "2"]));
+
+        var output = _output.ToString();
+        Assert.Contains("Records: 4096 examined", output);
+        Assert.Contains("(median of 2 runs)", output);
+        foreach (var label in new[] { "Native I/O", "Native fixup", "Native parse", "Native total" })
+        {
+            Assert.MatchesRegex(Regex.Escape(label) + @":\s+[0-9.]+ ms", output);
+        }
+        Assert.MatchesRegex(BoundStageRegex(), output);
     }
 
     [TestMethod]
@@ -364,6 +389,8 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_OutputIsBorrowedAndReportsAreRealFiles()
     {
         await using var output = new StringWriter();

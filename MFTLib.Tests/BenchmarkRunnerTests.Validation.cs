@@ -63,17 +63,22 @@ public partial class BenchmarkRunnerTests
             _ => valid
         };
 
+        await using var capture = FixedMemoryCapture();
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
-            BenchmarkRunner.MeasureMemoryAsync(new ScenarioMemoryRequest(scenario, cache, 1, index, rows)));
+            BenchmarkRunner.MeasureIndexMemoryAsync(new ScenarioMemoryRequest(scenario, cache, 1, index, rows), capture));
 
         Assert.StartsWith(message, exception.Message);
         Assert.IsEmpty(Directory.GetFileSystemEntries(cache));
     }
 
+    // For tests whose subject is not the reading, so they need no operating system memory counters.
+    static ScenarioMemoryCapture FixedMemoryCapture() =>
+        new(() => new MemoryReading(1, 1, 1), useOperatingSystemPeak: true, new FakeTimeProvider());
+
     [TestMethod]
     public async Task MeasureIndexMemory_AnotherScenarioName_IsRefused()
     {
-        await using var capture = new ScenarioMemoryCapture();
+        await using var capture = FixedMemoryCapture();
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
             BenchmarkRunner.MeasureIndexMemoryAsync(
                 new ScenarioMemoryRequest("native-parse-timings", _directory, 1, ValidIndexInput(_directory)), capture));
@@ -91,6 +96,30 @@ public partial class BenchmarkRunnerTests
     {
         var request = new ScenarioMemoryRequest(scenario, _directory, 1, withIndex ? ValidIndexInput(_directory) : null, rows);
 
+        await using var capture = FixedMemoryCapture();
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => scenario == "native-parse-timings"
+            ? BenchmarkRunner.MeasureNativeMemoryAsync(request, capture)
+            : BenchmarkRunner.MeasureWalkMemoryAsync(request, capture));
+
+        Assert.StartsWith(message, exception.Message);
+    }
+
+    // The dispatcher opens a real capture. Other tests reach these two scenario names only in a worker process.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
+    [DataRow("substring-search", ProducerKind.Enumeration, ProducerKind.Mft, 0u, "Unsupported index memory scan shape")]
+    [DataRow("substring-search", ProducerKind.Mft, ProducerKind.Enumeration, 0u, "Unsupported index memory scan shape")]
+    [DataRow("enumeration-walk-parallel", null, null, 0u, "Invalid enumeration walk memory request")]
+    [DataRow("enumeration-walk-parallel", null, null, 10_000_001u, "Invalid enumeration walk memory request")]
+    public async Task MeasureMemory_DispatchedInvalidRequest_IsRefusedByItsScenario(
+        string scenario, ProducerKind? producer, ProducerKind? shapeProducer, uint rows, string message)
+    {
+        var index = producer is { } indexProducer && shapeProducer is { } indexShape
+            ? ValidIndexInput(_directory, indexProducer, SyntheticScanShape.Default(indexShape))
+            : null;
+        var request = new ScenarioMemoryRequest(scenario, _directory, 1, index, rows);
+
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => BenchmarkRunner.MeasureMemoryAsync(request));
 
         Assert.StartsWith(message, exception.Message);
@@ -101,7 +130,7 @@ public partial class BenchmarkRunnerTests
     [DataRow(false)]
     public async Task MeasureNativeAndWalkMemory_AnotherScenarioName_IsRefused(bool native)
     {
-        await using var capture = new ScenarioMemoryCapture();
+        await using var capture = FixedMemoryCapture();
         var request = new ScenarioMemoryRequest("exact-search", _directory, 1, null, native ? 0u : 1u);
 
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => native

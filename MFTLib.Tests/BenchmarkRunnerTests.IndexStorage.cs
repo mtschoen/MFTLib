@@ -19,6 +19,8 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_IndexPipeline_ReportsCompletionAndBothRowPasses_Issue882()
     {
         Assert.AreEqual(0, await _runner.RunAsync(["index-pipeline", "--synthetic", "200", "--distinct-names", "20", "--iterations", "5"]), _output.ToString());
@@ -60,6 +62,8 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_IndexPipeline_AcceptsIterationsBeforeDistinctNames()
     {
         Assert.AreEqual(0, await _runner.RunAsync(["index-pipeline", "--synthetic", "20", "--iterations", "2", "--distinct-names", "10"]), _output.ToString());
