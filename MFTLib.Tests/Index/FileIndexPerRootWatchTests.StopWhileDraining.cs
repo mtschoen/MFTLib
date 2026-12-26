@@ -97,7 +97,7 @@ public partial class FileIndexPerRootWatchTests
 
         var withdrawnResult = await withdrawn.WaitAsync(Token);
         Assert.AreEqual(RootOperationOutcome.Failed, withdrawnResult.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(withdrawnResult.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(withdrawnResult.Exception);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(Token)).Outcome);
         if (later is null)
         {
@@ -109,7 +109,7 @@ public partial class FileIndexPerRootWatchTests
 
         var laterResult = await later.WaitAsync(Token);
         Assert.AreEqual(RootOperationOutcome.Failed, laterResult.Outcome);
-        Assert.AreSame(refusal, laterResult.Failure);
+        Assert.AreSame(refusal, laterResult.Exception);
         Assert.HasCount(2, harness.Source.TargetsFor(new VolumeKey('T')), "only the later start reached the source");
         Assert.IsTrue(index.Status.Watch.IsRequested, "a failed start retains its request");
     }

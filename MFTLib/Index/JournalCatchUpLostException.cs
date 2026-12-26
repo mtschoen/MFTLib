@@ -7,7 +7,7 @@ namespace MFTLib.Index;
 ///     before the scan could no longer be read when the scan finished, so the scan's block is
 ///     complete but cannot be watched from its cursor. Carried by a
 ///     <see cref="WatchFaultKind.CatchUpLost" /> fault after every such scan, and returned in
-///     <see cref="RootOperationResult.Failure" /> by <see cref="FileIndex.RescanAsync" /> when the scan operation stops retrying.
+///     <see cref="RootOperationResult.Exception" /> by <see cref="FileIndex.RescanAsync" /> when the scan operation stops retrying.
 ///     The exception names no volume: <see cref="WatchFault.Volume" /> does, and the volume's
 ///     <see cref="RootWatchStatus.IsRecoveryStopped" /> and <see cref="RootWatchStatus.CheckpointLoss" />
 ///     carry the recovery decision and the journal's proof.

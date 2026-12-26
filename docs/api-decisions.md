@@ -856,11 +856,20 @@ nullable `CacheLocation`, null when the block is not backed by a cache location,
 
 **Reason:** two fields stating one fact can contradict each other, and both consumers branch on the state enum
 and only print the reason. Six of the eight state-plus-reason pairs on the public surface already had this
-shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Failure`,
+shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Exception`,
 `CachedBlockDeletionResult.FailureMessage`, `IndexScanProgress.Outcome` and `RootWatchStatus.FailureMessage`.
 
 **Revisit only if:** a consumer needs to distinguish "checked and valid" from "not checked" on a row it cannot
 already distinguish by the state enum.
+
+## An operation result's live exception is named Exception
+
+**Decision (owner ruling, 2026-12-26, 0.3 public API walk):** `RootOperationResult.Exception` (`Exception?`) holds
+the live exception a `Failed` result carries (for a stop, the fault that had ended the watch). `RootStatus.Failure`
+(`RootFailure?`) holds the stored kind and message and keeps its name.
+
+**Context (recorded by the implementer, not the owner's words):** two properties named `Failure` had different
+types and meanings, and `WatchFault.Exception` already names the same kind of value `Exception`.
 
 ## One cache inspection method, documented directory preparation
 

@@ -180,7 +180,7 @@ public sealed class FileIndexPublicationTests
 
         var result = await rescan.WaitAsync(Token);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(result.Exception);
         Assert.AreSame(before, volume.CurrentBlock, "the abandoned rescan published nothing");
         Assert.AreEqual(2, fixture.ProductionCount, "the rescan produced before it was refused");
     }

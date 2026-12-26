@@ -32,7 +32,7 @@ public class FileIndexWatchRescanCommitTests
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('U').Watch.State);
         var stoppedT = await harness.IndexFor('T').StopWatchingAsync(Token);
         await harness.IndexFor('U').StopWatchingAsync(Token);
-        Assert.AreSame(fault.Exception, stoppedT.Failure);
+        Assert.AreSame(fault.Exception, stoppedT.Exception);
     }
 
     [TestMethod]

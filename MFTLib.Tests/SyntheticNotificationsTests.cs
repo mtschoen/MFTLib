@@ -213,7 +213,7 @@ public class SyntheticNotificationsTests
 
         Assert.AreEqual(new VolumeKey('T'), result.Root);
         Assert.AreEqual(outcome, result.Outcome);
-        Assert.AreSame(failure, result.Failure);
+        Assert.AreSame(failure, result.Exception);
         Assert.AreEqual(new RootOperationResult(new VolumeKey('T'), outcome, failure), result);
     }
 

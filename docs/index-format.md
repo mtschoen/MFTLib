@@ -958,10 +958,10 @@ the same watch instance.
 `FileIndex.WaitForCatchUpAsync(cancellationToken)` returns one `RootOperationResult` for the
 index's root, following its current watch instance or pending replacement. Its result succeeds
 immediately when the root is already caught up, is `Failed` with the root's exception in
-`Failure` when the watch failed or its last start was refused, and is `NotApplicable` when the
+`Exception` when the watch failed or its last start was refused, and is `NotApplicable` when the
 root's watch is not requested and it has no current watch. Stop or committed replacement retires
 a pending watch instance and settles its wait as `Failed` with an `OperationCanceledException`
-in `Failure`. A rescan keeps a healthy watch and its waits attached during production and retires
+in `Exception`. A rescan keeps a healthy watch and its waits attached during production and retires
 the old watch only when the replacement commits; a wait issued after that commit and before the
 replacement registers follows the pending replacement. Failed or cancelled production leaves the
 healthy watch and its waits untouched. Caller cancellation cancels the wait task without

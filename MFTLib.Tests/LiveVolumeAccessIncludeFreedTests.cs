@@ -110,7 +110,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
             CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<IOException>(result.Failure);
+        Assert.IsInstanceOfType<IOException>(result.Exception);
         Assert.AreEqual(0, calls, "a refused read delivers no answer");
     }
 
@@ -130,7 +130,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
             [InlineContentIndexes.Entry(index, 6), InlineContentIndexes.Entry(index, 7)], _ => calls++,
             CancellationToken.None);
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(2, calls);
     }
 

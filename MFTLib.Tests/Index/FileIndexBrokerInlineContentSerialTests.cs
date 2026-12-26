@@ -65,7 +65,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
         Assert.AreEqual(0x1111111122222222UL, hostSerial);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreEqual($"Volume {DriveLetter} does not have the expected serial.", result.Failure!.Message);
+        Assert.AreEqual($"Volume {DriveLetter} does not have the expected serial.", result.Exception!.Message);
         Assert.AreEqual(0, answers);
     }
 
