@@ -108,10 +108,10 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
     [TestCategory("OsSpecific")]
-    [DataRow("substring-search", ProducerKind.Enumeration, ProducerKind.Mft, 0u, "Unsupported index memory scan shape")]
-    [DataRow("substring-search", ProducerKind.Mft, ProducerKind.Enumeration, 0u, "Unsupported index memory scan shape")]
-    [DataRow("enumeration-walk-parallel", null, null, 0u, "Invalid enumeration walk memory request")]
-    [DataRow("enumeration-walk-parallel", null, null, 10_000_001u, "Invalid enumeration walk memory request")]
+    [DataRow("substring-search", ProducerKind.Walk, ProducerKind.Mft, 0u, "Unsupported index memory scan shape")]
+    [DataRow("substring-search", ProducerKind.Mft, ProducerKind.Walk, 0u, "Unsupported index memory scan shape")]
+    [DataRow("directory-walk-parallel", null, null, 0u, "Invalid directory walk memory request")]
+    [DataRow("directory-walk-parallel", null, null, 10_000_001u, "Invalid directory walk memory request")]
     public async Task MeasureMemory_DispatchedInvalidRequest_IsRefusedByItsScenario(
         string scenario, ProducerKind? producer, ProducerKind? shapeProducer, uint rows, string message)
     {
