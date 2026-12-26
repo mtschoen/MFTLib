@@ -76,7 +76,7 @@ public sealed class MftBlockRowWriterTests : IDisposable
             slotCapacity: 32, namePoolCapacity: 256, volumeSerial: 123, rootRow: 5);
         MftRecord[] records =
         [
-            new(5, 5, new MftRecordFields(3, FileAttributes.Directory, 999), "."),
+            new(5, 5, new MftRecordFields(3, FileAttributes.Directory, 999, ModifiedUtc.ToFileTimeUtc()), "."),
             new(20, 5, new MftRecordFields(1, FileAttributes.Archive | FileAttributes.Hidden,
                 5_000_000_000, ModifiedUtc.ToFileTimeUtc()), "snow\u2603.txt"),
             new(21, 20, new MftRecordFields(0x8001), "unknown")
@@ -94,7 +94,7 @@ public sealed class MftBlockRowWriterTests : IDisposable
         Assert.AreEqual(5u, block.Rows[5].ParentRow);
         Assert.AreEqual(0L, block.Rows[5].Size);
         Assert.AreEqual(RowFlags.InUse | RowFlags.Directory, block.Rows[5].Flags);
-        Assert.AreEqual(RowFlags.InUse | RowFlags.SizeUnknown, block.Rows[21].Flags);
+        Assert.AreEqual(RowFlags.InUse | RowFlags.SizeUnknown | RowFlags.LastWriteTimeUnknown, block.Rows[21].Flags);
         Assert.AreEqual(0L, block.Rows[21].Size);
         Assert.AreEqual(RowFlags.None, block.Rows[19].Flags);
         Assert.AreEqual(22L, result.RowCount);
@@ -104,6 +104,24 @@ public sealed class MftBlockRowWriterTests : IDisposable
         Assert.AreEqual(0L, result.SkippedRecordCount);
         Assert.IsFalse(block.Header.IsCapacityExhausted);
         Assert.IsFalse(block.Header.IsComplete);
+    }
+
+    [TestMethod]
+    [DataRow(0L)]
+    [DataRow(-1L)]
+    [DataRow(long.MaxValue)]
+    public void WriteBatches_UnrepresentableLastWriteTime_IsStoredAsUnknown(long fileTime)
+    {
+        using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft,
+            slotCapacity: 32, namePoolCapacity: 256, volumeSerial: 123, rootRow: 5);
+        var record = new MftRecord(20, 5, new MftRecordFields(1, size: 7, modifiedFileTime: fileTime), "record");
+
+        RowWriting.WriteBatches(new BlockWriter(block), [[record]],
+            new MftScanOptions(), CancellationToken.None);
+
+        Assert.AreEqual(RowFlags.InUse | RowFlags.LastWriteTimeUnknown, block.Rows[20].Flags);
+        Assert.AreEqual(0L, block.Rows[20].ModifiedTicks);
+        Assert.AreEqual(7L, block.Rows[20].Size);
     }
 
     [TestMethod]
@@ -306,10 +324,10 @@ public sealed class MftBlockRowWriterTests : IDisposable
             slotCapacity: 32, namePoolCapacity: 256, volumeSerial: 123, rootRow: 5);
         MftRecord[] records =
         [
-            new(5, 5, new MftRecordFields(3, FileAttributes.Directory), "directory"),
-            new(10, 5, new MftRecordFields(1, FileAttributes.Normal, 100), "a.txt"),
-            new(11, 5, new MftRecordFields(1, FileAttributes.Normal, 200), ".git"),
-            new(12, 5, new MftRecordFields(1, FileAttributes.Normal, 300), "HEAD")
+            new(5, 5, new MftRecordFields(3, FileAttributes.Directory, 0, RowWriting.KnownFileTime), "directory"),
+            new(10, 5, new MftRecordFields(1, FileAttributes.Normal, 100, RowWriting.KnownFileTime), "a.txt"),
+            new(11, 5, new MftRecordFields(1, FileAttributes.Normal, 200, RowWriting.KnownFileTime), ".git"),
+            new(12, 5, new MftRecordFields(1, FileAttributes.Normal, 300, RowWriting.KnownFileTime), "HEAD")
         ];
 
         var result = RowWriting.WriteBatches(

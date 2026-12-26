@@ -175,8 +175,8 @@ parent, name and attributes only. The enumeration producer stamps root row 0 wit
 attributes and last-write time, or sets `LastWriteTimeUnknown` when the directory cannot be read; it never
 reads the clock. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root whose metadata
-cannot be read remains last-write-time-unknown.
+no usable size remains size-unknown, one whose last-write time cannot be read or represented is stored
+last-write-time-unknown, and an enumeration root whose metadata cannot be read remains last-write-time-unknown.
 
 **Reason:** the owner wants fast read-only queries and explicitly chose honest freshness over hidden reads, plus
 full `IndexRow` column parity so row loops never need `ToEntry()` just to inspect `LastWriteTime`,

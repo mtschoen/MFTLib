@@ -30,7 +30,7 @@ public partial class JournalBrokerHostRealSeamsTests
         var cursor = frames.OfType<CursorFrame>().Single().Cursor;
         Assert.AreEqual(0xABCDUL, cursor.JournalIdentifier);
         Assert.AreEqual(5000L, cursor.NextUsn);
-        Assert.AreEqual(RowFlags.InUse, writer.Block.Rows[100].Flags);
+        Assert.AreEqual(RowFlags.InUse | RowFlags.LastWriteTimeUnknown, writer.Block.Rows[100].Flags);
         Assert.AreEqual(RowFlags.None, writer.Block.Rows[101].Flags);
         Assert.AreEqual(RowFlags.None, writer.Block.Rows[102].Flags);
         Assert.AreEqual("file0.txt", NamePool.ReadRowName(writer.Block, 100).ToString());
@@ -196,10 +196,12 @@ public partial class JournalBrokerHostRealSeamsTests
 
         using var writer = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await ServeDefaultScanAsync(writer, 1000);
-        Assert.AreEqual(RowFlags.InUse | RowFlags.Directory, writer.Block.Rows[5].Flags);
+        Assert.AreEqual(RowFlags.InUse | RowFlags.Directory | RowFlags.LastWriteTimeUnknown,
+            writer.Block.Rows[5].Flags);
         Assert.AreEqual(5u, writer.Block.Rows[5].ParentRow);
         Assert.AreEqual(".", NamePool.ReadRowName(writer.Block, 5).ToString());
-        Assert.AreEqual(RowFlags.InUse | RowFlags.Directory, writer.Block.Rows[100].Flags);
+        Assert.AreEqual(RowFlags.InUse | RowFlags.Directory | RowFlags.LastWriteTimeUnknown,
+            writer.Block.Rows[100].Flags);
         Assert.AreEqual(5u, writer.Block.Rows[100].ParentRow);
         Assert.AreEqual("Users", NamePool.ReadRowName(writer.Block, 100).ToString());
     }

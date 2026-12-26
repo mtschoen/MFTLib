@@ -16,8 +16,9 @@ public enum BlockValidationResult
     /// <summary>The cached identifiers arise from another volume, so they cannot identify files on the requested volume.</summary>
     WrongVolumeSerial,
     /// <summary>
-    ///     The on-disk layout cannot be mapped safely because its regions contradict the header, or the root key
-    ///     text stored after the header is malformed.
+    ///     The on-disk layout cannot be mapped safely because its regions contradict the header, the header's scan
+    ///     timestamp is outside the <see cref="DateTime" /> range, or the root key text stored after the header is
+    ///     malformed.
     /// </summary>
     InconsistentRegions,
     /// <summary>

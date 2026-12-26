@@ -193,7 +193,7 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 8 | producer kind | u32 | 1 = MFT, 2 = enumeration |
 | 12 | flags | u32 | 1 = complete, 2 = capacity exhausted |
 | 16 | volume serial | u64 | The full serial the file system reports; compared in all 64 bits |
-| 24 | scan timestamp | i64 | UTC ticks |
+| 24 | scan timestamp | i64 | UTC ticks; a value outside the `DateTime` range reports `InconsistentRegions` |
 | 32 | row count | u32 | Highest used slot plus one |
 | 36 | slot capacity | u32 | Rows region size, in rows |
 | 40 | name pool used | u32 | Bytes |
@@ -216,11 +216,11 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 124 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
 | 128 | root row | u32 | Row index of the indexed root; 0 for enumeration, normally 5 for MFT |
 
-The format version is 14. The declared header ends at byte 132 within a
+The format version is 15. The declared header ends at byte 132 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
 before any later field is trusted: normal opens rebuild it, and cache-only opens decline the root and leave the block in
 place. A volume filename identifies its root, so unfiltered `cache` can report `Invalid (WrongFormatVersion)` for a
-v13 volume block and `cache --clear` can delete it. A hashed directory filename does not identify the root on its own.
+v14 volume block and `cache --clear` can delete it. A hashed directory filename does not identify the root on its own.
 If the stored key cannot be read at the current offset or does not match the filename, unfiltered inventory reports
 `Unreadable block root key` and unfiltered clearing leaves the block in place. Passing the directory root explicitly
 lets inspection report `WrongFormatVersion`; `cache --clear ROOT` can then identify the block by the selected root
@@ -390,7 +390,8 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
 only refreshes the attributes. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root or entry whose
+no usable size remains size-unknown, one whose last-write time is zero, negative or past year 9999 is stored
+last-write-time-unknown, and an enumeration root or entry whose
 last-write time cannot be read or represented remains last-write-time-unknown. A last-write range
 query excludes every row flagged last-write-unknown, as a size range query excludes size-unknown rows.
 
@@ -597,7 +598,7 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 
 | Stage | Checks |
 | --- | --- |
-| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag and scan shape. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, volume serial, cache tag, root key, file name, producer and scan shape, which only file open checks. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
+| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag, scan shape and a scan timestamp within the `DateTime` range. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, volume serial, cache tag, root key, file name, producer, scan shape and scan timestamp (the time is stamped at completion), which only file open checks. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
 | Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller (a failed step ends the walk as not found), and reads each candidate through `NamePool.TryReadEntry`, skipping a malformed entry without writing a diagnostic or throwing and continuing along `Next` |
 | Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S`; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Run only by tests | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the checkers `NamePoolIntegrity` and `PostingIntegrity` in `MFTLib.Tests/TestSupport` |
