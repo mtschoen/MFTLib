@@ -230,8 +230,6 @@ neither, even when its expected values differ by system.
 `OsSpecificCategoryGuardTests` reads the compiled test assembly by reflection and fails with the name of every test
 that has one of the two attributes without the other.
 
-CI jobs still run both selections together until the later slices of [issue 1694](/schoen/MFTLib/issues/1694).
-
 ## Nightly coverage and dump-file tests
 
 The full coverage gates and the tests that write MFT dump files run in the nightly run; pull requests and merge-train pushes run the core selection with advisory managed coverage only, and ordinary main pushes run the same selection without coverage instrumentation (owner direction, issue 1292).
