@@ -28,7 +28,7 @@ public sealed partial class FileIndex
             {
                 _resolved = value;
                 MatchableRootDirectoryPath = ComputeMatchableRootDirectoryPath(value);
-                FoldedRootDirectoryPath = MftDumpPaths.Fold(value.RootDirectory);
+                FoldedRootDirectoryPath = MftDumpPaths.Fold(value.RenderedDirectory);
             }
         }
         // Assigned during OpenAsync, before the index can escape to a consumer. Publish/acquire
@@ -62,17 +62,17 @@ public sealed partial class FileIndex
         Lock StateLock => Scan.StateLock;
         internal RootKey Root => Resolved.Root;
         internal RootKind Kind => Resolved.Kind;
-        internal string RootDirectory => Resolved.RootDirectory;
+        internal string RootDirectory => Resolved.RenderedDirectory;
         internal string? MatchableRootDirectoryPath { get; private set; } = ComputeMatchableRootDirectoryPath(resolved);
-        internal string FoldedRootDirectoryPath { get; private set; } = MftDumpPaths.Fold(resolved.RootDirectory);
+        internal string FoldedRootDirectoryPath { get; private set; } = MftDumpPaths.Fold(resolved.RenderedDirectory);
 
         static string? ComputeMatchableRootDirectoryPath(ResolvedRoot root) =>
-            root.Kind.ToMatchablePrefix(root.Kind.NormalizeRoot(root.RootDirectory));
+            root.Kind.ToMatchablePrefix(root.Kind.NormalizeRoot(root.RenderedDirectory));
 
         internal RootBlock BindBlock(MappedBlock mapped)
         {
             var view = IsDirectoryViewOfVolume()
-                ? ViewRoot.ForDirectory(Resolved.RootDirectory, Kind, Resolved.RenderRootDirectory)
+                ? ViewRoot.ForDirectory(Resolved.RenderedDirectory, Kind, Resolved.RenderRootDirectory)
                 : null;
             var block = new RootBlock(Root, mapped, Borrows, Resolved.RenderRootDirectory,
                 Resolved.Kind, view);

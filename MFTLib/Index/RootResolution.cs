@@ -120,6 +120,13 @@ static class RootResolution
                 return normalized;
             }
 
+            if (string.Equals(PlatformFinalPath.StripDosPrefix(named), Path.TrimEndingDirectorySeparator(finalPath),
+                    DirectoryPathPolicy.Comparison))
+            {
+                // Named in extended-length form with no link followed: the path as named is the final path.
+                return named;
+            }
+
             reason = "normalizing it names another folder";
         }
         catch (ArgumentException exception)

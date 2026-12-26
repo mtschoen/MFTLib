@@ -39,6 +39,7 @@ public class PlatformVolumeSerialTests
     [DataRow(@"Q:\mount\", null, DriveType.Unknown, null, true, DisplayName = "Unlettered mount point")]
     [DataRow(@"Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Network drive")]
     [DataRow(@"Q:\", @"Q:\", DriveType.Fixed, false, false, DisplayName = "Not-ready fixed drive")]
+    [DataRow(@"\\?\Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Extended-length drive root")]
     public void Read_WhenFormatIsUnavailable_ReturnsVolumeFactsWithoutProbingIt(
         string volumePath, string? expectedRoot, DriveType driveType, bool? driveReady, bool expectedReady)
     {
@@ -46,7 +47,7 @@ public class PlatformVolumeSerialTests
         PlatformVolumeFacts.Hooks._readVolumePath = path =>
             path == rootDirectory ? volumePath : throw new AssertFailedException($"Unexpected root: '{path}'.");
         PlatformVolumeFacts.Hooks._openDrive = path =>
-            expectedRoot is not null && path == volumePath
+            expectedRoot is not null && path == expectedRoot
                 ? new UnformattedDrive(driveType, driveReady)
                 : throw new AssertFailedException($"Unexpected drive probe: '{path}'.");
         VolumeKey? expectedVolume = expectedRoot is null ? null : new VolumeKey('Q');

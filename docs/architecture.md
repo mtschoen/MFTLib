@@ -143,14 +143,18 @@ implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and 
 directory path whose normalized text normalizes again to something else is refused: on Windows
 `...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. A name ending in a
 single period before a separator (`...\dir.\`, `...\dir.\sub`) is refused too, because Windows drops
-that period. The extended-length form `\\?\C:\...\dir ` names such a folder. Windows rewrites a path with no trailing separator as
-every Windows program sees it, so `...\dir ` still names `dir`. A link to such
-a folder has a final path that no plain root can carry. The open then reads the root under the path
-as named and says so in `Diagnostics`, and never as an MFT view, because the row at that path is the
-link itself and has no children: `Automatic` walks, and `MftOnly` fails with
-`RootFailureKind.MftUnavailable`, a null `RootStatus.MftUnavailable` and the reason in the failure's
-message. The
-open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
+that period. A path with no trailing separator is read as every Windows program reads it, so
+`...\dir ` still names `dir`.
+
+The extended-length form `\\?\C:\...\dir ` names such a folder. The volume facts are then those of
+`C:\`, an MFT view matches and renders its rows as `C:\...\dir \...`, and a walk reads and renders them
+under the extended-length path. A link to such a folder has a final path that no plain root can
+carry: the open reads the root under the path as named, says so in `Diagnostics`, and never builds an
+MFT view, because the row at that path is the link itself and has no children. `Automatic` walks;
+`MftOnly` fails with `RootFailureKind.MftUnavailable`, a null `RootStatus.MftUnavailable` and the
+reason in the failure's message.
+
+The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and
 key-bearing record initializers.
 
