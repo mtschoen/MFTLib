@@ -681,6 +681,9 @@ the other verbs act on each index in turn. One session launches its broker on th
 so one UAC prompt serves the run, and `--connect-timeout N` sets the seconds it waits for the broker
 (`BrokerSession(launchBroker, connectTimeout)`).
 
+`scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, as
+`DirectoryWalkOptions.PrunedDirectoryNames`. Only walked roots prune, so `--producer mft` refuses it.
+
 An attended watch accepts `add-root <path>` until Enter or end of input. Added views reuse the
 source, join the change counter and final stop, and participate in the final FileIndexSet queries
 and disposal. The `cache` verb lists with exit code 0. With `--clear`, it attempts every selected

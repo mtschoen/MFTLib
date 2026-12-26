@@ -25,6 +25,7 @@ sealed partial record WatchArguments
         var candidate = new WatchArguments(verb, [])
         {
             Producer = ParseProducer(producerText),
+            PrunedDirectoryNames = Repeated(reader, "--prune-name"),
             Seconds = seconds is >= 1 and <= MaximumSeconds ? (int)seconds : null,
             ConnectTimeoutSeconds = connectTimeout is >= 1 and <= MaximumSeconds ? (int)connectTimeout : null,
             MaximumSize = reader.Number("--maximum-size"),
@@ -36,6 +37,7 @@ sealed partial record WatchArguments
         };
         var tokens = reader.Positionals();
         error = reader.Error ?? Validate(candidate, seconds, connectTimeout) ?? UnknownProducer(producerText)
+            ?? PruneWithoutWalk(candidate)
             ?? NotApplicable(candidate.Verb, reader.Supplied) ?? NotARoot(tokens);
         if (error is not null)
         {
@@ -45,6 +47,23 @@ sealed partial record WatchArguments
         parsed = candidate with { Roots = tokens.Select(token => RootKey.TryParse(token, out var root) ? root : default).Distinct().ToList() };
         return true;
     }
+
+    // Every value of an option the command line may repeat, in the order given.
+    static List<string> Repeated(ArgumentReader reader, string name)
+    {
+        var values = new List<string>();
+        while (reader.Text(name) is { } value)
+        {
+            values.Add(value);
+        }
+
+        return values;
+    }
+
+    static string? PruneWithoutWalk(WatchArguments candidate) =>
+        candidate is { Producer: ProducerSelection.MftOnly, PrunedDirectoryNames.Count: > 0 }
+            ? "Option --prune-name cannot be combined with --producer mft, which never walks."
+            : null;
 
     static ProducerSelection ParseProducer(string? text) => text?.ToLowerInvariant() switch
     {

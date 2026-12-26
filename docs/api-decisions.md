@@ -1110,6 +1110,12 @@ classes and their case option is per call, not per pattern. Adding `PrunedDirect
 `RegexOptions` while keeping the rule set fingerprintable in `ScanShape`, and recording the pruned directory keeps a marker
 row such as `.git` while skipping its contents.
 
+**Reaffirmed (2026-12-26, owner, 0.3 public API walk):** `PrunedDirectoryNames` stays, and `SampleProgram.Watch`
+sets it (`--prune-name`), so the caller gate names a real caller instead of an exemption. For a fixed list of exact
+directory names the name list is hard to get wrong, while the equivalent `PrunedDirectoryNamePatterns` needs anchors
+and `Regex.Escape` (an unanchored or unescaped pattern silently prunes the wrong directories) and makes the platform
+case rule the caller's job. Deleting the property because no consumer or sample set it was rejected.
+
 **Revisit only if:** a consumer needs a pruning rule that none of the five can express.
 
 ## The library owns scan-shape identity

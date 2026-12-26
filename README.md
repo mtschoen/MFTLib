@@ -255,7 +255,12 @@ another root. An empty line or end of input stops; `--seconds N` keeps a timed r
 ```powershell
 .\SampleProgram.Direct\bin\x64\Release\net10.0\SampleProgram.Direct.exe search C --name notes
 .\SampleProgram.Watch\bin\x64\Release\net10.0\SampleProgram.Watch.exe watch C
+.\SampleProgram.Watch\bin\x64\Release\net10.0\SampleProgram.Watch.exe scan C:\Projects --producer walk --prune-name node_modules
 ```
+
+`scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, which sets
+`DirectoryWalkOptions.PrunedDirectoryNames`: a walked root records a directory with that name but not what is
+beneath it. MFT scans ignore it, so on NTFS pass `--producer walk`.
 
 Run the compiled executables so they can request elevation. Set `MFTLIB_SAMPLE_UNATTENDED=1`
 to suppress the elevation dialog and UAC prompt. If the command requires elevation and the
