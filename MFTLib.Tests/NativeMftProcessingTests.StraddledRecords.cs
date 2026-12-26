@@ -103,13 +103,13 @@ public partial class NativeMftProcessingTests
         var dataAttribute = recordZero + MftDumpFixture.FirstAttributeOffset(image.AsSpan(recordZero));
         var dataLength = BitConverter.ToInt32(image, dataAttribute + 4);
         var listAttribute = dataAttribute + dataLength;
-        var listLength = WriteResidentAttributeList(image, listAttribute, 1);
+        var listLength = WriteResidentAttributeList(image, listAttribute, (1, 12));
         WriteEndMarker(image, listAttribute + listLength);
 
         const int extension = 3 * FragmentedNtfsImage.ClusterSize;
+        BitConverter.GetBytes(MftReference).CopyTo(image, extension + 0x20);
         var extensionAttribute = extension + MftDumpFixture.FirstAttributeOffset(image.AsSpan(extension));
-        var extensionDataLength = WriteNonResidentDataAttribute(image, extensionAttribute,
-            FragmentedNtfsImage.ClusterSize, 4, 1);
+        var extensionDataLength = WriteDataExtent(image, extensionAttribute, 12, 4, 1);
         WriteEndMarker(image, extensionAttribute + extensionDataLength);
         File.WriteAllBytes(file.Path, image);
 

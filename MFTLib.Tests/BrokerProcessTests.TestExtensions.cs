@@ -11,7 +11,7 @@ public partial class BrokerProcessTests
 {
     sealed class UnavailableHostClock(Exception failure) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => throw failure;
+        public override long GetTimestamp() => throw failure;
     }
 
     sealed class DisposeBeforeWriteStream(Stream inner, Action onWrite) : DelegatingStream(inner)

@@ -15,6 +15,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 - `FileEntry.Open` throws the same exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that is gone, and `IOException` with its HRESULT for every other operating system failure.
 - Same-key MFT views share one volume scan, mapped block, cache owner lock, journal watch and recovery. Each view keeps its own root, query borrows, disposal, anchors and watch request. Concurrent rescans coalesce into one running and at most one pending production.
 - The Watch sample accepts `add-root <path>` while watching; Enter or end of input stops the attended command loop.
+- The Watch sample's `scan`, `watch` and `rescan` take a repeatable `--prune-name NAME`, which sets `DirectoryWalkOptions.PrunedDirectoryNames` on walked roots.
 - `FileIndex` in `MFTLib.Index` holds one root: `OpenAsync`, `Status` for that root, and the queries `Search`, `Enumerate`, `EnumerateRows`, `Find` and `RootEntry`.
 - `FileIndexSet` answers `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and `Find` across several indexes, so an application that holds a volume, a walked folder and a dump together queries them as one.
 - `FileEntry` handles with `Name`, `Path`, `Size`, `LastWriteTime`, `Attributes`, `Parent`, `Children()` and `Open`, with `IsSizeKnown` and `IsLastWriteTimeKnown` for values a scan could not observe.
@@ -87,6 +88,11 @@ Each removed API is listed with its replacement.
 - A native failure inside the parser, including a failed allocation or thread start, fails the scan instead of terminating the host process.
 - A volume scan fails instead of returning a partial inventory when the `$MFT` attribute list or a `$DATA` extension record is unreadable or invalid.
 - A scan writes a row for a base record whose only Win32 or POSIX `$FILE_NAME` lives in an extension record (as NTFS leaves a large or heavily linked directory or file), taking the name from the lowest-numbered in-use extension of the same base sequence, so child rows under such a directory retain their parent.
+- A volume whose clusters are larger than 128 sectors (128 KiB to 2 MiB with 512-byte sectors) scans instead of failing with `Invalid MFT record 0 magic`.
+- A volume scan fails with a specific reason when an extension record of the `$MFT` is freed, reused, belongs to another file or does not hold the extent its attribute list names, instead of reading the wrong clusters as MFT records.
+- A volume scan stops at the `$MFT`'s valid data length (on a mounted volume, the larger of the length on disk and the one the file system reports), so stale records in clusters allocated past it are no longer returned as live files.
+- A scan of a mounted volume whose `$MFT` is growing fails with a message to retry it when the extents on disk do not yet cover the `$MFT`'s valid data, instead of omitting the records in the missing ones.
+- A volume scan fails when the first `$DATA` attribute of the `$MFT`'s record 0 is named or does not start at the stream's first cluster, instead of numbering every record wrongly.
 - The parser validates each record's update sequence array before decoding it, so a record with an invalid fixup is never read as data.
 - Raw volume reads keep the sector alignment a noncached volume handle may require (destination address, offset and length), which Windows can impose on a volume handle even without `FILE_FLAG_NO_BUFFERING`.
 - `Microsoft.SourceLink.GitHub` 10.0.401 moves the transitive `Microsoft.Build.Tasks.Git` past CVE-2026-62900.

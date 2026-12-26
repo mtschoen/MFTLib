@@ -121,6 +121,10 @@ EXPORT void SetReadFailMask(uint64_t mask);
 EXPORT void SetMaxThreads(unsigned maximumThreads);
 // Serves the volume reads of handle from image (core/test_hooks_volume_reads.cpp); a null handle disarms.
 EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, uint64_t size);
+// Answers the $MFT valid data length a mounted volume reports (core/test_hooks_volume_reads.cpp), called once per
+// layout read, so a test can change its image between two. Null disarms.
+using MountedValidDataLengthSource = uint64_t (*)();
+EXPORT void SetMountedValidDataLengthSource(MountedValidDataLengthSource source);
 EXPORT void ResetTestState();
 }
 bool ShouldFailAllocation();
@@ -195,6 +199,8 @@ VolumeReadHook ConsultVolumeReadHooks(const void* handle, void* buffer, uint64_t
 // When handle is the in-memory test volume SetVolumeMemorySource armed, copies the at most count bytes of its image at
 // from into buffer (none at or past its end, as a file read there succeeds with none), sets *served and returns true.
 bool TryReadVolumeMemory(const void* handle, void* buffer, uint64_t from, uint32_t count, uint32_t* served);
+// When SetMountedValidDataLengthSource armed a source, sets *length to its answer and returns true.
+bool TryInjectMountedValidDataLength(uint64_t* length);
 
 #ifdef _WIN32
 bool ShouldFailUsnIo(DWORD& outError);

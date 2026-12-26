@@ -43,9 +43,11 @@ public partial class BrokerProcessLivenessTests
         Assert.AreEqual(BrokerFrameKind.Heartbeat, (await first.WaitAsync(TestContext.CancellationToken))?.Kind);
 
         var second = reader.ReadAsync(CancellationToken.None).AsTask();
-        clock.Advance(StallLimit - OneTick);
+        // The first read's timer comes due 30 seconds in and re-arms for the rest of the second read's window.
+        clock.Advance(StallLimit - SendInterval);
+        clock.Advance(SendInterval - OneTick);
         Assert.IsFalse(second.IsCompleted, "The window restarted at the second read, 20 seconds in.");
-        clock.Advance(SendInterval);
+        clock.Advance(OneTick);
 
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => second.WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(StallMessage, lost.Message);
@@ -111,7 +113,9 @@ public partial class BrokerProcessLivenessTests
         clock.Advance(SendInterval);
         var second = reader.ReadAsync(CancellationToken.None).AsTask();
 
-        clock.Advance(StallLimit - OneTick);
+        // The timer, re-armed with no read pending, comes due 10 seconds into this read.
+        clock.Advance(StallLimit - SendInterval);
+        clock.Advance(SendInterval - OneTick);
         Assert.IsFalse(second.IsCompleted, "The window of the second read starts when that read does.");
         clock.Advance(OneTick);
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => second.WaitAsync(TestContext.CancellationToken));

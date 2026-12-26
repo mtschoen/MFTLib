@@ -1,3 +1,4 @@
+using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static MFTLib.Tests.TestSupport.SyntheticNtfsImage;
@@ -53,13 +54,15 @@ public partial class NativeMftProcessingTests
         return length;
     }
 
-    // Record 0 holding a 1 MiB $MFT data attribute at cluster 1; nextAttribute is where the caller continues.
-    static byte[] BuildRecordZeroImage(out int nextAttribute, byte[]? mappingPairs = null)
+    // Record 0 holding a 1 MiB run of the $MFT at cluster 1, whose valid data is validRecords records long;
+    // nextAttribute is where the caller continues.
+    static byte[] BuildRecordZeroImage(out int nextAttribute, byte[]? mappingPairs = null,
+        int validRecords = BaseMftRecords)
     {
         var data = BuildBootSector();
         WriteFileRecord(data, MftRunOffset);
         const int first = MftRunOffset + 0x38;
-        var length = WriteNonResidentAttribute(data, first, 0x80, 1024L * 1024,
+        var length = WriteNonResidentAttribute(data, first, 0x80, validRecords * 1024L,
             mappingPairs ?? EncodeRuns(new ForgedRun(256, 1, 2, 1)));
         nextAttribute = first + length;
         return data;
@@ -69,12 +72,8 @@ public partial class NativeMftProcessingTests
     // whose data attribute adds one cluster, four records, to the $MFT.
     static void WriteExtensionSegmentTwo(byte[] data, int listOffset)
     {
-        data[listOffset] = 0x80;
-        data[listOffset + 4] = 28;
-        BitConverter.GetBytes((uint)AttributeListSegmentTwo).CopyTo(data, listOffset + 16);
-        WriteFileRecord(data, ExtensionRecordOffset, 3);
-        const int attribute = ExtensionRecordOffset + 0x38;
-        WriteEndMarker(data, attribute + WriteNonResidentDataAttribute(data, attribute, 4096, 300, 1));
+        WriteAttributeListEntry(data, listOffset, AttributeListSegmentTwo, 256);
+        WriteMftExtensionRecord(data, ExtensionRecordOffset, 3, 256, 100, 1);
     }
 
     static void AssertParsedAs(byte[] image, ulong expectedRecords, string because)
@@ -85,7 +84,7 @@ public partial class NativeMftProcessingTests
         Assert.AreEqual(expectedRecords, outcome.TotalRecords, because);
     }
 
-    static void AssertRejected(byte[] image, string because, int failingRead = 0)
+    static MftParseResult AssertRejected(byte[] image, string because, int failingRead = 0)
     {
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
         if (failingRead > 0)
@@ -97,12 +96,13 @@ public partial class NativeMftProcessingTests
         Assert.IsFalse(string.IsNullOrEmpty(outcome.ErrorMessage), because);
         Assert.AreEqual(0UL, outcome.UsedRecords, because);
         Assert.AreEqual(IntPtr.Zero, outcome.Entries, because);
+        return outcome;
     }
 
     // The non-resident attribute list at AttributeListOffset, with the given runs and size.
     static byte[] BuildImageWithNonResidentList(long listFileSize, params ForgedRun[] listRuns)
     {
-        var data = BuildRecordZeroImage(out var next);
+        var data = BuildRecordZeroImage(out var next, validRecords: BaseMftRecords + ExtensionAddedRecords);
         var length = WriteNonResidentAttribute(data, next, 0x20, listFileSize, EncodeRuns(listRuns));
         WriteEndMarker(data, next + length);
         WriteExtensionSegmentTwo(data, AttributeListOffset);
@@ -155,7 +155,7 @@ public partial class NativeMftProcessingTests
             EncodeRuns(new ForgedRun(RunLengthThatWrapsTheByteCount, 1, 7, 1), new ForgedRun(256, 0, 2, 1)));
         if (lookUpAnExtension)
         {
-            next += WriteResidentAttributeList(data, next, AttributeListSegmentTwo);
+            next += WriteResidentAttributeList(data, next, (AttributeListSegmentTwo, 256));
         }
 
         WriteEndMarker(data, next);
@@ -199,7 +199,7 @@ public partial class NativeMftProcessingTests
     public void ParseMFTRecords_ExtensionRecordWithoutFileSignature_FailsTheParse()
     {
         var data = BuildRecordZeroImage(out var next);
-        next += WriteResidentAttributeList(data, next, AttributeListSegmentTwo);
+        next += WriteResidentAttributeList(data, next, (AttributeListSegmentTwo, 256));
         WriteEndMarker(data, next);
         WriteExtensionSegmentTwo(data, MftRunOffset + 1024);
         data[ExtensionRecordOffset] = 0x00; // the update sequence array is intact, the signature is not
@@ -295,18 +295,20 @@ public partial class NativeMftProcessingTests
             1 => [new ForgedRun(3, -1, 1, 1)],
             _ => Enumerable.Repeat(new ForgedRun(1UL << 50, 0, 7, 1), 4).ToArray()
         };
-        var data = BuildRecordZeroImage(out var next);
+        var data = BuildRecordZeroImage(out var next, validRecords: 1036);
         // Segment 1032 lies past the base run, so a lookup that used the forged runs would read again.
-        next += WriteResidentAttributeList(data, next, AttributeListSegmentTwo, 1032);
+        next += WriteResidentAttributeList(data, next, (AttributeListSegmentTwo, 256), (1032, 257));
         WriteEndMarker(data, next);
-        WriteFileRecord(data, ExtensionRecordOffset, 3);
+        WriteFileRecord(data, ExtensionRecordOffset, 3, baseReference: MftReference);
         const int attribute = ExtensionRecordOffset + 0x38;
         var length = WriteNonResidentAttribute(data, attribute, 0x80, 4096, EncodeRuns(runs));
+        BitConverter.GetBytes(256L).CopyTo(data, attribute + 0x10); // LowestVcn
         WriteEndMarker(data, attribute + length);
 
         // Reads: boot sector, record 0, segment 2. The fourth read, the lookup of 1032, would fire the
         // countdown; if the parse stops first, the countdown is still armed and fails the next parse.
-        AssertRejected(data, "the merged runs do not describe a $MFT inside the volume", failingRead: 4);
+        var rejected = AssertRejected(data, "the merged runs do not describe a $MFT inside the volume", failingRead: 4);
+        Assert.AreEqual("The MFT data runs lie outside the volume", rejected.ErrorMessage);
         var control = BuildMultiBatchImage();
         NativeTestHooks.NativeSetVolumeRecordSizeOverride(1024);
         var nextParse = NativeTestHooks.ParseImage(control);
@@ -318,11 +320,11 @@ public partial class NativeMftProcessingTests
     public void ParseMFTRecords_ExtensionAttributeLongerThanItsRecord_FailsTheParse()
     {
         var data = BuildRecordZeroImage(out var next);
-        next += WriteResidentAttributeList(data, next, AttributeListSegmentTwo);
+        next += WriteResidentAttributeList(data, next, (AttributeListSegmentTwo, 256));
         WriteEndMarker(data, next);
-        WriteFileRecord(data, ExtensionRecordOffset, 3);
+        WriteFileRecord(data, ExtensionRecordOffset, 3, baseReference: MftReference);
         const int attribute = ExtensionRecordOffset + 0x38;
-        WriteNonResidentDataAttribute(data, attribute, 4096, 300, 1);
+        WriteDataExtent(data, attribute, 256, 100, 1);
         BitConverter.GetBytes(0x2000).CopyTo(data, attribute + 4);
         AssertInvalidExtensionInput(data, "MFT extension record has a malformed attribute");
     }
@@ -331,9 +333,9 @@ public partial class NativeMftProcessingTests
     public void ParseMFTRecords_ExtensionAttributeChainWithoutEndMarker_FailsTheParse()
     {
         var data = BuildRecordZeroImage(out var next);
-        next += WriteResidentAttributeList(data, next, AttributeListSegmentTwo);
+        next += WriteResidentAttributeList(data, next, (AttributeListSegmentTwo, 256));
         WriteEndMarker(data, next);
-        WriteFileRecord(data, ExtensionRecordOffset, 3);
+        WriteFileRecord(data, ExtensionRecordOffset, 3, baseReference: MftReference);
         for (var attribute = ExtensionRecordOffset + 0x38; attribute + 0x20 <= ExtensionRecordOffset + 1024;
              attribute += 0x20)
         {

@@ -67,10 +67,6 @@ public class PublicMemberCallerTests
             "reached through dictionary and set keys, which emits no member reference; both consumers key per-root state by RootKey",
         ["method MFTLib.Index.JournalCheckpointLoss.TryGetGrowthTarget(MFTLib.UsnJournalSettings&) : System.Boolean"] =
             "file-wizard FileWizard/JournalGrowth.cs extracts target journal settings for growth planning, and git-wizard GitWizard/Watch/VolumeArmResult.cs checks for a growth target",
-        ["type MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk returns DirectoryWalkOptions for walked repository discovery",
-        ["method MFTLib.Index.DirectoryWalkOptions..ctor() : System.Void"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
             "git-wizard GitWizard/Discovery/IndexCandidateSelector.cs answers its discovery names with one exact-name query",
         ["property MFTLib.Index.SearchQuery.NamePattern : System.String"] =
@@ -83,12 +79,8 @@ public class PublicMemberCallerTests
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PrunedDirectoryAttributes to FileAttributes.Hidden when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNamePatterns : System.Collections.Generic.IReadOnlyCollection`1<System.Text.RegularExpressions.Regex>"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs prunes .git directories case-insensitively across platforms",
-        ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNames : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "no consumer sets it; the library's own walk reads it (DirectoryWalkOptions, WalkDirectoryReader, ScanShape), and api-decisions.md keeps it as the exact-name hash lookup beside PrunedDirectoryNamePatterns",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryPaths : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories",
-        ["property MFTLib.Index.FileIndexOptions.DirectoryWalk : MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateIndexOptions and ConfigureWalk assign DirectoryWalk from CreateDirectoryWalk"
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories"
     };
 
     /// <summary>

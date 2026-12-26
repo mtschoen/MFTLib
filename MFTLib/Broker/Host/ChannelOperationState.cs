@@ -26,5 +26,5 @@ enum ChannelOperationKind
 /// </summary>
 /// <param name="Kind">What the operation is doing.</param>
 /// <param name="Step">The step a <see cref="ChannelOperationKind.Processing" /> operation works on; empty otherwise.</param>
-/// <param name="Since">When the progress clock last restarted.</param>
-readonly record struct ChannelOperationState(ChannelOperationKind Kind, string Step, DateTimeOffset Since);
+/// <param name="Since">The host clock's timestamp at which the progress clock last restarted.</param>
+readonly record struct ChannelOperationState(ChannelOperationKind Kind, string Step, long Since);
