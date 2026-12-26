@@ -135,6 +135,7 @@ build-script coverage-child coverage-status|scripts/run-tests.ps1
 coverage-child core-tools|scripts/run-tests-core.sh
 coverage-child core-tools|scripts/run-tests-core.tests.sh
 coverage-child core-tools|scripts/run-tests-linux.sh
+coverage-child core-tools|scripts/run-tests-macos.sh
 core-tools|tools/trx_outcomes.py
 core-tools|tools/test_trx_outcomes.py
 core-tools|tools/core-skipped-tests.txt

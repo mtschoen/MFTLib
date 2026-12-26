@@ -140,6 +140,7 @@ changed_files_path_scope_rules=(
     'scripts/run-tests-core.sh' core-tools
     'scripts/run-tests-core.tests.sh' core-tools
     'scripts/run-tests-linux.sh' core-tools
+    'scripts/run-tests-macos.sh' core-tools
     'scripts/build-linux.sh' core-tools
     'tools/trx_outcomes.py' core-tools
     'tools/test_trx_outcomes.py' core-tools
