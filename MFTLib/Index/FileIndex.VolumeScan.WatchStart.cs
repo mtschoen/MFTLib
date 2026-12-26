@@ -4,39 +4,6 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan
     {
-        // I7 Watch requests: this map, under StateLock, is the one store of membership. Each value is the request
-        // object a start admitted, which that start's cancellation cleanup compares.
-        readonly Dictionary<IndexView, WatchRequest> _requests = [];
-        bool AnyRequestLocked => _requests.Count != 0;
-        bool IsRequestedLocked(IndexView view) => _requests.ContainsKey(view);
-
-        /// <summary>The undecided consumer attempt that later starts join, or none.</summary>
-        ConsumerStart? _consumerStart;
-
-        internal sealed class ConsumerStart
-        {
-            readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            public Task Task => _completion.Task;
-            public void Complete() => _completion.TrySetResult();
-            public void Fail(Exception exception) => _completion.TrySetException(exception);
-        }
-
-        bool IsCurrentConsumerStartLocked(ConsumerStart? start) =>
-            AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
-
-        /// <summary>
-        ///     Closes <paramref name="start" /> to later joiners. Called in the state-lock section that decides its
-        ///     readiness, because the watch can fault before the attempt returns to its callers, and a start made
-        ///     after that fault needs an attempt of its own. The caller holds <see cref="StateLock" />.
-        /// </summary>
-        void DetachConsumerStartLocked(ConsumerStart? start)
-        {
-            if (start is not null && ReferenceEquals(_consumerStart, start))
-            {
-                _consumerStart = null;
-            }
-        }
-
         /// <summary>Starts this root for an admitted consumer request; readiness is handle publication.</summary>
         public Task StartRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
         {
@@ -87,7 +54,7 @@ public sealed partial class FileIndex
                     start = _consumerStart;
                 }
 
-                request.PendingStarts++;
+                request.PendingStarts.Add(start);
             }
             return AwaitConsumerStartAsync(view, request, start, cancellationToken);
         }
@@ -118,7 +85,7 @@ public sealed partial class FileIndex
                 wait.Token.ThrowIfCancellationRequested();
                 lock (StateLock)
                 {
-                    request.PendingStarts--;
+                    request.PendingStarts.Remove(start);
                     released = true;
                     // A sibling's request can carry the shared start to readiness after this one was stopped.
                     if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
@@ -132,7 +99,7 @@ public sealed partial class FileIndex
             catch (OperationCanceledException) when (wait is { IsCancellationRequested: true } && !IsClosing)
             {
                 released = true;
-                await WithdrawViewForDisposalAsync(view, request).ConfigureAwait(false);
+                await WithdrawViewForDisposalAsync(view, request, start).ConfigureAwait(false);
                 throw;
             }
             finally
@@ -143,7 +110,7 @@ public sealed partial class FileIndex
                     // marking it changes nothing.
                     lock (StateLock)
                     {
-                        request.PendingStarts--;
+                        request.PendingStarts.Remove(start);
                         request.HasSettledStart = true;
                     }
                 }
@@ -221,8 +188,11 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                if (!restart && !IsCurrentConsumerStartLocked(consumerStart))
+                // An attempt whose every caller cancelled or stopped while it waited for the lifecycle gate ends
+                // here, before it could supersede a recovery that pauses between scans and still serves the request.
+                if (!restart && !(IsCurrentConsumerStartLocked(consumerStart) && IsAwaitedLocked(consumerStart)))
                 {
+                    DetachConsumerStartLocked(consumerStart);
                     throw new OperationCanceledException("The watch request was withdrawn before registration.");
                 }
 

@@ -13,11 +13,13 @@ public sealed partial class FileIndex
     /// </summary>
     internal sealed class WatchRequest
     {
-        internal int PendingStarts { get; set; }
+        /// <summary>The attempt each start still pending on this request waits for, one entry per start.</summary>
+        internal List<VolumeScan.ConsumerStart> PendingStarts { get; } = [];
 
         /// <summary>
         ///     Whether any start on this request ended other than by cancellation, a failed or refused one included.
-        ///     Never cleared: from then on only a stop or the view's disposal withdraws the request for its consumer.
+        ///     Never cleared: from then on a cancelled start leaves the request alone, and only a stop, the view's
+        ///     disposal or a rescan that publishes a block that cannot be watched withdraws it.
         /// </summary>
         internal bool HasSettledStart { get; set; }
     }

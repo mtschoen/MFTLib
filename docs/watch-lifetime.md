@@ -14,7 +14,7 @@ view join that request and count their pending starts on it. A cancelled start e
 `OperationCanceledException` and withdraws that request only when it is still the view's current request, no sibling
 start on it remains pending and no start on it ever settled without cancelling. Once any start on the request has
 settled, a failed or refused one included, a cancelled start never withdraws it, whichever attempt either joined; only
-a stop or the view's disposal does. A start whose request was stopped meanwhile
+a stop, the view's disposal or a rescan that publishes a block that cannot be watched does. A start whose request was stopped meanwhile
 still ends with `OperationCanceledException` (returned as a `Failed` result unless the caller's own token was cancelled)
 even when another view carries the shared start to readiness.
 Automatic recovery is one ticket per scan and does not join manual requests.
@@ -134,14 +134,17 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       disposal and the cancellation of the last pending start on a request no start has settled on clear only that
       view's request. Cancelling any other start ends only that wait with its own `OperationCanceledException`: a
       request with a sibling start pending, or on which any earlier start settled without cancelling (a failed or
-      refused one included), stays, so a recovery or rescan still restarts the watch. The attempt a cancelled start
-      leaves behind runs on for the request. The scan's watch is wanted exactly
+      refused one included), stays, so a recovery or rescan still restarts the watch. An attempt that no pending start
+      of a current request waits for when it takes the lifecycle gate ends there: it makes no source call and leaves a
+      recovery pausing between scans in place. An attempt that got past that check runs on for the request even when
+      its last caller then cancels, and supersedes a recovery as any fresh start does. The scan's watch is wanted exactly
       while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
       `OperationCanceledException` and records nothing. A second start joins readiness without another source call and
-      increments the request's pending-start count. An attempt can be joined only until its readiness is decided: the
+      adds to the request's pending starts. An attempt can be joined only until its readiness is decided: the
       state-lock section that publishes its handle, or finds a healthy watch already running, closes it to later
       starts. A start made after that watch faulted therefore runs its own attempt, even while the earlier attempt
-      still delivers its state change and has not returned. A stop with
+      still delivers its state change and has not returned. A failed or refused attempt stays joinable while it delivers
+      `Faulted`: a start made then returns `Failed` with that attempt's exception and makes no source call. A stop with
       other requests remaining returns immediately, consuming only its own outstanding fault. A rescan restarts only
       while any view requests the watch, so the rescan a refusal asks for restarts the refused root, and a rescan
       never starts a root nobody asked to watch. A start answering `NotApplicable`

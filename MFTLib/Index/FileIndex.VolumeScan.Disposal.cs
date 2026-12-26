@@ -8,20 +8,21 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
-        ///     <paramref name="request" /> it joined, decrementing its pending-start count and withdrawing
-        ///     only when that request is still current, no sibling start remains on it and no start on it
+        ///     <paramref name="request" /> and <paramref name="start" /> it joined, removing its pending start
+        ///     and withdrawing only when that request is still current, no sibling start remains on it and no start on it
         ///     ever settled without cancelling. Disposal passes none.
         /// </summary>
-        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null)
+        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null,
+            ConsumerStart? start = null)
         {
             WatchHandoff handoff;
             lock (StateLock)
             {
                 // A different request present on the view replaced this one and keeps its own fault; an absent
                 // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
-                if (request is not null)
+                if (request is not null && start is not null)
                 {
-                    request.PendingStarts--;
+                    request.PendingStarts.Remove(start);
                     if (_requests.TryGetValue(view, out var present))
                     {
                         if (!ReferenceEquals(present, request))
@@ -29,7 +30,7 @@ public sealed partial class FileIndex
                             return Task.CompletedTask;
                         }
 
-                        if (!view.IsDisposed && (request.PendingStarts > 0 || request.HasSettledStart))
+                        if (!view.IsDisposed && (request.PendingStarts.Count > 0 || request.HasSettledStart))
                         {
                             return Task.CompletedTask;
                         }
