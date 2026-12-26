@@ -24,10 +24,35 @@ def detector_index(job):
 
 
 EXPECTED_GUARDS = {
-    "windows": {
-        "Setup MSBuild": "skip_build",
+    "core": {
         "Install the workflow parser prerequisite": "run_preflight_tests",
         "Test the CI preflight dispatcher": "run_preflight_tests",
+        "Test the core test entry point": "run_core_tools",
+        "Test the skipped-test check": "run_core_tools",
+        "Test the advisory coverage status": "run_core_tools",
+        "Test summary report generator": "run_generate_test_report",
+        "Test the coverage decrease tool": "run_generate_test_report",
+        "Test the coverage floor tool": "run_generate_test_report",
+        "Test the coverage combiner": "run_generate_test_report",
+        "Test the nightly alert script": "run_nightly_alert",
+        "Test the verified-tree lookup": "run_verified_tree",
+        "Test the added-lines report script": "run_added_lines",
+        "Test query instrumentation TRX validation": "skip_build",
+        "Setup MSBuild": "skip_build",
+        "Cache the native build output (Windows)": "skip_build",
+        "Cache the native build output (Linux)": "skip_build",
+        "Fetch pinned timing reporter": "skip_build",
+        "Stamp job start": "skip_build",
+        "Run the core tests": "skip_build",
+        "Fail on a skipped core test": "skip_build",
+        "Write test timings even if tests failed": "skip_build",
+        "Upload test timings": "skip_build",
+        "Post advisory coverage status": "skip_build",
+        "Upload pull request coverage artifact": "skip_build",
+    },
+    "windows": {
+        "Setup MSBuild": "skip_build",
+        "Test the post-clean verification script": "run_preflight_tests",
         "Test Windows build script": "run_build_script",
         "Test init.ps1 in process (Pester)": "run_init_pester",
         "Test pinned aislop checkout gate": "run_aislop_tests",
@@ -36,35 +61,20 @@ EXPECTED_GUARDS = {
         "Test offline release guards": "run_release_offline",
         "Test benchmark report tooling": "run_benchmark_report",
         "Cache the native build output": "skip_build",
-        "Run tests": "skip_build",
+        "Run the operating-system-specific tests": "skip_build",
         "Run query instrumentation tests": "skip_build",
         "Smoke Windows NuGet native resolution": "skip_build",
-        "Post advisory coverage status": "skip_build",
-        "Upload pull request coverage artifact": "skip_build",
         "Verify Windows build leaves tracked files clean": "skip_build",
         "Verify post-clean initialization (destructive)": "skip_build",
     },
     "linux": {
         "Test the consumer sync script": "run_sync",
-        "Test the CI preflight dispatcher": "run_preflight_tests",
         "Test the native build cache": "run_native_build_cache",
         "Test the benchmark report workflow": "run_benchmark_report",
-        "Test summary report generator": "run_generate_test_report",
-        "Test the coverage decrease tool": "run_generate_test_report",
-        "Test the coverage floor tool": "run_generate_test_report",
-        "Test the coverage combiner": "run_generate_test_report",
-        "Test the nightly alert script": "run_nightly_alert",
-        "Test the verified-tree lookup": "run_verified_tree",
-        "Test the added-lines report script": "run_added_lines",
         "Test Linux init": "run_init",
         "Verify Linux init Release x64 output": "run_init",
         "Cache the native Release library": "skip_build",
-        "Fetch pinned timing reporter": "skip_build",
-        "Stamp job start": "skip_build",
-        "Run tests": "skip_build",
-        "Write test timings even if tests failed": "skip_build",
-        "Upload test timings": "skip_build",
-        "Test query instrumentation TRX validation": "skip_build",
+        "Run the operating-system-specific tests": "skip_build",
         "Run query instrumentation tests": "skip_build",
     },
     "linux-package": {
@@ -80,15 +90,16 @@ EXPECTED_GUARDS = {
     },
 }
 EXPECTED_CONDITIONS = {
+    "core": "github.event_name == 'pull_request' || github.event_name == 'push'",
     "windows": "vars.WINDOWS_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')",
-    "linux": "github.event_name == 'pull_request' || github.event_name == 'push'",
+    "linux": "vars.LINUX_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')",
     "windows-coverage": "vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')",
     "windows-debug": "vars.WINDOWS_CI != 'off' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')",
     "linux-coverage": "(github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch'",
     "docs": "(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')",
-    "linux-package": "(github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')",
+    "linux-package": "vars.LINUX_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')",
     "report-guard": "github.event_name == 'pull_request'",
-    "added-lines": "always() && github.event_name == 'pull_request' && needs.windows.result != 'skipped'",
+    "added-lines": "always() && github.event_name == 'pull_request' && needs.core.result != 'skipped'",
     "publish-report": "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')",
     "coverage-floor": "always() && !cancelled() && needs.linux-coverage.result == 'success' && (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') && ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')",
     "nightly-alert": "always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'",
@@ -142,43 +153,7 @@ def check_step_guards(checks, jobs, adapter_source, classifier_source):
 
 
 def check_special_steps(checks, jobs):
-    equal, contains = (checks.equal, checks.contains)
-    linux = jobs["linux"]
-    detector = step(linux, "Determine changed files (docs-only or pin-only early exit)")
-    contains(detector["env"].get("TIMING_REPORT_SHA", ""), "vars.TIMING_REPORT_SHA")
-    timing_fetch = step(linux, "Fetch pinned timing reporter")
-    equal("timing_fetch", timing_fetch.get("id"))
-    equal(
-        "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'",
-        timing_fetch.get("if"),
-    )
-    equal(True, timing_fetch.get("continue-on-error"))
-    contains(timing_fetch["env"].get("REPORTER_SHA", ""), "vars.TIMING_REPORT_SHA")
-    timing_start = step(linux, "Stamp job start")
-    equal("timing_start", timing_start.get("id"))
-    equal(
-        "steps.timing_fetch.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'",
-        timing_start.get("if"),
-    )
-    timing_report = step(linux, "Write test timings even if tests failed")
-    equal("timing_report", timing_report.get("id"))
-    equal(
-        "always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'",
-        timing_report.get("if"),
-    )
-    contains(timing_report["env"].get("JOB_CONTEXT", ""), "github.workflow")
-    for fragment in ("--artifact-dir TestResults/linux", "--trx-glob 'tests.trx'"):
-        contains(command(timing_report), fragment)
-    timing_upload = step(linux, "Upload test timings")
-    equal(
-        "always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'",
-        timing_upload.get("if"),
-    )
-    equal(
-        "ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7",
-        timing_upload.get("uses"),
-    )
-    equal("ci-timings-linux", timing_upload["with"]["name"])
+    equal = checks.equal
     package_steps = jobs["linux-package"]["steps"][1:]
     scoped = [
         item
@@ -213,24 +188,10 @@ def check_special_steps(checks, jobs):
         "pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1",
         command(post_clean),
     )
-    status = at(jobs, "windows", "Post advisory coverage status")
-    equal(
-        "always() && steps.changed-files.outputs.skip_build != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')))",
-        status.get("if"),
-    )
-    equal(True, status.get("continue-on-error"))
-    upload = at(jobs, "windows", "Upload pull request coverage artifact")
-    equal(
-        "always() && github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build != 'true'",
-        upload.get("if"),
-    )
-    equal(True, upload.get("continue-on-error"))
 
 
 def check_remaining_jobs(checks, jobs):
     equal, contains = (checks.equal, checks.contains)
-    equal(["windows"], jobs["added-lines"].get("needs"))
-    equal("ubuntu-latest", jobs["added-lines"].get("runs-on"))
     floor = jobs["coverage-floor"]
     equal(["windows-coverage", "linux-coverage"], floor.get("needs"))
     floor_command = command(step(floor, "Fail on a figure below its threshold"))

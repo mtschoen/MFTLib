@@ -1,6 +1,6 @@
 # Coverage procedures
 
-CI gates coverage only in the nightly run (the `windows-coverage` and `linux-coverage` jobs); pull requests and merge-train pushes run `scripts/run-tests.ps1` (advisory managed coverlet over the pull request selection, never failing), ordinary main pushes run `scripts/run-tests.ps1 -NoCoverage` (no instrumentation and no advisory status), and Linux runs `scripts/run-tests-linux.sh` (no instrumentation) ([nightly coverage](quality-gates.md#nightly-coverage-and-dump-file-tests)). The scripts below are the nightly commands and the local coverage procedure.
+CI gates coverage only in the nightly run (the `windows-coverage` and `linux-coverage` jobs); on pull requests and merge-train pushes the `core` job runs `scripts/run-tests-core.sh --coverage` (advisory managed coverlet over the core selection on whichever system it lands on, never failing on a figure), ordinary main pushes run it without `--coverage` (no instrumentation and no advisory status), and the `windows` and `linux` jobs never instrument ([nightly coverage](quality-gates.md#nightly-coverage-and-dump-file-tests)). The scripts below are the nightly commands and the local coverage procedure.
 
 ### Test coverage
 
@@ -23,7 +23,7 @@ a nonnumeric error status and fails the publishing step. Failed collection,
 missing/malformed reports, and unavailable baseline lookup also fail closed.
 The baseline follows main's first-parent history (up to 100 commits), using
 the latest successful coverage status on the nearest measured commit; it is
-not a hard-coded percentage. Only nightly statuses (`N% line coverage`) count as a baseline, so the baseline a nightly reads is the previous nightly's measurement; the advisory pull request selection statuses (`post-coverage-status.ps1 -Advisory`) are skipped. The tested namespace checks cover MFTLib,
+not a hard-coded percentage. Only nightly statuses (`N% line coverage`) count as a baseline, so the baseline a nightly reads is the previous nightly's measurement; the advisory pull request selection statuses (`tools/post_advisory_coverage.py`) are skipped. The tested namespace checks cover MFTLib,
 MFTLib.Index, MFTLib.NativeInterop, SampleProgram.Direct, SampleProgram.Watch, Benchmark, VolumeAccuracy, and MFTLibTestExtensions; extend that list
 and its regression fixtures when adding another tested executable namespace.
 

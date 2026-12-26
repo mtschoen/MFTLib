@@ -29,7 +29,7 @@ read_capture() {
     read_target="${read_target%"${read_target##*[!$'\n']}"}"
 }
 # Variables that only read_capture assigns, through its name reference.
-cli_output='' git_calls='' emitted_outputs='' file_text='' status_count=''
+cli_output='' git_calls='' emitted_outputs='' file_text=''
 
 # Sets line_count to the number of lines of $1 equal to $2 (grep -cx).
 count_exact_lines() {
@@ -90,8 +90,8 @@ source "$root/scripts/ci-preflight.tests.real_executor.sh"
 source "$root/scripts/ci-preflight.tests.ci_changed_files.sh"
 # shellcheck source=scripts/ci-preflight.tests.local_adapter.sh
 source "$root/scripts/ci-preflight.tests.local_adapter.sh"
-# shellcheck source=scripts/ci-preflight.tests.workflow_and_post_clean.sh
-source "$root/scripts/ci-preflight.tests.workflow_and_post_clean.sh"
+# shellcheck source=scripts/ci-preflight.tests.workflow.sh
+source "$root/scripts/ci-preflight.tests.workflow.sh"
 
 printf 'ci-preflight.tests.sh: %s checks, %s failures\n' "$checks" "$failures"
 [[ "$failures" -eq 0 ]]

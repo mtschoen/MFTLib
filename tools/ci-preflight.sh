@@ -23,6 +23,7 @@ preflight_execute() {
         script-syntax-tests) pwsh -NoProfile -File scripts/script-syntax.tests.ps1 ;;
         docs) bash scripts/test-agent-instructions.sh ;;
         preflight-tests) bash scripts/ci-preflight.tests.sh ;;
+        post-clean-tests) bash scripts/ci-post-clean-destructive.tests.sh ;;
         build-script) pwsh -NoProfile -File scripts/build-windows.tests.ps1 ;;
         coverage-child) pwsh -NoProfile -File scripts/test-native-coverage-elevated.ps1 ;;
         aislop-tests) pwsh -NoProfile -File scripts/ci-aislop.tests.ps1 ;;
@@ -31,15 +32,24 @@ preflight_execute() {
             python3 -B tools/test_coverage_floor.py &&
             python3 -B tools/test_combine_coverage.py ;;
         release-offline) bash scripts/test-release-offline.sh ;;
+        core-tools) bash scripts/run-tests-core.tests.sh &&
+            python3 -B tools/test_trx_outcomes.py &&
+            python3 -B tools/test_post_advisory_coverage.py ;;
+        core)
+            local results_directory
+            results_directory="$(bash scripts/run-tests-core.sh --describe-host | sed -n 's/^results_directory=//p')"
+            bash scripts/run-tests-core.sh --coverage &&
+                python3 -B tools/trx_outcomes.py skipped "$results_directory/tests.trx" tools/core-skipped-tests.txt
+            ;;
         windows)
-            pwsh -NoProfile -File scripts/run-tests.ps1 &&
+            pwsh -NoProfile -File scripts/run-tests.ps1 -Selection OsSpecific -NoCoverage &&
                 pwsh -NoProfile -File scripts/test-query-instrumentation.ps1
             ;;
         windows-coverage) pwsh -NoProfile -File scripts/run-coverage.ps1 -NonInteractive ;;
         init-pester) pwsh -NoProfile -File scripts/test-init-pester.ps1 ;;
         windows-package-smoke) pwsh -NoProfile -File scripts/smoke-package-windows.ps1 ;;
         linux)
-            bash scripts/run-tests-linux.sh &&
+            bash scripts/run-tests-linux.sh --selection os-specific &&
                 bash scripts/coverage-linux.sh --query-instrumentation-only --release-native
             ;;
         linux-coverage)
@@ -106,7 +116,7 @@ preflight_main() {
             --only)
                 [[ ( -z "$mode" || "$mode" == only ) && $# -ge 2 ]] || return 2
                 case "$2" in
-                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|windows|linux|sync|linux-package|aislop|init|nightly-alert|added-lines|windows-coverage|linux-coverage) ;;
+                    docs|scripts|preflight-tests|build-script|coverage-status|generate-test-report|release-offline|core|windows|linux|sync|linux-package|aislop|init|nightly-alert|added-lines|windows-coverage|linux-coverage) ;;
                     *) printf 'Unknown scope: %s\n' "$2" >&2; return 2 ;;
                 esac
                 mode=only; scopes+=("$2"); shift 2 ;;
@@ -145,6 +155,7 @@ preflight_main() {
     preflight_gate scripts script-syntax windows no
     preflight_gate scripts script-syntax-tests windows no
     preflight_gate preflight-tests preflight-tests any preflight-tests
+    preflight_gate preflight-tests post-clean-tests windows preflight-tests
     preflight_gate docs docs any no
     preflight_gate build-script build-script windows build-script
     preflight_gate build-script aislop-tests windows aislop-tests
@@ -155,6 +166,7 @@ preflight_main() {
     preflight_gate nightly-alert nightly-alert any nightly-alert
     preflight_gate added-lines added-lines any added-lines
     preflight_gate linux verified-tree any verified-tree
+    preflight_gate core core-tools any core-tools
     if [[ "$mode" == only && " ${scopes[*]} " == *" windows "* && " ${scopes[*]} " != *" init "* ]]; then
         preflight_gate windows init-pester windows init-pester
     else
@@ -165,6 +177,7 @@ preflight_main() {
     else
         preflight_gate init init-linux linux init
     fi
+    preflight_gate core core any yes
     preflight_gate windows windows windows yes
     preflight_gate windows windows-package-smoke windows yes
     preflight_gate sync sync any sync

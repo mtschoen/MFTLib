@@ -17,7 +17,7 @@ ci_changed_paths() {
 ci_verified_tree_run() {
     [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/main ]] || return 0
     if [[ -n "${TIMING_REPORT_SHA:-}" ]]; then
-        printf 'Linux timing reporter is configured; running this job in full without reuse.\n' >&2
+        printf 'The test timing reporter is configured; running this job in full without reuse.\n' >&2
         return 0
     fi
     local interpreter

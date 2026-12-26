@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # added-lines-report.sh - advisory added-lines coverage for a pull request (.gitea/workflows/test.yml, job added-lines):
-# the executable lines the pull request adds or changes that the Windows job's coverlet Cobertura file shows
+# the executable lines the pull request adds or changes that the core job's coverlet Cobertura file shows
 # uncovered, from diff-cover (12.0.0, provisioned in the Linux runner image, never installed by a workflow step).
 # The markdown goes to the job summary. The script never fails the run: a missing tool, report or base is stated in
 # the summary instead of skipping silently.
 #
 # Usage: added-lines-report.sh COBERTURA_FILE BASE_REFERENCE SUMMARY_FILE
+# MEASURED_SYSTEM names the operating system the core job ran on; code for another system is uncovered there.
 # ADDED_LINES_TOOL overrides the tool name (the tests substitute a fake).
 set -u
 
-added_lines_heading='### Added-lines coverage, pull request selection (advisory)'
+added_lines_heading="### Added-lines coverage, pull request selection${MEASURED_SYSTEM:+, measured on $MEASURED_SYSTEM} (advisory)"
 
 # Prints the merge base of the pull request base reference and HEAD, or nothing when it cannot be found.
 added_lines_base_commit() {
@@ -20,12 +21,13 @@ added_lines_base_commit() {
     git merge-base FETCH_HEAD HEAD
 }
 
-# Rewrites Windows drive-qualified or backslash filenames in a Cobertura XML file to repository-relative slash paths
-# so diff-cover on Linux matches them to the Git diff. Returns 0 when output was written, 1 to use the original file.
+# Rewrites the filenames in a Cobertura XML file, which coverlet records relative to a drive or directory of the machine
+# that measured, to repository-relative slash paths so diff-cover matches them to the Git diff. The sources then name
+# this checkout. Returns 0 when output was written, 1 to use the original file.
 added_lines_normalize_cobertura() {
     local cobertura="$1" output="$2" repo_root
     repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-    python3 - "$cobertura" "$output" "$repo_root" <<'PY' 2>/dev/null
+    "${PYTHON_COMMAND:-python3}" - "$cobertura" "$output" "$repo_root" <<'PY' 2>/dev/null
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -67,8 +69,7 @@ for cls in classes:
         cls.set("filename", normalized)
 
 for source in root.iter("source"):
-    if source.text and ("\\" in source.text or ":" in source.text):
-        source.text = "."
+    source.text = "."
 
 tree.write(dst_path, encoding="utf-8", xml_declaration=True)
 PY
@@ -82,7 +83,7 @@ added_lines_report() {
         return 0
     fi
     if [[ ! -f "$cobertura" ]]; then
-        printf '%s\n\nNot produced: no Cobertura report at %s (the Windows job did not upload one).\n' "$added_lines_heading" "$cobertura"
+        printf '%s\n\nNot produced: no Cobertura report at %s (the core job did not upload one).\n' "$added_lines_heading" "$cobertura"
         return 0
     fi
     if ! command -v "$tool" > /dev/null 2>&1; then

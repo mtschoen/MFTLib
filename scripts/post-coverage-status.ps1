@@ -1,7 +1,5 @@
-# -Advisory reports the pull request selection's managed coverage (pull request and merge-train push runs; never fails
-# on the number); without it the nightly run's own measurement is validated and posted.
-param([switch]$Advisory)
-
+# Validates the nightly run's own measurement and posts it. The advisory status of pull requests and merge-train pushes
+# comes from tools/post_advisory_coverage.py.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/coverage-status.ps1"
 $root = Split-Path $PSScriptRoot -Parent
@@ -19,10 +17,6 @@ $postStatus = {
         -Body ($Body | ConvertTo-Json -Compress) -TimeoutSec 30 -ErrorAction Stop | Out-Null
 }
 $targetUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-if ($Advisory) {
-    exit (Publish-AdvisoryCoverage (Join-Path $root 'TestResults/windows/coverage.cobertura.xml') `
-        $env:TESTS_OUTCOME $targetUrl $postStatus $env:GITHUB_STEP_SUMMARY)
-}
 $exitCode = Publish-CoverageMeasurement `
     (Join-Path $root 'MFTLib.Tests/coverage-report/Summary.txt') `
     (Join-Path $root 'MFTLib.Tests/coverage.xml') `

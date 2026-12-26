@@ -75,7 +75,7 @@ for paths in \
 done
 
 # Path scopes: each tooling self-test is selected by its own inputs; unknown, unsafe or empty input selects all.
-all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert added-lines verified-tree linux-package-build'
+all_path_scopes='preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache nightly-alert added-lines verified-tree core-tools linux-package-build'
 check_scope_case() {
     local expected="$1" paths="$2" selection
     changed_files_path_scopes <<< "$paths" > "$capture"
@@ -108,8 +108,10 @@ build-script linux-package-build|scripts/package-smoke/PackageSmoke.csproj
 build-script native-build-cache linux-package-build|Directory.Build.props\nDirectory.Build.targets\nMFTLib.sln\nMFTLibNative.Linux.props\nnative-coverage.runsettings
 build-script coverage-status linux-package-build|MFTLib.Tests/MFTLib.Tests.csproj
 preflight-tests coverage-child|scripts/ci-post-clean-destructive.ps1
+preflight-tests coverage-child|scripts/ci-post-clean-destructive.tests.sh
 preflight-tests|tools/check_workflow.py
 preflight-tests|tools/workflow_steps.py
+preflight-tests|tools/workflow_core.py
 preflight-tests|tools/test_check_workflow.py
 build-script coverage-child|scripts/build-windows.tests.ps1
 build-script coverage-child|scripts/build-windows.companion.tests.ps1
@@ -129,8 +131,15 @@ coverage-child|scripts/native-coverage-elevated.ps1
 coverage-child|scripts/smoke-package-windows.ps1
 coverage-child coverage-status|scripts/coverage-status.ps1
 build-script coverage-child coverage-status|scripts/run-coverage.ps1
-build-script coverage-child|scripts/run-tests.ps1
-coverage-child|scripts/run-tests-linux.sh
+build-script coverage-child coverage-status|scripts/run-tests.ps1
+coverage-child core-tools|scripts/run-tests-core.sh
+coverage-child core-tools|scripts/run-tests-core.tests.sh
+coverage-child core-tools|scripts/run-tests-linux.sh
+core-tools|tools/trx_outcomes.py
+core-tools|tools/test_trx_outcomes.py
+core-tools|tools/core-skipped-tests.txt
+core-tools|tools/post_advisory_coverage.py
+core-tools|tools/test_post_advisory_coverage.py
 coverage-child added-lines|scripts/added-lines-report.sh
 coverage-child added-lines|scripts/added-lines-report.tests.sh
 coverage-child coverage-status native-build-cache|scripts/coverage-linux.sh
@@ -160,7 +169,7 @@ coverage-child init|scripts/init.tests.sh
 init init-pester|init.bat
 build-script init|init.sh
 build-script init init-pester|init.ps1
-coverage-child init native-build-cache linux-package-build|scripts/build-linux.sh
+coverage-child init native-build-cache core-tools linux-package-build|scripts/build-linux.sh
 coverage-child init-pester|scripts/init.tests.ps1
 coverage-child init-pester|scripts/test-init-pester.ps1
 coverage-child benchmark-report|scripts/benchmark-report.tests.ps1

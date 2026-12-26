@@ -11,10 +11,11 @@ check_gate_selection() {
     inspection_status=0
     run_case --changed-from main
     assert_equal 0 "$status"
+    assert_contains "$output" $'PASS core\n'
     assert_contains "$output" 'PASS windows'
     assert_contains "$output" 'PASS docs'
     assert_contains "$output" 'PASS aislop'
-    for gate in preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync; do
+    for gate in preflight-tests post-clean-tests core-tools build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync; do
         if [[ " $* " == *" $gate "* ]]; then
             assert_contains "$output" "PASS $gate"
         else
@@ -32,8 +33,10 @@ check_gate_selection 'scripts/consumer_inputs.txt' sync
 check_gate_selection 'scripts/expected_consumers.txt' sync
 check_gate_selection 'scripts/expected_consumers.sh' coverage-child sync
 check_gate_selection 'scripts/test-release-offline.sh' coverage-child release-offline
-check_gate_selection 'tools/ci-preflight.sh' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
-check_gate_selection 'unknown.txt' preflight-tests build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
+check_gate_selection 'tools/trx_outcomes.py' core-tools
+check_gate_selection 'scripts/ci-post-clean-destructive.tests.sh' preflight-tests post-clean-tests coverage-child
+check_gate_selection 'tools/ci-preflight.sh' preflight-tests post-clean-tests core-tools build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
+check_gate_selection 'unknown.txt' preflight-tests post-clean-tests core-tools build-script aislop-tests coverage-child coverage-status generate-test-report release-offline init-pester sync
 for case_paths in 'scripts/init.tests.ps1' 'init.ps1' 'scripts/windows-tools.ps1'; do
     changed_paths="$case_paths"
     inspection_status=0
@@ -47,6 +50,7 @@ assert_contains "$output" 'SKIP init-pester: changed paths exercise none of its 
 changed_paths='CHANGELOG.md'
 run_case --changed-from main
 assert_equal 0 "$status"
+assert_contains "$output" 'SKIP core: workflow docs-only/pin-only filter'
 assert_contains "$output" 'SKIP windows: workflow docs-only/pin-only filter'
 assert_contains "$output" 'PASS release-offline'
 changed_paths='docs/Example.csproj'
@@ -108,7 +112,9 @@ failing_gate=''
 run_case --all
 assert_equal 0 "$status"
 assert_contains "$output" 'PASS generate-test-report'
+assert_contains "$output" $'PASS core\n'
 assert_contains "$output" 'SKIP windows: requires windows (host linux)'
+assert_contains "$output" 'SKIP post-clean-tests: requires windows (host linux)'
 assert_contains "$output" 'SKIP windows-package-smoke: requires windows (host linux)'
 assert_contains "$output" 'SKIP coverage-child: requires windows (host linux)'
 assert_contains "$output" 'SKIP aislop: requires windows (host linux)'

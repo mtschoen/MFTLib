@@ -41,55 +41,6 @@ function Get-MainCoverageBaseline {
     Find-MainCoveragePercentage $ReadApi $script:NightlyCoveragePattern
 }
 
-function ConvertFrom-CoberturaRate {
-    param($Root, [string]$Name)
-    $text = [string]$Root.GetAttribute($Name)
-    if ($text -notmatch '^(0|1)(\.\d+)?$') { throw "Invalid Cobertura $Name" }
-    $rate = [decimal]::Parse($text, [cultureinfo]::InvariantCulture)
-    if ($rate -gt 1) { throw "Invalid Cobertura $Name" }
-    return [decimal]::Round($rate * 100, 2, [MidpointRounding]::AwayFromZero)
-}
-
-# Pull request and merge-train push runs: report the selection's managed coverage. The status
-# is always success, as schoen-lab's ci/post-coverage-status.py posts its
-# receipts: a coverage change never fails the run, and a measurement that cannot be read says
-# "coverage unavailable: <cause>". Only a failed POST returns 1.
-function Publish-AdvisoryCoverage {
-    param(
-        [string]$CoberturaPath, [string]$TestsOutcome, [string]$TargetUrl,
-        [scriptblock]$PostStatus, [string]$SummaryPath
-    )
-    try {
-        if ($TestsOutcome -ne 'success') { throw "tests $TestsOutcome" }
-        [xml]$report = Get-Content -LiteralPath $CoberturaPath -Raw -ErrorAction Stop
-        $root = $report.DocumentElement
-        if ($null -eq $root -or $root.Name -ne 'coverage') { throw 'no Cobertura report' }
-        $line = ConvertFrom-CoberturaRate $root 'line-rate'
-        $branch = ConvertFrom-CoberturaRate $root 'branch-rate'
-        $lineText = $line.ToString('0.00', [cultureinfo]::InvariantCulture)
-        $description = "$lineText% line coverage (pull request selection)"
-        $summary = @(
-            '### Managed coverage, pull request selection (advisory)', '',
-            "Line $lineText%, branch $($branch.ToString('0.00', [cultureinfo]::InvariantCulture))%.",
-            '', 'Advisory only: the nightly run measures every test with native coverage and gates on it.'
-        )
-    } catch {
-        $cause = ($_.Exception.Message -split "`n")[0].Trim()
-        if ($cause.Length -gt 160) { $cause = $cause.Substring(0, 160) }
-        $description = "coverage unavailable: $cause"
-        $summary = @('### Managed coverage, pull request selection (advisory)', '', "$description.")
-    }
-    Write-Host $description
-    if ($SummaryPath) { Add-Content -LiteralPath $SummaryPath -Value $summary -Encoding utf8 }
-    $body = @{ context='pr-crew/coverage'; state='success'; description=$description; target_url=$TargetUrl }
-    try { & $PostStatus $body | Out-Null }
-    catch {
-        Write-Host "::error::Coverage status could not be posted: $($_.Exception.Message)"
-        return 1
-    }
-    return 0
-}
-
 function Assert-ExtensionLineBranchEvidence {
     param($Line, [string]$Location)
     $branchMarker = $Line.GetAttribute('branch')

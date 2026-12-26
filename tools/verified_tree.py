@@ -2,8 +2,8 @@
 
 Prints the id of the newest completed `test.yml` merge-train run whose commit has a tree
 byte-identical to `HEAD^{tree}`, or nothing. The run is named only when it concluded
-`success` and its `windows`, `linux`, `docs` and `linux-package` jobs each concluded
-`success`. Merge-train runs execute every step (path filtering applies to pull requests
+`success` and every job in `REQUIRED_JOBS` (the display names the jobs API reports)
+concluded `success`. Merge-train runs execute every step (path filtering applies to pull requests
 only), so a pull request run is never evidence. Every other outcome, including any API or
 git error, prints nothing and the caller runs every gate. Diagnostics go to standard error.
 """
@@ -20,7 +20,13 @@ RUN_PAGE_SIZE = 50
 RUN_PAGE_LIMIT = 4
 MERGE_TRAIN_PREFIX = "pr-crew/merge-train/"
 WORKFLOW = "test.yml"
-REQUIRED_JOBS = ("windows", "linux", "docs", "linux-package")
+REQUIRED_JOBS = (
+    "Test (core)",
+    "Test (Windows)",
+    "Test (Linux)",
+    "docs",
+    "linux-package",
+)
 FAILURES = (urllib.error.URLError, OSError, ValueError, KeyError, TypeError)
 
 

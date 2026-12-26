@@ -52,16 +52,22 @@ summary="$scratch/summary.md"
 (cd "$scratch" && ADDED_LINES_TOOL="$scratch/fake-tool" added_lines_main "$scratch/coverage.cobertura.xml" '' "$summary" > /dev/null)
 assert_contains "$(cat "$summary")" 'Not produced: no pull request base' 'the summary file receives the report'
 
-cat > "$scratch/windows.cobertura.xml" <<'XML'
+report="$(MEASURED_SYSTEM=Linux bash -c 'source "$1"; added_lines_report "" ""' _ "$root/scripts/added-lines-report.sh")"
+assert_contains "$report" 'selection, measured on Linux (advisory)' 'the heading names the measuring system'
+
+# Writes a Cobertura report whose one class has line 5 covered and line 8 uncovered.
+write_cobertura() {
+    local source="$1" filename="$2"
+    cat <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <coverage line-rate="0.5" branch-rate="1" version="1.9" timestamp="1796686913" lines-covered="1" lines-valid="2" branches-covered="0" branches-valid="0">
   <sources>
-    <source>\</source>
+    <source>$source</source>
   </sources>
   <packages>
     <package name="Benchmark" line-rate="0.5" branch-rate="1" complexity="1">
       <classes>
-        <class name="Program" filename="C:\checkout\Benchmark\Program.cs" line-rate="0.5" branch-rate="1" complexity="1">
+        <class name="Program" filename="$filename" line-rate="0.5" branch-rate="1" complexity="1">
           <lines>
             <line number="5" hits="1" branch="False" />
             <line number="8" hits="0" branch="False" />
@@ -72,6 +78,10 @@ cat > "$scratch/windows.cobertura.xml" <<'XML'
   </packages>
 </coverage>
 XML
+}
+write_cobertura "\\" 'C:\checkout\Benchmark\Program.cs' > "$scratch/windows.cobertura.xml"
+write_cobertura '/' 'work/checkout/Benchmark/Program.cs' > "$scratch/linux-root.cobertura.xml"
+write_cobertura '/work/checkout/' 'Benchmark/Program.cs' > "$scratch/linux-checkout.cobertura.xml"
 
 cat > "$scratch/capture-xml-tool" <<'TOOL'
 #!/usr/bin/env bash
@@ -83,16 +93,18 @@ TOOL
 chmod +x "$scratch/capture-xml-tool"
 export CAPTURED_XML="$scratch/normalized.cobertura.xml"
 
-(cd "$root" && ADDED_LINES_TOOL="$scratch/capture-xml-tool" added_lines_report "$scratch/windows.cobertura.xml" abc123 > /dev/null)
-normalized_xml="$(cat "$CAPTURED_XML")"
-assert_contains "$normalized_xml" '<source>.</source>' 'drive-rooted source element is normalized'
-assert_contains "$normalized_xml" 'filename="Benchmark/Program.cs"' 'Windows drive-qualified filename is normalized to repo-relative slash path'
-assert_contains "$normalized_xml" 'number="8" hits="0"' 'uncovered line is preserved in normalized Cobertura XML'
-checks=$((checks + 1))
-if [[ "$normalized_xml" == *"C:\\"* || "$normalized_xml" == *'hostexecutor'* ]]; then
-    failures=$((failures + 1))
-    printf 'FAIL: Windows prefix stripped: unexpected Windows path in [%s]\n' "$normalized_xml"
-fi
+for measured in windows linux-root linux-checkout; do
+    (cd "$root" && ADDED_LINES_TOOL="$scratch/capture-xml-tool" added_lines_report "$scratch/$measured.cobertura.xml" abc123 > /dev/null)
+    normalized_xml="$(cat "$CAPTURED_XML")"
+    assert_contains "$normalized_xml" '<source>.</source>' "$measured: the source is this checkout"
+    assert_contains "$normalized_xml" 'filename="Benchmark/Program.cs"' "$measured: the filename is a repository-relative slash path"
+    assert_contains "$normalized_xml" 'number="8" hits="0"' "$measured: the uncovered line is preserved"
+    checks=$((checks + 1))
+    if [[ "$normalized_xml" == *checkout* ]]; then
+        failures=$((failures + 1))
+        printf 'FAIL: %s: the measuring checkout is still named in [%s]\n' "$measured" "$normalized_xml"
+    fi
+done
 
 if command -v diff-cover > /dev/null 2>&1; then
     repo="$scratch/repo"
@@ -109,19 +121,21 @@ if command -v diff-cover > /dev/null 2>&1; then
         printf 'line1\nline2\nline3\nline4\nnew5\nline6\nline7\nnew8\n' > "$repo/Benchmark/Program.cs"
         git add Benchmark/Program.cs
         git commit -q -m change
-        real_report="$(added_lines_report "$scratch/windows.cobertura.xml" "$base_sha")"
-        printf '%s' "$real_report" > "$scratch/real-report.md"
+        for measured in windows linux-root linux-checkout; do
+            added_lines_report "$scratch/$measured.cobertura.xml" "$base_sha" > "$scratch/$measured-report.md"
+        done
     )
-    real_report="$(cat "$scratch/real-report.md")"
-    checks=$((checks + 1))
     expected_row='^- Benchmark/Program&#46;cs \([0-9.]+%\): Missing lines 8$'
     if [[ "${OSTYPE:-}" == msys* ]]; then
         expected_row='^- (Benchmark/Program&#46;cs|benchmark/program&#46;cs) \([0-9.]+%\): Missing lines 8$'
     fi
-    if ! grep -Eq "$expected_row" <<< "$real_report"; then
-        failures=$((failures + 1))
-        printf 'FAIL: real diff-cover should report only line 8 missing for Benchmark/Program.cs, got:\n%s\n' "$real_report"
-    fi
+    for measured in windows linux-root linux-checkout; do
+        checks=$((checks + 1))
+        if ! grep -Eq "$expected_row" "$scratch/$measured-report.md"; then
+            failures=$((failures + 1))
+            printf 'FAIL: %s: real diff-cover should report only line 8 missing for Benchmark/Program.cs, got:\n%s\n' "$measured" "$(cat "$scratch/$measured-report.md")"
+        fi
+    done
 fi
 
 printf 'added-lines-report.tests.sh: %s checks, %s failures\n' "$checks" "$failures"
