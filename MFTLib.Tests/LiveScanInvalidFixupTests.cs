@@ -56,8 +56,8 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
 
         Assert.AreEqual(string.Empty, counted.ErrorMessage);
         Assert.AreEqual(0u, counted.InvalidInput, "a live scan never fails on the record");
-        Assert.AreEqual(1UL, counted.InvalidFixupRecords);
-        Assert.AreEqual(1UL, result.InvalidFixupRecordCount);
+        Assert.AreEqual(1UL, counted.OmittedRecords);
+        Assert.AreEqual(1UL, result.OmittedRecordCount);
         Assert.DoesNotContain(corruptRecord, recordNumbers);
         Assert.Contains(corruptRecord - 1, recordNumbers);
         Assert.Contains(corruptRecord + 1, recordNumbers);
@@ -163,7 +163,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
             var result = Marshal.PtrToStructure<MftParseResult>(resultPointer);
             Assert.AreEqual("MFT record 0 has an invalid fixup", result.ErrorMessage);
             Assert.AreEqual(0UL, result.UsedRecords, "a rejected bootstrap record supplies no records");
-            Assert.AreEqual(0UL, result.InvalidFixupRecords, "record zero is never reached by the batch parser");
+            Assert.AreEqual(0UL, result.OmittedRecords, "record zero is never reached by the batch parser");
         }
         finally
         {
@@ -193,7 +193,7 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
         using var image = File.OpenHandle(imagePath);
         using var result = new MftResult(
             MFTLibNative.Hooks._parseMftRecordsWithProgress(image, false, 64, IntPtr.Zero, default));
-        Assert.AreEqual(0UL, result.InvalidFixupRecordCount, "the untouched image has no invalid fixup");
+        Assert.AreEqual(0UL, result.OmittedRecordCount, "the untouched image has no invalid fixup");
         return [.. result.ToRecords().Where(record => record.InUse).Select(record => record.RecordNumber)];
     }
 

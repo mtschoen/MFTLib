@@ -105,6 +105,7 @@ static class FragmentedNtfsImage
         BinaryPrimitives.WriteUInt32LittleEndian(attribute, 0x80);
         BinaryPrimitives.WriteUInt32LittleEndian(attribute[4..], (uint)length);
         attribute[8] = 1;
+        BinaryPrimitives.WriteInt64LittleEndian(attribute[0x18..], runs.Sum(run => run.Clusters) - 1L);
         BinaryPrimitives.WriteUInt16LittleEndian(attribute[0x20..], 0x40);
         BinaryPrimitives.WriteInt64LittleEndian(attribute[0x28..], fileSize);
         BinaryPrimitives.WriteInt64LittleEndian(attribute[0x30..], fileSize);

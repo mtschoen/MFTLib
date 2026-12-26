@@ -26,9 +26,9 @@ public partial class MftResultTests
         var invalidInputOffset = (int)Marshal.OffsetOf<MftParseResult>(nameof(MftParseResult.InvalidInput));
         Assert.AreEqual(entryStrideOffset + sizeof(uint), cancelledOffset);
         Assert.AreEqual(cancelledOffset + sizeof(uint), invalidInputOffset);
-        var invalidFixupOffset = (int)Marshal.OffsetOf<MftParseResult>(nameof(MftParseResult.InvalidFixupRecords));
-        Assert.AreEqual(invalidInputOffset + sizeof(uint), invalidFixupOffset);
-        Assert.AreEqual(invalidFixupOffset + sizeof(ulong), Marshal.SizeOf<MftParseResult>());
+        var omittedRecordsOffset = (int)Marshal.OffsetOf<MftParseResult>(nameof(MftParseResult.OmittedRecords));
+        Assert.AreEqual(invalidInputOffset + sizeof(uint), omittedRecordsOffset);
+        Assert.AreEqual(omittedRecordsOffset + sizeof(ulong), Marshal.SizeOf<MftParseResult>());
 
         // A native cancelled result carries the stride and the cancelled flag exactly where the
         // managed layout reads them.

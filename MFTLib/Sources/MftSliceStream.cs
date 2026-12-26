@@ -88,7 +88,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         }
 
         var result = _result ?? throw new InvalidOperationException("The parse stream was never started.");
-        return new MftSliceCompletion(checked((long)result.InvalidFixupRecordCount), _extensionDataSizes);
+        return new MftSliceCompletion(checked((long)result.OmittedRecordCount), _extensionDataSizes);
     }
 
     /// <summary>Stops a parse the consumer abandoned, waits for it, then releases the result and what it owns.</summary>

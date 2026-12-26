@@ -95,6 +95,10 @@ Each removed API is listed with its replacement.
 - A volume scan fails when the first `$DATA` attribute of the `$MFT`'s record 0 is named or does not start at the stream's first cluster, instead of numbering every record wrongly.
 - The parser validates each record's update sequence array before decoding it, so a record with an invalid fixup is never read as data.
 - Raw volume reads keep the sector alignment a noncached volume handle may require (destination address, offset and length), which Windows can impose on a volume handle even without `FILE_FLAG_NO_BUFFERING`.
+- A volume scan fails when a run list in the `$MFT` bootstrap does not name exactly the clusters of the VCN range its attribute declares or has a sparse run, instead of reading a partial or repeated `$MFT`.
+- A record whose resident `$DATA` value does not lie inside its attribute is treated as malformed, instead of reporting the declared length as the file's size.
+- A volume scan counts in `SkippedRecordCount` every allocated record it cannot decode, including one without the `FILE` signature or with a malformed attribute chain, instead of only invalid fixups.
+- A volume scan rejects an `$MFT` attribute list larger than the NTFS limit of 256 KiB, and can be cancelled while it follows the list's extension records.
 - `Microsoft.SourceLink.GitHub` 10.0.401 moves the transitive `Microsoft.Build.Tasks.Git` past CVE-2026-62900.
 
 ## 0.2.0

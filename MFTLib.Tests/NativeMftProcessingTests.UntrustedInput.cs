@@ -38,13 +38,34 @@ public partial class NativeMftProcessingTests
         return [.. bytes];
     }
 
+    // The clusters the encoded runs name, which a well-formed attribute's VCN range covers exactly.
+    static long NamedClusters(byte[] mappingPairs)
+    {
+        var total = 0UL;
+        for (var offset = 0; (mappingPairs[offset] & 0x0F) != 0;)
+        {
+            var countBytes = mappingPairs[offset] & 0x0F;
+            var deltaBytes = mappingPairs[offset] >> 4;
+            for (var index = 0; index < Math.Min(countBytes, sizeof(ulong)); index++)
+            {
+                total += (ulong)mappingPairs[offset + 1 + index] << (index * 8);
+            }
+
+            offset += 1 + countBytes + deltaBytes;
+        }
+
+        return (long)total;
+    }
+
     static int WriteNonResidentAttribute(byte[] data, int offset, byte typeCode, long fileSize,
-        byte[] mappingPairs)
+        byte[] mappingPairs, long lowestVcn = 0)
     {
         var length = (0x40 + mappingPairs.Length + 7) & ~7;
         data[offset] = typeCode;
         BitConverter.GetBytes(length).CopyTo(data, offset + 4);
         data[offset + 8] = 0x01;
+        BitConverter.GetBytes(lowestVcn).CopyTo(data, offset + 0x10);
+        BitConverter.GetBytes(lowestVcn + NamedClusters(mappingPairs) - 1).CopyTo(data, offset + 0x18);
         data[offset + 0x20] = 0x40;
         var sizeBytes = BitConverter.GetBytes(fileSize);
         Array.Copy(sizeBytes, 0, data, offset + 0x28, 8);
@@ -301,8 +322,7 @@ public partial class NativeMftProcessingTests
         WriteEndMarker(data, next);
         WriteFileRecord(data, ExtensionRecordOffset, 3, baseReference: MftReference);
         const int attribute = ExtensionRecordOffset + 0x38;
-        var length = WriteNonResidentAttribute(data, attribute, 0x80, 4096, EncodeRuns(runs));
-        BitConverter.GetBytes(256L).CopyTo(data, attribute + 0x10); // LowestVcn
+        var length = WriteNonResidentAttribute(data, attribute, 0x80, 4096, EncodeRuns(runs), lowestVcn: 256);
         WriteEndMarker(data, attribute + length);
 
         // Reads: boot sector, record 0, segment 2. The fourth read, the lookup of 1032, would fire the

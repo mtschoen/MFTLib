@@ -311,11 +311,15 @@ an opened input protects against a replaced path, not against a writer changing 
 lies after the fixed header and before the first sector's last word, holds exactly one entry per
 512-byte sector plus the sequence number, and every sector's last word equals that number. A record
 that fails is never decoded; on a file an allocated one fails the parse with
-`The dump contains an invalid MFT record fixup.`, on a live volume it is passed over and counted:
-the parse reports the allocated ones in `MftParseResult.invalidFixupRecords`, and the live scan's
+`The dump contains an invalid MFT record fixup.`, on a live volume it is passed over and counted.
+A live volume scan counts every allocated record it cannot decode the same way: one whose signature is
+not `FILE` (such as `BAAD`), and one, base or extension, with a malformed attribute or attribute chain.
+The parse reports them in `MftParseResult.omittedRecords`, and the live scan's
 slice source reports that count in its completion (`MftSliceCompletion.RecordsOmitted`), which the
 row writer adds to the block write's skipped count and so to `RootBlockStatus.SkippedRecordCount`,
-so no record disappears without a trace. A live volume's record zero is the exception: its decoded
+so no record the scan cannot decode disappears without a trace. An in-use base record that decodes but has
+no Win32 or POSIX name, of its own or from an extension record, has no row and is not counted. A live
+volume's record zero is the exception: its decoded
 `$DATA` runs locate every other record, so an invalid fixup there fails the scan with
 `MFT record 0 has an invalid fixup` before any attribute is read.
 
@@ -388,10 +392,21 @@ file's clusters. Each of these fails the scan with its own reason:
 References for other attribute types or named
 streams are not read because they contribute no runs to the `$MFT`'s unnamed data stream.
 
+Every run list the bootstrap decodes (record zero's `$DATA`, each extension extent and a nonresident
+`$ATTRIBUTE_LIST`) must name exactly the clusters from its attribute's lowest to its highest VCN, and
+none of its runs may be sparse; a list that ends early, runs long or has a sparse run is not used, and
+the scan fails. The one exception is an attribute whose lowest and highest VCN are both zero: on disk a sole
+extent may leave them so whatever it maps (the Linux NTFS driver skips the comparison then too), so its
+runs are used without it. The attribute list must also start at VCN zero. A nonresident list declaring more than
+256 KiB, the NTFS limit, fails the scan with `The MFT attribute list is larger than NTFS allows`, and
+the walk over the extension records it names checks the caller's cancellation before each one.
+
 ### Extension data sizes
 
 The native scan collects unnamed `$DATA` sizes from allocated extension records, using only the
-nonresident extent whose lowest VCN is zero or a resident value. After all slices and read chunks
+nonresident extent whose lowest VCN is zero or a resident value. A resident value, in a base or an
+extension record, must lie past the attribute header and inside its attribute; otherwise the record is
+malformed and gives neither a row nor a size. After all slices and read chunks
 merge, it fills size-unknown non-directory base rows whose sequence number matches the extension's
 base reference. Known sizes are preserved; freed, stale, named-stream and malformed extensions
 cannot donate sizes. A whole-result parse finishes this fix-up before managed code reads its first

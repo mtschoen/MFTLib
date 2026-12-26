@@ -90,9 +90,10 @@ struct MftParseResult {
     // unsupported record size, a partial final record, an invalid fixup on an allocated record, or
     // input that could not be read completely.
     uint32_t invalidInput;
-    // Allocated FILE records a volume scan passed over because their fixup was invalid. They have
-    // no row in the result. Always 0 for a file input, where one such record fails the parse.
-    uint64_t invalidFixupRecords;
+    // Allocated record slots a volume scan passed over because it could not decode them: a signature other
+    // than FILE, an invalid fixup, or a malformed attribute or attribute chain. They have no row in the
+    // result. Always 0 for a file input, where an invalid fixup fails the parse and the rest are not counted.
+    uint64_t omittedRecords;
 };
 
 // The $DATA size an allocated extension record carries for its base record. A streaming parse
