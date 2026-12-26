@@ -7,7 +7,8 @@ public sealed partial class FileIndex
     ///     is connected and the start request is written. An already running watch remains running.
     ///     A source without a watch or a root without an MFT-backed block is NotApplicable and
     ///     records no request. A refused or failed start is Failed and retains the watch request
-    ///     for rescan recovery, except when the caller cancels it.
+    ///     for rescan recovery. Cancelling a start ends only that call; it withdraws the request when no
+    ///     other start on it is pending or has ever ended without being cancelled.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>

@@ -8,13 +8,18 @@ public sealed partial class FileIndex
     /// <summary>
     ///     One admitted watch request, stored in its scan's request map and compared by reference only: each
     ///     admission after a withdrawal is a new object, so a start's cancellation cleanup withdraws the view's
-    ///     request only while it is still the one that start admitted and no sibling start remains on it.
+    ///     request only while it is still the one that start admitted, no sibling start remains on it and none has
+    ///     settled on it.
     /// </summary>
     internal sealed class WatchRequest
     {
         internal int PendingStarts { get; set; }
-        internal VolumeScan.ConsumerStart? ActiveStart { get; set; }
-        internal VolumeScan.ConsumerStart? RetainedStart { get; set; }
+
+        /// <summary>
+        ///     Whether any start on this request ended other than by cancellation, a failed or refused one included.
+        ///     Never cleared: from then on only a stop or the view's disposal withdraws the request for its consumer.
+        /// </summary>
+        internal bool HasSettledStart { get; set; }
     }
 
     internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)

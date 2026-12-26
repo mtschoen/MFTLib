@@ -73,7 +73,7 @@ public sealed partial class FileIndex
                 view.WithdrawalDrain = null;
                 if (Current is { IsHealthyRunning: true })
                 {
-                    request.RetainedStart = request.ActiveStart;
+                    request.HasSettledStart = true;
                     return Task.CompletedTask;
                 }
                 if (_consumerStart is null)
@@ -87,7 +87,6 @@ public sealed partial class FileIndex
                     start = _consumerStart;
                 }
 
-                request.ActiveStart = start;
                 request.PendingStarts++;
             }
             return AwaitConsumerStartAsync(view, request, start, cancellationToken);
@@ -127,27 +126,25 @@ public sealed partial class FileIndex
                         throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
                     }
 
-                    request.RetainedStart = start;
+                    request.HasSettledStart = true;
                 }
             }
             catch (OperationCanceledException) when (wait is { IsCancellationRequested: true } && !IsClosing)
             {
                 released = true;
-                await WithdrawViewForDisposalAsync(view, request, start).ConfigureAwait(false);
+                await WithdrawViewForDisposalAsync(view, request).ConfigureAwait(false);
                 throw;
             }
             finally
             {
                 if (!released)
                 {
+                    // The attempt itself failed. A request already withdrawn is never consulted again, so
+                    // marking it changes nothing.
                     lock (StateLock)
                     {
                         request.PendingStarts--;
-                        if (!IsClosing && wait is { IsCancellationRequested: false } &&
-                            _requests.TryGetValue(view, out var current) && ReferenceEquals(current, request))
-                        {
-                            request.RetainedStart = start;
-                        }
+                        request.HasSettledStart = true;
                     }
                 }
 

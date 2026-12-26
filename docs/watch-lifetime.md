@@ -11,8 +11,10 @@ Publication reads each waiter's own token and its view's disposed flag under the
 callbacks: when every waiter is cancelled or disposed, the rescan cancels and keeps the snapshot and watch.
 Each view's watch request is an object admitted by its first start after a withdrawal. Concurrent starts on the same
 view join that request and count their pending starts on it. A cancelled start ends only its own wait with its own
-`OperationCanceledException` and withdraws that request only when it is still the view's current request and no sibling
-start on that view remains pending or already settled without cancelling. A start whose request was stopped meanwhile
+`OperationCanceledException` and withdraws that request only when it is still the view's current request, no sibling
+start on it remains pending and no start on it ever settled without cancelling. Once any start on the request has
+settled, a failed or refused one included, a cancelled start never withdraws it, whichever attempt either joined; only
+a stop or the view's disposal does. A start whose request was stopped meanwhile
 still ends with `OperationCanceledException` (returned as a `Failed` result unless the caller's own token was cancelled)
 even when another view carries the shared start to readiness.
 Automatic recovery is one ticket per scan and does not join manual requests.
@@ -129,10 +131,11 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the one store of membership; each key's value is the request object its start admitted. A
       consumer start sets it before invoking the source, and it stays set when the source throws
       or when the start is refused because the block's journal cursor cannot be resumed; stop,
-      disposal and the last pending start its own caller cancelled clear only that view's request; when concurrent
-      starts share one view's request, cancelling one ends only that wait with its own `OperationCanceledException`
-      and leaves the request intact while any sibling start on that view remains pending or already settled without
-      cancelling. The scan's watch is wanted exactly
+      disposal and the cancellation of the last pending start on a request no start has settled on clear only that
+      view's request. Cancelling any other start ends only that wait with its own `OperationCanceledException`: a
+      request with a sibling start pending, or on which any earlier start settled without cancelling (a failed or
+      refused one included), stays, so a recovery or rescan still restarts the watch. The attempt a cancelled start
+      leaves behind runs on for the request. The scan's watch is wanted exactly
       while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
       `OperationCanceledException` and records nothing. A second start joins readiness without another source call and
       increments the request's pending-start count. An attempt can be joined only until its readiness is decided: the

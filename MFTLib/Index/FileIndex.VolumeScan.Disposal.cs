@@ -8,12 +8,11 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
-        ///     <paramref name="request" /> and <paramref name="start" /> it joined, decrementing its
-        ///     pending-start count and withdrawing only when that request is still current and no
-        ///     sibling start remains on it or settled without cancelling. Disposal passes none.
+        ///     <paramref name="request" /> it joined, decrementing its pending-start count and withdrawing
+        ///     only when that request is still current, no sibling start remains on it and no start on it
+        ///     ever settled without cancelling. Disposal passes none.
         /// </summary>
-        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null,
-            ConsumerStart? start = null)
+        internal Task WithdrawViewForDisposalAsync(IndexView view, WatchRequest? request = null)
         {
             WatchHandoff handoff;
             lock (StateLock)
@@ -30,9 +29,7 @@ public sealed partial class FileIndex
                             return Task.CompletedTask;
                         }
 
-                        if (!view.IsDisposed &&
-                            (request.PendingStarts > 0 ||
-                             (start is not null && ReferenceEquals(request.RetainedStart, start))))
+                        if (!view.IsDisposed && (request.PendingStarts > 0 || request.HasSettledStart))
                         {
                             return Task.CompletedTask;
                         }
