@@ -137,8 +137,6 @@ public class PublicMemberCallerTests
         string.Join(Environment.NewLine, members.Select(member => "  " + member.Display));
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
-    [TestCategory("OsSpecific")]
     public void EveryPublicMember_HasASampleOrReasonedConsumerCaller()
     {
         var samplePaths = GateSamplePaths(AppContext.BaseDirectory);

@@ -1036,8 +1036,8 @@ list covers the `const` fields the compiler inlines, which leave no IL reference
 requires it to equal the literal fields the library metadata declares, in both directions. An entry
 that names no member, or whose member gained a sample use, fails the gate.
 
-The full gate runs on Windows only (`[OSCondition]`), and a missing `SampleProgram.Watch.dll`
-there fails the test. Controls run on every platform and assert
+The full gate runs on every platform, and a missing `SampleProgram.Watch.dll`
+fails the test. Controls assert
 member identity, never counts: the real sample references with one known member removed must
 report exactly that member; `MFTLib.Tests/CallerGateFixtureCaller.cs`, whose compiled but uninvoked method
 references the launcher-and-timeout `BrokerSession` constructor, must be found by

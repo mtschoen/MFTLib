@@ -6,7 +6,7 @@ namespace MFTLib.Tests;
 
 [TestClass]
 [DoNotParallelize]
-public class ElevatedEntryPointTests
+public partial class ElevatedEntryPointTests
 {
     static readonly TempDirectory InvalidDiagnosticsOwner = new("Invalid diagnostics", create: false);
     static readonly TempDirectory ClientDiagnosticsOwner = new("Client diagnostics", create: false);
@@ -90,8 +90,13 @@ public class ElevatedEntryPointTests
     }
 
     [TestMethod]
-    [DynamicData(nameof(ClientDiagnosticsPathKinds))]
-    public async Task RunBrokerIfRequested_BrokerModeWithDiagFlag_EnablesDiagnostics(bool extendedLength, string directoryName)
+    public Task RunBrokerIfRequested_BrokerModeWithDiagFlag_EnablesDiagnostics()
+    {
+        return AssertDiagFlagEnablesDiagnosticsAsync(extendedLength: false, directoryName: "", _ => { });
+    }
+
+    async Task AssertDiagFlagEnablesDiagnosticsAsync(bool extendedLength, string directoryName,
+        Action<string> assertWhileBrokerLogIsOpen)
     {
         var runner = new RecordingRunner();
         using var directoryOwner = new TempDirectory("Elevated child diagnostics");
@@ -118,11 +123,7 @@ public class ElevatedEntryPointTests
             Assert.AreEqual(suppliedPath, BrokerDiagnostics.ClientLogPath);
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "diag-enabled-check");
             await BrokerDiagnostics.FlushAsync(CancellationToken.None);
-            if (OperatingSystem.IsWindows())
-            {
-                Assert.ThrowsExactly<IOException>(() => File.Move(brokerPath, brokerPath + ".moved"),
-                    "The active broker log must remain owned by its original handle.");
-            }
+            assertWhileBrokerLogIsOpen(brokerPath);
             BrokerDiagnostics.Log(BrokerDiagnostics.ControlChannel, "second-broker-record");
             await BrokerDiagnosticsTestSupport.DrainAsync();
             File.Move(brokerPath, brokerPath + ".moved");
@@ -158,22 +159,14 @@ public class ElevatedEntryPointTests
         }
     }
 
-    public static IEnumerable<object[]> ClientDiagnosticsPathKinds()
-    {
-        yield return [false, ""];
-        if (OperatingSystem.IsWindows())
-        {
-            yield return [true, ""];
-            foreach (var directoryName in new[] { "NUL", "CON", "COM1", "NUL.txt", "LPT\u00b9" })
-            {
-                yield return [true, directoryName];
-            }
-        }
-    }
-
     [TestMethod]
     [DynamicData(nameof(InvalidDiagnosticsArguments))]
     public void RunBrokerIfRequested_InvalidDiagnosticsPath_HandlesModeWithoutRunningBroker(string[] arguments)
+    {
+        AssertInvalidDiagnosticsPathIsRefused(arguments);
+    }
+
+    static void AssertInvalidDiagnosticsPathIsRefused(string[] arguments)
     {
         var runner = new RecordingRunner();
         Directory.CreateDirectory(Path.Combine(InvalidDiagnosticsDirectory, BrokerDiagnostics.LogFileName));
@@ -204,35 +197,6 @@ public class ElevatedEntryPointTests
         foreach (var path in paths)
         {
             yield return [new[] { "--broker", "--diag", "--diag-log", path }];
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            var extendedDirectory = @"\\?\" + InvalidDiagnosticsDirectory;
-            yield return [new[] { "--broker", "--diag", "--diag-log",
-                Path.Combine(extendedDirectory, "..", BrokerDiagnostics.LogFileName) }];
-            yield return [new[] { "--broker", "--diag", "--diag-log",
-                Path.Combine(extendedDirectory, "bad?directory", BrokerDiagnostics.LogFileName) }];
-            yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, new string('a', 40000), BrokerDiagnostics.LogFileName) }];
-            foreach (var reservedName in new[] { "NUL", "CON", "COM1", "NUL.txt", "PRN", "AUX", "LPT9", "COM3", "con", "Aux.txt", "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b3", "CONIN$", "CONOUT$", "CONOUT$.txt" })
-            {
-                yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(InvalidDiagnosticsDirectory, reservedName, BrokerDiagnostics.LogFileName) }];
-            }
-
-            foreach (var root in new[]
-                     {
-                         @"\\.\NUL", @"\\.\CON", @"\\.\pipe\x", @"\\.\PhysicalDrive0",
-                         @"\\.\GLOBALROOT\Device\HarddiskVolume1", @"\\server\share", @"\\?\UNC\server\share",
-                         @"\\?\GLOBALROOT\Device\HarddiskVolume1", @"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}",
-                         @"\??\C:", "//./NUL", "//server/share", "//?/UNC/server/share", "//?/C:"
-                     })
-            {
-                yield return [new[] { "--broker", "--diag", "--diag-log", root + @"\" + BrokerDiagnostics.LogFileName }];
-            }
-
-            yield return [new[] { "--broker", "--diag", "--diag-log", "C:relative.log" }];
-            yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad|name.log") }];
-            yield return [new[] { "--broker", "--diag", "--diag-log", Path.Combine(Path.GetTempPath(), "bad?directory", "broker-diagnostics.ui.log") }];
         }
     }
 
@@ -309,8 +273,12 @@ public class ElevatedEntryPointTests
     }
 
     [TestMethod]
-    [DynamicData(nameof(OccupiedDiagnosticsTargets))]
-    public async Task RunBrokerIfRequested_OccupiedBrokerLog_IsNotWritten_Issue780(string kind)
+    public Task RunBrokerIfRequested_OccupiedBrokerLog_IsNotWritten_Issue780()
+    {
+        return AssertOccupiedBrokerLogIsNotWrittenAsync("regular-file");
+    }
+
+    async Task AssertOccupiedBrokerLogIsNotWrittenAsync(string kind)
     {
         using var directoryOwner = new TempDirectory("BrokerDiagOccupied");
         var directory = directoryOwner.Path;
@@ -348,20 +316,6 @@ public class ElevatedEntryPointTests
         {
             await BrokerDiagnosticsTestSupport.DrainAsync();
             BrokerDiagnostics.Dependencies.ResetToDefaults();
-        }
-    }
-
-    public static IEnumerable<object[]> OccupiedDiagnosticsTargets()
-    {
-        yield return ["regular-file"];
-        if (OperatingSystem.IsWindows())
-        {
-            yield return ["hardlink"];
-        }
-        else
-        {
-            yield return ["symbolic-link"];
-            yield return ["dangling-symbolic-link"];
         }
     }
 
