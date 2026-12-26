@@ -48,7 +48,6 @@ try {
     $expectedProject = Join-Path $directory 'MFTLib.Tests/MFTLib.Tests.csproj'
     $expectedSharedArgs = @(
         'test', $expectedProject, '--no-build', '-c', 'Release', '-p:Platform=x64',
-        '--filter', 'TestCategory!=RequiresAdmin&TestCategory!=DumpFile',
         '--results-directory', $results,
         '--logger', 'trx;LogFileName=tests.trx',
         '--verbosity', 'quiet',
@@ -72,6 +71,8 @@ try {
             @{ Name = 'default: test failed'; NoCoverage = $false; Report = $passingTrx.Replace('failed="0"', 'failed="1"').Replace('Completed', 'Failed'); WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
             @{ Name = 'default: run aborted'; NoCoverage = $false; Report = $passingTrx.Replace('Completed', 'Aborted'); WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
             @{ Name = 'default: stale passing TRX'; NoCoverage = $false; Report = ''; WriteCobertura = $true; DotnetExit = 1; Expected = 1 },
+            @{ Name = 'core: passing run'; Selection = 'Core'; Filter = 'TestCategory!=OsSpecific&TestCategory!=RequiresAdmin&TestCategory!=DumpFile'; NoCoverage = $false; Report = $passingTrx; WriteCobertura = $true; DotnetExit = 0; Expected = 0; CoberturaKept = $true },
+            @{ Name = 'os-specific: passing run'; Selection = 'OsSpecific'; Filter = 'TestCategory=OsSpecific&TestCategory!=RequiresAdmin&TestCategory!=DumpFile'; NoCoverage = $true; Report = $passingTrx; WriteCobertura = $false; DotnetExit = 0; Expected = 0 },
             @{ Name = 'no-coverage: passing run'; NoCoverage = $true; Report = $passingTrx; WriteCobertura = $false; DotnetExit = 0; Expected = 0 },
             @{ Name = 'no-coverage: nonzero exit with passing TRX'; NoCoverage = $true; Report = $passingTrx; WriteCobertura = $false; DotnetExit = 7; Expected = 7 },
             @{ Name = 'no-coverage: nonzero exit with stale TRX/Cobertura'; NoCoverage = $true; Report = ''; WriteCobertura = $false; DotnetExit = 3; Expected = 3 }
@@ -81,11 +82,14 @@ try {
             Set-Content $trx $passingTrx
             Set-Content $cobertura '<coverage />'
             $launcherArguments = if ($case.NoCoverage) { @{ NoCoverage = $true } } else { @{} }
+            if ($case.Selection) { $launcherArguments.Selection = $case.Selection }
+            $expectedFilter = if ($case.Filter) { $case.Filter } else { 'TestCategory!=RequiresAdmin&TestCategory!=DumpFile' }
             & (Join-Path $directory 'run-tests.ps1') @launcherArguments
             Assert-Equal $LASTEXITCODE $case.Expected $case.Name
             Assert-Equal $captured.CoberturaExistedBeforeDotnet $false "$($case.Name): stale Cobertura cleared before dotnet test"
             Assert-Equal $captured.TrxExistedBeforeDotnet $false "$($case.Name): stale TRX cleared before dotnet test"
             Assert-Equal $captured.ExpectQueryTests '0' "$($case.Name): MFTLIB_EXPECT_QUERY_TESTS"
+            Assert-Equal ($captured.Args[[array]::IndexOf($captured.Args, '--filter') + 1]) $expectedFilter "$($case.Name): filter"
             foreach ($sharedArg in $expectedSharedArgs) {
                 Assert-Equal ($captured.Args -ccontains $sharedArg) $true "$($case.Name): shared arg $sharedArg"
             }
@@ -101,7 +105,7 @@ try {
                 Assert-Equal ($captured.Args -ccontains "-p:CoverletOutput=$cobertura") $true "$($case.Name): CoverletOutput"
                 Assert-Equal $captured.ShutdownTimeout '120000' "$($case.Name): shutdown timeout extended"
                 if ($case.Expected -eq 0) {
-                    Assert-Equal (Test-Path -LiteralPath $cobertura) $false 'failed coverage is not published'
+                    Assert-Equal (Test-Path -LiteralPath $cobertura) ([bool]$case.CoberturaKept) "$($case.Name): only collected coverage is published"
                 }
             }
         }
@@ -301,50 +305,11 @@ try {
             }
         }.GetNewClosure()
     }
-    $selectionStatus = @{ context='pr-crew/coverage'; status='success'; description='95.00% line coverage (pull request selection)' }
+    $selectionStatus = @{ context='pr-crew/coverage'; status='success'; description='95.00% line coverage (pull request selection, Linux)' }
     $nightlyStatus = @{ context='pr-crew/coverage'; status='success'; description='96.95% line coverage' }
     Assert-Equal (Get-MainCoverageBaseline (New-StatusApi @($selectionStatus, $nightlyStatus))) (96.95d) 'nightly baseline skips selection statuses'
     Assert-Throws { Get-MainCoverageBaseline (New-StatusApi @($selectionStatus)) } 'baseline'
 
-    # Pull request and merge-train push runs: the selection's managed coverage alone (no comparison with main), always posted as
-    # success, whatever the number.
-    $cobertura = Join-Path $directory 'selection.cobertura.xml'
-    $stepSummary = Join-Path $directory 'step-summary.md'
-    foreach ($case in @(
-        @{ Name='high'; Line='0.9512'; Outcome='success'; Description='95.12% line coverage (pull request selection)' },
-        @{ Name='low'; Line='0.40'; Outcome='success'; Description='40.00% line coverage (pull request selection)' },
-        @{ Name='tests failed'; Line='0.95'; Outcome='failure'; Description='coverage unavailable: tests failure' }
-    )) {
-        "<coverage line-rate=`"$($case.Line)`" branch-rate=`"0.9`"><packages/></coverage>" | Set-Content -LiteralPath $cobertura
-        Remove-Item -LiteralPath $stepSummary -ErrorAction SilentlyContinue
-        $posted.Clear()
-        $code = Publish-AdvisoryCoverage $cobertura $case.Outcome 'https://example.test/run' $postStatus $stepSummary
-        Assert-Equal $code 0 "$($case.Name) exit code"
-        Assert-Equal $posted.Count 1 "$($case.Name) single POST"
-        Assert-Equal $posted[0].context 'pr-crew/coverage' "$($case.Name) context"
-        Assert-Equal $posted[0].state 'success' "$($case.Name) state"
-        Assert-Equal $posted[0].description $case.Description "$($case.Name) description"
-        Assert-Equal $posted[0].target_url 'https://example.test/run' "$($case.Name) target URL"
-        if ((Get-Content -LiteralPath $stepSummary -Raw) -notlike '*Managed coverage, pull request selection (advisory)*') {
-            throw "$($case.Name) step summary missing"
-        }
-    }
-    Assert-Equal ((Get-Content -LiteralPath $stepSummary -Raw) -like '*coverage unavailable: tests failure*') $true 'failed tests summary'
-    foreach ($broken in @('<coverage line-rate="1.5" branch-rate="0.9"/>', '<other/>', 'not xml')) {
-        $broken | Set-Content -LiteralPath $cobertura
-        $posted.Clear()
-        Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $postStatus '') 0 'unreadable report exit code'
-        Assert-Equal $posted[0].state 'success' 'unreadable report state'
-        if ($posted[0].description -notlike 'coverage unavailable: *' -or $posted[0].description -match '%') {
-            throw "Unreadable report posted a measurement: $($posted[0].description)"
-        }
-    }
-    Remove-Item -LiteralPath $cobertura
-    $posted.Clear()
-    Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $postStatus '') 0 'missing report exit code'
-    Assert-Equal ($posted[0].description -like 'coverage unavailable: *') $true 'missing report description'
-    "<coverage line-rate=`"0.95`" branch-rate=`"0.9`"/>" | Set-Content -LiteralPath $cobertura
-    Assert-Equal (Publish-AdvisoryCoverage $cobertura 'success' 'url' $failedPost '') 1 'advisory POST failure'
     # The Windows launchers above observe the timeout in their dotnet stubs. Exercise the Linux entry point
     # with command doubles and observe the environment at its test-host boundary as well.
     $linuxRoot = Join-Path $directory 'linux coverage'

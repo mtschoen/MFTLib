@@ -3,6 +3,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+import workflow_core
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,15 +70,16 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual([], self.check(renamed))
 
-    def test_windows_installs_the_workflow_parser_prerequisite(self):
+    def assert_rejected(self, workflow, expected):
+        failures = self.check(workflow)
+        self.assertTrue(any(expected in failure for failure in failures), failures)
+
+    def test_the_core_installs_the_workflow_parser_prerequisite(self):
         mutated = self.mutated_workflow()
-        windows_steps = mutated["jobs"]["windows"]["steps"]
-        mutated["jobs"]["windows"]["steps"] = [
-            step
-            for step in windows_steps
-            if step.get("name") != "Install the workflow parser prerequisite"
-        ]
-        self.assertTrue(any("PyYAML" in failure for failure in self.check(mutated)))
+        tool.step(mutated["jobs"]["core"], "Install the workflow parser prerequisite")[
+            "run"
+        ] = "true"
+        self.assert_rejected(mutated, "PyYAML")
 
     def test_debug_inspection_must_include_every_scanner_project(self):
         mutated = self.mutated_workflow()
@@ -89,7 +91,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(any("project" in failure for failure in self.check(mutated)))
 
     def test_job_conditions_are_invariants(self):
-        for name in ("windows", "linux", "docs"):
+        for name in ("core", "windows", "linux", "linux-package", "docs"):
             with self.subTest(name=name):
                 mutated = self.mutated_workflow()
                 mutated["jobs"][name]["if"] = "true"
@@ -99,7 +101,7 @@ class WorkflowTests(unittest.TestCase):
         mutations = (
             ("windows", "Setup MSBuild", "if", "true", "skip_build"),
             (
-                "linux",
+                "core",
                 "Upload test timings",
                 "if",
                 "steps.changed-files.outputs.skip_build != 'true'",
@@ -194,30 +196,112 @@ class WorkflowTests(unittest.TestCase):
             any("path filters" in failure for failure in self.check(mutated))
         )
 
-    def test_windows_cache_and_main_conditions_are_complete(self):
-        mutated = self.mutated_workflow()
-        environment = tool.step(mutated["jobs"]["windows"], "Run tests")["env"]
-        environment["NATIVE_CACHE_HIT"] = (
-            "${{ steps.native-cache.outputs.cache-hit == 'true' }}"
-        )
-        environment["NO_COVERAGE"] = "${{ github.ref == 'refs/heads/main' }}"
-        self.assertTrue(
-            any("Windows test" in failure for failure in self.check(mutated))
-        )
+    def test_windows_test_command_is_an_invariant(self):
+        mutations = {
+            "cache condition": ("env", "outcome == 'success' && ", ""),
+            "selection": ("run", "'OsSpecific'", "'All'"),
+            "cache argument": ("run", "$testArguments += '-NativeOutputSupplied'", ""),
+        }
+        for name, (key, old, new) in mutations.items():
+            with self.subTest(name=name):
+                mutated = self.mutated_workflow()
+                run_step = tool.step(
+                    mutated["jobs"]["windows"],
+                    "Run the operating-system-specific tests",
+                )
+                if key == "env":
+                    old = "steps.native-cache.outputs." + old
+                    values = run_step["env"]
+                    key = "NATIVE_CACHE_HIT"
+                else:
+                    values = run_step
+                self.assertIn(old, values[key])
+                values[key] = values[key].replace(old, new)
+                self.assert_rejected(mutated, "Windows test")
 
-    def test_windows_cache_and_main_coverage_arguments_are_invariants(self):
+    def test_display_names_are_invariants(self):
+        for name in ("core", "windows", "linux"):
+            with self.subTest(name=name):
+                mutated = self.mutated_workflow()
+                del mutated["jobs"][name]["name"]
+                self.assert_rejected(mutated, f"{name} display name")
+
+    def test_the_core_runs_on_any_system(self):
+        mutations = (
+            ("Run the core tests", "shell", "pwsh", "shell"),
+            ("Test the added-lines report script", "shell", None, "shell"),
+            ("Setup MSBuild", "if", workflow_core.FULL_RUN, "runner.os"),
+            (
+                "Test the coverage floor tool",
+                "run",
+                "python3 -B tools/test_coverage_floor.py",
+                "python3",
+            ),
+        )
+        for name, key, value, expected in mutations:
+            with self.subTest(name=name):
+                mutated = self.mutated_workflow()
+                tool.step(mutated["jobs"]["core"], name)[key] = value
+                self.assert_rejected(mutated, expected)
         mutated = self.mutated_workflow()
-        run_step = tool.step(mutated["jobs"]["windows"], "Run tests")
-        run_step["run"] = run_step["run"].replace(
-            "if ($env:NATIVE_CACHE_HIT -eq 'true') { $testArguments += '-NativeOutputSupplied' }",
-            "",
+        mutated["jobs"]["core"]["runs-on"] = "ubuntu-latest"
+        self.assert_rejected(mutated, "core runner label")
+
+    def test_the_core_test_run_is_an_invariant(self):
+        mutations = (
+            ("Run the core tests", "(--coverage)", "()", "core test command"),
+            (
+                "Run the core tests",
+                "scripts/run-tests-core.sh",
+                "scripts/run-tests-linux.sh",
+                "core test command",
+            ),
+            ("Fail on a skipped core test", "skipped", "passed", "skipped-test check"),
         )
-        run_step["run"] = run_step["run"].replace(
-            "if ($env:NO_COVERAGE -eq 'true') { $testArguments += '-NoCoverage' }", ""
+        for name, old, new, expected in mutations:
+            with self.subTest(name=name, old=old):
+                mutated = self.mutated_workflow()
+                item = tool.step(mutated["jobs"]["core"], name)
+                self.assertIn(old, item["run"])
+                item["run"] = item["run"].replace(old, new)
+                self.assert_rejected(mutated, expected)
+
+    def test_the_core_shares_the_satellites_cache_entries(self):
+        for system in ("Windows", "Linux"):
+            with self.subTest(system=system):
+                mutated = self.mutated_workflow()
+                cache = tool.step(
+                    mutated["jobs"]["core"],
+                    f"Cache the native build output ({system})",
+                )
+                cache["with"]["path"] = "elsewhere"
+                self.assert_rejected(mutated, f"{system} native cache entry")
+
+    def test_exactly_the_core_posts_advisory_coverage(self):
+        mutated = self.mutated_workflow()
+        status = tool.step(mutated["jobs"]["core"], "Post advisory coverage status")
+        mutated["jobs"]["windows"]["steps"].append(copy.deepcopy(status))
+        self.assert_rejected(mutated, "advisory coverage publishers")
+        for old in ("always() && ", " || (github.event_name == 'push'"):
+            with self.subTest(old=old):
+                mutated = self.mutated_workflow()
+                status = tool.step(
+                    mutated["jobs"]["core"], "Post advisory coverage status"
+                )
+                self.assertIn(old, status["if"])
+                status["if"] = status["if"].replace(old, " && (")
+                self.assert_rejected(mutated, "always()")
+
+    def test_added_lines_and_timings_follow_the_core(self):
+        mutated = self.mutated_workflow()
+        mutated["jobs"]["added-lines"]["needs"] = ["windows"]
+        self.assert_rejected(mutated, "['core']")
+        mutated = self.mutated_workflow()
+        report = tool.step(
+            mutated["jobs"]["core"], "Write test timings even if tests failed"
         )
-        self.assertTrue(
-            any("Windows test" in failure for failure in self.check(mutated))
-        )
+        report["env"]["JOB_CONTEXT"] = "core"
+        self.assert_rejected(mutated, "Test (core)")
 
 
 if __name__ == "__main__":

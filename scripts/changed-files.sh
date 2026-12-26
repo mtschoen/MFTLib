@@ -6,7 +6,7 @@
 changed_files_all_path_scopes=(
     preflight-tests build-script aislop-tests coverage-child coverage-status
     generate-test-report release-offline init sync linux-package-tests init-pester benchmark-report native-build-cache
-    nightly-alert added-lines verified-tree linux-package-build
+    nightly-alert added-lines verified-tree core-tools linux-package-build
 )
 
 # Pairs of a case-sensitive glob ("*" also matches "/") and the scope it selects. A path collects every
@@ -20,8 +20,10 @@ changed_files_path_scope_rules=(
     'scripts/ci-preflight.tests.*.sh' all
     'tools/ci-preflight.sh' all
     'scripts/ci-post-clean-destructive.ps1' preflight-tests
+    'scripts/ci-post-clean-destructive.tests.sh' preflight-tests
     'tools/check_workflow.py' preflight-tests
     'tools/workflow_steps.py' preflight-tests
+    'tools/workflow_core.py' preflight-tests
     'tools/test_check_workflow.py' preflight-tests
     'scripts/build-windows.ps1' build-script
     'scripts/build-windows.tests.ps1' build-script
@@ -60,6 +62,7 @@ changed_files_path_scope_rules=(
     'scripts/test-coverage-status.ps1' coverage-status
     'scripts/test-assertions.ps1' coverage-status
     'scripts/run-coverage.ps1' coverage-status
+    'scripts/run-tests.ps1' coverage-status
     'scripts/coverage-linux.sh' coverage-status
     'MFTLib.Tests/MFTLib.Tests.csproj' coverage-status
     'tools/generate_test_report.py' generate-test-report
@@ -134,6 +137,15 @@ changed_files_path_scope_rules=(
     'MFTLibNative/*' native-build-cache
     'tools/verified_tree.py' verified-tree
     'tools/test_verified_tree.py' verified-tree
+    'scripts/run-tests-core.sh' core-tools
+    'scripts/run-tests-core.tests.sh' core-tools
+    'scripts/run-tests-linux.sh' core-tools
+    'scripts/build-linux.sh' core-tools
+    'tools/trx_outcomes.py' core-tools
+    'tools/test_trx_outcomes.py' core-tools
+    'tools/core-skipped-tests.txt' core-tools
+    'tools/post_advisory_coverage.py' core-tools
+    'tools/test_post_advisory_coverage.py' core-tools
     'MFTLib/*' linux-package-build
     'MFTLib.Tests/*' linux-package-build
     'MFTLibTestExtensions/*' linux-package-build

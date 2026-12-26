@@ -4,6 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
+import workflow_core
 import workflow_steps
 import yaml
 
@@ -87,15 +88,10 @@ def check_changed_files(checks, jobs):
         "Windows steps before changed-files must be unconditional",
     )
     equal(
-        "python -m pip install PyYAML==6.0.3",
-        run(jobs, "windows", "Install the workflow parser prerequisite"),
-        "Windows PyYAML prerequisite",
-    )
-    equal(
         "bash scripts/check-linux-native.tests.sh",
         run(jobs, "linux-package", "Test Linux native acceptance checks"),
     )
-    for name in ("windows", "linux", "linux-package"):
+    for name in ("core", "windows", "linux", "linux-package"):
         job = jobs[name]
         detector_steps = [
             item for item in job["steps"] if item.get("id") == "changed-files"
@@ -108,6 +104,10 @@ def check_changed_files(checks, jobs):
                 for item in job["steps"]
             ),
         )
+        for obsolete in ("check_files()", "git fetch", "git diff", "-notmatch"):
+            absent(str(job), obsolete)
+        if name == "core":
+            continue
         package_guard = (
             " && steps.changed-files.outputs.run_linux_package_build != 'false'"
             if name == "linux-package"
@@ -121,8 +121,6 @@ def check_changed_files(checks, jobs):
             cache.get("if"),
         )
         equal("./.gitea/actions/native-build-cache", cache.get("uses"))
-        for obsolete in ("check_files()", "git fetch", "git diff", "-notmatch"):
-            absent(str(job), obsolete)
 
 
 def check_coverage_jobs(checks, jobs):
@@ -246,7 +244,7 @@ def check_native_cache(checks, workflow, cache_action):
         for item in job["steps"]
         if item.get("uses") == "./.gitea/actions/native-build-cache"
     ]
-    equal(5, len(cache_uses))
+    equal(7, len(cache_uses))
     direct_uses = [
         item
         for job in workflow["jobs"].values()
@@ -260,32 +258,26 @@ def check_native_cache(checks, workflow, cache_action):
 def check_ordinary_jobs(checks, jobs):
     equal, contains, absent = (checks.equal, checks.contains, checks.absent)
     windows = jobs["windows"]
-    run_tests = step(windows, "Run tests")
+    run_tests = step(windows, "Run the operating-system-specific tests")
     run_command = command(run_tests)
-    for fragment in ("'-NoProfile'", "'-File'", "scripts/run-tests.ps1"):
+    for fragment in (
+        "@('-NoProfile', '-File', 'scripts/run-tests.ps1', '-Selection', 'OsSpecific', '-NoCoverage')",
+        "if ($env:NATIVE_CACHE_HIT -eq 'true') { $testArguments += '-NativeOutputSupplied' }",
+        "& pwsh @testArguments",
+        "exit $LASTEXITCODE",
+    ):
         contains(run_command, fragment, "Windows test command")
-    contains(
-        run_command, "'-NativeOutputSupplied'", "Windows test native cache argument"
-    )
-    contains(run_command, "'-NoCoverage'", "Windows test main coverage argument")
-    contains(run_command, "& pwsh @", "Windows test launcher")
-    contains(run_command, "exit $LASTEXITCODE", "Windows test exit propagation")
     equal(
         "${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}",
         run_tests["env"].get("NATIVE_CACHE_HIT"),
         "Windows test native cache input",
     )
-    equal(
-        "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",
-        run_tests["env"].get("NO_COVERAGE"),
-        "Windows test main coverage input",
-    )
     absent(str(windows), "run-coverage.ps1")
     absent(str(windows), "native-coverage.ps1", "Windows ordinary native coverage")
     absent(str(windows), "reportgenerator")
     linux = jobs["linux"]
-    linux_run = command(step(linux, "Run tests"))
-    contains(linux_run, "bash scripts/run-tests-linux.sh")
+    linux_run = command(step(linux, "Run the operating-system-specific tests"))
+    contains(linux_run, "bash scripts/run-tests-linux.sh --selection os-specific ")
     contains(linux_run, "steps.native-cache.outputs.outcome == 'success'")
     equal(
         "bash scripts/coverage-linux.sh --query-instrumentation-only --release-native",
@@ -298,11 +290,11 @@ def check_ordinary_jobs(checks, jobs):
         ),
     )
     contains(
-        command(step(linux, "Test summary report generator")),
-        "python3 -B tools/test_generate_test_report.py",
+        run(jobs, "core", "Test summary report generator"),
+        "-B tools/test_generate_test_report.py",
     )
     contains(
-        command(step(windows, "Test the CI preflight dispatcher")),
+        run(jobs, "core", "Test the CI preflight dispatcher"),
         "bash scripts/ci-preflight.tests.sh",
     )
     contains(
@@ -345,6 +337,7 @@ def check(workflow, cache_action, scanner_config, adapter_source, classifier_sou
     workflow_steps.check_step_guards(checks, jobs, adapter_source, classifier_source)
     check_ordinary_jobs(checks, jobs)
     workflow_steps.check_special_steps(checks, jobs)
+    workflow_core.check_core(checks, jobs)
     workflow_steps.check_remaining_jobs(checks, jobs)
     for name, condition in workflow_steps.EXPECTED_CONDITIONS.items():
         equal(condition, jobs[name].get("if"), f"{name} job condition")

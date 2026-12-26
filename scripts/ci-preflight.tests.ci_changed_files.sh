@@ -197,7 +197,7 @@ GITHUB_REF=refs/heads/main PATH="$stub_directory:$PATH" ci_verified_tree_run > "
 launch_observed=false
 if [[ -e "$stub_directory/launched" ]]; then launch_observed=true; fi
 assert_equal true "$launch_observed"
-# A configured Linux timing reporter needs a fresh main-push test run even if lookup would find a match.
+# A configured test timing reporter needs a fresh main-push test run even if lookup would find a match.
 printf 'existing=value\n' > "$GITHUB_OUTPUT"
 GITHUB_REF=refs/heads/main TIMING_REPORT_SHA="$EVENT_AFTER" PATH="$stub_directory:$PATH" ci_changed_files_main > "$capture"
 expected_ci_outputs false all

@@ -149,9 +149,9 @@ for platform_name in windows linux; do
     restore_harness_doubles
     read_capture output "$capture"
     if [[ "$platform_name" == windows ]]; then
-        assert_contains "$output" 'INVOKED pwsh -NoProfile -File scripts/run-tests.ps1'
+        assert_contains "$output" 'INVOKED pwsh -NoProfile -File scripts/run-tests.ps1 -Selection OsSpecific -NoCoverage'
     else
-        assert_contains "$output" 'INVOKED bash scripts/run-tests-linux.sh
+        assert_contains "$output" 'INVOKED bash scripts/run-tests-linux.sh --selection os-specific
 INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only --release-native'
     fi
     assert_contains "$output" 'SKIP nightly-coverage: runs only when named'
@@ -159,6 +159,37 @@ INVOKED bash scripts/coverage-linux.sh --query-instrumentation-only --release-na
     assert_equal 0 "$line_count"
     count_lines_containing "${output//scripts\/coverage-linux.sh --query-instrumentation-only --release-native/}" 'scripts/coverage-linux.sh'
     assert_equal 0 "$line_count"
+done
+# The core gate runs on every host, then rejects skipped tests, but only after the tests passed.
+for scenario in success test-failure skipped-test; do
+    use_real_executor
+    preflight_platform() { printf 'linux'; }
+    bash() {
+        if [[ "$*" == *--describe-host ]]; then printf 'system=Linux\nresults_directory=TestResults/linux\n'; return 0; fi
+        printf 'INVOKED bash %s\n' "$*"
+        [[ "$scenario" != test-failure || "$*" != *run-tests-core.sh\ --coverage ]]
+    }
+    python3() {
+        printf 'INVOKED python3 %s\n' "$*"
+        [[ "$scenario" != skipped-test || "$*" != *trx_outcomes.py\ skipped* ]]
+    }
+    preflight_main --only core > "$capture"
+    status=$?
+    restore_harness_doubles
+    read_capture output "$capture"
+    assert_contains "$output" 'INVOKED bash scripts/run-tests-core.tests.sh
+INVOKED python3 -B tools/test_trx_outcomes.py
+INVOKED python3 -B tools/test_post_advisory_coverage.py'
+    assert_contains "$output" 'INVOKED bash scripts/run-tests-core.sh --coverage'
+    count_exact_lines "$output" 'INVOKED python3 -B tools/trx_outcomes.py skipped TestResults/linux/tests.trx tools/core-skipped-tests.txt'
+    if [[ "$scenario" == test-failure ]]; then assert_equal 0 "$line_count"; else assert_equal 1 "$line_count"; fi
+    if [[ "$scenario" == success ]]; then
+        assert_equal 0 "$status"
+        assert_contains "$output" $'PASS core\n'
+    else
+        assert_equal 1 "$status"
+        assert_contains "$output" 'FAIL core: exit 1'
+    fi
 done
 use_real_executor
 preflight_platform() { printf 'windows'; }

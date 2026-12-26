@@ -7,8 +7,8 @@ on:
   pull_request:
   schedule:
     # Scheduled runs skip every job while the repository variable NIGHTLY_CI is "off" (unset runs them).
-    # The nightly run collects full coverage and runs the DumpFile suite; Windows PR and merge-train coverage is advisory,
-    # and ordinary main pushes run the same selection without coverage instrumentation.
+    # The nightly run collects full coverage and runs the DumpFile suite; the core job's pull request and merge-train
+    # coverage is advisory, and ordinary main pushes run the same selection without coverage instrumentation.
     - cron: '23 5 * * *'
   # Runs the nightly jobs by hand, on any branch; only a main run publishes TEST-REPORT.md.
   workflow_dispatch:
@@ -21,9 +21,229 @@ env:
   DOTNET_NOLOGO: 'true'
 
 jobs:
-  # Pull requests and merge-train pushes: advisory managed coverage, excluding DumpFile tests.
-  # Main pushes run the same selection without coverage instrumentation and post no advisory status.
+  # Pull requests, main pushes and merge-train pushes: every test and tooling self-test that behaves alike on Windows,
+  # Linux and macOS, once, on whichever of them picks the job up. Steps are bash; a step for one system says so with
+  # runner.os. The Test (Windows) and Test (Linux) jobs run what needs their system, whatever this job landed on.
+  # Pull requests and merge-train pushes collect advisory managed coverage; main pushes run without instrumentation.
+  core:
+    name: Test (core)
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: platform-agnostic-heavy
+    timeout-minutes: 45
+    env:
+      # Windows Python otherwise reads and writes text in the machine's code page.
+      PYTHONUTF8: '1'
+    outputs:
+      system: ${{ steps.host.outputs.system }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # PYTHON_COMMAND is this host's Python 3 (Windows runners have python and no python3).
+      - name: Describe the runner
+        id: host
+        shell: bash
+        run: |
+          bash scripts/run-tests-core.sh --describe-host | tee -a "$GITHUB_OUTPUT"
+          bash scripts/run-tests-core.sh --host-environment | tee -a "$GITHUB_ENV"
+
+      - name: Determine changed files (docs-only or pin-only early exit)
+        id: changed-files
+        shell: bash
+        env:
+          VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
+          TIMING_REPORT_SHA: ${{ vars.TIMING_REPORT_SHA }}
+        run: bash scripts/ci-changed-files.sh
+
+      # The Linux runner image carries PyYAML; Windows runners do not.
+      - name: Install the workflow parser prerequisite
+        if: steps.changed-files.outputs.run_preflight_tests != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -c "import yaml" || "$PYTHON_COMMAND" -m pip install PyYAML==6.0.3'
+
+      - name: Test the CI preflight dispatcher
+        if: steps.changed-files.outputs.run_preflight_tests != 'false'
+        shell: bash
+        run: bash scripts/ci-preflight.tests.sh
+
+      - name: Test the core test entry point
+        if: steps.changed-files.outputs.run_core_tools != 'false'
+        shell: bash
+        run: bash scripts/run-tests-core.tests.sh
+
+      - name: Test the skipped-test check
+        if: steps.changed-files.outputs.run_core_tools != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_trx_outcomes.py'
+
+      - name: Test the advisory coverage status
+        if: steps.changed-files.outputs.run_core_tools != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_post_advisory_coverage.py'
+
+      - name: Test summary report generator
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_generate_test_report.py'
+
+      - name: Test the coverage decrease tool
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_coverage_decrease.py'
+
+      - name: Test the coverage floor tool
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_coverage_floor.py'
+
+      - name: Test the coverage combiner
+        if: steps.changed-files.outputs.run_generate_test_report != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_combine_coverage.py'
+
+      - name: Test the nightly alert script
+        if: steps.changed-files.outputs.run_nightly_alert != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_nightly_alert_issue.py'
+
+      - name: Test the verified-tree lookup
+        if: steps.changed-files.outputs.run_verified_tree != 'false'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_verified_tree.py'
+
+      - name: Test the added-lines report script
+        if: steps.changed-files.outputs.run_added_lines != 'false'
+        shell: bash
+        run: bash scripts/added-lines-report.tests.sh
+
+      - name: Test query instrumentation TRX validation
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: bash
+        run: '"$PYTHON_COMMAND" -B tools/test_query_instrumentation_trx.py'
+
+      - name: Setup MSBuild
+        if: runner.os == 'Windows' && steps.changed-files.outputs.skip_build != 'true'
+        uses: microsoft/setup-msbuild@v2
+
+      # One step per system: the cache paths are part of the cache entry's identity, and the satellite jobs share it.
+      - name: Cache the native build output (Windows)
+        id: native-cache-windows
+        continue-on-error: true
+        if: runner.os == 'Windows' && steps.changed-files.outputs.skip_build != 'true'
+        uses: ./.gitea/actions/native-build-cache
+        with:
+          flavor: windows-release
+          path: |
+            x64/Release/MFTLibNative.dll
+            x64/Release/MFTLibNative.pdb
+            x64/Release/MFTLibNative.lib
+          epoch: ${{ vars.CACHE_EPOCH }}
+
+      - name: Cache the native build output (Linux)
+        id: native-cache-linux
+        continue-on-error: true
+        if: runner.os == 'Linux' && steps.changed-files.outputs.skip_build != 'true'
+        uses: ./.gitea/actions/native-build-cache
+        with:
+          flavor: linux-release
+          path: build/linux/libMFTLibNative.so
+          epoch: ${{ vars.CACHE_EPOCH }}
+
+      - name: Fetch pinned timing reporter
+        id: timing_fetch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          REPORTER_SHA: ${{ vars.TIMING_REPORT_SHA }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -eu
+          [[ "$REPORTER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # Forward slashes: the upload step reads this path on Windows too.
+          temporary=${RUNNER_TEMP:-$PWD}
+          directory=$(mktemp -d "${temporary//\\//}/timings.XXXXXXXX")
+          curl --fail --silent --show-error \
+            "$SERVER_URL/schoen/schoen-lab/raw/commit/$REPORTER_SHA/ci/timing_report.py" \
+            --output "$directory/timing_report.py"
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp job start
+        id: timing_start
+        if: steps.timing_fetch.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        shell: bash
+        env:
+          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
+        run: '"$PYTHON_COMMAND" "$DIRECTORY/timing_report.py" --write-start-stamp "$DIRECTORY/start.json"'
+
+      - name: Run the core tests
+        id: run-tests
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: bash
+        env:
+          NATIVE_CACHE_HIT: ${{ (steps.native-cache-windows.outputs.outcome == 'success' && steps.native-cache-windows.outputs.cache-hit == 'true') || (steps.native-cache-linux.outputs.outcome == 'success' && steps.native-cache-linux.outputs.cache-hit == 'true') }}
+          MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          test_arguments=()
+          if [[ "$NATIVE_CACHE_HIT" == true ]]; then test_arguments+=(--native-output-supplied); fi
+          if [[ "$MAIN_PUSH" != true ]]; then test_arguments+=(--coverage); fi
+          bash scripts/run-tests-core.sh "${test_arguments[@]}"
+
+      - name: Fail on a skipped core test
+        if: steps.changed-files.outputs.skip_build != 'true'
+        shell: bash
+        env:
+          RESULTS_DIRECTORY: ${{ steps.host.outputs.results_directory }}
+        run: '"$PYTHON_COMMAND" -B tools/trx_outcomes.py skipped "$RESULTS_DIRECTORY/tests.trx" tools/core-skipped-tests.txt'
+
+      - name: Write test timings even if tests failed
+        id: timing_report
+        if: always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        shell: bash
+        env:
+          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
+          JOB_CONTEXT: ${{ github.workflow }} / Test (core) (${{ github.event_name }})
+          RESULTS_DIRECTORY: ${{ steps.host.outputs.results_directory }}
+        run: |
+          "$PYTHON_COMMAND" "$DIRECTORY/timing_report.py" \
+            --artifact-dir "$RESULTS_DIRECTORY" \
+            --trx-glob 'tests.trx' --job-name "$JOB_CONTEXT" \
+            --start-stamp "$DIRECTORY/start.json" --output "$DIRECTORY/ci-timings.json"
+
+      - name: Upload test timings
+        if: always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: ci-timings-core-${{ steps.host.outputs.slug }}
+          path: ${{ steps.timing_fetch.outputs.directory }}/ci-timings.json
+          retention-days: 7
+
+      # Advisory (pull requests and merge-train pushes only; main pushes run without coverage): the managed coverage of
+      # this run's test selection. It posts success whatever the number (the nightly run is the coverage gate), and it
+      # gives the merge train the terminal pr-crew/coverage status it waits for on its batch commit.
+      - name: Post advisory coverage status
+        if: always() && steps.changed-files.outputs.skip_build != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')))
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TESTS_OUTCOME: ${{ steps.run-tests.outcome }}
+          RESULTS_DIRECTORY: ${{ steps.host.outputs.results_directory }}
+          MEASURED_SYSTEM: ${{ steps.host.outputs.system }}
+        run: '"$PYTHON_COMMAND" -B tools/post_advisory_coverage.py "$RESULTS_DIRECTORY/coverage.cobertura.xml" --system "$MEASURED_SYSTEM"'
+
+      # The added-lines job reads this run's coverlet Cobertura file.
+      - name: Upload pull request coverage artifact
+        if: always() && github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build != 'true'
+        continue-on-error: true
+        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
+        with:
+          name: pull-request-coverage
+          path: ${{ steps.host.outputs.results_directory }}/coverage.cobertura.xml
+
+  # Pull requests, main pushes and merge-train pushes: the tests and checks that need Windows, without coverage or
+  # DumpFile tests. The core job runs everything else.
   windows:
+    name: Test (Windows)
     if: vars.WINDOWS_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: windows-latest
     timeout-minutes: 45
@@ -74,15 +294,10 @@ jobs:
         if: steps.changed-files.outputs.skip_build != 'true' || steps.changed-files.outputs.verified_run != ''
         uses: microsoft/setup-msbuild@v2
 
-      - name: Install the workflow parser prerequisite
-        if: steps.changed-files.outputs.run_preflight_tests != 'false'
-        shell: pwsh
-        run: python -m pip install PyYAML==6.0.3
-
-      - name: Test the CI preflight dispatcher
+      - name: Test the post-clean verification script
         if: steps.changed-files.outputs.run_preflight_tests != 'false'
         shell: bash
-        run: bash scripts/ci-preflight.tests.sh
+        run: bash scripts/ci-post-clean-destructive.tests.sh
 
       - name: Test Windows build script
         if: steps.changed-files.outputs.run_build_script != 'false'
@@ -132,17 +347,14 @@ jobs:
             x64/Release/MFTLibNative.lib
           epoch: ${{ vars.CACHE_EPOCH }}
 
-      - name: Run tests
-        id: run-tests
+      - name: Run the operating-system-specific tests
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         env:
           NATIVE_CACHE_HIT: ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' }}
-          NO_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
-          $testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1')
+          $testArguments = @('-NoProfile', '-File', 'scripts/run-tests.ps1', '-Selection', 'OsSpecific', '-NoCoverage')
           if ($env:NATIVE_CACHE_HIT -eq 'true') { $testArguments += '-NativeOutputSupplied' }
-          if ($env:NO_COVERAGE -eq 'true') { $testArguments += '-NoCoverage' }
           & pwsh @testArguments
           exit $LASTEXITCODE
 
@@ -155,27 +367,6 @@ jobs:
         if: steps.changed-files.outputs.skip_build != 'true'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/smoke-package-windows.ps1
-
-      # Advisory (pull requests and merge-train pushes only; main pushes run without coverage): the managed coverage of
-      # this run's test selection. It posts success whatever the number (the nightly run is the coverage gate), and it
-      # gives the merge train the terminal pr-crew/coverage status it waits for on its batch commit.
-      - name: Post advisory coverage status
-        if: always() && steps.changed-files.outputs.skip_build != 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')))
-        continue-on-error: true
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TESTS_OUTCOME: ${{ steps.run-tests.outcome }}
-        run: pwsh -NoProfile -File scripts/post-coverage-status.ps1 -Advisory
-
-      # The added-lines job reads this run's coverlet Cobertura file.
-      - name: Upload pull request coverage artifact
-        if: always() && github.event_name == 'pull_request' && steps.changed-files.outputs.skip_build != 'true'
-        continue-on-error: true
-        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
-        with:
-          name: pull-request-coverage
-          path: TestResults/windows/coverage.cobertura.xml
 
       - name: Verify Windows build leaves tracked files clean
         if: steps.changed-files.outputs.skip_build != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/pr-crew/merge-train/')
@@ -194,12 +385,12 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/ci-post-clean-destructive.ps1
 
-  # Advisory, pull requests only: the executable lines this pull request adds or changes that the Windows run left
+  # Advisory, pull requests only: the executable lines this pull request adds or changes that the core run left
   # uncovered, from diff-cover 12.0.0 in the Linux runner image. It writes the job summary, states a missing tool or
   # artifact there, and never fails (every step tolerates failure and the script always exits 0).
   added-lines:
-    needs: [windows]
-    if: always() && github.event_name == 'pull_request' && needs.windows.result != 'skipped'
+    needs: [core]
+    if: always() && github.event_name == 'pull_request' && needs.core.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -221,6 +412,7 @@ jobs:
         shell: bash
         env:
           BASE_REFERENCE: ${{ github.base_ref }}
+          MEASURED_SYSTEM: ${{ needs.core.outputs.system }}
         run: bash scripts/added-lines-report.sh "$RUNNER_TEMP/pull-request-coverage/coverage.cobertura.xml" "$BASE_REFERENCE" "$GITHUB_STEP_SUMMARY"
 
   # Nightly (and manual dispatch): managed and native coverage over every non-admin test, DumpFile tests included.
@@ -389,10 +581,11 @@ jobs:
           name: windows-debug
           path: artifacts/windows-debug/**
 
-  # Pull requests, main pushes and merge-train pushes: the suite against the Release native library, without coverlet,
-  # gcov or DumpFile tests.
+  # Pull requests, main pushes and merge-train pushes: the tests and checks that need Linux, against the Release native
+  # library, without coverage or DumpFile tests. The core job runs everything else.
   linux:
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    name: Test (Linux)
+    if: vars.LINUX_CI != 'off' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-latest
     env:
       CXX: g++
@@ -413,13 +606,10 @@ jobs:
         shell: bash
         env:
           VERIFIED_TREE_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
-          TIMING_REPORT_SHA: ${{ vars.TIMING_REPORT_SHA }}
         run: bash scripts/ci-changed-files.sh
 
-      # Needs only bash, git and jq, all present on ubuntu-latest, so it runs
-      # ahead of the toolchain setup and gives a fast signal on the fan-out
-      # script itself. Issue #194: the script reported success while matching
-      # no consumer at all, and nothing in CI exercised it.
+      # The sync scripts run only on Linux and need jq, which Windows runners lack. Issue #194: the script reported
+      # success while matching no consumer at all, and nothing in CI exercised it.
       - name: Test the consumer sync script
         if: steps.changed-files.outputs.run_sync != 'false'
         run: |
@@ -432,10 +622,6 @@ jobs:
             exit 1
           fi
 
-      - name: Test the CI preflight dispatcher
-        if: steps.changed-files.outputs.run_preflight_tests != 'false'
-        run: bash scripts/ci-preflight.tests.sh
-
       - name: Test the native build cache
         if: steps.changed-files.outputs.run_native_build_cache != 'false'
         run: bash scripts/native-build-cache.tests.sh
@@ -443,34 +629,6 @@ jobs:
       - name: Test the benchmark report workflow
         if: steps.changed-files.outputs.run_benchmark_report != 'false'
         run: bash scripts/benchmark-report-workflow.tests.sh
-
-      - name: Test summary report generator
-        if: steps.changed-files.outputs.run_generate_test_report != 'false'
-        run: python3 -B tools/test_generate_test_report.py
-
-      - name: Test the coverage decrease tool
-        if: steps.changed-files.outputs.run_generate_test_report != 'false'
-        run: python3 -B tools/test_coverage_decrease.py
-
-      - name: Test the coverage floor tool
-        if: steps.changed-files.outputs.run_generate_test_report != 'false'
-        run: python3 -B tools/test_coverage_floor.py
-
-      - name: Test the coverage combiner
-        if: steps.changed-files.outputs.run_generate_test_report != 'false'
-        run: python3 -B tools/test_combine_coverage.py
-
-      - name: Test the nightly alert script
-        if: steps.changed-files.outputs.run_nightly_alert != 'false'
-        run: python3 -B tools/test_nightly_alert_issue.py
-
-      - name: Test the verified-tree lookup
-        if: steps.changed-files.outputs.run_verified_tree != 'false'
-        run: python3 -B tools/test_verified_tree.py
-
-      - name: Test the added-lines report script
-        if: steps.changed-files.outputs.run_added_lines != 'false'
-        run: bash scripts/added-lines-report.tests.sh
 
       - name: Test Linux init
         if: steps.changed-files.outputs.run_init != 'false'
@@ -497,57 +655,9 @@ jobs:
           path: build/linux/libMFTLibNative.so
           epoch: ${{ vars.CACHE_EPOCH }}
 
-      - name: Fetch pinned timing reporter
-        id: timing_fetch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changed-files.outputs.skip_build != 'true'
-        continue-on-error: true
-        shell: bash
-        env:
-          REPORTER_SHA: ${{ vars.TIMING_REPORT_SHA }}
-          SERVER_URL: ${{ github.server_url }}
-        run: |
-          set -eu
-          [[ "$REPORTER_SHA" =~ ^[0-9a-f]{40}$ ]]
-          directory=$(mktemp -d "${RUNNER_TEMP:-$PWD}/timings.XXXXXXXX")
-          curl --fail --silent --show-error \
-            "$SERVER_URL/schoen/schoen-lab/raw/commit/$REPORTER_SHA/ci/timing_report.py" \
-            --output "$directory/timing_report.py"
-          echo "directory=$directory" >> "$GITHUB_OUTPUT"
-
-      - name: Stamp job start
-        id: timing_start
-        if: steps.timing_fetch.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
-        env:
-          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
-        run: python3 "$DIRECTORY/timing_report.py" --write-start-stamp "$DIRECTORY/start.json"
-
-      - name: Run tests
+      - name: Run the operating-system-specific tests
         if: steps.changed-files.outputs.skip_build != 'true'
-        run: bash scripts/run-tests-linux.sh ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
-
-      - name: Write test timings even if tests failed
-        id: timing_report
-        if: always() && steps.timing_start.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
-        env:
-          DIRECTORY: ${{ steps.timing_fetch.outputs.directory }}
-          JOB_CONTEXT: ${{ github.workflow }} / linux (${{ github.event_name }})
-        run: |
-          python3 "$DIRECTORY/timing_report.py" \
-            --artifact-dir TestResults/linux \
-            --trx-glob 'tests.trx' --job-name "$JOB_CONTEXT" \
-            --start-stamp "$DIRECTORY/start.json" --output "$DIRECTORY/ci-timings.json"
-
-      - name: Upload test timings
-        if: always() && steps.timing_report.outcome == 'success' && steps.changed-files.outputs.skip_build != 'true'
-        uses: ChristopherHX/gitea-upload-artifact@81f940d004763f986ba3582c007fd842dd5cb0d7
-        with:
-          name: ci-timings-linux
-          path: ${{ steps.timing_fetch.outputs.directory }}/ci-timings.json
-          retention-days: 7
-
-      - name: Test query instrumentation TRX validation
-        if: steps.changed-files.outputs.skip_build != 'true'
-        run: python3 -B tools/test_query_instrumentation_trx.py
+        run: bash scripts/run-tests-linux.sh --selection os-specific ${{ steps.native-cache.outputs.outcome == 'success' && steps.native-cache.outputs.cache-hit == 'true' && '--native-output-supplied' || '' }}
 
       - name: Run query instrumentation tests
         if: steps.changed-files.outputs.skip_build != 'true'
@@ -665,7 +775,7 @@ jobs:
   # A release rebuilds in WSL from its validated release commit through scripts/build-linux-native.ps1.
   # See [Linux package](../../docs/linux-package.md); the coverage build is never shipped.
   linux-package:
-    if: (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
+    if: vars.LINUX_CI != 'off' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
     runs-on: ubuntu-latest
     env:
       CXX: g++

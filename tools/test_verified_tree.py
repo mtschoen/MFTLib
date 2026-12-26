@@ -33,14 +33,11 @@ def run(
     }
 
 
+JOBS = ("Test (core)", "Test (Windows)", "Test (Linux)", "docs", "linux-package")
+
+
 def jobs(**conclusions):
-    names = {
-        "windows": "success",
-        "linux": "success",
-        "docs": "success",
-        "linux-package": "success",
-    }
-    names.update({key.replace("_", "-"): value for key, value in conclusions.items()})
+    names = dict.fromkeys(JOBS, "success") | conclusions
     return [
         {"name": name, "conclusion": conclusion} for name, conclusion in names.items()
     ]
@@ -101,7 +98,7 @@ class VerifiedTreeTests(unittest.TestCase):
         self.assertIn("concluded failure", reason)
 
     def test_every_required_job_must_have_succeeded(self):
-        for name in ("windows", "linux", "docs", "linux_package"):
+        for name in JOBS:
             for conclusion in ("skipped", "failure", "cancelled"):
                 client = FakeClient(
                     [run(5, "a")], {"a": TREE}, {5: jobs(**{name: conclusion})}
