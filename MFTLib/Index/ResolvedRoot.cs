@@ -55,7 +55,7 @@ sealed record ResolvedRoot
 
     /// <summary>
     ///     The root's path in the one form entry paths render and match in, for an MFT view and a walk alike:
-    ///     <see cref="RootDirectory" /> without the extended-length prefix.
+    ///     <see cref="RootDirectory" /> without the extended-length prefix of a drive or share path.
     /// </summary>
     public string RenderedDirectory => PlatformFinalPath.StripDosPrefix(RootDirectory);
 

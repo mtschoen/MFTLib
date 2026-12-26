@@ -53,11 +53,14 @@ static class PlatformFinalPath
     ///     extended-length form when Windows normalization would rewrite it (a name ending in a space or a period).
     ///     <see cref="StripDosPrefix" /> gives the literal path back.
     /// </summary>
-    /// <param name="literalPath">A full path as the file system spells it. A path that is not full is returned as it is.</param>
+    /// <param name="literalPath">
+    ///     A full path as the file system spells it. A path that is not full, or already names a device
+    ///     (<c>\\?\</c>, <c>\\.\</c>), is returned as it is.
+    /// </param>
     internal static string ToHostPath(string literalPath)
     {
         var trimmed = Path.TrimEndingDirectorySeparator(literalPath);
-        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(trimmed) ||
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(trimmed) || trimmed is ['\\', '\\', '?' or '.', '\\', ..] ||
             string.Equals(Path.GetFullPath(trimmed), trimmed, StringComparison.Ordinal))
         {
             return trimmed;
@@ -66,7 +69,10 @@ static class PlatformFinalPath
         return trimmed.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + trimmed[2..] : @"\\?\" + trimmed;
     }
 
-    /// <summary>Maps <c>\\?\C:\x</c> to <c>C:\x</c> and <c>\\?\UNC\server\share</c> to <c>\\server\share</c>.</summary>
+    /// <summary>
+    ///     Maps <c>\\?\C:\x</c> to <c>C:\x</c> and <c>\\?\UNC\server\share</c> to <c>\\server\share</c>. Any other
+    ///     <c>\\?\</c> path (<c>\\?\Volume{...}\x</c>, <c>\\?\GLOBALROOT\x</c>) names nothing without its prefix and is kept.
+    /// </summary>
     internal static string StripDosPrefix(string finalPath)
     {
         const string uncPrefix = @"\\?\UNC\";
@@ -76,6 +82,9 @@ static class PlatformFinalPath
             return @"\\" + finalPath[uncPrefix.Length..];
         }
 
-        return finalPath.StartsWith(dosPrefix, StringComparison.Ordinal) ? finalPath[dosPrefix.Length..] : finalPath;
+        return finalPath.StartsWith(dosPrefix, StringComparison.Ordinal) &&
+               finalPath.AsSpan(dosPrefix.Length) is [var letter, ':', '\\', ..] && char.IsAsciiLetter(letter)
+            ? finalPath[dosPrefix.Length..]
+            : finalPath;
     }
 }

@@ -150,10 +150,12 @@ The extended-length form `\\?\C:\...\dir ` names such a folder. At open every di
 its final path, links followed; one that normalization would rewrite is read from the host in its
 extended-length form (`PlatformFinalPath.ToHostPath`), so a link to such a folder, or a link or 8.3
 name above it, reaches the real folder through the MFT or a walk alike. Entry paths have one form
-whichever way the root was named and produced: no `\\?\` prefix, and the drive letter as Windows
-reports it, so `\\?\c:\...\dir ` renders `C:\...\dir \...`. `Find`, set containment and pruned paths
-match that form, and `FileEntry.Open` adds the prefix again where it is needed. A consumer that opens
-a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
+whichever way the root was named and produced: a drive or share path without the `\\?\` prefix, and
+the drive letter as Windows reports it, so `\\?\c:\...\dir ` renders `C:\...\dir \...`. A root whose final
+path cannot be resolved and that only a device path names (`\\?\Volume{...}\...`) keeps its prefix, which
+is part of the path. `Find`, set containment and `IndexScanProgress.CurrentDirectory` use that form;
+pruned paths compare names as spelled, with or without the prefix. `FileEntry.Open` adds the prefix
+again where it is needed; a consumer that opens a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
 
 The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and

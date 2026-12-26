@@ -40,7 +40,7 @@ public sealed record IndexScanProgress
     /// </summary>
     public uint? ExpectedRowCount { get; init; }
 
-    /// <summary>Current directory during enumeration, or null for producers without directories.</summary>
+    /// <summary>Current directory during enumeration, spelled as entry paths are, or null for producers without directories.</summary>
     public string? CurrentDirectory { get; init; }
 
     /// <summary>Terminal scan outcome on a finished sample; otherwise, null.</summary>

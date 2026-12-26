@@ -236,6 +236,9 @@ public sealed class FileIndexRootResolutionTests
     [DataRow(@"\\?\D:\", @"D:\")]
     [DataRow(@"\\?\UNC\server\share\dir", @"\\server\share\dir")]
     [DataRow(@"C:\plain", @"C:\plain")]
+    [DataRow(@"\\?\Volume{0}\dir", @"\\?\Volume{0}\dir")]
+    [DataRow(@"\\?\GLOBALROOT\Device\HarddiskVolume1\dir", @"\\?\GLOBALROOT\Device\HarddiskVolume1\dir")]
+    [DataRow(@"\\?\C:", @"\\?\C:")]
     public void StripDosPrefix_MapsTheFinalPathToAHostPath(string finalPath, string expected) =>
         Assert.AreEqual(expected, PlatformFinalPath.StripDosPrefix(finalPath));
 
@@ -250,6 +253,7 @@ public sealed class FileIndexRootResolutionTests
     [DataRow(@"\\server\share\dir", @"\\server\share\dir")]
     [DataRow(@"\\server\share\dir ", @"\\?\UNC\server\share\dir ")]
     [DataRow(@"unrooted\dir ", @"unrooted\dir ")]
+    [DataRow(@"\\.\C:\work\dir ", @"\\.\C:\work\dir ")]
     public void ToHostPath_PrefixesOnlyAFullPathThatNormalizationRewrites(string literalPath, string expected) =>
         Assert.AreEqual(expected, PlatformFinalPath.ToHostPath(literalPath));
 

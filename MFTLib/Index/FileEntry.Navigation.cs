@@ -12,8 +12,10 @@ public readonly partial record struct FileEntry
     ///     Built once per call by walking the parent column upward. This allocates; other property
     ///     reads except <see cref="Name" /> do not. The parent walk is limited to
     ///     16383 parent hops, the deepest path NTFS can name in its 32767-unit path limit.
-    ///     A Windows path never carries the extended-length prefix (<c>\\?\</c>), even for a root named with it. Add it
-    ///     before opening a path with a name that ends in a space or a period; <see cref="Open(FileAccess)" /> does so.
+    ///     A path on a Windows drive or share never carries the extended-length prefix (<c>\\?\</c>), even for a root
+    ///     named with it; a walk of a root that only a device path names (<c>\\?\Volume{...}\</c>) keeps it.
+    ///     Add it before opening a path with a name that ends in a space or a period; <see cref="Open(FileAccess)" />
+    ///     does so.
     /// </summary>
     /// <exception cref="InvalidDataException">
     ///     A name entry on the parent chain is corrupt, or the chain does not reach the volume root within

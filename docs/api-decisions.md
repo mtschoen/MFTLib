@@ -1554,10 +1554,13 @@ drive, folder-mounted volume or 8.3 name would be neither duplicates nor nested,
 lexical path would name the wrong volume (a junction `C:\repos` to `D:\repos` is volume D). For a directory key the open
 resolves the final path once, before reading the volume facts: Windows opens the directory following links
 (`FILE_FLAG_BACKUP_SEMANTICS`, no `FILE_FLAG_OPEN_REPARSE_POINT`) and reads `GetFinalPathNameByHandleW` with the DOS
-volume name, mapping the `\\?\` prefix to nothing and `\\?\UNC\` to `\\` unless Windows normalization would then rewrite the
-path (a name ending in a space or a period), whose host reads keep the prefix while its entry paths render without it; elsewhere libc `realpath`. The result is the
-resolved root's host path: the volume facts, `RootDirectory`, the matchable prefix `Find` and set containment use, and
-the set's duplicate check, which rejects two members whose resolved roots are equal, naming both keys and the path.
+volume name, mapping the `\\?\` prefix to nothing and `\\?\UNC\` to `\\`; elsewhere libc `realpath`.
+(Added 2026-12-26 by the implementation of issue 1663, not part of the owner's ruling: when Windows normalization would
+rewrite the mapped path, because a name ends in a space or a period, host reads keep the prefix and entry paths still
+render without it.) The result is the
+resolved root's path: the volume facts and a walk read the host through it, and `RootDirectory`, the matchable prefix
+`Find` and set containment use, and the set's duplicate check use the form entry paths render; that check rejects two
+members whose resolved roots are equal, naming both keys and the path.
 The consumer's `RootKey` stays the index's key. A missing directory settles Offline (an Offline root is never rescanned,
 so it is never resolved; reopen it). A failed resolution falls back to the path as named with one diagnostic and never
 throws. The result is read once per open: a re-targeted link needs a reopen. Cache adoption does not trust the key-derived file name: a walk block stores its walked root and warm start compares it with the resolved root (`WrongRootDirectory`, discard and rescan), and an MFT block is named for and stamped with its volume serial, so a link re-pointed to another folder or volume never adopts the old target's block. **Out of scope:** UNC shares that point

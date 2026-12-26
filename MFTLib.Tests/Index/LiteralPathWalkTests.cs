@@ -1,0 +1,144 @@
+using System.Runtime.InteropServices;
+using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace MFTLib.Tests.Index;
+
+/// <summary>
+///     Walks that must take a path literally: a root only a device path names, whose prefix is part of the path, and pruned
+///     paths next to siblings that Windows normalization would confuse with them.
+/// </summary>
+[TestClass]
+public sealed partial class LiteralPathWalkTests
+{
+    public TestContext TestContext { get; set; } = null!;
+
+    CancellationToken Token => TestContext.CancellationToken;
+
+    static FileIndexOptions Options(string root) => new()
+    {
+        Root = RootKey.FromDirectory(root),
+        Producer = ProducerSelection.WalkOnly,
+        CacheMode = CacheMode.Disabled,
+        BlockStore = MemoryBlockDirectory.Anonymous
+    };
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(true, DisplayName = "Volume GUID")]
+    [DataRow(false, DisplayName = "Device")]
+    public async Task DevicePathRootWithoutAFinalPath_KeepsItsPrefixInPathOpenAndFind(bool isVolumeGuid)
+    {
+        using var tree = new LiteralFolderTree("normal");
+        var drive = Path.GetPathRoot(tree.Parent)!;
+        var device = isVolumeGuid ? VolumeGuidPath(drive) : @"\\?\GLOBALROOT\??\" + drive;
+        var root = device + tree.Rendered("normal")[drive.Length..];
+        var file = root + @"\" + LiteralFolderTree.FileName;
+        var directories = new List<string?>();
+        var options = Options(root) with
+        {
+            FinalPath = _ => new FinalPathResolution(null, "the volume has no DOS name"),
+            ScanProgress = new SynchronousProgress<IndexScanProgress>(sample => directories.Add(sample.CurrentDirectory))
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        Assert.AreEqual(root, index.RootEntry(Token).Path);
+        var entry = index.Search(new SearchQuery(null) { IsDirectory = false }, Token).Single();
+        Assert.AreEqual(file, entry.Path);
+        Assert.AreEqual(entry, index.Find(file, Token));
+        Assert.Contains(root, directories);
+        using var reader = new StreamReader(entry.Open(FileAccess.Read));
+        Assert.AreEqual("normal", await reader.ReadToEndAsync(Token));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public async Task Progress_NamesTheCurrentDirectoryAsEntriesRenderIt()
+    {
+        using var tree = new LiteralFolderTree("dir ", @"dir \sub");
+        var directories = new List<string>();
+        var options = Options(tree.Extended("dir ")) with
+        {
+            ScanProgress = new SynchronousProgress<IndexScanProgress>(sample =>
+            {
+                if (sample.CurrentDirectory is { } directory)
+                {
+                    directories.Add(directory);
+                }
+            })
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        Assert.AreSequenceEqual([tree.Rendered("dir "), tree.Rendered(@"dir \sub")], directories);
+    }
+
+    // Each folder is pruned by its own name only. The files listed under a sibling show whether the walk entered it.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow("dir ", true)]
+    [DataRow("dir ", false)]
+    [DataRow("dir.", true)]
+    [DataRow("dir.", false)]
+    [DataRow("dir", true)]
+    [DataRow("dir", false)]
+    public async Task PrunedPath_PrunesOnlyTheFolderItSpells(string pruned, bool isExtended)
+    {
+        string[] folders = ["dir", "dir ", "dir."];
+        using var tree = new LiteralFolderTree(folders);
+        var options = Options(tree.Parent) with
+        {
+            DirectoryWalk = new DirectoryWalkOptions
+            {
+                PrunedDirectoryPaths = [isExtended ? tree.Extended(pruned) : tree.Rendered(pruned)]
+            }
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        var entered = index.Search(new SearchQuery(null) { IsDirectory = false }, Token).Select(entry => entry.Path);
+        Assert.AreSequenceEqual(
+            folders.Where(folder => folder != pruned).Select(folder => tree.Rendered(folder) + @"\" + LiteralFolderTree.FileName)
+                .Order(StringComparer.Ordinal),
+            entered.Order(StringComparer.Ordinal));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(@"C:\T\cache", @"C:\T\cache")]
+    [DataRow(@"C:\T\cache\", @"C:\T\cache")]
+    [DataRow("C:/T//cache/", @"C:\T\cache")]
+    [DataRow(@"C:\T\.\other\..\cache", @"C:\T\cache")]
+    [DataRow(@"C:\..\T\cache\.", @"C:\T\cache")]
+    [DataRow(@"\\?\C:\T\cache\", @"C:\T\cache")]
+    [DataRow(@"C:\T\", @"C:\T")]
+    [DataRow(@"C:\T\x.\sub ", @"C:\T\x.\sub ")]
+    [DataRow(@"C:\Tother\cache", null)]
+    [DataRow(@"\\server\share\cache", null)]
+    public void PathsWithin_ResolvesRelativeSegmentsAndKeepsNamesAsSpelled(string pruned, string? expected)
+    {
+        var walk = DirectoryWalkOptions.Admit(new DirectoryWalkOptions { PrunedDirectoryPaths = [pruned] });
+
+        var within = walk.PathsWithin(RootKey.FromDirectory(@"C:\T"), @"C:\T");
+
+        Assert.AreSequenceEqual(expected is null ? [] : [expected], within);
+    }
+
+    static string VolumeGuidPath(string drive)
+    {
+        var name = new char[64];
+        Assert.IsTrue(GetVolumeNameForVolumeMountPointW(drive, name, (uint)name.Length),
+            $"GetVolumeNameForVolumeMountPointW failed: {Marshal.GetLastPInvokeError()}");
+        return new string(name, 0, Array.IndexOf(name, '\0'));
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetVolumeNameForVolumeMountPointW(string mountPoint, [Out] char[] volumeName, uint capacity);
+}

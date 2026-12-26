@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -12,7 +13,7 @@ public sealed partial class EnumerationProducerTests
     [TestMethod]
     public void DirectoryRead_UnexpectedPerEntryBufferFailure_WrapsWithEntryPathAndInnerException()
     {
-        const string badName = "bad\0dir";
+        const string badName = "bad";
         var source = new SingleEntryDirectorySource(_treeRoot, badName, isDirectory: true);
         var options = new EnumerationProducerOptions
         {
@@ -21,7 +22,7 @@ public sealed partial class EnumerationProducerTests
             Root = new VolumeKey('T'),
             DirectoryWalk = DirectoryWalkOptions.Admit(new DirectoryWalkOptions
             {
-                PrunedDirectoryPaths = [TreePath("Documents")]
+                PrunedDirectoryNamePatterns = [new ThrowingPattern()]
             })
         };
         var reader = new EnumerationDirectoryReader(options);
@@ -37,14 +38,14 @@ public sealed partial class EnumerationProducerTests
     [TestMethod]
     public async Task OpenAsync_UnexpectedPerEntryBufferFailure_ReportsProducerFailedWithEntryPath()
     {
-        const string badName = "bad\0dir";
+        const string badName = "bad";
         var source = new SingleEntryDirectorySource(_treeRoot, badName, isDirectory: true);
         var options = Fixture.Options(producer: ProducerSelection.WalkOnly) with
         {
             DirectorySource = source,
             DirectoryWalk = new DirectoryWalkOptions
             {
-                PrunedDirectoryPaths = [TreePath("Documents")]
+                PrunedDirectoryNamePatterns = [new ThrowingPattern()]
             }
         };
 
@@ -82,6 +83,22 @@ public sealed partial class EnumerationProducerTests
         Assert.Contains(_treeRoot, withoutName.Message);
         Assert.Contains("bad entry", withoutName.Message);
         Assert.AreSame(inner, withoutName.InnerException);
+    }
+
+    /// <summary>A pruning pattern whose match throws, as a consumer's pattern can (a match timeout, for example).</summary>
+    sealed class ThrowingPattern : Regex
+    {
+        public ThrowingPattern()
+        {
+            pattern = "throws";
+            capsize = 1;
+            factory = new ThrowingFactory();
+        }
+
+        sealed class ThrowingFactory : RegexRunnerFactory
+        {
+            protected override RegexRunner CreateInstance() => throw new ArgumentException("the pattern failed");
+        }
     }
 
     sealed class SingleEntryDirectorySource(string rootDirectory, string entryName, bool isDirectory) : IDirectorySource
