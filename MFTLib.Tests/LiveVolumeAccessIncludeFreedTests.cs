@@ -44,15 +44,12 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(false)]
     [DataRow(true)]
     public void OpenVolumeScan_KeepsFreedRecordsOnlyWhenAsked(bool includeFreed)
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, freedRecord) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "freed-option.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
@@ -76,13 +73,10 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void OpenVolumeScan_RejectsADifferentSerialOnTheScanHandle()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         // The serials share their low 32 bits.
         ServeImageAsVolume(imagePath, scanSerial: 0x3333333322222222UL, sizingSerial: 0x1111111122222222UL);
@@ -97,16 +91,13 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
     // The first pair shares its low 32 bits, so only a comparison of the full serial tells the volumes apart. A block
     // that records serial zero cannot establish which volume it was scanned from, even when the volume reports zero.
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(0x1111111122222222UL, 0x3333333322222222UL)]
     [DataRow(0UL, 0UL)]
     public async Task ReadInlineContent_OfAVolumeTheBlockCannotBeBoundTo_FailsBeforeAnyAnswer(ulong blockSerial,
         ulong volumeSerial)
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: volumeSerial, sizingSerial: volumeSerial);
         await using var index = await InlineContentIndexes.OpenVolumeAsync(
@@ -119,18 +110,15 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
             CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<IOException>(result.Failure);
+        Assert.IsInstanceOfType<IOException>(result.Exception);
         Assert.AreEqual(0, calls, "a refused read delivers no answer");
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ReadInlineContent_OfTheVolumeWithTheBlocksFullSerial_AnswersEveryEntry()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         const ulong serial = 0x3333333322222222UL;
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: serial, sizingSerial: serial);
@@ -142,18 +130,15 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
             [InlineContentIndexes.Entry(index, 6), InlineContentIndexes.Entry(index, 7)], _ => calls++,
             CancellationToken.None);
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(2, calls);
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void BlockScan_WithTheOption_WritesTheFreedRecordAsADeletedRow()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, freedRecord) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(Path.Combine(BlockDirectoryPath, "freed.mlix"), ProducerKind.Mft, 128, 16 * 1024, volumeSerial: 0, rootRow: 5, deleteOnClose: true);
@@ -169,15 +154,12 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(false)]
     [DataRow(true)]
     public void StreamedScan_WritesTheBlockAWholeResultParseWrites(bool includeFreed)
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath);
         var options = new MftScanOptions { IncludeFreed = includeFreed };

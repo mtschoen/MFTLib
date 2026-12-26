@@ -49,13 +49,10 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // only Windows refuses to delete a file held with FileShare.None
+    [TestCategory("OsSpecific")]
     public async Task AGrowthAfterAFailedRestore_DeletesBothRetiredFilesOnRelease()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Deleting a file held with FileShare.None is a Windows sharing-violation case.");
-        }
-
         FileStream? holder = null;
         var canonicalPath = CanonicalPathIn(CacheDirectoryPath, UniqueVolumeSerial);
         var fixture = await OpenAsync(_ =>

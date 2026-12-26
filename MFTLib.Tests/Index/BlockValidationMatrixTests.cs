@@ -144,6 +144,18 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await AssertColdScansAsync(Options(), BlockValidationResult.InvalidNameDescriptor);
     }
 
+    [TestMethod]
+    public async Task ScanTimestampOutsideDateTimeRange_ColdScans()
+    {
+        await SeedCacheAsync();
+        var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
+        const int scanTimestampOffset = 24;
+        BitConverter.GetBytes(long.MaxValue).CopyTo(bytes, scanTimestampOffset);
+        await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
+
+        await AssertColdScansAsync(Options(), BlockValidationResult.InconsistentRegions);
+    }
+
     /// <summary>
     ///     A version 13 block carries the five retired region offsets in its 172-byte header, so its live counts,
     ///     cache tag, scan shape, root row and root key text sit at the old offsets: the version check rejects it and
@@ -155,6 +167,21 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await SeedCacheAsync();
         var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
         BitConverter.GetBytes(13u).CopyTo(bytes, 4);
+        await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
+
+        await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);
+    }
+
+    /// <summary>
+    ///     A version 14 block can hold an unrepresentable last-write time as a known value, so the version check
+    ///     rejects it and the root cold-scans.
+    /// </summary>
+    [TestMethod]
+    public async Task FormatVersionFourteen_ColdScans()
+    {
+        await SeedCacheAsync();
+        var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
+        BitConverter.GetBytes(14u).CopyTo(bytes, 4);
         await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
 
         await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);

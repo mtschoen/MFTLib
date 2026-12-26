@@ -308,13 +308,10 @@ public sealed partial class FileIndexPartialCanonicalBlockTests : IndexTreeTestB
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // only Windows refuses to delete a file held with FileShare.None
+    [TestCategory("OsSpecific")]
     public async Task RescanAsync_CancelledWhenThePartialReplacementCannotBeDeleted_ReportsItAndKeepsTheRetiredFileOwned()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Deleting a file held with FileShare.None is a Windows sharing-violation case.");
-        }
-
         FileStream? holder = null;
         try
         {

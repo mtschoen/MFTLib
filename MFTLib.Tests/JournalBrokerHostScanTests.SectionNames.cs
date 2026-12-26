@@ -91,7 +91,7 @@ public partial class JournalBrokerHostScanTests
         MftRecord[][] batches =
         [
             [BrokerHostFactory.Record(5, ".", 3), BrokerHostFactory.Record(10, "folder", 3),
-                new MftRecord(20, 10, new MftRecordFields(1), "file.txt"), BrokerHostFactory.Record(21, "")],
+                new MftRecord(20, 10, new MftRecordFields(1, modifiedFileTime: RowWriting.KnownFileTime), "file.txt"), BrokerHostFactory.Record(21, "")],
             [BrokerHostFactory.Record(30, "other.txt"), new MftRecord(1UL << 33, 5, new MftRecordFields(1), "huge")]
         ];
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 9, 3, 0, 0, 0, TimeSpan.Zero));

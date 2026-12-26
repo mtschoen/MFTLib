@@ -87,7 +87,7 @@ public sealed class FileIndexBrokerInlineContentTests
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreEqual("the volume went away", result.Failure!.Message);
+        Assert.AreEqual("the volume went away", result.Exception!.Message);
     }
 
     // A call with as many record reads as one chunk holds fits one chunk: one channel opens, and every entry is
@@ -130,6 +130,7 @@ public sealed class FileIndexBrokerInlineContentTests
     // is never raised to turn a run green, and no assertion reads the clock.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [ReleaseBuildCondition]
     public async Task Read_AsManyRecordReadsAsOneFrameHolds_OpensOneChannelAndAnswersEveryEntry()
     {
@@ -194,7 +195,7 @@ public sealed class FileIndexBrokerInlineContentTests
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreEqual("the volume serial no longer matches", result.Failure!.Message);
+        Assert.AreEqual("the volume serial no longer matches", result.Exception!.Message);
         Assert.AreEqual(2, hostReads, "the second chunk opened its own channel and was refused there");
         Assert.AreEqual(SmallChunkLimit, answers, "exactly the first chunk's answers reached the handler");
         Assert.IsTrue(answered.AsSpan(0, SmallChunkLimit).IndexOf(false) < 0,

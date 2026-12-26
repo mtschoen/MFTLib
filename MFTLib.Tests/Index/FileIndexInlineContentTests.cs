@@ -40,7 +40,7 @@ public sealed class FileIndexInlineContentTests
         var result = await index.ReadInlineContentAsync(entries, collector.Handler, CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.IsNull(result.Failure);
+        Assert.IsNull(result.Exception);
         Assert.AreEqual(index.Status.Root, result.Root);
         var requests = Assert.ContainsSingle(reader.Calls);
         CollectionAssert.AreEqual(
@@ -133,7 +133,7 @@ public sealed class FileIndexInlineContentTests
         var result = await index.ReadInlineContentAsync([Entry(index, 7)], collector.Handler, CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.NotApplicable, result.Outcome);
-        Assert.IsNull(result.Failure);
+        Assert.IsNull(result.Exception);
         Assert.IsEmpty(collector.Results);
     }
 
@@ -320,7 +320,7 @@ public sealed class FileIndexInlineContentTests
             CancellationToken.None);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreSame(failure, result.Failure);
+        Assert.AreSame(failure, result.Exception);
         Assert.AreEqual(index.Status.Root, result.Root);
         Assert.IsEmpty(collector.Results, "the directory decided without I/O waits for the reader's first answer");
     }

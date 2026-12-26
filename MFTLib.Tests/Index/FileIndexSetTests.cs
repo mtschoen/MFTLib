@@ -155,13 +155,10 @@ public sealed class FileIndexSetTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task NestedMembers_RootsThatDifferOnlyInCase_AreNestedOnWindows()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Case folding of roots applies on Windows only.");
-        }
-
         using var temp = new TempDirectory("mftlib-set-case");
         NestedWorkspace(temp.Path, out var outerPath, out var innerPath);
         await using var outer = await OpenWalkAsync(outerPath.ToUpperInvariant(), Token);

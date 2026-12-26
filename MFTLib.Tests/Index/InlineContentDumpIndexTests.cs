@@ -49,7 +49,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
         var result = await index.ReadInlineContentAsync(entries,
             result => answers[result.Index] = new InlineAnswer(result.Outcome, result.Content.ToArray()),
             CancellationToken.None);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         return answers;
     }
 
@@ -80,7 +80,7 @@ public sealed class InlineContentDumpIndexTests : IDisposable
             }, TestContext.CancellationToken));
         var result = await read;
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(InlineContentOutcome.Returned, answers[0].Outcome);
         CollectionAssert.AreEqual(records[9].Content, answers[0].Content);
         Assert.AreEqual(InlineContentOutcome.Returned, answers[1].Outcome);

@@ -366,7 +366,7 @@ MFTLib.Index.RootOperationResult :: method public override GetHashCode() : int
 MFTLib.Index.RootOperationResult :: method public override ToString() : string
 MFTLib.Index.RootOperationResult :: method public static op_Equality(MFTLib.Index.RootOperationResult? left, MFTLib.Index.RootOperationResult? right) : bool
 MFTLib.Index.RootOperationResult :: method public static op_Inequality(MFTLib.Index.RootOperationResult? left, MFTLib.Index.RootOperationResult? right) : bool
-MFTLib.Index.RootOperationResult :: property public Failure { get; init; } : System.Exception?
+MFTLib.Index.RootOperationResult :: property public Exception { get; init; } : System.Exception?
 MFTLib.Index.RootOperationResult :: property public Outcome { get; init; } : MFTLib.Index.RootOperationOutcome
 MFTLib.Index.RootOperationResult :: property public Root { get; init; } : MFTLib.Index.RootKey
 MFTLib.Index.RootOperationResult :: type public sealed class : System.IEquatable<MFTLib.Index.RootOperationResult>

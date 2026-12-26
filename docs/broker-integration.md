@@ -183,7 +183,7 @@ var start = await index.StartWatchingAsync(cancellationToken);
 if (start.Outcome == RootOperationOutcome.Failed)
 {
     Console.Error.WriteLine(
-        $"Root {start.Root} did not start: {start.Failure}");
+        $"Root {start.Root} did not start: {start.Exception}");
 }
 
 var catchUp = await index.WaitForCatchUpAsync(cancellationToken);
@@ -259,9 +259,9 @@ if (index.Status.Watch.CheckpointLoss is { } loss && loss.TryGetGrowthTarget(out
     {
         await session.GrowUsnJournalAsync(loss.Volume, target, cancellationToken);
         var result = await index.RescanAsync(cancellationToken);
-        if (result.Failure is not null)
+        if (result.Exception is not null)
         {
-            Console.Error.WriteLine($"Rescan {result.Root}: {result.Failure}");
+            Console.Error.WriteLine($"Rescan {result.Root}: {result.Exception}");
         }
     }
 }

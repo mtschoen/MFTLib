@@ -24,7 +24,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       Each `FileIndex` coordinates one root (`FileIndexOptions.Root`). Start, stop, catch-up wait and rescan each expose one method taking
       `(CancellationToken cancellationToken)`, the token required, and returning
       `Task<RootOperationResult>`. Caller cancellation and disposal at
-      admission fail the call; operational failures are returned in `RootOperationResult.Failure`. Disposal after
+      admission fail the call; operational failures are returned in `RootOperationResult.Exception`. Disposal after
       admission cancels an admitted start or rescan as a `Failed` result carrying
       `OperationCanceledException`; it cancels a catch-up wait with `OperationCanceledException`.
     - **Reported volume**: `RootStatus.Volume` is the `VolumeKey` that `WatchStateChange.Volume` names for the root,
@@ -242,7 +242,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `Succeeded` means the scan producer finished and returned a block. The sample is reported before the block
       is committed and published, so a cancellation or failure during publication can follow a `Succeeded`
       sample and leaves the previous data in place. A caller that needs to know a scan was published reads the
-      operation's `RootOperationResult` (`Outcome`, `Failure`) and the index's `Status`, not the progress outcome.
+      operation's `RootOperationResult` (`Outcome`, `Exception`) and the index's `Status`, not the progress outcome.
       A throwing `Finished` handler is contained
       and logged to `FileIndexOptions.Diagnostics`, never replacing the scan's result or exception.
     - **Change routing**: a batch applies once under the scan's write gate, refreshes every view binding, and captures

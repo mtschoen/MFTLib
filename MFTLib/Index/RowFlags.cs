@@ -26,8 +26,8 @@ enum RowFlags : ushort
 
     /// <summary>
     ///     The last-write time is not an observation of the file system: a journal event created the row or
-    ///     invalidated the scanned value, or the walk could not read or represent the entry's last-write time.
-    ///     The last-write column holds zero.
+    ///     invalidated the scanned value, the walk could not read or represent the entry's last-write time, or
+    ///     an MFT scan could not read or represent it. The last-write column holds zero.
     /// </summary>
     LastWriteTimeUnknown = 32,
 

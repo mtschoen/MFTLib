@@ -190,13 +190,8 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness(TestContext.CancellationToken);
         var calls = Enumerable.Range(0, 6).Select(_ => new TestGate()).ToArray();
         var call = 0;
-        var host = liveness.Host(readJournal: (_, since, _) =>
+        var host = liveness.Host(catchUpTarget: Tip.NextUsn + (calls.Length * 100), readJournal: (_, since, _) =>
         {
-            if (call == calls.Length)
-            {
-                return ([], since);
-            }
-
             // Each bounded read takes 10 seconds and returns a chunk, so the step republishes every
             // 10 seconds while the pipe writes no frame.
             var gate = calls[call++];

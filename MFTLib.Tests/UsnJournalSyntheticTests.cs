@@ -15,6 +15,8 @@ namespace MFTLib.Tests;
 ///     The genuinely-live integration smoke lives in UsnJournalLiveTests (LiveVolume).
 /// </summary>
 [TestClass]
+[OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [DoNotParallelize]
 public partial class UsnJournalSyntheticTests
 {

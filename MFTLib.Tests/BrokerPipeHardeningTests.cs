@@ -35,6 +35,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void IsRestrictedToUser_UserOnlyDescriptorOwnedByAdministrators_Accepts()
     {
@@ -49,6 +50,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void IsRestrictedToUser_AnyOtherPrincipalDenyRuleOrNoRule_Rejects()
     {
@@ -65,6 +67,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void ClientOptions_OnWindows_DoNotUseTheTokenOwnerCheck()
     {
         // PipeOptions.CurrentUserOnly compares the pipe owner with the token owner, which an
@@ -75,6 +78,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task LaunchAsync_ControlPipe_IsOpenToTheCurrentUserOnly()
     {
@@ -118,6 +122,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Listen_VolumePipe_IsOpenToTheCurrentUserOnly()
     {
@@ -136,6 +141,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task ConnectVolumePipeAsync_ServerGrantingEveryoneAccess_IsRefused()
     {
@@ -153,6 +159,7 @@ public class BrokerPipeHardeningTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task ConnectVolumePipeAsync_OffersOnlyIdentificationToTheServer()
     {

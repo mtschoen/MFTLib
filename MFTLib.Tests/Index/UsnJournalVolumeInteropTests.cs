@@ -89,6 +89,7 @@ public class UsnJournalVolumeInteropTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void SettingsQuery_MetadataIoctlFails_SurfacesTheWin32Error()
     {
@@ -133,6 +134,7 @@ public class UsnJournalVolumeInteropTests
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void CheckpointCheck_JournalQueryRefused_ReportsNothing()
     {
@@ -173,6 +175,7 @@ public class UsnJournalVolumeInteropTests
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void CheckpointCheck_AgainstTheRealVolume_ReadsItsLiveJournal()
     {
@@ -198,6 +201,7 @@ public class UsnJournalVolumeInteropTests
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void LiveJournalReadsAreForbiddenInThisTestProcess()
     {
@@ -217,6 +221,7 @@ public class UsnJournalVolumeInteropTests
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void CheckpointCheck_GuardedAndExplicitReads_UseTheSameJournalWindow()
     {
@@ -267,6 +272,7 @@ public class UsnJournalVolumeInteropTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void ResetToDefaults_RestoresTheRealIoctl()
     {

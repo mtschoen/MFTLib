@@ -328,7 +328,7 @@ public sealed partial class FileIndexSharedWatchTests
 
         var withdrawn = await first;
         Assert.AreEqual(RootOperationOutcome.Failed, withdrawn.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(withdrawn.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(withdrawn.Exception);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await sibling).Outcome);
         Assert.IsFalse(volume.Status.Watch.IsRequested);
         Assert.IsTrue(source.Status.Watch.IsRequested);
@@ -403,8 +403,8 @@ public sealed partial class FileIndexSharedWatchTests
         watches.Watches.Single().LoseChannel(failure);
         await Task.WhenAll(firstFault.Task, secondFault.Task);
 
-        Assert.AreSame(failure, (await volume.StopWatchingAsync(CancellationToken.None)).Failure);
-        Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Failure);
+        Assert.AreSame(failure, (await volume.StopWatchingAsync(CancellationToken.None)).Exception);
+        Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Exception);
         Assert.AreEqual(0, unrequestedFaults);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, (await source.StopWatchingAsync(CancellationToken.None)).Outcome);
@@ -433,7 +433,7 @@ public sealed partial class FileIndexSharedWatchTests
         Assert.AreEqual(WatchFaultKind.Subscriber, (await ownFault.Task).Kind);
         Assert.AreEqual(0, otherFaults);
         Assert.AreEqual(1, changes);
-        Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Failure);
+        Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Exception);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
     }
 

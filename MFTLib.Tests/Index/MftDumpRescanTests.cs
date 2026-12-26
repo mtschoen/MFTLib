@@ -282,7 +282,7 @@ public sealed class MftDumpRescanTests : IDisposable
             Assert.AreEqual(InlineContentOutcome.Returned, answer.Outcome);
             content = answer.Content.ToArray();
         }, cancellationToken);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.IsNotNull(content);
         return content;
     }

@@ -220,9 +220,9 @@ public sealed class FileIndexWatchRequestIdentityTests
         var firstResult = await first.WaitAsync(TestContext.CancellationToken);
         var secondResult = await second.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Failed, firstResult.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(firstResult.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(firstResult.Exception);
         Assert.AreEqual(RootOperationOutcome.Failed, secondResult.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(secondResult.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(secondResult.Exception);
         Assert.IsFalse(volume.Status.Watch.IsRequested);
         Assert.AreEqual(WatchState.NotStarted, volume.Status.Watch.State);
     }

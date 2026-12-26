@@ -237,13 +237,10 @@ public sealed partial class WalkProducerRealFileSystemTests : WalkProducerTestBa
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task Produce_OutOfRangeWin32FileTime_MarksEntriesUnknownAndIndexesSiblings()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Win32 out-of-range FILETIME test requires Windows.");
-        }
-
         const long outOfRangeFileTime = 0x3000000000000000L;
         var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
         var childTime = new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -315,13 +312,10 @@ public sealed partial class WalkProducerRealFileSystemTests : WalkProducerTestBa
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task OpenAsync_RootDirectoryWithOutOfRangeWin32FileTime_SettlesReadyAndMarksRowZeroUnknown()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Win32 out-of-range FILETIME test requires Windows.");
-        }
-
         const long outOfRangeFileTime = 0x3000000000000000L;
         var healthyTime = new DateTime(2025, 6, 2, 12, 0, 0, DateTimeKind.Utc);
         var badRoot = Path.Combine(_treeRoot, "invalid-root-filetime");

@@ -14,7 +14,7 @@ public partial class FileIndexWatchRecoveryTests
     async Task AssertStopSucceedsAsync(WatchHarness harness, char driveLetter)
     {
         var stop = await harness.IndexFor(driveLetter).StopWatchingAsync(CancellationToken.None).WaitAsync(Token);
-        Assert.AreEqual(RootOperationOutcome.Succeeded, stop.Outcome, stop.Failure?.Message);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, stop.Outcome, stop.Exception?.Message);
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor(driveLetter).Watch.State);
     }
 

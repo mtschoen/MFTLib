@@ -29,6 +29,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Read_WhenTheHostsVolumeSharesOnlyTheLowHalfOfTheBlocksSerial_FailsBeforeAnyAnswer()
     {
@@ -64,12 +65,13 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
         Assert.AreEqual(0x1111111122222222UL, hostSerial);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreEqual($"Volume {DriveLetter} does not have the expected serial.", result.Failure!.Message);
+        Assert.AreEqual($"Volume {DriveLetter} does not have the expected serial.", result.Exception!.Message);
         Assert.AreEqual(0, answers);
     }
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task ReadFileNames_ResolvesHardLinkChangesFromTheOpenedVolume()
     {

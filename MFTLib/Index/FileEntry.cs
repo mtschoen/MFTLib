@@ -199,8 +199,9 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
-    ///     whose content or basic information the journal reported changed, or whose last-write time the walk
-    ///     could not read or represent is unknown until a rescan observes a valid value.
+    ///     whose content or basic information the journal reported changed, whose last-write time the walk
+    ///     could not read or represent, or whose time an MFT scan could not read or represent is unknown until a
+    ///     rescan observes a valid value.
     /// </summary>
     public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
 

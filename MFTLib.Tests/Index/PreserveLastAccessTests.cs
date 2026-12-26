@@ -44,6 +44,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_ByPath_PreserveKeepsLastAccessAndTheDefaultMovesIt()
     {
@@ -58,6 +59,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_ById_PreserveKeepsLastAccessAndTheDefaultMovesIt()
     {
@@ -70,6 +72,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_PreserveOnAReadOnlyFile_KeepsLastAccessByIdAndByPath()
     {
@@ -100,6 +103,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenByPath_AMoreThanTwoHundredSixtyCharacterPath_OpensMarkedAndKeepsLastAccess()
     {
@@ -127,6 +131,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_WithWriteAccess_PreserveKeepsLastAccessAndWritingStillChangesLastWrite()
     {
@@ -151,6 +156,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenById_WhenTheMarkedOpenIsRefused_ReturnsThePlainHandleOpenedFirst()
     {
@@ -186,6 +192,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenById_WhenTheMarkerIsRefused_ClosesTheMarkedHandleAndReturnsThePlainOne()
     {
@@ -217,6 +224,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenById_WhenThePlainOpenIsRefused_MakesNoMarkedOpenAndReportsItsError()
     {
@@ -243,6 +251,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenById_WhenTheMarkerIsAccepted_ClosesThePlainHandle()
     {
@@ -269,6 +278,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenByPath_WhenTheMarkedOpenOrMarkerIsRefused_ReturnsNullSoThePlainOpenFollows()
     {
@@ -297,6 +307,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void OpenByPath_ALongUncPath_UsesTheExtendedUncNamespace()
     {
@@ -316,6 +327,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OpenById_FailuresAreTheSameWithAndWithoutPreserve()
     {
@@ -348,6 +360,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_ByPath_FailuresAreTheSameWithAndWithoutPreserve()
     {
@@ -375,6 +388,7 @@ public class PreserveLastAccessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Open_WithoutPreserve_NeverReachesTheMarkerOrTheMarkedOpen()
     {

@@ -226,12 +226,17 @@ public partial class JournalBrokerHostLivenessTests
             Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal = null,
             Func<VolumeKey, UsnJournalCursor, ISourceOperationReporter, CancellationToken, IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)>>? watchVolume = null,
             MftRecordBatchSource? scanVolume = null, int processorCount = 4,
-            Action<VolumeKey, ulong, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? readInlineContent = null)
+            Action<VolumeKey, ulong, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? readInlineContent = null,
+            long? catchUpTarget = null)
         {
+            // A scan's first query arms it; the second is the target its catch-up reads to.
+            var cursorQueries = 0;
             var host = new JournalBrokerHost(
                 new ScriptedVolumeAccess
                 {
-                    CursorQuery = _ => Tip,
+                    CursorQuery = _ => catchUpTarget is { } target && Interlocked.Increment(ref cursorQueries) > 1
+                        ? Tip with { NextUsn = target }
+                        : Tip,
                     RecordBatches = scanVolume ?? ((_, _, _, _, _, _) => []),
                     JournalRead = readJournal ?? ((_, since, _) => ([], since)),
                     JournalWatch = watchVolume ?? ScriptedVolumeAccess.UnsupportedWatch,

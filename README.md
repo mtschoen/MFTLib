@@ -198,7 +198,7 @@ index.WatchFaulted += fault => Console.Error.WriteLine(
 var startResult = await index.StartWatchingAsync(cancellationToken);
 if (startResult.Outcome == RootOperationOutcome.Failed)
 {
-    Console.Error.WriteLine($"Root {startResult.Root} did not start: {startResult.Failure}");
+    Console.Error.WriteLine($"Root {startResult.Root} did not start: {startResult.Exception}");
 }
 
 await index.WaitForCatchUpAsync(cancellationToken);
@@ -236,7 +236,7 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
 - **`RootStatus.Failure`** reports why opening or scanning a root failed: `CacheDeclined`,
   `CacheIdentityMismatch`, `InUse`, `ProducerFailed` or `MftUnavailable`. A failed root accepts
   `RescanAsync`, except that `MftUnavailable` with `NoMftSource` stays failed while `FileIndexOptions.MftSource` is null.
-- **`RootOperationResult.Failure`** carries the failure of the four lifecycle verbs on `FileIndex`.
+- **`RootOperationResult.Exception`** carries the exception of a `Failed` result from the four lifecycle verbs on `FileIndex` and from `ReadInlineContentAsync`.
   `StopWatchingAsync` returns an outstanding watch fault once as a `Failed` result.
 - **`FileIndex.WatchFaulted`** reports live watch faults. `WatchFault.IsRecovering` says
   whether automatic recovery accompanies that fault, and `FileIndex.WatchStateChanged` reports

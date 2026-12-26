@@ -356,7 +356,7 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.IsNull(index.Status.Watch.FailureMessage);
         await RootResultAssertions.NotApplicableAsync(() => index.WaitForCatchUpAsync(Token));
         Assert.AreEqual(RootOperationOutcome.Failed, startResult.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(startResult.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(startResult.Exception);
     }
 
     [TestMethod]

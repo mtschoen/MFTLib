@@ -115,6 +115,7 @@ public class LookupEngineRootMatchingTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task Find_OnLinux_LeavesBackslashesInsideFileNamesUntouched()
     {
         using var rootDirectory = new TempDirectory("mftlib-backslash-name", create: false);

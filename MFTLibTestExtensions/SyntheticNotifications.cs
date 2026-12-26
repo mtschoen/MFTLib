@@ -83,11 +83,11 @@ public static class SyntheticNotifications
     /// <summary>Builds one root's operation result for a consumer result handler.</summary>
     /// <param name="root">The root the result describes.</param>
     /// <param name="outcome">What the operation did for the root.</param>
-    /// <param name="failure">The per-root exception for a failure; otherwise null.</param>
+    /// <param name="exception">The per-root exception for a failure; otherwise null.</param>
     /// <returns>The operation result.</returns>
     public static RootOperationResult CreateRootOperationResult(RootKey root,
-        RootOperationOutcome outcome, Exception? failure) =>
-        new(root, outcome, failure);
+        RootOperationOutcome outcome, Exception? exception) =>
+        new(root, outcome, exception);
 
     /// <summary>Builds the exception a scan carries when it loses its journal catch-up.</summary>
     /// <param name="recoveryStopped">Whether the scan operation stopped retrying at this loss.</param>

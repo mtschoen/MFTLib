@@ -129,10 +129,22 @@ a private copy of its header against the mapped length and fails the request wit
 an `Error` frame when the layout disagrees ([MFT blocks](index-format.md#mft-blocks)
 lists the checks), scans MFT records into the shared block using only that copy's
 geometry, builds its postings and flushes it, then reads the journal from the armed cursor
-to the tip in bounded chunks, retaining none of those entries. It reports successful
+to the catch-up target in bounded chunks, retaining none of those entries. It reports successful
 catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
 defines the volume query and capacity planning.
+
+The catch-up target is the journal's tip, queried once by the host after `ScanReady` and never moved. Changes
+that arrive while catch-up reads belong to the watch, so a busy volume cannot hold a finished scan open.
+The cursor is armed before the scan and the target is queried after it, so every change the scan
+could have missed lies between them. Catch-up applies nothing: success means the journal held the armed cursor
+when catch-up began reading, and the first read runs even when the target equals the armed cursor because it is
+that proof. A later trim that overtakes catch-up's own position fails its next read; one that passes only the
+armed cursor is reported by the watch. The watch
+starts from the armed cursor in the block header, never from the target, so it delivers a change on either
+side of the target once. The target stays on the host and no frame carries it. A target query that fails is a
+failed catch-up, classified like a failed read. `CaughtUp` and `WaitForCatchUpAsync` are unrelated to this
+target: they follow the tip the host queries when the watch starts.
 
 The broker-internal scan result carries the completed block, independently received armed cursor and optional `CatchUpLoss`. The producer checks the published cursors against the block's bounds and the journal position against the armed cursor. A name-capacity retry runs the shared validator before discarding its candidate; the index runs that validator on the final block before adoption. Both paths check row count, header validity, producer kind, cache tag and scan shape. Rejection closes and deletes the block under the caller's ownership, so a later open cannot warm-start it. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching.
 

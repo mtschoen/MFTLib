@@ -10,7 +10,7 @@ partial class SampleHost
     {
         foreach (var result in results)
         {
-            _output.WriteLine($"  {operation} {result.Root.ToString()}: {result.Outcome}{(result.Failure is { } failure ? $" ({failure.Message})" : string.Empty)}");
+            _output.WriteLine($"  {operation} {result.Root.ToString()}: {result.Outcome}{(result.Exception is { } exception ? $" ({exception.Message})" : string.Empty)}");
         }
     }
 

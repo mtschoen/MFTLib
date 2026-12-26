@@ -43,7 +43,7 @@ static class BrokerHostFactory
 
     public static MftRecord Record(ulong recordNumber, string name, ushort flags = 1)
     {
-        return new MftRecord(recordNumber, 5, new MftRecordFields(flags), name);
+        return new MftRecord(recordNumber, 5, new MftRecordFields(flags, modifiedFileTime: RowWriting.KnownFileTime), name);
     }
 
     public static NtfsVolumeInformation NoVolumeInformation(VolumeKey volume)

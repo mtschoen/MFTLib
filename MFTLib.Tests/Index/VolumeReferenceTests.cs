@@ -11,6 +11,7 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 [DoNotParallelize]
 [OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [SupportedOSPlatform("windows")]
 public sealed class VolumeReferenceTests : IAsyncDisposable
 {

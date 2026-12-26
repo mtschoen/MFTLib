@@ -225,6 +225,12 @@ struct BlockHeader
             return BlockValidationResult.InvalidNameDescriptor;
         }
 
+        // ScanTimestampUtc throws on any other value. A section is validated before completion stamps the time.
+        if (header.ScanTimestampTicks < DateTime.MinValue.Ticks || header.ScanTimestampTicks > DateTime.MaxValue.Ticks)
+        {
+            return BlockValidationResult.InconsistentRegions;
+        }
+
         var required = BlockLayout.TotalBlockBytes(header.SlotCapacity, header.NameEntryCapacity, header.DeltaCapacity,
             header.NamePoolCapacity);
         return fileLength < required ? BlockValidationResult.InconsistentRegions : null;
