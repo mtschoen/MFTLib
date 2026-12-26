@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Git Bash on a Windows runner has no jq, and its Python is not named python3.
+python_command=${PYTHON_COMMAND:-python3}
+# Prints one string field of the run object, with no line ending; fails when the field is missing.
+run_field() {
+  "$python_command" -c 'import json, sys
+value = json.load(sys.stdin).get(sys.argv[1])
+if not isinstance(value, str) or not value:
+    sys.exit("The workflow run has no " + sys.argv[1])
+sys.stdout.write(value)' "$1" <<< "$run"
+}
 git fetch origin main
 run=$(curl -fsS -H "Authorization: token $GITEA_TOKEN" \
   "$SERVER_URL/api/v1/repos/$REPOSITORY/actions/runs/$WORKFLOW_RUN")
-if [[ $(jq -er '.head_sha' <<< "$run") != "$SOURCE_COMMIT" ]]; then
+head_sha=$(run_field head_sha)
+if [[ "$head_sha" != "$SOURCE_COMMIT" ]]; then
   echo 'Workflow source commit mismatch' >&2
   exit 1
 fi
-generated_at=$(jq -er '.created_at' <<< "$run")
+generated_at=$(run_field created_at)
 case "$WINDOWS_RESULT" in
   success) windows_arguments=(--windows-artifact "$RUNNER_TEMP/test-report-windows") ;;
   skipped) windows_arguments=(--windows-skipped) ;;
   *) echo "Unexpected Windows job result: $WINDOWS_RESULT" >&2; exit 1 ;;
 esac
-python3 -B tools/generate_test_report.py "${windows_arguments[@]}" \
+"$python_command" -B tools/generate_test_report.py "${windows_arguments[@]}" \
   --linux-artifact "$RUNNER_TEMP/test-report-linux" --commit "$SOURCE_COMMIT" \
   --run-id "$WORKFLOW_RUN" --generated-at "$generated_at" --output-path "$RUNNER_TEMP/TEST-REPORT.md"
 # Commit on main's fetched tip even if code advanced since the measured commit.
@@ -36,7 +47,7 @@ if [[ -f TEST-REPORT.md ]]; then
 else
   previous_arguments=()
 fi
-python3 -B tools/coverage_decrease.py "${previous_arguments[@]}" --recorded tools/nightly-coverage-floors.json \
-  --current "$RUNNER_TEMP/TEST-REPORT.md" > "$RUNNER_TEMP/coverage-decreases.txt"
+"$python_command" -B tools/coverage_decrease.py "${previous_arguments[@]}" --recorded tools/nightly-coverage-floors.json \
+  --current "$RUNNER_TEMP/TEST-REPORT.md" | tr -d '\r' > "$RUNNER_TEMP/coverage-decreases.txt"
 cp -- "$RUNNER_TEMP/TEST-REPORT.md" TEST-REPORT.md
 printf 'publish=true\n' >> "$GITHUB_OUTPUT"

@@ -9,10 +9,12 @@ Gitea Actions workflow at `.gitea/workflows/test.yml` defines five shared valida
 | `core` | `Test (core)` | `platform-agnostic-heavy` | none | The tests that behave alike on every operating system (`TestCategory!=OsSpecific`), once, on whichever runner picks the job up, the check that none of them was skipped, the operating-system-neutral tooling self-tests, and the advisory managed coverage |
 | `windows` | `Test (Windows)` | `windows-latest` | `WINDOWS_CI` | The tests that need Windows (`TestCategory=OsSpecific`), the PowerShell and Windows-only tooling checks, the Windows package smoke, and the main-only post-clean check |
 | `linux` | `Test (Linux)` | `ubuntu-latest` | `LINUX_CI` | The tests that need Linux (`TestCategory=OsSpecific`), and the checks of Linux-only scripts |
-| `docs` | `docs` | `ubuntu-latest` | none | `AgentInstructionsTests` |
+| `docs` | `docs` | `platform-agnostic-light` | none | `AgentInstructionsTests` |
 | `linux-package` | `linux-package` | `ubuntu-latest` | `LINUX_CI` | The Release linux-x64 library, its Smoke tier and its package smoke |
 
 This page names jobs by id. The `core`, `windows` and `linux` jobs exclude the `DumpFile` tests; the full coverage gates run only in the nightly `windows-coverage` and `linux-coverage` jobs ([nightly coverage](#nightly-coverage-and-dump-file-tests)). The report-specific jobs are described below. Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / Test (core)`, `test / Test (Windows)`, `test / Test (Linux)`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
+
+The `docs`, `report-guard` and `coverage-floor` jobs run on `platform-agnostic-light`, so a Linux or a Windows runner takes them. `publish-report` and `nightly-alert` are portable too, but stay on `ubuntu-latest` until a run on `main` can prove them on Windows. In all five, every step runs in Bash, and a job that runs Python first puts this host's interpreter in `PYTHON_COMMAND` (`scripts/run-tests-core.sh --host-environment`). `jq` is not available on Windows runners. `added-lines` stays on `ubuntu-latest` because `diff-cover` is baked only into the Linux runner image.
 
 ### The core job
 
@@ -406,9 +408,9 @@ Linux-only script checks and the Linux package are not validated; the `core` job
 available runner. It is set, restored and confirmed as `WINDOWS_CI` is, checking `test / Test (Linux)`
 and `test / linux-package`.
 
-The switch does not cover a complete Linux outage. `docs`, `report-guard`, `added-lines` and the nightly
-`linux-coverage`, `coverage-floor`, `publish-report` and `nightly-alert` jobs also need a Linux runner and ignore it:
-the nightly figures and `TEST-REPORT.md` require a successful Linux run.
+The switch does not cover a complete Linux outage. `added-lines` and the nightly `linux-coverage`, `publish-report`
+and `nightly-alert` jobs also need a Linux runner and ignore it: the nightly figures and `TEST-REPORT.md` require a
+successful Linux run.
 
 ### Nightly switch
 

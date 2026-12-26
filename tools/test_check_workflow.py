@@ -292,6 +292,41 @@ class WorkflowTests(unittest.TestCase):
                 status["if"] = status["if"].replace(old, " && (")
                 self.assert_rejected(mutated, "always()")
 
+    def test_each_portable_job_keeps_its_runner_label(self):
+        labels = [(name, "ubuntu-latest") for name in workflow_core.LIGHT_JOBS]
+        labels += [
+            (name, "platform-agnostic-light") for name in workflow_core.LINUX_HELD_JOBS
+        ]
+        for job_name, wrong_label in labels:
+            with self.subTest(job_name=job_name):
+                mutated = self.mutated_workflow()
+                mutated["jobs"][job_name]["runs-on"] = wrong_label
+                self.assert_rejected(mutated, f"{job_name} runner label")
+
+    def test_the_portable_jobs_stay_portable(self):
+        mutations = (
+            (
+                "docs",
+                "Restore, build and run agent instruction tests (managed only)",
+                "shell",
+                None,
+                "shell",
+            ),
+            (
+                "nightly-alert",
+                "File, update or close the nightly failure issue",
+                "run",
+                "python3 -B tools/nightly_alert_issue.py",
+                "python3",
+            ),
+            ("coverage-floor", "Select the host Python", "run", "true", "host Python"),
+        )
+        for job_name, name, key, value, expected in mutations:
+            with self.subTest(job_name=job_name, name=name):
+                mutated = self.mutated_workflow()
+                tool.step(mutated["jobs"][job_name], name)[key] = value
+                self.assert_rejected(mutated, expected)
+
     def test_added_lines_and_timings_follow_the_core(self):
         mutated = self.mutated_workflow()
         mutated["jobs"]["added-lines"]["needs"] = ["windows"]

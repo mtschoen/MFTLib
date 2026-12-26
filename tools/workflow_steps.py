@@ -197,7 +197,7 @@ def check_remaining_jobs(checks, jobs):
     floor_command = command(step(floor, "Fail on a figure below its threshold"))
     for fragment in (
         "skipped) windows_arguments=(--windows-skipped)",
-        "python3 -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json",
+        '"$PYTHON_COMMAND" -B tools/coverage_floor.py --floors tools/nightly-coverage-floors.json',
     ):
         contains(floor_command, fragment)
     contains(floor["outputs"].get("failures", ""), "steps.floor.outputs.failures")
@@ -215,7 +215,7 @@ def check_remaining_jobs(checks, jobs):
         alert.get("needs"),
     )
     alert_step = step(alert, "File, update or close the nightly failure issue")
-    equal("python3 -B tools/nightly_alert_issue.py", command(alert_step))
+    equal('"$PYTHON_COMMAND" -B tools/nightly_alert_issue.py', command(alert_step))
     for name, value in {
         "GITEA_TOKEN": "secrets.CI_REPORT_TOKEN",
         "FLOOR_FAILURES": "needs.coverage-floor.outputs.failures",
@@ -227,7 +227,6 @@ def check_remaining_jobs(checks, jobs):
         "coverage-floor=${{ needs.coverage-floor.result }}",
     )
     publish = jobs["publish-report"]
-    equal("ubuntu-latest", publish.get("runs-on"))
     equal(["windows-coverage", "linux-coverage"], publish.get("needs"))
     equal(
         "needs.windows-coverage.result == 'success'",
