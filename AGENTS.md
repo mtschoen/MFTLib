@@ -84,7 +84,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 ## CI and quality gates
 
-[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs `windows`, `linux`, `docs` and `linux-package` on PRs, main and merge-train pushes; `windows` and `linux` run `scripts/run-tests.ps1` and `scripts/run-tests-linux.sh`, excluding `DumpFile` (advisory coverage on PR/merge-train only; main passes `-NoCoverage`, no status). Nightly runs full coverage and `DumpFile` (tag dump-file tests `[TestCategory("DumpFile")]`) and comments on coverage drops. Branch protection requires `*`: every PR check, including `test / docs`, must succeed or skip. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never in workflow steps.
+[CI rules](docs/quality-gates.md): `.gitea/workflows/test.yml` runs `core`, `windows`, `linux`, `docs` and `linux-package` on PRs, main and merge-train pushes. `core` runs `scripts/run-tests-core.sh` on any OS, no skips allowed; `windows` and `linux` run the `OsSpecific` tests. `core` posts advisory coverage except on main. Nightly runs full coverage and `DumpFile` (tag dump-file tests `[TestCategory("DumpFile")]`) and comments on coverage drops. Branch protection requires `*`: every PR check, including `test / docs`, must succeed or skip. Fix runner PATH/pwsh and `DOTNET_INSTALL_DIR` at the service, never in workflow steps.
 
 `TEST-REPORT.md` is generated on main by CI and never edited in a pull request.
 
@@ -96,7 +96,7 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 [Aislop rules](docs/quality-gates.md): use installed `aislop`, never `npx aislop`. Run `aislop scan .` before completion and address findings; run `aislop scan --staged` before committing. Both scans are advisory. The Windows `aislop / quality-gate` job or its Windows preflight equivalent is authoritative (pin: `.aislop/fork-commit`).
 
-[Instruction budgets](docs/quality-gates.md): keep this file strictly below 15000 characters and each blank-line-delimited block strictly below 3000. Preserve rules here and relocate narrative verbatim to linked docs. `AgentInstructionsTests` runs in both existing test jobs; locally run `dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --filter FullyQualifiedName~AgentInstructionsTests` and `wc -m AGENTS.md` (the file is pinned to LF). Build before a `--no-build` test run so its copied document is current.
+[Instruction budgets](docs/quality-gates.md): keep this file strictly below 15000 characters and each blank-line-delimited block strictly below 3000. Preserve rules here and relocate narrative verbatim to linked docs. `AgentInstructionsTests` runs in `core` and `docs`; locally run `dotnet test MFTLib.Tests/MFTLib.Tests.csproj -c Release -p:Platform=x64 --filter FullyQualifiedName~AgentInstructionsTests` and `wc -m AGENTS.md` (the file is pinned to LF). Build before a `--no-build` test run so its copied document is current.
 
 ## Architecture
 
