@@ -99,13 +99,17 @@ public sealed partial class LiteralPathWalkTests
             }
         };
 
+        var parent = tree.Parent;
+        string[] expected =
+        [
+            .. folders.Where(folder => folder != pruned).Select(folder => $@"{parent}\{folder}\{LiteralFolderTree.FileName}")
+                .Order(StringComparer.Ordinal)
+        ];
+
         await using var index = await FileIndex.OpenAsync(options, Token);
 
         var entered = index.Search(new SearchQuery(null) { IsDirectory = false }, Token).Select(entry => entry.Path);
-        Assert.AreSequenceEqual(
-            folders.Where(folder => folder != pruned).Select(folder => tree.Rendered(folder) + @"\" + LiteralFolderTree.FileName)
-                .Order(StringComparer.Ordinal),
-            entered.Order(StringComparer.Ordinal));
+        Assert.AreSequenceEqual(expected, entered.Order(StringComparer.Ordinal));
     }
 
     [TestMethod]

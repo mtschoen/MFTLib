@@ -338,8 +338,9 @@ u32 (`MatchTimeout` is excluded).
 For an enumeration block, exact pruned names and pruned paths fold to upper-invariant on
 Windows and stay as given elsewhere, matching the root's path comparison; regex pattern
 text is never folded by the root comparison because each `Regex` carries its own
-`RegexOptions`. Paths are normalized with `Path.GetFullPath` and
-`Path.TrimEndingDirectorySeparator`. Only paths equal to or beneath the configured root are
+`RegexOptions`. Separators, relative segments and a trailing separator in a path are resolved, and
+its names stay as spelled: a final space or period that `Path.GetFullPath` drops is kept, and a drive
+or share path loses its `\\?\` prefix before it is compared with the configured root. Only paths equal to or beneath the configured root are
 encoded, after rebasing them onto the resolved root, so equivalent alias and plain roots share
 a shape and editing a pruned path under one root leaves every other volume's block valid.
 MFT blocks ignore `FileIndexOptions.DirectoryWalk`, including

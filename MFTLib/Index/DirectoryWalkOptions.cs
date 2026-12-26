@@ -120,7 +120,7 @@ public sealed record DirectoryWalkOptions
             return Path.TrimEndingDirectorySeparator(fullPath);
         }
 
-        var root = Path.GetPathRoot(path)!;
+        var root = Path.GetPathRoot(path.AsSpan()).ToString();
         var names = new List<string>();
         foreach (var name in path[root.Length..].Split(SeparatorCharacters, StringSplitOptions.RemoveEmptyEntries))
         {
