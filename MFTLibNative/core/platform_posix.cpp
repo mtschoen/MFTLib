@@ -16,6 +16,20 @@ struct File {
     int fileDescriptor;
 };
 
+namespace {
+
+// Hints that the file is read from start to end. Only advice: a failure changes speed, not results.
+void AdviseSequentialRead(int fileDescriptor) {
+#ifdef __APPLE__
+    // macOS has no posix_fadvise; F_RDAHEAD is its per-descriptor read-ahead switch.
+    ::fcntl(fileDescriptor, F_RDAHEAD, 1);
+#else
+    posix_fadvise(fileDescriptor, 0, 0, POSIX_FADV_SEQUENTIAL);
+#endif
+}
+
+}  // namespace
+
 File* open_read(const char* path_utf8) {
     if (path_utf8 == nullptr) {
         return nullptr;
@@ -24,7 +38,7 @@ File* open_read(const char* path_utf8) {
     if (fileDescriptor < 0) {
         return nullptr;
     }
-    posix_fadvise(fileDescriptor, 0, 0, POSIX_FADV_SEQUENTIAL);
+    AdviseSequentialRead(fileDescriptor);
     auto* file = ShouldFailFileAllocation() ? nullptr : new (std::nothrow) File{fileDescriptor};
     if (file == nullptr) {
         ::close(fileDescriptor);

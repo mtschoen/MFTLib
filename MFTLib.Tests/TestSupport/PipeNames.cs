@@ -5,22 +5,25 @@ namespace MFTLib.Tests.TestSupport;
 
 static class PipeNames
 {
-    /// <summary>Bytes a Unix-domain socket path may hold: <c>sun_path</c> is 108 bytes and ends in a NUL.</summary>
-    internal const int UnixSocketPathBudget = 107;
+    /// <summary>
+    ///     Bytes a Unix-domain socket path may hold: <c>sun_path</c> is 108 bytes on Linux and 104 on macOS, and ends
+    ///     in a NUL.
+    /// </summary>
+    internal static readonly int UnixSocketPathBudget = OperatingSystem.IsMacOS() ? 103 : 107;
 
     /// <summary>.NET roots a bare Unix pipe name under temp behind this prefix.</summary>
     const string UnixPipePrefix = "CoreFxPipe_";
 
     /// <summary>
     ///     A pipe name no other test, run or process shares: the prefix, a dash and a fresh GUID. Use
-    ///     <see cref="UniqueBrokerFrame" /> for names that travel in broker frames. On Linux the socket path must fit
+    ///     <see cref="UniqueBrokerFrame" /> for names that travel in broker frames. Off Windows the socket path must fit
     ///     the budget, so an over-budget temp root fails here with the arithmetic instead of inside the test.
     ///     <paramref name="temporaryRoot" /> overrides the process temp path for the budget check.
     /// </summary>
     public static string Unique(string prefix, string? temporaryRoot = null)
     {
         var name = prefix + "-" + Guid.NewGuid().ToString("N");
-        if (OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsWindows())
         {
             RequireWithinBudget(Path.Combine(temporaryRoot ?? Path.GetTempPath(), UnixPipePrefix + name));
         }
@@ -29,14 +32,14 @@ static class PipeNames
     }
 
     /// <summary>
-    ///     A pipe name for a pipe that never crosses the broker protocol. On Linux it is a rooted 22-character Base64Url
+    ///     A pipe name for a pipe that never crosses the broker protocol. Off Windows it is a rooted 22-character Base64Url
     ///     GUID under temp, which .NET uses as the socket path without its <c>CoreFxPipe_</c> prefix, so nested isolated
-    ///     temp roots fit; elsewhere it is <see cref="Unique" />.
+    ///     temp roots fit; on Windows it is <see cref="Unique" />.
     ///     <paramref name="temporaryRoot" /> overrides the process temp path.
     /// </summary>
     public static string UniqueLocal(string prefix, string? temporaryRoot = null)
     {
-        if (!OperatingSystem.IsLinux())
+        if (OperatingSystem.IsWindows())
         {
             return Unique(prefix, temporaryRoot);
         }
@@ -47,13 +50,13 @@ static class PipeNames
     }
 
     /// <summary>
-    ///     Verifies on Linux that a production broker-frame pipe name (<c>mft-</c> plus 8 Base64Url characters) fits
+    ///     Verifies off Windows that a production broker-frame pipe name (<c>mft-</c> plus 8 Base64Url characters) fits
     ///     inside the Unix socket path budget under <paramref name="temporaryRoot" /> (or the process temp path),
     ///     throwing <see cref="InvalidOperationException" /> with the measured arithmetic when it does not.
     /// </summary>
     public static void RequireBrokerFrameWithinBudget(string? temporaryRoot = null)
     {
-        if (!OperatingSystem.IsLinux())
+        if (OperatingSystem.IsWindows())
         {
             return;
         }
@@ -72,7 +75,7 @@ static class PipeNames
     }
 
     /// <summary>
-    ///     Creates a unique production broker-frame pipe name after verifying the Linux Unix socket path budget.
+    ///     Creates a unique production broker-frame pipe name after verifying the Unix socket path budget.
     /// </summary>
     public static string UniqueBrokerFrame(string? temporaryRoot = null)
     {

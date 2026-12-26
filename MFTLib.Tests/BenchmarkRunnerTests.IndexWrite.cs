@@ -5,6 +5,8 @@ namespace MFTLib.Tests;
 public partial class BenchmarkRunnerTests
 {
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_IndexWrite_ReportsIsolatedProductionTransfer()
     {
         Assert.AreEqual(0, await _runner.RunAsync(["index-write", "--synthetic", "200", "--iterations", "1", "--unique-names", "20"]), _output.ToString());

@@ -3,20 +3,30 @@
        hosts: Release is build/linux (scripts/build-linux.sh), Coverage is build/linux-coverage
        (scripts/coverage-linux.sh). Both scripts pass it explicitly, so neither can run against the other's
        library. The default, used by a plain dotnet build, is Coverage when that library exists, otherwise
-       Release. The unselected library is never included, and Always copies the selected one regardless of timestamps (PreserveNewest skips it when the output holds a newer copy of the other flavor). -->
+       Release. The unselected library is never included, and Always copies the selected one regardless of timestamps (PreserveNewest skips it when the output holds a newer copy of the other flavor).
+       On macOS the only flavor is Release: build/macos/libMFTLibNative.dylib (scripts/run-tests-macos.sh). It is for
+       tests and development; the package ships no macOS library. -->
   <PropertyGroup Condition="'$(MFTLibHostIsWindows)' != 'true'">
+    <MFTLibHostIsMacOS>$([MSBuild]::IsOSPlatform('OSX'))</MFTLibHostIsMacOS>
+    <MFTLibNativeLinuxLibraryName>libMFTLibNative.so</MFTLibNativeLinuxLibraryName>
+    <MFTLibNativeLinuxLibraryName Condition="'$(MFTLibHostIsMacOS)' == 'true'">libMFTLibNative.dylib</MFTLibNativeLinuxLibraryName>
     <MFTLibNativeLinuxFlavor Condition="'$(MFTLibNativeLinuxFlavor)' == '' And Exists('$(MSBuildThisFileDirectory)build/linux-coverage/libMFTLibNative.so')">Coverage</MFTLibNativeLinuxFlavor>
     <MFTLibNativeLinuxFlavor Condition="'$(MFTLibNativeLinuxFlavor)' == ''">Release</MFTLibNativeLinuxFlavor>
     <MFTLibNativeLinuxLibrary Condition="'$(MFTLibNativeLinuxFlavor)' == 'Coverage'">$(MSBuildThisFileDirectory)build/linux-coverage/libMFTLibNative.so</MFTLibNativeLinuxLibrary>
     <MFTLibNativeLinuxLibrary Condition="'$(MFTLibNativeLinuxFlavor)' == 'Release'">$(MSBuildThisFileDirectory)build/linux/libMFTLibNative.so</MFTLibNativeLinuxLibrary>
+    <MFTLibNativeLinuxLibrary Condition="'$(MFTLibHostIsMacOS)' == 'true'">$(MSBuildThisFileDirectory)build/macos/$(MFTLibNativeLinuxLibraryName)</MFTLibNativeLinuxLibrary>
   </PropertyGroup>
   <Target Name="ValidateMFTLibNativeLinuxFlavor" BeforeTargets="BeforeBuild;BeforeResolveReferences"
           Condition="'$(MFTLibHostIsWindows)' != 'true' And '$(MFTLibNativeLinuxFlavor)' != 'Release' And '$(MFTLibNativeLinuxFlavor)' != 'Coverage'">
     <Error Text="MFTLibNativeLinuxFlavor must be Release or Coverage, not '$(MFTLibNativeLinuxFlavor)'." />
   </Target>
+  <Target Name="ValidateMFTLibNativeMacOSFlavor" BeforeTargets="BeforeBuild;BeforeResolveReferences"
+          Condition="'$(MFTLibHostIsMacOS)' == 'true' And '$(MFTLibNativeLinuxFlavor)' == 'Coverage'">
+    <Error Text="MFTLibNativeLinuxFlavor must be Release on macOS: there is no macOS coverage build." />
+  </Target>
   <ItemGroup Condition="'$(MFTLibHostIsWindows)' != 'true' And '$(MFTLibNativeLinuxLibrary)' != '' And Exists('$(MFTLibNativeLinuxLibrary)')">
     <None Include="$(MFTLibNativeLinuxLibrary)">
-      <Link>libMFTLibNative.so</Link>
+      <Link>$(MFTLibNativeLinuxLibraryName)</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>

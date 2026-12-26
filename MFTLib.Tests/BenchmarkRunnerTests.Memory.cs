@@ -61,6 +61,8 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task MemoryProcess_UsesANewProcessForEveryScenario()
     {
         var startInfo = ScenarioMemoryProcess.CreateStartInfo(typeof(BenchmarkRunner).Assembly.Location);

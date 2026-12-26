@@ -81,10 +81,10 @@
     <GetFileHash Files="$(MFTLibNativeLinuxLibrary)" Condition="'$(MFTLibHostIsWindows)' != 'true'">
       <Output TaskParameter="Items" ItemName="_SourceLinuxSoHash" />
     </GetFileHash>
-    <GetFileHash Files="$(OutDir)libMFTLibNative.so" Condition="'$(MFTLibHostIsWindows)' != 'true' And Exists('$(OutDir)libMFTLibNative.so')">
+    <GetFileHash Files="$(OutDir)$(MFTLibNativeLinuxLibraryName)" Condition="'$(MFTLibHostIsWindows)' != 'true' And Exists('$(OutDir)$(MFTLibNativeLinuxLibraryName)')">
       <Output TaskParameter="Items" ItemName="_CopiedLinuxSoHash" />
     </GetFileHash>
     <Error Condition="'$(MFTLibHostIsWindows)' != 'true' And '@(_SourceLinuxSoHash->Metadata(FileHash))' != '@(_CopiedLinuxSoHash->Metadata(FileHash))'"
-           Text="Copied libMFTLibNative.so in '$(OutDir)' does not match '$(MFTLibNativeLinuxLibrary)'." />
+           Text="Copied $(MFTLibNativeLinuxLibraryName) in '$(OutDir)' does not match '$(MFTLibNativeLinuxLibrary)'." />
   </Target>
 </Project>
