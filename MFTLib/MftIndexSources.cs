@@ -20,7 +20,10 @@ public static class MftIndexSources
     ///     require an active journal. A <see cref="MFTLib.Index.CacheMode.Disabled" /> open skips the cursor query and stamps zero.
     /// </summary>
     /// <param name="scanOptions">Freed-record inclusion; null scans every in-use record.</param>
-    /// <returns>The source to assign to <see cref="FileIndexOptions.MftSource" />.</returns>
+    /// <returns>
+    ///     A new source to assign to <see cref="FileIndexOptions.MftSource" />. Indexes share a volume scan only
+    ///     when they share the returned instance, so create it once and assign it to every index.
+    /// </returns>
     public static MftIndexSource FromLocalVolumes(MftScanOptions? scanOptions = null)
     {
         return new LocalMftBlockProducer(TimeProvider.System, scanOptions).CreateIndexSource();

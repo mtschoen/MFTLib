@@ -127,7 +127,10 @@ public sealed class BrokerSession : IAsyncDisposable
     ///     Base options for every scan: freed-record inclusion. Scan progress arrives through
     ///     <see cref="MFTLib.Index.FileIndexOptions.ScanProgress" />.
     /// </param>
-    /// <returns>A source whose scans and watches run on this session's process.</returns>
+    /// <returns>
+    ///     A new source whose scans and watches run on this session's process. Indexes share a volume scan only
+    ///     when they share the returned instance, so create it once and assign it to every index.
+    /// </returns>
     public MftIndexSource CreateIndexSource(MftScanOptions? scanOptions = null) =>
         new BrokerMftBlockProducer(ConnectAsync, scanOptions).CreateIndexSource();
 
@@ -161,6 +164,7 @@ public sealed class BrokerSession : IAsyncDisposable
     /// <exception cref="ArgumentException"><paramref name="volume" /> is the default key.</exception>
     /// <exception cref="IOException">The process ended first. <see cref="Ended" /> says why.</exception>
     /// <exception cref="TimeoutException">The broker never connected, or did not answer within the reply timeout.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     public async Task<UsnJournalGrowthResult> GrowUsnJournalAsync(
         VolumeKey volume,
         UsnJournalSettings target,

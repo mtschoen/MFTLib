@@ -102,8 +102,8 @@ var options = new FileIndexOptions
 await using var index = await FileIndex.OpenAsync(options, cancellationToken);
 ```
 
-When indexing several roots, open one `FileIndex` per root over the shared
-`MftIndexSource`, and construct a `FileIndexSet` over those open indexes for
+When indexing several roots, call `CreateIndexSource()` once, open one `FileIndex` per root over that
+shared `MftIndexSource` instance, and construct a `FileIndexSet` over those open indexes for
 cross-root queries (`Find`, `Search`, `Enumerate`, `EnumerateRows`).
 
 Choose and prepare the directory using [block ownership](block-ownership.md#preparing-the-cache-directory).
@@ -297,7 +297,8 @@ environment opt-in, role and child-path validation, drop notices and journal sel
 - Publish an executable app host and launch that `.exe`.
 - Dispatch `ElevatedEntryPoint.RunBrokerIfRequested` before normal app startup.
 - Create one `BrokerSession` for the consumer session and retain ownership of it.
-- Assign `session.CreateIndexSource()` to every index of the session, so all roots share
-  the one process.
+- Create one source with `session.CreateIndexSource()` and assign that same instance to every index
+  of the session. Every call returns a new source, and indexes share a volume scan only when they
+  share the instance.
 - Observe `Ended`, per-root start results, watch faults, and lost catch-up.
 - Dispose indexes before disposing the session during application shutdown.

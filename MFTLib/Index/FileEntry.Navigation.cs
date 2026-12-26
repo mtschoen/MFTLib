@@ -14,8 +14,9 @@ public readonly partial record struct FileEntry
     ///     16383 parent hops, the deepest path NTFS can name in its 32767-unit path limit.
     /// </summary>
     /// <exception cref="InvalidDataException">
-    ///     The parent chain does not reach the volume root within
-    ///     16383 parent hops and is not a cycle, so the block is corrupt.
+    ///     A name entry on the parent chain is corrupt, or the chain does not reach the volume root within
+    ///     16383 parent hops and is not a cycle, so the block is corrupt. <see cref="FileIndex.RescanAsync" />
+    ///     rebuilds the block; query again for an entry of the new one.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The owning index has been disposed and this handle's root block released.</exception>
     /// <exception cref="InvalidOperationException">The root block has no configured root directory, or a newer file has reused this entry's row slot.</exception>

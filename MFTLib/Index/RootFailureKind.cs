@@ -17,8 +17,8 @@ public enum RootFailureKind
     CacheDeclined,
 
     /// <summary>
-    ///     The volume's MFT producer failed during opening or its latest rescan;
-    ///     <see cref="RootFailure.Message" /> carries the producer's error.
+    ///     The root's selected producer (MFT or directory walk) failed during opening or its latest
+    ///     rescan; <see cref="RootFailure.Message" /> carries the producer's error.
     /// </summary>
     ProducerFailed,
 

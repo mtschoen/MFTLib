@@ -5,8 +5,9 @@ namespace MFTLib.Index;
 ///     capacity, reported independently by <see cref="RootBlockStatus.IsCapacityExhausted" />.
 ///     <see cref="Offline" /> means the root has no block because it was unavailable at open, or because a directory root's
 ///     directory is absent from its volume's block; <see cref="Failed" />
-///     means its producer failed, a cache-only open found no usable block or a mismatched
-///     cache tag, or its cache slot was in use, distinguished by <see cref="RootFailure.Kind" />.
+///     means its producer (MFT or directory walk) failed, the MFT could not serve it, a cache-only
+///     open found no usable block or one built for another identity, or its cache slot was in use,
+///     distinguished by <see cref="RootFailure.Kind" />.
 ///     No handles are minted for an offline or failed root.
 /// </summary>
 public enum RootState
@@ -18,8 +19,9 @@ public enum RootState
     Offline,
 
     /// <summary>
-    ///     The volume has no block: its MFT producer failed, a cache-only open found no usable
-    ///     cache, the cache tag did not match, or the cache block's owner lock could not be acquired.
+    ///     The root has no block because it failed: its producer (MFT or directory walk) failed, the MFT
+    ///     could not serve it, a cache-only open found no usable cache block or one built for another
+    ///     identity (cache tag or scan shape), or the cache block's owner lock could not be acquired.
     ///     <see cref="RootStatus.Failure" /> says which and carries the detail.
     /// </summary>
     Failed

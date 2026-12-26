@@ -16,11 +16,11 @@ Consumer tests that feed event handlers or result presenters use
 using MFTLib.Index;
 using MFTLibTestExtensions;
 
-var watch = SyntheticNotifications.CreateRootStatus('T', RootState.Offline, null, null).Watch
+var watch = SyntheticNotifications.CreateRootStatus(new VolumeKey('T'), RootState.Offline, null, null).Watch
     with { State = WatchState.CatchingUp, StateVersion = 1 };
 var change = SyntheticNotifications.CreateWatchStateChange('T', watch, null);
 var failure = new System.IO.IOException("scan failed");
-var result = SyntheticNotifications.CreateRootOperationResult('T', RootOperationOutcome.Failed, failure);
+var result = SyntheticNotifications.CreateRootOperationResult(new VolumeKey('T'), RootOperationOutcome.Failed, failure);
 ```
 
 The factories retain the supplied watch, fault, and exception references and
@@ -233,7 +233,7 @@ rows, with headroom for later edits.
 
 ```csharp
 var cacheDirectory = Path.Combine(Path.GetTempPath(), $"cache-{Guid.NewGuid():N}");
-var path = SyntheticBlock.WriteCached(cacheDirectory, 'C', volumeSerial: 0x1234,
+var path = SyntheticBlock.WriteCached(cacheDirectory, new VolumeKey('C'), volumeSerial: 0x1234,
     new SyntheticBlockOptions
     {
         JournalCursor = new SyntheticJournalCursor(7, 4096),

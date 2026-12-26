@@ -24,6 +24,10 @@ public readonly partial record struct FileEntry
     /// </summary>
     /// <exception cref="FileNotFoundException">A newer file has reused this entry's row slot; nothing is opened. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
     /// <exception cref="IOException">The opened handle's volume serial differs from the serial the block records, the serial cannot be read, or the block records none; the handle is closed and nothing is returned.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     An enumeration entry's <see cref="Path" /> cannot be built because the block is corrupt.
+    ///     <see cref="FileIndex.RescanAsync" /> rebuilds the block.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The owning index has released this handle's root block. The message includes this entry's <see cref="ToString" /> text.</exception>
     /// <exception cref="PlatformNotSupportedException">The entry is an MFT entry and the host is not Windows.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value.</exception>

@@ -57,7 +57,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 - Elevation runs through `IElevationProvider`, reached by `ElevationUtilities.DefaultProvider`. `TryRunElevated` takes an argument list and a `TimeSpan`, and passes each argument separately.
 - Self-elevation returns false without attempting UAC when no interactive desktop is available, such as in CI or a service.
 - The native progress callback passes a caller-supplied context pointer, then `recordsScanned`, `totalRecords` and `elapsedMs`, for volume and dump parses. `mft_api.h` is the shared declaration source for all production native exports. Consumer submodule updates rebuild and deploy the native library and managed assembly from the same revision.
-- The block stores each distinct name once, by exact spelling, in an ASCII-or-UTF-16 byte pool with an in-block hash table. Rows hold a name identifier, name reads are validated when they happen instead of at open, and a query resolves its matching names once before testing rows. A cache block written by an earlier format is rebuilt on its first open. Directory root keys hold at most 1,967 UTF-16 code units.
+- The block stores each distinct name once, by exact spelling, in an ASCII-or-UTF-16 byte pool with an in-block hash table. Rows hold a name identifier, name reads are validated when they happen instead of at open, and a query resolves its matching names once before testing rows. A cache block written by an earlier format is rebuilt on its first open. Directory root keys hold at most 1,981 UTF-16 code units.
 
 ### Removed
 
@@ -74,15 +74,11 @@ Each removed API is listed with its replacement.
   - `MftResult.ToArray` and `MftRecord.Materialize` -> `FileIndex.Search`
   - `MftResult.Timings` and `MftParseTimings` -> none; `FileIndexOptions.ScanProgress` reports scan progress
   - `bufferSizeRecords` parameters -> none
-- `ElevationUtilities.IsElevated`, `CanSelfElevate`, `TryRunElevated`, `GetProcessPath` and `DefaultElevatedTimeout`.
+- `ElevationUtilities.IsElevated`, `CanSelfElevate`, `TryRunElevated` and `GetProcessPath`.
   - `ElevationUtilities.IsElevated()` and `CanSelfElevate()` -> `ElevationUtilities.DefaultProvider.IsElevated()` and `CanSelfElevate()`
-  - `ElevationUtilities.TryRunElevated(string arguments, int timeoutMs)` -> `ElevationUtilities.DefaultProvider.TryRunElevated(IReadOnlyList<string> arguments, TimeSpan timeout)`
+  - `ElevationUtilities.TryRunElevated(string arguments, int timeoutMs)` -> `ElevationUtilities.DefaultProvider.TryRunElevated(IReadOnlyList<string> arguments, TimeSpan timeout)`; `TimeSpan.FromSeconds(60)` matches the 0.2 default wait
   - `ElevationUtilities.GetProcessPath()` -> `Environment.ProcessPath`
-  - `ElevationUtilities.DefaultElevatedTimeout` -> pass an explicit `TimeSpan` to `ElevationUtilities.DefaultProvider.TryRunElevated`, e.g. `TimeSpan.FromSeconds(60)` to retain the previous wait
-- `MftScanOptions.RetainedFileNames`, `FileIndexOptions.RetainedFileNames` and the Watch sample's `--keep-name` and `--directories-only` flags -> none; every producer writes every eligible record.
 - Name filtering and path resolution in the native parser -> queries filter names and `FileEntry.Path` renders paths.
-- `RootFailureKind.CacheTagMismatch` -> `RootFailureKind.CacheIdentityMismatch`, which also covers a scan-shape mismatch.
-- A `CacheTag` version bumped for freed-record inclusion -> no bump; the library compares `MftScanOptions.IncludeFreed` as the scan shape.
 
 ### Fixed
 

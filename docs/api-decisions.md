@@ -682,7 +682,7 @@ containing volume's serial or zero, and the library owns that derivation.
 
 **Implementation note:** the default value of either struct is invalid; `Letter`, `ToString` and public key-accepting
 operations reject it with `ArgumentException`. Key-bearing record constructors and `Root` and `Volume` init accessors validate it
-too. Members carrying a `RootKey` are named `Root` and members carrying a `VolumeKey` are named `Volume`. A directory key whose normalized text exceeds 1,967 UTF-16 code units is rejected by
+too. Members carrying a `RootKey` are named `Root` and members carrying a `VolumeKey` are named `Volume`. A directory key whose normalized text exceeds 1,981 UTF-16 code units is rejected by
 `RootKey.FromDirectory`, the limit of the key text stored in each cache block (see [index format](index-format.md)).
 These choices keep identity and admission in one owner without adding a string conversion.
 
@@ -1817,11 +1817,11 @@ lookup. Names that say "inline content" told a reader the pieces always carry fi
 ## The block carries a live file count beside the live row count
 
 **Decision (owner ruling 2026-12-02, file-wizard issue 926):** `RootBlockStatus.LiveFileCount` reports the live rows
-that are not directories, read from the block header (`live file count`, offset 92, format version 13) in one
-8-byte-aligned atomic word with `LiveRowCount` (offset 88). `BlockWriter` publishes the pair together on every row
+that are not directories, read from the block header (`live file count`, offset 76) in one
+8-byte-aligned atomic word with `LiveRowCount` (offset 72). `BlockWriter` publishes the pair together on every row
 transition, for both producers, the journal mutator and block growth; it is never computed by a pass over the rows, at
-scan end or on open. A block of an earlier format version is discarded and the root cold-scans. `RootRow` moves to
-offset 168 and the root key text moves to offset 172, so the longest directory root key is 1961 UTF-16 code units.
+scan end or on open. A block of an earlier format version is discarded and the root cold-scans. `RootRow` sits at
+offset 128 and the root key text at offset 132, so the longest directory root key is 1,981 UTF-16 code units.
 
 **Reason:** file-wizard prints "Index current, N files". Its CLI computed N with a synchronous pass over every row of
 every drive after each scan (about 28.6 million live rows on the owner's machine), and its UI could not afford that pass,

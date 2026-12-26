@@ -36,6 +36,7 @@ public sealed partial class FileIndex
     ///     thereafter, so a cancelled query leaves the mapping promptly.
     /// </param>
     /// <returns>The entry matching the path, or null when no entry matches.</returns>
+    /// <exception cref="InvalidDataException">The block's posting data, which the lookup reads, is corrupt. <see cref="RescanAsync" /> rebuilds the block.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="path" /> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
@@ -53,9 +54,10 @@ public sealed partial class FileIndex
     /// <param name="query">The predicates a row has to satisfy.</param>
     /// <param name="cancellationToken">Stops the scan, as described on <see cref="Find" />.</param>
     /// <exception cref="InvalidDataException">
-    ///     A candidate's parent chain does not resolve within
-    ///     16383 parent hops while applying the subtree restriction
-    ///     (<see cref="SearchQuery.Subtree" />).
+    ///     The block is corrupt where this query reads it (a name entry or posting data; a cached block can
+    ///     open <see cref="RootState.Ready" /> with such damage), or a candidate's parent chain does not resolve
+    ///     within 16383 parent hops while applying the subtree restriction (<see cref="SearchQuery.Subtree" />).
+    ///     <see cref="RescanAsync" /> rebuilds the block.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="query" /> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="query" /> has an undefined <see cref="SearchQuery.MatchMode" />.</exception>
@@ -93,11 +95,11 @@ public sealed partial class FileIndex
     ///     <see cref="Search" /> do.
     /// </returns>
     /// <exception cref="InvalidDataException">
-    ///     A candidate's parent chain does not resolve within
-    ///     16383 parent hops while applying the subtree
-    ///     restriction (<see cref="SearchQuery.Subtree" />). Where <see cref="Search" /> throws
-    ///     it before returning, the streaming form throws it from the MoveNext that reaches
-    ///     the candidate.
+    ///     The block is corrupt where this query reads it (a name entry or posting data; a cached block can
+    ///     open <see cref="RootState.Ready" /> with such damage), or a candidate's parent chain does not resolve
+    ///     within 16383 parent hops while applying the subtree restriction (<see cref="SearchQuery.Subtree" />).
+    ///     Where <see cref="Search" /> throws it before returning, the streaming form throws it from the MoveNext
+    ///     that reaches the damage. <see cref="RescanAsync" /> rebuilds the block.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="query" /> has an undefined <see cref="SearchQuery.MatchMode" />.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
@@ -148,7 +150,11 @@ public sealed partial class FileIndex
     /// </exception>
     /// <exception cref="ObjectDisposedException">At GetEnumerator: the index has been disposed, or the subtree anchor's own index has. At Current or MoveNext: this enumeration's shared borrow has been returned.</exception>
     /// <exception cref="OperationCanceledException">At GetEnumerator or MoveNext: caller cancellation or index disposal cancels the enumeration.</exception>
-    /// <exception cref="InvalidDataException">At MoveNext: a candidate's parent chain does not resolve within 16383 parent hops while applying <see cref="SearchQuery.Subtree" />.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     At MoveNext: the block is corrupt where this query reads it (a name entry or posting data), or a
+    ///     candidate's parent chain does not resolve within 16383 parent hops while applying
+    ///     <see cref="SearchQuery.Subtree" />. <see cref="RescanAsync" /> rebuilds the block.
+    /// </exception>
     public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default)
     {
         QueryValidation.ThrowIfInvalid(query);

@@ -28,6 +28,7 @@ public readonly ref struct IndexRow
     // its caller never disposes is otherwise collectible, and its retired mapping unmapped, from the last use of the row.
 
     /// <summary>The captured name, resolved on first access, borrowing mapped UTF-16 text or the enumerator's reusable ASCII conversion buffer.</summary>
+    /// <exception cref="InvalidDataException">The block's name entry for this row is corrupt. <see cref="FileIndex.RescanAsync" /> rebuilds the block.</exception>
     public ReadOnlySpan<char> Name
     {
         get

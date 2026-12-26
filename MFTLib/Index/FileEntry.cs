@@ -172,6 +172,10 @@ public readonly partial record struct FileEntry
     }
 
     /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
+    /// <exception cref="InvalidDataException">
+    ///     The block's name entry for this row is corrupt. <see cref="FileIndex.RescanAsync" /> rebuilds the block;
+    ///     query again for an entry of the new one.
+    /// </exception>
     /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public string Name => Read<NameRead, string>();
