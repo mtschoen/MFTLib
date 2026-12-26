@@ -28,7 +28,8 @@ struct ParseState {
     double ioMs = 0.0;
     double fixupMs = 0.0;
     double parseMs = 0.0;
-    uint64_t invalidFixupRecords = 0;
+    // Allocated records a volume scan has passed over.
+    uint64_t omittedRecords = 0;
     ParseThreadRecording* threadRecording = nullptr;
     // Streaming: where slices go instead of output, and whether the sink asked the parse to stop.
     const MftParseSink* sink = nullptr;
@@ -132,7 +133,8 @@ constexpr uint64_t kCancelCheckRecords = 4096;
 enum class ParseOutcome : uint8_t { Completed, Failed, Cancelled, Incomplete };
 
 // Apply USA fixups to every FILE record in buffer[range.start, range.end). A record whose fixup
-// is invalid is never decoded: its signature is cleared, so the record scan passes over it.
+// is invalid is never decoded: its signature is cleared, so the record scan passes over it, and its
+// in-use bit, so that scan does not count it a second time.
 // Returns how many of those records were allocated.
 uint64_t FixupRange(uint8_t* buffer, SliceRange range, uint32_t recordSize) {
     uint64_t allocatedInvalidRecords = 0;
@@ -144,6 +146,7 @@ uint64_t FixupRange(uint8_t* buffer, SliceRange range, uint32_t recordSize) {
         }
         allocatedInvalidRecords += (recordHeader->Flags & kRecordInUse) != 0 ? 1 : 0;
         recordHeader->MultiSectorHeader.Magic = 0;
+        recordHeader->Flags = 0;
     }
     return allocatedInvalidRecords;
 }
@@ -166,6 +169,11 @@ double FixupAndParseSlice(uint8_t* buffer, SliceRange range, uint64_t recordBase
         ProcessRecordSlice(buffer, subSlice, recordBase, &slice, scan);
     }
     return fixupMs;
+}
+
+// How many allocated records a slice adds to a volume scan's omitted count. A file input reports none.
+uint64_t OmittedRecords(const SliceResult& slice, const ScanContext& scan) {
+    return scan.rejectInvalidFixup ? 0 : slice.invalidFixupRecords + slice.undecodableRecords;
 }
 
 // Fail the parse because an allocated record of untrusted input has an invalid fixup.
@@ -192,7 +200,7 @@ bool ParseChunkSerial(uint8_t* buffer, ChunkSpan chunk, const ScanContext& scan,
     if (batchSlice.invalidFixupRecords != 0 && scan.rejectInvalidFixup) {
         return RejectInvalidFixup(result);
     }
-    state.invalidFixupRecords += batchSlice.invalidFixupRecords;
+    state.omittedRecords += OmittedRecords(batchSlice, scan);
     return DeliverSlice(state, batchSlice, result->errorMessage);
 }
 
@@ -225,7 +233,9 @@ bool ParseChunkParallel(uint8_t* buffer, ChunkSpan chunk, unsigned threadCount, 
     if (invalidFixupRecords != 0 && scan.rejectInvalidFixup) {
         return RejectInvalidFixup(result);
     }
-    state.invalidFixupRecords += invalidFixupRecords;
+    for (const auto& slice : slices) {
+        state.omittedRecords += OmittedRecords(slice, scan);
+    }
     for (unsigned threadIndex = 0; threadIndex < actualThreads; threadIndex++) {
         if (!DeliverSlice(state, slices[threadIndex], result->errorMessage)) {
             return false;
@@ -324,7 +334,7 @@ void DiscardOutput(ParseState& state) {
 MftParseResult* FinishCancelled(ParseState& state, MftParseResult* result) {
     DiscardOutput(state);
     result->cancelled = 1;
-    SetErrorMessage(result->errorMessage, L"Parse cancelled");
+    SetErrorMessage(result->errorMessage, kParseCancelledMessage);
     return result;
 }
 
@@ -421,7 +431,7 @@ MftParseResult* ParseMftImpl(const ParseSource& source, const ParseRequest& requ
             state.parseMs += ElapsedMs(fixupStart, SteadyClock::now());
 
             result->usedRecords = state.output.entryCount;
-            result->invalidFixupRecords = state.invalidFixupRecords;
+            result->omittedRecords = state.omittedRecords;
             result->entries = state.output.entries;
             result->entryStrings = state.output.strings;
             result->entryStringUnits = state.output.stringUnits;

@@ -123,9 +123,7 @@ MFTLib.Index.FileChangeKind :: type public enum : int, System.IComparable, Syste
 MFTLib.Index.FileEntry :: field public const NoBuffering : System.IO.FileOptions = 536870912
 MFTLib.Index.FileEntry :: method public Children(System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry>
 MFTLib.Index.FileEntry :: method public Equals(MFTLib.Index.FileEntry other) : bool
-MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access) : System.IO.FileStream
-MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options) : System.IO.FileStream
-MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options, bool preserveLastAccess) : System.IO.FileStream
+MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options = 0, bool preserveLastAccess = false) : System.IO.FileStream
 MFTLib.Index.FileEntry :: method public override Equals(object obj) : bool
 MFTLib.Index.FileEntry :: method public override GetHashCode() : int
 MFTLib.Index.FileEntry :: method public override ToString() : string

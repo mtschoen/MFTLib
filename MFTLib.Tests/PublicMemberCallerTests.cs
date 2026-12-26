@@ -55,10 +55,6 @@ public class PublicMemberCallerTests
             "file-wizard FileWizard/DirectoryWalkRoot.cs and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the root key of a walked folder",
         ["method MFTLib.Index.RootKey.TryGetVolume(MFTLib.Index.VolumeKey&) : System.Boolean"] =
             "file-wizard FileWizard/IndexedRootEditor.cs checks for a volume when rendering an indexed root",
-        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions) : System.IO.FileStream"] =
-            "docs/api-decisions.md retains the overload for stream options with default last-access behavior; file-wizard FileWizard/ContentFileReader.cs uses the overload with explicit last-access behavior",
-        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions, System.Boolean) : System.IO.FileStream"] =
-            "file-wizard FileWizard/ContentFileReader.cs and FileWizard/ContentPrefilter.cs preserve last access on full hash and edge reads",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =

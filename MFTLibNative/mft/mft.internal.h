@@ -29,6 +29,7 @@ struct VolumeOffset {
 // (each including TU would get its own internal-linkage copy).
 namespace detail {
 inline constexpr wchar_t kIncompleteVolumeReadMessage[] = L"The volume could not be read completely.";
+inline constexpr wchar_t kParseCancelledMessage[] = L"Parse cancelled";
 
 // Checks the update sequence array before reading or writing through it, then restores each
 // sector's last word. False when the array does not sit inside the first sector after the fixed
@@ -46,8 +47,10 @@ bool TryClusterByteOffset(uint64_t cluster, uint32_t bytesPerCluster, uint64_t* 
 bool TryMeasureRuns(const std::vector<DataRun>& runs, uint32_t bytesPerCluster, uint64_t* totalBytes);
 
 // The runs of a non-resident attribute. Empty when the attribute is resident, its header or mapping
-// pairs do not fit its length, a run field is wider than eight bytes, or a run is cut off by the end
-// of the attribute: a run list is complete or not used.
+// pairs do not fit its length, a run field is wider than eight bytes, a run is cut off by the end
+// of the attribute or is sparse, or the runs do not name exactly the clusters from its lowest to its
+// highest VCN: a run list is complete or not used. An attribute whose lowest and highest VCN are both zero
+// declares no range, and its runs are taken as the sole extent.
 std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute);
 
 inline bool IsPowerOfTwo(const uint32_t value) { return value != 0 && (value & (value - 1)) == 0; }
@@ -131,8 +134,8 @@ bool ReadRunList(const RawVolume& volume, const std::vector<DataRun>& runs, uint
                  uint64_t logicalOffset, uint8_t* buffer, uint64_t byteCount);
 
 // Reads the first fileSize bytes of a non-resident attribute, in whole clusters, into *data and sets
-// *outSize to fileSize. False when the attribute is malformed, its runs are out of range or shorter
-// than fileSize, the buffer cannot be allocated, or a read fails.
+// *outSize to fileSize. False when the attribute is malformed, does not start at VCN zero, its runs are out of range or
+// shorter than fileSize, the buffer cannot be allocated, or a read fails.
 bool ReadNonResidentData(const RawVolume& volume, const ATTRIBUTE_RECORD_HEADER* attribute, uint32_t bytesPerCluster,
                          mftlib::platform::AlignedBuffer* data, uint64_t* outSize);
 
@@ -254,6 +257,8 @@ struct SliceResult {
     std::vector<NamelessBase> namelessBases;
     // Allocated records this worker passed over because their fixup was invalid.
     uint64_t invalidFixupRecords = 0;
+    // Allocated records this worker passed over for a signature other than FILE or a malformed attribute.
+    uint64_t undecodableRecords = 0;
 
     void append(const ParsedEntry& entry) {
         const uint64_t stringOffset = strings.size();

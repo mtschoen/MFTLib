@@ -116,6 +116,7 @@ static class SyntheticNtfsImage
         data[offset] = 0x80; // TypeCode = Data
         data[offset + 4] = 0x48; // RecordLength = 72
         data[offset + 8] = 0x01; // FormCode = non-resident
+        BitConverter.GetBytes(clusterCount - 1L).CopyTo(data, offset + 0x18); // HighestVcn
         data[offset + 0x20] = 0x40; // MappingPairsOffset
         var sizeBytes = BitConverter.GetBytes(fileSize);
         Array.Copy(sizeBytes, 0, data, offset + 0x28, 8);

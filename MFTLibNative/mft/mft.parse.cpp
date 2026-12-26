@@ -65,7 +65,9 @@ bool VolumeReadIncomplete(const void* context) { return static_cast<const Volume
 // and request.sink streams the slices instead of collecting them into the result.
 MftParseResult* ParseVolume(HANDLE volumeHandle, ParseRequest request, MftParseResult* result) {
     VolumeLayout layout;
+    layout.control = request.control;
     if (!LoadVolumeLayout(volumeHandle, &layout, result->errorMessage)) {
+        result->cancelled = layout.cancelled ? 1 : 0;
         return result;
     }
 

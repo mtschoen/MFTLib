@@ -36,7 +36,7 @@ public class PreserveLastAccessTests
             fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
         var entry = index.Find(Path.Combine(fixture.TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken)!.Value;
 
-        await using var stream = entry.Open(FileAccess.Read, FileOptions.None, preserveLastAccess: true);
+        await using var stream = entry.Open(FileAccess.Read, preserveLastAccess: true);
         using var reader = new StreamReader(stream, leaveOpen: true);
 
         Assert.AreEqual("hello", await reader.ReadToEndAsync(TestContext.CancellationToken));
@@ -142,7 +142,7 @@ public class PreserveLastAccessTests
         File.SetLastWriteTimeUtc(path, BackdatedAccess);
         await using var mftEntry = MftEntryFor(path);
 
-        await using (var stream = mftEntry.Entry.Open(FileAccess.ReadWrite, FileOptions.None, preserveLastAccess: true))
+        await using (var stream = mftEntry.Entry.Open(FileAccess.ReadWrite, preserveLastAccess: true))
         {
             await stream.ReadExactlyAsync(new byte[3], TestContext.CancellationToken);
             stream.Position = 0;
@@ -373,15 +373,15 @@ public class PreserveLastAccessTests
         // Sharing violation: another handle denies sharing, so both opens fail with the same error.
         await using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var plain = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read, FileOptions.None, false));
-            var preserved = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read, FileOptions.None, true));
+            var plain = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read));
+            var preserved = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read, preserveLastAccess: true));
             Assert.AreEqual(plain.HResult, preserved.HResult);
         }
 
         // Missing file: deleted after indexing.
         File.Delete(path);
-        var missingPlain = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read, FileOptions.None, false));
-        var missingPreserved = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read, FileOptions.None, true));
+        var missingPlain = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read));
+        var missingPreserved = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read, preserveLastAccess: true));
         Assert.AreEqual(missingPlain.GetType(), missingPreserved.GetType());
         Assert.AreEqual(missingPlain.HResult, missingPreserved.HResult);
     }
@@ -442,8 +442,8 @@ public class PreserveLastAccessTests
     async Task ReadAllAsync(FileEntry entry, FileAccess access, bool preserve)
     {
         await using var stream = preserve
-            ? entry.Open(access, FileOptions.None, preserveLastAccess: true)
-            : entry.Open(access, FileOptions.None);
+            ? entry.Open(access, preserveLastAccess: true)
+            : entry.Open(access);
         var buffer = new byte[64];
         while (await stream.ReadAsync(buffer, TestContext.CancellationToken) > 0)
         {

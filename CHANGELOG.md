@@ -11,7 +11,8 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 
 ### Added
 
-- `FileEntry.Open(FileAccess, FileOptions, bool preserveLastAccess)` reads a file without moving its NTFS last-access time, by id and by path, and opens plainly when the file refuses the marker.
+- `FileEntry.Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)` opens an entry's file as a `FileStream`, by NTFS file id for an MFT entry and by path for a walked entry.
+- `FileEntry.Open` with `preserveLastAccess: true` reads a file without moving its NTFS last-access time, by id and by path, and opens plainly when the file refuses the marker.
 - `FileEntry.Open` throws the same exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that is gone, and `IOException` with its HRESULT for every other operating system failure.
 - Same-key MFT views share one volume scan, mapped block, cache owner lock, journal watch and recovery. Each view keeps its own root, query borrows, disposal, anchors and watch request. Concurrent rescans coalesce into one running and at most one pending production.
 - The Watch sample accepts `add-root <path>` while watching; Enter or end of input stops the attended command loop.
@@ -95,6 +96,10 @@ Each removed API is listed with its replacement.
 - A volume scan fails when the first `$DATA` attribute of the `$MFT`'s record 0 is named or does not start at the stream's first cluster, instead of numbering every record wrongly.
 - The parser validates each record's update sequence array before decoding it, so a record with an invalid fixup is never read as data.
 - Raw volume reads keep the sector alignment a noncached volume handle may require (destination address, offset and length), which Windows can impose on a volume handle even without `FILE_FLAG_NO_BUFFERING`.
+- A volume scan fails when a run list in the `$MFT` bootstrap does not name exactly the clusters of the VCN range its attribute declares or has a sparse run, instead of reading a partial or repeated `$MFT`.
+- A record whose resident `$DATA` value does not lie inside its attribute is treated as malformed, instead of reporting the declared length as the file's size.
+- A volume scan counts in `SkippedRecordCount` every allocated record it cannot decode, including one without the `FILE` signature or with a malformed attribute chain, instead of only invalid fixups.
+- A volume scan rejects an `$MFT` attribute list larger than the NTFS limit of 256 KiB, and can be cancelled while it follows the list's extension records.
 - `Microsoft.SourceLink.GitHub` 10.0.401 moves the transitive `Microsoft.Build.Tasks.Git` past CVE-2026-62900.
 
 ## 0.2.0

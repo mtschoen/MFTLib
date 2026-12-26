@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "../framework.h"
@@ -226,6 +227,17 @@ bool IsWellFormedNonresident(const ATTRIBUTE_RECORD_HEADER* attribute) {
            attribute->Form.Nonresident.MappingPairsOffset <= attribute->RecordLength;
 }
 
+// The clusters a nonresident attribute's run list must name: its lowest through its highest VCN. Nothing when that
+// range is negative or empty.
+std::optional<uint64_t> CoveredClusters(const ATTRIBUTE_RECORD_HEADER* attribute) {
+    const auto lowest = attribute->Form.Nonresident.LowestVcn.QuadPart;
+    const auto highest = attribute->Form.Nonresident.HighestVcn.QuadPart;
+    if (lowest < 0 || highest < lowest) {
+        return std::nullopt;
+    }
+    return static_cast<uint64_t>(highest - lowest) + 1;
+}
+
 // Reads a little-endian run field of fieldBytes (at most eight) bytes; a signed field is sign-extended.
 uint64_t ReadRunField(const uint8_t* field, size_t fieldBytes, bool isSigned) {
     uint64_t value = 0;
@@ -272,11 +284,21 @@ std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute) {
     if (!IsWellFormedNonresident(attribute)) {
         return runs;
     }
+    const auto coveredClusters = CoveredClusters(attribute);
+    if (!coveredClusters.has_value()) {
+        return runs;
+    }
+
+    // On-disk convention, which the Linux NTFS driver follows: a sole extent may leave its highest VCN zero whatever
+    // it maps, so a zero lowest and highest VCN give nothing to compare the runs with.
+    const bool rangeDeclared =
+        attribute->Form.Nonresident.LowestVcn.QuadPart != 0 || attribute->Form.Nonresident.HighestVcn.QuadPart != 0;
 
     const auto* runPointer =
         reinterpret_cast<const uint8_t*>(attribute) + attribute->Form.Nonresident.MappingPairsOffset;
     const auto* endPointer = reinterpret_cast<const uint8_t*>(attribute) + attribute->RecordLength;
     uint64_t cluster = 0;
+    uint64_t uncovered = rangeDeclared ? *coveredClusters : (std::numeric_limits<uint64_t>::max)();
 
     while (runPointer < endPointer) {
         const auto* header = reinterpret_cast<const RunHeader*>(runPointer);
@@ -285,7 +307,8 @@ std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute) {
         }
         const size_t lengthBytes = header->lengthFieldBytes;
         const size_t offsetBytes = header->offsetFieldBytes;
-        if (lengthBytes > kMaximumRunFieldBytes || offsetBytes > kMaximumRunFieldBytes ||
+        // A run without an offset field is sparse: it names no clusters on disk.
+        if (offsetBytes == 0 || lengthBytes > kMaximumRunFieldBytes || offsetBytes > kMaximumRunFieldBytes ||
             static_cast<size_t>(endPointer - runPointer) < 1 + lengthBytes + offsetBytes) {
             return {};
         }
@@ -296,17 +319,22 @@ std::vector<DataRun> ParseDataRuns(const ATTRIBUTE_RECORD_HEADER* attribute) {
         const uint64_t offset = ReadRunField(runPointer, offsetBytes, true);
         runPointer += offsetBytes;
 
+        if (length > uncovered) {
+            return {};
+        }
+        uncovered -= length;
         cluster += offset;
         runs.push_back({static_cast<int64_t>(cluster), length});
     }
 
-    return runs;
+    return !rangeDeclared || uncovered == 0 ? runs : std::vector<DataRun>{};
 }
 
 bool ReadNonResidentData(const RawVolume& volume, const ATTRIBUTE_RECORD_HEADER* attribute, uint32_t bytesPerCluster,
                          mftlib::platform::AlignedBuffer* data, uint64_t* outSize) {
     *outSize = 0;
-    if (!IsWellFormedNonresident(attribute)) {
+    // The bytes read are the attribute's first ones, so the piece must start the stream.
+    if (!IsWellFormedNonresident(attribute) || attribute->Form.Nonresident.LowestVcn.QuadPart != 0) {
         return false;
     }
     const auto runs = ParseDataRuns(attribute);

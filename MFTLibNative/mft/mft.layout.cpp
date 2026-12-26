@@ -153,6 +153,11 @@ constexpr wchar_t kMissingExtentMessage[] =
 constexpr wchar_t kExtentsNotContiguousMessage[] = L"The MFT data extents are not contiguous";
 constexpr wchar_t kExtensionPastValidDataMessage[] = L"MFT extension record lies past the MFT valid data";
 constexpr wchar_t kMalformedAttributeListMessage[] = L"MFT record 0 has a malformed attribute list";
+constexpr wchar_t kOversizedAttributeListMessage[] = L"The MFT attribute list is larger than NTFS allows";
+
+// NTFS holds an attribute list to 256 KiB.
+// https://learn.microsoft.com/en-us/troubleshoot/windows-server/backup-and-storage/ntfs-attribute-list-limitations
+constexpr LONGLONG kMaximumAttributeListBytes = LONGLONG{256} * 1024;
 
 // Where a volume's MFT is and how its records are laid out, found from the boot sector, record 0 and
 // record 0's attribute list. The runs are validated, hold runBytes, a size TryMeasureRuns accepted, and so hold
@@ -165,6 +170,9 @@ struct VolumeLayout {
     std::vector<DataRun> mftRuns;
     uint64_t runBytes = 0;
     uint64_t totalRecords = 0;
+    // The caller's cancellation flag, null when it gave none, and whether finding the layout stopped for it.
+    const MftParseControl* control = nullptr;
+    bool cancelled = false;
 };
 
 // An extent of the $MFT's unnamed $DATA that its attribute list places in an extension record.
@@ -283,6 +291,10 @@ const wchar_t* MergeExtensionDataRuns(PATTRIBUTE_RECORD_HEADER attributeListAttr
     uint64_t attributeListSize = 0;
     bool haveAttributeList = false;
     if (attributeListAttribute->FormCode == 1) {
+        if (attributeListAttribute->RecordLength >= kNonresidentAttributeHeaderSize &&
+            attributeListAttribute->Form.Nonresident.FileSize > kMaximumAttributeListBytes) {
+            return kOversizedAttributeListMessage;
+        }
         haveAttributeList = ReadNonResidentData(layout->volume, attributeListAttribute, layout->bytesPerCluster,
                                                 &attributeList, &attributeListSize);
     } else {
@@ -316,6 +328,10 @@ const wchar_t* MergeExtensionDataRuns(PATTRIBUTE_RECORD_HEADER attributeListAttr
     extensionRecord.Reserve(layout->recordSize);
     const wchar_t* failure = nullptr;
     for (const auto& extent : extents) {
+        layout->cancelled = IsCancelRequested(layout->control);
+        if (layout->cancelled) {
+            return kParseCancelledMessage;
+        }
         if (extent.lowestVcn != totalBytes / layout->bytesPerCluster) {
             return kExtentsNotContiguousMessage;
         }

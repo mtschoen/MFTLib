@@ -75,6 +75,13 @@ enum class DataSizeExtractionResult {
     Malformed,
 };
 
+// Whether a resident attribute's value lies past its header and inside the attribute.
+bool ResidentValueFits(const ATTRIBUTE_RECORD_HEADER* attribute) {
+    const uint32_t valueOffset = attribute->Form.Resident.ValueOffset;
+    return valueOffset >= kResidentAttributeHeaderSize && valueOffset <= attribute->RecordLength &&
+           attribute->Form.Resident.ValueLength <= attribute->RecordLength - valueOffset;
+}
+
 // Reports the unnamed $DATA size for one attribute. Named streams and non-resident
 // records whose lowest virtual cluster number is nonzero do not carry the base size.
 DataSizeExtractionResult TryExtractDataSize(const ATTRIBUTE_RECORD_HEADER* attribute, size_t remainingRecordBytes,
@@ -83,6 +90,9 @@ DataSizeExtractionResult TryExtractDataSize(const ATTRIBUTE_RECORD_HEADER* attri
         return DataSizeExtractionResult::NotPresent;
     }
     if (attribute->FormCode == 0) {
+        if (!ResidentValueFits(attribute)) {
+            return DataSizeExtractionResult::Malformed;
+        }
         *size = static_cast<int64_t>(attribute->Form.Resident.ValueLength);
         return DataSizeExtractionResult::Present;
     }
@@ -172,12 +182,20 @@ void ApplyFileName(const FileNameFacts& facts, bool standardInformationPresent, 
     outEntry->nameLength = facts.nameLength;
 }
 
+// An allocated record the scan cannot decode costs the inventory something, so a volume scan reports it.
+void NoteUndecodable(const FILE_RECORD_SEGMENT_HEADER* recordHeader, SliceResult* slice) {
+    slice->undecodableRecords += (recordHeader->Flags & kRecordInUse) != 0 ? 1 : 0;
+}
+
 // Keep what an in-use extension record says about its base: an unnamed $DATA size and a non-DOS name.
 void KeepExtensionRecord(PFILE_RECORD_SEGMENT_HEADER recordHeader, uint64_t recordIndex, const ScanContext& scan,
                          SliceResult* slice) {
     RecordAttributes attributes{};
-    if ((recordHeader->Flags & kRecordInUse) == 0 ||
-        !ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
+    if ((recordHeader->Flags & kRecordInUse) == 0) {
+        return;
+    }
+    if (!ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
+        NoteUndecodable(recordHeader, slice);
         return;
     }
     const uint64_t baseReference = SegmentNumber(recordHeader->BaseFileRecordSegment);
@@ -204,6 +222,7 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
     auto* recordHeader = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(recordPointer);
 
     if (recordHeader->MultiSectorHeader.Magic != kFileRecordMagic) {
+        NoteUndecodable(recordHeader, slice);
         return false;
     }
     if ((recordHeader->Flags & kRecordInUse) == 0 && !scan.includeFreed) {
@@ -217,6 +236,7 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
 
     RecordAttributes attributes{};
     if (!ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
+        NoteUndecodable(recordHeader, slice);
         return false;
     }
     FillBaseEntry(recordHeader, recordIndex, attributes, outEntry);
