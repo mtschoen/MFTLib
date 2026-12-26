@@ -208,7 +208,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
 
     void AssertOpens()
     {
-        using var stream = _scope.Entry.Open(FileAccess.Read, FileOptions.None, preserveLastAccess: true);
+        using var stream = _scope.Entry.Open(FileAccess.Read, preserveLastAccess: true);
         Assert.AreEqual("shared".Length, stream.Length);
     }
 

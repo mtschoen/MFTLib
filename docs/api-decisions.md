@@ -1938,23 +1938,31 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 **Revisit only if:** the file-wizard pilot produces paired measurements that justify a public `VisitRows<TVisitor>` API, deleting `Enumerate`, or changing the parallel partition/chunk size.
 
-## `FileEntry.Open(FileAccess, FileOptions)` plus a public `FileEntry.NoBuffering` constant
+## `FileEntry.Open` takes `FileOptions`, with a public `FileEntry.NoBuffering` constant
 
-**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry` has `Open(FileAccess access, FileOptions options)`, and `Open(FileAccess)` forwards `FileOptions.None`. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
+**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry.Open` takes a `FileOptions options` argument, `FileOptions.None` when omitted. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
 
 **Reason:** one member carries `Asynchronous`, `SequentialScan` and the unbuffered flag together, where a dedicated unbuffered overload would need a sibling for each combination, and no consumer writes a magic `(FileOptions)0x20000000` cast. `FileOptions` has no public member for `FILE_FLAG_NO_BUFFERING`, so the constant lives on the type that accepts it.
 
 **Revisit only if:** a consumer needs open flags that `FileOptions` cannot express.
 
-## `FileEntry.Open(FileAccess, FileOptions, bool preserveLastAccess)`
+## `FileEntry.Open` takes `bool preserveLastAccess`
 
-**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry` has `Open(FileAccess access, FileOptions options, bool preserveLastAccess)`, and the two shorter overloads keep today's behaviour. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the stream is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
+**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry.Open` takes a `bool preserveLastAccess` argument, false when omitted. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the stream is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
 
 **Owner ruling, quoted from the issue, 2026-12-15 (file-wizard issue 1335):** "marking everything on the disk as "last accesed nowish" sounds like something I'd rather not have as a side-effect of this tool".
 
 **Reason:** a consumer cannot set the marker itself, because MFTLib opens the handle. In [file-wizard issue 1335](/schoen/file-wizard/issues/1335)'s timing run a content search over old timestamps took 1,413 s on drive C and 252 s on drive F, and with the marker 778 s and 176 s. A `bool` is the whole choice a caller makes; the refusal fallback is the library's, so no consumer needs to count or react to it.
 
 **Revisit only if:** a consumer needs to know which files refused the marker.
+
+## `FileEntry.Open` is one method with optional parameters
+
+**Decision (owner ruling 2026-12-26, 0.3 public API walk):** `FileEntry` has one `Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)`. It replaces the separate one, two and three argument overloads, with no forwarding overloads kept.
+
+**Reason:** the three overlapped completely. The two argument overload had no consumer or sample caller, the one argument overload only a sample, and file-wizard passes all three arguments. Nothing has shipped, so there is no compatibility reason to keep them.
+
+**Revisit only if:** a consumer needs an open that these three arguments cannot express.
 
 ## `FileChange.Path` and `PreviousPath` are null when the ancestry cannot be rooted, and `FileChange.Name` is the display name
 
