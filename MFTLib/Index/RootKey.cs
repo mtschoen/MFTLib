@@ -81,7 +81,18 @@ public readonly record struct RootKey : IComparable<RootKey>
             : new RootKey(normalizedPath);
     }
 
-    static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    static string Normalize(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (PathTooLongException exception)
+        {
+            // Windows refuses a very long path before the key's own length limit can be judged.
+            throw new ArgumentException("The root directory path is too long for this platform.", nameof(path), exception);
+        }
+    }
 
     /// <summary>Parses a volume spec as a volume or any other valid full path as a normalized directory.</summary>
     public static bool TryParse(string? text, out RootKey result)

@@ -167,6 +167,16 @@ public class RootKeyTests
     }
 
     [TestMethod]
+    public void PathTooLongForThePlatform_IsAnArgumentExceptionAndTryParseReturnsFalse()
+    {
+        var path = FullPathWithLength(33_000);
+
+        Assert.ThrowsExactly<ArgumentException>(() => RootKey.FromDirectory(path));
+        Assert.IsFalse(RootKey.TryParse(path, out var key));
+        Assert.AreEqual(default(RootKey), key);
+    }
+
+    [TestMethod]
     public void NotificationRecords_RejectDefaultKeysOnConstructionAndWithInitialization()
     {
         var settings = new UsnJournalSettings { MaximumSize = 65536, AllocationDelta = 4096 };
