@@ -107,6 +107,27 @@ public partial class BenchmarkRunnerTests
         Assert.StartsWith(message, exception.Message);
     }
 
+    // The dispatcher opens a real capture. Other tests reach these two scenario names only in a worker process.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
+    [DataRow("substring-search", ProducerKind.Enumeration, ProducerKind.Mft, 0u, "Unsupported index memory scan shape")]
+    [DataRow("substring-search", ProducerKind.Mft, ProducerKind.Enumeration, 0u, "Unsupported index memory scan shape")]
+    [DataRow("enumeration-walk-parallel", null, null, 0u, "Invalid enumeration walk memory request")]
+    [DataRow("enumeration-walk-parallel", null, null, 10_000_001u, "Invalid enumeration walk memory request")]
+    public async Task MeasureMemory_DispatchedInvalidRequest_IsRefusedByItsScenario(
+        string scenario, ProducerKind? producer, ProducerKind? shapeProducer, uint rows, string message)
+    {
+        var index = producer is { } indexProducer && shapeProducer is { } indexShape
+            ? ValidIndexInput(_directory, indexProducer, SyntheticScanShape.Default(indexShape))
+            : null;
+        var request = new ScenarioMemoryRequest(scenario, _directory, 1, index, rows);
+
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => BenchmarkRunner.MeasureMemoryAsync(request));
+
+        Assert.StartsWith(message, exception.Message);
+    }
+
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
