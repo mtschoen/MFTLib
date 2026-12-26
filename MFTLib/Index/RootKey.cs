@@ -46,7 +46,9 @@ public readonly record struct RootKey : IComparable<RootKey>
     /// <exception cref="ArgumentException">
     ///     The path is blank, relative, not well-formed UTF-16, longer than 1,981 UTF-16 code units after normalization,
     ///     or normalizes to text that names another folder. On Windows a last name ending in a space or a period, followed
-    ///     by a separator, does that; its extended-length form (<c>\\?\C:\...</c>, no trailing separator) names it.
+    ///     by a separator, does that, and so does any earlier name ending in a single period; the extended-length form
+    ///     (<c>\\?\C:\...</c>) names such a folder. A last name with no separator after it loses its final spaces and
+    ///     periods without an exception, as in every Windows program.
     /// </exception>
     public static RootKey FromDirectory(string path) => FromDirectory(path, out _);
 
@@ -69,16 +71,54 @@ public readonly record struct RootKey : IComparable<RootKey>
                 $"The normalized root directory path cannot exceed {MaximumTextUnits} UTF-16 code units.", nameof(path));
         }
 
-        if (!string.Equals(Normalize(normalizedPath), normalizedPath, StringComparison.Ordinal))
+        if (!string.Equals(Normalize(normalizedPath), normalizedPath, StringComparison.Ordinal) ||
+            LosesAPeriod(path, normalizedPath))
         {
             throw new ArgumentException(
-                "The root directory path cannot be kept as named: without its trailing separator Windows drops the " +
-                "spaces or periods that end its last name. Use the extended-length (\\\\?\\) form.", nameof(path));
+                "The root directory path cannot be kept as named: Windows drops the spaces or periods that end one of " +
+                "its names. Use the extended-length (\\\\?\\) form.", nameof(path));
         }
 
         return OperatingSystem.IsWindows() && VolumeKey.TryParse(normalizedPath, out var volume)
             ? new RootKey(volume)
             : new RootKey(normalizedPath);
+    }
+
+    /// <summary>
+    ///     Whether normalizing dropped the single period that ends a name followed by a separator (<c>dir.\</c> becomes
+    ///     <c>dir\</c>), which the normalized text no longer shows. A name that a later <c>..</c> removes does not count.
+    /// </summary>
+    static bool LosesAPeriod(string path, string normalizedPath)
+    {
+        // An extended-length path is never rewritten, so it always leaves here.
+        if (!OperatingSystem.IsWindows() ||
+            string.Equals(Path.TrimEndingDirectorySeparator(path), normalizedPath, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var losses = new Stack<bool>();
+        var remaining = path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length);
+        for (var end = remaining.IndexOfAny('\\', '/'); end >= 0; end = remaining.IndexOfAny('\\', '/'))
+        {
+            var name = remaining[..end];
+            remaining = remaining[(end + 1)..];
+            if (name is "..")
+            {
+                losses.TryPop(out _);
+            }
+            else if (name is not ("" or "."))
+            {
+                losses.Push(name is [.., not '.', '.']);
+            }
+        }
+
+        if (remaining is "..")
+        {
+            losses.TryPop(out _);
+        }
+
+        return losses.Contains(true);
     }
 
     static string Normalize(string path)

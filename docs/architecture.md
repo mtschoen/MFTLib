@@ -141,8 +141,9 @@ normalized key. Invalid input returns false with the default key. `RootKey` is w
 a `VolumeKey` or a normalized directory path (`RootKey.FromDirectory`, `RootKey.TryParse`), widened
 implicitly from `VolumeKey`, with `TryGetVolume` for volume-only boundaries and no `Letter`. A
 directory path whose normalized text normalizes again to something else is refused: on Windows
-`...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. The extended-length
-form `\\?\C:\...\dir ` names such a folder. Windows rewrites a path with no trailing separator as
+`...\dir \` would otherwise become `...\dir `, which opens the sibling `dir`. A name ending in a
+single period before a separator (`...\dir.\`, `...\dir.\sub`) is refused too, because Windows drops
+that period. The extended-length form `\\?\C:\...\dir ` names such a folder. Windows rewrites a path with no trailing separator as
 every Windows program sees it, so `...\dir ` still names `dir`. A link to such
 a folder has a final path that no plain root can carry. The open then reads the root under the path
 as named and says so in `Diagnostics`, and never as an MFT view, because the row at that path is the
