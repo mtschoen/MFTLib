@@ -1,2 +1,3 @@
 # Core tests that may be skipped (tools/trx_outcomes.py skipped). One fully qualified test name per line, then its reason:
 #   MFTLib.Tests.ExampleTests.Example # why this host may skip it
+MFTLib.Tests.Index.UnreadableBlockTests.OpenAsync_UnreadableBlockFile_IsDiscardedAndTheRootIsColdScanned # an account that ignores file permissions (root in a CI container, an elevated Windows runner) still opens the block, so the unreadable condition cannot be created
