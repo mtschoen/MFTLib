@@ -50,7 +50,7 @@ public sealed class PostingDeltaAppendTests : IDisposable
     }
 
     [TestMethod]
-    public void CreateAfterComplete_AppendsOneEntryBeforeTheDescriptor()
+    public void CreateAfterComplete_AppendsOneEntry()
     {
         CreateBlock();
 
@@ -65,6 +65,41 @@ public sealed class PostingDeltaAppendTests : IDisposable
         Assert.AreEqual(0u, entry.Next);
         Assert.AreEqual(1u, _block.DeltaHeads[(int)(nameId & (_block.BucketCount - 1))]);
         Assert.IsNull(SyntheticNamePool.CheckPostingIntegrity(_block));
+    }
+
+    [TestMethod]
+    [DataRow("create", 5u, "fresh.txt")]
+    [DataRow("rename", 1u, "renamed.txt")]
+    [DataRow("delete-pending", 1u, @"dir\base.txt")]
+    public void NameChangeAfterComplete_AppendsThePostingBeforeStoringTheDescriptor(
+        string operation, uint rowIndex, string expectedName)
+    {
+        CreateBlock();
+        var previousDescriptor = FileRow.ReadDescriptorWord(in _block.Rows[(int)rowIndex]);
+        var observed = false;
+        _writer.Hooks._beforePostingAppend = postedRow =>
+        {
+            observed = true;
+            Assert.AreEqual(rowIndex, postedRow);
+            Assert.AreEqual(previousDescriptor, FileRow.ReadDescriptorWord(in _block.Rows[(int)postedRow]),
+                "The descriptor already names the row but its posting is not appended yet.");
+        };
+
+        var refusal = operation switch
+        {
+            "create" => _writer.TryWriteRow(rowIndex, expectedName, FileColumns),
+            "rename" => _writer.TryRenameRow(rowIndex, expectedName, 0),
+            "delete-pending" => _writer.MarkDeletePending(rowIndex, expectedName),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null)
+        };
+
+        Assert.AreEqual(WriteRefusal.None, refusal);
+        Assert.IsTrue(observed, "The test must inspect the descriptor before the posting is appended.");
+        var nameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in _block.Rows[(int)rowIndex]));
+        Assert.AreEqual(expectedName, NamePool.Read(_block, nameId).ToString());
+        Assert.AreEqual(1u, _block.DeltaEntryCount);
+        var posting = _block.DeltaEntries[1];
+        Assert.AreEqual((rowIndex, nameId), (posting.Row, posting.NameId));
     }
 
     [TestMethod]

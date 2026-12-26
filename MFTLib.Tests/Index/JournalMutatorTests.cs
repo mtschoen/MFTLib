@@ -236,11 +236,17 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
     [TestMethod]
     public void DataChange_InvalidatesTheSizeAndLastWriteTimeAndReportsModified()
     {
+        _writer.SetJournalCursor(new UsnJournalCursor(7, 1000));
         var mutator = new JournalMutator(_writer);
+        long? cursorDuringApply = null;
+        mutator.Hooks._beforeModificationPath = () => cursorDuringApply = _block.Header.UsnNextUsn;
+
         var changes = mutator.ApplyWhole(_snapshot[0],
             [CreateEntry(2, 1, "existing.txt", UsnReason.DataExtend | UsnReason.Close, ChangeMoment)],
             journalIdentifier: 7, nextUsn: 2000);
 
+        Assert.AreEqual(1000L, cursorDuringApply, "The checkpoint must still describe the previous batch.");
+        Assert.AreEqual(2000L, _block.Header.UsnNextUsn);
         Assert.AreEqual(FileChangeKind.Modified, changes[0].Kind);
         Assert.IsFalse(_block.Rows[2].LastWriteTimeKnown);
         Assert.AreEqual(0L, _block.Rows[2].ModifiedTicks);

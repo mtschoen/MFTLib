@@ -465,6 +465,8 @@ before disposing the host harness.
 | `PlatformVolumeFacts.Hooks` (`_readVolumePath`, `_openDrive`) | Process-global on Windows; substitutes volume-path lookup and lazy drive probes once per root open. | `PlatformVolumeSerialTests` |
 | `VolumeArrivalRegistration.Hooks._registerNotification`, `_unregisterNotification` | Process-global on Windows; substitute the configuration manager's register and unregister calls. Hold the hooks through subscription disposal so the callback context is freed. | `VolumeArrivalSignalTests` |
 | `BlockWriter.Hooks._rowCaptured`, `_completeAccessTaken` | Per writer; set before work, no reset. | `BlockWriterDisposalRaceTests`; `BlockWriterCompleteDisposalRaceTests`; `JournalMutatorMetadataDisposalRaceTests` |
+| `BlockWriter.Hooks._beforePostingAppend` | Per writer; before a posting is appended for a row whose name is changing, with block access held. Not reached until the posting base exists, so a scan never calls it. | `PostingDeltaAppendTests` |
+| `BlockWriter.Hooks._afterSequencePublished` (instrumented builds only) | Per writer; after a row write stores the sequence and before its first column store, with block access held. | `FileEntryIncarnationTests` |
 | `JournalMutator.Hooks._beforeModificationPath` | Per mutator; after the metadata writer scope ends, before handle and path reads, with the batch access held. Set before application, release gates in finally and drain application before cleanup; no global reset. | `JournalMutatorMetadataDisposalRaceTests.ModificationPath_RacingDispose_KeepsTheViewMapped_Issue850` |
 | `JournalMutator` delete-pending detector (`new JournalMutator(writer, isDeletePendingRename: ...)`) | Per mutator; optional `DeletePendingRenameDetector` injected at construction, defaulting to `$Extend\$Deleted` under root record 5; no global reset. | `JournalMutatorTests.DeletePending_InjectedDetectorSeam_ClassifiesOrdinaryRenameAsDeletePending` |
 | `BlockFile.Hooks` (`_disposeStarted`, `_freedRowCheckpoint`, `_viewReleased`, `_flushRangeBytes`, `_flushViewRange`, `_synchronizeViewRange`, `_flushFile`, `_trimViewRange`, `_pauseMilliseconds`, `_spinOnce`) | Per block; set before work, ends with the block. | `BlockFileFlushDisposalRaceTests`; `BlockFileRangedFlushTests`; the writer race classes |
@@ -480,6 +482,10 @@ before disposing the host harness.
 Set `MFTLibSmokeArtifactsDirectory` outside all managed project directories so ordinary builds do not compile generated sources from the instrumented build.
 
 The three counters use plain non-atomic increments on instance fields and are exact only when one thread drives the inspected block or `SubtreeMembership`; parallel partitions race on them, and no production decision reads them. Checkpoint observers are per-call delegates invoked immediately before `CancellationToken.ThrowIfCancellationRequested()` at the existing 4096-step cadences. Neither mechanism uses process-global state, so `[TestCategory("QueryInstrumentation")]` fixtures stay eligible for parallel execution and need no cleanup resets.
+
+The instrumented build also exposes the instance-local `SubtreeMembership.BeforeKnownPublication` observer between the `inside` and `known` stores. The publication-order test holds the first writer there while a concurrent reader queries the same row; the reader may publish the verdict itself, so only the first writer waits.
+
+`BlockWriter.Hooks._afterSequencePublished` sits on the per-row scan path, so it and its call exist only under `QUERY_TEST_INSTRUMENTATION`: a shipping build runs nothing per scanned row for it.
 
 Run the companion lane from the repository root after building the native library:
 

@@ -82,6 +82,34 @@ public class FileEntryIncarnationTests
         Assert.AreEqual("replacement", FileEntry.Create(fixture.Snapshot[0], DirectoryRow).Name);
     }
 
+#if QUERY_TEST_INSTRUMENTATION
+    [TestMethod]
+    [TestCategory("QueryInstrumentation")]
+    public async Task RetainedHandle_DuringSlotReuse_IsRefusedBeforeAnyColumnChanges()
+    {
+        await using var fixture = SeededFixture();
+        var block = fixture.Block;
+        var writer = new BlockWriter(block);
+        var retained = FileEntry.Create(fixture.Snapshot[0], ChildRow);
+        Assert.AreEqual(DirectoryRow, (uint)retained.Parent!.Value.RecordKey.RecordNumber);
+        Assert.AreEqual(WriteRefusal.None, writer.MarkTombstone(ChildRow));
+
+        const uint replacementParent = 5;
+        var observed = false;
+        writer.Hooks._afterSequencePublished = () =>
+        {
+            observed = true;
+            Assert.AreEqual(DirectoryRow, block.Rows[(int)ChildRow].ParentRow);
+            Assert.ThrowsExactly<InvalidOperationException>(() => retained.Parent);
+        };
+        var columns = new RowColumns(replacementParent, RowFlags.InUse, 0, 20, 0, ReplacementSequence);
+
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(ChildRow, "replacement.txt", columns));
+
+        Assert.IsTrue(observed, "The test must read the retained handle during the write.");
+    }
+#endif
+
     [TestMethod]
     public async Task DeletedNotification_WhoseSlotWasReused_ReportsDeletedWithTheCapturedPath()
     {

@@ -215,39 +215,51 @@ public sealed class FileIndexSharedDisposalTests
     [DataRow(true)]
     public async Task Reopen_RacingTheLastDetach_OwnsTheCanonicalSlot(bool cancelIntermediateReopen)
     {
-        using var fixture = new SharedScanFixture();
+        using var fixture = new SharedScanFixture(diskCache: true);
         await using var cleanup = new IndexDisposalScope();
         var index = cleanup.Add(await fixture.OpenAsync(fixture.Volume, CancellationToken.None));
+        var current = index.CurrentBlock!;
+        var canonicalPath = current.Block.Path;
         var gate = new TestGate();
-        index.CurrentBlock!.ReleaseState.Hooks._releaseStarted = () =>
+        current.ReleaseState.Hooks._releaseStarted = () =>
         {
             gate.MarkEntered();
             gate.WaitForRelease(TestContext.CancellationToken);
         };
         var disposal = DisposeOnWorkerAsync(index);
-        await gate.Entered;
-        if (cancelIntermediateReopen)
-        {
-            using var cancellation = new CancellationTokenSource();
-            var intermediate = fixture.OpenAsync(fixture.Volume, cancellation.Token);
-            Assert.IsFalse(intermediate.IsCompleted);
-            await cancellation.CancelAsync();
-            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => intermediate);
-        }
-
-        var reopening = fixture.OpenAsync(fixture.Volume, CancellationToken.None);
+        Task<FileIndex> reopening;
         try
         {
+            await gate.Entered.WaitAsync(TestContext.CancellationToken);
+            using var contender = fixture.CacheStore.TryAcquireOwner(canonicalPath);
+            Assert.IsNull(contender, "The owner lock must remain held while the mapping is being released.");
+
+            if (cancelIntermediateReopen)
+            {
+                using var cancellation = new CancellationTokenSource();
+                var intermediate = fixture.OpenAsync(fixture.Volume, cancellation.Token);
+                Assert.IsFalse(intermediate.IsCompleted);
+                await cancellation.CancelAsync();
+                await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => intermediate);
+            }
+
+            reopening = fixture.OpenAsync(fixture.Volume, TestContext.CancellationToken);
             Assert.IsFalse(reopening.IsCompleted);
         }
         finally
         {
             gate.Release();
+            await disposal.WaitAsync(TestContext.CancellationToken);
         }
-        await disposal;
-        await using var reopened = await reopening;
-        Assert.AreEqual(CacheLocation.OwnedCanonical, reopened.Status.Block!.CacheLocation);
-        Assert.AreEqual(1, fixture.ProductionCount);
+        // The block scopes the reopened index: it must close before the final check that the lock is free.
+        {
+            await using var reopened = await reopening;
+            Assert.AreEqual(CacheLocation.OwnedCanonical, reopened.Status.Block!.CacheLocation);
+            Assert.AreEqual(1, fixture.ProductionCount);
+        }
+
+        using var ownerAfterDisposal = fixture.CacheStore.TryAcquireOwner(canonicalPath);
+        Assert.IsNotNull(ownerAfterDisposal);
     }
 
     [TestMethod]

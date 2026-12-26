@@ -44,11 +44,15 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task VolumeNeverReturns_RetriesOnTheScheduleThenRaisesRecovery()
     {
+        var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
+        Assert.AreSequenceEqual(
+            [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4),
+                TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15)], delays);
+
         using var harness = new WatchHarness('T');
         var producedBefore = harness.ProductionCount('T');
         await FaultVolumeWhileAbsentAsync(harness, Token);
 
-        var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
         for (var retry = 0; retry < delays.Length; retry++)
         {
             await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);

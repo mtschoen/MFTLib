@@ -59,6 +59,9 @@ sealed class SubtreeMembership : IDisposable
     ///     parallel partitions race on it, and no decision reads it.
     /// </summary>
     internal long ParentReads => _parentReads;
+
+    /// <summary>Observes a row after its inside verdict is stored and before its known bit is published.</summary>
+    internal Action<uint>? BeforeKnownPublication { get; set; }
 #endif
 
     static ulong[] Rent(int wordCount)
@@ -215,6 +218,9 @@ sealed class SubtreeMembership : IDisposable
                 Interlocked.Or(ref inside[word], bit);
             }
 
+#if QUERY_TEST_INSTRUMENTATION
+            BeforeKnownPublication?.Invoke(visitedRow);
+#endif
             // The depth byte is written before `known` is published, and read only after `known` is seen.
             Interlocked.Or(ref known[word], bit);
         }

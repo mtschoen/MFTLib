@@ -1,4 +1,7 @@
 using MFTLib.Index;
+#if QUERY_TEST_INSTRUMENTATION
+using MFTLibTestExtensions;
+#endif
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -177,6 +180,49 @@ public class SubtreeMembershipTests
     }
 
 #if QUERY_TEST_INSTRUMENTATION
+    [TestMethod]
+    [TestCategory("QueryInstrumentation")]
+    public async Task Contains_ConcurrentReaderDoesNotMissAnInsideRowDuringPublication()
+    {
+        using var builder = new SyntheticBlockBuilder('Z', slotCapacity: 64, namePoolCapacity: 4096);
+        var root = builder.AddRoot();
+        var child = builder.AddRow("child", root, Directory, 0, Moment, 0);
+        using var block = Open(builder);
+        using var membership = new SubtreeMembership(block, root);
+        var checkpoint = new TestGate();
+        var writerHeld = 0;
+        var token = TestContext.CancellationToken;
+        membership.BeforeKnownPublication = row =>
+        {
+            // The reader may climb and record the same verdict while the first writer is paused.
+            if (row == child && Interlocked.Exchange(ref writerHeld, 1) == 0)
+            {
+                checkpoint.MarkEntered();
+                checkpoint.WaitForRelease(token);
+            }
+        };
+
+        var writer = Task.Run(() => membership.Contains(child), token);
+        bool readerVerdict;
+        bool writerVerdict;
+        try
+        {
+            await checkpoint.Entered.WaitAsync(token);
+            var readsBeforeReader = membership.ParentReads;
+            readerVerdict = membership.Contains(child);
+            Assert.AreEqual(readsBeforeReader + 1, membership.ParentReads,
+                "The row's known bit was visible before the writer finished publishing its verdict.");
+        }
+        finally
+        {
+            checkpoint.Release();
+            writerVerdict = await writer;
+        }
+
+        Assert.IsTrue(writerVerdict);
+        Assert.IsTrue(readerVerdict, "An inside row must not read as known outside.");
+    }
+
     [TestMethod]
     [TestCategory("QueryInstrumentation")]
     public void Contains_ClimbsEachDirectoryOncePerQuery()

@@ -118,6 +118,9 @@ sealed partial class BlockWriter
         // The supplied NTFS sequence is stored as given and published before any column changes, so a handle
         // minted for a different file reference is refused from the first overwritten field on.
         Block.SequenceNumbers[(int)rowIndex] = columns.SequenceNumber;
+#if QUERY_TEST_INSTRUMENTATION
+        Hooks._afterSequencePublished?.Invoke();
+#endif
         row.ParentRow = columns.ParentRow;
         row.Attributes = columns.Attributes;
         row.Size = columns.Size;
@@ -411,6 +414,7 @@ sealed partial class BlockWriter
             return;
         }
 
+        Hooks._beforePostingAppend?.Invoke(rowIndex);
         if (!Block.TryAppendDelta(rowIndex, nameId))
         {
             throw new InvalidOperationException("The posting delta filled after its room was checked.");
