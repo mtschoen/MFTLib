@@ -53,9 +53,9 @@ static class WindowsFileById
 
         if (fileHandle is null)
         {
-            throw new IOException(
-                $"Could not open record {recordNumber} (sequence {sequenceNumber}) on '{volume.AnyPathOnVolume}'.",
-                HResultOf(error));
+            throw OpenFailure(
+                $"Could not open record {recordNumber} (sequence {sequenceNumber}) on '{volume.AnyPathOnVolume}' (Win32 error {error}).",
+                error);
         }
 
         if (!volume.Holds(fileHandle))
@@ -110,6 +110,19 @@ static class WindowsFileById
     /// </summary>
     static bool IsAboutTheFile(int error) =>
         error is ErrorFileNotFound or ErrorAccessDenied or ErrorSharingViolation or ErrorInvalidParameter;
+
+    /// <summary>
+    ///     The exception for a refused open by id, in the types an open by path throws for the same failure.
+    ///     <c>OpenFileById</c> reports a file reference that no longer names a file as <c>ERROR_INVALID_PARAMETER</c>.
+    ///     The open's other arguments cannot cause that error: <see cref="ToDesiredAccess" /> rejects an undefined access
+    ///     before the call, the descriptor and share mode are fixed, and Windows ignores a flag it does not know.
+    /// </summary>
+    static Exception OpenFailure(string message, int error) => error switch
+    {
+        ErrorAccessDenied => new UnauthorizedAccessException(message),
+        ErrorFileNotFound or ErrorInvalidParameter => new FileNotFoundException(message),
+        _ => new IOException(message, HResultOf(error))
+    };
 
     /// <summary>The <c>HRESULT_FROM_WIN32</c> form of a Win32 error, as <see cref="Marshal.GetHRForLastWin32Error" /> gives it.</summary>
     static int HResultOf(int error) => error <= 0 ? error : unchecked((int)0x80070000) | (error & 0xFFFF);

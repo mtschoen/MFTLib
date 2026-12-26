@@ -200,7 +200,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         Kernel32.Hooks._readVolumeSerialByHandle = (_, out _) =>
             throw new AssertFailedException("An error about the file needs no check of the shared handle.");
 
-        Assert.ThrowsExactly<IOException>(() => _scope.Entry.Open(FileAccess.Read));
+        Assert.ThrowsExactly<FileNotFoundException>(() => _scope.Entry.Open(FileAccess.Read));
 
         Assert.HasCount(1, _references);
     }

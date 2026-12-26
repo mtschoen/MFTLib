@@ -119,7 +119,7 @@ public class WindowsFileByIdTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
-    public void Open_ThrowsIOExceptionNamingTheRecordWhenTheSequenceNumberIsWrong()
+    public void Open_ThrowsFileNotFoundExceptionNamingTheRecordWhenTheSequenceNumberIsWrong()
     {
         using var temporaryFile = new TempFile("mftlib-openbyid", create: false);
         var path = temporaryFile.Path;
@@ -127,7 +127,7 @@ public class WindowsFileByIdTests
         var (recordNumber, sequenceNumber) = FileReferenceProbe.Read(path);
         var volumeRoot = Path.GetPathRoot(Path.GetFullPath(path))!;
 
-        var failure = Assert.ThrowsExactly<IOException>(
+        var failure = Assert.ThrowsExactly<FileNotFoundException>(
             () => ByIdOpens.Open(volumeRoot, recordNumber, (ushort)(sequenceNumber + 1), RealSerial(volumeRoot), FileAccess.Read));
 
         Assert.Contains(recordNumber.ToString(CultureInfo.InvariantCulture), failure.Message);

@@ -22,15 +22,28 @@ public readonly partial record struct FileEntry
     ///     serial the root block records. A different or unreadable serial is refused; a clone that retains
     ///     the serial and file reference is outside this check.
     /// </summary>
-    /// <exception cref="FileNotFoundException">A newer file has reused this entry's row slot; nothing is opened. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
-    /// <exception cref="IOException">The opened handle's volume serial differs from the serial the block records, the serial cannot be read, or the block records none; the handle is closed and nothing is returned.</exception>
+    /// <remarks>
+    ///     A failed open throws the same type for an MFT entry and for a walked entry: <see cref="UnauthorizedAccessException" />
+    ///     when access is denied, <see cref="FileNotFoundException" /> when the file is gone, and <see cref="IOException" />
+    ///     for every other operating system failure. <see cref="UnauthorizedAccessException" /> is not an
+    ///     <see cref="IOException" />, so a caller that handles both catches both.
+    /// </remarks>
+    /// <exception cref="FileNotFoundException">The file no longer exists: an MFT entry's file reference no longer names a file, or a walked entry's path has no file. Also thrown, with nothing opened, when a newer file has reused this entry's row slot; that refusal message includes this entry's <see cref="ToString" /> text.</exception>
+    /// <exception cref="DirectoryNotFoundException">The entry is a walked entry and a directory on its path no longer exists. An MFT entry reports <see cref="FileNotFoundException" /> instead.</exception>
+    /// <exception cref="UnauthorizedAccessException">Access to the file is denied: its permissions refuse the requested access, it is read-only and write access was asked, or it is pending deletion.</exception>
+    /// <exception cref="IOException">
+    ///     Any other failure to open the file, with the Win32 error in <see cref="Exception.HResult" />, such as 0x80070020
+    ///     for a file another handle does not share. For an MFT entry also: the directory the volume handle is opened on
+    ///     does not open, the volume serial differs from the serial the block records, the serial cannot be read, or the
+    ///     block records none; nothing is returned.
+    /// </exception>
     /// <exception cref="InvalidDataException">
     ///     An enumeration entry's <see cref="Path" /> cannot be built because the block is corrupt.
     ///     <see cref="FileIndex.RescanAsync" /> rebuilds the block.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The owning index has released this handle's root block. The message includes this entry's <see cref="ToString" /> text.</exception>
     /// <exception cref="PlatformNotSupportedException">The entry is an MFT entry and the host is not Windows.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value, or the entry is a walked entry and <see cref="FileStream" /> rejects the options.</exception>
     /// <exception cref="InvalidOperationException">The entry is default, belongs to an MFT dump, or its MFT volume has no configured root directory. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
     public FileStream Open(FileAccess access) => Open(access, FileOptions.None);
 

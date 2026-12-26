@@ -180,6 +180,11 @@
       For any other error the shared handle's serial is read again. While it still answers with the block's serial the
       error is the file's and is reported; otherwise the handle is dead, as after a dismount, and a newly opened and
       confirmed handle replaces it for one more try. A path that now leads to another volume is refused by the serial check.
+      A refused file open throws the type an open by path throws: `UnauthorizedAccessException` for access denied,
+      `FileNotFoundException` for not found and for invalid parameter (the open's own arguments cannot cause that one:
+      an undefined `FileAccess` is rejected before the call and Windows ignores a flag it does not know), and
+      `IOException` carrying the HRESULT for every other error. A volume handle that does not open, or a serial that
+      cannot be confirmed, is always `IOException`.
       `BlockFile.Dispose` closes the handle and any it replaced, so index disposal, last detach and a retired lineage's
       finalizers release it with the mapping. Until then the open directory handle can keep the volume from being
       dismounted, ejected or formatted without force; an index whose entries were never opened by id holds none. The

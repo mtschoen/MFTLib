@@ -69,6 +69,7 @@ The retained native substitutions remain for targeted low-level testing:
 - `FileUtilities.Hooks._getVolumeHandle` and `_getWatchVolumeHandle`: fixture-file scans and cancellable idle-pipe tests using owned handles without privileged live volumes.
 - `Kernel32.Hooks._createFile`, `_deviceIoControl`, and `_getDiskSpaceInformation`: volume-open flags and error paths in `MockVolumeTests`, plus synthetic geometry, disk-space and grow buffer injection.
 - `Kernel32.Hooks._openFileById`, `_markLastAccessUnchanged` and `_createFile`: refused plain opens, marked opens and markers in `PreserveLastAccessTests`; by id the plain handle opened first is kept when the marker is refused, and by path the plain open follows.
+- `Kernel32.Hooks._openFileById`: each Win32 error of a refused open by id, and the exception type it becomes, in `FileEntryOpenExceptionTests`.
 - `Kernel32.Hooks._createFile`, `_openFileById` and `_readVolumeSerialByHandle`: opened reference handles counted, failed, raced and declared dead in `VolumeReferenceTests`.
 
 `Persistent` and `ExistingOnly` opens (null `FileIndexOptions.CacheMode` is `Persistent` for non-dump sources)

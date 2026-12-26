@@ -233,7 +233,7 @@ public class PreserveLastAccessTests
             return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
         };
 
-        var failure = Assert.ThrowsExactly<IOException>(() => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber,
+        var failure = Assert.ThrowsExactly<UnauthorizedAccessException>(() => ByIdOpens.Open(volumeRoot, recordNumber, sequenceNumber,
             RealSerial(volumeRoot), new FileEntry.ByIdOpenMode(FileAccess.Read, PreserveLastAccess: true)));
 
         Assert.AreEqual(unchecked((int)0x80070000) | errorAccessDenied, failure.HResult);
