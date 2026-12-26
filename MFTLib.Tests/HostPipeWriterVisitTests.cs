@@ -5,7 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
 
-// One heartbeat sender visit decided from the pipe's published state, with the visit's own clock reading.
+// One heartbeat sender visit decided from the pipe's published state, on the pipe's clock.
 // Each visit's write finishes on its own; a sentinel frame written afterwards queues behind it on the pipe's
 // write lock, so the frames read from the far end are exactly what the visit and the sentinel wrote.
 [TestClass]
@@ -34,7 +34,7 @@ public sealed class HostPipeWriterVisitTests
 
         Stream FarEnd => _pipe.Client;
 
-        public DateTimeOffset Now => Clock.GetUtcNow();
+        public void Advance(TimeSpan elapsed) => Clock.Advance(elapsed);
 
         // Writes the sentinel behind any visit write in flight, then returns every frame the far end sees.
         public async Task<List<BrokerFrame>> FramesThroughSentinelAsync(CancellationToken cancellationToken)
@@ -65,7 +65,7 @@ public sealed class HostPipeWriterVisitTests
     {
         await using var fixture = new Fixture(heartbeatsWhenIdle);
 
-        fixture.Writer.Visit(fixture.Now);
+        fixture.Writer.Visit(inResumeGrace: false);
 
         var frames = await fixture.FramesThroughSentinelAsync(TestContext.CancellationToken);
         Assert.AreEqual(expectedFrame is null ? 1 : 2, frames.Count);
@@ -87,7 +87,8 @@ public sealed class HostPipeWriterVisitTests
             default: fixture.Writer.Processing("parse"); break;
         }
 
-        fixture.Writer.Visit(fixture.Now + ProcessingLimit - TimeSpan.FromTicks(1));
+        fixture.Advance(ProcessingLimit - TimeSpan.FromTicks(1));
+        fixture.Writer.Visit(inResumeGrace: false);
 
         var frames = await fixture.FramesThroughSentinelAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, frames.Count);
@@ -100,8 +101,8 @@ public sealed class HostPipeWriterVisitTests
         await using var fixture = new Fixture(heartbeatsWhenIdle: true);
         await fixture.Writer.WriteFrameAsync(new ScanCompletedFrame(), TestContext.CancellationToken);
 
-        fixture.Writer.Visit(fixture.Now);
-        fixture.Writer.Visit(fixture.Now);
+        fixture.Writer.Visit(inResumeGrace: false);
+        fixture.Writer.Visit(inResumeGrace: false);
 
         var frames = await fixture.FramesThroughSentinelAsync(TestContext.CancellationToken);
         Assert.AreSequenceEqual(
@@ -115,7 +116,7 @@ public sealed class HostPipeWriterVisitTests
         await using var fixture = new Fixture(heartbeatsWhenIdle: true);
         fixture.Writer.Close();
 
-        fixture.Writer.Visit(fixture.Now);
+        fixture.Writer.Visit(inResumeGrace: false);
 
         var frames = await fixture.FramesThroughSentinelAsync(TestContext.CancellationToken);
         Assert.AreSequenceEqual(new[] { BrokerFrameKind.CaughtUp }, frames.Select(frame => frame.Kind));
@@ -126,10 +127,10 @@ public sealed class HostPipeWriterVisitTests
     {
         await using var fixture = new Fixture(heartbeatsWhenIdle: true);
         fixture.Writer.Processing("parse");
-        var late = fixture.Now + ProcessingLimit + TimeSpan.FromSeconds(1);
+        fixture.Advance(ProcessingLimit + TimeSpan.FromSeconds(1));
 
-        fixture.Writer.Visit(late);
-        fixture.Writer.Visit(late);
+        fixture.Writer.Visit(inResumeGrace: false);
+        fixture.Writer.Visit(inResumeGrace: false);
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
             fixture.Writer.WriteFrameAsync(new CaughtUpFrame(), TestContext.CancellationToken));
 
@@ -149,7 +150,7 @@ public sealed class HostPipeWriterVisitTests
         await using var fixture = new Fixture(heartbeatsWhenIdle: true,
             host => new FailingWriteStream(host, gate, failed, TestContext.CancellationToken));
 
-        fixture.Writer.Visit(fixture.Now);
+        fixture.Writer.Visit(inResumeGrace: false);
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
         fixture.Writer.Close();
         gate.Release();
@@ -167,7 +168,7 @@ public sealed class HostPipeWriterVisitTests
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var registration = fixture.Owner.Token.Register(() => cancelled.TrySetResult());
 
-        fixture.Writer.Visit(fixture.Now);
+        fixture.Writer.Visit(inResumeGrace: false);
         await gate.Entered.WaitAsync(TestContext.CancellationToken);
         gate.Release();
 

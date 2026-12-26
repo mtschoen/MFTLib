@@ -269,20 +269,20 @@ public partial class JournalBrokerHostLivenessTests
             pipe.Processing("catch-up");
             clock.Advance(BrokerLiveness.ProcessingLimit - BrokerLiveness.HeartbeatInterval);
             Assert.AreEqual(0L, stream.Length, "Publishing progress writes no operation frame.");
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
             Assert.AreSequenceEqual([BrokerFrameKind.Heartbeat], FrameKinds(stream));
             Assert.IsFalse(owner.IsCancellationRequested);
 
             pipe.Processing("catch-up");
             clock.Advance(2 * BrokerLiveness.HeartbeatInterval);
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
             Assert.AreSequenceEqual(
                 [BrokerFrameKind.Heartbeat, BrokerFrameKind.Heartbeat], FrameKinds(stream), "Republished progress keeps a no-frame operation alive beyond its original deadline.");
             Assert.IsFalse(owner.IsCancellationRequested);
 
             clock.Advance(BrokerLiveness.ProcessingLimit - (2 * BrokerLiveness.HeartbeatInterval)
                 + (extraIntervalsAfterLimit * BrokerLiveness.HeartbeatInterval));
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
             Assert.AreSequenceEqual(
                 [BrokerFrameKind.Heartbeat, BrokerFrameKind.Heartbeat, BrokerFrameKind.Stalled], FrameKinds(stream), "Heartbeats do not reset the processing progress clock.");
             Assert.IsTrue(owner.IsCancellationRequested);
@@ -311,12 +311,12 @@ public partial class JournalBrokerHostLivenessTests
             await gate.Entered.WaitAsync(TestContext.CancellationToken);
 
             clock.Advance(BrokerLiveness.ProcessingLimit + BrokerLiveness.HeartbeatInterval);
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
             Assert.AreEqual(0L, inner.Length, "A visit during an in-flight write is skipped.");
 
             gate.Release();
             await write.WaitAsync(TestContext.CancellationToken);
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
 
             Assert.AreSequenceEqual(
                 [BrokerFrameKind.Heartbeat, BrokerFrameKind.Heartbeat], FrameKinds(inner), "A write that just completed is progress: the visit heartbeats instead of writing Stalled.");
