@@ -47,17 +47,15 @@ public partial class JournalBrokerHostLivenessTests
         var liveness = new Liveness(TestContext.CancellationToken);
         var calls = Enumerable.Range(0, 4).Select(_ => new TestGate()).ToArray();
         var observed = new System.Collections.Concurrent.ConcurrentQueue<(UsnJournalCursor Cursor, int Limit)>();
-        var host = liveness.Host(readJournal: (_, since, maximumBufferReads) =>
+        var host = liveness.Host(catchUpTarget: Tip.NextUsn + 400, readJournal: (_, since, maximumBufferReads) =>
         {
             var index = checked((int)((since.NextUsn - Tip.NextUsn) / 100));
             Assert.IsTrue(index >= 0 && index < calls.Length);
             observed.Enqueue((since, maximumBufferReads));
             calls[index].MarkEntered();
             calls[index].WaitForRelease(TestContext.CancellationToken);
-            return index < 3
-                ? ([JournalEntries.Create((ulong)since.NextUsn, since.NextUsn, "entry.txt")],
-                    since with { NextUsn = since.NextUsn + 100 })
-                : ([], since);
+            return ([JournalEntries.Create((ulong)since.NextUsn, since.NextUsn, "entry.txt")],
+                since with { NextUsn = since.NextUsn + 100 });
         });
         using var sectionWriter = new RecordingBlockSectionWriter(new FakeTimeProvider());
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: sectionWriter);
@@ -100,7 +98,7 @@ public partial class JournalBrokerHostLivenessTests
         using var journal = JournalIsolation.OverrideJournalWindow(_ => new SyntheticJournalWindow(7, 5000, 9000, 4096, 32768));
         var liveness = new Liveness(TestContext.CancellationToken);
         var calls = 0;
-        var host = liveness.Host(readJournal: (_, since, _) =>
+        var host = liveness.Host(catchUpTarget: Tip.NextUsn + 200, readJournal: (_, since, _) =>
         {
             if (Interlocked.Increment(ref calls) > 1)
             {

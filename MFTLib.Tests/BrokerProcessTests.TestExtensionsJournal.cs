@@ -13,8 +13,11 @@ public partial class BrokerProcessTests
     {
         var readCursors = new System.Collections.Concurrent.ConcurrentQueue<SyntheticJournalCursor>();
         var advanced = new SyntheticJournalCursor(7, 1500);
+        var cursorQueries = 0;
         var volumes = ScriptedVolumes(_ => [[SyntheticRecord(5, ".", 3)]]) with
         {
+            // The target lies past what the journal returns, so the read that finds nothing new ends catch-up.
+            QueryJournalCursor = _ => Interlocked.Increment(ref cursorQueries) == 1 ? ArmedSynthetic : new SyntheticJournalCursor(7, 1600),
             ReadJournal = (_, since, _) =>
             {
                 readCursors.Enqueue(since);
