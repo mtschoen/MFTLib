@@ -36,6 +36,8 @@ public class JournalCloseCoalescingLiveTests
     private readonly record struct FileReference(ulong RecordNumber, ushort SequenceNumber, ulong ParentRecordNumber);
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [TestCategory("RequiresAdmin")]
     public Task LiveWatch_CreateModifyDeleteCycle_ReportsOneChangePerRealTransition()
     {
@@ -46,6 +48,8 @@ public class JournalCloseCoalescingLiveTests
     // NTFS moves the file into \$Extend\$Deleted (RenameOldName/RenameNewName under a different parent)
     // before the FileDelete|Close record, and the mutator reports DeletePending then Deleted with no Renamed.
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [TestCategory("RequiresAdmin")]
     public Task LiveWatch_DeleteWhileHandleHeld_ReportsDeletePendingThenDeleted()
     {

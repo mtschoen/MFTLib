@@ -64,13 +64,10 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void LiveScan_AllocatedRecordWithAnInvalidFixup_IsReportedAsOmitted()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, corruptRecord) = WriteImageWithOneCorruptFixup();
         ServeImageAsVolume(imagePath);
         using var block = TestBlocks.Create(
@@ -90,13 +87,10 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task FromLocalVolumes_AllocatedRecordWithAnInvalidFixup_IsReportedAsASkippedRecord()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, corruptRecord) = WriteImageWithOneCorruptFixup();
         ServeImageAsVolume(imagePath);
         var request = new MftBlockProduceRequest
@@ -117,13 +111,10 @@ public sealed class LiveScanInvalidFixupTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void LiveBlockScan_NoInvalidFixup_SkipsNothing()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var imagePath = Path.Combine(TemporaryDirectoryPath, "clean.img");
         SyntheticNtfsImage.Write(imagePath, 64);
         ServeImageAsVolume(imagePath);

@@ -67,6 +67,7 @@ public sealed class FileIndexJournalSettingsTests : IndexTreeTestBase
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task QueryUsnJournalSettings_VolumeAndIndex_ReportTheSameSettingsForOneJournalState()
     {

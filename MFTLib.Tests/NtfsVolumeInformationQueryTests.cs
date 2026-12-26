@@ -30,6 +30,7 @@ public class NtfsVolumeInformationQueryTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")] // NtfsVolumeInformation.Query is Windows-only
     public void Query_WithSyntheticVolumeData_MapsSizingAndIdentityFields()
     {
@@ -73,6 +74,7 @@ public class NtfsVolumeInformationQueryTests
     [DataRow(0x12345678A1B2C3D5UL, "Volume C does not have the expected serial.")]
     [DataRow(0xA1B2C3D4UL, "Volume C does not have the expected serial.")]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void ReadInlineContent_OnlyAMatchingSerialReachesNativeReaderOpen(ulong indexedSerial, string expectedError)
     {
@@ -111,6 +113,7 @@ public class NtfsVolumeInformationQueryTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")] // NtfsVolumeInformation.Query is Windows-only
     public void Query_WhenTheIoctlFails_ThrowsWin32Exception()
     {

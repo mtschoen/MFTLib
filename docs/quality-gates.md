@@ -211,6 +211,27 @@ Windows jobs, and the `core` job when a Windows runner picks it up, run on a hos
 
 Keep `pwsh` on the runner account's PATH and configure `DOTNET_INSTALL_DIR` at the runner service, never through workflow bootstrap steps. Use amd64 MSBuild and the shared Windows build script. Keep coverlet's comma-separated include filter in the project file rather than passing it through PowerShell. Compute file hashes in the shell because `hashFiles()` can evaluate empty on this runner. Every workflow upload uses the pinned `ChristopherHX/gitea-upload-artifact` action, because `actions/upload-artifact@v3` uploads are not listed by this Gitea deployment's artifacts REST API, which pr-crew reviews read.
 
+## Core and operating-system selections
+
+The suite splits into two selections:
+
+- **Core:** `--filter 'TestCategory!=OsSpecific'`. The same set of tests on Windows, Linux and macOS; none is
+  skipped because of the operating system.
+- **Operating-system-specific:** `--filter 'TestCategory=OsSpecific'`. Each test runs only on the systems its
+  condition names.
+
+A test bound to one operating system declares it with `[OSCondition(...)]` and carries `[TestCategory("OsSpecific")]`,
+each on the method, or on the class when every test in it is bound. The body never checks the operating system
+to call `Assert.Inconclusive`. A skip for a host capability (processor count, administrator rights, symbolic-link
+privilege, an NTFS temporary directory) stays `Assert.Inconclusive`; a test that is also bound to one operating
+system carries both attributes as well. A test that runs and asserts on every system is a core test and carries
+neither, even when its expected values differ by system.
+
+`OsSpecificCategoryGuardTests` reads the compiled test assembly by reflection and fails with the name of every test
+that has one of the two attributes without the other.
+
+CI jobs still run both selections together until the later slices of [issue 1694](/schoen/MFTLib/issues/1694).
+
 ## Nightly coverage and dump-file tests
 
 The full coverage gates and the tests that write MFT dump files run in the nightly run; pull requests and merge-train pushes run the core selection with advisory managed coverage only, and ordinary main pushes run the same selection without coverage instrumentation (owner direction, issue 1292).

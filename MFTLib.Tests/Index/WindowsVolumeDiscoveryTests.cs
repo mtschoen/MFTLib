@@ -70,6 +70,7 @@ public sealed class WindowsVolumeDiscoveryTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void EnumerateAll_ReportsTheSystemVolumeIndexable()
     {

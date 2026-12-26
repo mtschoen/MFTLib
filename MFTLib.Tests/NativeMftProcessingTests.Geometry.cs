@@ -105,6 +105,7 @@ public partial class NativeMftProcessingTests
     [TestMethod]
     [TestCategory("DumpFile")]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow((byte)0xF6, "", DisplayName = "-10 declares 1024-byte records")]
     [DataRow((byte)0x00, RecordSizeRefusal, DisplayName = "zero declares no record size")]
     public void ParseMFTRecords_OffWindowsWithoutAnOverride_TakesTheRecordSizeFromTheBootSector(

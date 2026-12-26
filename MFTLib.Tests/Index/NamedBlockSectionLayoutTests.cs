@@ -16,6 +16,7 @@ namespace MFTLib.Tests.Index;
 /// </summary>
 [TestClass]
 [OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [SupportedOSPlatform("windows")]
 public sealed class NamedBlockSectionLayoutTests : IDisposable
 {

@@ -52,6 +52,7 @@ public class VolumeRootPathTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     [DataRow('c', @"C:\")]
     [DataRow('C', @"C:\")]

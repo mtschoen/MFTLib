@@ -398,6 +398,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)] // only Windows asks whether the process is elevated
+    [TestCategory("OsSpecific")]
     public void RunAndPause_EscapingFailure_PrintsTheErrorAndReturnsOne()
     {
         using var output = new StringWriter();
@@ -460,6 +461,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_UnelevatedAndUnattended_RefusesWithoutPromptingAndReturnsOne()
     {
         var previous = Environment.GetEnvironmentVariable(SampleHost.UnattendedVariableName);

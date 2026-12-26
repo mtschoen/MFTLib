@@ -106,6 +106,7 @@ public sealed partial class WatchVerbTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task Run_JournalSettingsOfADirectoryRoot_ReportTheJournalOfItsVolume()
     {
         UsnJournalSettingsQuery.Dependencies._queryOverride =
@@ -128,6 +129,7 @@ public sealed partial class WatchVerbTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Run_JournalWithMaximumRecommended_ReportsCurrentSettingsAndRecommendedCap()
     {

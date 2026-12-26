@@ -16,6 +16,8 @@ namespace MFTLib.Tests.Index;
 public sealed class FileIndexDeletePendingLiveTests
 {
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [TestCategory("RequiresAdmin")]
     public async Task LiveFileIndex_HeldHandleDelete_EmitsDeletePendingHidesFromQueriesThenEmitsDeleted()
     {
