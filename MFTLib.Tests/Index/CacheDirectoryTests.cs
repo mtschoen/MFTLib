@@ -1,4 +1,6 @@
 using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -184,4 +186,56 @@ public sealed class CacheDirectoryTests : IDisposable
         Assert.IsTrue(Directory.Exists(_root));
         Assert.IsNull(index.CurrentBlock);
     }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public async Task OpenAsync_ExistingWindowsCache_GrantsFullControlOnlyToUserAndSystem()
+    {
+        Directory.CreateDirectory(_root);
+        Assert.IsFalse(AreAccessRulesProtected(_root), "The directory should start out inheriting.");
+
+        await using var index = await OpenCachedIndexAsync();
+
+        var security = new DirectoryInfo(_root).GetAccessControl();
+        Assert.IsTrue(security.AreAccessRulesProtected);
+        using var identity = WindowsIdentity.GetCurrent();
+        var expected = new HashSet<SecurityIdentifier>
+        {
+            identity.User!,
+            new(WellKnownSidType.LocalSystemSid, null)
+        };
+        var rules = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>().ToArray();
+        CollectionAssert.AreEquivalent(expected.ToArray(), rules.Select(rule => rule.IdentityReference).ToArray());
+        foreach (var rule in rules)
+        {
+            Assert.AreEqual(AccessControlType.Allow, rule.AccessControlType);
+            Assert.AreEqual(FileSystemRights.FullControl, rule.FileSystemRights);
+            Assert.IsFalse(rule.IsInherited);
+            Assert.AreEqual(InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, rule.InheritanceFlags);
+            Assert.AreEqual(PropagationFlags.None, rule.PropagationFlags);
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [UnsupportedOSPlatform("windows")]
+    public async Task OpenAsync_ExistingUnixCache_LeavesOwnerOnlyPermissions()
+    {
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Directory.CreateDirectory(_root);
+        File.SetUnixFileMode(_root, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        await using var index = await OpenCachedIndexAsync();
+
+        Assert.AreEqual(ownerOnly, File.GetUnixFileMode(_root));
+    }
+
+    Task<FileIndex> OpenCachedIndexAsync() => FileIndex.OpenAsync(
+        new FileIndexOptions { CacheDirectory = _root }
+            .WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('T'), Path.Combine(_root, "absent"), 1)),
+        CancellationToken.None);
 }

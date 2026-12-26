@@ -213,4 +213,39 @@ public partial class UsnJournalSyntheticTests
         Assert.AreEqual(Cursor.JournalIdentifier, cursor.JournalIdentifier);
         Assert.AreEqual(600L, cursor.NextUsn);
     }
+
+    [TestMethod]
+    public async Task WatchUsnJournal_TwoBatches_IssuesBlockingRequestsAtTheLatestCursor()
+    {
+        UseFakeHandle();
+        FileUtilities.Hooks._getWatchVolumeHandle = _ => FakeVolumeHandle.Create();
+        var first = QueuedUsnReads.QueueWithRequestCapture(
+            UsnReadBuffers.Build(600, (100, 5, 550, 0x00000100u, "first.txt")));
+        var second = QueuedUsnReads.QueueWithRequestCapture(
+            UsnReadBuffers.Build(700, (200, 5, 650, 0x00000100u, "second.txt")));
+        using var volume = MftVolume.Open('C');
+        await using var enumerator = volume.Journal.WatchUsnJournal(Cursor, TestContext.CancellationToken)
+            .GetAsyncEnumerator(TestContext.CancellationToken);
+
+        Assert.IsTrue(await enumerator.MoveNextAsync());
+        Assert.AreEqual(600L, enumerator.Current.Cursor.NextUsn);
+        Assert.IsTrue(await enumerator.MoveNextAsync());
+        Assert.AreEqual(700L, enumerator.Current.Cursor.NextUsn);
+
+        AssertReadRequest(first, startUsn: 500, bytesToWaitFor: 1);
+        AssertReadRequest(second, startUsn: 600, bytesToWaitFor: 1);
+    }
+
+    static void AssertReadRequest(IntPtr capture, long startUsn, ulong bytesToWaitFor)
+    {
+        var request = Marshal.PtrToStructure<QueuedUsnReads.ReadRequest>(capture);
+        Assert.AreEqual(startUsn, request.StartUsn);
+        Assert.AreEqual(bytesToWaitFor, request.BytesToWaitFor);
+        Assert.AreEqual(0u, request.ReturnOnlyOnClose);
+        Assert.AreEqual(uint.MaxValue, request.ReasonMask);
+        Assert.AreEqual(Cursor.JournalIdentifier, request.JournalIdentifier);
+        Assert.AreEqual(0UL, request.Timeout);
+        Assert.AreEqual((ushort)2, request.MinimumMajorVersion);
+        Assert.AreEqual((ushort)2, request.MaximumMajorVersion);
+    }
 }

@@ -91,7 +91,10 @@ BOOL UsnDeviceIoControl(const HANDLE handle, const DWORD ioControlCode, const Io
         SetLastError(hookError);
         return FALSE;
     }
-    if (UsnIoInjectSuccess(output.data, output.size, bytesReturned)) {
+    const auto* request = ioControlCode == FSCTL_READ_USN_JOURNAL && input.size == sizeof(READ_USN_JOURNAL_DATA_V1)
+                              ? static_cast<const READ_USN_JOURNAL_DATA_V1*>(input.data)
+                              : nullptr;
+    if (UsnIoInjectSuccess(request, output.data, output.size, bytesReturned)) {
         return TRUE;
     }
     if (BOOL pipeSuccess = FALSE;

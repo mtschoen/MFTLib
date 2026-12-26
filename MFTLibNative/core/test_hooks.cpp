@@ -69,9 +69,13 @@ constexpr int UsnWatchCancelFailed = -2;
 constexpr int UsnWatchUnexpectedWaitResult = -3;
 DWORD g_usnIoFailError = 0;
 int g_usnIoFailCountdown = 0;
-// Ring queue of synthetic IOCTL success responses (buffers owned by the caller).
-std::array<const uint8_t*, 8> g_usnIoData = {};
-std::array<uint32_t, 8> g_usnIoSize = {};
+// The caller owns both the synthetic reply and the optional request capture.
+struct UsnIoReply {
+    const uint8_t* data;
+    uint32_t size;
+    READ_USN_JOURNAL_DATA_V1* observedRequest;
+};
+std::array<UsnIoReply, 8> g_usnIoReplies = {};
 int g_usnIoHead = 0;
 int g_usnIoCount = 0;
 int g_usnOverlappedAbort = 0;
@@ -255,14 +259,17 @@ bool ShouldFailUsnIo(DWORD& outError) {
     return false;
 }
 
-bool UsnIoInjectSuccess(void* outBuffer, const unsigned long outBufferSize, unsigned long* bytesReturned) {
+bool UsnIoInjectSuccess(const READ_USN_JOURNAL_DATA_V1* request, void* outBuffer, const unsigned long outBufferSize,
+                        unsigned long* bytesReturned) {
     if (g_usnIoCount <= 0) {
         return false;
     }
-    const uint8_t* data = g_usnIoData[g_usnIoHead];
-    const uint32_t size = g_usnIoSize[g_usnIoHead];
-    g_usnIoHead = (g_usnIoHead + 1) % 8;
+    const auto [data, size, observedRequest] = g_usnIoReplies[g_usnIoHead];
+    g_usnIoHead = (g_usnIoHead + 1) % static_cast<int>(g_usnIoReplies.size());
     g_usnIoCount--;
+    if (observedRequest != nullptr && request != nullptr) {
+        *observedRequest = *request;
+    }
     const unsigned long copyLength = size < outBufferSize ? size : outBufferSize;
     if (data != nullptr && copyLength != 0U) {
         memcpy(outBuffer, data, copyLength);
@@ -410,11 +417,11 @@ EXPORT void SetUsnIoFailError(const DWORD error, const int countdown) {
 
 // Enqueue one synthetic IOCTL success buffer. The caller owns the buffer and
 // must keep it alive until the matching native call consumes it.
-EXPORT void SetUsnIoSuccess(const uint8_t* data, const uint32_t size) {
-    if (g_usnIoCount < 8) {
-        const int tail = (g_usnIoHead + g_usnIoCount) % 8;
-        g_usnIoData[tail] = data;
-        g_usnIoSize[tail] = size;
+EXPORT void SetUsnIoSuccess(const uint8_t* data, const uint32_t size, READ_USN_JOURNAL_DATA_V1* observedRequest) {
+    constexpr auto capacity = static_cast<int>(g_usnIoReplies.size());
+    if (g_usnIoCount < capacity) {
+        const int tail = (g_usnIoHead + g_usnIoCount) % capacity;
+        g_usnIoReplies[tail] = {data, size, observedRequest};
         g_usnIoCount++;
     }
 }

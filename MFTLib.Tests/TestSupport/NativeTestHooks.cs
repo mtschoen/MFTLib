@@ -109,7 +109,7 @@ static partial class NativeTestHooks
     internal static extern void NativeSetUsnIoFailError(uint error, int countdown);
 
     [DllImport(LibraryName, EntryPoint = "SetUsnIoSuccess", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern unsafe void NativeSetUsnIoSuccess(byte* data, uint size);
+    internal static extern unsafe void NativeSetUsnIoSuccess(byte* data, uint size, IntPtr observedRequest = default);
 
     [DllImport(LibraryName, EntryPoint = "SetUsnOverlappedAbort", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetUsnOverlappedAbort();

@@ -194,6 +194,29 @@ public class UsnJournalVolumeInteropTests
         Assert.IsNull(loss.BytesBehind);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public void CheckpointCheck_WithoutJournalIsolation_ReportsRecreatedJournal()
+    {
+        Kernel32.Hooks._createFile = (_, _, _, _, _, _, _) => new SafeFileHandle(new IntPtr(1), ownsHandle: false);
+        ServeJournalData(BuildJournalData(journalIdentifier: 0xFEED, firstUsn: 2_048, nextUsn: 9_216));
+
+        var window = JournalCheckpointCheck.ReadJournal('C', new JournalCheckpointCheck.JournalHooks());
+
+        Assert.IsNotNull(window);
+        using var observed = JournalIsolation.OverrideJournalWindow(_ => new SyntheticJournalWindow(
+            window.Value.JournalIdentifier, window.Value.FirstUsn, window.Value.NextUsn,
+            window.Value.AllocationDelta, window.Value.MaximumSize));
+        var loss = JournalCheckpointCheck.Check('C', checkpoint: new UsnJournalCursor(0, 0),
+            JournalCheckpointLossDetection.RootOpening);
+        Assert.IsNotNull(loss);
+        Assert.AreEqual(JournalCheckpointLossCause.JournalRecreated, loss.Cause);
+        Assert.AreEqual(2_048L, loss.FirstUsn);
+        Assert.AreEqual(9_216L, loss.NextUsn);
+    }
+
     /// <summary>
     ///     The guard the test process installs: without an override, no real volume is read,
     ///     so a warm start over a drive letter that happens to exist decides the same way as

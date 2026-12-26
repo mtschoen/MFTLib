@@ -76,7 +76,8 @@ public partial class UsnJournalSyntheticTests
     public void ReadUsnJournal_MaximumBufferReadsOne_StopsAfterOneRead()
     {
         UseFakeHandle();
-        QueueSuccess(UsnReadBuffers.Build(2000, (100, 5, 1000, 0x00000100u, "first.txt")));
+        var first = QueuedUsnReads.QueueWithRequestCapture(
+            UsnReadBuffers.Build(2000, (100, 5, 1000, 0x00000100u, "first.txt")));
         QueueSuccess(UsnReadBuffers.Build(3000, (200, 5, 2000, 0x00000100u, "second.txt")));
         QueueSuccess(UsnReadBuffers.Build(4000, (300, 5, 3000, 0x00000100u, "third.txt")));
 
@@ -86,6 +87,7 @@ public partial class UsnJournalSyntheticTests
         Assert.HasCount(1, firstEntries);
         Assert.AreEqual("first.txt", firstEntries[0].FileName);
         Assert.AreEqual(2000L, firstCursor.NextUsn);
+        AssertReadRequest(first, startUsn: 500, bytesToWaitFor: 0);
 
         var (secondEntries, secondCursor) = volume.Journal.ReadUsnJournalBounded(firstCursor, 1);
 

@@ -30,8 +30,13 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
     internal sealed class RegistrationHooks
     {
         internal RegisterNotification _registerNotification = CM_Register_Notification;
+        internal Func<IntPtr, uint> _unregisterNotification = CM_Unregister_Notification;
 
-        internal void ResetToDefaults() => _registerNotification = CM_Register_Notification;
+        internal void ResetToDefaults()
+        {
+            _registerNotification = CM_Register_Notification;
+            _unregisterNotification = CM_Unregister_Notification;
+        }
     }
 
     internal delegate uint RegisterNotification(NotifyFilter* filter, IntPtr context,
@@ -86,7 +91,7 @@ sealed unsafe partial class VolumeArrivalRegistration : IDisposable
             return;
         }
 
-        _ = CM_Unregister_Notification(notification);
+        _ = Hooks._unregisterNotification(notification);
         _context.Free();
     }
 

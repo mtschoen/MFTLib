@@ -138,14 +138,20 @@ static class JournalCheckpointCheck
     ///     Uses an installed observation override first, otherwise reports nothing while
     ///     automatic live reads are forbidden, otherwise reads the live journal.
     /// </summary>
-    static JournalWindow? ReadJournal(VolumeKey volume)
+    static JournalWindow? ReadJournal(VolumeKey volume) => ReadJournal(volume, Hooks);
+
+    /// <summary>
+    ///     The same choice given the hooks, so a fresh set answers as a process that never
+    ///     isolated its journals does.
+    /// </summary>
+    internal static JournalWindow? ReadJournal(VolumeKey volume, JournalHooks hooks)
     {
-        if (Hooks.ObservationOverride is { } journalOverride)
+        if (hooks.ObservationOverride is { } journalOverride)
         {
             return journalOverride(volume);
         }
 
-        if (Hooks.LiveReadsForbidden)
+        if (hooks.LiveReadsForbidden)
         {
             // Unknown matches a volume that cannot be queried and keeps synthetic tests
             // independent of the host's mounted volumes.

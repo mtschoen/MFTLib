@@ -91,10 +91,63 @@ public sealed class VolumeArrivalSignalTests
     }
 
     [TestMethod]
-    public void PlatformSignal_SubscribesAndReleases()
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public void PlatformSignal_OffWindows_SubscribesAndReleases()
     {
         using var subscription = VolumeArrivalSignal.Platform.Subscribe(() => { });
         Assert.IsNotNull(subscription);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public async Task PlatformSignal_DeliversWindowsArrivalToSubscriber()
+    {
+        var registration = new StubRegistration();
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using (VolumeArrivalSignal.Platform.Subscribe(() => arrived.TrySetResult()))
+        {
+            registration.ReportArrival();
+            await arrived.Task.WaitAsync(TestContext.CancellationToken);
+        }
+
+        Assert.IsTrue(registration.Unregistered);
+    }
+
+    [SupportedOSPlatform("windows")]
+    sealed unsafe class StubRegistration
+    {
+        readonly IntPtr _notification = new(1);
+        IntPtr _context;
+        delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, uint, uint> _callback;
+
+        internal StubRegistration()
+        {
+            VolumeArrivalRegistration.Hooks._registerNotification = (_, context, callback, out notification) =>
+            {
+                _context = context;
+                _callback = callback;
+                notification = _notification;
+                return 0;
+            };
+            VolumeArrivalRegistration.Hooks._unregisterNotification = notification =>
+            {
+                Unregistered = notification == _notification;
+                return 0;
+            };
+        }
+
+        internal bool Unregistered { get; private set; }
+
+        internal void ReportArrival()
+        {
+            Assert.IsTrue(_callback != null, "The platform did not register a volume arrival callback.");
+            const uint interfaceArrival = 0;
+            Assert.AreEqual(0u, _callback(_notification, _context, interfaceArrival, IntPtr.Zero, 0));
+        }
     }
 
     [TestMethod]

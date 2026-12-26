@@ -1,4 +1,6 @@
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.Principal;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
@@ -62,6 +64,60 @@ public class DefaultElevatedEntryRunnerTests
         }
 
         Assert.AreEqual(0, exitCode);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public async Task RunBroker_DefaultControlPipeSecurity_ExitsWithCode1WithoutServing()
+    {
+        var pipeName = PipeNames.UniqueLocal("mftlib-runner-test");
+        var token = TestContext.CancellationToken;
+        var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        int? exitCode = null;
+        var runner = new DefaultElevatedEntryRunner(new FakeTimeProvider(), code => exitCode = code,
+            BrokerLiveness.ElevatedConnectTimeout);
+        var runTask = Task.Run(() => runner.RunBroker(pipeName), token);
+        try
+        {
+            await server.WaitForConnectionAsync(token);
+            // A served session sees normal EOF and exits with 0. Refusal must exit with 1 instead.
+            await server.DisposeAsync();
+            await runTask.WaitAsync(token);
+        }
+        finally
+        {
+            await EnsureRunnerLeavesAsync(runTask, server);
+        }
+
+        Assert.AreEqual(1, exitCode);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public async Task RunBroker_ControlPipe_OffersOnlyIdentificationToTheServer()
+    {
+        var (control, volume, runTask) = StartRunnerWithVolumePipe(_ => { });
+        try
+        {
+            // Windows exposes the client's token only after the server reads a reply.
+            await AcceptVolumeChannelAsync(control, volume, TestContext.CancellationToken);
+            var level = TokenImpersonationLevel.None;
+            control.RunAsClient(() =>
+            {
+                using var identity = WindowsIdentity.GetCurrent(ifImpersonating: true);
+                level = identity?.ImpersonationLevel ?? TokenImpersonationLevel.None;
+            });
+
+            Assert.AreEqual(TokenImpersonationLevel.Identification, level);
+        }
+        finally
+        {
+            await EnsureRunnerLeavesAsync(runTask, control, volume);
+        }
     }
 
     [TestMethod]
