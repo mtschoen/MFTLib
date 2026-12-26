@@ -9,6 +9,7 @@ static partial class MFTLibNative
     // .NET's DllImport resolver adds the right platform suffix:
     //   Windows -> MFTLibNative.dll
     //   Linux   -> libMFTLibNative.so
+    //   macOS   -> libMFTLibNative.dylib (tests and development only; the package ships none)
     const string LibraryName = "MFTLibNative";
 
     internal const uint ExpectedMftNativeAbiVersion = 17;
