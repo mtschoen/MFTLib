@@ -64,10 +64,12 @@ sealed class MftResult : IDisposable
     public ulong UsedRecords => _result.UsedRecords;
 
     /// <summary>
-    ///     Allocated records a volume scan passed over because their fixup was invalid. They are not
-    ///     among the records returned. Always zero for a file, where one such record fails the parse.
+    ///     Allocated records a volume scan passed over because it could not decode them: a signature
+    ///     other than FILE, an invalid fixup, or a malformed attribute. They are not among the records
+    ///     returned. Always zero for a file, where an invalid fixup fails the parse and the rest are
+    ///     not counted.
     /// </summary>
-    public ulong InvalidFixupRecordCount => _result.InvalidFixupRecords;
+    public ulong OmittedRecordCount => _result.OmittedRecords;
 
     /// <summary>
     ///     Native phase timings for the parse pass: disk I/O, fixup, record parsing and the total wall time.

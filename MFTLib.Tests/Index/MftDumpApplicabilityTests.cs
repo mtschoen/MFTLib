@@ -204,7 +204,7 @@ public class MftDumpApplicabilityTests
             {
                 Assert.AreEqual(new VolumeKey('D'), result.Root);
                 Assert.AreEqual(RootOperationOutcome.NotApplicable, result.Outcome);
-                Assert.IsNull(result.Failure);
+                Assert.IsNull(result.Exception);
             }
 
             Assert.IsFalse(index.Status.Watch.IsSupported);

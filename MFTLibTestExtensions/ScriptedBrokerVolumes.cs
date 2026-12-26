@@ -10,7 +10,10 @@ namespace MFTLibTestExtensions;
 /// </summary>
 public sealed record ScriptedBrokerVolumes
 {
-    /// <summary>Arms a volume's journal cursor before its scan, and bounds a watch's backlog.</summary>
+    /// <summary>
+    ///     Answers a volume's current journal tip. The host asks before a scan, to arm its cursor; after the scan, for
+    ///     the position its catch-up reads to; and when a watch starts, to bound its backlog.
+    /// </summary>
     public required Func<VolumeKey, SyntheticJournalCursor> QueryJournalCursor { get; init; }
 
     /// <summary>
@@ -19,7 +22,11 @@ public sealed record ScriptedBrokerVolumes
     /// </summary>
     public Func<ScriptedScan, IEnumerable<IReadOnlyList<SyntheticScanRecord>>>? ScanVolume { get; init; }
 
-    /// <summary>Bounded catch-up after a scan. Null answers "nothing new" from every cursor.</summary>
+    /// <summary>
+    ///     Bounded catch-up after a scan, called at least once and then until it reaches the tip
+    ///     <see cref="QueryJournalCursor" /> answered after the scan or finds nothing new. Null answers "nothing new"
+    ///     from every cursor.
+    /// </summary>
     public Func<VolumeKey, SyntheticJournalCursor, int, (IReadOnlyList<SyntheticJournalRecord> Entries, SyntheticJournalCursor Updated)>? ReadJournal
     {
         get;

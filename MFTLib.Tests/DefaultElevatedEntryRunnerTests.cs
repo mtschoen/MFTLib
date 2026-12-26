@@ -68,6 +68,7 @@ public class DefaultElevatedEntryRunnerTests
     [DataRow(true)]
     [DataRow(false)]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task RunBroker_ClientDisconnectsDuringWatch_BrokenPipe_ExitsWithCode0(bool cancelBeforeFailure)
     {
         // RunBroker serves through JournalBrokerHost.CreateDefault(TimeProvider), so fake the volume handle and

@@ -84,14 +84,14 @@ public class BrokerIncludeFreedTests : BrokerBlockTestBase
     {
         yield return
         [
-            new MftRecord(5, 5, new MftRecordFields(3, FileAttributes.Directory, 0, 0, 5, 5), "."),
-            new MftRecord(6, 5, new MftRecordFields(3, FileAttributes.Directory, 0, 0, 6, 5), "dir")
+            new MftRecord(5, 5, new MftRecordFields(3, FileAttributes.Directory, 0, RowWriting.KnownFileTime, 5, 5), "."),
+            new MftRecord(6, 5, new MftRecordFields(3, FileAttributes.Directory, 0, RowWriting.KnownFileTime, 6, 5), "dir")
         ];
         if (options.IncludeFreed)
         {
             yield return
             [
-                new MftRecord(21, 6, new MftRecordFields(0, FileAttributes.Normal, 7, 0, 9, 6), "freed.txt")
+                new MftRecord(21, 6, new MftRecordFields(0, FileAttributes.Normal, 7, RowWriting.KnownFileTime, 9, 6), "freed.txt")
             ];
         }
     }

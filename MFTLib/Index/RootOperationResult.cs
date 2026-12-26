@@ -28,12 +28,12 @@ public sealed record RootOperationResult
     /// <summary>Creates the result of one root's operation.</summary>
     /// <param name="root">The normalized root key.</param>
     /// <param name="outcome">What the operation did for the root.</param>
-    /// <param name="failure">The per-root exception for a failure; otherwise null.</param>
-    internal RootOperationResult(RootKey root, RootOperationOutcome outcome, Exception? failure)
+    /// <param name="exception">The per-root exception for a failure; otherwise null.</param>
+    internal RootOperationResult(RootKey root, RootOperationOutcome outcome, Exception? exception)
     {
         Root = root;
         Outcome = outcome;
-        Failure = failure;
+        Exception = exception;
     }
 
     /// <summary>Matches the request key; assigning the invalid default throws ArgumentException.</summary>
@@ -47,5 +47,5 @@ public sealed record RootOperationResult
     ///     <see cref="RootOperationOutcome.Failed" />; otherwise null. For a stop, the fault that had
     ///     ended the root's watch.
     /// </summary>
-    public Exception? Failure { get; init; }
+    public Exception? Exception { get; init; }
 }

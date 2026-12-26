@@ -5,6 +5,10 @@ namespace MFTLib.Tests.TestSupport;
 /// <summary>Drives the streaming row writer from materialized record batches, as a script or benchmark does.</summary>
 static class RowWriting
 {
+    /// <summary>A representable last-write FILETIME, for records whose rows should not read as last-write-unknown.</summary>
+    internal static readonly long KnownFileTime =
+        new DateTime(2026, 9, 3, 12, 0, 0, DateTimeKind.Utc).ToFileTimeUtc();
+
     /// <summary>The batches as a slice source, as a script supplies them to a section writer.</summary>
     internal static IMftSliceSource Source(IEnumerable<IReadOnlyList<MftRecord>> batches) =>
         new MftRecordSliceSource(_ => batches);

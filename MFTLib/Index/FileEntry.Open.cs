@@ -15,6 +15,13 @@ public readonly partial record struct FileEntry
     }
 
     /// <summary>
+    ///     <c>FILE_FLAG_NO_BUFFERING</c>, as a <see cref="FileOptions" /> value for <see cref="Open" />.
+    ///     With it the returned stream does no buffering of its own and the operating system bypasses its file cache,
+    ///     so every read must use a sector-aligned buffer address, length and file offset; a read that does not fails.
+    /// </summary>
+    public const FileOptions NoBuffering = (FileOptions)0x20000000;
+
+    /// <summary>
     ///     Opens the underlying file. Enumeration entries open by path. For MFT entries,
     ///     the route is the NTFS file id opened against a handle on the target volume,
     ///     which needs no elevation, with the sequence number this handle was minted with, so it can
@@ -22,6 +29,23 @@ public readonly partial record struct FileEntry
     ///     serial the root block records. A different or unreadable serial is refused; a clone that retains
     ///     the serial and file reference is outside this check.
     /// </summary>
+    /// <param name="access">The access the returned stream has.</param>
+    /// <param name="options">
+    ///     Applied to the handle by id or by path alike. <see cref="NoBuffering" /> requests unbuffered reads and opens
+    ///     the stream with buffer size 0; the caller then owns sector alignment of buffer address, length and file
+    ///     offset. <see cref="FileOptions.Asynchronous" /> opens the handle overlapped and returns an asynchronous
+    ///     stream. Other values, such as <see cref="FileOptions.SequentialScan" />, pass through to the handle unchanged.
+    /// </param>
+    /// <param name="preserveLastAccess">
+    ///     When true on Windows, the handle asks NTFS to leave the file's last-access time alone for everything it does,
+    ///     so reading through it does not move that time even while Windows last-access updates are on. The request is
+    ///     made by opening with <c>FILE_WRITE_ATTRIBUTES</c> added and calling <c>SetFileTime</c> with a last-access
+    ///     value of -1 before the stream is returned, by id and by path alike. A file that refuses the extra right (some
+    ///     system files owned by TrustedInstaller do), or a refused marker call, is opened plainly instead, never
+    ///     skipped and never reported, so that file's last access can still move. Off Windows the argument has no
+    ///     effect. With <see cref="FileAccess.Write" /> or <see cref="FileAccess.ReadWrite" /> the marker covers last
+    ///     access only; writing still changes the file's last-write time.
+    /// </param>
     /// <remarks>
     ///     A failed open throws the same type for an MFT entry and for a walked entry: <see cref="UnauthorizedAccessException" />
     ///     when access is denied, <see cref="FileNotFoundException" /> when the file is gone, and <see cref="IOException" />
@@ -45,38 +69,7 @@ public readonly partial record struct FileEntry
     /// <exception cref="PlatformNotSupportedException">The entry is an MFT entry and the host is not Windows.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="access" /> is not a defined <see cref="FileAccess" /> value, or the entry is a walked entry and <see cref="FileStream" /> rejects the options.</exception>
     /// <exception cref="InvalidOperationException">The entry is default, belongs to an MFT dump, or its MFT volume has no configured root directory. The refusal message includes this entry's <see cref="ToString" /> text.</exception>
-    public FileStream Open(FileAccess access) => Open(access, FileOptions.None);
-
-    /// <summary>
-    ///     <c>FILE_FLAG_NO_BUFFERING</c>, as a <see cref="FileOptions" /> value for <see cref="Open(FileAccess, FileOptions)" />.
-    ///     With it the returned stream does no buffering of its own and the operating system bypasses its file cache,
-    ///     so every read must use a sector-aligned buffer address, length and file offset; a read that does not fails.
-    /// </summary>
-    public const FileOptions NoBuffering = (FileOptions)0x20000000;
-
-    /// <summary>
-    ///     Opens the underlying file like <see cref="Open(FileAccess)" />, with <paramref name="options" /> applied to the
-    ///     handle by id or by path alike. <see cref="NoBuffering" /> requests unbuffered reads and opens the stream with
-    ///     buffer size 0; the caller then owns sector alignment of buffer address, length and file offset.
-    ///     <see cref="FileOptions.Asynchronous" /> opens the handle overlapped and returns an asynchronous stream.
-    ///     Other values, such as <see cref="FileOptions.SequentialScan" />, pass through to the handle unchanged.
-    ///     Every exception <see cref="Open(FileAccess)" /> documents applies here too.
-    /// </summary>
-    public FileStream Open(FileAccess access, FileOptions options) => Open(access, options, preserveLastAccess: false);
-
-    /// <summary>
-    ///     Opens the underlying file like <see cref="Open(FileAccess, FileOptions)" />. With
-    ///     <paramref name="preserveLastAccess" /> true on Windows, the handle asks NTFS to leave the file's last-access
-    ///     time alone for everything it does, so reading through it does not move that time even while Windows
-    ///     last-access updates are on. The request is made by opening with <c>FILE_WRITE_ATTRIBUTES</c> added and
-    ///     calling <c>SetFileTime</c> with a last-access value of -1 before the stream is returned, by id and by path alike.
-    ///     A file that refuses the extra right (some system files owned by TrustedInstaller do), or a refused
-    ///     marker call, is opened plainly instead, never skipped and never reported, so that file's last access can
-    ///     still move. Off Windows the argument has no effect. With <see cref="FileAccess.Write" /> or
-    ///     <see cref="FileAccess.ReadWrite" /> the marker covers last access only; writing still changes the file's
-    ///     last-write time. Every exception <see cref="Open(FileAccess)" /> documents applies here too.
-    /// </summary>
-    public FileStream Open(FileAccess access, FileOptions options, bool preserveLastAccess)
+    public FileStream Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)
     {
         var rootBlock = RootBlock;
         if (IsSuperseded)

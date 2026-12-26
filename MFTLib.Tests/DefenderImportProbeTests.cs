@@ -14,9 +14,11 @@ namespace MFTLib.Tests;
 public class DefenderImportProbeTests
 {
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void ImportLine_FakeDefenderModuleFirstOnModulePath_LoadsTheSystemModuleAndNeverRunsTheFake()
     {
-        if (!OperatingSystem.IsWindows() || !File.Exists(DefenderExclusionSequence.PowerShellPath))
+        if (!File.Exists(DefenderExclusionSequence.PowerShellPath))
         {
             Assert.Inconclusive("Needs Windows PowerShell 5.1.");
         }

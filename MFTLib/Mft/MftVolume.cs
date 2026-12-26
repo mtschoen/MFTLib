@@ -107,7 +107,8 @@ sealed class MftVolume : IDisposable
     /// </param>
     /// <param name="recordsOmitted">
     ///     Told, once the parse ends and before the first batch, how many allocated records the scan passed over
-    ///     because their fixup was invalid.
+    ///     because it could not decode them: a signature other than FILE, an invalid fixup, or a
+    ///     malformed attribute.
     /// </param>
     /// <exception cref="InvalidOperationException">
     ///     <paramref name="parseThreads" /> is attached to another parse that is still running. The
@@ -136,7 +137,7 @@ sealed class MftVolume : IDisposable
             (control, callback) => MFTLibNative.Hooks._parseMftRecordsWithProgress(
                 _volumeHandle, includeFreed, _bufferSizeRecords, control, callback),
             "ParseMftRecordsWithProgress", progress, parseThreads, cancellationToken);
-        recordsOmitted?.Invoke(checked((long)result.InvalidFixupRecordCount));
+        recordsOmitted?.Invoke(checked((long)result.OmittedRecordCount));
         foreach (var batch in result.ReadBatches(batchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();

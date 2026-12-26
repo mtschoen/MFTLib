@@ -52,13 +52,10 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task WarmOpen_OfAFormatElevenBlock_ColdScansAndReadsThroughTheCheckedPath()
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: ServedSerial, sizingSerial: ServedSerial);
         var volumeRoot = Directory.CreateDirectory(Path.Combine(TemporaryDirectoryPath, "volume")).FullName;
@@ -92,21 +89,18 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         var result = await index.ReadInlineContentAsync(entries, _ => Interlocked.Increment(ref calls),
             CancellationToken.None);
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(entries.Count, calls);
     }
 
     // The serials of the refused row share their low 32 bits; the matching row shows the scan is otherwise sound.
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(0x1111111122222222UL, false)]
     [DataRow(ServedSerial, true)]
     public async Task BrokerScan_ChecksTheFullSerialOnTheScanHandleBeforeAnyRow(ulong expectedSerial, bool accepted)
     {
-        if (WindowsOnlyLiveScan.Skip())
-        {
-            return;
-        }
-
         var (imagePath, _) = WriteImageWithOneFreedRecord();
         ServeImageAsVolume(imagePath, scanSerial: ServedSerial, sizingSerial: ServedSerial);
         var timeProvider = new FakeTimeProvider();

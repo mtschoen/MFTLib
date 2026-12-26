@@ -127,7 +127,7 @@ public sealed class FileIndexSharedRescanTests
             await production.Entered;
             await volume.DisposeAsync();
             var disposed = await first;
-            Assert.IsInstanceOfType<OperationCanceledException>(disposed.Failure);
+            Assert.IsInstanceOfType<OperationCanceledException>(disposed.Exception);
             Assert.IsFalse(fixture.LastProductionToken.IsCancellationRequested);
         }
         finally
@@ -172,7 +172,7 @@ public sealed class FileIndexSharedRescanTests
         await disposal!;
         await after.DisposeAsync();
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(result.Exception);
         Assert.AreSame(original, source.CurrentBlock, "a rescan whose only caller was disposed never publishes");
         Assert.HasCount(1, watches.Starts);
         Assert.AreEqual(0, watches.Watches.Single().DisposeCount);
@@ -202,7 +202,7 @@ public sealed class FileIndexSharedRescanTests
         var results = await Task.WhenAll(first, second);
 
         Assert.AreEqual(RootOperationOutcome.Failed, results[0].Outcome);
-        Assert.AreSame(results[0].Failure, results[1].Failure);
+        Assert.AreSame(results[0].Exception, results[1].Exception);
         Assert.AreEqual(2, fixture.ProductionCount);
     }
 

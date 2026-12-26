@@ -271,6 +271,7 @@ public sealed class FileIndexRootResolutionTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void FinalPathOf_AnInvalidHandleReportsAnIoFailure()
     {

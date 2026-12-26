@@ -123,6 +123,28 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
+    [DataRow(long.MinValue)]
+    [DataRow(-1L)]
+    [DataRow(long.MaxValue)]
+    public void Validate_ScanTimestampOutsideDateTimeRange_IsInconsistent(long ticks)
+    {
+        var header = ValidHeader();
+        header.ScanTimestampTicks = ticks;
+        Assert.AreEqual(BlockValidationResult.InconsistentRegions,
+            BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
+    }
+
+    [TestMethod]
+    public void Validate_ScanTimestampAtTheDateTimeLimits_IsAccepted()
+    {
+        var header = ValidHeader();
+        header.ScanTimestampTicks = DateTime.MinValue.Ticks;
+        Assert.IsNull(BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
+        header.ScanTimestampTicks = DateTime.MaxValue.Ticks;
+        Assert.IsNull(BlockHeader.Validate(in header, 0xDEADBEEF, ValidFileLength()));
+    }
+
+    [TestMethod]
     public void Validate_FileShorterThanRegions_IsInconsistent()
     {
         var header = ValidHeader();
@@ -208,7 +230,7 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void FormatVersion_IsFourteen()
+    public void FormatVersion_IsFifteen()
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
@@ -216,7 +238,7 @@ public class BlockHeaderTests
         using var block = builder.OpenForReading(out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.AreEqual(14u, block.Header.FormatVersion);
+        Assert.AreEqual(15u, block.Header.FormatVersion);
     }
 
     [TestMethod]

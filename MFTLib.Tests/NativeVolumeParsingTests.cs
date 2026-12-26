@@ -51,8 +51,8 @@ public partial class NativeVolumeParsingTests
         }
     }
 
-    // --- mft.parse.cpp: MergeExtensionDataRuns' resident AttributeList bounds guard and
-    // CollectExtensionRecordNumbers' entry walk. A malformed list fails the parse; a list of
+    // --- mft.layout.cpp: MergeExtensionDataRuns' resident AttributeList bounds guard and
+    // CollectListedExtents' entry walk. A malformed list fails the parse; a list of
     // empty entries (terminal padding) is legal and parses. ---
 
     [TestMethod]

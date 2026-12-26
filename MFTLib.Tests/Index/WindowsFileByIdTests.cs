@@ -20,6 +20,7 @@ public class WindowsFileByIdTests
     }
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_RoundTripsARealFileThroughItsFileReference()
     {
@@ -37,6 +38,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WithWriteAccess_OpensAndAcceptsAWrite()
     {
@@ -58,6 +60,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WithReadWriteAccess_ReadsAndWritesThroughTheSameHandle()
     {
@@ -82,6 +85,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_InvalidVolumeHintPath_ThrowsIOExceptionNamingThePath()
     {
@@ -103,6 +107,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_UnrecognizedFileAccessValue_ThrowsArgumentOutOfRangeException()
     {
@@ -118,6 +123,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_ThrowsFileNotFoundExceptionNamingTheRecordWhenTheSequenceNumberIsWrong()
     {
@@ -135,6 +141,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WhenTheOpenedHandleIsOnAnotherVolume_ThrowsIOExceptionAndClosesTheHandle()
     {
@@ -165,6 +172,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WhenTheBlockRecordsNoSerial_ThrowsIOException()
     {
@@ -178,6 +186,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WithNoBuffering_ReachesTheHandleAndAcceptsOnlyAlignedReads()
     {
@@ -199,6 +208,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WithAsynchronous_ReturnsAnAsynchronousStreamOverAnOverlappedHandle()
     {
@@ -217,6 +227,7 @@ public class WindowsFileByIdTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Open_WithoutAsynchronous_ReturnsASynchronousStream()
     {

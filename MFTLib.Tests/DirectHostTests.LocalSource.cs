@@ -147,6 +147,7 @@ public sealed partial class DirectHostTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_LocalSourceOffWindows_SkipsTheElevationFlowAndReportsThePlatform()
     {
         var lines = new List<string>();

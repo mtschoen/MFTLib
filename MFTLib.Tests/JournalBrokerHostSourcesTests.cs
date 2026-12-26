@@ -53,7 +53,7 @@ public class JournalBrokerHostSourcesTests
                 default: Assert.Fail("Unknown test state."); break;
             }
             clock.Advance(BrokerLiveness.ProcessingLimit);
-            pipe.Visit(clock.GetUtcNow());
+            pipe.Visit(inResumeGrace: false);
             stream.Position = 0;
             var frame = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: stream, includeHeartbeats: true)
                 ?? throw new AssertFailedException("The writer emitted no frame.");

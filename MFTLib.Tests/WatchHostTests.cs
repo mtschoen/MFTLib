@@ -1,4 +1,6 @@
+using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
+using MFTLibTestExtensions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SampleProgram.Watch;
@@ -46,11 +48,6 @@ public class WatchHostTests
     [DataRow("", DisplayName = "default-watch-verb")]
     public void Run_Unattended_NeverLaunchesTheBroker(string commandLine)
     {
-        if (string.IsNullOrEmpty(commandLine) && !OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         using var unattended = new UnattendedEnvironmentScope("1");
         var arguments = commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var lines = new List<string>();
@@ -59,8 +56,16 @@ public class WatchHostTests
             _isElevated = () => false
         };
         WatchNoticeSupport.AcknowledgeDeliberately(scanner);
+        // The default verb chooses from the drive list, so the test supplies one rather than reading the machine's.
+        var drive = SyntheticNotifications.CreateWindowsVolume(new VolumeKey('C'), @"C:\", DriveType.Fixed) with
+        {
+            IsReady = true,
+            Format = "NTFS",
+            IsIndexable = true
+        };
 
-        var result = scanner.Run(arguments);
+        var result = scanner.Run(arguments, [drive],
+            _ => throw new AssertFailedException("An unattended run must stop before the verb that launches the broker."));
 
         Assert.AreEqual(1, result);
         Assert.Contains(line => line.Contains("Running unattended (MFTLIB_SAMPLE_UNATTENDED=1): elevation skipped"), lines);

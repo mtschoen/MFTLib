@@ -12,6 +12,7 @@ namespace MFTLib.Tests;
 /// </summary>
 [TestClass]
 [OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [SupportedOSPlatform("windows")]
 public sealed class BrokerNameRegionEarlyStopTests : IDisposable
 {

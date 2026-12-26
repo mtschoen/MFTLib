@@ -67,8 +67,8 @@ public class FileIndexBatchedWaitTests
 
         var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<VolumeWatchFaultException>(result.Failure);
-        Assert.AreSame(failure, result.Failure!.InnerException);
+        Assert.IsInstanceOfType<VolumeWatchFaultException>(result.Exception);
+        Assert.AreSame(failure, result.Exception!.InnerException);
     }
 
     [TestMethod]
@@ -82,7 +82,7 @@ public class FileIndexBatchedWaitTests
 
         var result = await wait.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.IsInstanceOfType<OperationCanceledException>(result.Failure);
+        Assert.IsInstanceOfType<OperationCanceledException>(result.Exception);
     }
 
     [TestMethod]
@@ -98,7 +98,7 @@ public class FileIndexBatchedWaitTests
         var result = await harness.Index.WaitForCatchUpAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome);
-        Assert.AreSame(failure, result.Failure!.InnerException);
+        Assert.AreSame(failure, result.Exception!.InnerException);
     }
 
     [TestMethod]

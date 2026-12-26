@@ -218,8 +218,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
         }
         auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
         if (header->MultiSectorHeader.Magic != kFileRecordMagic || !ApplyFixup(record, recordSize) ||
-            (header->Flags & kRecordInUse) == 0 || SegmentNumber(header->BaseFileRecordSegment) != baseRecordNumber ||
-            header->BaseFileRecordSegment.SequenceNumber != baseSequence) {
+            !IsExtensionOf(*header, baseRecordNumber, baseSequence)) {
             continue;
         }
         const RecordName name = ScanRecordName(header, call->reader->recordSize);

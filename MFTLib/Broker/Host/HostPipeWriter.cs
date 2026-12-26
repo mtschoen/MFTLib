@@ -51,7 +51,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
         _timeProvider = timeProvider;
         _heartbeatsWhenIdle = heartbeatsWhenIdle;
         _owner = owner;
-        _state = new ChannelOperationState(ChannelOperationKind.Idle, string.Empty, timeProvider.GetUtcNow());
+        _state = new ChannelOperationState(ChannelOperationKind.Idle, string.Empty, timeProvider.GetTimestamp());
     }
 
     public string Tag { get; }
@@ -77,7 +77,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
     {
         lock (_gate)
         {
-            _state = new ChannelOperationState(kind, step, _timeProvider.GetUtcNow());
+            _state = new ChannelOperationState(kind, step, _timeProvider.GetTimestamp());
         }
     }
 
@@ -102,7 +102,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
                 }
 
                 _wroteSinceVisit = true;
-                _state = _state with { Since = _timeProvider.GetUtcNow() };
+                _state = _state with { Since = _timeProvider.GetTimestamp() };
             }
 
             await WriteBufferAsync(buffer, cancellationToken).ConfigureAwait(false);
@@ -111,7 +111,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
             // outlasted it is not stalled the moment it completes.
             lock (_gate)
             {
-                _state = _state with { Since = _timeProvider.GetUtcNow() };
+                _state = _state with { Since = _timeProvider.GetTimestamp() };
             }
         }
         catch (IOException exception)
@@ -131,9 +131,14 @@ sealed class HostPipeWriter : ISourceOperationReporter
     ///     pipe's current state: a pipe that wrote since the last visit is skipped; the idle control
     ///     pipe, a WaitingOnVolume or Queued pipe, and a Processing pipe within
     ///     <see cref="BrokerLiveness.ProcessingLimit" /> of its last progress write Heartbeat; a
-    ///     Processing pipe past the limit writes Stalled. The write this visit starts completes on its own.
+    ///     Processing pipe past the limit writes Stalled, except that a visit in the grace after a late one
+    ///     writes Heartbeat instead. The write this visit starts completes on its own.
     /// </summary>
-    public void Visit(DateTimeOffset now)
+    /// <param name="inResumeGrace">
+    ///     The sender's visits were suspended less than <see cref="BrokerLiveness.ResumeGrace" /> ago, so the
+    ///     operation may not have had a chance to publish.
+    /// </param>
+    public void Visit(bool inResumeGrace)
     {
         if (!_writeLock.Wait(0, CancellationToken.None))
         {
@@ -150,7 +155,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
         bool reportsStall;
         lock (_gate)
         {
-            frame = DecideLocked(now);
+            frame = DecideLocked(inResumeGrace);
             reportsStall = frame is StalledFrame;
             _stalled |= reportsStall;
         }
@@ -165,7 +170,7 @@ sealed class HostPipeWriter : ISourceOperationReporter
     }
 
     // Called with the write lock and the state lock held; clears the wrote-since-visit flag.
-    BrokerFrame? DecideLocked(DateTimeOffset now)
+    BrokerFrame? DecideLocked(bool inResumeGrace)
     {
         if (_closed || _stalled)
         {
@@ -179,16 +184,18 @@ sealed class HostPipeWriter : ISourceOperationReporter
         }
 
         var state = _state;
+        var withoutProgress = _timeProvider.GetElapsedTime(state.Since);
         switch (state.Kind)
         {
             case ChannelOperationKind.Idle when _heartbeatsWhenIdle:
             case ChannelOperationKind.WaitingOnVolume:
             case ChannelOperationKind.Queued:
-            case ChannelOperationKind.Processing when now - state.Since < BrokerLiveness.ProcessingLimit:
+            case ChannelOperationKind.Processing
+                when inResumeGrace || withoutProgress < BrokerLiveness.ProcessingLimit:
                 return new HeartbeatFrame();
 
             case ChannelOperationKind.Processing:
-                var seconds = BrokerLiveness.FormatSeconds(now - state.Since, "0");
+                var seconds = BrokerLiveness.FormatSeconds(withoutProgress, "0");
                 var message = $"Broker step '{state.Step}' on pipe {Tag} made no progress for {seconds} seconds.";
                 return new StalledFrame(message);
 

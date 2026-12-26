@@ -55,10 +55,6 @@ public class PublicMemberCallerTests
             "file-wizard FileWizard/DirectoryWalkRoot.cs and git-wizard GitWizard/Discovery/EnumerationDiscovery.cs derive the root key of a walked folder",
         ["method MFTLib.Index.RootKey.TryGetVolume(MFTLib.Index.VolumeKey&) : System.Boolean"] =
             "file-wizard FileWizard/IndexedRootEditor.cs checks for a volume when rendering an indexed root",
-        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions) : System.IO.FileStream"] =
-            "docs/api-decisions.md retains the overload for stream options with default last-access behavior; file-wizard FileWizard/ContentFileReader.cs uses the overload with explicit last-access behavior",
-        ["method MFTLib.Index.FileEntry.Open(System.IO.FileAccess, System.IO.FileOptions, System.Boolean) : System.IO.FileStream"] =
-            "file-wizard FileWizard/ContentFileReader.cs and FileWizard/ContentPrefilter.cs preserve last access on full hash and edge reads",
         ["method MFTLib.Index.RootKey.CompareTo(MFTLib.Index.RootKey) : System.Int32"] =
             "file-wizard FileWizard/FileWizardSettings.cs orders saved roots by key (reached through IComparable<RootKey>)",
         ["method MFTLib.Index.RootKey.Equals(MFTLib.Index.RootKey) : System.Boolean"] =
@@ -67,10 +63,6 @@ public class PublicMemberCallerTests
             "reached through dictionary and set keys, which emits no member reference; both consumers key per-root state by RootKey",
         ["method MFTLib.Index.JournalCheckpointLoss.TryGetGrowthTarget(MFTLib.UsnJournalSettings&) : System.Boolean"] =
             "file-wizard FileWizard/JournalGrowth.cs extracts target journal settings for growth planning, and git-wizard GitWizard/Watch/VolumeArmResult.cs checks for a growth target",
-        ["type MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk returns DirectoryWalkOptions for walked repository discovery",
-        ["method MFTLib.Index.DirectoryWalkOptions..ctor() : System.Void"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk constructs DirectoryWalkOptions for walked repository discovery",
         ["method MFTLib.Index.FileIndexSet.SearchExactNames(System.Collections.Generic.IReadOnlyList`1<System.String>, MFTLib.Index.SearchQuery, System.Threading.CancellationToken) : System.Collections.Generic.IReadOnlyList`1<System.Collections.Generic.IReadOnlyList`1<MFTLib.Index.FileEntry>>"] =
             "git-wizard GitWizard/Discovery/IndexCandidateSelector.cs answers its discovery names with one exact-name query",
         ["property MFTLib.Index.SearchQuery.NamePattern : System.String"] =
@@ -83,12 +75,8 @@ public class PublicMemberCallerTests
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk sets PrunedDirectoryAttributes to FileAttributes.Hidden when SkipHiddenDirectories is enabled",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNamePatterns : System.Collections.Generic.IReadOnlyCollection`1<System.Text.RegularExpressions.Regex>"] =
             "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs prunes .git directories case-insensitively across platforms",
-        ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryNames : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "no consumer sets it; the library's own walk reads it (DirectoryWalkOptions, EnumerationDirectoryReader, ScanShape), and api-decisions.md keeps it as the exact-name hash lookup beside PrunedDirectoryNamePatterns",
         ["property MFTLib.Index.DirectoryWalkOptions.PrunedDirectoryPaths : System.Collections.Generic.IReadOnlyCollection`1<System.String>"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories",
-        ["property MFTLib.Index.FileIndexOptions.DirectoryWalk : MFTLib.Index.DirectoryWalkOptions"] =
-            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateIndexOptions and ConfigureWalk assign DirectoryWalk from CreateDirectoryWalk"
+            "git-wizard GitWizard/Discovery/EnumerationDiscovery.cs CreateDirectoryWalk populates PrunedDirectoryPaths from fully qualified ignored paths and concrete temporary directories"
     };
 
     /// <summary>
@@ -130,18 +118,12 @@ public class PublicMemberCallerTests
             .OrderBy(member => member.Display, StringComparer.Ordinal)];
 
     /// <summary>
-    ///     The sample assemblies the full gate reads. Off Windows the Watch sample is not built, so the gate is
-    ///     Inconclusive there; on Windows a missing Watch assembly is a failure, never a skip.
+    ///     The sample assemblies the full gate reads. A missing Watch assembly is a failure, never a skip.
     /// </summary>
-    static string[] GateSamplePaths(bool isWindows, string baseDirectory)
+    static string[] GateSamplePaths(string baseDirectory)
     {
-        if (!isWindows)
-        {
-            Assert.Inconclusive($"{WatchSample} is built on Windows only; the caller gate is enforced there.");
-        }
-
         var watchPath = Path.Combine(baseDirectory, WatchSample);
-        Assert.IsTrue(File.Exists(watchPath), $"The caller gate needs {watchPath} on Windows, and it is missing.");
+        Assert.IsTrue(File.Exists(watchPath), $"The caller gate needs {watchPath}, and it is missing.");
         return [Path.Combine(baseDirectory, DirectSample), watchPath];
     }
 
@@ -157,7 +139,7 @@ public class PublicMemberCallerTests
     [TestMethod]
     public void EveryPublicMember_HasASampleOrReasonedConsumerCaller()
     {
-        var samplePaths = GateSamplePaths(OperatingSystem.IsWindows(), AppContext.BaseDirectory);
+        var samplePaths = GateSamplePaths(AppContext.BaseDirectory);
         var surface = ReadSurface(LibraryPath);
         AssertNoOutOfScopeTypes(surface);
         var references = CollectReferences(samplePaths);
@@ -392,14 +374,13 @@ public class PublicMemberCallerTests
     }
 
     [TestMethod]
-    public void TheGate_FailsOnWindowsWhenTheWatchSampleIsMissing()
+    public void TheGate_FailsWhenTheWatchSampleIsMissing()
     {
         using var absentDirectory = new TempDirectory("mftlib-absent", create: false);
         var absent = absentDirectory.Path;
 
-        var failure = Assert.ThrowsExactly<AssertFailedException>(() => GateSamplePaths(true, absent));
+        var failure = Assert.ThrowsExactly<AssertFailedException>(() => GateSamplePaths(absent));
         Assert.Contains(Path.Combine(absent, WatchSample), failure.Message);
-        Assert.ThrowsExactly<AssertInconclusiveException>(() => GateSamplePaths(false, absent));
     }
 
     [TestMethod]

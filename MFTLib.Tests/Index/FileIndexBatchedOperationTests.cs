@@ -34,11 +34,11 @@ public class FileIndexBatchedOperationTests
         var resultV = await harness.IndexFor('V').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, resultT.Outcome);
-        Assert.IsNull(resultT.Failure);
+        Assert.IsNull(resultT.Exception);
         Assert.AreEqual(RootOperationOutcome.Failed, resultU.Outcome);
-        Assert.AreSame(failure, resultU.Failure);
+        Assert.AreSame(failure, resultU.Exception);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, resultV.Outcome);
-        Assert.IsNull(resultV.Failure);
+        Assert.IsNull(resultV.Exception);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         Assert.IsEmpty(harness.Source.TargetsFor('V'), "a root with no block never reaches the source");
         Assert.IsEmpty(harness.Faults, "a failed source start raises no WatchFaulted");
@@ -114,7 +114,7 @@ public class FileIndexBatchedOperationTests
         var resultV = await harness.IndexFor('V').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
-        Assert.AreSame(fault.Exception, resultT.Failure, "stop carries the fault that had ended T's watch");
+        Assert.AreSame(fault.Exception, resultT.Exception, "stop carries the fault that had ended T's watch");
         Assert.AreEqual(RootOperationOutcome.Succeeded, resultU.Outcome);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, resultV.Outcome, "V was never watching");
         Assert.AreEqual(WatchState.NotStarted, harness.RootFor('T').Watch.State);
@@ -167,7 +167,7 @@ public class FileIndexBatchedOperationTests
         var resultU = await harness.IndexFor('U').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
-        var lost = (JournalCatchUpLostException)resultT.Failure!;
+        var lost = (JournalCatchUpLostException)resultT.Exception!;
         Assert.IsTrue(lost.IsRecoveryStopped);
         Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
         Assert.IsFalse(harness.RootFor('U').Watch.IsRecoveryStopped);

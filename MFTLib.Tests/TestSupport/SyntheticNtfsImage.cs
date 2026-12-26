@@ -10,6 +10,9 @@ namespace MFTLib.Tests.TestSupport;
 /// </summary>
 static class SyntheticNtfsImage
 {
+    /// <summary>The file reference of the <c>$MFT</c> record WriteFileRecord writes: record 0, sequence number 1.</summary>
+    internal const ulong MftReference = 1UL << 48;
+
     const int ClusterSize = 4096;
     const int RecordSize = 1024;
 
@@ -71,7 +74,12 @@ static class SyntheticNtfsImage
         return data;
     }
 
-    public static void WriteFileRecord(byte[] data, int offset, ushort usn = 0x0001, uint recordSize = RecordSize)
+    /// <summary>
+    ///     An in-use record with sequence number 1 and no attributes; a nonzero <paramref name="baseReference" /> makes
+    ///     it an extension record.
+    /// </summary>
+    public static void WriteFileRecord(byte[] data, int offset, ushort usn = 0x0001, uint recordSize = RecordSize,
+        ulong baseReference = 0)
     {
         data[offset] = 0x46;
         data[offset + 1] = 0x49;
@@ -85,7 +93,9 @@ static class SyntheticNtfsImage
         var firstAttrOffset = (ushort)((48 + (usaSize * 2) + 7) & ~7);
         data[offset + 0x14] = (byte)(firstAttrOffset & 0xFF);
         data[offset + 0x15] = (byte)(firstAttrOffset >> 8);
+        data[offset + 0x10] = 0x01; // sequence number
         data[offset + 0x16] = 0x01;
+        BitConverter.GetBytes(baseReference).CopyTo(data, offset + 0x20);
         BitConverter.GetBytes(recordSize).CopyTo(data, offset + 0x1C);
         data[offset + 48] = (byte)(usn & 0xFF);
         data[offset + 49] = (byte)(usn >> 8);
@@ -106,6 +116,7 @@ static class SyntheticNtfsImage
         data[offset] = 0x80; // TypeCode = Data
         data[offset + 4] = 0x48; // RecordLength = 72
         data[offset + 8] = 0x01; // FormCode = non-resident
+        BitConverter.GetBytes(clusterCount - 1L).CopyTo(data, offset + 0x18); // HighestVcn
         data[offset + 0x20] = 0x40; // MappingPairsOffset
         var sizeBytes = BitConverter.GetBytes(fileSize);
         Array.Copy(sizeBytes, 0, data, offset + 0x28, 8);
@@ -117,6 +128,27 @@ static class SyntheticNtfsImage
         data[offset + 0x43] = (byte)(clusterOffset & 0xFF);
         data[offset + 0x44] = 0x00;
         return 0x48;
+    }
+
+    /// <summary>
+    ///     A later extent of the unnamed <c>$DATA</c>, whose first cluster is <paramref name="lowestVcn" /> of the
+    ///     stream. As NTFS writes it, only the extent at zero carries the stream's sizes.
+    /// </summary>
+    public static int WriteDataExtent(byte[] data, int offset, long lowestVcn, int clusterOffset, int clusterCount)
+    {
+        var length = WriteNonResidentDataAttribute(data, offset, 0, clusterOffset, clusterCount);
+        BitConverter.GetBytes(lowestVcn).CopyTo(data, offset + 0x10);
+        BitConverter.GetBytes(lowestVcn + clusterCount - 1).CopyTo(data, offset + 0x18);
+        return length;
+    }
+
+    /// <summary>An extension record of the <c>$MFT</c> holding one extent of its <c>$DATA</c>.</summary>
+    public static void WriteMftExtensionRecord(byte[] data, int offset, ushort usn, long lowestVcn, int clusterOffset,
+        int clusterCount)
+    {
+        WriteFileRecord(data, offset, usn, baseReference: MftReference);
+        var attribute = offset + 0x38;
+        WriteEndMarker(data, attribute + WriteDataExtent(data, attribute, lowestVcn, clusterOffset, clusterCount));
     }
 
     public static void WriteEndMarker(byte[] data, int offset)

@@ -281,13 +281,13 @@ public class FileIndexWatchRescanFaultHandoffTests
         var result = await task.WaitAsync(Token);
         if (result.Outcome == RootOperationOutcome.Failed)
         {
-            Assert.IsInstanceOfType<IOException>(result.Failure);
+            Assert.IsInstanceOfType<IOException>(result.Exception);
         }
         else
         {
-            Assert.IsNull(result.Failure);
+            Assert.IsNull(result.Exception);
         }
 
-        return result.Failure;
+        return result.Exception;
     }
 }

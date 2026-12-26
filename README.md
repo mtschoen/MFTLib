@@ -161,7 +161,7 @@ foreach (var entry in index.Enumerate(query, cancellationToken))
 
 A dump is untrusted input. A missing, empty or malformed file settles the volume `Failed`
 with the reason in `RootStatus.Failure.Message`. A dump is an MFT image, so small files' resident data is in it, but
-`FileEntry.Open` (all three overloads) throws `InvalidOperationException` for its entries.
+`FileEntry.Open` throws `InvalidOperationException` for its entries.
 
 ## Quick start: watch a volume through the broker
 
@@ -198,7 +198,7 @@ index.WatchFaulted += fault => Console.Error.WriteLine(
 var startResult = await index.StartWatchingAsync(cancellationToken);
 if (startResult.Outcome == RootOperationOutcome.Failed)
 {
-    Console.Error.WriteLine($"Root {startResult.Root} did not start: {startResult.Failure}");
+    Console.Error.WriteLine($"Root {startResult.Root} did not start: {startResult.Exception}");
 }
 
 await index.WaitForCatchUpAsync(cancellationToken);
@@ -236,7 +236,7 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
 - **`RootStatus.Failure`** reports why opening or scanning a root failed: `CacheDeclined`,
   `CacheIdentityMismatch`, `InUse`, `ProducerFailed` or `MftUnavailable`. A failed root accepts
   `RescanAsync`, except that `MftUnavailable` with `NoMftSource` stays failed while `FileIndexOptions.MftSource` is null.
-- **`RootOperationResult.Failure`** carries the failure of the four lifecycle verbs on `FileIndex`.
+- **`RootOperationResult.Exception`** carries the exception of a `Failed` result from the four lifecycle verbs on `FileIndex` and from `ReadInlineContentAsync`.
   `StopWatchingAsync` returns an outstanding watch fault once as a `Failed` result.
 - **`FileIndex.WatchFaulted`** reports live watch faults. `WatchFault.IsRecovering` says
   whether automatic recovery accompanies that fault, and `FileIndex.WatchStateChanged` reports
@@ -255,7 +255,12 @@ another root. An empty line or end of input stops; `--seconds N` keeps a timed r
 ```powershell
 .\SampleProgram.Direct\bin\x64\Release\net10.0\SampleProgram.Direct.exe search C --name notes
 .\SampleProgram.Watch\bin\x64\Release\net10.0\SampleProgram.Watch.exe watch C
+.\SampleProgram.Watch\bin\x64\Release\net10.0\SampleProgram.Watch.exe scan C:\Projects --producer walk --prune-name node_modules
 ```
+
+`scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, which sets
+`DirectoryWalkOptions.PrunedDirectoryNames`: a walked root records a directory with that name but not what is
+beneath it. MFT scans ignore it, so on NTFS pass `--producer walk`.
 
 Run the compiled executables so they can request elevation. Set `MFTLIB_SAMPLE_UNATTENDED=1`
 to suppress the elevation dialog and UAC prompt. If the command requires elevation and the

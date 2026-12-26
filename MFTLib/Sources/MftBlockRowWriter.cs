@@ -165,8 +165,15 @@ static class MftBlockRowWriter
             flags |= RowFlags.SizeUnknown;
         }
 
+        // MinValue is the conversion's answer for a time it cannot represent; its zero ticks are what the row stores.
+        var lastWriteTime = NtfsFileTime.ToUtcOrMinValue(entry.ModifiedFileTime);
+        if (lastWriteTime == DateTime.MinValue)
+        {
+            flags |= RowFlags.LastWriteTimeUnknown;
+        }
+
         var columns = new RowColumns((uint)entry.ParentRecordNumber, flags, entry.FileAttributes,
-            isDirectory ? 0 : entry.Size, NtfsFileTime.ToUtcOrMinValue(entry.ModifiedFileTime).Ticks, entry.SequenceNumber);
+            isDirectory ? 0 : entry.Size, lastWriteTime.Ticks, entry.SequenceNumber);
         // A producer keeps what fits and records that something did not.
         var refusal = writer.TryWriteRowUnderAccess(access, (uint)entry.RecordNumber, name, in columns);
         if (refusal == WriteRefusal.None)

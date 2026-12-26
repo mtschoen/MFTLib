@@ -309,6 +309,7 @@ public partial class BenchmarkRunnerTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task Run_Index_MftCache_OpensWithJournalIsolationEnabled()
     {
         using var directoryOwner = new TempDirectory("benchmark-index-test");

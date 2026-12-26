@@ -24,7 +24,7 @@
       channel is cancelled. A pipe that wrote an operation frame since the previous visit skips
       that visit. A pipe with a frame write in flight is also skipped, so it cannot delay other
       pipes; the client's 30-second no-frame limit then closes that pipe. Any frame resets the
-      client limit. EOF, write/read failure, silence, `Stalled`, and invalid frames surface as
+      client limit. Both limits allow for a suspended machine ([sleep and resume](#sleep-and-resume)). EOF, write/read failure, silence, `Stalled`, and invalid frames surface as
       `IOException`, not root-reported errors. A slow scan or watch reader holds back only
       its own channel. See [session ownership](#session-ownership) for the public lifetime.
       `BrokerMftBlockProducer` checks the published cursors and transfers the final block
@@ -43,6 +43,9 @@ formatting (`BrokerLiveness.FormatSeconds`):
   the pipe writes `Stalled` and cancels the operation.
 - `StallLimit` (30 seconds): maximum client wait between incoming frames on the control
   pipe or a volume channel.
+- `LateCheckTolerance` (1 second): how late a liveness check may run before it counts as late.
+- `ResumeGrace` (10 seconds, two heartbeat intervals): time given to the peer after a late
+  check. A visit skips a pipe that wrote since the previous one, so one interval is not enough.
 - `ControlReplyTimeout` (30 seconds): client wait for a control request write, a control
   reply, or the host's channel pipe connection after `ChannelOpened`.
 - `ControlClosedGracePeriod` (5 seconds): host drain grace period for in-flight channel
@@ -59,6 +62,23 @@ formatting (`BrokerLiveness.FormatSeconds`):
   log flushing.
 - `ProgressThrottleInterval` (250 milliseconds): minimum interval between regular `ScanProgress` frames of one phase during a root block scan.
   The pump flushes its newest held sample before the first frame of a new phase or on normal completion, even inside that interval.
+
+## Sleep and resume
+
+A .NET timer does not count the time the machine sleeps; the elapsed time compared with a
+limit (`TimeProvider.GetElapsedTime`) does. So after a sleep a limit reads as passed before
+the peer has run at all. Both ends therefore claim nothing from a late check: one that runs more
+than `LateCheckTolerance` after it was scheduled.
+
+- Client: a late stall check re-arms for at least `ResumeGrace`. A frame inside it settles the
+  read; silence through it is a stall.
+- Host: a late heartbeat visit starts `ResumeGrace`, during which a `Processing` pipe past
+  `ProcessingLimit` heartbeats instead of writing `Stalled`. Progress published inside it restarts
+  the clock as usual; no progress through it is a stall.
+
+A genuine stall is therefore claimed within its limit plus at most one `ResumeGrace`. A check that
+is late again, as when the machine sleeps during the grace, starts another. Both ends measure on
+their injected `TimeProvider`'s timestamps, so a wall-clock step does not move a limit.
 
 ## Session ownership
 
@@ -109,10 +129,22 @@ a private copy of its header against the mapped length and fails the request wit
 an `Error` frame when the layout disagrees ([MFT blocks](index-format.md#mft-blocks)
 lists the checks), scans MFT records into the shared block using only that copy's
 geometry, builds its postings and flushes it, then reads the journal from the armed cursor
-to the tip in bounded chunks, retaining none of those entries. It reports successful
+to the catch-up target in bounded chunks, retaining none of those entries. It reports successful
 catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
 defines the volume query and capacity planning.
+
+The catch-up target is the journal's tip, queried once by the host after `ScanReady` and never moved. Changes
+that arrive while catch-up reads belong to the watch, so a busy volume cannot hold a finished scan open.
+The cursor is armed before the scan and the target is queried after it, so every change the scan
+could have missed lies between them. Catch-up applies nothing: success means the journal held the armed cursor
+when catch-up began reading, and the first read runs even when the target equals the armed cursor because it is
+that proof. A later trim that overtakes catch-up's own position fails its next read; one that passes only the
+armed cursor is reported by the watch. The watch
+starts from the armed cursor in the block header, never from the target, so it delivers a change on either
+side of the target once. The target stays on the host and no frame carries it. A target query that fails is a
+failed catch-up, classified like a failed read. `CaughtUp` and `WaitForCatchUpAsync` are unrelated to this
+target: they follow the tip the host queries when the watch starts.
 
 The broker-internal scan result carries the completed block, independently received armed cursor and optional `CatchUpLoss`. The producer checks the published cursors against the block's bounds and the journal position against the armed cursor. A name-capacity retry runs the shared validator before discarding its candidate; the index runs that validator on the final block before adoption. Both paths check row count, header validity, producer kind, cache tag and scan shape. Rejection closes and deletes the block under the caller's ownership, so a later open cannot warm-start it. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching.
 

@@ -5,6 +5,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests;
 
 [TestClass]
+[OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [DoNotParallelize]
 public class UsnJournalLiveTests
 {

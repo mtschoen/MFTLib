@@ -77,7 +77,7 @@ public sealed class FileIndexInlineContentViewTests : IndexTreeTestBase
         var result = await index.ReadInlineContentAsync([entry], answer => contents.Add(answer.Content.ToArray()),
             TestContext.CancellationToken);
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(index.Status.Root, result.Root);
         CollectionAssert.AreEqual(new[] { new MftRecordReadRequest(31, 3) }, Assert.ContainsSingle(reader.Calls),
             "the row index of a view is the record number in the volume's MFT");

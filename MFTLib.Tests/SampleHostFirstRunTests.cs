@@ -158,6 +158,7 @@ public class SampleHostFirstRunTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void RunAndPause_TheElevatedChildWritingToOutputLog_DoesNotHoldItsOwnWindow()
     {
         using var output = new StringWriter();
@@ -184,6 +185,7 @@ public class SampleHostFirstRunTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void RunAndPause_UnwritableLogDirectory_PropagatesToFailureBoundaryAndLeavesWriterAvailable()
     {
         using var output = new StringWriter();

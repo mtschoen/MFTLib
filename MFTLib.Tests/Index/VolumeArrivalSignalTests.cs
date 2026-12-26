@@ -99,6 +99,7 @@ public sealed class VolumeArrivalSignalTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void WindowsRegistration_RegistersAndUnregisters()
     {
@@ -111,6 +112,7 @@ public sealed class VolumeArrivalSignalTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void WindowsRegistration_FailureMapsTheErrorAndReleasesTheCallback()
     {
@@ -147,6 +149,7 @@ public sealed class VolumeArrivalSignalTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task WindowsCallback_QueuesArrivalsOnly()
     {

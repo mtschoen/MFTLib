@@ -175,8 +175,8 @@ parent, name and attributes only. The enumeration producer stamps root row 0 wit
 attributes and last-write time, or sets `LastWriteTimeUnknown` when the directory cannot be read; it never
 reads the clock. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root whose metadata
-cannot be read remains last-write-time-unknown.
+no usable size remains size-unknown, one whose last-write time cannot be read or represented is stored
+last-write-time-unknown, and an enumeration root whose metadata cannot be read remains last-write-time-unknown.
 
 **Reason:** the owner wants fast read-only queries and explicitly chose honest freshness over hidden reads, plus
 full `IndexRow` column parity so row loops never need `ToEntry()` just to inspect `LastWriteTime`,
@@ -856,11 +856,20 @@ nullable `CacheLocation`, null when the block is not backed by a cache location,
 
 **Reason:** two fields stating one fact can contradict each other, and both consumers branch on the state enum
 and only print the reason. Six of the eight state-plus-reason pairs on the public surface already had this
-shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Failure`,
+shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Exception`,
 `CachedBlockDeletionResult.FailureMessage`, `IndexScanProgress.Outcome` and `RootWatchStatus.FailureMessage`.
 
 **Revisit only if:** a consumer needs to distinguish "checked and valid" from "not checked" on a row it cannot
 already distinguish by the state enum.
+
+## An operation result's live exception is named Exception
+
+**Decision (owner ruling, 2026-12-26, 0.3 public API walk):** `RootOperationResult.Exception` (`Exception?`) holds
+the live exception a `Failed` result carries (for a stop, the fault that had ended the watch). `RootStatus.Failure`
+(`RootFailure?`) holds the stored kind and message and keeps its name.
+
+**Context (recorded by the implementer, not the owner's words):** two properties named `Failure` had different
+types and meanings, and `WatchFault.Exception` already names the same kind of value `Exception`.
 
 ## One cache inspection method, documented directory preparation
 
@@ -1109,6 +1118,12 @@ a case-insensitive Unix mount. Wildcards (`FileSystemName.MatchesSimpleExpressio
 classes and their case option is per call, not per pattern. Adding `PrunedDirectoryNamePatterns` gives each rule its own
 `RegexOptions` while keeping the rule set fingerprintable in `ScanShape`, and recording the pruned directory keeps a marker
 row such as `.git` while skipping its contents.
+
+**Reaffirmed (2026-12-26, owner, 0.3 public API walk):** `PrunedDirectoryNames` stays, and `SampleProgram.Watch`
+sets it (`--prune-name`), so the caller gate names a real caller instead of an exemption. For a fixed list of exact
+directory names the name list is hard to get wrong, while the equivalent `PrunedDirectoryNamePatterns` needs anchors
+and `Regex.Escape` (an unanchored or unescaped pattern silently prunes the wrong directories) and makes the platform
+case rule the caller's job. Deleting the property because no consumer or sample set it was rejected.
 
 **Revisit only if:** a consumer needs a pruning rule that none of the five can express.
 
@@ -1923,23 +1938,31 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 **Revisit only if:** the file-wizard pilot produces paired measurements that justify a public `VisitRows<TVisitor>` API, deleting `Enumerate`, or changing the parallel partition/chunk size.
 
-## `FileEntry.Open(FileAccess, FileOptions)` plus a public `FileEntry.NoBuffering` constant
+## `FileEntry.Open` takes `FileOptions`, with a public `FileEntry.NoBuffering` constant
 
-**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry` has `Open(FileAccess access, FileOptions options)`, and `Open(FileAccess)` forwards `FileOptions.None`. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
+**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry.Open` takes a `FileOptions options` argument, `FileOptions.None` when omitted. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of an enumeration entry alike.
 
 **Reason:** one member carries `Asynchronous`, `SequentialScan` and the unbuffered flag together, where a dedicated unbuffered overload would need a sibling for each combination, and no consumer writes a magic `(FileOptions)0x20000000` cast. `FileOptions` has no public member for `FILE_FLAG_NO_BUFFERING`, so the constant lives on the type that accepts it.
 
 **Revisit only if:** a consumer needs open flags that `FileOptions` cannot express.
 
-## `FileEntry.Open(FileAccess, FileOptions, bool preserveLastAccess)`
+## `FileEntry.Open` takes `bool preserveLastAccess`
 
-**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry` has `Open(FileAccess access, FileOptions options, bool preserveLastAccess)`, and the two shorter overloads keep today's behaviour. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the stream is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
+**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry.Open` takes a `bool preserveLastAccess` argument, false when omitted. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the stream is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
 
 **Owner ruling, quoted from the issue, 2026-12-15 (file-wizard issue 1335):** "marking everything on the disk as "last accesed nowish" sounds like something I'd rather not have as a side-effect of this tool".
 
 **Reason:** a consumer cannot set the marker itself, because MFTLib opens the handle. In [file-wizard issue 1335](/schoen/file-wizard/issues/1335)'s timing run a content search over old timestamps took 1,413 s on drive C and 252 s on drive F, and with the marker 778 s and 176 s. A `bool` is the whole choice a caller makes; the refusal fallback is the library's, so no consumer needs to count or react to it.
 
 **Revisit only if:** a consumer needs to know which files refused the marker.
+
+## `FileEntry.Open` is one method with optional parameters
+
+**Decision (owner ruling 2026-12-26, 0.3 public API walk):** `FileEntry` has one `Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)`. It replaces the separate one, two and three argument overloads, with no forwarding overloads kept.
+
+**Reason:** the three overlapped completely. The two argument overload had no consumer or sample caller, the one argument overload only a sample, and file-wizard passes all three arguments. Nothing has shipped, so there is no compatibility reason to keep them.
+
+**Revisit only if:** a consumer needs an open that these three arguments cannot express.
 
 ## `FileChange.Path` and `PreviousPath` are null when the ancestry cannot be rooted, and `FileChange.Name` is the display name
 
@@ -1988,3 +2011,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** two members did one job; `LockPathFor` expresses every call, including blocks that no slot holds.
 
 **Revisit only if:** the test package gains a use for the held slot's lock file that `LockPathFor` over `BlockPath` cannot express.
+
+## `FileEntry.Open` throws the same exception types for MFT and walked entries
+
+**Decision (owner ruling 2026-12-26, [issue 1688](/schoen/MFTLib/issues/1688)):** `FileEntry.Open` throws the same .NET exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that no longer exists, and `IOException` carrying the HRESULT for every other operating system failure, including a volume that cannot be confirmed.
+
+**Reason:** a consumer's catch blocks must not depend on which producer made the row.
+
+**Revisit only if:** a consumer needs to tell the two producers apart by exception type.

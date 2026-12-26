@@ -15,6 +15,7 @@ namespace MFTLib.Tests.Index;
 [TestClass]
 [DoNotParallelize]
 [OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [SupportedOSPlatform("windows")]
 public sealed class FileEntryOpenExceptionTests
 {
@@ -99,5 +100,5 @@ public sealed class FileEntryOpenExceptionTests
     }
 
     static Exception Failure(FileEntry entry, FileAccess access, bool preserve) =>
-        Assert.Throws<Exception>(() => entry.Open(access, FileOptions.None, preserve).Dispose());
+        Assert.Throws<Exception>(() => entry.Open(access, preserveLastAccess: preserve).Dispose());
 }

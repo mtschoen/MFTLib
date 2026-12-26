@@ -145,7 +145,7 @@ public sealed class FileIndexOpenRetryWatchRequestTests
                 "no scan is retrying once the open's scan operation ended");
             var wait = await blockless.WaitForCatchUpAsync(Token).WaitAsync(Token);
             Assert.AreEqual(RootOperationOutcome.Failed, wait.Outcome);
-            Assert.IsNotInstanceOfType<JournalCatchUpLostException>(wait.Failure,
+            Assert.IsNotInstanceOfType<JournalCatchUpLostException>(wait.Exception,
                 "the wait follows the refused start, not the retried loss");
             AssertOnlyTheSecondLossReachedTheRequester(recorder);
         }

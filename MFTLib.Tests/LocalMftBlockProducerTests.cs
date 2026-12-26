@@ -429,6 +429,7 @@ public sealed class LocalMftBlockProducerTests : IndexTreeTestBase
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void LiveSeams_OnANonWindowsHostRefuseTheVolumeQuery()
     {
         Assert.ThrowsExactly<PlatformNotSupportedException>(

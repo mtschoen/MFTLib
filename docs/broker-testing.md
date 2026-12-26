@@ -54,8 +54,9 @@ launched handle and disposes it after its indexes and the session. The callback 
 `ScriptedBrokerVolumes` is the fake volumes the host serves. Only `QueryJournalCursor` is
 required; a null source refuses that operation as the real host does.
 
-- `QueryJournalCursor` arms a volume's journal cursor before its scan and bounds a watch's
-  backlog.
+- `QueryJournalCursor` answers a volume's current journal tip. The host asks before a scan, to
+  arm its cursor; after the scan, for the position its catch-up reads to; and when a watch
+  starts, to bound its backlog.
 - `ScanVolume` receives a `ScriptedScan` (the drive letter and cancellation token)
   and returns the scan's records in batches. `ScriptedScan.ReportParsed`
   emits one scanning progress frame, which the client reports as
@@ -63,8 +64,9 @@ required; a null source refuses that operation as the real host does.
   sequence that yields lazily is written as it is enumerated, so a test can pause after the first batch, or call `InProcessBrokerHandle.Crash()`
   from inside the scan. Null refuses every scan with the channel error "Broker has no scan
   source".
-- `ReadJournal` answers the bounded catch-up read after a scan. Null answers "nothing new"
-  from every cursor.
+- `ReadJournal` answers the bounded catch-up reads after a scan. It is called at least once, then
+  until it reaches the tip `QueryJournalCursor` answered after the scan or finds nothing new.
+  Null answers "nothing new" from every cursor.
 - `WatchVolume` streams a volume's journal for a watch. Null refuses every watch.
 - Volume sizing is supplied by the harness (256 KiB of 1024-byte records).
 - `GrowUsnJournal` receives the volume, target `UsnJournalSettings`, and `allowAboveMaximumRecommendedSize` flag and returns a `UsnJournalGrowthResult`. Null refuses every grow request.

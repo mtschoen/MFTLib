@@ -11,6 +11,8 @@ public partial class NativeMftProcessingTests
     const int RecordZeroDataAttribute = 4096 + 0x38;
 
     const int RunListStart = 0x40;
+    const int LowestVcnOffset = 0x10;
+    const int HighestVcnOffset = 0x18;
 
     // The one run the helper writes takes four bytes: its header, a two-byte length and a one-byte offset.
     const int OneRunLength = 4;
@@ -47,6 +49,43 @@ public partial class NativeMftProcessingTests
 
         Assert.AreEqual("MFT record 0 has no data runs", result.ErrorMessage);
         Assert.AreEqual(0UL, result.UsedRecords);
+    }
+
+    // Build(64) lays 16 clusters, so the attribute's range is VCN 0 to 15.
+    [TestMethod]
+    [DataRow(16, DisplayName = "the list ends a cluster early")]
+    [DataRow(14, DisplayName = "the list runs a cluster past the range")]
+    [DataRow(1, DisplayName = "a nonzero range far short of the list")]
+    [DataRow(-1, DisplayName = "an empty range")]
+    public void ParseMFTRecords_RunListNotCoveringItsVcnRange_FailsWithNoDataRuns(long highestVcn)
+    {
+        var image = SyntheticNtfsImage.Build(64);
+        BitConverter.GetBytes(highestVcn).CopyTo(image, RecordZeroDataAttribute + HighestVcnOffset);
+
+        AssertInvalidExtensionInput(image, "MFT record 0 has no data runs");
+    }
+
+    // Two runs of one cluster, the second sparse: it names no cluster, so it must not be read as the one before it.
+    [TestMethod]
+    public void ParseMFTRecords_RunListWithASparseRun_FailsWithNoDataRuns()
+    {
+        var image = BuildEightFileImage(8 * 1024);
+        byte[] runs = [0x11, 0x01, 0x01, 0x01, 0x01, 0x00];
+        runs.CopyTo(image, RecordZeroDataAttribute + RunListStart);
+
+        AssertInvalidExtensionInput(image, "MFT record 0 has no data runs");
+    }
+
+    // A nonresident attribute list is read from its first cluster, so its one piece must start the stream.
+    [TestMethod]
+    public void ParseMFTRecords_AttributeListNotStartingAtItsFirstCluster_FailsTheParse()
+    {
+        var image = BuildNonResidentAttributeListImage();
+        var listAttribute = RecordZeroDataAttribute + 0x48;
+        BitConverter.GetBytes(1L).CopyTo(image, listAttribute + LowestVcnOffset);
+        BitConverter.GetBytes(1L).CopyTo(image, listAttribute + HighestVcnOffset);
+
+        AssertInvalidExtensionInput(image, "The volume could not be read completely.");
     }
 
     // Shortens record 0's $DATA to attributeLength bytes and puts the end marker where the next attribute would start.

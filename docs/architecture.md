@@ -311,11 +311,15 @@ an opened input protects against a replaced path, not against a writer changing 
 lies after the fixed header and before the first sector's last word, holds exactly one entry per
 512-byte sector plus the sequence number, and every sector's last word equals that number. A record
 that fails is never decoded; on a file an allocated one fails the parse with
-`The dump contains an invalid MFT record fixup.`, on a live volume it is passed over and counted:
-the parse reports the allocated ones in `MftParseResult.invalidFixupRecords`, and the live scan's
+`The dump contains an invalid MFT record fixup.`, on a live volume it is passed over and counted.
+A live volume scan counts every allocated record it cannot decode the same way: one whose signature is
+not `FILE` (such as `BAAD`), and one, base or extension, with a malformed attribute or attribute chain.
+The parse reports them in `MftParseResult.omittedRecords`, and the live scan's
 slice source reports that count in its completion (`MftSliceCompletion.RecordsOmitted`), which the
 row writer adds to the block write's skipped count and so to `RootBlockStatus.SkippedRecordCount`,
-so no record disappears without a trace. A live volume's record zero is the exception: its decoded
+so no record the scan cannot decode disappears without a trace. An in-use base record that decodes but has
+no Win32 or POSIX name, of its own or from an extension record, has no row and is not counted. A live
+volume's record zero is the exception: its decoded
 `$DATA` runs locate every other record, so an invalid fixup there fails the scan with
 `MFT record 0 has an invalid fixup` before any attribute is read.
 
@@ -328,6 +332,45 @@ is a file descriptor on an NTFS image or device and the boot sector's `clustersP
 it. The `SetVolumeRecordSizeOverride` test hook wins on both, so a synthetic image parses the same
 way everywhere.
 
+The cluster size comes from the boot sector on every platform (`BootSectorBytesPerCluster`), because an
+image file's handle answers `FSCTL_GET_NTFS_VOLUME_DATA` for the volume that holds the file. The
+sectors-per-cluster byte counts up to 128 sectors, and from 0xF4 to 0xFF it is the negative base-2
+logarithm of the count, which reaches 2 MiB clusters. Any other byte, or a size that is not a power of
+two, fails the parse with `The boot sector declares an unsupported cluster size`.
+
+The `$MFT`'s records end at the valid data length of record 0's `$DATA`, the same bound
+`NtfsVolumeInformation.MftRecordCount` gives the index block's size estimate. Clusters allocated past it hold
+whatever was on disk before, possibly old records that look live, so neither the scan nor the inline
+reader reads a record there. A valid data length the complete run list cannot hold, or one shorter than
+a record, fails the parse with `The MFT valid data length does not fit its data runs`, and an attribute
+list naming an extension record past it with `MFT extension record lies past the MFT valid data`.
+Record 0's first `$DATA` must be unnamed and start at cluster zero of the stream, or every record number
+would be mapped wrongly; otherwise the parse fails with
+`The first data attribute of MFT record 0 is not the start of the MFT`.
+
+On a mounted volume the length in record 0 on disk can lag. Windows
+[always caches file system metadata](https://learn.microsoft.com/en-us/windows/win32/fileio/file-caching)
+and writes it back later, and records past the old length can reach disk before record 0 does; ntfs-3g
+writes them in exactly that order
+([`ntfs_mft_record_init` in `mft.c`](https://github.com/tuxera/ntfs-3g/blob/edge/libntfs-3g/mft.c)).
+Bounding the scan by the lagging length would omit files created before the scan's journal cursor, which
+catch-up never replays. The bound is therefore the larger of that length and the `MftValidDataLength` that
+`FSCTL_GET_NTFS_VOLUME_DATA` returns in
+[`NTFS_VOLUME_DATA_BUFFER`](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-ntfs_volume_data_buffer).
+Microsoft documents that field only as the length of the master file table in bytes; that it is the
+current valid data length is read from its name. Only a volume's own handle is asked
+(`QueryMountedValidDataLength`). An image file's handle answers for the volume holding the file, and an
+image of that volume carries its serial number too, so `IsVolumeDevice` asks for the volume's disk extents
+([`IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_volume_get_volume_disk_extents)),
+which a file's handle refuses. A slot between the two lengths whose new record is not on disk yet still
+reads as whatever the disk holds there.
+
+The runs on disk can lag as well: after the `$MFT` grows by an extent, the reported length can exceed what
+record 0 on disk maps. Stopping at the mapped runs would omit the records in the new extent silently, so
+`LoadCurrentMftDataRuns` reads the layout up to three times without waiting, the reported length first each
+time. If the runs still fall short, the scan fails with
+`The MFT extents on disk do not yet cover its valid data. Retry the scan`.
+
 A failed or short read of an MFT batch is never taken for the end of the MFT: it fails the parse
 with `The volume could not be read completely.` and no entries. The same rejection applies when
 record zero's nonresident `$ATTRIBUTE_LIST` cannot be loaded, or an unnamed `$DATA` extension record
@@ -335,14 +378,35 @@ is not covered by the current validated runs or has a failed or short read. Such
 wrong FILE magic, invalid fixup, or a malformed attribute chain also fails the scan with no entries
 and a reason naming the extension record. Extension runs are validated before appending them or
 using them for another record lookup. Bootstrap follows only unnamed `$DATA` references in ascending
-lowest VCN, skips record zero and duplicate records, and requires each followed record to be
-readable and valid through the runs merged so far. References for other attribute types or named
+lowest VCN, skips record zero and duplicate entries, and requires each followed record to be
+readable and valid through the runs merged so far. It appends an extent only when the record proves to
+be the one the list means, because a reused, freed or foreign record would map records to another
+file's clusters. Each of these fails the scan with its own reason:
+
+- the record is in use and its base reference is record zero with record zero's sequence number
+  (`IsExtensionOf`, the check the inline reader's name lookup makes too);
+- its sequence number is the one in the list entry;
+- it holds an unnamed nonresident `$DATA` extent whose lowest VCN is the list entry's;
+- that VCN is where the runs merged so far end, so there is neither a gap nor an overlap.
+
+References for other attribute types or named
 streams are not read because they contribute no runs to the `$MFT`'s unnamed data stream.
+
+Every run list the bootstrap decodes (record zero's `$DATA`, each extension extent and a nonresident
+`$ATTRIBUTE_LIST`) must name exactly the clusters from its attribute's lowest to its highest VCN, and
+none of its runs may be sparse; a list that ends early, runs long or has a sparse run is not used, and
+the scan fails. The one exception is an attribute whose lowest and highest VCN are both zero: on disk a sole
+extent may leave them so whatever it maps (the Linux NTFS driver skips the comparison then too), so its
+runs are used without it. The attribute list must also start at VCN zero. A nonresident list declaring more than
+256 KiB, the NTFS limit, fails the scan with `The MFT attribute list is larger than NTFS allows`, and
+the walk over the extension records it names checks the caller's cancellation before each one.
 
 ### Extension data sizes
 
 The native scan collects unnamed `$DATA` sizes from allocated extension records, using only the
-nonresident extent whose lowest VCN is zero or a resident value. After all slices and read chunks
+nonresident extent whose lowest VCN is zero or a resident value. A resident value, in a base or an
+extension record, must lie past the attribute header and inside its attribute; otherwise the record is
+malformed and gives neither a row nor a size. After all slices and read chunks
 merge, it fills size-unknown non-directory base rows whose sequence number matches the extension's
 base reference. Known sizes are preserved; freed, stale, named-stream and malformed extensions
 cannot donate sizes. A whole-result parse finishes this fix-up before managed code reads its first
@@ -681,6 +745,9 @@ the other verbs act on each index in turn. One session launches its broker on th
 so one UAC prompt serves the run, and `--connect-timeout N` sets the seconds it waits for the broker
 (`BrokerSession(launchBroker, connectTimeout)`).
 
+`scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, as
+`DirectoryWalkOptions.PrunedDirectoryNames`. Only walked roots prune, so `--producer mft` refuses it.
+
 An attended watch accepts `add-root <path>` until Enter or end of input. Added views reuse the
 source, join the change counter and final stop, and participate in the final FileIndexSet queries
 and disposal. The `cache` verb lists with exit code 0. With `--clear`, it attempts every selected
@@ -818,9 +885,10 @@ operation count without a production lookup paying for a shared counter. A `Dump
 armed when the dump part reopen loop starts fails the parse with a distinct message, so a test tells
 reserve-first from reopen-first. `SetVolumeMemorySource` serves every volume read of one handle (the
 tests pass a null-device handle) from a caller-pinned image until a null handle or `ResetTestState`
-disarms it. On POSIX, `SetInterruptedIo` and `GetInterruptedIoCalls` cover positioned I/O retries
-and short-read accumulation by injecting results or limiting the first real read
-(`NativeInterruptedIoTests`).
+disarms it. `SetMountedValidDataLengthSource` stands in for the `$MFT` valid data length a mounted volume
+reports: it calls the test back once per layout read, so the test can also change its image between two. On
+POSIX, `SetInterruptedIo` and `GetInterruptedIoCalls` cover positioned I/O retries and short-read
+accumulation by injecting results or limiting the first real read (`NativeInterruptedIoTests`).
 
 They are compiled into the Release `MFTLibNative.dll` that the NuGet package ships, deliberately.
 The exports are test-only and unsupported: they are not part of the managed public API, and they may
@@ -968,8 +1036,8 @@ list covers the `const` fields the compiler inlines, which leave no IL reference
 requires it to equal the literal fields the library metadata declares, in both directions. An entry
 that names no member, or whose member gained a sample use, fails the gate.
 
-The full gate runs on Windows, where `SampleProgram.Watch.dll` is built, and a missing assembly
-there fails the test. Elsewhere it reports Inconclusive. Controls run on every platform and assert
+The full gate runs on every platform, and a missing `SampleProgram.Watch.dll`
+fails the test. Controls assert
 member identity, never counts: the real sample references with one known member removed must
 report exactly that member; `MFTLib.Tests/CallerGateFixtureCaller.cs`, whose compiled but uninvoked method
 references the launcher-and-timeout `BrokerSession` constructor, must be found by

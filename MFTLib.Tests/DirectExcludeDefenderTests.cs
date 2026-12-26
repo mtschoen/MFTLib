@@ -177,6 +177,7 @@ public sealed class DirectExcludeDefenderTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_NotWindows_ShowsNoHeadsUpAndAddsNothing()
     {
         var lines = new List<string>();

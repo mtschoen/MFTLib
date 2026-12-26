@@ -125,6 +125,7 @@ public sealed class MemoryBlockStoreIndexTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void BrokerSection_InTheMemoryStore_IsRefused()
     {

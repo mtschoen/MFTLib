@@ -18,7 +18,7 @@ namespace MFTLib.Index;
 ///     journal create reuses the slot the handle is superseded: it never reports the new file's
 ///     values and never compares equal to a handle for it. A superseded handle reads
 ///     <see cref="IsDeleted" />, throws <see cref="InvalidOperationException" /> from every row
-///     column, returns no <see cref="Children" />, refuses <see cref="Open(FileAccess)" /> with
+///     column, returns no <see cref="Children" />, refuses <see cref="Open" /> with
 ///     <see cref="FileNotFoundException" /> and is rejected as a <see cref="SearchQuery.Subtree" />
 ///     anchor. <see cref="Root" /> and <see cref="RecordKey" /> stay readable. A rename or move of
 ///     the same file keeps its sequence number, so the handle keeps tracking it.
@@ -199,8 +199,9 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
-    ///     whose content or basic information the journal reported changed, or whose last-write time enumeration
-    ///     could not read or represent is unknown until a rescan observes a valid value.
+    ///     whose content or basic information the journal reported changed, whose last-write time enumeration
+    ///     could not read or represent, or whose time an MFT scan could not read or represent is unknown until a
+    ///     rescan observes a valid value.
     /// </summary>
     public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
 
