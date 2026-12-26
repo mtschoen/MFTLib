@@ -46,7 +46,7 @@ sealed class FileSystemDirectorySource : IDirectorySource
     public bool TryReadDirectory(string path, out FileAttributes attributes, out DateTime? lastWriteTimeUtc)
     {
         // A missing directory reads as the 1601 epoch with no exception, which is not an observation.
-        var information = new DirectoryInfo(path);
+        var information = new DirectoryInfo(PlatformFinalPath.ToHostPath(path));
         if (!information.Exists)
         {
             attributes = default;
@@ -77,7 +77,8 @@ sealed class FileSystemDirectorySource : IDirectorySource
         readonly string _path;
         TConsumer _consumer;
 
-        public Enumerator(string path, TConsumer consumer) : base(path, Options)
+        // Opened in the host form, so "dir " is not read as its sibling "dir"; entry failures name the path as given.
+        public Enumerator(string path, TConsumer consumer) : base(PlatformFinalPath.ToHostPath(path), Options)
         {
             _path = path;
             _consumer = consumer;

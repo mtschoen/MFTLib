@@ -50,7 +50,9 @@ static class PlatformFinalPath
 
     /// <summary>
     ///     The path that opens exactly the file or folder <paramref name="literalPath" /> spells: the path itself, or its
-    ///     extended-length form when Windows normalization would rewrite it (a name ending in a space or a period).
+    ///     extended-length form when Windows normalization would rewrite it (a name ending in a space or a period) or
+    ///     when it contains <c>~</c>: <see cref="Path.GetFullPath(string)" /> queries the file system to expand short
+    ///     names in such a path, too costly to do for every folder a walk opens.
     ///     <see cref="StripDosPrefix" /> gives the literal path back.
     /// </summary>
     /// <param name="literalPath">
@@ -61,7 +63,7 @@ static class PlatformFinalPath
     {
         var trimmed = Path.TrimEndingDirectorySeparator(literalPath);
         if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(trimmed) || trimmed is ['\\', '\\', '?' or '.', '\\', ..] ||
-            string.Equals(Path.GetFullPath(trimmed), trimmed, StringComparison.Ordinal))
+            (!trimmed.Contains('~') && string.Equals(Path.GetFullPath(trimmed), trimmed, StringComparison.Ordinal)))
         {
             return trimmed;
         }

@@ -112,6 +112,71 @@ public sealed partial class LiteralPathWalkTests
         Assert.AreSequenceEqual(expected, entered.Order(StringComparer.Ordinal));
     }
 
+    // Each folder's siblings hold differently named subfolders, so a listing shows which one the walk opened.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public async Task Walk_ListsEachFolderItsNameSpells()
+    {
+        string[] folders =
+        [
+            "dir", @"dir\plain", "dir ", @"dir \spaced", "dir.", @"dir.\dotted",
+            @"dir \inner", @"dir \inner\plain", @"dir \inner ", @"dir \inner \deeper.", @"dir \inner \deeper.\leaf",
+            "back~up", @"back~up\inner", "nul", @"nul\inner"
+        ];
+        using var tree = new LiteralFolderTree(folders);
+        string[] expected = [.. folders.Select(folder => $@"{folder}\{LiteralFolderTree.FileName}").Order(StringComparer.Ordinal)];
+
+        await using var index = await FileIndex.OpenAsync(Options(tree.Parent), Token);
+
+        var files = index.Search(new SearchQuery(null) { IsDirectory = false }, Token)
+            .OrderBy(entry => entry.Path, StringComparer.Ordinal).ToList();
+        Assert.AreSequenceEqual(expected.Select(tree.Rendered), files.Select(entry => entry.Path));
+        // Each file holds its own folder's name, so its listed size says which folder was read.
+        Assert.AreSequenceEqual(
+            expected.Select(file => (long)(file.Length - LiteralFolderTree.FileName.Length - 1)),
+            files.Select(entry => entry.Size));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public async Task PrunedPath_BeneathARewrittenName_PrunesOnlyTheFolderItSpells()
+    {
+        using var tree = new LiteralFolderTree("dir", @"dir\inner ", "dir ", @"dir \inner", @"dir \inner ");
+        var options = Options(tree.Parent) with
+        {
+            DirectoryWalk = new DirectoryWalkOptions { PrunedDirectoryPaths = [tree.Extended(@"dir \inner ")] }
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        string[] expected =
+        [
+            .. new[] { "dir", @"dir\inner ", "dir ", @"dir \inner" }
+                .Select(folder => $@"{folder}\{LiteralFolderTree.FileName}")
+                .Order(StringComparer.Ordinal)
+                .Select(tree.Rendered)
+        ];
+        var entered = index.Search(new SearchQuery(null) { IsDirectory = false }, Token).Select(entry => entry.Path);
+        Assert.AreSequenceEqual(expected, entered.Order(StringComparer.Ordinal));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow("dir ")]
+    [DataRow("dir.")]
+    public void DirectorySource_ObservesTheFolderThePathSpells(string folder)
+    {
+        using var tree = new LiteralFolderTree("dir", folder);
+        File.SetAttributes(tree.Extended(folder), FileAttributes.Directory | FileAttributes.Hidden);
+
+        Assert.IsTrue(FileSystemDirectorySource.Instance.TryReadDirectory(tree.Rendered(folder), out var attributes, out _));
+
+        Assert.IsTrue(attributes.HasFlag(FileAttributes.Hidden), attributes.ToString());
+    }
+
     // {0} stands for the short name Windows gave "a long directory name".
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]

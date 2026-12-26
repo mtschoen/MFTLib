@@ -254,6 +254,9 @@ public sealed class FileIndexRootResolutionTests
     [DataRow(@"\\server\share\dir ", @"\\?\UNC\server\share\dir ")]
     [DataRow(@"unrooted\dir ", @"unrooted\dir ")]
     [DataRow(@"\\.\C:\work\dir ", @"\\.\C:\work\dir ")]
+    [DataRow(@"C:\work\back~up\sub", @"\\?\C:\work\back~up\sub")]
+    [DataRow(@"\\server\share\back~up", @"\\?\UNC\server\share\back~up")]
+    [DataRow(@"C:\work\nul", @"\\?\C:\work\nul")]
     public void ToHostPath_PrefixesOnlyAFullPathThatNormalizationRewrites(string literalPath, string expected) =>
         Assert.AreEqual(expected, PlatformFinalPath.ToHostPath(literalPath));
 

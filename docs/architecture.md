@@ -147,7 +147,8 @@ that period. A path with no trailing separator is read as every Windows program 
 `...\dir ` still names `dir`.
 
 The extended-length form `\\?\C:\...\dir ` names such a folder. At open every directory root becomes
-its final path, links followed; one that normalization would rewrite is read from the host in its
+its final path, links followed; one that normalization would rewrite, or that contains `~` (which
+`Path.GetFullPath` would query the file system to expand), is read from the host in its
 extended-length form (`PlatformFinalPath.ToHostPath`), so a link to such a folder, or a link or 8.3
 name above it, reaches the real folder through the MFT or a walk alike. Entry paths have one form
 whichever way the root was named and produced: a drive or share path without the `\\?\` prefix, and
@@ -155,8 +156,9 @@ the drive letter as Windows reports it, so `\\?\c:\...\dir ` renders `C:\...\dir
 path cannot be resolved and that only a device path names (`\\?\Volume{...}\...`) keeps its prefix, which
 is part of the path. `Find`, set containment and `IndexScanProgress.CurrentDirectory` use that form;
 pruned paths compare names as spelled, with or without the prefix, though a pruned path written with the prefix gets
-no 8.3 name expansion. `FileEntry.Open` adds the prefix
-again where it is needed; a consumer that opens a rendered path itself must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
+no 8.3 name expansion. `FileEntry.Open` and the walk's
+directory reads add the prefix again where it is needed; a consumer that opens a rendered path itself
+must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
 
 The open derives the containing volume's full serial (zero when unreported) of a walked folder. `Letter`
 and `ToString()` reject the invalid default key, as do index operations, cache selections and

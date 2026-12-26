@@ -35,7 +35,9 @@ interface IDirectoryEntryConsumer
 
 /// <summary>
 ///     Where the directory walk reads directories from. Production reads the file system; tests may serve a
-///     tree held in memory. The walk's pruning, scheduling and buffering stay with the caller.
+///     tree held in memory. The walk's pruning, scheduling and buffering stay with the caller. A path is taken as the
+///     file system spells it: a name ending in a space or a period names that entry, not the one Windows
+///     normalization would rewrite it to.
 /// </summary>
 interface IDirectorySource
 {
