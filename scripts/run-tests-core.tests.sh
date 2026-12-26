@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Offline checks of scripts/run-tests-core.sh and scripts/run-tests-linux.sh with command doubles: which script and
-# selection each operating system gets, the exact Linux filters and coverage arguments, and the coverage fallback.
+# Offline checks of scripts/run-tests-core.sh, run-tests-linux.sh and run-tests-macos.sh with command doubles: which
+# script and selection each operating system gets, the exact filters and coverage arguments, and the coverage fallback.
 # shellcheck disable=SC2016 # the command doubles expand their own variables when they run
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,7 +34,8 @@ write_command() {
 
 write_command "$commands/uname" <<< 'printf "%s\n" "$HOST_KERNEL"'
 write_command "$commands/pwsh" <<< 'printf "pwsh %s\n" "$*" >> "$CALL_LOG"; exit "${PWSH_STATUS:-0}"'
-write_command "$commands/cmake" <<< 'exit 0'
+export CMAKE_LOG="$scratch/cmake-calls"
+write_command "$commands/cmake" <<< 'printf "%s\n" "$*" >> "$CMAKE_LOG"'
 write_command "$commands/dotnet" <<'STUB'
 [[ "$1" == test ]] || exit 0
 printf 'timeout %s\n' "${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-unset}" >> "$CALL_LOG"
@@ -108,9 +109,6 @@ export HOST_KERNEL=Darwin
 run_script run-tests-core.sh
 assert_equal 1 "$status" 'macOS without its script fails'
 assert_equal 'The core cannot run on macOS: scripts/run-tests-macos.sh does not exist in this checkout.' "$(< "$scratch/output")" 'macOS message'
-printf 'printf "macos %%s\\n" "$*" >> "$CALL_LOG"\n' > "$fixture/scripts/run-tests-macos.sh"
-run_script run-tests-core.sh --coverage
-assert_equal 'macos --selection core --coverage' "$calls" 'macOS delegation'
 
 export HOST_KERNEL=Linux
 exclusions='FullyQualifiedName!~UsnJournalSyntheticTests&TestCategory!=DumpFile'
@@ -141,6 +139,54 @@ check_coverage_case 'passing run' 0 'passed="2" executed="2" failed="0"' 0 prese
 check_coverage_case 'failed collection after passing tests' 1 'passed="2" executed="2" failed="0"' 0 absent
 check_coverage_case 'failed test' 1 'passed="1" executed="2" failed="1"' 1 present
 check_coverage_case 'no report from this run' 3 '' 3 present
+
+export HOST_KERNEL=Darwin
+cp "$root/scripts/run-tests-macos.sh" "$fixture/scripts/"
+run_script run-tests-core.sh
+assert_equal 0 "$status" 'macOS core'
+assert_equal $'timeout unset\nfilter TestCategory!=OsSpecific&'"$exclusions"$'\n-p:CollectCoverage=false' "$calls" 'macOS core selection'
+run_script run-tests-macos.sh --selection os-specific
+assert_equal $'timeout unset\nfilter TestCategory=OsSpecific&'"$exclusions"$'\n-p:CollectCoverage=false' "$calls" 'macOS operating-system selection'
+run_script run-tests-macos.sh
+assert_equal $'timeout unset\nfilter '"$exclusions"$'\n-p:CollectCoverage=false' "$calls" 'macOS default selection'
+run_script run-tests-macos.sh --dump-file
+assert_equal $'timeout unset\nfilter TestCategory=DumpFile\n-p:CollectCoverage=false' "$calls" 'macOS DumpFile selection'
+for arguments in '--selection' '--selection other' '--bogus'; do
+    read -r -a vector <<< "$arguments"
+    run_script run-tests-macos.sh "${vector[@]}"
+    assert_equal 2 "$status" "run-tests-macos.sh $arguments"
+done
+HOST_KERNEL=Linux run_script run-tests-macos.sh
+assert_equal 2 "$status" 'run-tests-macos.sh refuses another system'
+
+# Only a supplied, non-empty library skips the native library build; the demo always builds.
+library="$fixture/build/macos/libMFTLibNative.dylib"
+mkdir -p "$(dirname "$library")"
+check_native_case() {
+    local label="$1" expected_builds="$2"
+    shift 2
+    : > "$CMAKE_LOG"
+    run_script run-tests-core.sh "$@"
+    assert_equal "$expected_builds" "$(grep -c '^--build' "$CMAKE_LOG")" "$label builds"
+}
+check_native_case 'macOS missing supplied library' 2 --native-output-supplied
+printf 'library' > "$library"
+check_native_case 'macOS supplied library' 1 --native-output-supplied
+check_native_case 'macOS library not supplied' 2
+
+report="$fixture/TestResults/macos/coverage.cobertura.xml"
+# Runs the macOS core with coverage and checks the exit code and whether a report is left.
+check_macos_coverage_case() {
+    local label="$1" test_status="$2" counters="$3" expected_status="$4" expected_report="$5" report_state=absent
+    TEST_STATUS="$test_status" TRX_COUNTERS="$counters" run_script run-tests-core.sh --coverage
+    if [[ -e "$report" ]]; then report_state=present; fi
+    assert_equal "$expected_status" "$status" "$label exit code"
+    assert_equal "$expected_report" "$report_state" "$label report"
+    assert_equal $'timeout 120000\nfilter TestCategory!=OsSpecific&'"$exclusions"$'\n-p:CollectCoverage=true' "$calls" "$label arguments"
+}
+check_macos_coverage_case 'macOS passing run' 0 'passed="2" executed="2" failed="0"' 0 present
+check_macos_coverage_case 'macOS failed collection after passing tests' 1 'passed="2" executed="2" failed="0"' 0 absent
+check_macos_coverage_case 'macOS failed test' 1 'passed="1" executed="2" failed="1"' 1 present
 
 printf 'run-tests-core.tests.sh: %s checks, %s failures\n' "$checks" "$failures"
 [[ "$failures" -eq 0 ]]

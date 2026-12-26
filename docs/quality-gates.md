@@ -129,7 +129,7 @@ directory are not inputs.
 
 | Scope (output) | CI steps | Inputs |
 | --- | --- | --- |
-| `preflight-tests` (`run_preflight_tests`) | Core Test the CI preflight dispatcher; Windows Test the post-clean verification script | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1`, `ci-post-clean-destructive.tests.sh`, `tools/check_workflow.py`, `tools/workflow_steps.py`, `tools/workflow_core.py`, `tools/test_check_workflow.py` |
+| `preflight-tests` (`run_preflight_tests`) | Core Test the CI preflight dispatcher; Windows Test the post-clean verification script | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`; the workflow check also reads `macos-tests.yml`), `scripts/ci-post-clean-destructive.ps1`, `ci-post-clean-destructive.tests.sh`, `tools/check_workflow.py`, `tools/workflow_steps.py`, `tools/workflow_core.py`, `tools/test_check_workflow.py` |
 | `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `build-windows.companion.tests.ps1`, `build-windows.native-coverage.tests.ps1`, `build-windows.release-caller.tests.ps1`, `build-windows.project-contract.tests.ps1`, `build-windows.native-items.tests.ps1`, `build-windows.assertion-helpers.tests.ps1`, `windows-tools.ps1`, `test-assertions.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `run-tests.ps1`, `test-query-instrumentation.ps1`, `tools/query_instrumentation_trx.py`, `tools/test_query_instrumentation_trx.py`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
 | `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `test-assertions.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case (selected by `scripts/changed-files.sh`; the test exercises `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`) |
@@ -144,7 +144,7 @@ directory are not inputs.
 | `nightly-alert` (`run_nightly_alert`) | Core Test the nightly alert script | `tools/nightly_alert_issue.py`, `tools/test_nightly_alert_issue.py` |
 | `added-lines` (`run_added_lines`) | Core Test the added-lines report script | `scripts/added-lines-report.sh`, `added-lines-report.tests.sh` |
 | `verified-tree` (`run_verified_tree`) | Core Test the verified-tree lookup | `tools/verified_tree.py`, `tools/test_verified_tree.py` |
-| `core-tools` (`run_core_tools`) | Core Test the core test entry point, Test the skipped-test check, Test the advisory coverage status | `scripts/run-tests-core.sh`, `run-tests-core.tests.sh`, `run-tests-linux.sh`, `build-linux.sh`, `tools/trx_outcomes.py`, `tools/test_trx_outcomes.py`, `tools/core-skipped-tests.txt`, `tools/post_advisory_coverage.py`, `tools/test_post_advisory_coverage.py` |
+| `core-tools` (`run_core_tools`) | Core Test the core test entry point, Test the skipped-test check, Test the advisory coverage status | `scripts/run-tests-core.sh`, `run-tests-core.tests.sh`, `run-tests-linux.sh`, `run-tests-macos.sh`, `build-linux.sh`, `tools/trx_outcomes.py`, `tools/test_trx_outcomes.py`, `tools/core-skipped-tests.txt`, `tools/post_advisory_coverage.py`, `tools/test_post_advisory_coverage.py` |
 | `linux-package-build` (`run_linux_package_build`) | Linux package Cache the native Release library, Build the Release library and run the managed Smoke tier, Check the library, Smoke test the package, Upload library artifact | everything the job compiles, runs or packs: `MFTLib/`, `MFTLib.Tests/`, `MFTLibTestExtensions/` (the Smoke tier project and its references), `SampleProgram.Direct/`, `SampleProgram.Shared/`, `SampleProgram.Watch/`, `Benchmark/`, `VolumeAccuracy/`, `ExternalAnnotations/`, `MFTLibNative/`, `NativeParseDemo/`, every `*.csproj`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `scripts/build-linux.sh`, `check-linux-native.sh`, `smoke-package-linux.sh`, `native-build-cache-key.sh`, `QueryInstrumentationMetadata.cs`, `LICENSE.txt` and `README.md` (packed by `MFTLib/MFTLib.csproj`), and `scripts/package-smoke/Directory.Build.props`, `Program.cs` and `packages.lock.json` |
 | `native-build-cache` (`run_native_build_cache`) | Linux Test the native build cache | `scripts/native-build-cache.tests.sh`, `native-build-cache-key.sh`, `build-linux.sh`, `build-windows.ps1`, `coverage-linux.sh`, `windows-tools.ps1`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, every file under `MFTLibNative/` (the test preprocesses and configures the native sources) |
 
@@ -411,6 +411,16 @@ and `test / linux-package`.
 The switch does not cover a complete Linux outage. `added-lines` and the nightly `linux-coverage`, `publish-report`
 and `nightly-alert` jobs also need a Linux runner and ignore it: the nightly figures and `TEST-REPORT.md` require a
 successful Linux run.
+
+### Nightly macOS tests
+
+`.gitea/workflows/macos-tests.yml` holds one job, `Test (macOS)` on `macos-latest`, which runs
+`scripts/run-tests-macos.sh` (every test but `DumpFile`) and then `scripts/run-tests-macos.sh --dump-file`. It measures no
+coverage. It runs on a nightly schedule and on manual dispatch only: a `pull_request` or `push` trigger would post a
+status that branch protection requires, so an offline macOS runner or a red macOS run would block every pull request
+(`tools/check_workflow.py` pins the triggers). The job is opt-in: it runs only while the repository variable `MACOS_CI`
+is `on`, and is otherwise skipped, needing no runner. `NIGHTLY_CI` set to `off` also skips its scheduled runs. The
+`nightly-alert` job of `test.yml` does not see its result, so a failure shows only as a red `macos-tests` run.
 
 ### Nightly switch
 

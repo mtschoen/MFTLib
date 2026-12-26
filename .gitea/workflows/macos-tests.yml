@@ -1,0 +1,33 @@
+# The full suite on the macOS runner (docs/quality-gates.md#nightly-macos-tests). Scheduled and manual only: branch
+# protection requires every pull request status, so a job that waits for an offline runner, or fails, would block
+# every pull request.
+name: macos-tests
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: macos-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+
+jobs:
+  test-macos:
+    name: Test (macOS)
+    # Opt-in until the runner has proved itself: set the repository Actions variable MACOS_CI to "on" once a
+    # macos-latest runner is online. Skipped, the job needs no runner; otherwise it would queue.
+    if: vars.MACOS_CI == 'on' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run every test
+        run: bash scripts/run-tests-macos.sh
+
+      - name: Run the DumpFile tests
+        if: always()
+        run: bash scripts/run-tests-macos.sh --dump-file --native-output-supplied
