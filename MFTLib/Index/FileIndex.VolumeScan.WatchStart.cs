@@ -9,6 +9,8 @@ public sealed partial class FileIndex
         readonly Dictionary<IndexView, WatchRequest> _requests = [];
         bool AnyRequestLocked => _requests.Count != 0;
         bool IsRequestedLocked(IndexView view) => _requests.ContainsKey(view);
+
+        /// <summary>The undecided consumer attempt that later starts join, or none.</summary>
         ConsumerStart? _consumerStart;
 
         internal sealed class ConsumerStart
@@ -21,6 +23,19 @@ public sealed partial class FileIndex
 
         bool IsCurrentConsumerStartLocked(ConsumerStart? start) =>
             AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
+
+        /// <summary>
+        ///     Closes <paramref name="start" /> to later joiners. Called in the state-lock section that decides its
+        ///     readiness, because the watch can fault before the attempt returns to its callers, and a start made
+        ///     after that fault needs an attempt of its own. The caller holds <see cref="StateLock" />.
+        /// </summary>
+        void DetachConsumerStartLocked(ConsumerStart? start)
+        {
+            if (start is not null && ReferenceEquals(_consumerStart, start))
+            {
+                _consumerStart = null;
+            }
+        }
 
         /// <summary>Starts this root for an admitted consumer request; readiness is handle publication.</summary>
         public Task StartRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
@@ -153,10 +168,7 @@ public sealed partial class FileIndex
                 LifecycleGate.Release();
                 lock (StateLock)
                 {
-                    if (ReferenceEquals(_consumerStart, start))
-                    {
-                        _consumerStart = null;
-                    }
+                    DetachConsumerStartLocked(start);
                 }
             }
         }
@@ -249,6 +261,7 @@ public sealed partial class FileIndex
 
                     if (Current is { IsHealthyRunning: true })
                     {
+                        DetachConsumerStartLocked(consumerStart);
                         return null;
                     }
 
@@ -265,7 +278,8 @@ public sealed partial class FileIndex
             }
         }
 
-        readonly record struct RegisteredWatchStart(WatchInstance Instance, IndexWatchTarget Target);
+        readonly record struct RegisteredWatchStart(WatchInstance Instance, IndexWatchTarget Target,
+            ConsumerStart? ConsumerStart);
 
         async Task RunRegisteredStartAsync(IIndexWatchSource source, RegisteredWatchStart registration,
             bool restart, RecoveryTicket? recovery, CancellationToken cancellationToken)
@@ -289,7 +303,7 @@ public sealed partial class FileIndex
                 throw;
             }
 
-            var published = TryPublishHandle(instance, handle);
+            var published = TryPublishHandle(registration, handle);
             RaiseWatchStateChanged();
             if (published)
             {
@@ -354,7 +368,7 @@ public sealed partial class FileIndex
                     : RecoveryState.None;
                 _watchFailureMessage = null;
                 NoteWatchStateLocked();
-                return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock));
+                return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
             }
         }
 
@@ -395,8 +409,9 @@ public sealed partial class FileIndex
             CompleteInstanceDrain(instance);
         }
 
-        bool TryPublishHandle(WatchInstance instance, IIndexVolumeWatch handle)
+        bool TryPublishHandle(RegisteredWatchStart registration, IIndexVolumeWatch handle)
         {
+            var instance = registration.Instance;
             lock (StateLock)
             {
                 if (!ReferenceEquals(Current, instance) || instance.State != WatchInstanceState.Starting)
@@ -405,6 +420,7 @@ public sealed partial class FileIndex
                 }
 
                 instance.State = WatchInstanceState.Running;
+                DetachConsumerStartLocked(registration.ConsumerStart);
                 NoteWatchStateLocked();
 
                 // Queued rather than run inline, so no source code runs while this lock is held. The

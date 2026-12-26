@@ -135,7 +135,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       cancelling. The scan's watch is wanted exactly
       while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
       `OperationCanceledException` and records nothing. A second start joins readiness without another source call and
-      increments the request's pending-start count. A stop with
+      increments the request's pending-start count. An attempt can be joined only until its readiness is decided: the
+      state-lock section that publishes its handle, or finds a healthy watch already running, closes it to later
+      starts. A start made after that watch faulted therefore runs its own attempt, even while the earlier attempt
+      still delivers its state change and has not returned. A stop with
       other requests remaining returns immediately, consuming only its own outstanding fault. A rescan restarts only
       while any view requests the watch, so the rescan a refusal asks for restarts the refused root, and a rescan
       never starts a root nobody asked to watch. A start answering `NotApplicable`
