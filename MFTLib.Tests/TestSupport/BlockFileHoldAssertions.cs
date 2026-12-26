@@ -69,7 +69,7 @@ public static partial class BlockFileHoldAssertions
             try
             {
                 resolved = OperatingSystem.IsMacOS()
-                    ? MacOSDescriptorPath(int.Parse(Path.GetFileName(descriptor), CultureInfo.InvariantCulture))
+                    ? MacOsDescriptorPath(int.Parse(Path.GetFileName(descriptor), CultureInfo.InvariantCulture))
                     : File.ResolveLinkTarget(descriptor, returnFinalTarget: false)?.FullName;
             }
             catch (IOException)
@@ -98,7 +98,7 @@ public static partial class BlockFileHoldAssertions
 
     // The entries of /dev/fd are not links, so the path comes from libproc. Null when the descriptor is not a file
     // or closed since the listing.
-    static unsafe string? MacOSDescriptorPath(int descriptor)
+    static unsafe string? MacOsDescriptorPath(int descriptor)
     {
         var information = stackalloc byte[VnodePathInfoBytes];
         var written = GetDescriptorInformation(Environment.ProcessId, descriptor, DescriptorVnodePathInfo,
