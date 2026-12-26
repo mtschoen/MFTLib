@@ -86,6 +86,8 @@ public partial class BenchmarkRunnerTests
 
     [TestMethod]
     [TestCategory("DumpFile")]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task MeasureMemory_MftEnumeration_RunsEachScenarioThroughTheWorkerEntryAndRejectsInvalidRequests()
     {
         // The worker's request, entry point and result parsing, in this process. MemoryProcess_UsesANewProcessForEveryScenario

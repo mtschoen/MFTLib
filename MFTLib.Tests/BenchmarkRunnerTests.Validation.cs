@@ -66,14 +66,15 @@ public partial class BenchmarkRunnerTests
             _ => valid
         };
 
+        await using var capture = FixedMemoryCapture();
         var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
-            BenchmarkRunner.MeasureMemoryAsync(new ScenarioMemoryRequest(scenario, cache, 1, index, rows)));
+            BenchmarkRunner.MeasureIndexMemoryAsync(new ScenarioMemoryRequest(scenario, cache, 1, index, rows), capture));
 
         Assert.StartsWith(message, exception.Message);
         Assert.IsEmpty(Directory.GetFileSystemEntries(cache));
     }
 
-    // Refusals happen before a reading matters, so these need no operating system memory counters.
+    // For tests whose subject is not the reading, so they need no operating system memory counters.
     static ScenarioMemoryCapture FixedMemoryCapture() =>
         new(() => new MemoryReading(1, 1, 1), useOperatingSystemPeak: true, new FakeTimeProvider());
 
@@ -98,7 +99,10 @@ public partial class BenchmarkRunnerTests
     {
         var request = new ScenarioMemoryRequest(scenario, _directory, 1, withIndex ? ValidIndexInput(_directory) : null, rows);
 
-        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => BenchmarkRunner.MeasureMemoryAsync(request));
+        await using var capture = FixedMemoryCapture();
+        var exception = await Assert.ThrowsExactlyAsync<ArgumentException>(() => scenario == "native-parse-timings"
+            ? BenchmarkRunner.MeasureNativeMemoryAsync(request, capture)
+            : BenchmarkRunner.MeasureWalkMemoryAsync(request, capture));
 
         Assert.StartsWith(message, exception.Message);
     }

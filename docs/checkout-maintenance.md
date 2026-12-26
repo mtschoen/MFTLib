@@ -70,9 +70,9 @@ bash scripts/run-tests-macos.sh --dump-file  # native build, then only the DumpF
 ```
 
 The script builds `build/macos/libMFTLibNative.dylib` and writes `TestResults/macos/tests.trx` or `dump-file.trx`.
-Live NTFS volumes, the USN journal and elevation are Windows-only. Benchmark's private-memory measurement refuses
-macOS, so the tests that run it fail there. On a machine that is not x64, `Directory.Build.props` compiles managed
-code as AnyCPU so the native .NET runtime can load it; `-p:Platform=x64` still names the output path.
+Live NTFS volumes, the USN journal and elevation are Windows-only. Benchmark memory measurement
+supports Windows and Linux only, and its tests are conditioned accordingly. On a machine that is not x64,
+`Directory.Build.props` compiles managed code as AnyCPU so the native .NET runtime can load it; `-p:Platform=x64` still names the output path.
 
 `init.sh --build` and native coverage are not supported on macOS.
 

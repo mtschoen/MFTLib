@@ -108,7 +108,12 @@ public partial class BenchmarkRunnerTests
     [TestCategory("DumpFile")]
     public async Task Run_NativeTimings_Synthetic_PrintsTheIoFixupParseTotalBreakdown()
     {
-        var runner = new BenchmarkRunner(_output, new FakeTimeProvider());
+        // The real scenario over a fixed reading: MemoryProcess_UsesANewProcessForEveryScenario proves the counters.
+        var runner = new BenchmarkRunner(_output, new FakeTimeProvider(), async request =>
+        {
+            await using var capture = FixedMemoryCapture();
+            return await BenchmarkRunner.MeasureNativeMemoryAsync(request, capture);
+        });
         Assert.AreEqual(0, await runner.RunAsync(["native-timings", "--synthetic", "4096", "--iterations", "2"]));
         var output = _output.ToString();
         Assert.Contains("Commit:", output);
@@ -363,6 +368,8 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_OutputIsBorrowedAndReportsAreRealFiles()
     {
         await using var output = new StringWriter();
