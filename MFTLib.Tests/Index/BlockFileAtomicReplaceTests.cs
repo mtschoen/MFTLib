@@ -20,6 +20,7 @@ public sealed class BlockFileAtomicReplaceTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void MoveWithOverwrite_OverAMappedCanonicalFile_IsRefusedOnWindowsAndLeavesBothFiles()
     {
         using var directory = new TempDirectory("mftlib-atomic-replace");

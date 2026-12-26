@@ -130,6 +130,7 @@ public sealed class FileIndexBrokerInlineContentTests
     // is never raised to turn a run green, and no assertion reads the clock.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [ReleaseBuildCondition]
     public async Task Read_AsManyRecordReadsAsOneFrameHolds_OpensOneChannelAndAnswersEveryEntry()
     {

@@ -25,6 +25,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void BuildSectionName_HasTheFixedLengthTheAdmissionCheckAssumes()
     {
@@ -34,6 +35,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void CreateThenOpenExisting_SeesTheSameRows()
     {
@@ -60,6 +62,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Create_MappingConstructionFails_DeletesTheFileAndDisposesTheStream()
     {
@@ -83,6 +86,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Create_FileOpenFails_PreservesTheExistingFile()
     {
@@ -101,6 +105,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void OpenExisting_UnknownSectionName_ThrowsFileNotFound()
     {
@@ -110,6 +115,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Create_WithARootThatFailsValidation_ThrowsAndPublishesNoSectionOrFile()
     {
@@ -124,6 +130,7 @@ public sealed class NamedBlockSectionTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void OpenExisting_SectionShorterThanTheHeader_IsRefusedAsWrongMagic()
     {

@@ -41,6 +41,7 @@ public sealed class CacheDirectoryTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [UnsupportedOSPlatform("windows")]
     public void EnsureCreated_OnUnixLeavesOwnerOnlyPermissions()
     {
@@ -52,6 +53,7 @@ public sealed class CacheDirectoryTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [UnsupportedOSPlatform("windows")]
     public void EnsureCreated_OnUnixNarrowsAnAlreadyWideDirectory()
     {
@@ -72,6 +74,7 @@ public sealed class CacheDirectoryTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [UnsupportedOSPlatform("windows")]
     public void EnsureCreated_OnUnixWidensAnUnderpermissionedDirectory()
     {
@@ -86,6 +89,7 @@ public sealed class CacheDirectoryTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void EnsureCreated_OnWindowsProtectsTheAccessRulesOfANewDirectory()
     {
@@ -97,6 +101,7 @@ public sealed class CacheDirectoryTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void EnsureCreated_OnWindowsReprotectsADirectoryThatAlreadyExists()
     {

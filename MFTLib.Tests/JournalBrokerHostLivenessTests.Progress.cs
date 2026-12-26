@@ -126,6 +126,7 @@ public partial class JournalBrokerHostLivenessTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task BlockFlush_EachRange_RestartsScanPipeProgressClock()
     {

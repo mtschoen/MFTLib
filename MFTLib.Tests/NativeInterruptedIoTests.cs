@@ -11,6 +11,8 @@ namespace MFTLib.Tests;
 ///     hook replaces the system call's result, so no real signal is needed.
 /// </summary>
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
+[TestCategory("OsSpecific")]
 [TestCategory("DumpFile")]
 [DoNotParallelize]
 public sealed class NativeInterruptedIoTests : IDisposable
@@ -24,22 +26,12 @@ public sealed class NativeInterruptedIoTests : IDisposable
     [TestInitialize]
     public void Initialize()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            Assert.Inconclusive("The interrupted system call hook exists only in the POSIX native library.");
-        }
-
         _tempDirectory = new TempDirectory("mftlib-dump", create: false);
         _path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, MftDumpFixture.Standard());
     }
 
     public void Dispose()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
-
         NativeTestHooks.NativeResetTestState();
         _tempDirectory?.Dispose();
     }

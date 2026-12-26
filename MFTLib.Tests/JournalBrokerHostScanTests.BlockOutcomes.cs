@@ -12,6 +12,7 @@ public partial class JournalBrokerHostScanTests
 {
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void RealBlockSectionWriter_WritesBlock_ClientCanReadItBack()
     {
@@ -48,6 +49,7 @@ public partial class JournalBrokerHostScanTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task ArmAndScan_SectionHeaderRewrittenBeforeOpen_FailsTheScanWithTheRejection()
     {

@@ -28,6 +28,7 @@ public sealed class WatchSharedSampleHostTests : SharedSampleHostTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_NoUserProfile_PrintsMessageAndReturnsTwo()
     {
         var previousHome = Environment.GetEnvironmentVariable("HOME");

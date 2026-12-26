@@ -15,6 +15,7 @@ public sealed class BrokerRepeatedScanTests
     [DataRow(true, DisplayName = "uncached blocks")]
     [DataRow(false, DisplayName = "cached blocks")]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task OneSession_ThreeNamedSectionScans_CompleteWithReadableRows(bool deleteOnClose)
     {

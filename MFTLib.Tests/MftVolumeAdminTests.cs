@@ -9,6 +9,8 @@ namespace MFTLib.Tests;
 ///     Run via: scripts/run-coverage.ps1
 /// </summary>
 [TestClass]
+[OSCondition(OperatingSystems.Windows)]
+[TestCategory("OsSpecific")]
 [DoNotParallelize]
 [TestCategory("RequiresAdmin")]
 public class MftVolumeAdminTests

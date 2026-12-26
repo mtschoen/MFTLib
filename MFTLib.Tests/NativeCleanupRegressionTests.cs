@@ -46,6 +46,7 @@ public class NativeCleanupRegressionTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Include, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(false)]
     [DataRow(true)]
     public unsafe void OversizedJournalName_ReportsCopiedLength(bool watch)

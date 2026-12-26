@@ -14,6 +14,8 @@ namespace MFTLib.Tests;
 public partial class JournalBrokerHostRealSeamsTests
 {
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_ScanAndCatchUp_UseRealMftVolumeSeams()
     {
         JournalQueryFake.Serve(journalIdentifier: 0xABCD, nextUsn: 5000);
@@ -38,6 +40,8 @@ public partial class JournalBrokerHostRealSeamsTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_DefaultSource_AdaptsNativeProgressWithoutFreedRows()
     {
         JournalQueryFake.Serve(journalIdentifier: 7UL, nextUsn: 100);
@@ -78,6 +82,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_StartWatch_ClosingThePipeCancelsTheNativeWatch()
     {
         FileUtilities.Hooks._getVolumeHandle = _ => FakeVolumeHandle.Create();
@@ -104,6 +109,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_StartWatch_CancelledBetweenEmptyBatches_EndsWatchCleanly()
     {
         FileUtilities.Hooks._getVolumeHandle = _ => FakeVolumeHandle.Create();
@@ -138,6 +144,8 @@ public partial class JournalBrokerHostRealSeamsTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_DefaultSource_IncludesRootDirectoryRow()
     {
         JournalQueryFake.Serve(journalIdentifier: 0x1234, nextUsn: 1000);
@@ -334,6 +342,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")] // NtfsVolumeInformation.Query is Windows-only
     public async Task ServeAsync_QueryVolume_UsesRealNtfsVolumeInformationSeam()
     {
@@ -363,6 +372,7 @@ public partial class JournalBrokerHostRealSeamsTests
     [DataRow(true)]
     [DataRow(false)]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ServeAsync_SessionEnd_AcrossSeveralWatchChannels_EmitsZeroErrorFrames(bool cancelVolumesIndividually)
     {
         FileUtilities.Hooks._getVolumeHandle = _ => FakeVolumeHandle.Create();

@@ -70,7 +70,9 @@ cat .\SampleProgram.Direct\bin\x64\Release\net10.0\output.log
 
 [Native delegate isolation](docs/test-isolation.md): every test class referencing process-global hooks in `MFTLibNative.Hooks`, `FileUtilities.Hooks`, `Kernel32.Hooks`, their `ResetToDefaults`, or any `NativeTestHooks` member must have class-level `[DoNotParallelize]`, cleanup resets, and one explicit control-code dispatcher when a scenario needs multiple `DeviceIoControl` operations. Resets do not isolate. Run `NativeSeamIsolationTests` on Windows and Linux. Stress with 32 ClassLevel MSTest workers and existing `scripts/coverage-linux.sh` exclusions; never add exclusions.
 
-[Wall-clock ban](docs/test-isolation.md): `MFTLib.Tests/BannedSymbols.txt` bans real time in MFTLib.Tests and MFTLibTestExtensions as build error RS0030. Inject `TimeProvider` and advance a `FakeTimeProvider`; await the signal instead of sleeping or polling. Never suppress RS0030 or exempt a site; a symbol joins the list once its last use is converted.
+[Wall-clock ban](docs/test-isolation.md): `MFTLib.Tests/BannedSymbols.txt` bans real time in MFTLib.Tests and MFTLibTestExtensions as build error RS0030. Inject `TimeProvider` and advance a `FakeTimeProvider`; await the signal instead of sleeping or polling. Never suppress RS0030 or exempt a site.
+
+[Core selection](docs/quality-gates.md): tests bound to one operating system carry `[OSCondition]` and `[TestCategory("OsSpecific")]`.
 
 [Explicit cache ownership](docs/test-isolation.md): cached opens require a nonblank application-owned `CacheDirectory` and non-null `Root`, and tests pass owned temporary paths. `Disabled` opens ignore cache paths; dump sources reject `Root` and cache options.
 

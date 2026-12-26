@@ -237,6 +237,8 @@ public class ElevatedEntryPointTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow("COM10")]
     [DataRow("CONIN")]
     [DataRow("COMX")]
@@ -244,11 +246,6 @@ public class ElevatedEntryPointTests
     [DataRow("CONOUT$$")]
     public void RunBrokerIfRequested_DirectoryNamedLikeButNotAReservedDeviceName_IsAccepted(string directoryName)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Reserved device names are a Windows rule.");
-        }
-
         var runner = new RecordingRunner();
         var path = Path.Combine(InvalidDiagnosticsDirectory, directoryName, BrokerDiagnostics.LogFileName);
 
