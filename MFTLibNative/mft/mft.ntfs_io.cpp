@@ -37,8 +37,6 @@ void SetReadError(const bool outOfMemory) {
 }
 
 #ifdef _WIN32
-bool IsPowerOfTwo(const uint32_t value) { return value != 0 && (value & (value - 1)) == 0; }
-
 VolumeAlignment QueryVolumeAlignment(HANDLE handle) {
     STORAGE_PROPERTY_QUERY query{};
     query.PropertyId = StorageAccessAlignmentProperty;

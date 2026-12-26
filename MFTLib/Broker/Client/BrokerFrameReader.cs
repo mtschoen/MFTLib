@@ -6,13 +6,16 @@ namespace MFTLib;
 ///     Reads the frames of one client pipe. Every failure other than cancellation surfaces as
 ///     <see cref="BrokerChannelLostException" /> naming the pipe's volume, or no volume for the
 ///     control pipe. A pipe that delivers no frame of any kind for <see cref="BrokerLiveness.StallLimit" />
-///     while a read waits on it is closed and fails that read the same way.
+///     while a read waits on it is closed and fails that read the same way. A check that runs late, as
+///     after the machine sleeps, claims nothing until the host has had <see cref="BrokerLiveness.ResumeGrace" />.
 /// </summary>
 /// <remarks>
 ///     One timer serves the reader's whole life. It is armed for the limit, and each time it fires
 ///     without the limit having passed since the current read began it re-arms itself for the
 ///     remainder, so a frame costs a timestamp, not a timer. The clock starts when a read begins,
-///     so time the consumer spends away from the pipe is not the host's silence.
+///     so time the consumer spends away from the pipe is not the host's silence. The timer does not
+///     count the time the machine sleeps but the elapsed time does, so a check that runs later than
+///     it was armed for says nothing about the host's silence: it re-arms for at least the grace.
 ///     Each read settles exactly once, as a frame or as a stall, under the reader's lock; a stall
 ///     that claims a read first wins even if the frame lands afterwards, and neither leaves state
 ///     for the next read.
@@ -30,6 +33,8 @@ sealed class BrokerFrameReader : IAsyncDisposable
     ITimer? _timer;
     PendingRead? _reading;
     long _readStarted;
+    long _armedAt;
+    TimeSpan _armedFor;
     bool _disposed;
 
     public BrokerFrameReader(Stream stream, VolumeKey? volume, string channelTag, TimeProvider timeProvider)
@@ -112,6 +117,8 @@ sealed class BrokerFrameReader : IAsyncDisposable
             _readStarted = _timeProvider.GetTimestamp();
             if (_timer is null && !_disposed)
             {
+                _armedAt = _readStarted;
+                _armedFor = BrokerLiveness.StallLimit;
                 _timer = _timeProvider.CreateTimer(_ => CheckStall(), null, BrokerLiveness.StallLimit,
                     Timeout.InfiniteTimeSpan);
             }
@@ -162,8 +169,8 @@ sealed class BrokerFrameReader : IAsyncDisposable
     }
 
     // Runs when the timer is due: a read that has waited the whole limit and has not settled is
-    // claimed as stalled and cancelled, and any other state re-arms the timer for what is left of
-    // the limit.
+    // claimed as stalled and cancelled, unless this check is late. Any other state re-arms the timer
+    // for what is left of the limit, and a late check for no less than the grace.
     void CheckStall()
     {
         lock (_gate)
@@ -173,17 +180,29 @@ sealed class BrokerFrameReader : IAsyncDisposable
                 return;
             }
 
+            var late = _timeProvider.GetElapsedTime(_armedAt) - _armedFor > BrokerLiveness.LateCheckTolerance;
             var waited = _timeProvider.GetElapsedTime(_readStarted);
-            if (_reading is { Settled: false } read && waited >= BrokerLiveness.StallLimit)
+            var overdue = _reading is { Settled: false } pending && waited >= BrokerLiveness.StallLimit
+                ? pending
+                : null;
+            if (overdue is not null && !late)
             {
-                read.Stalled = true;
-                read.Cancellation.Cancel();
+                overdue.Stalled = true;
+                overdue.Cancellation.Cancel();
                 return;
             }
 
-            _timer?.Change(_reading is null || waited >= BrokerLiveness.StallLimit
+            var next = _reading is null || waited >= BrokerLiveness.StallLimit
                 ? BrokerLiveness.StallLimit
-                : BrokerLiveness.StallLimit - waited, Timeout.InfiniteTimeSpan);
+                : BrokerLiveness.StallLimit - waited;
+            if (overdue is not null || (late && next < BrokerLiveness.ResumeGrace))
+            {
+                next = BrokerLiveness.ResumeGrace;
+            }
+
+            _armedAt = _timeProvider.GetTimestamp();
+            _armedFor = next;
+            _timer?.Change(next, Timeout.InfiniteTimeSpan);
         }
     }
 

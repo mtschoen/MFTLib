@@ -28,6 +28,19 @@ internal static class BrokerLiveness
     public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    ///     How much later than it was scheduled a liveness check may run before its timer is taken to
+    ///     have been suspended. A .NET timer does not count the time the machine sleeps, while the
+    ///     elapsed time a check compares against its limit does.
+    /// </summary>
+    public static readonly TimeSpan LateCheckTolerance = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    ///     How long after a late check the peer is given to speak before a stall may be claimed. Two
+    ///     heartbeat intervals: a visit skips a pipe that wrote an operation frame since the previous one.
+    /// </summary>
+    public static readonly TimeSpan ResumeGrace = 2 * HeartbeatInterval;
+
+    /// <summary>
     ///     How long the client waits for a control request write, a control reply, or the host's
     ///     channel pipe connection after <c>ChannelOpened</c>.
     /// </summary>

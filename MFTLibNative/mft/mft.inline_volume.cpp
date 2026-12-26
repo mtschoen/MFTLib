@@ -50,7 +50,7 @@ MftInlineReader* OpenVolumeInlineReader(HANDLE volumeHandle, MftInlineReaderInfo
     }
     reader->segments = SegmentsOf(layout);
     reader->recordSize = layout.recordSize;
-    reader->totalRecords = layout.totalMftBytes / layout.recordSize;
+    reader->totalRecords = layout.totalRecords;
     reader->read = ReadVolumeBytes;
     reader->volume = layout.volume;
     info->totalRecords = reader->totalRecords;
