@@ -67,20 +67,17 @@ public partial class NativeMftProcessingTests
         var data = BuildBootSector();
         WriteFileRecord(data, 4096);
         const int dataAttribute = 4096 + 0x38;
-        var dataLength = WriteNonResidentDataAttribute(
-            data, dataAttribute, 1024L * 1024, 1, 256);
+        var dataLength = WriteNonResidentDataAttribute(data, dataAttribute, 72L * 1024, 1, 16);
         var attributeList = dataAttribute + dataLength;
-        var attributeListLength = WriteResidentAttributeList(data, attributeList, 1, 2, 1);
+        var attributeListLength = WriteResidentAttributeList(data, attributeList, (1, 16), (2, 17), (1, 16));
         WriteEndMarker(data, attributeList + attributeListLength);
 
-        WriteFileRecord(data, 5120, 2);
-        WriteEndMarker(data, 5120 + 0x38);
-        WriteFileRecord(data, 6144, 3);
-        WriteEndMarker(data, 6144 + 0x38);
+        WriteMftExtensionRecord(data, 5120, 2, 16, 100, 1);
+        WriteMftExtensionRecord(data, 6144, 3, 17, 101, 1);
 
         var result = NativeTestHooks.ParseImage(data);
         Assert.AreEqual(string.Empty, result.ErrorMessage);
-        Assert.AreEqual(1024UL, result.TotalRecords);
+        Assert.AreEqual(72UL, result.TotalRecords);
     }
 
     [TestMethod]
@@ -96,13 +93,13 @@ public partial class NativeMftProcessingTests
         var dataLength = WriteNonResidentDataAttribute(
             data, dataAttribute, 1024L * 1024, 1, 256);
         var attributeList = dataAttribute + dataLength;
-        var attributeListLength = WriteResidentAttributeList(data, attributeList, 1);
+        var attributeListLength = WriteResidentAttributeList(data, attributeList, (1, 256));
         WriteEndMarker(data, attributeList + attributeListLength);
 
         const int extensionRecord = 5120;
         if (malformedKind != 0)
         {
-            WriteFileRecord(data, extensionRecord, 2);
+            WriteFileRecord(data, extensionRecord, 2, baseReference: MftReference);
             const int extensionAttribute = extensionRecord + 0x38;
             data[extensionAttribute] = 0x80;
             if (malformedKind == 2)
@@ -151,34 +148,30 @@ public partial class NativeMftProcessingTests
 
         // The base run covers records 0..63.
         const int a1 = 4096 + 0x38;
-        var a1Len = WriteNonResidentDataAttribute(data, a1, 64L * 1024, 1, 16);
+        var expectedRecords = reverseDataOrder ? 72 : 68;
+        var a1Len = WriteNonResidentDataAttribute(data, a1, expectedRecords * 1024L, 1, 16);
 
-        // Use the existing list writer, then give each entry its type and lowest VCN.
+        // Use the existing list writer, then give the metadata entry its type and name.
         var a2 = a1 + a1Len;
-        var secondDataRecord = uncoveredData ? 9999U : 64U;
+        var secondDataRecord = uncoveredData ? 68U : 64U; // record 68 lies in the extent it would itself describe
         var metadataRecord = namedData ? 9999U : 65U;
-        var references = reverseDataOrder
+        (uint Segment, long LowestVcn)[] references = reverseDataOrder
             ? metadataFirst
-                ? new[] { metadataRecord, secondDataRecord, 1U, 0U }
-                : [secondDataRecord, 1U, metadataRecord, 0U]
+                ? [(metadataRecord, 0), (secondDataRecord, 17), (1, 16), (0, 0)]
+                : [(secondDataRecord, 17), (1, 16), (metadataRecord, 0), (0, 0)]
             : metadataFirst
-                ? [metadataRecord, 1U, 0U]
-                : [1U, metadataRecord, 0U];
+                ? [(metadataRecord, 0), (1, 16), (0, 0)]
+                : [(1, 16), (metadataRecord, 0), (0, 0)];
         var a2Len = WriteResidentAttributeList(data, a2, references);
         for (var index = 0; index < references.Length; index++)
         {
-            var entry = a2 + 0x18 + (index * 28);
-            if (references[index] == metadataRecord)
+            var entry = a2 + 0x18 + (index * AttributeListEntrySize);
+            if (references[index].Segment == metadataRecord)
             {
                 data[entry] = namedData ? (byte)0x80 : (byte)0x30;
                 data[entry + 6] = namedData ? (byte)1 : (byte)0;
                 data[entry + 7] = namedData ? (byte)26 : (byte)0;
                 data[entry + 26] = namedData ? (byte)'x' : (byte)0;
-            }
-            else
-            {
-                var lowestVcn = references[index] == 1 ? 16L : references[index] == 0 ? 0L : 17L;
-                BitConverter.GetBytes(lowestVcn).CopyTo(data, entry + 8);
             }
         }
 
@@ -186,19 +179,13 @@ public partial class NativeMftProcessingTests
         WriteEndMarker(data, a2 + a2Len);
 
         // --- Record 1 at offset 5120 (4096 + 1024) ---
-        WriteFileRecord(data, 5120, 0x0002);
+        // Its Data extent at cluster 100 adds four records.
+        WriteMftExtensionRecord(data, 5120, 0x0002, 16, 100, 1);
+        if (reverseDataOrder)
+        {
+            WriteMftExtensionRecord(data, 100 * 4096, 0x0002, 17, 101, 1);
+        }
 
-        // Extension record Data attribute at cluster 100 adds four records.
-        const int ext1 = 5120 + 0x38;
-        var ext1Len = WriteNonResidentDataAttribute(data, ext1, 4096, 100, 1);
-        WriteEndMarker(data, ext1 + ext1Len);
-
-        WriteFileRecord(data, 100 * 4096, 0x0002);
-        const int secondAttribute = (100 * 4096) + 0x38;
-        var secondLength = reverseDataOrder
-            ? WriteNonResidentDataAttribute(data, secondAttribute, 4096, 101, 1)
-            : 0;
-        WriteEndMarker(data, secondAttribute + secondLength);
         WriteFileRecord(data, (100 * 4096) + 1024, 0x0002);
         WriteEndMarker(data, (100 * 4096) + 1024 + 0x38);
 
@@ -212,16 +199,16 @@ public partial class NativeMftProcessingTests
         else
         {
             Assert.AreEqual(string.Empty, result.ErrorMessage);
-            Assert.AreEqual(reverseDataOrder ? 72UL : 68UL, result.TotalRecords);
+            Assert.AreEqual((ulong)expectedRecords, result.TotalRecords);
         }
     }
 
-    // --- ReadMFTRecord: record not found in data runs ---
+    // --- An extension record the $MFT cannot hold ---
 
     [TestMethod]
-    public void ParseMFTRecords_ExtensionRecordNotInRuns_FailsTheParse()
+    public void ParseMFTRecords_ExtensionRecordNotInTheMft_FailsTheParse()
     {
-        // AttributeList points to segment 9999 which is beyond the data runs.
+        // AttributeList points to segment 9999, past the 1024 records of the $MFT.
         var data = BuildBootSector();
         WriteFileRecord(data, 4096);
 
@@ -229,12 +216,12 @@ public partial class NativeMftProcessingTests
         var a1Len = WriteNonResidentDataAttribute(data, a1, 1024L * 1024, 1, 256);
 
         var a2 = a1 + a1Len;
-        var a2Len = WriteResidentAttributeList(data, a2, 9999);
+        var a2Len = WriteResidentAttributeList(data, a2, (9999, 256));
 
         WriteEndMarker(data, a2 + a2Len);
 
         var result = NativeTestHooks.ParseImage(data);
-        Assert.AreEqual("The volume could not be read completely.", result.ErrorMessage);
+        Assert.AreEqual("MFT extension record lies past the MFT valid data", result.ErrorMessage);
         Assert.AreEqual(0UL, result.UsedRecords);
         Assert.AreEqual(IntPtr.Zero, result.Entries);
     }

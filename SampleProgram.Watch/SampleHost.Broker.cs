@@ -139,6 +139,7 @@ partial class SampleHost
         {
             Root = root,
             Producer = parsed.Producer,
+            DirectoryWalk = new DirectoryWalkOptions { PrunedDirectoryNames = parsed.PrunedDirectoryNames },
             CacheMode = cached ? CacheMode.Persistent : CacheMode.Disabled,
             CacheDirectory = cached ? parsed.CacheDirectory : null,
             CacheTag = cached ? WatchArguments.CacheTag : default,

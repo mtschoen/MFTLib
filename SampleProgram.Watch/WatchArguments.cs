@@ -21,6 +21,7 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
         "Usage: SampleProgram.Watch [verb] [root ...] [--producer automatic|mft|walk] [--connect-timeout N]" + Environment.NewLine +
         "  verbs: " + string.Join(", ", WatchVerbs.Names.Keys) + " (default watch); a root is a drive letter or a full directory path; with no root, every ready local NTFS drive" + Environment.NewLine +
         "  --producer picks how a root is read: automatic (default) scans the MFT when the volume allows it and otherwise walks, mft never walks, walk never reads the MFT" + Environment.NewLine +
+        "  --prune-name NAME (repeatable; scan, watch, rescan) records a directory with that exact name but does not walk into it; only walked roots prune, so use --producer walk on NTFS" + Environment.NewLine +
         "  watch [--seconds N] [--cache-directory D]  (without --seconds an attended watch accepts add-root <path> until Enter, an unattended elevated one for " + DefaultSeconds + " seconds; an unattended run that is not elevated exits 1 without watching)" + Environment.NewLine +
         "  rescan [--cache-directory D]  journal [--cache-directory D] [--maximum-recommended] [--maximum-size B --allocation-delta B [--allow-above-maximum]]  cache [--cache-directory D] [--clear]" + Environment.NewLine +
         "  cache exits 0 when listing; --clear attempts every selected block and exits 1 if any is InUse or Failed, otherwise 0" + Environment.NewLine +
@@ -29,9 +30,9 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     // The flags each verb reads; any other flag on the command line is a usage error rather than silently ignored.
     static readonly Dictionary<WatchVerb, string[]> VerbFlags = new()
     {
-        [WatchVerb.Scan] = ["--connect-timeout", "--producer"],
-        [WatchVerb.Watch] = ["--cache-directory", "--seconds", "--connect-timeout", "--producer"],
-        [WatchVerb.Rescan] = ["--cache-directory", "--connect-timeout", "--producer"],
+        [WatchVerb.Scan] = ["--connect-timeout", "--producer", "--prune-name"],
+        [WatchVerb.Watch] = ["--cache-directory", "--seconds", "--connect-timeout", "--producer", "--prune-name"],
+        [WatchVerb.Rescan] = ["--cache-directory", "--connect-timeout", "--producer", "--prune-name"],
         [WatchVerb.Journal] = ["--cache-directory", "--maximum-size", "--allocation-delta", "--allow-above-maximum", "--maximum-recommended", "--connect-timeout", "--producer"],
         [WatchVerb.Cache] = ["--cache-directory", "--clear"],
         [WatchVerb.ElevationStatus] = []
@@ -43,6 +44,8 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     internal int? ConnectTimeoutSeconds { get; private init; }
     /// <summary>The <c>--producer</c> every opened root asks for.</summary>
     internal ProducerSelection Producer { get; init; } = ProducerSelection.Automatic;
+    /// <summary>The <c>--prune-name</c> directory names every walked root records but does not enter.</summary>
+    internal IReadOnlyList<string> PrunedDirectoryNames { get; private init; } = [];
     internal long? MaximumSize { get; init; }
     internal long? AllocationDelta { get; init; }
     internal bool AllowAboveMaximumRecommendedSize { get; init; }

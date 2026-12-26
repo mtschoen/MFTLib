@@ -14,6 +14,7 @@ namespace {
 std::atomic<void*> g_memoryVolumeHandle{nullptr};
 const uint8_t* g_memoryVolumeImage = nullptr;
 uint64_t g_memoryVolumeSize = 0;
+std::atomic<MountedValidDataLengthSource> g_mountedValidDataLengthSource{nullptr};
 
 // Under SetVolumeAlignmentOverride, a read the armed alignment does not allow fails as a noncached handle's would.
 bool BreaksArmedAlignment(const void* buffer, const uint64_t from, const uint32_t count) {
@@ -35,6 +36,15 @@ bool TryReadVolumeMemory(const void* handle, void* buffer, const uint64_t from, 
         std::copy_n(g_memoryVolumeImage + from, copied, static_cast<uint8_t*>(buffer));
     }
     *served = copied;
+    return true;
+}
+
+bool TryInjectMountedValidDataLength(uint64_t* length) {
+    const MountedValidDataLengthSource source = g_mountedValidDataLengthSource.load();
+    if (source == nullptr) {
+        return false;
+    }
+    *length = source();
     return true;
 }
 
@@ -64,5 +74,8 @@ EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, const uint
     g_memoryVolumeImage = handle == nullptr ? nullptr : image;
     g_memoryVolumeSize = handle == nullptr ? 0 : size;
     g_memoryVolumeHandle.store(handle, std::memory_order_release);
+}
+EXPORT void SetMountedValidDataLengthSource(const MountedValidDataLengthSource source) {
+    g_mountedValidDataLengthSource = source;
 }
 }

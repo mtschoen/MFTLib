@@ -93,6 +93,14 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetVolumeMemorySource", CallingConvention = CallingConvention.Cdecl)]
     static extern void NativeSetVolumeMemorySource(IntPtr handle, IntPtr image, ulong size);
 
+    // Answers the $MFT valid data length a mounted volume reports, once per layout read; null (or NativeResetTestState)
+    // disarms. The caller keeps the delegate alive while it is armed.
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate ulong MountedValidDataLengthSource();
+
+    [DllImport(LibraryName, EntryPoint = "SetMountedValidDataLengthSource", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void NativeSetMountedValidDataLengthSource(MountedValidDataLengthSource? source);
+
     // How many volume reads went through the native bounce buffer since the last NativeResetTestState.
     [DllImport(LibraryName, EntryPoint = "GetBouncedVolumeReads", CallingConvention = CallingConvention.Cdecl)]
     internal static extern ulong NativeGetBouncedVolumeReads();
