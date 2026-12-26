@@ -326,10 +326,44 @@ def check_ordinary_jobs(checks, jobs):
     absent(str(docs), "skip_build")
 
 
-def check(workflow, cache_action, scanner_config, adapter_source, classifier_source):
+def check_macos_workflow(checks, workflow):
+    equal = checks.equal
+    triggers = workflow[True] if True in workflow else workflow["on"]
+    # A pull request or push trigger would post a status that branch protection requires.
+    equal(["schedule", "workflow_dispatch"], sorted(triggers), "macOS triggers")
+    equal(["test-macos"], list(workflow["jobs"]), "macOS jobs")
+    job = workflow["jobs"]["test-macos"]
+    equal("Test (macOS)", job.get("name"), "macOS job name")
+    equal("macos-latest", job.get("runs-on"), "macOS runner label")
+    equal(
+        "vars.MACOS_CI == 'on' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')",
+        job.get("if"),
+        "macOS job condition",
+    )
+    equal(
+        "bash scripts/run-tests-macos.sh",
+        command(step(job, "Run every test")),
+        "macOS test command",
+    )
+    equal(
+        "bash scripts/run-tests-macos.sh --dump-file --native-output-supplied",
+        command(step(job, "Run the DumpFile tests")),
+        "macOS DumpFile command",
+    )
+
+
+def check(
+    workflow,
+    cache_action,
+    scanner_config,
+    adapter_source,
+    classifier_source,
+    macos_workflow,
+):
     checks = Checks()
     equal, expect = (checks.equal, checks.expect)
     jobs = workflow["jobs"]
+    check_macos_workflow(checks, macos_workflow)
     check_changed_files(checks, jobs)
     check_coverage_jobs(checks, jobs)
     check_debug_job(checks, jobs["windows-debug"], scanner_config)
@@ -366,6 +400,9 @@ def main():
     workflow = yaml.safe_load(
         (root / ".gitea/workflows/test.yml").read_text(encoding=ENCODING)
     )
+    macos_workflow = yaml.safe_load(
+        (root / ".gitea/workflows/macos-tests.yml").read_text(encoding=ENCODING)
+    )
     cache_action = yaml.safe_load(
         (root / ".gitea/actions/native-build-cache/action.yml").read_text(
             encoding=ENCODING
@@ -377,7 +414,12 @@ def main():
     adapter_source = (root / "scripts/ci-changed-files.sh").read_text(encoding=ENCODING)
     classifier_source = (root / "scripts/changed-files.sh").read_text(encoding=ENCODING)
     failures = check(
-        workflow, cache_action, scanner_config, adapter_source, classifier_source
+        workflow,
+        cache_action,
+        scanner_config,
+        adapter_source,
+        classifier_source,
+        macos_workflow,
     )
     for failure in failures:
         print(f"FAIL: {failure}")

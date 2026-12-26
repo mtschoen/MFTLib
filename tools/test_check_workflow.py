@@ -20,6 +20,9 @@ class WorkflowTests(unittest.TestCase):
             encoding="utf-8"
         )
         cls.workflow = yaml.safe_load(cls.workflow_text)
+        cls.macos_workflow = yaml.safe_load(
+            (ROOT / ".gitea/workflows/macos-tests.yml").read_text(encoding="utf-8")
+        )
         cls.cache_action = yaml.safe_load(
             (ROOT / ".gitea/actions/native-build-cache/action.yml").read_text(
                 encoding="utf-8"
@@ -35,13 +38,20 @@ class WorkflowTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-    def check(self, workflow=None, cache_action=None, classifier_source=None):
+    def check(
+        self,
+        workflow=None,
+        cache_action=None,
+        classifier_source=None,
+        macos_workflow=None,
+    ):
         return tool.check(
             self.workflow if workflow is None else workflow,
             self.cache_action if cache_action is None else cache_action,
             self.scanner_config,
             self.adapter_source,
             self.classifier_source if classifier_source is None else classifier_source,
+            self.macos_workflow if macos_workflow is None else macos_workflow,
         )
 
     def mutated_workflow(self):
@@ -302,6 +312,17 @@ class WorkflowTests(unittest.TestCase):
         )
         report["env"]["JOB_CONTEXT"] = "core"
         self.assert_rejected(mutated, "Test (core)")
+
+    def test_the_macos_workflow_stays_off_pull_requests_and_pushes(self):
+        for trigger in ("pull_request", "push"):
+            with self.subTest(trigger=trigger):
+                mutated = copy.deepcopy(self.macos_workflow)
+                # PyYAML reads the key "on" as True.
+                mutated[True if True in mutated else "on"][trigger] = None
+                failures = self.check(macos_workflow=mutated)
+                self.assertTrue(
+                    any("macOS triggers" in failure for failure in failures), failures
+                )
 
 
 if __name__ == "__main__":

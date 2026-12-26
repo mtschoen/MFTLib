@@ -127,7 +127,7 @@ directory are not inputs.
 
 | Scope (output) | CI steps | Inputs |
 | --- | --- | --- |
-| `preflight-tests` (`run_preflight_tests`) | Core Test the CI preflight dispatcher; Windows Test the post-clean verification script | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`), `scripts/ci-post-clean-destructive.ps1`, `ci-post-clean-destructive.tests.sh`, `tools/check_workflow.py`, `tools/workflow_steps.py`, `tools/workflow_core.py`, `tools/test_check_workflow.py` |
+| `preflight-tests` (`run_preflight_tests`) | Core Test the CI preflight dispatcher; Windows Test the post-clean verification script | the all-scope files above (the suite sources the dispatcher and classifier and reads `test.yml` and `aislop.yml`; the workflow check also reads `macos-tests.yml`), `scripts/ci-post-clean-destructive.ps1`, `ci-post-clean-destructive.tests.sh`, `tools/check_workflow.py`, `tools/workflow_steps.py`, `tools/workflow_core.py`, `tools/test_check_workflow.py` |
 | `build-script` (`run_build_script`) | Windows Test Windows build script | `scripts/build-windows.ps1`, `build-windows.tests.ps1`, `build-windows.companion.tests.ps1`, `build-windows.native-coverage.tests.ps1`, `build-windows.release-caller.tests.ps1`, `build-windows.project-contract.tests.ps1`, `build-windows.native-items.tests.ps1`, `build-windows.assertion-helpers.tests.ps1`, `windows-tools.ps1`, `test-assertions.ps1`, `coverage-child.ps1`, `coverage-log.ps1`, `native-coverage.ps1`, `run-coverage.ps1`, `run-tests.ps1`, `test-query-instrumentation.ps1`, `tools/query_instrumentation_trx.py`, `tools/test_query_instrumentation_trx.py`, `release.ps1`, `Test-ReleasePackages.ps1`; `init.ps1`, `init.sh`, `MFTLib.sln`, `Directory.Build.props`, `Directory.Build.targets`, `MFTLibNative.Linux.props`, `native-coverage.runsettings`, every `*.csproj` and `*.vcxproj` |
 | `aislop-tests` (`run_aislop_tests`) | Windows Test pinned aislop checkout gate | `scripts/ci-aislop.ps1`, `ci-aislop.tests.ps1`, `test-assertions.ps1`, `.gitignore` |
 | `coverage-child` (`run_coverage_child`) | Windows Test shared coverage child runner | every `scripts/**` file ending `.ps1`, `.psm1`, `.sh`, `.bat` or `.cmd` in any letter case (selected by `scripts/changed-files.sh`; the test exercises `coverage-child.ps1`, `coverage-log.ps1`, `run-coverage.ps1` and `native-coverage-elevated.ps1`) |
@@ -409,6 +409,16 @@ and `test / linux-package`.
 The switch does not cover a complete Linux outage. `docs`, `report-guard`, `added-lines` and the nightly
 `linux-coverage`, `coverage-floor`, `publish-report` and `nightly-alert` jobs also need a Linux runner and ignore it:
 the nightly figures and `TEST-REPORT.md` require a successful Linux run.
+
+### Nightly macOS tests
+
+`.gitea/workflows/macos-tests.yml` holds one job, `Test (macOS)` on `macos-latest`, which runs
+`scripts/run-tests-macos.sh` (every test but `DumpFile`) and then `scripts/run-tests-macos.sh --dump-file`. It measures no
+coverage. It runs on a nightly schedule and on manual dispatch only: a `pull_request` or `push` trigger would post a
+status that branch protection requires, so an offline macOS runner or a red macOS run would block every pull request
+(`tools/check_workflow.py` pins the triggers). The job is opt-in: it runs only while the repository variable `MACOS_CI`
+is `on`, and is otherwise skipped, needing no runner. `NIGHTLY_CI` set to `off` also skips its scheduled runs. The
+`nightly-alert` job of `test.yml` does not see its result, so a failure shows only as a red `macos-tests` run.
 
 ### Nightly switch
 

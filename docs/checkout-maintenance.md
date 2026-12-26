@@ -61,15 +61,17 @@ Both are idempotent, so they are safe to run at any time, not only after a clean
 
 ### macOS
 
-macOS is supported for tests and development only. The `MFTLib` package ships no macOS native library, and no CI job
-runs the suite on macOS yet (issue 1694 adds one). With cmake, ninja, the Xcode command line tools and the .NET 10 SDK on `PATH`:
+macOS is supported for tests and development only. The `MFTLib` package ships no macOS native library. CI runs the
+suite on macOS only in the opt-in [nightly macOS tests](quality-gates.md#nightly-macos-tests). With cmake, ninja, the Xcode command line tools and the .NET 10 SDK on `PATH`:
 
 ```bash
-bash scripts/run-tests-macos.sh              # native build, then the Linux pull request selection
+bash scripts/run-tests-macos.sh              # native build, then every test but DumpFile
 bash scripts/run-tests-macos.sh --dump-file  # native build, then only the DumpFile tests
 ```
 
-The script builds `build/macos/libMFTLibNative.dylib` and writes `TestResults/macos/tests.trx` or `dump-file.trx`.
+The script builds `build/macos/libMFTLibNative.dylib` and writes `TestResults/macos/tests.trx` or `dump-file.trx`. It takes
+the `--selection`, `--coverage` and `--native-output-supplied` flags of `scripts/run-tests-linux.sh`, so
+`scripts/run-tests-core.sh` runs the core selection through it.
 Live NTFS volumes, the USN journal and elevation are Windows-only. Benchmark memory measurement
 supports Windows and Linux only, and its tests are conditioned accordingly. On a machine that is not x64,
 `Directory.Build.props` compiles managed code as AnyCPU so the native .NET runtime can load it; `-p:Platform=x64` still names the output path.
