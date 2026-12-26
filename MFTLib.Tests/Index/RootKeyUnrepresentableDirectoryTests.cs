@@ -16,6 +16,7 @@ public sealed class RootKeyUnrepresentableDirectoryTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow("dir \\")]
     [DataRow("dir..\\")]
     public void FromDirectory_RejectsANameThatNormalizesToAnotherFolder(string name)
@@ -30,6 +31,7 @@ public sealed class RootKeyUnrepresentableDirectoryTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void FromDirectory_KeepsATrailingSpaceWhereTheFileSystemDoes()
     {
         using var temp = new TempDirectory("mftlib-rootkey-spaced");
@@ -44,6 +46,7 @@ public sealed class RootKeyUnrepresentableDirectoryTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task ExtendedLengthRoot_EndingInASpace_IndexesThatFolderAndNotItsSibling()
     {
         using var temp = new TempDirectory("mftlib-rootkey-spaced");
