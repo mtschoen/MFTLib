@@ -292,12 +292,18 @@ class WorkflowTests(unittest.TestCase):
                 status["if"] = status["if"].replace(old, " && (")
                 self.assert_rejected(mutated, "always()")
 
-    def test_the_light_jobs_run_on_either_system(self):
-        for job_name in workflow_core.LIGHT_JOBS:
+    def test_each_portable_job_keeps_its_runner_label(self):
+        labels = [(name, "ubuntu-latest") for name in workflow_core.LIGHT_JOBS]
+        labels += [
+            (name, "platform-agnostic-light") for name in workflow_core.LINUX_HELD_JOBS
+        ]
+        for job_name, wrong_label in labels:
             with self.subTest(job_name=job_name):
                 mutated = self.mutated_workflow()
-                mutated["jobs"][job_name]["runs-on"] = "ubuntu-latest"
+                mutated["jobs"][job_name]["runs-on"] = wrong_label
                 self.assert_rejected(mutated, f"{job_name} runner label")
+
+    def test_the_portable_jobs_stay_portable(self):
         mutations = (
             (
                 "docs",

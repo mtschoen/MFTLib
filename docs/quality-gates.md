@@ -14,7 +14,7 @@ Gitea Actions workflow at `.gitea/workflows/test.yml` defines five shared valida
 
 This page names jobs by id. The `core`, `windows` and `linux` jobs exclude the `DumpFile` tests; the full coverage gates run only in the nightly `windows-coverage` and `linux-coverage` jobs ([nightly coverage](#nightly-coverage-and-dump-file-tests)). The report-specific jobs are described below. Branch protection on `main` requires the wildcard status context `*`, so every status check reported on a pull request must resolve as success or Skipped before merge, including `test / Test (core)`, `test / Test (Windows)`, `test / Test (Linux)`, `test / linux-package`, `test / docs` and `aislop / quality-gate` `(pull_request)`; no check is exempt.
 
-The `docs`, `report-guard`, `coverage-floor`, `publish-report` and `nightly-alert` jobs run on `platform-agnostic-light`, so a Linux or a Windows runner takes them. Every step runs in Bash, and a job that runs Python first puts this host's interpreter in `PYTHON_COMMAND` (`scripts/run-tests-core.sh --host-environment`). `jq` is not available on Windows runners. `added-lines` stays on `ubuntu-latest` because `diff-cover` is baked only into the Linux runner image.
+The `docs`, `report-guard` and `coverage-floor` jobs run on `platform-agnostic-light`, so a Linux or a Windows runner takes them. `publish-report` and `nightly-alert` are portable too, but stay on `ubuntu-latest` until a run on `main` can prove them on Windows. In all five, every step runs in Bash, and a job that runs Python first puts this host's interpreter in `PYTHON_COMMAND` (`scripts/run-tests-core.sh --host-environment`). `jq` is not available on Windows runners. `added-lines` stays on `ubuntu-latest` because `diff-cover` is baked only into the Linux runner image.
 
 ### The core job
 
@@ -344,7 +344,7 @@ Three guards keep query test instrumentation out of shipped artifacts:
 by CI, never edited in a PR or written by local coverage scripts.
 
 The `test` workflow also runs nightly at 05:23 UTC. The report carries coverage, so
-the `publish-report` job runs on `platform-agnostic-light` only in enabled nightly runs and
+the `publish-report` job runs on `ubuntu-latest` only in enabled nightly runs and
 manual dispatches on main. It requires `linux-coverage` to succeed and accepts
 `windows-coverage` succeeding or being skipped, not failing or being cancelled. The
 report bot's push runs the pull request jobs like any main push and publishes nothing.
@@ -408,8 +408,9 @@ Linux-only script checks and the Linux package are not validated; the `core` job
 available runner. It is set, restored and confirmed as `WINDOWS_CI` is, checking `test / Test (Linux)`
 and `test / linux-package`.
 
-The switch does not cover a complete Linux outage. `added-lines` and the nightly `linux-coverage` job also need
-a Linux runner and ignore it: the nightly figures and `TEST-REPORT.md` require a successful Linux run.
+The switch does not cover a complete Linux outage. `added-lines` and the nightly `linux-coverage`, `publish-report`
+and `nightly-alert` jobs also need a Linux runner and ignore it: the nightly figures and `TEST-REPORT.md` require a
+successful Linux run.
 
 ### Nightly switch
 

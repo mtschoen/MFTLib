@@ -879,7 +879,7 @@ jobs:
       (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
-    runs-on: platform-agnostic-light
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       # Windows Python otherwise reads and writes text in the machine's code page.
@@ -959,7 +959,7 @@ jobs:
   nightly-alert:
     needs: [windows-coverage, windows-debug, linux-coverage, coverage-floor, docs, linux-package, publish-report]
     if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
-    runs-on: platform-agnostic-light
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       # Windows Python otherwise reads and writes text in the machine's code page.
