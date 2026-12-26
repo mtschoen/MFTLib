@@ -105,6 +105,7 @@ have Syntax as their baseline coverage.
 | `scripts/run-coverage.ps1` | Collect managed coverage with optional elevated tests | attended, agent, release, CI | Syntax; Windows test-native-coverage-elevated.ps1; Windows coverage (nightly) Run coverage |
 | `scripts/script-syntax.tests.ps1` | Prove script discovery, rejection and non-execution | agent, CI | Syntax; Windows Test script syntax gate |
 | `scripts/run-tests-linux.sh` | Build the Release Linux native library and run the pull request selection (no coverage, no DumpFile tests) | agent, CI | Syntax; Linux Run tests |
+| `scripts/run-tests-macos.sh` | Build the Release native library for macOS and run the Linux pull request selection, or only the DumpFile tests with `--dump-file` | agent | Syntax; no CI job runs it yet (issue 1694 adds one) |
 | `scripts/run-tests.ps1` | Build Release x64 and run the pull request selection with advisory managed coverlet (no RequiresAdmin or DumpFile tests); `-NoCoverage` disables Coverlet for ordinary main pushes | agent, CI | Syntax; Windows build-windows.tests.ps1 (delegation), test-coverage-status.ps1 (in-process launcher modes) and Run tests |
 | `scripts/smoke-package-linux.sh` | Verify Linux package-native resolution through a local consumer | agent, release, CI | Syntax; Linux package Smoke test the package |
 | `scripts/smoke-package-windows.ps1` | Verify Windows build and RID-less publish package resolution | agent, release, CI | Syntax; Windows Smoke Windows NuGet native resolution |
