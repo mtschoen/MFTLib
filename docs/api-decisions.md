@@ -1988,3 +1988,11 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 **Reason:** two members did one job; `LockPathFor` expresses every call, including blocks that no slot holds.
 
 **Revisit only if:** the test package gains a use for the held slot's lock file that `LockPathFor` over `BlockPath` cannot express.
+
+## `FileEntry.Open` throws the same exception types for MFT and walked entries
+
+**Decision (owner ruling 2026-12-26, [issue 1688](/schoen/MFTLib/issues/1688)):** `FileEntry.Open` throws the same .NET exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that no longer exists, and `IOException` carrying the HRESULT for every other operating system failure, including a volume that cannot be confirmed.
+
+**Reason:** a consumer's catch blocks must not depend on which producer made the row.
+
+**Revisit only if:** a consumer needs to tell the two producers apart by exception type.
