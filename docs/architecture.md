@@ -733,6 +733,9 @@ so one UAC prompt serves the run, and `--connect-timeout N` sets the seconds it 
 `scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, as
 `DirectoryWalkOptions.PrunedDirectoryNames`. Only walked roots prune, so `--producer mft` refuses it.
 
+`--producer walk` is accepted by `scan` and `rescan` only, and needs no elevation. A walked root has no
+live watch and no USN journal, so `watch` and `journal` refuse the combination at parsing (exit code 2).
+
 An attended watch accepts `add-root <path>` until Enter or end of input. Added views reuse the
 source, join the change counter and final stop, and participate in the final FileIndexSet queries
 and disposal. The `cache` verb lists with exit code 0. With `--clear`, it attempts every selected
@@ -772,7 +775,7 @@ The dialog lives in the samples, never in `ElevationUtilities`, so a consumer's 
 none; it is skipped when already elevated and in an unattended run, and a Direct run that cannot
 self-elevate (including a session with no interactive desktop) shows none and prints the
 manual-elevation fallback; a Watch broker launch does not consult self-elevation and shows it in
-every attended unelevated run that can reach the broker (not `--producer walk`, except journal growth). Verbs call the library through `internal Func` seams on `SampleHost`
+every attended unelevated run that can reach the broker (a `--producer walk` scan or rescan cannot). Verbs call the library through `internal Func` seams on `SampleHost`
 that `MFTLib.Tests` replaces.
 
 ## Benchmark (C# Console App)

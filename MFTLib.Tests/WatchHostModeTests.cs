@@ -107,7 +107,7 @@ public sealed class WatchHostModeTests : IDisposable
 
     [TestMethod]
     [DataRow("scan")]
-    [DataRow("watch")]
+    [DataRow("rescan")]
     public void Run_WalkProducerUnattendedAndUnelevated_RunsTheVerbWithoutElevation(string verb)
     {
         using var unattended = new UnattendedEnvironmentScope("1");

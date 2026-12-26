@@ -260,12 +260,13 @@ another root. An empty line or end of input stops; `--seconds N` keeps a timed r
 
 `scan`, `watch` and `rescan` take `--prune-name NAME`, repeatable, which sets
 `DirectoryWalkOptions.PrunedDirectoryNames`: a walked root records a directory with that name but not what is
-beneath it. MFT scans ignore it, so on NTFS pass `--producer walk`.
+beneath it. MFT scans ignore it, so on NTFS use `scan` or `rescan` with `--producer walk`.
 
 Run the compiled executables so they can request elevation. Set `MFTLIB_SAMPLE_UNATTENDED=1`
-to suppress the elevation dialog and UAC prompt. A Watch run with `--producer walk` needs no elevation,
-except `journal` with `--maximum-size`. If the command requires elevation and the
-process is not elevated, it reports that elevation was skipped and exits 1.
+to suppress the elevation dialog and UAC prompt. If the command requires elevation and the
+process is not elevated, it reports that elevation was skipped and exits 1. `--producer walk` is accepted by the
+Watch sample's `scan` and `rescan` only, and needs no elevation; `watch` and `journal` refuse it because a walked
+root has no live watch and no USN journal.
 
 ## Where to go next
 

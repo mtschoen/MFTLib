@@ -15,7 +15,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 - `FileEntry.Open` throws the same exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that is gone, and `IOException` with its HRESULT for every other operating system failure.
 - Same-key MFT views share one volume scan, mapped block, cache owner lock, journal watch and recovery. Each view keeps its own root, query borrows, disposal, anchors and watch request. Concurrent rescans coalesce into one running and at most one pending production.
 - The Watch sample accepts `add-root <path>` while watching; Enter or end of input stops the attended command loop.
-- The Watch sample's `scan`, `watch` and `rescan` take a repeatable `--prune-name NAME`, which sets `DirectoryWalkOptions.PrunedDirectoryNames` on walked roots.
+- The Watch sample's `scan`, `watch` and `rescan` take a repeatable `--prune-name NAME`, which sets `DirectoryWalkOptions.PrunedDirectoryNames` on walked roots. Its `--producer walk` needs no elevation and is accepted by `scan` and `rescan` only, because a walked root has no live watch and no USN journal.
 - `FileIndex` in `MFTLib.Index` holds one root: `OpenAsync`, `Status` for that root, and the queries `Search`, `Enumerate`, `EnumerateRows`, `Find` and `RootEntry`.
 - `FileIndexSet` answers `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and `Find` across several indexes, so an application that holds a volume, a walked folder and a dump together queries them as one.
 - `FileEntry` handles with `Name`, `Path`, `Size`, `LastWriteTime`, `Attributes`, `Parent`, `Children()` and `Open`, with `IsSizeKnown` and `IsLastWriteTimeKnown` for values a scan could not observe.
