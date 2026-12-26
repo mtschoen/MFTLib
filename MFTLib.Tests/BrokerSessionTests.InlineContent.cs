@@ -43,7 +43,7 @@ public partial class BrokerSessionTests
             .WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome);
-        Assert.IsNull(result.Failure);
+        Assert.IsNull(result.Exception);
         var (volume, serial, records) = hostReads.Single();
         Assert.AreEqual(new VolumeKey('X'), volume);
         Assert.AreEqual(123UL, serial);

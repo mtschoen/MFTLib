@@ -80,7 +80,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
         var result = await Index.StartWatchingAsync(cancellationToken);
         if (result.Outcome != RootOperationOutcome.Succeeded)
         {
-            throw new InvalidOperationException($"The watch did not start: {result.Outcome} {result.Failure?.Message}");
+            throw new InvalidOperationException($"The watch did not start: {result.Outcome} {result.Exception?.Message}");
         }
 
         return await Watches.WaitForStartAsync(Volume, startNumber, cancellationToken);

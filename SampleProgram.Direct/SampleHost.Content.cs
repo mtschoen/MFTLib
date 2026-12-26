@@ -34,7 +34,7 @@ partial class SampleHost
         }, cancellationToken).ConfigureAwait(false);
         if (result.Outcome is RootOperationOutcome.Failed)
         {
-            throw new InvalidOperationException($"Reading {entry.Path} failed.", result.Failure);
+            throw new InvalidOperationException($"Reading {entry.Path} failed.", result.Exception);
         }
 
         if (position != 0)

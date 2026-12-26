@@ -175,8 +175,8 @@ parent, name and attributes only. The enumeration producer stamps root row 0 wit
 attributes and last-write time, or sets `LastWriteTimeUnknown` when the directory cannot be read; it never
 reads the clock. A rescan writes the producer's observations and clears an unknown flag only
 for a row and field whose producer obtains a known value. An MFT record with
-no usable size remains size-unknown, and an enumeration root whose metadata
-cannot be read remains last-write-time-unknown.
+no usable size remains size-unknown, one whose last-write time cannot be read or represented is stored
+last-write-time-unknown, and an enumeration root whose metadata cannot be read remains last-write-time-unknown.
 
 **Reason:** the owner wants fast read-only queries and explicitly chose honest freshness over hidden reads, plus
 full `IndexRow` column parity so row loops never need `ToEntry()` just to inspect `LastWriteTime`,
@@ -856,11 +856,20 @@ nullable `CacheLocation`, null when the block is not backed by a cache location,
 
 **Reason:** two fields stating one fact can contradict each other, and both consumers branch on the state enum
 and only print the reason. Six of the eight state-plus-reason pairs on the public surface already had this
-shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Failure`,
+shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Exception`,
 `CachedBlockDeletionResult.FailureMessage`, `IndexScanProgress.Outcome` and `RootWatchStatus.FailureMessage`.
 
 **Revisit only if:** a consumer needs to distinguish "checked and valid" from "not checked" on a row it cannot
 already distinguish by the state enum.
+
+## An operation result's live exception is named Exception
+
+**Decision (owner ruling, 2026-12-26, 0.3 public API walk):** `RootOperationResult.Exception` (`Exception?`) holds
+the live exception a `Failed` result carries (for a stop, the fault that had ended the watch). `RootStatus.Failure`
+(`RootFailure?`) holds the stored kind and message and keeps its name.
+
+**Context (recorded by the implementer, not the owner's words):** two properties named `Failure` had different
+types and meanings, and `WatchFault.Exception` already names the same kind of value `Exception`.
 
 ## One cache inspection method, documented directory preparation
 

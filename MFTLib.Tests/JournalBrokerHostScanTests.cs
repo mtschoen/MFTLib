@@ -16,7 +16,7 @@ public partial class JournalBrokerHostScanTests
     public TestContext TestContext { get; set; } = null!;
 
     static MftRecord ScanRecord(ulong recordNumber, string name, ushort flags = 1) =>
-        new(recordNumber, 5, new MftRecordFields(flags, FileAttributes.Archive, 100), name);
+        new(recordNumber, 5, new MftRecordFields(flags, FileAttributes.Archive, 100, RowWriting.KnownFileTime), name);
 
     async Task<List<BrokerFrame>> ScanFramesAsync(HostChannelHarness harness, char drive = 'C',
         string? sectionName = null)

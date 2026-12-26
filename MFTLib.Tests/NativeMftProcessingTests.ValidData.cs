@@ -103,6 +103,7 @@ public partial class NativeMftProcessingTests
     // carries its serial number too, but its own length still bounds it.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void ParseMFTRecords_ImageStoredOnTheVolumeItWasTakenFrom_KeepsItsOwnValidData()
     {
         if (!OperatingSystem.IsWindows())

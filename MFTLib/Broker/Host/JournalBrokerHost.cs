@@ -52,7 +52,7 @@ sealed partial class JournalBrokerHost
             channel.Pipe.WaitingOnVolume();
             var tip = _volumeAccess.QueryCursor(volume);
             var effectiveSince = since.JournalIdentifier == 0 ? tip : since;
-            var caughtUpReported = ReachedWatchTip(effectiveSince, tip);
+            var caughtUpReported = ReachedTip(effectiveSince, tip);
 
             // While diagnostics are enabled, drop the diagnostics logs' own journal entries: each
             // shipped frame is logged, the log write produces a USN record, and that record would
@@ -88,7 +88,7 @@ sealed partial class JournalBrokerHost
                         cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!caughtUpReported && ReachedWatchTip(cursor, tip))
+                if (!caughtUpReported && ReachedTip(cursor, tip))
                 {
                     await channel.Pipe.WriteFrameAsync(new CaughtUpFrame(), cancellationToken)
                         .ConfigureAwait(false);
@@ -109,7 +109,7 @@ sealed partial class JournalBrokerHost
     }
 
     // USN offsets from different journal generations are not comparable.
-    static bool ReachedWatchTip(UsnJournalCursor cursor, UsnJournalCursor tip) =>
+    static bool ReachedTip(UsnJournalCursor cursor, UsnJournalCursor tip) =>
         cursor.JournalIdentifier == tip.JournalIdentifier && cursor.NextUsn >= tip.NextUsn;
 
     // A failed cached-cursor startup gets rescan wording only when the journal now proves that

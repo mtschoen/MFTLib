@@ -92,7 +92,7 @@ public partial class JournalBrokerHostScanTests
         Assert.AreEqual(32768L, loss.JournalSettings.MaximumSize);
         Assert.AreEqual(4000L, loss.BytesBehind);
         Assert.AreEqual(12288L, loss.SizeThatWouldHaveRetained);
-        Assert.AreEqual(1, cursorQueries, "The host must not query a fresh cursor after a failed catch-up.");
+        Assert.AreEqual(2, cursorQueries, "One query arms the scan and one sets the catch-up target; none follows the failure.");
     }
 
     [TestMethod]
@@ -166,8 +166,10 @@ public partial class JournalBrokerHostScanTests
     {
         using var journal = JournalIsolation.OverrideJournalWindow(_ => null);
         var tip = new UsnJournalCursor(7, 1500);
+        var cursorQueries = 0;
         var host = BrokerHostFactory.Create(new()
         {
+            QueryCursor = _ => Interlocked.Increment(ref cursorQueries) == 1 ? Armed : tip with { NextUsn = 1600 },
             ScanVolume = (_, _, _, _, _, _) => [[BrokerHostFactory.Record(5, ".", 3)]],
             ReadJournal = (_, _, _) => ([JournalEntries.Create(20, 1200, "file.txt")], tip),
             QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation

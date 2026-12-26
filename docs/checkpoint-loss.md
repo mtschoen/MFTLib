@@ -47,7 +47,7 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       three; the count persists across operations, so a rescan after exhaustion gets one attempt. A recovery
       also stops retrying once no view requests the watch.
       At exhaustion, public `RescanAsync` returns `RootOperationOutcome.Failed` for that root
-      with the last `JournalCatchUpLostException` in `RootOperationResult.Failure`. Its
+      with the last `JournalCatchUpLostException` in `RootOperationResult.Exception`. Its
       complete block stays queryable, but a watch start fails and retains the watch request
       until a successful rescan. Each proven attempt raises `WatchFaultKind.CatchUpLost` to requesting views.
       A catch-up failure the journal cannot prove is an ordinary failed scan and carries no report.

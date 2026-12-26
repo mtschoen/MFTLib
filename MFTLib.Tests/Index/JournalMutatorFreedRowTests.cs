@@ -185,11 +185,11 @@ public class JournalMutatorFreedRowTests
     static void WriteFreedHierarchy(MutatorFixture fixture)
     {
         var freedDirectory = new MftRecord(FreedRow, 6,
-            new MftRecordFields(2, FileAttributes.Directory, 0, 0, 14), "freed-dir");
+            new MftRecordFields(2, FileAttributes.Directory, 0, RowWriting.KnownFileTime, 14), "freed-dir");
         var directChild = new MftRecord(DirectChildRow, FreedRow,
-            new MftRecordFields(2, FileAttributes.Directory, 0, 0, 14, 13), "child-dir");
+            new MftRecordFields(2, FileAttributes.Directory, 0, RowWriting.KnownFileTime, 14, 13), "child-dir");
         var deeperChild = new MftRecord(DeeperChildRow, DirectChildRow,
-            new MftRecordFields(0, FileAttributes.Archive, 10, 0, 14, 13), "deeper.txt");
+            new MftRecordFields(0, FileAttributes.Archive, 10, RowWriting.KnownFileTime, 14, 13), "deeper.txt");
 
         RowWriting.WriteBatches(new BlockWriter(fixture.Block),
             [[freedDirectory, directChild, deeperChild]],
@@ -199,7 +199,7 @@ public class JournalMutatorFreedRowTests
     // The freed record hangs under "documents" (row 6) and verifies against it unless parentSequence says otherwise.
     static void WriteFreedRow(MutatorFixture fixture, ushort parentSequence = 0)
     {
-        var freed = new MftRecord(FreedRow, 6, new MftRecordFields(0, FileAttributes.Archive, 10, 0, 4,
+        var freed = new MftRecord(FreedRow, 6, new MftRecordFields(0, FileAttributes.Archive, 10, RowWriting.KnownFileTime, 4,
             parentSequence), "freed.txt");
         RowWriting.WriteBatches(new BlockWriter(fixture.Block), [[freed]],
             new MftScanOptions { IncludeFreed = true }, CancellationToken.None);

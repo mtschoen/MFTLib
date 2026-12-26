@@ -94,7 +94,7 @@ public class WatchFailureObservationTests
                 Assert.AreSame(fault.Exception, late);
                 var lateSingle = await index.WaitForCatchUpAsync(token);
                 Assert.AreEqual(RootOperationOutcome.Failed, lateSingle.Outcome);
-                Assert.AreSame(fault.Exception, lateSingle.Failure);
+                Assert.AreSame(fault.Exception, lateSingle.Exception);
             }
 
             var stopped = await RootResultAssertions.FailureAsync<BrokerChannelLostException>(

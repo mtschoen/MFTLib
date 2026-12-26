@@ -361,10 +361,10 @@ public sealed partial class MftBlockRowWriterFreedTests : IDisposable
     static MftRecord Live(ulong recordNumber, ulong parent, string name, ushort sequence, ushort parentSequence,
         bool isDirectory = false) =>
         new(recordNumber, parent, new MftRecordFields((ushort)(isDirectory ? 3 : 1),
-            isDirectory ? FileAttributes.Directory : FileAttributes.Normal, 0, 0, sequence, parentSequence), name);
+            isDirectory ? FileAttributes.Directory : FileAttributes.Normal, 0, RowWriting.KnownFileTime, sequence, parentSequence), name);
 
     static MftRecord Freed(ulong recordNumber, ulong parent, string name, ushort sequence, ushort parentSequence,
         bool isDirectory = false) =>
         new(recordNumber, parent, new MftRecordFields((ushort)(isDirectory ? 2 : 0),
-            isDirectory ? FileAttributes.Directory : FileAttributes.Normal, 0, 0, sequence, parentSequence), name);
+            isDirectory ? FileAttributes.Directory : FileAttributes.Normal, 0, RowWriting.KnownFileTime, sequence, parentSequence), name);
 }

@@ -17,8 +17,8 @@ sealed partial class JournalBrokerHost
     // journal proves the armed cursor lost - or Error at any point. A cancelled scan (its pipe closed, or the session
     // ended) writes nothing more. The progress frames are Scanning samples, then one Indexing sample once every row
     // is written. The pipe publishes Queued while admission waits, WaitingOnVolume around the cursor's volume open,
-    // and Processing per parse chunk, per written slice, per flushed block range and per bounded catch-up read, so a
-    // long scan keeps restarting its progress clock.
+    // and Processing per parse chunk, per written slice, per flushed block range, around the catch-up target's query
+    // (which opens the volume) and per bounded catch-up read, so a long scan keeps restarting its progress clock.
     async Task RunScanAsync(VolumeChannel channel, ArmAndScanFrame request, IBlockSectionWriter? blockSectionWriter,
         CancellationToken cancellationToken)
     {
@@ -204,15 +204,28 @@ sealed partial class JournalBrokerHost
             cancellationToken).ConfigureAwait(false);
     }
 
-    // Reads from the armed cursor in calls of at most CatchUpBufferReadsPerCall buffers,
-    // republishing progress after each advancing call, until an empty read at the tip.
-    // The live watch replays these entries from the armed cursor. A throwing read or
-    // entries without advancement ends catch-up; the caller classifies the journal loss.
+    // Reads from the armed cursor to a fixed target: the journal's tip, queried once after the block is
+    // written. The tip moves while catch-up reads, so waiting for a read that finds nothing new could hold a
+    // finished scan open for as long as the volume stays busy. Three invariants make the target safe:
+    //   - Every change the scan could have missed lies between the armed cursor and the target, because the
+    //     cursor is armed before the scan starts and the target is queried after it ends.
+    //   - Nothing is applied here: the entries are discarded, and the watch starts from the armed cursor in
+    //     the block's header, not from the target. It delivers a change on either side of the target once.
+    //   - Success proves only that the journal held the armed cursor when catch-up began reading. The first
+    //     read always runs, even when the target equals the armed cursor, because that read is the proof. A
+    //     later trim that overtakes catch-up's own position fails its next read; one that passes only the armed
+    //     cursor is reported by the watch.
+    // Reads are calls of at most CatchUpBufferReadsPerCall buffers, republishing progress after each advancing
+    // call. A read that finds nothing new also ends catch-up. A throwing query or read, or entries without
+    // advancement, fails it; the caller classifies the journal loss.
     void CatchUp(VolumeChannel channel, UsnJournalCursor armed, CancellationToken cancellationToken)
     {
         channel.Pipe.Processing(CatchUpStep);
+        cancellationToken.ThrowIfCancellationRequested();
+        var target = _volumeAccess.QueryCursor(channel.Volume);
+        channel.Pipe.Processing(CatchUpStep);
         var cursor = armed;
-        while (true)
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (chunk, updated) = _volumeAccess.ReadJournal(channel.Volume, cursor, CatchUpBufferReadsPerCall);
@@ -229,7 +242,7 @@ sealed partial class JournalBrokerHost
 
             cursor = updated;
             channel.Pipe.Processing(CatchUpStep);
-        }
+        } while (!ReachedTip(cursor, target));
     }
 
     // The failure is never classified from the exception: the journal read throws the same

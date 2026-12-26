@@ -89,7 +89,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         var result = await index.ReadInlineContentAsync(entries, _ => Interlocked.Increment(ref calls),
             CancellationToken.None);
 
-        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Failure?.ToString());
+        Assert.AreEqual(RootOperationOutcome.Succeeded, result.Outcome, result.Exception?.ToString());
         Assert.AreEqual(entries.Count, calls);
     }
 
