@@ -12,15 +12,12 @@ namespace MFTLib.Tests;
 public partial class BenchmarkRunnerTests
 {
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // only Windows makes FileShare.None refuse another read handle
+    [TestCategory("OsSpecific")]
     [DataRow(true)]
     [DataRow(false)]
     public async Task Compare_UnreadableReportFile_ReturnsOneAndNamesTheSide(bool beforeIsLocked)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("FileShare.None does not prevent another read handle on this platform.");
-        }
-
         var before = Path.Combine(_directory, "before.txt");
         var after = Path.Combine(_directory, "after.txt");
         await File.WriteAllTextAsync(before, ScenarioReport("1.000"), TestContext.CancellationToken);

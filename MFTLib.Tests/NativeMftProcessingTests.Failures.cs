@@ -123,6 +123,7 @@ public partial class NativeMftProcessingTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void ReadPlatformBytes_WriteOnlyHandle_ReturnsFailure()
     {
         using var file = new TempFile();
@@ -136,6 +137,7 @@ public partial class NativeMftProcessingTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void WritePlatformBytes_ReadOnlyHandle_ReturnsFailure()
     {
         using var file = new TempFile();

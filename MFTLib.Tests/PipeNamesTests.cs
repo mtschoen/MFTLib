@@ -13,6 +13,7 @@ public sealed class PipeNamesTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task UniqueLocal_UnderAnEightyByteTempRoot_ServesARealConnection()
     {
         await WithTempRootAsync(80, async root =>
@@ -32,6 +33,7 @@ public sealed class PipeNamesTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     [DataRow(false)]
     [DataRow(true)]
     public async Task OverBudgetTempRoot_FailsInSetupWithTheLimitNamed(bool local)
@@ -47,6 +49,7 @@ public sealed class PipeNamesTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public void BrokerFrameName_OverBudgetTempRoot_ThrowsWithTheMeasuredBudget()
     {
         var root = "/" + new string('x', 83);
@@ -59,6 +62,7 @@ public sealed class PipeNamesTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public void BrokerFrameName_TempRootAtTheLimit_PassesBudgetCheck()
     {
         var root = "/" + new string('x', 82);

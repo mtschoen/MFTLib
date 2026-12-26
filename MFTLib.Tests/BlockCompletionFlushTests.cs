@@ -36,6 +36,7 @@ public sealed class BlockCompletionFlushTests : IDisposable
     // Opening by name does not inherit the client's delete-on-close flag, so the request carries it.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     [DataRow(true, false, DisplayName = "uncached client block is not flushed")]
     [DataRow(false, true, DisplayName = "cached client block is flushed and left for the client to mark")]

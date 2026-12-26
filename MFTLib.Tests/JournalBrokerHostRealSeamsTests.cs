@@ -135,15 +135,11 @@ public partial class JournalBrokerHostRealSeamsTests
 
     // Scans volume C through the default host over a raw ArmAndScan frame and returns every frame
     // the volume pipe carried. The default host reads the catch-up journal through the real seam.
+    // Every caller is a Windows test: a host scan sizes its chunks from FSCTL_GET_NTFS_VOLUME_DATA.
     // A test whose parse is parked on a gate passes whenParsing to read the pipe up to that point and release it.
     async Task<List<BrokerFrame>> ServeDefaultScanAsync(RecordingBlockSectionWriter writer, long armedNextUsn,
         Func<Stream, Task>? whenParsing = null)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("Host scans size their chunks from FSCTL_GET_NTFS_VOLUME_DATA, which requires Windows.");
-        }
-
         MockVolumeRecordSize();
         // The first bounded read advances 100 USNs past the armed cursor; the journal tip stays
         // there, so the next read returns the cursor unchanged and catch-up ends.

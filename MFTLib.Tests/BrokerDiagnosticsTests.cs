@@ -192,6 +192,7 @@ public sealed partial class BrokerDiagnosticsTests : IDisposable
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public async Task Log_DifferentRoles_HeldFileDoesNotDropOtherRoleRecords()
     {
         BrokerDiagnostics.Enable("ui", _temporaryRoot);

@@ -35,6 +35,7 @@ public class PlatformVolumeSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     [DataRow(@"Q:\mount\", null, DriveType.Unknown, null, true, DisplayName = "Unlettered mount point")]
     [DataRow(@"Q:\", @"Q:\", DriveType.Network, null, true, DisplayName = "Network drive")]
@@ -166,6 +167,7 @@ public class PlatformVolumeSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void TryReadVolumeSerial_AnInvalidHandleReportsUnknownSerial()
     {
         using var invalid = new SafeFileHandle(IntPtr.Zero, ownsHandle: false);
@@ -178,6 +180,7 @@ public class PlatformVolumeSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Read_ResolvesTheRootsVolumeSerialThroughTheSeamOnce()
     {
         using var temp = new TempDirectory("mftlib-volume-serial");
@@ -200,6 +203,7 @@ public class PlatformVolumeSerialTests
     [DataRow(ProducerSelection.Automatic, MftUnavailableReason.VolumeNotReady)]
     [DataRow(ProducerSelection.WalkOnly, null)]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Read_NtfsSerialRefusal_WalksWithoutCachingAndDeclinesCacheOnlyOpen(
         ProducerSelection producer, MftUnavailableReason? expectedReason)
@@ -278,6 +282,7 @@ public class PlatformVolumeSerialTests
     /// </summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public void Read_OnALocalNtfsVolume_ResolvesTheSerialTheNtfsVolumeDataReports()
     {

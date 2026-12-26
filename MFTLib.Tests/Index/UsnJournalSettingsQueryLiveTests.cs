@@ -43,6 +43,7 @@ public class UsnJournalSettingsQueryLiveTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Query_OnRealVolume_ReturnsSettingsUnelevated()
     {
         var settings = UsnJournalSettingsQuery.Query('C');
@@ -55,6 +56,7 @@ public class UsnJournalSettingsQueryLiveTests
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Query_NonWindowsHost_ThrowsPlatformNotSupported()
     {
         Assert.ThrowsExactly<PlatformNotSupportedException>(() => UsnJournalSettingsQuery.Query('C'));
@@ -62,6 +64,7 @@ public class UsnJournalSettingsQueryLiveTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Query_ForADriveLetterThatDoesNotExist_ThrowsIOExceptionNamingTheRoot()
     {
         var missing = Enumerable.Range('D', 'Z' - 'D' + 1)

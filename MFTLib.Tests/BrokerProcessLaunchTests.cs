@@ -124,17 +124,13 @@ public class BrokerProcessLaunchTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [DataRow(@"\\server\share\logs")]
     [DataRow(@"\\.\NUL\logs")]
     [DataRow(@"\\?\UNC\server\share\logs")]
     public async Task LaunchAsync_DiagnosticsLogOnNonLocalRoot_ThrowsBeforeLaunchingAnything(string logDirectory)
     {
-        PipeNames.RequireBrokerFrameWithinBudget();
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Inconclusive("The drive-letter rule applies on Windows only.");
-        }
-
         BrokerDiagnostics.Enable("client", logDirectory);
         try
         {
@@ -199,6 +195,7 @@ public class BrokerProcessLaunchTests
     // Genuinely Windows-only: the client creates a real named block section, which only Windows supports.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     [DataRow(true, DisplayName = "uncached block")]
     [DataRow(false, DisplayName = "cached block")]

@@ -41,7 +41,6 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void QueryUsnJournal_NoInjection_FallsThroughToRealDeviceIoControl()
     {
         // With no scripted reply the query reaches the real DeviceIoControl on the fake handle,

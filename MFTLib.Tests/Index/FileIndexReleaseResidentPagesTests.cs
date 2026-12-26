@@ -170,6 +170,7 @@ public sealed partial class FileIndexReleaseResidentPagesTests : IndexTreeTestBa
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public unsafe void ReleaseResidentPages_RemovesTheViewFromTheWorkingSet()
     {
         var block = _index!.CurrentBlock!.Block;

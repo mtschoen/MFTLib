@@ -255,6 +255,7 @@ public class BrokerDiagnosticsLogFilterTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void ResolveFileReference_RealFile_MatchesThatFilesJournalEntries()
     {
@@ -301,6 +302,7 @@ public class BrokerDiagnosticsLogFilterTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void TryGetVolume_ForARelativePath_ResolvesAgainstTheCurrentDrive()
     {
@@ -339,6 +341,7 @@ public class BrokerDiagnosticsLogFilterTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void TryGetVolume_ForAPathBeyondTheWindowsLengthLimit_ReturnsFalse()
     {
         // Longer than a Win32 UNICODE_STRING, without a drive prefix that skips normalization.

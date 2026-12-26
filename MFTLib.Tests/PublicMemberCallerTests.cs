@@ -122,18 +122,12 @@ public class PublicMemberCallerTests
             .OrderBy(member => member.Display, StringComparer.Ordinal)];
 
     /// <summary>
-    ///     The sample assemblies the full gate reads. Off Windows the Watch sample is not built, so the gate is
-    ///     Inconclusive there; on Windows a missing Watch assembly is a failure, never a skip.
+    ///     The sample assemblies the full gate reads. A missing Watch assembly is a failure, never a skip.
     /// </summary>
-    static string[] GateSamplePaths(bool isWindows, string baseDirectory)
+    static string[] GateSamplePaths(string baseDirectory)
     {
-        if (!isWindows)
-        {
-            Assert.Inconclusive($"{WatchSample} is built on Windows only; the caller gate is enforced there.");
-        }
-
         var watchPath = Path.Combine(baseDirectory, WatchSample);
-        Assert.IsTrue(File.Exists(watchPath), $"The caller gate needs {watchPath} on Windows, and it is missing.");
+        Assert.IsTrue(File.Exists(watchPath), $"The caller gate needs {watchPath}, and it is missing.");
         return [Path.Combine(baseDirectory, DirectSample), watchPath];
     }
 
@@ -147,9 +141,11 @@ public class PublicMemberCallerTests
         string.Join(Environment.NewLine, members.Select(member => "  " + member.Display));
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void EveryPublicMember_HasASampleOrReasonedConsumerCaller()
     {
-        var samplePaths = GateSamplePaths(OperatingSystem.IsWindows(), AppContext.BaseDirectory);
+        var samplePaths = GateSamplePaths(AppContext.BaseDirectory);
         var surface = ReadSurface(LibraryPath);
         AssertNoOutOfScopeTypes(surface);
         var references = CollectReferences(samplePaths);
@@ -384,14 +380,13 @@ public class PublicMemberCallerTests
     }
 
     [TestMethod]
-    public void TheGate_FailsOnWindowsWhenTheWatchSampleIsMissing()
+    public void TheGate_FailsWhenTheWatchSampleIsMissing()
     {
         using var absentDirectory = new TempDirectory("mftlib-absent", create: false);
         var absent = absentDirectory.Path;
 
-        var failure = Assert.ThrowsExactly<AssertFailedException>(() => GateSamplePaths(true, absent));
+        var failure = Assert.ThrowsExactly<AssertFailedException>(() => GateSamplePaths(absent));
         Assert.Contains(Path.Combine(absent, WatchSample), failure.Message);
-        Assert.ThrowsExactly<AssertInconclusiveException>(() => GateSamplePaths(false, absent));
     }
 
     [TestMethod]

@@ -22,6 +22,7 @@ public class NtfsVolumeInformationAdminTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")] // NtfsVolumeInformation.Query is Windows-only (FSCTL_GET_NTFS_VOLUME_DATA)
     public void Query_SystemRoot_ReturnsPlausibleMftSizing()
     {

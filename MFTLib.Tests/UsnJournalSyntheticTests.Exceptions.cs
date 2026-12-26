@@ -8,7 +8,6 @@ namespace MFTLib.Tests;
 public partial class UsnJournalSyntheticTests
 {
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [TestCategory("DumpFile")]
     [DataRow(false)]
     [DataRow(true)]
@@ -32,7 +31,6 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [TestCategory("DumpFile")]
     [DataRow(false)]
     [DataRow(true)]

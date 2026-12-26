@@ -251,6 +251,7 @@ public sealed class WatchHostModeTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_BrokerSessionCannotBeCreated_ReturnsOneAndNeverReportsCompletion()
     {
         var lines = new List<string>();
@@ -268,6 +269,7 @@ public sealed class WatchHostModeTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_ElevationStatusOffWindows_EnumeratesNoDrivesAndReportsTheProcess()
     {
         using var attended = new UnattendedEnvironmentScope(null);
@@ -287,6 +289,7 @@ public sealed class WatchHostModeTests : IDisposable
 
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void Run_NoNamedRootsOffWindows_EnumeratesNoDrivesAndExitsOne()
     {
         var lines = new List<string>();

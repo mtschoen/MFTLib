@@ -29,6 +29,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task Read_WhenTheHostsVolumeSharesOnlyTheLowHalfOfTheBlocksSerial_FailsBeforeAnyAnswer()
     {
@@ -70,6 +71,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
     public async Task ReadFileNames_ResolvesHardLinkChangesFromTheOpenedVolume()
     {

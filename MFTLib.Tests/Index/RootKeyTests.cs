@@ -37,6 +37,7 @@ public class RootKeyTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void FromDirectory_VolumeRoot_SelectsVolumeCase()
     {
         var key = RootKey.FromDirectory("c:/");
@@ -49,6 +50,7 @@ public class RootKeyTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
     public void FromDirectory_Directory_NormalizesTrailingAndMixedSeparators()
     {
         var key = RootKey.FromDirectory("C:\\parent/child\\");
