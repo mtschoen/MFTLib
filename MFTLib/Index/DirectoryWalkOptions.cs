@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MFTLib.NativeInterop;
 
 namespace MFTLib.Index;
 
@@ -29,8 +30,8 @@ public sealed record DirectoryWalkOptions
 
     /// <summary>
     ///     Fully qualified directory paths that are recorded but not entered. A directory is pruned when its
-    ///     full path equals one of these once separators, relative segments and a trailing separator are resolved, so
-    ///     everything beneath it is skipped too. Names compare as spelled: on Windows <c>C:\x\dir </c> with its final
+    ///     full path equals one of these once separators, relative segments, a trailing separator and
+    ///     existing 8.3 names are resolved, so everything beneath it is skipped too. Names compare as spelled: on Windows <c>C:\x\dir </c> with its final
     ///     space prunes that folder, not its sibling <c>dir</c>, with or without the extended-length prefix
     ///     (<c>\\?\C:\x\dir </c>).
     ///     For an aliased root, a path at or under the configured root is rebased onto the resolved root;
@@ -109,8 +110,9 @@ public sealed record DirectoryWalkOptions
     internal static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     /// <summary>
-    ///     <see cref="NormalizePath" /> for a path whose names must stay as spelled: on Windows it resolves separators and
-    ///     relative segments alone, and keeps the spaces and periods that <see cref="Path.GetFullPath(string)" /> drops.
+    ///     <see cref="NormalizePath" /> for a path whose names must stay as spelled: on Windows it resolves separators,
+    ///     relative segments and existing 8.3 names, and keeps the spaces and periods that
+    ///     <see cref="Path.GetFullPath(string)" /> drops.
     /// </summary>
     static string ResolveLiterally(string path)
     {
@@ -134,7 +136,18 @@ public sealed record DirectoryWalkOptions
             }
         }
 
-        return Path.TrimEndingDirectorySeparator(Path.Join(Path.GetFullPath(root), string.Join('\\', names)));
+        var resolved = Path.GetFullPath(root);
+        foreach (var name in names)
+        {
+            resolved = Path.Join(resolved, name);
+            if (name.Contains('~') &&
+                HandleBoundFile.LongPathOf(PlatformFinalPath.ToHostPath(resolved)) is { } longPath)
+            {
+                resolved = PlatformFinalPath.StripDosPrefix(longPath);
+            }
+        }
+
+        return Path.TrimEndingDirectorySeparator(resolved);
     }
 
     static string[] AdmitNames(IReadOnlyCollection<string>? names)

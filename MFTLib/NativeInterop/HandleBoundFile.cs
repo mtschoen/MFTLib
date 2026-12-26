@@ -44,6 +44,31 @@ static partial class HandleBoundFile
     }
 
     /// <summary>
+    ///     <paramref name="path" /> with every 8.3 name replaced by the long name it stands for, or null when Windows
+    ///     cannot read them, as for a path that does not exist.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static unsafe string? LongPathOf(string path)
+    {
+        var buffer = new char[path.Length + 256];
+        while (true)
+        {
+            uint length;
+            fixed (char* start = buffer)
+            {
+                length = GetLongPathNameW(path, start, (uint)buffer.Length);
+            }
+
+            if (length <= buffer.Length)
+            {
+                return length == 0 ? null : new string(buffer, 0, (int)length);
+            }
+
+            buffer = new char[length];
+        }
+    }
+
+    /// <summary>
     ///     The normalized final path of the open file, with every junction and symbolic link resolved, in its
     ///     <c>\\?\</c> form.
     /// </summary>
@@ -110,6 +135,11 @@ static partial class HandleBoundFile
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool GetFileInformationByHandleEx(
         SafeFileHandle file, int informationClass, void* information, uint bufferSize);
+
+    [WindowsOnlyLibraryImport]
+    [LibraryImport("kernel32.dll", EntryPoint = "GetLongPathNameW", SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint GetLongPathNameW(string shortPath, char* longPath, uint capacity);
 
     [WindowsOnlyLibraryImport]
     [LibraryImport("kernel32.dll", EntryPoint = "GetVolumePathNameW", SetLastError = true,

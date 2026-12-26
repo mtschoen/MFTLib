@@ -112,6 +112,42 @@ public sealed partial class LiteralPathWalkTests
         Assert.AreSequenceEqual(expected, entered.Order(StringComparer.Ordinal));
     }
 
+    // {0} stands for the short name Windows gave "a long directory name".
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow("", "{0}", "")]
+    [DataRow("", @"{0}\inner", @"|\dir|\dir ")]
+    [DataRow("{0}", @"{0}\inner", @"|\dir|\dir ")]
+    [DataRow("", @"{0}\dir ", @"|\dir|\inner")]
+    public async Task PrunedPath_ExpandsAShortNameAsTheRootDoes(string root, string pruned, string entered)
+    {
+        const string longName = "a long directory name";
+        using var tree = new LiteralFolderTree(longName, longName + @"\inner", longName + @"\dir", longName + @"\dir ");
+        var shortName = ShortNameOf(tree.Rendered(longName));
+        if (shortName == longName)
+        {
+            Assert.Inconclusive("The volume of the temporary directory creates no 8.3 names.");
+        }
+
+        var prefix = tree.Rendered(longName);
+        string[] expected = entered.Length == 0
+            ? []
+            : [.. entered.Split('|').Select(folder => $@"{prefix}{folder}\{LiteralFolderTree.FileName}").Order(StringComparer.Ordinal)];
+        var options = Options(Path.Join(tree.Parent, root.Replace("{0}", shortName, StringComparison.Ordinal))) with
+        {
+            DirectoryWalk = new DirectoryWalkOptions
+            {
+                PrunedDirectoryPaths = [tree.Rendered(pruned.Replace("{0}", shortName, StringComparison.Ordinal))]
+            }
+        };
+
+        await using var index = await FileIndex.OpenAsync(options, Token);
+
+        var found = index.Search(new SearchQuery(null) { IsDirectory = false }, Token).Select(entry => entry.Path);
+        Assert.AreSequenceEqual(expected, found.Order(StringComparer.Ordinal));
+    }
+
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
@@ -141,6 +177,17 @@ public sealed partial class LiteralPathWalkTests
             $"GetVolumeNameForVolumeMountPointW failed: {Marshal.GetLastPInvokeError()}");
         return new string(name, 0, Array.IndexOf(name, '\0'));
     }
+
+    static string ShortNameOf(string path)
+    {
+        var shortPath = new char[1024];
+        var length = GetShortPathNameW(path, shortPath, (uint)shortPath.Length);
+        Assert.IsGreaterThan(0u, length, $"GetShortPathNameW failed: {Marshal.GetLastPInvokeError()}");
+        return Path.GetFileName(new string(shortPath, 0, (int)length));
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint GetShortPathNameW(string longPath, [Out] char[] shortPath, uint capacity);
 
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
