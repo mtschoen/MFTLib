@@ -23,12 +23,14 @@ export GIT_CEILING_DIRECTORIES="$scratch"
 capture="$scratch/capture"
 
 # Reads a captured file into the named variable, dropping trailing newlines as a command substitution does.
+# The assignment is printf -v, not a name reference: macOS ships bash 3.2, which has none.
 read_capture() {
-    local -n read_target="$1"
-    IFS= read -r -d '' read_target < "$2" || true
-    read_target="${read_target%"${read_target##*[!$'\n']}"}"
+    local captured_text=''
+    IFS= read -r -d '' captured_text < "$2" || true
+    captured_text="${captured_text%"${captured_text##*[!$'\n']}"}"
+    printf -v "$1" '%s' "$captured_text"
 }
-# Variables that only read_capture assigns, through its name reference.
+# Variables that only read_capture assigns, by name.
 cli_output='' git_calls='' emitted_outputs='' file_text=''
 
 # Sets line_count to the number of lines of $1 equal to $2 (grep -cx).
