@@ -56,8 +56,8 @@ public sealed record DirectoryWalkOptions
     public bool PruneDotDirectories { get; init; }
 
     /// <summary>
-    ///     Rejects options the walk cannot honour and returns a private copy whose paths are normalized, so the
-    ///     index never re-evaluates or shares the caller's collections.
+    ///     Rejects options the walk cannot honour and returns a private copy of the caller's collections, so the
+    ///     index never re-evaluates or shares them.
     /// </summary>
     /// <param name="walk">The options from <see cref="FileIndexOptions.DirectoryWalk" />.</param>
     /// <returns>The admitted copy.</returns>
@@ -85,7 +85,8 @@ public sealed record DirectoryWalkOptions
     }
 
     /// <summary>
-    ///     The admitted pruned paths at or under <paramref name="configuredRoot" />, rebased onto the resolved
+    ///     The admitted pruned paths at or under <paramref name="configuredRoot" />, resolved alongside
+    ///     <paramref name="configuredRoot" /> against the current file system and rebased onto the resolved
     ///     <paramref name="rootDirectory" /> so an alias root keeps the consumer's configured-root paths.
     /// </summary>
     /// <param name="configuredRoot">The root key the consumer configured.</param>
@@ -100,7 +101,7 @@ public sealed record DirectoryWalkOptions
         var configuredWithSeparator = Path.EndsInDirectorySeparator(configured) ? configured : configured + Path.DirectorySeparatorChar;
         var comparison = DirectoryPathPolicy.Comparison;
         return [.. PrunedDirectoryPaths
-            .Select(PlatformFinalPath.StripDosPrefix)
+            .Select(path => PlatformFinalPath.StripDosPrefix(ResolveLiterally(path)))
             .Where(path => string.Equals(path, configured, comparison) || path.StartsWith(configuredWithSeparator, comparison))
             .Select(path => path.Length <= configuredWithSeparator.Length
                 ? root
@@ -275,7 +276,7 @@ public sealed record DirectoryWalkOptions
                     nameof(paths));
             }
 
-            copy.Add(ResolveLiterally(path));
+            copy.Add(path);
         }
 
         return [.. copy];

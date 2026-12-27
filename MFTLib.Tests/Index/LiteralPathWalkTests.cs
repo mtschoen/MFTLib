@@ -268,6 +268,76 @@ public sealed partial class LiteralPathWalkTests
         Assert.AreSequenceEqual(expected is null ? [] : [expected], within);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(false, DisplayName = "Unprefixed short root")]
+    [DataRow(true, DisplayName = "Prefixed short root")]
+    public async Task PrunedPath_BeneathAShortNamedRootCreatedAfterAdmission_IsApplied(bool isExtended)
+    {
+        const string longName = "a long directory name";
+        using var temp = new TempDirectory("mftlib-absent-short");
+        var parent = PlatformFinalPath.Resolve(temp.Path).Path ?? temp.Path;
+        var longRoot = Path.Combine(parent, longName);
+        Directory.CreateDirectory(longRoot);
+        var shortName = ShortNameOf(longRoot);
+        if (shortName == longName)
+        {
+            Assert.Inconclusive("The volume of the temporary directory creates no 8.3 names.");
+        }
+
+        Directory.Delete(longRoot, recursive: true);
+        Assert.IsFalse(Directory.Exists(longRoot));
+
+        var shortRootPath = isExtended ? @"\\?\" + Path.Combine(parent, shortName) : Path.Combine(parent, shortName);
+        var prunedPath = shortRootPath + @"\inner";
+        var configuredRoot = RootKey.FromDirectory(shortRootPath);
+        var admitted = DirectoryWalkOptions.Admit(new DirectoryWalkOptions { PrunedDirectoryPaths = [prunedPath] });
+
+        var innerDirectory = Path.Combine(longRoot, "inner");
+        var keptDirectory = Path.Combine(longRoot, "kept");
+        Directory.CreateDirectory(innerDirectory);
+        Directory.CreateDirectory(keptDirectory);
+        await File.WriteAllTextAsync(Path.Combine(longRoot, LiteralFolderTree.FileName), "root", Token);
+        await File.WriteAllTextAsync(Path.Combine(innerDirectory, LiteralFolderTree.FileName), "inner", Token);
+        await File.WriteAllTextAsync(Path.Combine(keptDirectory, LiteralFolderTree.FileName), "kept", Token);
+        Assert.AreEqual(shortName, ShortNameOf(longRoot));
+
+        Assert.AreSequenceEqual([innerDirectory], admitted.PathsWithin(configuredRoot, longRoot));
+
+        using var block = TestBlocks.Create(slotCapacity: 64, namePoolCapacity: 4096);
+        var writer = new BlockWriter(block);
+        var producer = new WalkProducer(new WalkProducerOptions
+        {
+            Root = configuredRoot,
+            RootDirectory = longRoot,
+            DirectoryWalk = admitted,
+            DirectorySource = FileSystemDirectorySource.Instance
+        });
+        using (var lease = await WalkLimit.EnterAsync(Token))
+        {
+            producer.Produce(writer, progress: null, lease, Token);
+        }
+        writer.Complete(new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc), null, cancellationToken: Token);
+
+        var snapshot = new RootBlock(configuredRoot, block, rootDirectoryPath: longRoot);
+        try
+        {
+            Assert.IsNotNull(WalkLookupTestAccess.FindByPath([snapshot], Path.Combine(keptDirectory, LiteralFolderTree.FileName)));
+            Assert.IsNotNull(WalkLookupTestAccess.FindByPath([snapshot], innerDirectory));
+            Assert.IsNull(WalkLookupTestAccess.FindByPath([snapshot], Path.Combine(innerDirectory, LiteralFolderTree.FileName)));
+        }
+        finally
+        {
+            await snapshot.ReleaseNowAsync();
+        }
+
+        var longAdmitted = DirectoryWalkOptions.Admit(new DirectoryWalkOptions { PrunedDirectoryPaths = [innerDirectory] });
+        Assert.AreEqual(
+            ScanShape.ForWalk(longAdmitted, RootKey.FromDirectory(longRoot), longRoot),
+            ScanShape.ForWalk(admitted, configuredRoot, longRoot));
+    }
+
     static string VolumeGuidPath(string drive)
     {
         var name = new char[64];
