@@ -14,7 +14,7 @@ public sealed partial class FileIndex
 
             ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
             cancellationToken.ThrowIfCancellationRequested();
-            ConsumerStart start;
+            PendingStart pending;
             WatchRequest request;
             lock (StateLock)
             {
@@ -43,6 +43,7 @@ public sealed partial class FileIndex
                     request.HasSettledStart = true;
                     return Task.CompletedTask;
                 }
+                ConsumerStart start;
                 if (_consumerStart is null)
                 {
                     start = new ConsumerStart();
@@ -54,9 +55,10 @@ public sealed partial class FileIndex
                     start = _consumerStart;
                 }
 
-                request.PendingStarts.Add(start);
+                pending = new PendingStart(start, cancellationToken);
+                request.PendingStarts.Add(pending);
             }
-            return AwaitConsumerStartAsync(view, request, start, cancellationToken);
+            return AwaitConsumerStartAsync(view, request, pending);
         }
 
         async Task CompleteConsumerStartAsync(ConsumerStart start)
@@ -73,22 +75,23 @@ public sealed partial class FileIndex
             }
         }
 
-        async Task AwaitConsumerStartAsync(IndexView view, WatchRequest request, ConsumerStart start,
-            CancellationToken cancellationToken)
+        async Task AwaitConsumerStartAsync(IndexView view, WatchRequest request, PendingStart pending)
         {
+            var cancellationToken = pending.CancellationToken;
             CancellationTokenSource? wait = null;
             var released = false;
             try
             {
                 wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, view.DisposalToken);
-                await AwaitQueuedAsync(start.Task, wait.Token).ConfigureAwait(false);
+                await AwaitQueuedAsync(pending.Attempt.Task, wait.Token).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 wait.Token.ThrowIfCancellationRequested();
                 lock (StateLock)
                 {
-                    request.PendingStarts.Remove(start);
+                    request.PendingStarts.Remove(pending);
                     released = true;
                     // A sibling's request can carry the shared start to readiness after this one was stopped.
-                    if (!_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
+                    if (view.IsDisposed || !_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
                     {
                         throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
                     }
@@ -96,10 +99,12 @@ public sealed partial class FileIndex
                     request.HasSettledStart = true;
                 }
             }
-            catch (OperationCanceledException) when (wait is { IsCancellationRequested: true } && !IsClosing)
+            catch (OperationCanceledException) when (
+                (cancellationToken.IsCancellationRequested || view.IsDisposed || wait is { IsCancellationRequested: true }) &&
+                !IsClosing)
             {
                 released = true;
-                await WithdrawViewForDisposalAsync(view, request, start).ConfigureAwait(false);
+                await WithdrawViewForDisposalAsync(view, request, pending).ConfigureAwait(false);
                 throw;
             }
             finally
@@ -110,7 +115,7 @@ public sealed partial class FileIndex
                     // marking it changes nothing.
                     lock (StateLock)
                     {
-                        request.PendingStarts.Remove(start);
+                        request.PendingStarts.Remove(pending);
                         request.HasSettledStart = true;
                     }
                 }

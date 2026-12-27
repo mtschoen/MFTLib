@@ -136,7 +136,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       request with a sibling start pending, or on which any earlier start settled without cancelling (a failed or
       refused one included), stays, so a recovery or rescan still restarts the watch. An attempt that no pending start
       of a current request waits for when it takes the lifecycle gate ends there: it makes no source call and leaves a
-      recovery pausing between scans in place. An attempt that got past that check runs on for the request even when
+      recovery pausing between scans in place. That check reads each pending start's cancellation token and its view's
+      disposed flag under the state lock rather than waiting for cancellation or disposal cleanup to remove the entry.
+      An attempt that got past that check runs on for the request even when
       its last caller then cancels, and supersedes a recovery as any fresh start does. The scan's watch is wanted exactly
       while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
       `OperationCanceledException` and records nothing. A second start joins readiness without another source call and

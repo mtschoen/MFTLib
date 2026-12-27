@@ -13,8 +13,10 @@ public sealed partial class FileIndex
     /// </summary>
     internal sealed class WatchRequest
     {
-        /// <summary>The attempt each start still pending on this request waits for, one entry per start.</summary>
-        internal List<VolumeScan.ConsumerStart> PendingStarts { get; } = [];
+        /// <summary>
+        ///     The attempt and caller token each start still pending on this request waits with, one entry per start.
+        /// </summary>
+        internal List<VolumeScan.PendingStart> PendingStarts { get; } = [];
 
         /// <summary>
         ///     Whether any start on this request ended other than by cancellation, a failed or refused one included.
@@ -63,8 +65,9 @@ public sealed partial class FileIndex
         internal Task? WithdrawalDrain { get; set; }
         internal Exception? OutstandingFault { get; set; }
         internal long? OutstandingFaultGeneration { get; set; }
-        internal bool IsDisposed { get; private set; }
-        internal void MarkDisposedLocked() => IsDisposed = true;
+        bool _isDisposed;
+        internal bool IsDisposed => Volatile.Read(ref _isDisposed);
+        internal void MarkDisposedLocked() => Volatile.Write(ref _isDisposed, true);
         internal CancellationToken DisposalToken => Index.DisposalToken;
         Lock StateLock => Scan.StateLock;
         internal RootKey Root => Resolved.Root;

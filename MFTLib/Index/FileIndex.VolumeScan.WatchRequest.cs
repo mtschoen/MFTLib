@@ -28,15 +28,36 @@ public sealed partial class FileIndex
             public void Fail(Exception exception) => _completion.TrySetException(exception);
         }
 
+        internal readonly record struct PendingStart(ConsumerStart Attempt, CancellationToken CancellationToken);
+
         bool IsCurrentConsumerStartLocked([NotNullWhen(true)] ConsumerStart? start) =>
             AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
 
         /// <summary>
-        ///     Whether a start still pending on a current request waits for <paramref name="start" />. The caller
-        ///     holds <see cref="StateLock" />.
+        ///     Whether a start still pending on a current request waits for <paramref name="start" />, read from
+        ///     each pending start's cancellation token and its view's disposed flag directly under
+        ///     <see cref="StateLock" /> rather than waiting for cancellation or disposal cleanup to remove it.
         /// </summary>
-        bool IsAwaitedLocked(ConsumerStart start) =>
-            _requests.Values.Any(request => request.PendingStarts.Contains(start));
+        bool IsAwaitedLocked(ConsumerStart start)
+        {
+            foreach (var (view, request) in _requests)
+            {
+                if (view.IsDisposed)
+                {
+                    continue;
+                }
+
+                foreach (var pending in request.PendingStarts)
+                {
+                    if (ReferenceEquals(pending.Attempt, start) && !pending.CancellationToken.IsCancellationRequested)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>
         ///     Closes <paramref name="start" /> to later joiners. Called in the state-lock section that decides its
