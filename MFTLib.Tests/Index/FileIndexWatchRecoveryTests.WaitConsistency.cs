@@ -201,7 +201,9 @@ public partial class FileIndexWatchRecoveryTests
         await rescan.WaitAsync(TestContext.CancellationToken);
 
         var lost = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(() => wait.WaitAsync(TestContext.CancellationToken));
-        Assert.IsFalse(lost.IsRecoveryStopped);
+        var lossFault = CatchUpLossFaults(harness, 'T').Single();
+        Assert.AreSame(lost, lossFault.Exception);
+        Assert.IsTrue(lossFault.IsRecovering);
         Assert.AreEqual(1, harness.CatchUpLossStatuses('T').Single().Watch.ConsecutiveLostCatchUps);
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "the retry's block restarts the watch");
         await index.StopWatchingAsync(Token);

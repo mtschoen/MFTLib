@@ -67,9 +67,27 @@ public static class SyntheticNotifications
     /// <param name="kind">Which boundary raised the fault.</param>
     /// <param name="volume">The root the fault names.</param>
     /// <param name="exception">The exception behind the fault.</param>
+    /// <param name="isCatchUpRetried">
+    ///     For a <see cref="WatchFaultKind.CatchUpLost" /> fault carrying a
+    ///     <see cref="JournalCatchUpLostException" />, whether automatic recovery continues past the loss, which
+    ///     <see cref="WatchFault.IsRecovering" /> reports.
+    /// </param>
     /// <returns>The fault.</returns>
-    public static WatchFault CreateWatchFault(WatchFaultKind kind, VolumeKey volume, Exception exception) =>
-        new(kind, volume, exception);
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="isCatchUpRetried" /> is true for another kind or another exception type.
+    /// </exception>
+    public static WatchFault CreateWatchFault(WatchFaultKind kind, VolumeKey volume, Exception exception,
+        bool isCatchUpRetried = false)
+    {
+        if (kind == WatchFaultKind.CatchUpLost && exception is JournalCatchUpLostException loss)
+        {
+            return WatchFault.ForLostCatchUp(volume, loss, isCatchUpRetried);
+        }
+
+        return isCatchUpRetried
+            ? throw new ArgumentException("Only a lost catch-up is retried.", nameof(isCatchUpRetried))
+            : new WatchFault(kind, volume, exception);
+    }
 
     /// <summary>Builds a watch state change for a consumer event handler.</summary>
     /// <param name="volume">The root whose watch changed state.</param>
@@ -90,12 +108,9 @@ public static class SyntheticNotifications
         new(root, outcome, exception);
 
     /// <summary>Builds the exception a scan carries when it loses its journal catch-up.</summary>
-    /// <param name="recoveryStopped">Whether the scan operation stopped retrying at this loss.</param>
     /// <param name="message">What was lost and what happens next.</param>
     /// <returns>The exception.</returns>
-    public static JournalCatchUpLostException CreateJournalCatchUpLostException(bool recoveryStopped,
-        string message) =>
-        new(recoveryStopped, message);
+    public static JournalCatchUpLostException CreateJournalCatchUpLostException(string message) => new(message);
 
     /// <summary>
     ///     Builds the identity of one volume root. A fixture sets the readiness facts and verdict with a <c>with</c>

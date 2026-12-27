@@ -60,7 +60,9 @@ public partial class FileIndexCatchUpLossTests
         var atLoss = harness.CatchUpLossStatuses('T').Single();
         Assert.AreEqual(1, atLoss.Watch.ConsecutiveLostCatchUps);
         Assert.IsFalse(atLoss.Watch.IsRecoveryStopped);
-        Assert.IsFalse(lost.IsRecoveryStopped);
+        var lossFault = CatchUpLossFaults(harness, 'T').Single();
+        Assert.AreSame(lost, lossFault.Exception);
+        Assert.IsTrue(lossFault.IsRecovering);
         Assert.AreEqual(StandardCatchUpLoss('T'), atLoss.Watch.CheckpointLoss);
         Assert.AreEqual(WatchState.Recovering, stateSeenByHandler,
             "Recovering is published before the fault is raised");
@@ -90,11 +92,12 @@ public partial class FileIndexCatchUpLossTests
         var losses = CatchUpLosses(harness, 'T');
         var statusesAtLoss = harness.CatchUpLossStatuses('T');
         Assert.AreSequenceEqual([1, 2, 3], [.. statusesAtLoss.Select(status => status.Watch.ConsecutiveLostCatchUps)]);
-        Assert.AreSequenceEqual([false, false, true], [.. losses.Select(loss => loss.IsRecoveryStopped)]);
+        Assert.AreSequenceEqual([true, true, false], [.. CatchUpLossFaults(harness, 'T').Select(fault => fault.IsRecovering)]);
         Assert.AreSequenceEqual([false, false, true], [.. statusesAtLoss.Select(status => status.Watch.IsRecoveryStopped)]);
         AssertExhaustionWasReportedBeforeItsFault(recorder);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
-        Assert.IsTrue(failure.IsRecoveryStopped);
+        Assert.AreSame(losses[^1], failure, "the rescan returns the loss that stopped recovery");
+        Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
         Assert.AreEqual(StandardCatchUpLoss('T'), statusesAtLoss[^1].Watch.CheckpointLoss);
 
         Assert.AreSame(harness.BlockFor('T'), harness.IndexFor('T').RootEntry(TestContext.CancellationToken).RootBlock.Block,
@@ -123,7 +126,7 @@ public partial class FileIndexCatchUpLossTests
         var stopped = states.Single(change => change.Watch.IsRecoveryStopped);
         var events = recorder.Events.ToList();
         var fault = events.OfType<WatchFault>().Single(each =>
-            each.Kind == WatchFaultKind.CatchUpLost && each.Exception is JournalCatchUpLostException { IsRecoveryStopped: true });
+            each.Kind == WatchFaultKind.CatchUpLost && !each.IsRecovering);
         Assert.IsLessThan(events.IndexOf(fault), events.IndexOf(stopped));
     }
 
@@ -140,9 +143,9 @@ public partial class FileIndexCatchUpLossTests
         await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore, "a later single loss retries");
-        var latest = CatchUpLosses(harness, 'T')[^1];
+        var latest = CatchUpLossFaults(harness, 'T')[^1];
         Assert.AreEqual(1, harness.CatchUpLossStatuses('T')[^1].Watch.ConsecutiveLostCatchUps);
-        Assert.IsFalse(latest.IsRecoveryStopped);
+        Assert.IsTrue(latest.IsRecovering);
         Assert.AreEqual(0, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
     }
 
@@ -159,9 +162,9 @@ public partial class FileIndexCatchUpLossTests
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
             () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
-        Assert.IsTrue(failure.IsRecoveryStopped);
         Assert.AreEqual(4, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
         Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
+        Assert.AreEqual(failure.Message, harness.RootFor('T').Watch.FailureMessage);
 
         await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore);
@@ -194,7 +197,8 @@ public partial class FileIndexCatchUpLossTests
 
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
-        Assert.IsTrue(failure.IsRecoveryStopped);
+        Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
+        Assert.AreEqual(failure.Message, harness.RootFor('T').Watch.FailureMessage);
     }
 
     [TestMethod]
@@ -213,7 +217,8 @@ public partial class FileIndexCatchUpLossTests
             () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
         Assert.AreEqual(recreated, harness.CatchUpLossStatuses('T')[^1].Watch.CheckpointLoss);
-        Assert.IsTrue(failure.IsRecoveryStopped);
+        Assert.AreSame(CatchUpLosses(harness, 'T')[^1], failure);
+        Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
         Assert.AreEqual(recreated, harness.RootFor('T').Watch.CheckpointLoss);
         foreach (var message in CatchUpLosses(harness, 'T').Select(loss => loss.Message))
         {

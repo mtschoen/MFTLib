@@ -255,7 +255,6 @@ MFTLib.Index.InlineContentResult :: property public Content { get; } : System.Re
 MFTLib.Index.InlineContentResult :: property public Index { get; } : int
 MFTLib.Index.InlineContentResult :: property public Outcome { get; } : MFTLib.Index.InlineContentOutcome
 MFTLib.Index.InlineContentResult :: type public readonly ref struct
-MFTLib.Index.JournalCatchUpLostException :: property public IsRecoveryStopped { get; } : bool
 MFTLib.Index.JournalCatchUpLostException :: type public sealed class : System.Exception, System.Runtime.Serialization.ISerializable
 MFTLib.Index.JournalCheckpointLoss :: method public <Clone>$() : MFTLib.Index.JournalCheckpointLoss
 MFTLib.Index.JournalCheckpointLoss :: method public Equals(MFTLib.Index.JournalCheckpointLoss? other) : bool

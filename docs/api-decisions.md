@@ -750,7 +750,7 @@ define portably.
 
 **Decision (API review finding F15, naming half):** a public boolean property that reports state on a
 status or result type takes the `Is`, `Has` or `Can` prefix: `RootWatchStatus.IsSupported`, `IsRequested` and
-`IsRecoveryStopped`, `JournalCatchUpLostException.IsRecoveryStopped`, `RootBlockStatus.IsCapacityExhausted` and
+`IsRecoveryStopped`, `RootBlockStatus.IsCapacityExhausted` and
 the test package's `PowerShellLaunch.IsElevated`. A boolean option that reads as an instruction takes no prefix
 (`CaseSensitive`, `IncludeDeleted`, `IncludeFreed`, `CatchUpOnStart`). `BooleanNamingTests` enforces the rule
 by reflection over the compiled MFTLib and MFTLibTestExtensions assemblies, with an explicit allowlist of the option types (`MftScanOptions`,
@@ -2036,3 +2036,13 @@ Existing documented contract, not part of the ruling's words: a rescan that publ
 **Reason:** a consumer's catch blocks must not depend on which producer made the row.
 
 **Revisit only if:** a consumer needs to tell the two producers apart by exception type.
+
+## `JournalCatchUpLostException` carries no recovery classification
+
+**Decision (owner ruling 2026-12-27, [issue 1701](/schoen/MFTLib/issues/1701)):** "yes delete it"
+
+The exception carries its message only. `WatchFault.IsRecovering` says whether another scan follows a `CatchUpLost` fault, and `RootWatchStatus.IsRecoveryStopped` says whether the volume's automatic recovery has stopped. `MFTLibTestExtensions.SyntheticNotifications.CreateWatchFault` takes the retry decision for a fabricated lost catch-up.
+
+**Reason:** the same fact was public three ways, and `FileIndex.RescanAsync` returns the exception only when recovery stopped.
+
+**Revisit only if:** a consumer holds the exception without its fault or the volume's status and needs the classification.

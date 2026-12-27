@@ -168,7 +168,6 @@ public class FileIndexBatchedOperationTests
 
         Assert.AreEqual(RootOperationOutcome.Failed, resultT.Outcome);
         var lost = (JournalCatchUpLostException)resultT.Exception!;
-        Assert.IsTrue(lost.IsRecoveryStopped);
         Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
         Assert.IsFalse(harness.RootFor('U').Watch.IsRecoveryStopped);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
@@ -186,7 +185,7 @@ public class FileIndexBatchedOperationTests
         var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
             () => harness.Index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
 
-        Assert.IsTrue(failure.IsRecoveryStopped);
+        Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
         Assert.Contains("12288", failure.Message);
     }

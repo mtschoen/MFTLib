@@ -309,7 +309,8 @@ public partial class FileIndexWatchStateChangedTests
             ]);
         }
 
-        Assert.IsTrue(stopped.IsRecoveryStopped);
+        Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
+        Assert.IsFalse(recorder.StatesFor('T')[^1].Fault!.IsRecovering);
         await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken));
 

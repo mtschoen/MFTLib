@@ -218,20 +218,46 @@ public class SyntheticNotificationsTests
     }
 
     [TestMethod]
-    public void CreateJournalCatchUpLostException_ForwardsBothValues()
+    public void CreateJournalCatchUpLostException_ForwardsTheMessage()
     {
-        var exception = SyntheticNotifications.CreateJournalCatchUpLostException(true, "scan catch-up lost");
+        var exception = SyntheticNotifications.CreateJournalCatchUpLostException("scan catch-up lost");
 
-        Assert.IsTrue(exception.IsRecoveryStopped);
         Assert.AreEqual("scan catch-up lost", exception.Message);
-        Assert.IsFalse(SyntheticNotifications.CreateJournalCatchUpLostException(false, "again").IsRecoveryStopped);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void CreateWatchFault_ForwardsTheCatchUpRetryDecision(bool isCatchUpRetried)
+    {
+        var loss = SyntheticNotifications.CreateJournalCatchUpLostException("scan catch-up lost");
+
+        var fault = SyntheticNotifications.CreateWatchFault(WatchFaultKind.CatchUpLost, 'T', loss, isCatchUpRetried);
+
+        Assert.AreSame(loss, fault.Exception);
+        Assert.AreEqual(isCatchUpRetried, fault.IsRecovering);
+    }
+
+    [TestMethod]
+    [DataRow(WatchFaultKind.Channel, true)]
+    [DataRow(WatchFaultKind.CatchUpLost, false)]
+    public void CreateWatchFault_RefusesARetryOfAnythingButALostCatchUp(WatchFaultKind kind, bool carriesLoss)
+    {
+        Exception exception = carriesLoss
+            ? SyntheticNotifications.CreateJournalCatchUpLostException("scan catch-up lost")
+            : new IOException("pipe closed");
+
+        var refusal = Assert.ThrowsExactly<ArgumentException>(() =>
+            SyntheticNotifications.CreateWatchFault(kind, 'T', exception, isCatchUpRetried: true));
+
+        Assert.AreEqual("isCatchUpRetried", refusal.ParamName);
     }
 
     [TestMethod]
     public void CreateJournalCatchUpLostException_RefusesANullMessage()
     {
         Assert.ThrowsExactly<ArgumentNullException>(() =>
-            SyntheticNotifications.CreateJournalCatchUpLostException(false, null!));
+            SyntheticNotifications.CreateJournalCatchUpLostException(null!));
     }
 
     [TestMethod]

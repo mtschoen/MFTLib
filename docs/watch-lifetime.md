@@ -40,9 +40,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       sources. A directory view attached to the volume block whose directory row is absent from that block retains its
       resolved serial while `Offline`, whether on its first status at open or later. No substitute identity is supplied.
     - **Fault recovery classification**: `WatchFault.IsRecovering` is true for `Volume` and
-      `Apply`, and for `CatchUpLost` only when its exception is a
-      `JournalCatchUpLostException` with `IsRecoveryStopped` false. It is false for `Subscriber`,
-      `Channel`, `Recovery`, `RescanRestart`, and other catch-up exceptions. It describes recovery
+      `Apply`, and for `CatchUpLost` only when the loss did not stop automatic recovery. It is false for
+      `Subscriber`, `Channel`, `Recovery`, `RescanRestart` and `CapacityExhausted`. It describes recovery
       associated with that notification, not the root's subsequent live-watch health.
       A `Subscriber` fault leaves the watch running. `WatchFaulted` names the root;
       notifications run after status has been updated.

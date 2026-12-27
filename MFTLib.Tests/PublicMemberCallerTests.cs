@@ -29,8 +29,6 @@ public class PublicMemberCallerTests
     /// </summary>
     static readonly Dictionary<string, string> ExemptMembers = new(StringComparer.Ordinal)
     {
-        ["property MFTLib.Index.WatchFault.IsRecovering : System.Boolean"] =
-            "file-wizard FileWizard/JournalWatcher.cs and git-wizard GitWizard/Watch/IndexVolumeChangeSource.Faults.cs classify automatic fault recovery",
         ["type MFTLib.BrokerDiagnostics"] =
             "file-wizard file-wizard/ProgramEntry.cs and FileWizardUI/Program.cs enable broker diagnostics at startup",
         ["method MFTLib.BrokerDiagnostics.Enable(System.String, System.String) : System.Void"] =

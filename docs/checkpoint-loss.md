@@ -54,9 +54,9 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       `JournalCheckpointLoss` keeps the checkpoint, first and next USN positions internal: the broker
       protocol carries them, report equality covers them, and `BytesBehind` and
       `SizeThatWouldHaveRetained` derive from them. `JournalCatchUpLostException` carries only
-       `IsRecoveryStopped` and its message; the root is the fault's `WatchFault.Volume`, and the
-      recovery-stopped flag and the report are the root's `RootStatus.Watch` values, which a
-      `WatchFaulted` handler reads when the fault is raised.
+       its message; the root is the fault's `WatchFault.Volume`, `WatchFault.IsRecovering` says
+      whether another scan follows, and the recovery-stopped flag and the report are the root's
+      `RootStatus.Watch` values, which a `WatchFaulted` handler reads when the fault is raised.
       A stopped-loss message with a retained-size suggestion names the public
       `BrokerSession.GrowUsnJournalAsync` remedy, followed by `FileIndex.RescanAsync`.
       A bounded catch-up read that returns entries without advancing its cursor ends catch-up; the live journal

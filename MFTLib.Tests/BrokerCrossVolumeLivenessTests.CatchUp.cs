@@ -21,7 +21,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
     /// <summary>
     ///     T's catch-up fails on every scan and the journal proves the armed cursor trimmed, so T's
     ///     scan operation scans three times, raises a <see cref="WatchFaultKind.CatchUpLost" /> fault for
-    ///     each and stops with <see cref="JournalCatchUpLostException.IsRecoveryStopped" /> on the third,
+    ///     each and stops with <see cref="RootWatchStatus.IsRecoveryStopped" /> on the third,
     ///     keeping its third block unresumable. U rescans normally in the same run. Once the source is
     ///     fixed, a manual rescan of T succeeds, resets the count and accepts a start.
     /// </summary>
@@ -52,7 +52,7 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         var losses = faults.Select(fault => (JournalCatchUpLostException)fault.Exception).ToArray();
         var statusesAtLoss = scenario.CatchUpLossStatuses('T');
         Assert.AreSequenceEqual([1, 2, 3], [.. statusesAtLoss.Select(status => status.Watch.ConsecutiveLostCatchUps)]);
-        Assert.AreSequenceEqual([false, false, true], [.. losses.Select(loss => loss.IsRecoveryStopped)]);
+        Assert.AreSequenceEqual([true, true, false], [.. faults.Select(fault => fault.IsRecovering)]);
         Assert.AreSame(losses[2], failure, "the rescan reports the loss that stopped it");
 
         var root = scenario.RootOf('T');
@@ -109,9 +109,9 @@ public sealed partial class BrokerCrossVolumeLivenessTests
         Assert.AreEqual(3, scenario.ChannelsOpenedFor('T') - channelsBefore, "the lost scan, the one that held and the replacement watch");
         var fault = scenario.FaultsOf('T').Single();
         Assert.AreEqual(WatchFaultKind.CatchUpLost, fault.Kind);
-        var loss = (JournalCatchUpLostException)fault.Exception;
+        Assert.IsInstanceOfType<JournalCatchUpLostException>(fault.Exception);
         Assert.AreEqual(1, scenario.CatchUpLossStatuses('T').Single().Watch.ConsecutiveLostCatchUps);
-        Assert.IsFalse(loss.IsRecoveryStopped);
+        Assert.IsTrue(fault.IsRecovering);
         var root = scenario.RootOf('T');
         Assert.AreEqual(0, root.Watch.ConsecutiveLostCatchUps);
         Assert.AreEqual(JournalCheckpointLossDetection.ScanCatchUp, root.Watch.CheckpointLoss?.DetectedDuring,

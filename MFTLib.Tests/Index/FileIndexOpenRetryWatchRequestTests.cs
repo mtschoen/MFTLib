@@ -169,7 +169,7 @@ public sealed class FileIndexOpenRetryWatchRequestTests
         var losses = events.OfType<WatchFault>().Where(fault => fault.Kind == WatchFaultKind.CatchUpLost).ToList();
         Assert.HasCount(1, losses, "only the loss proven after the request reaches the requester");
         var loss = (JournalCatchUpLostException)losses[0].Exception;
-        Assert.IsFalse(loss.IsRecoveryStopped);
+        Assert.IsTrue(losses[0].IsRecovering);
         Assert.Contains("(2 in a row)", loss.Message);
         var faultAt = events.ToList().IndexOf(losses[0]);
         var stateAt = events.ToList().FindIndex(item =>

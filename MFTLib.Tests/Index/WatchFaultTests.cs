@@ -22,14 +22,14 @@ public class WatchFaultTests
     }
 
     [TestMethod]
-    [DataRow(false, true)]
-    [DataRow(true, false)]
-    public void IsRecovering_CatchUpLossUsesTheReportedRecoveryDecision(bool recoveryStopped, bool expected)
+    [DataRow(true)]
+    [DataRow(false)]
+    public void IsRecovering_CatchUpLossUsesTheReportedRecoveryDecision(bool isRetried)
     {
-        var fault = new WatchFault(WatchFaultKind.CatchUpLost, 'T',
-            new JournalCatchUpLostException(recoveryStopped, "lost scan catch-up"));
+        var fault = WatchFault.ForLostCatchUp('T', new JournalCatchUpLostException("lost scan catch-up"), isRetried);
 
-        Assert.AreEqual(expected, fault.IsRecovering);
+        Assert.AreEqual(WatchFaultKind.CatchUpLost, fault.Kind);
+        Assert.AreEqual(isRetried, fault.IsRecovering);
     }
 
     [TestMethod]
@@ -39,7 +39,19 @@ public class WatchFaultTests
     [DataRow(WatchFaultKind.RescanRestart)]
     public void IsRecovering_ContinuingCatchUpExceptionDoesNotChangeAnotherBoundary(WatchFaultKind kind)
     {
-        var fault = new WatchFault(kind, 'T', new JournalCatchUpLostException(false, "lost scan catch-up"));
+        var lost = WatchFault.ForLostCatchUp('T', new JournalCatchUpLostException("lost scan catch-up"), isRetried: true);
+
+        var fault = lost with { Kind = kind };
+
+        Assert.IsFalse(fault.IsRecovering);
+    }
+
+    [TestMethod]
+    public void IsRecovering_RetriedLossDoesNotCarryOverToAnotherException()
+    {
+        var lost = WatchFault.ForLostCatchUp('T', new JournalCatchUpLostException("lost scan catch-up"), isRetried: true);
+
+        var fault = lost with { Exception = new IOException("another failure") };
 
         Assert.IsFalse(fault.IsRecovering);
     }

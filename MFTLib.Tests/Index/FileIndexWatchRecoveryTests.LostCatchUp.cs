@@ -26,9 +26,9 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(3, harness.ProductionCount('T') - producedBefore);
-        var losses = CatchUpLosses(harness, 'T');
+        var lossFaults = CatchUpLossFaults(harness, 'T');
         Assert.AreSequenceEqual([1, 2], [.. harness.CatchUpLossStatuses('T').Select(status => status.Watch.ConsecutiveLostCatchUps)]);
-        Assert.DoesNotContain(loss => loss.IsRecoveryStopped, losses);
+        Assert.AreSequenceEqual([true, true], [.. lossFaults.Select(fault => fault.IsRecovering)]);
         Assert.AreSequenceEqual(
             [WatchFaultKind.Volume, WatchFaultKind.CatchUpLost, WatchFaultKind.CatchUpLost], FaultKinds(harness, 'T'));
         var root = harness.RootFor('T');
@@ -55,7 +55,7 @@ public partial class FileIndexWatchRecoveryTests
                 WatchFaultKind.Volume, WatchFaultKind.CatchUpLost, WatchFaultKind.CatchUpLost,
                 WatchFaultKind.CatchUpLost
             ], FaultKinds(harness, 'T'));
-        Assert.AreSequenceEqual([false, false, true], [.. CatchUpLosses(harness, 'T').Select(loss => loss.IsRecoveryStopped)]);
+        Assert.AreSequenceEqual([true, true, false], [.. CatchUpLossFaults(harness, 'T').Select(fault => fault.IsRecovering)]);
         Assert.AreEqual(3, harness.ProductionCount('T') - producedBefore);
         var root = harness.RootFor('T');
         Assert.AreEqual(WatchState.Faulted, root.Watch.State);
@@ -111,7 +111,7 @@ public partial class FileIndexWatchRecoveryTests
         var rootT = harness.RootFor('T');
         Assert.AreEqual(3, rootT.Watch.ConsecutiveLostCatchUps);
         Assert.AreEqual(WatchState.Faulted, rootT.Watch.State);
-        Assert.IsTrue(CatchUpLosses(harness, 'T')[^1].IsRecoveryStopped);
+        Assert.IsFalse(CatchUpLossFaults(harness, 'T')[^1].IsRecovering);
         var rootU = harness.RootFor('U');
         Assert.AreEqual(0, rootU.Watch.ConsecutiveLostCatchUps);
         Assert.AreEqual(WatchState.CatchingUp, rootU.Watch.State);

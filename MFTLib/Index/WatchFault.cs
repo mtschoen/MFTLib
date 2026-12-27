@@ -28,9 +28,9 @@ public enum WatchFaultKind
     ///     A scan of the volume lost its journal catch-up: the journal proved that the cursor armed
     ///     before the scan could no longer be read when the scan finished. The exception is a
     ///     <see cref="JournalCatchUpLostException" />. The scan's block is published but cannot be
-    ///     watched from its cursor. Raised by the scan operation, which rescans the root at once
-    ///     unless <see cref="JournalCatchUpLostException.IsRecoveryStopped" /> says automatic recovery
-    ///     from consecutive scan catch-up losses has stopped.
+    ///     watched from its cursor. Raised by the scan operation, which scans the root again at once
+    ///     unless automatic recovery from consecutive scan catch-up losses has stopped;
+    ///     <see cref="WatchFault.IsRecovering" /> says which.
     /// </summary>
     CatchUpLost,
 
@@ -89,6 +89,16 @@ public sealed record WatchFault
         Exception = exception;
     }
 
+    /// <summary>Creates the report of one lost scan catch-up.</summary>
+    /// <param name="volume">The root whose scan lost its catch-up.</param>
+    /// <param name="loss">The loss.</param>
+    /// <param name="isRetried">Whether automatic recovery continues past this loss.</param>
+    /// <returns>A <see cref="WatchFaultKind.CatchUpLost" /> fault.</returns>
+    internal static WatchFault ForLostCatchUp(VolumeKey volume, JournalCatchUpLostException loss, bool isRetried) =>
+        new(WatchFaultKind.CatchUpLost, volume, loss) { IsLostCatchUpRetried = isRetried };
+
+    bool IsLostCatchUpRetried { get; init; }
+
     /// <summary>Which boundary raised the fault.</summary>
     public WatchFaultKind Kind { get; init; }
 
@@ -100,11 +110,11 @@ public sealed record WatchFault
 
     /// <summary>
     ///     Whether automatic recovery accompanies this notification: a root or apply fault, or
-    ///     a scan catch-up loss whose <see cref="JournalCatchUpLostException.IsRecoveryStopped" /> is false.
+    ///     a scan catch-up loss that did not stop automatic recovery.
     ///     This classifies the reported fault, not the root's subsequent live-watch health.
     /// </summary>
     public bool IsRecovering =>
         Kind is WatchFaultKind.Volume or WatchFaultKind.Apply ||
-        (Kind == WatchFaultKind.CatchUpLost &&
-        Exception is JournalCatchUpLostException { IsRecoveryStopped: false });
+        (Kind == WatchFaultKind.CatchUpLost && IsLostCatchUpRetried &&
+        Exception is JournalCatchUpLostException);
 }

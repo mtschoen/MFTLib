@@ -70,11 +70,11 @@ public sealed partial class FileIndex
                         return attempt;
                     }
 
-                    var lost = RecordLostCatchUp(catchUpLoss, out var recipients);
-                    RaiseWatchFaulted(new WatchFault(WatchFaultKind.CatchUpLost, Volume, lost), recipients);
-                    if (lost.IsRecoveryStopped)
+                    var recorded = RecordLostCatchUp(catchUpLoss);
+                    RaiseWatchFaulted(recorded.Fault, recorded.Recipients);
+                    if (recorded.StoppedLoss is { } stoppedLoss)
                     {
-                        return attempt with { StoppedLoss = lost };
+                        return attempt with { StoppedLoss = stoppedLoss };
                     }
 
                     if (operation.Recovery is not null)
@@ -104,6 +104,15 @@ public sealed partial class FileIndex
             }
         }
 
+        /// <summary>One recorded lost catch-up: what the scan operation raises and whether it stops.</summary>
+        /// <param name="Fault">The fault to raise.</param>
+        /// <param name="Recipients">The views the fault is raised to.</param>
+        /// <param name="StoppedLoss">The loss that stopped automatic recovery, or null when another scan follows.</param>
+        readonly record struct LostCatchUp(
+            WatchFault Fault,
+            IndexView[] Recipients,
+            JournalCatchUpLostException? StoppedLoss);
+
         /// <summary>
         ///     Publishes what a lost catch-up means for the root before its fault is raised, and captures
         ///     the views requesting the watch now as the fault's recipients, recording it as each one's
@@ -111,14 +120,14 @@ public sealed partial class FileIndex
         ///     while the next scan runs. At the limit the root's watch is refused with the exception as its
         ///     failure, so it reads <see cref="WatchState.Faulted" /> with the exception's message.
         /// </summary>
-        JournalCatchUpLostException RecordLostCatchUp(JournalCheckpointLoss catchUpLoss, out IndexView[] recipients)
+        LostCatchUp RecordLostCatchUp(JournalCheckpointLoss catchUpLoss)
         {
             var volume = Volume;
-            JournalCatchUpLostException lost;
+            LostCatchUp recorded;
             lock (StateLock)
             {
                 var recoveryStopped = IsRecoveryStoppedLocked;
-                lost = new JournalCatchUpLostException(recoveryStopped,
+                var lost = new JournalCatchUpLostException(
                     DescribeLostCatchUp(_consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
                 _retriedLostCatchUp = !recoveryStopped && AnyRequestLocked ? lost : null;
                 FaultRestartPendingWaiterLocked(lost);
@@ -136,13 +145,14 @@ public sealed partial class FileIndex
                     _watchFailureMessage = lost.Message;
                 }
 
-                var fault = new WatchFault(WatchFaultKind.CatchUpLost, volume, lost);
-                recipients = CaptureFaultLocked(fault, _requests.Keys);
+                var fault = WatchFault.ForLostCatchUp(volume, lost, isRetried: !recoveryStopped);
+                recorded = new LostCatchUp(fault, CaptureFaultLocked(fault, _requests.Keys),
+                    recoveryStopped ? lost : null);
                 NoteWatchStateLocked(fault);
             }
 
             RaiseWatchStateChanged();
-            return lost;
+            return recorded;
         }
 
         string DescribeLostCatchUp(int consecutiveLostCatchUps, bool recoveryStopped,
