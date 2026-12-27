@@ -4,7 +4,7 @@ import argparse
 import html
 import re
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from xml.etree import ElementTree
@@ -199,9 +199,9 @@ def utc_timestamp(text):
     timestamp = datetime.fromisoformat(text.upper())
     if abs(timestamp.utcoffset()) > timedelta(hours=14):
         raise ValueError("Invalid ISO 8601 offset")
-    return (
-        timestamp.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-    )
+    # Subtracting the offset needs no UTC object: datetime.UTC is newer than the Python 3.9 that macOS ships.
+    in_utc = (timestamp - timestamp.utcoffset()).replace(tzinfo=None)
+    return in_utc.isoformat(timespec="seconds") + "Z"
 
 
 def generate_report(arguments):
