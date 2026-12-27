@@ -61,8 +61,13 @@ public readonly partial record struct FileEntry
     ///     access only; writing still changes the file's last-write time.
     /// </param>
     /// <remarks>
-    ///     A directory that is a junction or symbolic link opens as the link itself on Windows, by id and by path; on
-    ///     Linux and macOS the open follows the link to its target. A failed open throws the same type for an MFT entry
+    ///     A symbolic link to a file opens as the link itself on Windows, by id and by path, so its handle has no
+    ///     bytes. A consumer that wants the target resolves it with <see cref="File.ResolveLinkTarget" /> on the entry's
+    ///     <see cref="Path" /> and opens the result itself. Linux and macOS have no readable
+    ///     handle on a link, so there the open of a walked file link throws <see cref="IOException" /> and never
+    ///     follows it. A directory that is a junction or symbolic link opens as the link itself on Windows, and on
+    ///     Linux and macOS the open follows it to its target. Other reparse points, such as cloud placeholders, open
+    ///     as the operating system opens them. A failed open throws the same type for an MFT entry
     ///     and for a walked entry: <see cref="UnauthorizedAccessException" /> when access is denied,
     ///     <see cref="FileNotFoundException" /> when the file or a directory above it is gone, and
     ///     <see cref="IOException" /> for every other operating system failure.
@@ -72,7 +77,7 @@ public readonly partial record struct FileEntry
     /// <exception cref="FileNotFoundException">The file or directory no longer exists: an MFT entry's file reference no longer names one, or names one that is deleted and waiting for its last handle to close, or a walked entry's path names nothing or a directory on it no longer exists. Also thrown, with nothing opened, when a newer file has reused this entry's row slot; that refusal message includes this entry's <see cref="ToString" /> text.</exception>
     /// <exception cref="UnauthorizedAccessException">Access is denied: the permissions refuse the requested access, the file is read-only and write access was asked, or it is pending deletion.</exception>
     /// <exception cref="IOException">
-    ///     Any other failure to open, with the Win32 error in <see cref="Exception.HResult" />, such as 0x80070020
+    ///     On Linux and macOS, the entry's path is a symbolic link to a file. Also any other failure to open, with the Win32 error in <see cref="Exception.HResult" />, such as 0x80070020
     ///     for a file another handle does not share. For an MFT entry also: the directory the volume handle is opened on
     ///     does not open, the volume serial differs from the serial the block records, the serial cannot be read, or the
     ///     block records none; nothing is returned.
@@ -91,7 +96,8 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     Opens the underlying file as a <see cref="FileStream" /> over the handle <see cref="Open" /> would return; a
-    ///     directory is refused. The parameters, the two routes and the exceptions are those of <see cref="Open" />.
+    ///     directory is refused. A symbolic link to a file gives the link's own stream, of length 0, on Windows, and is
+    ///     refused with <see cref="IOException" /> on Linux and macOS. The parameters, the two routes and the exceptions are those of <see cref="Open" />.
     ///     With <see cref="NoBuffering" /> the stream has buffer size 0, and with <see cref="FileOptions.Asynchronous" />
     ///     it is asynchronous. Disposing the stream closes the handle.
     /// </summary>
@@ -164,6 +170,11 @@ public readonly partial record struct FileEntry
                 return DirectoryHandle.Open(hostPath, mode);
             }
 
+            if (SymbolicLinkHandle.IsAt(hostPath))
+            {
+                return SymbolicLinkHandle.Open(hostPath, mode);
+            }
+
             if (mode.PreserveLastAccess && OperatingSystem.IsWindows() &&
                 LastAccessMarker.TryOpenByPath(hostPath, mode.Access, mode.Options) is { } marked)
             {
@@ -224,7 +235,7 @@ public readonly partial record struct FileEntry
     /// </summary>
     internal readonly record struct ByIdOpenMode(
         FileAccess Access, FileOptions Options = FileOptions.None, bool PreserveLastAccess = false,
-        bool IsDirectory = false)
+        bool IsDirectory = false, bool IsReparsePointOpen = false)
     {
         public static implicit operator ByIdOpenMode(FileAccess access) => new(access);
     }

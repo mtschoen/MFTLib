@@ -1982,6 +1982,18 @@ A directory has no native .NET path open, so the library opens it with backup se
 
 **Revisit only if:** a consumer needs an open that these three arguments cannot express.
 
+## A symbolic link to a file opens as the link itself
+
+**Decision (owner ruling 2026-12-27, [issue 1746](/schoen/MFTLib/issues/1746)):** "yes open the link itself"
+
+**No option to follow a link (owner ruling 2026-12-27):** "yeah leave it without the follow option. I agree we shouldn't encourage it, or leave it to the consumer to use the OS method"
+
+`Open` and `OpenStream` on a file symbolic link do not follow it, by id or by path. On Windows the handle is on the link and a stream over it has length 0, the entry's size. Linux and macOS have no readable handle on a link (`O_NOFOLLOW` fails with `ELOOP`, and an `O_PATH` descriptor cannot be read), so there both throw `IOException`. Other reparse points open as before.
+
+**Reason (not the owner's words):** the handle matches the row it came from, and a consumer reading files can never take a link for a second copy of its target. A consumer that wants the target follows the link itself.
+
+**Revisit only if:** a consumer needs the target opened through the link's entry.
+
 ## `FileChange.Path` and `PreviousPath` are null when the ancestry cannot be rooted, and `FileChange.Name` is the display name
 
 **Decision (public API review, 2026-12-16):** `FileChange.Path` is `string?` and `PreviousPath` stays `string?`; each is a full path or null, never a bare name or a relative path. They are null when the row's parent chain does not reach the root: a detached row, a broken or cyclic parent link, or a chain deeper than `BlockLayout.MaximumPathDepth`. `FileChange.Name` is the changed file's own name captured at the same moment and is never null. A `Renamed` change always has a previous location, so `PreviousPath` null on `Renamed` means the old ancestry could not be rooted; every other kind has no previous path, as before. A pending delete whose ancestry cannot be rooted stores only its name in the row's name column, so the later `Deleted` also reports no path. Damaged ancestry still never fails a batch or the watch.

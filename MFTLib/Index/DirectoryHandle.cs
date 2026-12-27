@@ -24,13 +24,21 @@ static class DirectoryHandle
         OperatingSystem.IsWindows() ? OpenOnWindows(path, mode) : OpenOnPosix(path, mode.Access, mode.Options);
 
     [SupportedOSPlatform("windows")]
-    static SafeFileHandle OpenOnWindows(string path, FileEntry.ByIdOpenMode mode)
+    static SafeFileHandle OpenOnWindows(string path, FileEntry.ByIdOpenMode mode) =>
+        // A junction or directory link opens as itself, as its record does by id.
+        OpenReparsePoint(path, mode, Kernel32.FileFlagBackupSemantics, "directory");
+
+    /// <summary>
+    ///     Opens what <paramref name="path" /> names without following it when it is a reparse point, with
+    ///     <paramref name="extraFlags" /> added. A refusal names the thing as <paramref name="what" />.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static SafeFileHandle OpenReparsePoint(string path, FileEntry.ByIdOpenMode mode, uint extraFlags, string what)
     {
         var fullPath = LastAccessMarker.ExtendedIfLong(Path.GetFullPath(path));
         var desiredAccess = WindowsFileById.ToDesiredAccess(mode.Access);
-        // A junction or directory link opens as itself, as its record does by id.
-        var flags = (uint)mode.Options | LastAccessMarker.SecurityAnonymousSqos | Kernel32.FileFlagBackupSemantics |
-                    Kernel32.FileFlagOpenReparsePoint;
+        var flags = (uint)mode.Options | LastAccessMarker.SecurityAnonymousSqos | Kernel32.FileFlagOpenReparsePoint |
+                    extraFlags;
         var call = (fullPath, desiredAccess, flags);
         if (mode.PreserveLastAccess && LastAccessMarker.TryOpenMarked(call, CreateExisting) is { } marked)
         {
@@ -45,7 +53,7 @@ static class DirectoryHandle
 
         var error = Marshal.GetLastPInvokeError();
         handle.Dispose();
-        throw WindowsFileById.OpenFailure($"Could not open the directory '{path}' (Win32 error {error}).", error);
+        throw WindowsFileById.OpenFailure($"Could not open the {what} '{path}' (Win32 error {error}).", error);
     }
 
     static SafeFileHandle CreateExisting((string FullPath, uint DesiredAccess, uint Flags) call, uint extraAccess) =>

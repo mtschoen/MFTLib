@@ -6,7 +6,7 @@ namespace MFTLib.NativeInterop;
 
 /// <summary>
 ///     File operations bound to an open handle rather than to a pathname: the volume serial number, the final path
-///     the file system reports for it, whether its deletion is pending, and a directory open that follows links.
+///     the file system reports for it, whether its deletion is pending, whether it is a symbolic link, and a directory open that follows links.
 /// </summary>
 static partial class HandleBoundFile
 {
@@ -14,6 +14,8 @@ static partial class HandleBoundFile
     const uint VolumeNameDos = 0x0;
 
     const int FileStandardInfoClass = 1; // FILE_INFO_BY_HANDLE_CLASS.FileStandardInfo
+    const int FileAttributeTagInfoClass = 9; // FILE_INFO_BY_HANDLE_CLASS.FileAttributeTagInfo
+    const uint SymbolicLinkReparseTag = 0xA000000C; // IO_REPARSE_TAG_SYMLINK
     const int FileIdInfoClass = 18; // FILE_INFO_BY_HANDLE_CLASS.FileIdInfo
 
     /// <summary>
@@ -39,6 +41,19 @@ static partial class HandleBoundFile
         FileStandardInformation information;
         return GetFileInformationByHandleEx(handle, FileStandardInfoClass, &information,
             (uint)sizeof(FileStandardInformation)) && information.DeletePending != 0;
+    }
+
+    /// <summary>
+    ///     Whether the handle is on a symbolic link itself, by its reparse tag. False for every other reparse tag, for a
+    ///     file that is not a reparse point, and when the file system refuses the query.
+    /// </summary>
+    internal static unsafe bool IsSymbolicLink(SafeFileHandle handle)
+    {
+        FileAttributeTagInformation information;
+        return GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, &information,
+                   (uint)sizeof(FileAttributeTagInformation)) &&
+               (information.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0 &&
+               information.ReparseTag == SymbolicLinkReparseTag;
     }
 
     /// <summary>The root of the volume <paramref name="path" /> is on, which is a folder for a mount point.</summary>
@@ -142,6 +157,14 @@ static partial class HandleBoundFile
         public uint NumberOfLinks;
         public byte DeletePending;
         public byte Directory;
+    }
+
+    // Mirrors FILE_ATTRIBUTE_TAG_INFO.
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileAttributeTagInformation
+    {
+        public uint FileAttributes;
+        public uint ReparseTag;
     }
 
     // Mirrors FILE_ID_INFO: a ULONGLONG volume serial number, then the 16-byte FILE_ID_128, read as two halves.

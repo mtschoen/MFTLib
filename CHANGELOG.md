@@ -12,6 +12,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 ### Added
 
 - `FileEntry.Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)` returns a `SafeFileHandle` on an entry's file or directory, by NTFS file id for an MFT entry and by path for a walked entry. Linux and macOS open a directory for reading only.
+- `Open` and `OpenStream` on a symbolic link to a file open the link itself and never its target: on Windows the stream is empty, and on Linux and macOS both throw `IOException`.
 - `FileEntry.OpenStream`, with the same parameters, returns a `FileStream` over an entry's file. A directory entry, and a walked entry whose path is now a directory, throws `EntryIsDirectoryException`, derived from `IOException`.
 - Both with `preserveLastAccess: true` read without moving the NTFS last-access time, by id and by path, and open plainly when the file refuses the marker.
 - Both throw the same exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file or parent directory that is gone (a deleted record another handle still holds included), `IOException` with its HRESULT for every other operating system failure, and `ArgumentOutOfRangeException` for an `options` bit that is neither a `FileOptions` value nor `FileEntry.NoBuffering`.

@@ -49,7 +49,14 @@ static class WindowsFileById
         if (fileHandle is null && shared is not null && !IsAboutTheFile(error) && !volume.Holds(shared))
         {
             var renewed = volume.Reference.Publish(VolumeReference.OpenConfirmed(volume, recordNumber), shared);
-            fileHandle = TryOpen(renewed, fileId, mode, out error);
+            reference = renewed;
+            fileHandle = TryOpen(reference, fileId, mode, out error);
+        }
+
+        // By id a symbolic link opens only as itself: the plain open above refuses it as an invalid parameter.
+        if (fileHandle is null && error == ErrorInvalidParameter && !mode.IsDirectory)
+        {
+            fileHandle = TryOpenSymbolicLink(reference, fileId, mode, ref error);
         }
 
         if (fileHandle is null)
@@ -78,6 +85,29 @@ static class WindowsFileById
     }
 
     /// <summary>
+    ///     Opens the record as a link and keeps the handle only when its reparse tag says symbolic link. Any other
+    ///     record keeps the plain open's <paramref name="error" />; a symbolic link that is refused reports its own.
+    /// </summary>
+    static SafeFileHandle? TryOpenSymbolicLink(SafeFileHandle reference, long fileId, FileEntry.ByIdOpenMode mode,
+        ref int error)
+    {
+        var handle = TryOpen(reference, fileId, mode with { IsReparsePointOpen = true }, out var linkError);
+        if (handle is null)
+        {
+            error = linkError;
+            return null;
+        }
+
+        if (HandleBoundFile.IsSymbolicLink(handle))
+        {
+            return handle;
+        }
+
+        handle.Dispose();
+        return null;
+    }
+
+    /// <summary>
     ///     Opens the file, marked when asked and allowed, or returns null with the plain open's Win32 error. The plain
     ///     open comes first: a file that may not be read is refused at once there, while asking for the marker's
     ///     attribute-write right makes even a refusal many times slower.
@@ -87,7 +117,8 @@ static class WindowsFileById
         var desiredAccess = ToDesiredAccess(mode.Access);
         // A directory needs backup semantics, and a junction or directory link opens as itself: the record is the link.
         var flags = (uint)mode.Options |
-                    (mode.IsDirectory ? Kernel32.FileFlagBackupSemantics | Kernel32.FileFlagOpenReparsePoint : 0);
+                    (mode.IsDirectory ? Kernel32.FileFlagBackupSemantics | Kernel32.FileFlagOpenReparsePoint : 0) |
+                    (mode.IsReparsePointOpen ? Kernel32.FileFlagOpenReparsePoint : 0);
         var plain = Kernel32.Hooks._openFileById(reference, fileId, desiredAccess, flags);
         error = 0;
         if (plain.IsInvalid)

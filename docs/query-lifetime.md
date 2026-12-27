@@ -174,7 +174,11 @@
       serial read on the handle that is kept, which must also equal the block's serial, and one `FILE_STANDARD_INFO` read on it:
       a record that is delete-pending (deleted, with a handle still open on it, which POSIX delete leaves openable by
       id) is closed and reported as `FileNotFoundException`. A directory record is opened with backup semantics and
-      `FILE_FLAG_OPEN_REPARSE_POINT`, so a junction opens as itself. The marked handle replaces the
+      `FILE_FLAG_OPEN_REPARSE_POINT`, so a junction opens as itself. A file symbolic link refuses the plain open as an
+      invalid parameter, so after that error a file record is opened once more with `FILE_FLAG_OPEN_REPARSE_POINT`
+      and kept only when the handle's reparse tag is `IO_REPARSE_TAG_SYMLINK`; every other record keeps the plain
+      open's error, and reparse points that open plainly are never reopened. A walked path that is a file symbolic
+      link opens the link itself on Windows and is refused with `IOException` on Linux and macOS. The marked handle replaces the
       plain one, which is closed without a read and so does not move last access; when the marker is refused the plain
       handle is kept. A plain open that fails ends the call with its error and no marked open is made: requesting
       `FILE_WRITE_ATTRIBUTES` on a file the process may not read costs far more than the plain refusal.
