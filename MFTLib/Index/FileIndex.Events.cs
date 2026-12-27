@@ -45,7 +45,9 @@ public sealed partial class FileIndex
     ///         The event is raised by what changed the root's watch or found the fault: a root's pump, a scan
     ///         or recovery, or a lifecycle call, including <see cref="DisposeAsync" />, which
     ///         delivers its events before its task completes. <see cref="StopWatchingAsync" /> withdraws the watch
-    ///         request before it returns that task, even while a handler of this event is still running. No state lock or write gate is held during
+    ///         request before it returns that task, even while a handler of this event is still running. The task of a start or rescan can be
+    ///         waiting for that handler, so a consumer that holds the handler until it has requested a stop must request
+    ///         the stop without first awaiting the start or rescan. No state lock or write gate is held during
     ///         delivery, but a start, a scan or a recovery can still hold the root's lifecycle gate, so a handler
     ///         must queue, not wait for, a rescan or start of that root. Once <see cref="DisposeAsync" />
     ///         has begun, <see cref="Status" /> throws <see cref="ObjectDisposedException" />, so a handler

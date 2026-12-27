@@ -194,7 +194,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       views after it until another raise or their own disposal delivers them, and with them the completion of the start, stop, rescan
       or pump that is raising. A stop, the withdrawal of a cancelled start and the
       disposal of one of several views deliver on the thread pool (`RaiseWatchChangesOffCallerAsync`), so a stop returns its task with the request
-      withdrawn while a handler is still held; a consumer can hold a fault's handler until then to prevent its recovery scan. Delivery uses `Deliver`, so
+      withdrawn while a handler is still held; a consumer can hold a fault's handler until then to prevent its recovery scan. The task of a start
+      or rescan can be waiting for that handler, so request the stop without first awaiting the start or rescan. Delivery uses `Deliver`, so
       the reentrancy rules below apply, and a throwing handler is discarded without starving the others. A handler must not block waiting
       for another event of its root. A start, rescan or recovery can deliver while holding the
       lifecycle gate. A consumer that also reads `Status`, where state and version are

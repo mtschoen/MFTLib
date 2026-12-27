@@ -51,6 +51,8 @@ public sealed partial class FileIndex
         ///     <see cref="RaiseWatchChanges" /> on the thread pool, for a stop, a cancelled start's withdrawal or a
         ///     view's disposal, whose caller holds only the returned task. Delivery waits for a handler that is still running, and a consumer may hold
         ///     a fault's handler until its own stop has withdrawn the request, which that stop's returned task tells it.
+        ///     The task of a start or rescan can be waiting for that handler, so the consumer requests the stop without
+        ///     first awaiting it.
         /// </summary>
         Task RaiseWatchChangesOffCallerAsync() => Task.Run(RaiseWatchChanges, CancellationToken.None);
     }
