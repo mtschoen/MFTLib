@@ -185,27 +185,60 @@ public sealed partial class LiteralPathWalkTests
     [DataRow("", @"{0}\inner", @"|\dir|\dir ")]
     [DataRow("{0}", @"{0}\inner", @"|\dir|\dir ")]
     [DataRow("", @"{0}\dir ", @"|\dir|\inner")]
+    [DataRow("", @"\\?\{0}\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: long root, prefixed short prune")]
+    [DataRow("{0}", @"\\?\{0}\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: short root, prefixed short prune")]
+    [DataRow(@"\\?\{0}", @"{0}\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: prefixed short root, short prune")]
+    [DataRow(@"\\?\{0}", @"a long directory name\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: prefixed short root, long prune")]
+    [DataRow(@"\\?\{0}", @"\\?\a long directory name\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: prefixed short root, prefixed long prune")]
+    [DataRow(@"\\?\{0}", @"\\?\{0}\inner", @"|\dir|\dir ", DisplayName = "Issue 1726: prefixed short root and prune")]
+    [DataRow(@"\\?\{0}", @"\\?\{0}\dir ", @"|\dir|\inner", DisplayName = "Issue 1726: prefixed short root, trailing-space prune")]
+    [DataRow(@"\\?\{0}", @"\\?\{0}\a long pruned folder", @"|\dir|\dir |\inner", DisplayName = "Issue 1726: prefixed short root and short child prune")]
     public async Task PrunedPath_ExpandsAShortNameAsTheRootDoes(string root, string pruned, string entered)
     {
         const string longName = "a long directory name";
-        using var tree = new LiteralFolderTree(longName, longName + @"\inner", longName + @"\dir", longName + @"\dir ");
+        const string longPrunedName = "a long pruned folder";
+        using var tree = new LiteralFolderTree(longName, longName + @"\inner", longName + @"\dir", longName + @"\dir ",
+            longName + @"\" + longPrunedName);
         var shortName = ShortNameOf(tree.Rendered(longName));
-        if (shortName == longName)
+        var shortPrunedName = ShortNameOf(tree.Rendered(longName + @"\" + longPrunedName));
+        if (shortName == longName || shortPrunedName == longPrunedName)
         {
             Assert.Inconclusive("The volume of the temporary directory creates no 8.3 names.");
         }
 
+        var longPruned = pruned.Replace("{0}", longName, StringComparison.Ordinal);
+        longPruned = longPruned.StartsWith(@"\\?\", StringComparison.Ordinal) ? longPruned[4..] : longPruned;
+        pruned = pruned.Replace(longPrunedName, shortPrunedName, StringComparison.Ordinal);
         var prefix = tree.Rendered(longName);
         string[] expected = entered.Length == 0
             ? []
-            : [.. entered.Split('|').Select(folder => $@"{prefix}{folder}\{LiteralFolderTree.FileName}").Order(StringComparer.Ordinal)];
-        var options = Options(Path.Join(tree.Parent, root.Replace("{0}", shortName, StringComparison.Ordinal))) with
+            : [.. entered.Split('|').Select(folder => $@"{prefix}{folder}\{LiteralFolderTree.FileName}")];
+        if (entered.Length > 0 && !pruned.Contains(shortPrunedName, StringComparison.Ordinal))
         {
-            DirectoryWalk = new DirectoryWalkOptions
-            {
-                PrunedDirectoryPaths = [tree.Rendered(pruned.Replace("{0}", shortName, StringComparison.Ordinal))]
-            }
+            expected = [.. expected, $@"{prefix}\{longPrunedName}\{LiteralFolderTree.FileName}"];
+        }
+
+        expected = [.. expected.Order(StringComparer.Ordinal)];
+        var options = Options(Named(root)) with
+        {
+            DirectoryWalk = new DirectoryWalkOptions { PrunedDirectoryPaths = [Named(pruned)] }
         };
+
+        string Named(string path)
+        {
+            path = path.Replace("{0}", shortName, StringComparison.Ordinal);
+            return path.StartsWith(@"\\?\", StringComparison.Ordinal) ? tree.Extended(path[4..]) : tree.Rendered(path);
+        }
+
+        if (root.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            var expectedWalk = DirectoryWalkOptions.Admit(new DirectoryWalkOptions
+            {
+                PrunedDirectoryPaths = [tree.Rendered(longPruned)]
+            });
+            var expectedShape = ScanShape.ForWalk(expectedWalk, RootKey.FromDirectory(prefix), prefix);
+            Assert.AreEqual(expectedShape, ScanShape.ForWalk(DirectoryWalkOptions.Admit(options.DirectoryWalk), options.Root!.Value, prefix));
+        }
 
         await using var index = await FileIndex.OpenAsync(options, Token);
 

@@ -342,9 +342,9 @@ Windows and stay as given elsewhere, matching the root's path comparison; regex 
 text is never folded by the root comparison because each `Regex` carries its own
 `RegexOptions`. Separators, relative segments, a trailing separator and existing 8.3 names in a path are
 resolved, and its other names stay as spelled: a final space or period that `Path.GetFullPath` drops is kept, and a drive
-or share path loses its `\\?\` prefix before it is compared with the configured root. A path written with that
-prefix is otherwise taken as written apart from a trailing separator: its 8.3 names are not expanded and its
-relative segments and forward slashes are not resolved. Only paths equal to or beneath the configured root are
+or share path loses its `\\?\` prefix before it is compared with the configured root. Existing 8.3 names in the
+configured root and pruned paths are expanded with or without the prefix. A path written with that prefix is otherwise
+taken as written apart from a trailing separator: its relative segments and forward slashes are not resolved. Only paths equal to or beneath the configured root are
 encoded, after rebasing them onto the resolved root, so equivalent alias and plain roots share
 a shape and editing a pruned path under one root leaves every other volume's block valid.
 MFT blocks ignore `FileIndexOptions.DirectoryWalk`, including

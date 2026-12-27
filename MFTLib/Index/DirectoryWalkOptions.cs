@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using MFTLib.NativeInterop;
 
@@ -34,8 +35,9 @@ public sealed record DirectoryWalkOptions
     ///     existing 8.3 names are resolved, so everything beneath it is skipped too. Names compare as spelled: on Windows <c>C:\x\dir </c> with its final
     ///     space prunes that folder, not its sibling <c>dir</c>, with or without the extended-length prefix
     ///     (<c>\\?\C:\x\dir </c>).
-    ///     A path written with that prefix is otherwise taken as written apart from a trailing separator: its 8.3
-    ///     names are not expanded and its relative segments and forward slashes are not resolved.
+    ///     Existing 8.3 names are expanded with or without that prefix, for both the configured root and pruned paths.
+    ///     A path written with that prefix otherwise stays as written apart from a trailing separator: its relative
+    ///     segments and forward slashes are not resolved.
     ///     For an aliased root, a path at or under the configured root is rebased onto the resolved root;
     ///     a path outside the configured root has no effect. <see cref="FileIndex.OpenAsync" />
     ///     rejects a null collection and a null, blank, relative or unpaired-surrogate path.
@@ -94,7 +96,7 @@ public sealed record DirectoryWalkOptions
         var root = NormalizePath(rootDirectory);
         // Compared without the extended-length prefix, so a path as named and the same path as rendered both match.
         var configured = PlatformFinalPath.StripDosPrefix(
-            configuredRoot.IsVolume ? root : NormalizePath(configuredRoot.ToString()));
+            configuredRoot.IsVolume ? root : ResolveLiterally(configuredRoot.ToString()));
         var configuredWithSeparator = Path.EndsInDirectorySeparator(configured) ? configured : configured + Path.DirectorySeparatorChar;
         var comparison = DirectoryPathPolicy.Comparison;
         return [.. PrunedDirectoryPaths
@@ -114,12 +116,24 @@ public sealed record DirectoryWalkOptions
     /// <summary>
     ///     <see cref="NormalizePath" /> for a path whose names must stay as spelled: on Windows it resolves separators,
     ///     relative segments and existing 8.3 names, and keeps the spaces and periods that
-    ///     <see cref="Path.GetFullPath(string)" /> drops.
+    ///     <see cref="Path.GetFullPath(string)" /> drops. With the extended-length prefix, existing 8.3 names are
+    ///     expanded but relative segments and forward slashes stay literal.
     /// </summary>
     static string ResolveLiterally(string path)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return NormalizePath(path);
+        }
+
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            var trimmed = Path.TrimEndingDirectorySeparator(path);
+            return trimmed.Contains('~') ? ExpandExtendedShortNames(trimmed) : trimmed;
+        }
+
         var fullPath = Path.GetFullPath(path);
-        if (!OperatingSystem.IsWindows() || string.Equals(fullPath, path, StringComparison.Ordinal))
+        if (string.Equals(fullPath, path, StringComparison.Ordinal) && !path.Contains('~'))
         {
             return Path.TrimEndingDirectorySeparator(fullPath);
         }
@@ -150,6 +164,39 @@ public sealed record DirectoryWalkOptions
         }
 
         return Path.TrimEndingDirectorySeparator(resolved);
+    }
+
+    [SupportedOSPlatform("windows")]
+    static string ExpandExtendedShortNames(string path)
+    {
+        var root = Path.GetPathRoot(path.AsSpan()).ToString();
+        if (root.Length == 0 || root.Length >= path.Length)
+        {
+            return path;
+        }
+
+        var remainder = path.AsSpan(root.Length);
+        if (!root.EndsWith('\\') && remainder[0] == '\\')
+        {
+            remainder = remainder[1..];
+        }
+
+        var resolved = root;
+        foreach (var segment in remainder.ToString().Split('\\'))
+        {
+            if (!resolved.EndsWith('\\'))
+            {
+                resolved += '\\';
+            }
+
+            resolved += segment;
+            if (segment.Contains('~') && HandleBoundFile.LongPathOf(resolved) is { } longPath)
+            {
+                resolved = longPath;
+            }
+        }
+
+        return resolved;
     }
 
     static string[] AdmitNames(IReadOnlyCollection<string>? names)
