@@ -127,6 +127,14 @@ public sealed class BlockCompletionOrderTests : IDisposable
         Assert.IsNull(validation);
     }
 
+    [TestMethod]
+    public void CommitAndMarkComplete_OnAMemoryBackedBlock_ThrowsInvalidOperationException()
+    {
+        using var block = TestBlocks.Create();
+
+        Assert.ThrowsExactly<InvalidOperationException>(block.CommitAndMarkComplete);
+    }
+
     BlockFile? OpenImage(byte[] image, out BlockValidationResult? validation)
     {
         var path = Path.Combine(_directory.Path, $"image-{Guid.NewGuid():N}.mlix");

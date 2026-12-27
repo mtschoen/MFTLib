@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.NativeInterop;
@@ -17,7 +18,7 @@ namespace MFTLib.Tests.Index;
 ///     directory and need no elevation.
 /// </summary>
 [TestClass]
-public sealed class FileIndexRootResolutionTests
+public sealed partial class FileIndexRootResolutionTests
 {
     public TestContext TestContext { get; set; } = null!;
 
@@ -302,6 +303,47 @@ public sealed class FileIndexRootResolutionTests
 
         Assert.AreEqual(unchecked((int)0x80070006), failure.HResult); // ERROR_INVALID_HANDLE
     }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public void LongPathOf_AbsentPathReturnsNull()
+    {
+        using var temp = new TempDirectory("mftlib-longpath-absent");
+
+        Assert.IsNull(HandleBoundFile.LongPathOf(Path.Combine(temp.Path, "absent")));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public void LongPathOf_GrowsBufferWhenLongPathExceedsInitialCapacity()
+    {
+        using var temp = new TempDirectory("mftlib-longpath-grow");
+        var basePath = HandleBoundFile.LongPathOf(temp.Path) ?? temp.Path;
+        var longPath = @"\\?\" + basePath;
+        for (var level = 0; level < 4; level++)
+        {
+            longPath = Path.Combine(longPath, new string((char)('a' + level), 85) + $"-{level}");
+        }
+
+        Directory.CreateDirectory(longPath);
+
+        var shortBuffer = new char[longPath.Length + 64];
+        var shortLength = GetShortPathNameW(longPath, shortBuffer, (uint)shortBuffer.Length);
+        if (shortLength == 0 || shortLength + 256 >= longPath.Length)
+        {
+            Assert.Inconclusive("The volume of the temporary directory did not produce an 8.3 path shorter by more than 256 characters.");
+        }
+
+        var shortPath = new string(shortBuffer, 0, (int)shortLength);
+        Assert.AreEqual(longPath, HandleBoundFile.LongPathOf(shortPath));
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint GetShortPathNameW(string longPath, [Out] char[] shortPath, uint capacity);
 
     [TestMethod]
     public async Task RealLink_AndItsTargetAreDuplicates_AndALinkUnderAnotherMemberIsNested()

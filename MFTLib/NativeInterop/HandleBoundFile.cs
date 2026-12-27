@@ -54,7 +54,7 @@ static partial class HandleBoundFile
         while (true)
         {
             uint length;
-            fixed (char* start = buffer)
+            fixed (char* start = &buffer[0])
             {
                 length = GetLongPathNameW(path, start, (uint)buffer.Length);
             }

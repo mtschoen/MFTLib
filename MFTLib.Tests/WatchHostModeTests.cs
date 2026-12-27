@@ -327,6 +327,28 @@ public sealed class WatchHostModeTests : IDisposable
         Assert.Contains("No root was named and no ready local NTFS drive was found. Name the roots to use, for example: C D", lines);
     }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    public void Run_NoNamedRootsOnWindowsUnattended_EnumeratesDrivesAndExitsOneWithoutLaunchingBroker()
+    {
+        using var unattended = new UnattendedEnvironmentScope("1");
+        var lines = new List<string>();
+        var host = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider())
+        {
+            _isElevated = () => false,
+            _canSelfElevate = () => false
+        };
+
+        var result = host.Run(["scan"]);
+
+        Assert.AreEqual(1, result, string.Join(Environment.NewLine, lines));
+        Assert.IsTrue(
+            lines.Any(line => line.Contains("Running unattended (MFTLIB_SAMPLE_UNATTENDED=1): elevation skipped", StringComparison.Ordinal)) ||
+            lines.Contains("No root was named and no ready local NTFS drive was found. Name the roots to use, for example: C D"),
+            string.Join(Environment.NewLine, lines));
+    }
+
     SampleHost ScannerOverBroker(List<string> lines, TimeProvider? timeProvider = null, Func<FileIndexOptions, FileIndexOptions>? prepareOptions = null)
     {
         var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, timeProvider ?? new FakeTimeProvider(),

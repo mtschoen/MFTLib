@@ -151,6 +151,75 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         Assert.HasCount(2, harness.Source.TargetsFor('T'), "the awaited start made its own source call");
     }
 
+    [TestMethod]
+    public async Task StartWithdrawnWhileAwaitingPreviousDrain_FailsWithCancellationBeforeRegistration()
+    {
+        var inner = new ScriptedWatchSource();
+        var teardown = new TestGate();
+        using var fixture = new SharedScanFixture(inner);
+        var options = fixture.Options(fixture.Volume) with
+        {
+            MftSource = new MftIndexSource(fixture.Source.Producer,
+                new HoldFirstDisposalSource(fixture.Source.WatchSource!, teardown))
+        };
+        await using var index = await FileIndex.OpenAsync(options, Token);
+        await index.StartWatchingAsync(Token);
+
+        var stop = index.StopWatchingAsync(Token);
+        try
+        {
+            await teardown.Entered.WaitAsync(Token);
+
+            var catchingUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            index.WatchStateChanged += change =>
+            {
+                if (change.Watch.State == WatchState.CatchingUp)
+                {
+                    catchingUp.TrySetResult();
+                }
+            };
+
+            var start = index.StartWatchingAsync(Token);
+            await catchingUp.Task.WaitAsync(Token);
+
+            var secondStop = index.StopWatchingAsync(Token);
+            teardown.Release();
+
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await stop.WaitAsync(Token)).Outcome);
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await secondStop.WaitAsync(Token)).Outcome);
+            await RootResultAssertions.FailureAsync<OperationCanceledException>(() => start.WaitAsync(Token));
+            Assert.HasCount(1, inner.Starts, "the withdrawn start must not reach the watch source");
+        }
+        finally
+        {
+            teardown.Release();
+        }
+    }
+
+    sealed class HoldFirstDisposalSource(IIndexWatchSource inner, TestGate teardown) : IIndexWatchSource
+    {
+        int _starts;
+
+        public async Task<IIndexVolumeWatch> StartAsync(IndexWatchTarget target, CancellationToken cancellationToken)
+        {
+            var handle = await inner.StartAsync(target, cancellationToken);
+            return Interlocked.Increment(ref _starts) == 1 ? new HeldDisposalWatch(handle, teardown) : handle;
+        }
+    }
+
+    sealed class HeldDisposalWatch(IIndexVolumeWatch inner, TestGate teardown) : IIndexVolumeWatch
+    {
+        public IAsyncEnumerable<WatchStreamItem> ReadAsync(CancellationToken cancellationToken) =>
+            inner.ReadAsync(cancellationToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            teardown.MarkEntered();
+            await teardown.WaitForReleaseAsync(CancellationToken.None);
+            await inner.DisposeAsync();
+        }
+    }
+
     /// <summary>
     ///     Detaches the volume, faults its watch and returns the gate the recovery's first scan is held at, with
     ///     the lifecycle gate taken. Until the test clears it, every start fails as on an absent volume.

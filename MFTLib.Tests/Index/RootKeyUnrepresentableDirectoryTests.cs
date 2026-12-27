@@ -69,6 +69,8 @@ public sealed class RootKeyUnrepresentableDirectoryTests
     [DataRow(@"dir\other.\..", "dir")]
     [DataRow(@"dir..\sub", @"dir..\sub")]
     [DataRow(@"dir \sub", @"dir \sub")]
+    [DataRow(@"a\.\b", @"a\b")]
+    [DataRow(@"dir..\.\sub", @"dir..\sub")]
     public void FromDirectory_ResolvesRelativeSegmentsAndKeepsNamesWindowsKeeps(string relative, string expected)
     {
         var parent = Path.TrimEndingDirectorySeparator(Path.GetTempPath()) + @"\";

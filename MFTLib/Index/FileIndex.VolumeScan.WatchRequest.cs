@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace MFTLib.Index;
 
 public sealed partial class FileIndex
@@ -26,15 +28,15 @@ public sealed partial class FileIndex
             public void Fail(Exception exception) => _completion.TrySetException(exception);
         }
 
-        bool IsCurrentConsumerStartLocked(ConsumerStart? start) =>
+        bool IsCurrentConsumerStartLocked([NotNullWhen(true)] ConsumerStart? start) =>
             AnyRequestLocked && start is not null && ReferenceEquals(_consumerStart, start);
 
         /// <summary>
         ///     Whether a start still pending on a current request waits for <paramref name="start" />. The caller
         ///     holds <see cref="StateLock" />.
         /// </summary>
-        bool IsAwaitedLocked(ConsumerStart? start) =>
-            start is not null && _requests.Values.Any(request => request.PendingStarts.Contains(start));
+        bool IsAwaitedLocked(ConsumerStart start) =>
+            _requests.Values.Any(request => request.PendingStarts.Contains(start));
 
         /// <summary>
         ///     Closes <paramref name="start" /> to later joiners. Called in the state-lock section that decides its
