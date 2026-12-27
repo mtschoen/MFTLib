@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     The exception types <c>FileEntry.Open</c> throws: a failed open by file id uses the same .NET types as a failed
+///     The exception types <c>FileEntry.Open</c> and <c>OpenStream</c> throw: a failed open by file id uses the same .NET types as a failed
 ///     open by path, so a consumer's catch blocks do not depend on which producer made the row.
 /// </summary>
 [TestClass]
@@ -22,6 +22,7 @@ public sealed class FileEntryOpenExceptionTests
     const int AccessDenied = unchecked((int)0x80070005);
     const int FileMissing = unchecked((int)0x80070002);
     const int SharingViolation = unchecked((int)0x80070020);
+    const int GeneralInputOutput = unchecked((int)0x80131620); // the IOException default, COR_E_IO
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -87,18 +88,131 @@ public sealed class FileEntryOpenExceptionTests
         AssertBothThrow<FileNotFoundException>(walked, scope.Entry, FileAccess.Read, FileMissing);
     }
 
+    [TestMethod]
+    public async Task Open_AfterTheParentDirectoryIsDeleted_BothRoutesThrowFileNotFound()
+    {
+        using var fixture = new IndexTreeFixture();
+        await using var index = await FileIndex.OpenAsync(
+            fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
+        var documents = Path.Combine(fixture.TreeRoot, "Documents");
+        var path = Path.Combine(documents, "readme.md");
+        var walked = index.Find(path, TestContext.CancellationToken)!.Value;
+        await using var scope = new MftEntryScope(path);
+
+        Directory.Delete(documents, recursive: true);
+        AssertBothThrow<FileNotFoundException>(walked, scope.Entry, FileAccess.Read, FileMissing);
+    }
+
+    [TestMethod]
+    public async Task OpenStream_ADirectoryEntry_BothRoutesThrowEntryIsDirectoryAndOpenNothing()
+    {
+        using var fixture = new IndexTreeFixture();
+        await using var index = await FileIndex.OpenAsync(
+            fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
+        var path = Path.Combine(fixture.TreeRoot, "Documents");
+        var walked = index.Find(path, TestContext.CancellationToken)!.Value;
+        await using var scope = new MftEntryScope(path);
+        var nativeOpens = 0;
+        Kernel32.Hooks._openFileById = (_, _, _, _) =>
+        {
+            nativeOpens++;
+            return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
+        };
+        Kernel32.Hooks._createFile = (_, _, _, _, _, _, _) =>
+        {
+            nativeOpens++;
+            return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
+        };
+
+        foreach (var entry in new[] { walked, scope.Entry })
+        {
+            foreach (var preserve in new[] { false, true })
+            {
+                var failure = Assert.ThrowsExactly<EntryIsDirectoryException>(
+                    () => entry.OpenStream(FileAccess.Read, preserveLastAccess: preserve).Dispose());
+                Assert.AreEqual(GeneralInputOutput, failure.HResult);
+                Assert.Contains(entry.ToString(), failure.Message);
+                Assert.IsNull(failure.InnerException, "refused before any open");
+            }
+        }
+
+        Assert.AreEqual(0, nativeOpens);
+    }
+
+    [TestMethod]
+    [DataRow(0x00000001, DisplayName = "lowest bit")]
+    [DataRow(0x00200000, DisplayName = "FILE_FLAG_OPEN_REPARSE_POINT")]
+    [DataRow(0x02000000, DisplayName = "FILE_FLAG_BACKUP_SEMANTICS")]
+    public async Task Open_AnUndefinedOptionsBit_BothRoutesThrowArgumentOutOfRange(int bit)
+    {
+        using var fixture = new IndexTreeFixture();
+        await using var index = await FileIndex.OpenAsync(
+            fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
+        var path = Path.Combine(fixture.TreeRoot, "Documents", "readme.md");
+        var walked = index.Find(path, TestContext.CancellationToken)!.Value;
+        await using var scope = new MftEntryScope(path);
+
+        foreach (var (route, entry) in new[] { ("walked", walked), ("MFT", scope.Entry) })
+        {
+            foreach (var preserve in new[] { false, true })
+            {
+                var failure = Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+                    () => entry.OpenStream(FileAccess.Read, (FileOptions)bit, preserve).Dispose(), route);
+
+                Assert.AreEqual("options", failure.ParamName, route);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Open_EveryDefinedOption_PassesValidationOnBothRoutes()
+    {
+        using var fixture = new IndexTreeFixture();
+        await using var index = await FileIndex.OpenAsync(
+            fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
+        var path = Path.Combine(fixture.TreeRoot, "Documents", "readme.md");
+        var walked = index.Find(path, TestContext.CancellationToken)!.Value;
+        await using var scope = new MftEntryScope(path);
+        // Both opens report a missing file, so an accepted value reaches its open and DeleteOnClose removes nothing:
+        // the walked path is moved away, and the by-id call is answered by the hook.
+        File.Move(path, path + ".moved");
+        uint flags = 0;
+        Kernel32.Hooks._openFileById = (_, _, _, requested) =>
+        {
+            flags = requested;
+            Marshal.SetLastPInvokeError(2);
+            return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
+        };
+        var defined = Enum.GetValues<FileOptions>().Append(FileEntry.NoBuffering).ToList();
+        defined.Add(defined.Aggregate((all, next) => all | next));
+
+        foreach (var options in defined)
+        {
+            foreach (var (route, entry) in new[] { ("walked", walked), ("MFT", scope.Entry) })
+            {
+                Assert.ThrowsExactly<FileNotFoundException>(
+                    () => entry.OpenStream(FileAccess.Read, options).Dispose(), $"{route} {options}");
+            }
+
+            Assert.AreEqual((uint)options, flags, $"the by-id call receives {options}");
+        }
+    }
+
     static void AssertBothThrow<TException>(FileEntry walked, FileEntry mft, FileAccess access, int expectedHResult)
         where TException : Exception
     {
         foreach (var (route, entry) in new[] { ("walked", walked), ("MFT", mft) })
         {
-            var failure = Failure(entry, access, preserve: false);
+            foreach (var preserve in new[] { false, true })
+            {
+                var failure = Failure(entry, access, preserve);
 
-            Assert.AreEqual(typeof(TException), failure.GetType(), route);
-            Assert.AreEqual(expectedHResult, failure.HResult, route);
+                Assert.AreEqual(typeof(TException), failure.GetType(), route);
+                Assert.AreEqual(expectedHResult, failure.HResult, route);
+            }
         }
     }
 
     static Exception Failure(FileEntry entry, FileAccess access, bool preserve) =>
-        Assert.Throws<Exception>(() => entry.Open(access, preserveLastAccess: preserve).Dispose());
+        Assert.Throws<Exception>(() => entry.OpenStream(access, preserveLastAccess: preserve).Dispose());
 }

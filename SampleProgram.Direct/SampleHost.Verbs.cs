@@ -195,7 +195,20 @@ partial class SampleHost
             ? entry.LastWriteTime.ToString("u", CultureInfo.InvariantCulture)
             : "<unknown>";
         _output.WriteLine($"{entry.ToString()}: record {key.RecordNumber}, sequence {key.SequenceNumber} on {key.Root} ({key.ProducerKind}), {entry.Attributes}, modified {lastWriteTime}, parent {entry.Parent?.Path}, valid {entry.IsValid}, disposed {entry.IsDisposed}");
-        using var stream = entry.Open(FileAccess.Read);
+        FileStream opened;
+        try
+        {
+            opened = entry.OpenStream(FileAccess.Read);
+        }
+        catch (EntryIsDirectoryException)
+        {
+            // A directory has no bytes to stream; its handle still answers metadata queries.
+            using var handle = entry.Open(FileAccess.Read);
+            _output.WriteLine($"a directory: handle reports {File.GetAttributes(handle)}, written {File.GetLastWriteTimeUtc(handle):u}; use the children verb to list it");
+            return;
+        }
+
+        using var stream = opened;
         if (_outputRedirectedToFile)
         {
             _output.WriteLine($"{stream.Length} bytes");

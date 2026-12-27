@@ -11,7 +11,8 @@ static class ByIdOpens
         ulong expectedVolumeSerial, FileEntry.ByIdOpenMode mode)
     {
         using var reference = new VolumeReference();
-        return WindowsFileById.Open(new ByIdVolume(reference, anyPathOnVolume, expectedVolumeSerial), recordNumber,
-            sequenceNumber, mode);
+        var handle = WindowsFileById.Open(new ByIdVolume(reference, anyPathOnVolume, expectedVolumeSerial),
+            recordNumber, sequenceNumber, mode);
+        return WindowsFileById.AsStream(handle, mode.Access, mode.Options);
     }
 }

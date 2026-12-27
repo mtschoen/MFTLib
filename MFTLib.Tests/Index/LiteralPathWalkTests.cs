@@ -50,7 +50,7 @@ public sealed partial class LiteralPathWalkTests
         Assert.AreEqual(file, entry.Path);
         Assert.AreEqual(entry, index.Find(file, Token));
         Assert.Contains(root, directories);
-        using var reader = new StreamReader(entry.Open(FileAccess.Read));
+        using var reader = new StreamReader(entry.OpenStream(FileAccess.Read));
         Assert.AreEqual("normal", await reader.ReadToEndAsync(Token));
     }
 

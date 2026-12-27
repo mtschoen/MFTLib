@@ -64,7 +64,7 @@ public class FileEntryToStringCorruptNameTests
             {
                 var entry = FileEntry.Create(snapshot, row);
 
-                var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
+                var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => entry.OpenStream(FileAccess.Read));
 
                 StringAssert.Contains(refusal.Message, "cannot be opened through the index");
             }

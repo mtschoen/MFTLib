@@ -459,7 +459,7 @@ never alias; a reference NTFS itself reuses (a freed record's incremented sequen
 same reference, and the library does not pretend otherwise. The journal ignores a delete or other mutation whose
 record names a different sequence number than the live row holds, because it belongs to an earlier incarnation a
 scan already superseded. A create that rewrites a live row with the same number is a refresh. When a journal create reuses a deleted record's slot,
-previously retained handles do not silently alias the new file: `IsDeleted` reads `true`, `Open` throws
+previously retained handles do not silently alias the new file: `IsDeleted` reads `true`, `Open` and `OpenStream` throw
 `FileNotFoundException` without an open-by-id call, `Children` returns empty, `Subtree` queries reject the
 superseded anchor with `ArgumentException`, and reading overwritten row columns (`Name`, `Path`, `Parent`,
 `IsDirectory`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`) throws `InvalidOperationException`.
@@ -1769,7 +1769,7 @@ ordered-reply contract this ruling does not provide.
 
 **Decision (owner ruling 2026-11-19, issue 979):** `ReadInlineContentAsync` returns the bytes of small files whatever
 their access control lists say, and it is the only place MFTLib hands out file content read from raw MFT records.
-`FileEntry.Open` is distinct: it opens a stream through the operating system, which applies the file's ordinary
+`FileEntry.Open` and `OpenStream` are distinct: they open through the operating system, which applies the file's ordinary
 permissions. The raw read of an MFT record does not consult access control lists, so a file the caller's account cannot open is returned too when its data is resident.
 
 **What changes:** before this member the library handed no caller file bytes past file permissions. Content passed through the elevated
@@ -1952,17 +1952,17 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 **Revisit only if:** the file-wizard pilot produces paired measurements that justify a public `VisitRows<TVisitor>` API, deleting `Enumerate`, or changing the parallel partition/chunk size.
 
-## `FileEntry.Open` takes `FileOptions`, with a public `FileEntry.NoBuffering` constant
+## `FileEntry.Open` and `OpenStream` take `FileOptions`, with a public `FileEntry.NoBuffering` constant
 
-**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry.Open` takes a `FileOptions options` argument, `FileOptions.None` when omitted. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it the returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of a walk entry alike.
+**Decision (owner ruling 2026-12-12, [issue 1452](/schoen/MFTLib/issues/1452)):** `FileEntry.Open` and `OpenStream` take a `FileOptions options` argument, `FileOptions.None` when omitted. `FileEntry.NoBuffering` is a public `const FileOptions` equal to `FILE_FLAG_NO_BUFFERING` (`0x20000000`), the one definition of that flag in the library. With it a returned stream has buffer size 0 and the caller owns sector alignment of buffer address, length and file offset; with `FileOptions.Asynchronous` the by-id handle is opened overlapped and the stream is asynchronous. The options apply to the by-id route and to the path route of a walk entry alike.
 
 **Reason:** one member carries `Asynchronous`, `SequentialScan` and the unbuffered flag together, where a dedicated unbuffered overload would need a sibling for each combination, and no consumer writes a magic `(FileOptions)0x20000000` cast. `FileOptions` has no public member for `FILE_FLAG_NO_BUFFERING`, so the constant lives on the type that accepts it.
 
 **Revisit only if:** a consumer needs open flags that `FileOptions` cannot express.
 
-## `FileEntry.Open` takes `bool preserveLastAccess`
+## `FileEntry.Open` and `OpenStream` take `bool preserveLastAccess`
 
-**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry.Open` takes a `bool preserveLastAccess` argument, false when omitted. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the stream is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
+**Decision (owner ruling 2026-12-15, [issue 1470](/schoen/MFTLib/issues/1470)):** `FileEntry.Open` and `OpenStream` take a `bool preserveLastAccess` argument, false when omitted. With the flag true on Windows the handle is opened with `FILE_WRITE_ATTRIBUTES` added and `SetFileTime` is called with a last-access value of -1 before the handle is returned, by id and by path, so reads through it do not move the file's NTFS last-access time while Windows last-access updates are on. A file that refuses the extra right (some system files owned by TrustedInstaller do: 75,061 of about 8.77 million opens on drive C in the timing run), or a refused marker call, is opened plainly instead; by id the plain open is made first and the marked handle replaces it, so a file that cannot be read costs one refused open; nothing is skipped and no refusal is reported, so that file's last access can still move. Off Windows the argument has no effect. With `FileAccess.Write` or `ReadWrite` the marker covers last access only: writing still changes the last-write time. There is no public policy or outcome type and no `out` parameter.
 
 **Owner ruling, quoted from the issue, 2026-12-15 (file-wizard issue 1335):** "marking everything on the disk as "last accesed nowish" sounds like something I'd rather not have as a side-effect of this tool".
 
@@ -1970,11 +1970,15 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 **Revisit only if:** a consumer needs to know which files refused the marker.
 
-## `FileEntry.Open` is one method with optional parameters
+## `FileEntry.Open` returns a handle and `FileEntry.OpenStream` a stream
 
-**Decision (owner ruling 2026-12-26, 0.3 public API walk):** `FileEntry` has one `Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)`. It replaces the separate one, two and three argument overloads, with no forwarding overloads kept.
+**Decision (owner ruling 2026-12-27, [issue 1741](/schoen/MFTLib/issues/1741)):** "yes, Open returns the handle and OpenStream is the stream."
 
-**Reason:** the three overlapped completely. The two argument overload had no consumer or sample caller, the one argument overload only a sample, and file-wizard passes all three arguments. Nothing has shipped, so there is no compatibility reason to keep them.
+`FileEntry` has one `SafeFileHandle Open(FileAccess access, FileOptions options = FileOptions.None, bool preserveLastAccess = false)`, for file and directory entries, and one `FileStream OpenStream` with the same parameters, for files. Both go through one internal opener, and `OpenStream` wraps the handle it returns.
+
+A directory has no native .NET path open, so the library opens it with backup semantics on Windows and `open(2)` on Linux and macOS. Linux and macOS have no writable directory handle: write access or `FileOptions.DeleteOnClose` on a directory throws `ArgumentException` there. On Windows a junction or directory link opens as itself on both routes, since a by-id open cannot follow one; on Linux and macOS the open follows the link.
+
+**Reason:** a handle answers metadata queries (timestamps, attributes, identity, security, reparse data) on a directory, where a stream means nothing.
 
 **Revisit only if:** a consumer needs an open that these three arguments cannot express.
 
@@ -2030,13 +2034,25 @@ Existing documented contract, not part of the ruling's words: a rescan that publ
 
 **Revisit only if:** the test package gains a use for the held slot's lock file that `LockPathFor` over `BlockPath` cannot express.
 
-## `FileEntry.Open` throws the same exception types for MFT and walked entries
+## `FileEntry.Open` and `OpenStream` throw the same exception types for MFT and walked entries
 
-**Decision (owner ruling 2026-12-26, [issue 1688](/schoen/MFTLib/issues/1688)):** `FileEntry.Open` throws the same .NET exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that no longer exists, and `IOException` carrying the HRESULT for every other operating system failure, including a volume that cannot be confirmed.
+**Decision (owner ruling 2026-12-26, [issue 1688](/schoen/MFTLib/issues/1688)):** `FileEntry.Open` and `OpenStream` throw the same .NET exception types for MFT and walked entries: `UnauthorizedAccessException` for access denied, `FileNotFoundException` for a file that no longer exists, and `IOException` carrying the HRESULT for every other operating system failure, including a volume that cannot be confirmed.
 
 **Reason:** a consumer's catch blocks must not depend on which producer made the row.
 
+**Applied to two further differences (agent's reading of the ruling, not the owner's words, [issue 1685](/schoen/MFTLib/issues/1685)):** a walked entry whose parent directory no longer exists throws `FileNotFoundException`, with .NET's `DirectoryNotFoundException` as the inner exception, as the file is gone either way. They refuse an `options` bit that is neither a `FileOptions` value nor `FileEntry.NoBuffering` with `ArgumentOutOfRangeException` before either route opens anything.
+
 **Revisit only if:** a consumer needs to tell the two producers apart by exception type.
+
+## `FileEntry.OpenStream` refuses a directory entry with `EntryIsDirectoryException`
+
+**Decision (owner ruling 2026-12-27, [issue 1685](/schoen/MFTLib/issues/1685)):** "it should throw EntryIsDirectoryException, derived from IOException"
+
+`OpenStream` on a directory entry throws `MFTLib.Index.EntryIsDirectoryException` on both routes, with nothing opened. A walked entry recorded as a file whose path is now a directory throws the same type. `Open` returns a handle on the directory.
+
+**Reason:** a stream of a directory's bytes means nothing. Neither "access denied" nor "not found" describes the refusal, so it has its own type, and it derives from `IOException` so a handler for that type skips the entry.
+
+**Revisit only if:** a consumer needs a stream over something a directory holds.
 
 ## An unusable cache directory has its own failure kind
 

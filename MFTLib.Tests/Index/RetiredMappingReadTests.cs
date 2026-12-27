@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Tests.Index;
 
@@ -150,18 +151,18 @@ public sealed class RetiredMappingReadTests : IndexTreeTestBase
         FileEntry.Dependencies._openById = (_, _, _, _) =>
         {
             interruption.Strike();
-            return new FileStream(typeof(RetiredMappingReadTests).Assembly.Location, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete);
+            return System.IO.File.OpenHandle(typeof(RetiredMappingReadTests).Assembly.Location, FileMode.Open,
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         };
 
-        await using (OpenOptimized(entry, TreeRoot))
+        using (OpenOptimized(entry, TreeRoot))
         {
             AssertReleasedOnceTheOperationEnded(interruption.Retired);
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.NoInlining)]
-    static FileStream OpenOptimized(FileEntry entry, string anyPathOnVolume) =>
+    static SafeFileHandle OpenOptimized(FileEntry entry, string anyPathOnVolume) =>
         entry.OpenHoldingTheMapping(entry.RootBlock.Mapped, anyPathOnVolume, FileAccess.Read);
 
     /// <summary>A trim holds an access scope, so releasing its mapping meanwhile would park the finalizer thread on it.</summary>

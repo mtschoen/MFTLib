@@ -36,7 +36,7 @@ public class PreserveLastAccessTests
             fixture.Options(volumeSerial: TestVolumeSerial.GetNext()), CancellationToken.None);
         var entry = index.Find(Path.Combine(fixture.TreeRoot, "Documents", "readme.md"), TestContext.CancellationToken)!.Value;
 
-        await using var stream = entry.Open(FileAccess.Read, preserveLastAccess: true);
+        await using var stream = entry.OpenStream(FileAccess.Read, preserveLastAccess: true);
         using var reader = new StreamReader(stream, leaveOpen: true);
 
         Assert.AreEqual("hello", await reader.ReadToEndAsync(TestContext.CancellationToken));
@@ -87,7 +87,7 @@ public class PreserveLastAccessTests
             await ReadAllAsync(mftEntry.Entry, FileAccess.Read, preserve: true);
             Assert.AreEqual(BackdatedAccess, File.GetLastAccessTimeUtc(path), "by id");
 
-            await using (var stream = LastAccessMarker.TryOpenByPath(path, FileAccess.Read, FileOptions.None))
+            await using (var stream = AsStream(LastAccessMarker.TryOpenByPath(path, FileAccess.Read, FileOptions.None)))
             {
                 Assert.IsNotNull(stream, "a read-only file accepts the marked open");
                 await stream.ReadExactlyAsync(new byte[4], TestContext.CancellationToken);
@@ -119,7 +119,7 @@ public class PreserveLastAccessTests
         await File.WriteAllTextAsync(path, "long path", TestContext.CancellationToken);
         File.SetLastAccessTimeUtc(path, BackdatedAccess);
 
-        await using (var stream = LastAccessMarker.TryOpenByPath(path, FileAccess.Read, FileOptions.None))
+        await using (var stream = AsStream(LastAccessMarker.TryOpenByPath(path, FileAccess.Read, FileOptions.None)))
         {
             Assert.IsNotNull(stream);
             Assert.AreEqual("long path", await new StreamReader(stream).ReadToEndAsync(TestContext.CancellationToken));
@@ -142,7 +142,7 @@ public class PreserveLastAccessTests
         File.SetLastWriteTimeUtc(path, BackdatedAccess);
         await using var mftEntry = MftEntryFor(path);
 
-        await using (var stream = mftEntry.Entry.Open(FileAccess.ReadWrite, preserveLastAccess: true))
+        await using (var stream = mftEntry.Entry.OpenStream(FileAccess.ReadWrite, preserveLastAccess: true))
         {
             await stream.ReadExactlyAsync(new byte[3], TestContext.CancellationToken);
             stream.Position = 0;
@@ -373,15 +373,15 @@ public class PreserveLastAccessTests
         // Sharing violation: another handle denies sharing, so both opens fail with the same error.
         await using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var plain = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read));
-            var preserved = Assert.ThrowsExactly<IOException>(() => entry.Open(FileAccess.Read, preserveLastAccess: true));
+            var plain = Assert.ThrowsExactly<IOException>(() => entry.OpenStream(FileAccess.Read));
+            var preserved = Assert.ThrowsExactly<IOException>(() => entry.OpenStream(FileAccess.Read, preserveLastAccess: true));
             Assert.AreEqual(plain.HResult, preserved.HResult);
         }
 
         // Missing file: deleted after indexing.
         File.Delete(path);
-        var missingPlain = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read));
-        var missingPreserved = Assert.Throws<IOException>(() => entry.Open(FileAccess.Read, preserveLastAccess: true));
+        var missingPlain = Assert.Throws<IOException>(() => entry.OpenStream(FileAccess.Read));
+        var missingPreserved = Assert.Throws<IOException>(() => entry.OpenStream(FileAccess.Read, preserveLastAccess: true));
         Assert.AreEqual(missingPlain.GetType(), missingPreserved.GetType());
         Assert.AreEqual(missingPlain.HResult, missingPreserved.HResult);
     }
@@ -413,11 +413,11 @@ public class PreserveLastAccessTests
             return realOpen(volume, fileId, access, flags);
         };
 
-        await using (mftEntry.Entry.Open(FileAccess.Read))
+        await using (mftEntry.Entry.OpenStream(FileAccess.Read))
         {
         }
 
-        await using (mftEntry.Entry.Open(FileAccess.Read, FileOptions.SequentialScan))
+        await using (mftEntry.Entry.OpenStream(FileAccess.Read, FileOptions.SequentialScan))
         {
         }
 
@@ -442,8 +442,8 @@ public class PreserveLastAccessTests
     async Task ReadAllAsync(FileEntry entry, FileAccess access, bool preserve)
     {
         await using var stream = preserve
-            ? entry.Open(access, preserveLastAccess: true)
-            : entry.Open(access);
+            ? entry.OpenStream(access, preserveLastAccess: true)
+            : entry.OpenStream(access);
         var buffer = new byte[64];
         while (await stream.ReadAsync(buffer, TestContext.CancellationToken) > 0)
         {
@@ -456,4 +456,6 @@ public class PreserveLastAccessTests
     /// <summary>An MFT entry for <paramref name="path" />, backed by a block of its own, so the by-id route is real.</summary>
     [SupportedOSPlatform("windows")]
     static MftEntryScope MftEntryFor(string path) => new(path);
+
+    static FileStream? AsStream(SafeFileHandle? handle) => handle is null ? null : new FileStream(handle, FileAccess.Read);
 }

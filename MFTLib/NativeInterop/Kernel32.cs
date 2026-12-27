@@ -85,6 +85,7 @@ static partial class Kernel32
     internal const uint ShareReadWrite = 0x3; // FILE_SHARE_READ | FILE_SHARE_WRITE
     internal const uint FileFlagOverlapped = 0x40000000;
     internal const uint FileFlagBackupSemantics = 0x02000000;
+    internal const uint FileFlagOpenReparsePoint = 0x00200000;
 
     internal static readonly Win32Hooks Hooks = new();
 

@@ -201,35 +201,40 @@ public class FileEntryIncarnationTests
     public async Task Open_OnASupersededHandle_ThrowsWithoutCallingOpenById()
     {
         await using var fixture = SeededFixture();
-        var retained = FileEntry.Create(fixture.Snapshot[0], DirectoryRow);
+        var retained = FileEntry.Create(fixture.Snapshot[0], ChildRow);
         using var temporaryFile = new TempFile("mftlib-openbyid-seam", create: false);
         var temporaryPath = temporaryFile.Path;
         var calls = new List<(uint Record, ushort Sequence)>();
         FileEntry.Dependencies._openById = (_, record, sequence, _) =>
         {
             calls.Add((record, sequence));
-            return new MemoryBackedFileStream(temporaryPath);
+            return ThrowawayHandle.Open(temporaryPath);
         };
 
-        await using (retained.Open(FileAccess.Read))
+        await using (retained.OpenStream(FileAccess.Read))
         {
         }
 
-        Assert.AreEqual((DirectoryRow, DirectorySequence), calls.Single());
+        Assert.AreEqual((ChildRow, ChildSequence), calls.Single());
 
-        ApplyReuseBatch(fixture);
+        // A new file takes the file row's slot; a directory entry is refused before the by-id open.
+        const ushort replacementSequence = ChildSequence + 1;
+        fixture.Apply([
+            Record(ChildRow, UsnReason.FileDelete | UsnReason.Close, "notes.txt", DirectoryRow, ChildSequence),
+            Record(ChildRow, UsnReason.FileCreate | UsnReason.Close, "again.txt", DirectoryRow, replacementSequence)
+        ]);
         calls.Clear();
 
-        var exception = Assert.ThrowsExactly<FileNotFoundException>(() => retained.Open(FileAccess.Read));
+        var exception = Assert.ThrowsExactly<FileNotFoundException>(() => retained.OpenStream(FileAccess.Read));
         Assert.AreEqual($"{retained}: The entry has been deleted.", exception.Message);
         Assert.IsEmpty(calls);
 
-        var replacement = FileEntry.Create(fixture.Snapshot[0], DirectoryRow);
-        await using (replacement.Open(FileAccess.Read))
+        var replacement = FileEntry.Create(fixture.Snapshot[0], ChildRow);
+        await using (replacement.OpenStream(FileAccess.Read))
         {
         }
 
-        Assert.AreEqual((DirectoryRow, ReplacementSequence), calls.Single());
+        Assert.AreEqual((ChildRow, replacementSequence), calls.Single());
     }
 
     [TestMethod]
@@ -277,27 +282,27 @@ public class FileEntryIncarnationTests
     public async Task ReplayedCreateOfALiveRow_IsARefreshThatKeepsRetainedHandlesAndTheRealSequence()
     {
         await using var fixture = SeededFixture();
-        var retained = FileEntry.Create(fixture.Snapshot[0], DirectoryRow);
+        var retained = FileEntry.Create(fixture.Snapshot[0], ChildRow);
         using var temporaryFile = new TempFile("mftlib-openbyid-seam", create: false);
         var temporaryPath = temporaryFile.Path;
         var calls = new List<ushort>();
         FileEntry.Dependencies._openById = (_, _, sequence, _) =>
         {
             calls.Add(sequence);
-            return new MemoryBackedFileStream(temporaryPath);
+            return ThrowawayHandle.Open(temporaryPath);
         };
 
-        fixture.Apply([Record(DirectoryRow, UsnReason.FileCreate | UsnReason.Close, "documents", 5,
-            DirectorySequence, FileAttributes.Directory)]);
+        fixture.Apply([Record(ChildRow, UsnReason.FileCreate | UsnReason.Close, "notes.txt", DirectoryRow,
+            ChildSequence)]);
 
         Assert.IsFalse(retained.IsDeleted);
-        Assert.AreEqual("documents", retained.Name);
-        Assert.AreEqual(retained, FileEntry.Create(fixture.Snapshot[0], DirectoryRow));
-        await using (FileEntry.Create(fixture.Snapshot[0], DirectoryRow).Open(FileAccess.Read))
+        Assert.AreEqual("notes.txt", retained.Name);
+        Assert.AreEqual(retained, FileEntry.Create(fixture.Snapshot[0], ChildRow));
+        await using (FileEntry.Create(fixture.Snapshot[0], ChildRow).OpenStream(FileAccess.Read))
         {
         }
 
-        Assert.AreSequenceEqual([DirectorySequence], calls);
+        Assert.AreSequenceEqual([ChildSequence], calls);
     }
 
     [TestMethod]
@@ -379,7 +384,7 @@ public class FileEntryIncarnationTests
         FileEntry.Dependencies._openById = (_, _, sequence, _) =>
         {
             calls.Add(sequence);
-            return new MemoryBackedFileStream(temporaryPath);
+            return ThrowawayHandle.Open(temporaryPath);
         };
 
         var changes = fixture.Apply([
@@ -390,7 +395,7 @@ public class FileEntryIncarnationTests
         Assert.IsFalse(retained.IsDeleted);
         Assert.DoesNotContain(change => change.Kind == FileChangeKind.Deleted, changes, "The earlier incarnation's delete is ignored.");
         Assert.AreEqual(retained, FileEntry.Create(fixture.Snapshot[0], ChildRow));
-        await using (retained.Open(FileAccess.Read))
+        await using (retained.OpenStream(FileAccess.Read))
         {
         }
 
@@ -436,7 +441,7 @@ public class FileEntryIncarnationTests
         FileEntry.Dependencies._openById = (_, _, sequence, _) =>
         {
             calls.Add(sequence);
-            return new MemoryBackedFileStream(temporaryPath);
+            return ThrowawayHandle.Open(temporaryPath);
         };
         var retained = FileEntry.Create(fixture.Snapshot[0], ChildRow);
 
@@ -446,7 +451,7 @@ public class FileEntryIncarnationTests
         ]);
 
         var replacement = FileEntry.Create(fixture.Snapshot[0], ChildRow);
-        await using (replacement.Open(FileAccess.Read))
+        await using (replacement.OpenStream(FileAccess.Read))
         {
         }
 

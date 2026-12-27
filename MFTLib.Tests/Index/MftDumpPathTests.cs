@@ -102,7 +102,7 @@ public class MftDumpPathTests
         foreach (var path in new[] { "dump:/D", "dump:/D/documents", "dump:/D/documents/Notes.txt" })
         {
             var failure = MftDumpIndexes.Throws<InvalidOperationException>(
-                index, i => i.Find(path, TestContext.CancellationToken)!.Value.Open(FileAccess.Read));
+                index, i => i.Find(path, TestContext.CancellationToken)!.Value.OpenStream(FileAccess.Read));
             Assert.AreEqual($"{index.Find(path, TestContext.CancellationToken)!.Value}: Files in an MFT dump cannot be opened through the index.", failure.Message, path);
         }
     }

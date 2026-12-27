@@ -157,7 +157,7 @@ path cannot be resolved and that only a device path names (`\\?\Volume{...}\...`
 is part of the path. `Find`, set containment and `IndexScanProgress.CurrentDirectory` use that form;
 pruned paths compare names as spelled, with or without the prefix. Existing 8.3 names in the configured root and
 pruned paths are expanded with or without the prefix; a prefixed path's relative segments and forward slashes remain
-literal. `FileEntry.Open` and the walk's
+literal. `FileEntry.Open`, `OpenStream` and the walk's
 directory reads add the prefix again where it is needed; a consumer that opens a rendered path itself
 must do the same. The key, and so `RootStatus.Root`, keeps the path as named.
 

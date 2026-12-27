@@ -262,7 +262,7 @@ public sealed partial class DirectHostTests : IDisposable
             }
         ]));
         FileEntry.Dependencies._openById = (_, _, _, mode) =>
-            new FileStream(path, FileMode.Open, mode.Access, FileShare.Read);
+            File.OpenHandle(path, FileMode.Open, mode.Access);
 
         Assert.IsTrue(DirectArguments.TryParse(["open", "C", "--path", path], out var parsed, out var error), error);
         await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
@@ -283,7 +283,7 @@ public sealed partial class DirectHostTests : IDisposable
         var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
             [new SyntheticRow(5, ".", 5) { IsDirectory = true }, new SyntheticRow(7, "a.txt", 5) { Size = 3 }]));
         FileEntry.Dependencies._openById = (_, _, _, mode) =>
-            new FileStream(path, FileMode.Open, mode.Access, FileShare.Read);
+            File.OpenHandle(path, FileMode.Open, mode.Access);
         Assert.IsTrue(DirectArguments.TryParse(["open", "C", "--path", path], out var parsed, out var error), error);
 
         var result = host.RunWithElevation(["open", "C", "--path", path], ElevationNeed.SelfElevate, () =>
@@ -297,6 +297,24 @@ public sealed partial class DirectHostTests : IDisposable
         var log = File.ReadAllText(host.OutputLogPath);
         Assert.Contains($"{Environment.NewLine}3 bytes{Environment.NewLine}", log);
         Assert.DoesNotContain("010203", log, "the elevated run's log never holds file content");
+    }
+
+    [TestMethod]
+    public async Task Run_OpenOfADirectoryEntry_ReportsItsHandle()
+    {
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, TemporaryDirectoryPath, new FakeTimeProvider(), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), TemporaryDirectoryPath, 4242).Apply(options));
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ =>
+            [new SyntheticRow(5, ".", 5) { IsDirectory = true }, new SyntheticRow(7, "folder", 5) { IsDirectory = true }]));
+        var path = Path.Combine(TemporaryDirectoryPath, "folder");
+        Directory.CreateDirectory(path);
+        FileEntry.Dependencies._openById = (_, _, _, mode) => DirectoryHandle.Open(path, mode);
+
+        Assert.IsTrue(DirectArguments.TryParse(["open", "C", "--path", path], out var parsed, out var error), error);
+        var result = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), CancellationToken.None);
+
+        Assert.AreEqual(0, result);
+        Assert.Contains("a directory: handle reports Directory", output.ToString());
     }
 
     [TestMethod]

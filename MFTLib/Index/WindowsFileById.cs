@@ -17,6 +17,7 @@ static class WindowsFileById
     const uint GenericWrite = 0x40000000;
 
     const int ErrorFileNotFound = 2;
+    const int ErrorPathNotFound = 3;
     const int ErrorAccessDenied = 5;
     const int ErrorSharingViolation = 32;
     const int ErrorInvalidParameter = 87;
@@ -33,7 +34,7 @@ static class WindowsFileById
     ///     through a newly confirmed handle that replaces it.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    internal static FileStream Open(ByIdVolume volume, uint recordNumber, ushort sequenceNumber, FileEntry.ByIdOpenMode mode)
+    internal static SafeFileHandle Open(ByIdVolume volume, uint recordNumber, ushort sequenceNumber, FileEntry.ByIdOpenMode mode)
     {
         if (volume.ExpectedSerial == 0)
         {
@@ -64,7 +65,16 @@ static class WindowsFileById
             throw volume.WrongSerial(recordNumber);
         }
 
-        return AsStream(fileHandle, mode.Access, mode.Options);
+        // Under POSIX delete semantics a deleted file keeps its record, and opens by id, until its last handle
+        // closes. No path names it any more, so it is gone here too.
+        if (HandleBoundFile.IsDeletePending(fileHandle))
+        {
+            fileHandle.Dispose();
+            throw new FileNotFoundException(
+                $"Record {recordNumber} (sequence {sequenceNumber}) on '{volume.AnyPathOnVolume}' is deleted and waits for its last handle to close.");
+        }
+
+        return fileHandle;
     }
 
     /// <summary>
@@ -75,7 +85,9 @@ static class WindowsFileById
     static SafeFileHandle? TryOpen(SafeFileHandle reference, long fileId, FileEntry.ByIdOpenMode mode, out int error)
     {
         var desiredAccess = ToDesiredAccess(mode.Access);
-        var flags = (uint)mode.Options;
+        // A directory needs backup semantics, and a junction or directory link opens as itself: the record is the link.
+        var flags = (uint)mode.Options |
+                    (mode.IsDirectory ? Kernel32.FileFlagBackupSemantics | Kernel32.FileFlagOpenReparsePoint : 0);
         var plain = Kernel32.Hooks._openFileById(reference, fileId, desiredAccess, flags);
         error = 0;
         if (plain.IsInvalid)
@@ -115,21 +127,35 @@ static class WindowsFileById
     ///     The exception for a refused open by id, in the types an open by path throws for the same failure.
     ///     <c>OpenFileById</c> reports a file reference that no longer names a file as <c>ERROR_INVALID_PARAMETER</c>.
     ///     The open's other arguments cannot cause that error: <see cref="ToDesiredAccess" /> rejects an undefined access
-    ///     before the call, the descriptor and share mode are fixed, and Windows ignores a flag it does not know.
+    ///     before the call, the descriptor and share mode are fixed, and <c>FileEntry</c>'s opener refuses an undefined
+    ///     option bit.
     /// </summary>
-    static Exception OpenFailure(string message, int error) => error switch
+    internal static Exception OpenFailure(string message, int error) => error switch
     {
         ErrorAccessDenied => new UnauthorizedAccessException(message),
-        ErrorFileNotFound or ErrorInvalidParameter => new FileNotFoundException(message),
+        ErrorFileNotFound or ErrorPathNotFound or ErrorInvalidParameter => new FileNotFoundException(message),
         _ => new IOException(message, HResultOf(error))
     };
 
     /// <summary>The <c>HRESULT_FROM_WIN32</c> form of a Win32 error, as <see cref="Marshal.GetHRForLastWin32Error" /> gives it.</summary>
     static int HResultOf(int error) => error <= 0 ? error : unchecked((int)0x80070000) | (error & 0xFFFF);
 
-    /// <summary>The stream over an opened <paramref name="handle" />, buffered and overlapped as <paramref name="options" /> ask.</summary>
-    internal static FileStream AsStream(SafeFileHandle handle, FileAccess access, FileOptions options) =>
-        new(handle, access, BufferSizeFor(options), (options & FileOptions.Asynchronous) != 0);
+    /// <summary>
+    ///     The stream over an opened <paramref name="handle" />, buffered and overlapped as <paramref name="options" />
+    ///     ask. It takes ownership: the handle is closed with the stream, or here when no stream can be made.
+    /// </summary>
+    internal static FileStream AsStream(SafeFileHandle handle, FileAccess access, FileOptions options)
+    {
+        try
+        {
+            return new FileStream(handle, access, BufferSizeFor(options), (options & FileOptions.Asynchronous) != 0);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
 
     internal static uint ToDesiredAccess(FileAccess access)
     {

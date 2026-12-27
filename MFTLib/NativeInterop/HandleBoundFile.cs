@@ -6,13 +6,14 @@ namespace MFTLib.NativeInterop;
 
 /// <summary>
 ///     File operations bound to an open handle rather than to a pathname: the volume serial number, the final path
-///     the file system reports for it, and a directory open that follows links.
+///     the file system reports for it, whether its deletion is pending, and a directory open that follows links.
 /// </summary>
 static partial class HandleBoundFile
 {
     const uint FileNameNormalized = 0x0;
     const uint VolumeNameDos = 0x0;
 
+    const int FileStandardInfoClass = 1; // FILE_INFO_BY_HANDLE_CLASS.FileStandardInfo
     const int FileIdInfoClass = 18; // FILE_INFO_BY_HANDLE_CLASS.FileIdInfo
 
     /// <summary>
@@ -27,6 +28,17 @@ static partial class HandleBoundFile
             (uint)sizeof(FileIdInformation));
         volumeSerial = succeeded ? information.VolumeSerialNumber : 0;
         return succeeded;
+    }
+
+    /// <summary>
+    ///     Whether the open file is deleted and waits for its last handle to close. False when the file system refuses
+    ///     the query, so an open is never refused for that.
+    /// </summary>
+    internal static unsafe bool IsDeletePending(SafeFileHandle handle)
+    {
+        FileStandardInformation information;
+        return GetFileInformationByHandleEx(handle, FileStandardInfoClass, &information,
+            (uint)sizeof(FileStandardInformation)) && information.DeletePending != 0;
     }
 
     /// <summary>The root of the volume <paramref name="path" /> is on, which is a folder for a mount point.</summary>
@@ -119,6 +131,17 @@ static partial class HandleBoundFile
         var error = Marshal.GetHRForLastWin32Error();
         handle.Dispose();
         throw new IOException(message, error);
+    }
+
+    // Mirrors FILE_STANDARD_INFO.
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileStandardInformation
+    {
+        public long AllocationSize;
+        public long EndOfFile;
+        public uint NumberOfLinks;
+        public byte DeletePending;
+        public byte Directory;
     }
 
     // Mirrors FILE_ID_INFO: a ULONGLONG volume serial number, then the 16-byte FILE_ID_128, read as two halves.

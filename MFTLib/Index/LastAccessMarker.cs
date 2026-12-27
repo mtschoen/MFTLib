@@ -14,7 +14,7 @@ namespace MFTLib.Index;
 static class LastAccessMarker
 {
     const uint FileWriteAttributes = 0x100;
-    const uint SecurityAnonymousSqos = 0x00100000;
+    internal const uint SecurityAnonymousSqos = 0x00100000;
     const int ExtendedPathThreshold = 260;
 
     /// <summary>
@@ -42,22 +42,21 @@ static class LastAccessMarker
 
     /// <summary>
     ///     Opens <paramref name="path" /> marked, with the share mode, open flags and long-path prefix a
-    ///     <see cref="FileStream" /> open of the same path uses, or returns null when the caller must open plainly.
+    ///     <see cref="File.OpenHandle" /> open of the same path uses, or returns null when the caller must open plainly.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    internal static FileStream? TryOpenByPath(string path, FileAccess access, FileOptions options)
+    internal static SafeFileHandle? TryOpenByPath(string path, FileAccess access, FileOptions options)
     {
         var fullPath = ExtendedIfLong(Path.GetFullPath(path));
         var desiredAccess = WindowsFileById.ToDesiredAccess(access);
         var flags = (uint)options | SecurityAnonymousSqos;
-        var handle = TryOpenMarked((fullPath, desiredAccess, flags), static (call, extraAccess) =>
+        return TryOpenMarked((fullPath, desiredAccess, flags), static (call, extraAccess) =>
             Kernel32.Hooks._createFile(call.fullPath, call.desiredAccess | extraAccess, Kernel32.ShareAll, IntPtr.Zero,
                 Kernel32.OpenExisting, call.flags, IntPtr.Zero));
-        return handle is null ? null : WindowsFileById.AsStream(handle, access, options);
     }
 
     // The framework prefixes a full path of 260 characters or more so the open is not limited to MAX_PATH.
-    static string ExtendedIfLong(string fullPath)
+    internal static string ExtendedIfLong(string fullPath)
     {
         if (fullPath.Length < ExtendedPathThreshold || fullPath.StartsWith(@"\\?\", StringComparison.Ordinal))
         {

@@ -74,7 +74,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         await _scope.DisposeAsync();
 
         Assert.IsTrue(_references.Single().IsClosed);
-        Assert.ThrowsExactly<ObjectDisposedException>(() => _scope.Entry.Open(FileAccess.Read));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _scope.Entry.OpenStream(FileAccess.Read));
         Assert.HasCount(1, _references);
     }
 
@@ -88,7 +88,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
             return recordingCreate(path, access, share, security, disposition, flags, template);
         };
 
-        var failure = Assert.ThrowsExactly<ObjectDisposedException>(() => _scope.Entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<ObjectDisposedException>(() => _scope.Entry.OpenStream(FileAccess.Read));
 
         Assert.Contains("released root block", failure.Message);
         Assert.IsTrue(_references.Single().IsClosed);
@@ -103,7 +103,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
             Marshal.SetLastPInvokeError(ErrorPathNotFound);
             return new SafeFileHandle(new IntPtr(-1), true);
         };
-        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.OpenStream(FileAccess.Read));
         Assert.AreEqual(unchecked((int)0x80070000) | ErrorPathNotFound, failure.HResult);
         Assert.IsNull(_scope.Reference.Current);
 
@@ -123,7 +123,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         };
         AnswerWrongSerials();
 
-        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.OpenStream(FileAccess.Read));
 
         Assert.Contains("expected serial", failure.Message);
         Assert.AreEqual(0, fileOpens);
@@ -173,7 +173,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         FailOpensThrough(_references[0]);
         AnswerWrongSerials();
 
-        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.OpenStream(FileAccess.Read));
 
         Assert.Contains("expected serial", failure.Message);
         Assert.HasCount(2, _references);
@@ -186,7 +186,7 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         AssertOpens();
         Kernel32.Hooks._openFileById = (_, _, _, _) => Refused();
 
-        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<IOException>(() => _scope.Entry.OpenStream(FileAccess.Read));
 
         Assert.AreEqual(unchecked((int)0x80070000) | ErrorFileInvalid, failure.HResult);
         Assert.HasCount(1, _references);
@@ -201,14 +201,14 @@ public sealed class VolumeReferenceTests : IAsyncDisposable
         Kernel32.Hooks._readVolumeSerialByHandle = (_, out _) =>
             throw new AssertFailedException("An error about the file needs no check of the shared handle.");
 
-        Assert.ThrowsExactly<FileNotFoundException>(() => _scope.Entry.Open(FileAccess.Read));
+        Assert.ThrowsExactly<FileNotFoundException>(() => _scope.Entry.OpenStream(FileAccess.Read));
 
         Assert.HasCount(1, _references);
     }
 
     void AssertOpens()
     {
-        using var stream = _scope.Entry.Open(FileAccess.Read, preserveLastAccess: true);
+        using var stream = _scope.Entry.OpenStream(FileAccess.Read, preserveLastAccess: true);
         Assert.AreEqual("shared".Length, stream.Length);
     }
 

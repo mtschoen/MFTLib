@@ -181,7 +181,7 @@ public class FileEntryDisposalTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.Path);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.Parent);
         Assert.ThrowsExactly<ObjectDisposedException>(() => entry.Children(TestContext.CancellationToken));
-        var failure = Assert.ThrowsExactly<ObjectDisposedException>(() => entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<ObjectDisposedException>(() => entry.OpenStream(FileAccess.Read));
         Assert.Contains(entry.ToString(), failure.Message);
     }
 

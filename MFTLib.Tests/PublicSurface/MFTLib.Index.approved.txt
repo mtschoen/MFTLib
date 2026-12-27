@@ -100,6 +100,7 @@ MFTLib.Index.DirectoryWalkOptions :: property public PrunedDirectoryNamePatterns
 MFTLib.Index.DirectoryWalkOptions :: property public PrunedDirectoryNames { get; init; } : System.Collections.Generic.IReadOnlyCollection<string>
 MFTLib.Index.DirectoryWalkOptions :: property public PrunedDirectoryPaths { get; init; } : System.Collections.Generic.IReadOnlyCollection<string>
 MFTLib.Index.DirectoryWalkOptions :: type public sealed class : System.IEquatable<MFTLib.Index.DirectoryWalkOptions>
+MFTLib.Index.EntryIsDirectoryException :: type public sealed class : System.IO.IOException, System.Runtime.Serialization.ISerializable
 MFTLib.Index.FileChange :: method public <Clone>$() : MFTLib.Index.FileChange
 MFTLib.Index.FileChange :: method public Equals(MFTLib.Index.FileChange? other) : bool
 MFTLib.Index.FileChange :: method public override Equals(object? obj) : bool
@@ -123,7 +124,8 @@ MFTLib.Index.FileChangeKind :: type public enum : int, System.IComparable, Syste
 MFTLib.Index.FileEntry :: field public const NoBuffering : System.IO.FileOptions = 536870912
 MFTLib.Index.FileEntry :: method public Children(System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IReadOnlyList<MFTLib.Index.FileEntry>
 MFTLib.Index.FileEntry :: method public Equals(MFTLib.Index.FileEntry other) : bool
-MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options = 0, bool preserveLastAccess = false) : System.IO.FileStream
+MFTLib.Index.FileEntry :: method public Open(System.IO.FileAccess access, System.IO.FileOptions options = 0, bool preserveLastAccess = false) : Microsoft.Win32.SafeHandles.SafeFileHandle
+MFTLib.Index.FileEntry :: method public OpenStream(System.IO.FileAccess access, System.IO.FileOptions options = 0, bool preserveLastAccess = false) : System.IO.FileStream
 MFTLib.Index.FileEntry :: method public override Equals(object obj) : bool
 MFTLib.Index.FileEntry :: method public override GetHashCode() : int
 MFTLib.Index.FileEntry :: method public override ToString() : string

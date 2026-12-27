@@ -131,7 +131,7 @@ public class FileEntryTests
         Assert.IsFalse(entry.IsDisposed);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.RecordKey);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.Root);
-        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => entry.OpenStream(FileAccess.Read));
         Assert.Contains(entry.ToString(), failure.Message);
     }
 
@@ -161,7 +161,7 @@ public class FileEntryTests
         try
         {
             var entry = FileEntry.Create(snapshot[0], fileRow);
-            var failure = Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
+            var failure = Assert.ThrowsExactly<InvalidOperationException>(() => entry.OpenStream(FileAccess.Read));
             Assert.Contains(entry.ToString(), failure.Message);
         }
         finally
@@ -176,7 +176,7 @@ public class FileEntryTests
         // Initialize's RootBlock is built without a rootDirectoryPath, matching the case
         // documented on RootBlock.RootDirectoryPath: a synthetic block that never calls Open.
         var entry = FileEntry.Create(_snapshot[0], _fileRow);
-        Assert.ThrowsExactly<InvalidOperationException>(() => entry.Open(FileAccess.Read));
+        Assert.ThrowsExactly<InvalidOperationException>(() => entry.OpenStream(FileAccess.Read));
     }
 
     [TestMethod]

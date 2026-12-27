@@ -27,8 +27,8 @@
       shipped, so a read can still race the unmapping by index disposal. What protects it from a watch growth is the
       `BlockMapping` it holds: `FileEntry.Read` is the one path from a handle to mapped memory, keeps the mapping in a
       local and ends with `GC.KeepAlive`, and a retired mapping is released only once nothing reaches it. A `BlockFile`,
-      a span or a `ref` into a mapping keeps nothing mapped, so no unborrowed read returns one. `FileEntry.Open` (which
-      lends the mapping's volume handle), `ReleaseResidentPages` and the background flush of a grown block hold their
+      a span or a `ref` into a mapping keeps nothing mapped, so no unborrowed read returns one. `FileEntry.Open` and `OpenStream` (which
+      lend the mapping's volume handle), `ReleaseResidentPages` and the background flush of a grown block hold their
       mapping the same way. Equality, hashing,
       `IsValid` and `IsDisposed` use stored identity/state and remain available after
       release. `ToString()` also remains safe and renders a disposed marker after
@@ -163,7 +163,7 @@
       `OperationCanceledException` instead of that result. A handler exception takes precedence: when the handler
       cancels the token and then throws, its own exception propagates. The handler holds no borrow and receives bytes copied into the read's
       own buffer, valid only during each call.
-    - **By-id open and its volume handle**: `FileEntry.Open` on an MFT entry opens the file by its NTFS file reference
+    - **By-id open and its volume handle**: `FileEntry.Open` and `OpenStream` on an MFT entry open the file or directory by its NTFS file reference
       against a directory handle on the block's root directory. Each `BlockFile` owns one such handle in its
       `VolumeReference`. Nothing is open until the block's first by-id open; every later open of any of the block's
       entries, from any thread, shares the handle. Opening one per file makes concurrent opens queue in the kernel on
@@ -171,7 +171,10 @@
       and the losers close theirs. A handle is published only after its full 64-bit volume serial equals the serial
       the block records, so a failed open or a different volume publishes nothing and the next call tries again.
       The per-file sequence is the plain open, then the marked open when last access is to be preserved, and one
-      serial read on the handle that is kept, which must also equal the block's serial. The marked handle replaces the
+      serial read on the handle that is kept, which must also equal the block's serial, and one `FILE_STANDARD_INFO` read on it:
+      a record that is delete-pending (deleted, with a handle still open on it, which POSIX delete leaves openable by
+      id) is closed and reported as `FileNotFoundException`. A directory record is opened with backup semantics and
+      `FILE_FLAG_OPEN_REPARSE_POINT`, so a junction opens as itself. The marked handle replaces the
       plain one, which is closed without a read and so does not move last access; when the marker is refused the plain
       handle is kept. A plain open that fails ends the call with its error and no marked open is made: requesting
       `FILE_WRITE_ATTRIBUTES` on a file the process may not read costs far more than the plain refusal.
@@ -182,15 +185,16 @@
       confirmed handle replaces it for one more try. A path that now leads to another volume is refused by the serial check.
       A refused file open throws the type an open by path throws: `UnauthorizedAccessException` for access denied,
       `FileNotFoundException` for not found and for invalid parameter (the open's own arguments cannot cause that one:
-      an undefined `FileAccess` is rejected before the call and Windows ignores a flag it does not know), and
+      an undefined `FileAccess` is rejected before the call, and the opener refuses an undefined `FileOptions` bit), and
       `IOException` carrying the HRESULT for every other error. A volume handle that does not open, or a serial that
-      cannot be confirmed, is always `IOException`.
+      cannot be confirmed, is always `IOException`. `OpenStream` refuses a directory entry with
+      `EntryIsDirectoryException` before any open, on this route and the path route alike.
       `BlockFile.Dispose` closes the handle and any it replaced, so index disposal, last detach and a retired lineage's
       finalizers release it with the mapping. Until then the open directory handle can keep the volume from being
       dismounted, ejected or formatted without force; an index whose entries were never opened by id holds none. The
       open takes no borrow: one already in the kernel finishes, and one that finds the handle closed by a release
-      throws the same `ObjectDisposedException` as any read of a released entry. A returned stream does not depend on
-      the shared handle.
+      throws the same `ObjectDisposedException` as any read of a released entry. A returned handle or stream does not
+      depend on the shared handle.
     - **Resident page release**: `FileIndex.ReleaseResidentPages()` is the consumer's explicit, advisory way to drop the
       block's mapped pages (the whole view) from the process working set; MFTLib never calls it itself and no query,
       watch or rescan trims. It takes no query borrow: `BlockFile.TryReleaseResidentPages` pairs `TryTakeAccess` with
@@ -219,7 +223,7 @@
       columns. A reader that pauses between its identity check and a column read can observe the replacement's
       columns, and no lock is taken on the read path. A caller that needs identity and columns together
       re-checks `IsDeleted` after reading, or reads the `FileChange` event fields. When a journal create reuses a deleted record's slot, every handle minted for the earlier file is
-      superseded: `IsDeleted` is true, `Open` throws `FileNotFoundException` before any open-by-id call, `Children`
+      superseded: `IsDeleted` is true, `Open` and `OpenStream` throw `FileNotFoundException` before any open-by-id call, `Children`
       returns an empty list, `Subtree` rejects it with `ArgumentException`, and every row column (`Name`, `Path`,
       `Parent`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`, `IsDirectory`) throws
       `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
@@ -251,7 +255,7 @@
       name chain using the host separator. For a live entry of a real source it is an openable
       filesystem path, and `FileIndex.Find` accepts it back when the index's root directory is a prefix of the path
       (on a `FileIndexSet`, the lookup goes to the outermost available member whose root contains the path, with no fallback on a miss). A dump entry renders a virtual `dump:/X` path that
-      `Open` refuses. A detached row renders its bare name; its descendants extend that name with
+      `Open` and `OpenStream` refuse. A detached row renders its bare name; its descendants extend that name with
       the root kind's separator and no root prefix. A row whose parent link is broken is detached in
       this sense, whatever its stored column says: the link is broken when it is out of range or names a
       row that is not an in-use directory, either a slot no producer wrote or a live file

@@ -288,10 +288,13 @@ static class FileReferenceProbe
     const uint FileReadAttributes = 0x80;
     const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
     const uint OpenExisting = 3;
+    const uint BackupSemantics = 0x02000000; // FILE_FLAG_BACKUP_SEMANTICS, which opening a directory needs
+    const uint OpenReparsePoint = 0x00200000; // FILE_FLAG_OPEN_REPARSE_POINT, which reads a junction itself
 
-    public static (uint RecordNumber, ushort SequenceNumber) Read(string path)
+    public static (uint RecordNumber, ushort SequenceNumber) Read(string path, bool openLink = false)
     {
-        using var handle = CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, 0,
+        using var handle = CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting,
+            openLink ? BackupSemantics | OpenReparsePoint : BackupSemantics,
             IntPtr.Zero);
         if (handle.IsInvalid)
         {
