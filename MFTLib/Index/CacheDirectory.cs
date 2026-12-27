@@ -358,5 +358,17 @@ public static class CacheDirectory
     /// </summary>
     /// <param name="path">The cache directory to create or secure.</param>
     /// <exception cref="ArgumentException"><paramref name="path" /> is null or empty.</exception>
+    /// <exception cref="IOException">
+    ///     The directory cannot be created: a file is in the way, the drive is missing
+    ///     (<see cref="DirectoryNotFoundException" />), the path is too long or invalid, or the media fails or is
+    ///     read-only.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    ///     The caller may not create the directory, or may not change the permissions of one that exists.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     On Windows, the directory's access control list cannot be applied.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The file system does not support the directory's protection.</exception>
     public static DirectoryInfo EnsureCreated(string path) => CacheDirectoryProtection.EnsureCreated(path);
 }

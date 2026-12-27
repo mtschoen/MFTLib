@@ -164,6 +164,7 @@ A root that settles `RootState.Failed` has no block, and `RootStatus.Failure.Kin
 | `CacheDeclined` | `CacheMode.ExistingOnly` found no usable cached block, or one from another producer, and forbade a scan. |
 | `CacheIdentityMismatch` | `CacheMode.ExistingOnly` found a block whose cache tag differs from `FileIndexOptions.CacheTag` or whose scan shape differs from the open's. |
 | `InUse` | `CacheMode.ExistingOnly` found the block owned by another live `FileIndex`. |
+| `CacheDirectoryUnusable` | `CacheMode.ExistingOnly` could not create or secure the cache directory; the message says why. |
 | `ProducerFailed` | The selected producer ran and failed. |
 | `MftUnavailable` | The MFT could not serve the root: `MftOnly` found the volume ineligible, no `MftSource` was available for a scan, or a broker launch or elevation failed during an `MftOnly` open or a rescan. `RootStatus.MftUnavailable` says why. |
 

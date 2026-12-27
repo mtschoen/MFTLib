@@ -20,23 +20,33 @@ public sealed partial class FileIndex
             // even though the root's host path (a drive letter off Windows) does not exist there.
             if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
             {
-                RecordOutcome(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
+                SettleWithoutBlock(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
                 return;
             }
 
             if (!Resolved.Kind.IsDump && !Resolved.IsPresent)
             {
-                RecordOutcome(ScanOutcome.Offline);
+                SettleWithoutBlock(ScanOutcome.Offline);
                 return;
             }
 
             if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
             {
-                RecordOutcome(DescribeUnavailable(ineligible));
+                SettleWithoutBlock(DescribeUnavailable(ineligible));
                 return;
             }
 
             await SettleResolvedRootAsync(writes, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        ///     Records the outcome of an open that reaches no cache slot, after creating or securing the cache
+        ///     directory as every cached open does.
+        /// </summary>
+        void SettleWithoutBlock(ScanOutcome outcome)
+        {
+            _cacheSlot.PrepareUnusedDirectory();
+            RecordOutcome(outcome);
         }
 
         /// <summary>
@@ -48,11 +58,12 @@ public sealed partial class FileIndex
         async Task SettleResolvedRootAsync(bool writes, CancellationToken cancellationToken)
         {
             var slotOutcome = _cacheSlot.ResolveCanonicalOwnership(writes);
-            if (slotOutcome == CanonicalCacheSlot.CanonicalSlotOutcome.DeclinedInUse)
+            if (slotOutcome == CanonicalCacheSlot.CanonicalSlotOutcome.Declined)
             {
-                DeclineWarmStart(RootFailureKind.InUse);
-                RecordOutcome(ScanOutcome.Failed(RootFailureKind.InUse,
-                    DescribeExistingOnlyRefusal(Root, RootFailureKind.InUse)));
+                var refusal = _cacheSlot.OwnershipRefusal;
+                DeclineWarmStart(refusal);
+                RecordOutcome(ScanOutcome.Failed(refusal,
+                    DescribeExistingOnlyRefusal(Root, refusal, _cacheSlot.DirectoryFailure)));
                 return;
             }
 
@@ -68,12 +79,17 @@ public sealed partial class FileIndex
                 return;
             }
 
-            var failureKind = warmStart.DiscardedBlock is BlockValidationResult.WrongCacheTag
-                or BlockValidationResult.WrongScanShape ? RootFailureKind.CacheIdentityMismatch : RootFailureKind.CacheDeclined;
+            // A writing settle without the slot read no block: a cache-only view that joined it is declined for
+            // what kept the slot from it.
+            var failureKind = !ownsCanonicalSlot && _cacheSlot.CanOwnCanonicalSlot
+                ? _cacheSlot.OwnershipRefusal
+                : warmStart.DiscardedBlock is BlockValidationResult.WrongCacheTag or BlockValidationResult.WrongScanShape
+                    ? RootFailureKind.CacheIdentityMismatch
+                    : RootFailureKind.CacheDeclined;
             DeclineWarmStart(failureKind);
             if (!writes)
             {
-                RecordOutcome(ScanOutcome.Failed(failureKind, DescribeExistingOnlyRefusal(Root, failureKind))
+                RecordOutcome(ScanOutcome.Failed(failureKind, DescribeExistingOnlyRefusal(Root, failureKind, directoryFailure: null))
                     .WithCheckpointLoss(warmStart.CheckpointLoss));
                 return;
             }

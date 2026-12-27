@@ -21,7 +21,18 @@ the directory has owner read/write/execute permissions (`0700`). This protects
 the directory; it is not a recursive repair of every existing file's permissions.
 
 Cached `FileIndex.OpenAsync` resolves the full path once and applies the same protection automatically before
-opening roots. An application preparing the directory or writing its own sidecar before
+a root's owner lock is taken, and for a root that settles offline or MFT-unavailable without one. A directory
+that cannot be created or secured (a file in the way, access refused, a missing drive, read-only media, a path too
+long for the file system, protection that cannot be applied) does not fail the open: no lock is attempted and
+nothing in the directory is read or written. A `Persistent` open scans into a private block
+(`CacheLocation.PrivateFallback`), an `ExistingOnly` open reports `RootFailureKind.CacheDirectoryUnusable` with
+the reason in its message, including a cache-only view that joined a `Persistent` open's settle, and
+`Diagnostics` receives one line. A rescan tries the directory again: it writes the canonical slot when the
+directory is usable by then, and a private block when it is not. A string too long to be made into a full path
+is an invalid option (`ArgumentException`). `CacheDirectory.EnsureCreated` itself throws what creating or securing
+the directory raised: `IOException`, `UnauthorizedAccessException`, `InvalidOperationException` or
+`NotSupportedException`.
+An application preparing the directory or writing its own sidecar before
 an index open should call it explicitly first. For example, file-wizard's
 `FileWizard/ContentHashSidecar.cs` calls it before using `content-hashes` inside
 the index-cache directory. `CacheMode.Disabled` opens do not create a cache directory.

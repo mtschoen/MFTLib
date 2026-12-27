@@ -44,6 +44,8 @@ public sealed record FileIndexOptions
     ///     Missing configuration causes <see cref="FileIndex.OpenAsync" /> to throw <see cref="ArgumentException" />.
     ///     Ignored, never resolved or created, with <see cref="MFTLib.Index.CacheMode.Disabled" />; dump sources
     ///     prohibit this option.
+    ///     A string too long to be made into a full path is also an <see cref="ArgumentException" />. A directory the
+    ///     file system refuses does not fail the open: see <see cref="FileIndex.OpenAsync" />.
     /// </summary>
     public string? CacheDirectory { get; init; }
 

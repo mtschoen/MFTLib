@@ -444,7 +444,8 @@ creation. Cached opens resolve the directory to a full path once. The file block
 current user and SYSTEM only with inheritance blocked on Windows, owner-only `0700` on Unix.
 Applications call it explicitly before writing their own sidecars independently of an open; it
 returns the directory's `DirectoryInfo`. See
-[block ownership](block-ownership.md#preparing-the-cache-directory).
+[block ownership](block-ownership.md#preparing-the-cache-directory), which also states what an open does
+with a directory that cannot be created or secured.
 
 `CacheMode.Disabled` opens use temporary blocks and ignore supplied cache paths without resolving or
 creating them. Dump sources require null `CacheMode` and `CacheDirectory` and default `CacheTag`. An

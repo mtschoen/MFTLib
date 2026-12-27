@@ -8,11 +8,18 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
     readonly Lock _ownerLock = new();
     IDisposable? _canonicalLock;
 
+    /// <summary>Why the cache directory could not be created or secured at the last attempt, or null.</summary>
+    internal string? DirectoryFailure { get; private set; }
+
+    /// <summary>Why a root that can own a slot does not: its directory, else the slot's owner lock.</summary>
+    internal RootFailureKind OwnershipRefusal =>
+        DirectoryFailure is null ? RootFailureKind.InUse : RootFailureKind.CacheDirectoryUnusable;
+
     internal enum CanonicalSlotOutcome
     {
         NotOwned,
         Owned,
-        DeclinedInUse
+        Declined
     }
 
     internal CanonicalSlotOutcome ResolveCanonicalOwnership(bool writes)
@@ -27,7 +34,7 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
             return CanonicalSlotOutcome.Owned;
         }
 
-        return !writes ? CanonicalSlotOutcome.DeclinedInUse : CanonicalSlotOutcome.NotOwned;
+        return !writes ? CanonicalSlotOutcome.Declined : CanonicalSlotOutcome.NotOwned;
     }
 
     internal bool CanOwnCanonicalSlot => options.CacheMode != CacheMode.Disabled && !resolved.VolumeNotReady;
@@ -48,14 +55,20 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
     ///     anything in the slot: at open, and on a rescan that moves a privately scanned root into a slot
     ///     another index has freed. A scan never holds a canonical block without the lock, so nothing the
     ///     sweep finds is a file this scan renamed aside. Called with the lifecycle gate held and neither
-    ///     the write gate nor the scan's state lock. False means the lock could not be acquired because
-    ///     of contention or an access or I/O failure.
+    ///     the write gate nor the scan's state lock. The cache directory is created or secured first, and no
+    ///     lock is attempted in one that cannot be. False means the lock could not be acquired because of
+    ///     contention or an access or I/O failure, of the directory or of the lock file.
     /// </summary>
     internal bool EnsureCanonicalOwnership()
     {
         if (HoldsCanonicalOwnership())
         {
             return true;
+        }
+
+        if (!TryPrepareDirectory())
+        {
+            return false;
         }
 
         var ownerLock = store.TryAcquireOwner(CanonicalBlockPath());
@@ -71,6 +84,41 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
 
         CleanupStaleSiblings();
         return true;
+    }
+
+    /// <summary>
+    ///     Creates or secures the cache directory for an open whose root takes no slot. A failure is only
+    ///     reported to diagnostics: the root reads and writes nothing there.
+    /// </summary>
+    internal void PrepareUnusedDirectory()
+    {
+        if (options.CacheMode != CacheMode.Disabled)
+        {
+            TryPrepareDirectory();
+        }
+    }
+
+    /// <summary>
+    ///     Creates the cache directory or re-applies its protection. A block holds whole-volume metadata, so a
+    ///     directory that cannot be secured is not used at all.
+    /// </summary>
+    bool TryPrepareDirectory()
+    {
+        try
+        {
+            store.PrepareDirectory(cacheDirectoryPath);
+            DirectoryFailure = null;
+            return true;
+        }
+        // Applying the Windows access control list reports a file system that refuses it as
+        // InvalidOperationException or NotSupportedException.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                              or InvalidOperationException or NotSupportedException)
+        {
+            DirectoryFailure = $"cache directory '{cacheDirectoryPath}' cannot be used ({exception.Message})";
+            DiagnosticsReport.Send(diagnostics, $"Root {resolved.Root}: {DirectoryFailure}.");
+            return false;
+        }
     }
 
     /// <summary>Whether this index holds the root's owner lock.</summary>

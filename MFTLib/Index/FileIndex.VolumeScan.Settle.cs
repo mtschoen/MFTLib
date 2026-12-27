@@ -16,6 +16,7 @@ public sealed partial class FileIndex
             internal bool RequestedWrites { get; set; }
             internal bool ModeSelected { get; set; }
             internal RootFailureKind Decline { get; set; } = RootFailureKind.CacheDeclined;
+            internal string? DeclineDirectoryFailure { get; set; }
         }
 
         internal async Task<MftUnavailableReason?> SettleViewAsync(IndexView view, CancellationToken cancellationToken)
@@ -64,7 +65,7 @@ public sealed partial class FileIndex
                     {
                         lock (StateLock)
                         {
-                            RecordViewDeclineLocked(view, run.Decline);
+                            RecordViewDeclineLocked(view, run.Decline, run.DeclineDirectoryFailure);
                         }
                     }
                     return null;
@@ -135,21 +136,31 @@ public sealed partial class FileIndex
                 if (_settle is { } run)
                 {
                     run.Decline = kind;
+                    // Kept with the kind: a later rescan that secures the directory clears the slot's own record.
+                    run.DeclineDirectoryFailure = _cacheSlot.DirectoryFailure;
                     run.WarmVerdict.TrySetResult(false);
                 }
             }
         }
 
-        static void RecordViewDeclineLocked(IndexView view, RootFailureKind kind) =>
-            view.OpenFailure = new RootFailure(kind, DescribeExistingOnlyRefusal(view.Root, kind));
+        static void RecordViewDeclineLocked(IndexView view, RootFailureKind kind, string? directoryFailure = null) =>
+            view.OpenFailure = new RootFailure(kind, DescribeExistingOnlyRefusal(view.Root, kind, directoryFailure));
 
         /// <summary>
         ///     The refusal sentence of a <see cref="CacheMode.ExistingOnly" /> open that found no adoptable block:
-        ///     the block is in use for <see cref="RootFailureKind.InUse" />, otherwise it is unusable.
+        ///     the block is in use for <see cref="RootFailureKind.InUse" />, the directory's own reason for
+        ///     <see cref="RootFailureKind.CacheDirectoryUnusable" />, otherwise the block is unusable.
         /// </summary>
-        static string DescribeExistingOnlyRefusal(RootKey root, RootFailureKind kind) => kind == RootFailureKind.InUse
-            ? $"Root {root}: cache block is in use by another FileIndex and CacheMode.ExistingOnly forbids a scan."
-            : $"Root {root}: no usable cache (missing, corrupt, or incompatible) and CacheMode.ExistingOnly forbids a scan.";
+        static string DescribeExistingOnlyRefusal(RootKey root, RootFailureKind kind, string? directoryFailure)
+        {
+            var reason = kind switch
+            {
+                RootFailureKind.InUse => "cache block is in use by another FileIndex",
+                RootFailureKind.CacheDirectoryUnusable => directoryFailure,
+                _ => "no usable cache (missing, corrupt, or incompatible)"
+            };
+            return $"Root {root}: {reason} and CacheMode.ExistingOnly forbids a scan.";
+        }
 
         internal async Task AttachToCurrentBlockAsync(IndexView view, CancellationToken cancellationToken)
         {

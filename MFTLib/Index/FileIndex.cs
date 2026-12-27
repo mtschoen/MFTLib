@@ -129,6 +129,14 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     without failing the open, for both MFT and walk producers; this includes
     ///     <see cref="ProducerSelection.MftOnly" /> over a root the MFT cannot serve. Argument validation
     ///     performed before production throws. Caller cancellation fails the open and releases any adopted block.
+    ///     <para>
+    ///         A <see cref="FileIndexOptions.CacheDirectory" /> that cannot be created or secured (a file in the way,
+    ///         access refused, a missing drive, read-only media, a path too long for the file system, protection that
+    ///         cannot be applied) does not throw. Nothing in it is read or written: <see cref="CacheMode.Persistent" /> scans into
+    ///         a private block (<see cref="CacheLocation.PrivateFallback" />), and <see cref="CacheMode.ExistingOnly" />
+    ///         settles the root <see cref="RootFailureKind.CacheDirectoryUnusable" /> with the reason in
+    ///         <see cref="RootFailure.Message" />. <see cref="FileIndex.RescanAsync" /> tries the directory again.
+    ///     </para>
     /// </summary>
     /// <param name="options">The root to index and the cache, progress and producer settings.</param>
     /// <param name="cancellationToken">
@@ -141,7 +149,8 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     <see cref="FileIndexOptions.CacheMode" /> for a non-dump source.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     Cache configuration is missing, dump options are invalid (including <see cref="ProducerSelection.WalkOnly" />
+    ///     Cache configuration is missing, <see cref="FileIndexOptions.CacheDirectory" /> is too long to be made
+    ///     into a full path, dump options are invalid (including <see cref="ProducerSelection.WalkOnly" />
     ///     and any explicit <see cref="FileIndexOptions.CacheMode" />), <see cref="FileIndexOptions.DirectoryWalk" /> is
     ///     null or invalid, or <see cref="FileIndexOptions.Root" /> is null or invalid.
     /// </exception>
@@ -172,8 +181,7 @@ public sealed partial class FileIndex : IAsyncDisposable
                     nameof(options));
             }
 
-            cacheDirectoryPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(suppliedCacheDirectory));
-            options.BlockStore.PrepareDirectory(cacheDirectoryPath);
+            cacheDirectoryPath = ResolveCacheDirectoryPath(suppliedCacheDirectory, nameof(options));
         }
 
         var index = new FileIndex(options, resolved, cacheDirectoryPath, hooks);
@@ -201,5 +209,22 @@ public sealed partial class FileIndex : IAsyncDisposable
         }
 
         return index;
+    }
+
+    /// <summary>
+    ///     The full cache directory path. A string that cannot be made into a path is an invalid option, unlike a
+    ///     path the file system refuses, which the open settles.
+    /// </summary>
+    static string ResolveCacheDirectoryPath(string suppliedCacheDirectory, string parameterName)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(suppliedCacheDirectory));
+        }
+        catch (PathTooLongException exception)
+        {
+            throw new ArgumentException("FileIndexOptions.CacheDirectory is too long to be a path.", parameterName,
+                exception);
+        }
     }
 }

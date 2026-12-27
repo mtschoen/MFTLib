@@ -46,5 +46,16 @@ public enum RootFailureKind
     ///     fixed for the index's life, so a rescan never walks instead; it fails again until the cause is gone
     ///     (a source supplied on a reopen, an elevation prompt accepted).
     /// </summary>
-    MftUnavailable
+    MftUnavailable,
+
+    /// <summary>
+    ///     A cache-only open could not use the cache directory itself: something other than a directory is in
+    ///     the way, access is denied, the location is missing or read-only, the path is too long for the file
+    ///     system, or the directory's protection cannot be applied. Nothing in the directory was read or
+    ///     written, and <see cref="RootFailure.Message" /> carries the reason. A non-cache-only open scans into a
+    ///     private block instead of failing. <see cref="FileIndex.RescanAsync" /> tries the directory again and
+    ///     clears the failure when its scan publishes: into the canonical cache file when the directory is
+    ///     usable by then, and into a private block (<see cref="CacheLocation.PrivateFallback" />) when it is not.
+    /// </summary>
+    CacheDirectoryUnusable
 }

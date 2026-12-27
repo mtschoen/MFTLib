@@ -360,7 +360,8 @@ resolved path, block handle, borrows, disposal, event delivery, watch request an
 
 Settle mode is fixed at lifecycle-gate acquisition: Persistent when a joined view writes, otherwise ExistingOnly.
 An earlier attached writer is not a joiner of a later cache-only settle. A cache-only view declined during writing
-records its own CacheDeclined, CacheIdentityMismatch or InUse and lends no block until its successful RescanAsync.
+records its own CacheDeclined, CacheIdentityMismatch, InUse or CacheDirectoryUnusable and lends no block until
+its successful RescanAsync.
 The scan's root is its volume, independent of the directory of the creating view. Cache directories are resolved
 once at open so a later current-directory change cannot retarget canonical operations.
 
@@ -2036,6 +2037,17 @@ Existing documented contract, not part of the ruling's words: a rescan that publ
 **Reason:** a consumer's catch blocks must not depend on which producer made the row.
 
 **Revisit only if:** a consumer needs to tell the two producers apart by exception type.
+
+## An unusable cache directory has its own failure kind
+
+**Decision (owner ruling 2026-12-27, [issue 1702](/schoen/MFTLib/issues/1702)):** "new failure kind". An unusable
+cache directory never throws from `FileIndex.OpenAsync`: a `Persistent` open scans into a private block, and a
+cache-only open fails the root with `RootFailureKind.CacheDirectoryUnusable`.
+
+**Reason:** `InUse` would tell users to wait for another owner to close, and a broken directory never clears by
+waiting.
+
+**Revisit only if:** the consumers come to handle an unusable directory and lock contention the same way.
 
 ## `JournalCatchUpLostException` carries no recovery classification
 

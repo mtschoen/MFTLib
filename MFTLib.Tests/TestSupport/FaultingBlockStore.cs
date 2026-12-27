@@ -36,7 +36,18 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
 
     internal override bool PersistsBlocks => inner.PersistsBlocks;
 
-    internal override void PrepareDirectory(string directory) => inner.PrepareDirectory(directory);
+    /// <summary>Decides whether creating or securing the cache directory fails, and with what.</summary>
+    public Func<string, Exception?>? FailPrepareDirectory { get; set; }
+
+    internal override void PrepareDirectory(string directory)
+    {
+        if (FailPrepareDirectory?.Invoke(directory) is { } failure)
+        {
+            throw failure;
+        }
+
+        inner.PrepareDirectory(directory);
+    }
 
     internal override bool DirectoryExists(string directory) => inner.DirectoryExists(directory);
 

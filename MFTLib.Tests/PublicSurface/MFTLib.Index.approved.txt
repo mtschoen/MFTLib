@@ -334,6 +334,7 @@ MFTLib.Index.RootFailure :: property public Kind { get; init; } : MFTLib.Index.R
 MFTLib.Index.RootFailure :: property public Message { get; init; } : string
 MFTLib.Index.RootFailure :: type public sealed class : System.IEquatable<MFTLib.Index.RootFailure>
 MFTLib.Index.RootFailureKind :: field public const CacheDeclined : MFTLib.Index.RootFailureKind = 0
+MFTLib.Index.RootFailureKind :: field public const CacheDirectoryUnusable : MFTLib.Index.RootFailureKind = 5
 MFTLib.Index.RootFailureKind :: field public const CacheIdentityMismatch : MFTLib.Index.RootFailureKind = 3
 MFTLib.Index.RootFailureKind :: field public const InUse : MFTLib.Index.RootFailureKind = 2
 MFTLib.Index.RootFailureKind :: field public const MftUnavailable : MFTLib.Index.RootFailureKind = 4

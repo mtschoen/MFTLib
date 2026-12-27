@@ -15,7 +15,8 @@ public enum CacheMode
     ///     Opens each root from its existing cache block only and never scans. A root with no
     ///     usable cache (missing, corrupt, or incompatible) is reported as <see cref="RootState.Failed" />
     ///     with <see cref="RootFailureKind.CacheDeclined" />, <see cref="RootFailureKind.CacheIdentityMismatch" />
-    ///     (or <see cref="RootFailureKind.InUse" /> when the cache block's owner lock cannot be acquired)
+    ///     (or <see cref="RootFailureKind.InUse" /> when the cache block's owner lock cannot be acquired, and
+    ///     <see cref="RootFailureKind.CacheDirectoryUnusable" /> when the cache directory cannot be used)
     ///     instead of falling back to a scan, and <see cref="FileIndex.RescanAsync" />
     ///     remains available to scan it later. Having no scan to replace it with, this open never
     ///     deletes a rejected cache block: the file stays in place for a writing open to rebuild.

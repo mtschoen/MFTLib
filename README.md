@@ -234,7 +234,7 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
 ## Failure channels
 
 - **`RootStatus.Failure`** reports why opening or scanning a root failed: `CacheDeclined`,
-  `CacheIdentityMismatch`, `InUse`, `ProducerFailed` or `MftUnavailable`. A failed root accepts
+  `CacheIdentityMismatch`, `InUse`, `CacheDirectoryUnusable`, `ProducerFailed` or `MftUnavailable`. A failed root accepts
   `RescanAsync`, except that `MftUnavailable` with `NoMftSource` stays failed while `FileIndexOptions.MftSource` is null.
 - **`RootOperationResult.Exception`** carries the exception of a `Failed` result from the four lifecycle verbs on `FileIndex` and from `ReadInlineContentAsync`.
   `StopWatchingAsync` returns an outstanding watch fault once as a `Failed` result.
@@ -243,6 +243,10 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
   every change of `RootStatus.Watch.State`, including recovery and its return to `CaughtUp`.
 - **Exceptions** are for caller errors: invalid options, duplicate roots in `FileIndexSet`,
   a lifecycle call from inside an index event handler, cancellation and use after disposal.
+  An unusable `CacheDirectory` is not one: `OpenAsync` scans privately, or with `ExistingOnly`
+  reports `CacheDirectoryUnusable` ([block ownership](docs/block-ownership.md#preparing-the-cache-directory)).
+  A string too long to be made into a path is an invalid option.
+  `CacheDirectory.EnsureCreated`, called directly, throws what creating or securing the directory raised.
 
 ## Samples
 
