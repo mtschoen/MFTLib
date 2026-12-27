@@ -21,9 +21,9 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
-from datetime import UTC, datetime
 
 FAILURE_TITLE = "Nightly test run failed"
 DECREASE_TITLE = "Nightly coverage decreased"
@@ -193,7 +193,7 @@ def run(mode, environment, api=None):
             required_environment(environment, "GITEA_TOKEN"),
         )
     run_url = required_environment(environment, "RUN_URL")
-    date = environment.get("DATE") or datetime.now(UTC).strftime("%Y-%m-%d")
+    date = environment.get("DATE") or time.strftime("%Y-%m-%d", time.gmtime())
     if mode == "decrease":
         return report_decrease(
             api, required_environment(environment, "DECREASES"), run_url, date
