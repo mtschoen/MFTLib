@@ -5,7 +5,7 @@ namespace MFTLib.Index;
 ///     faulted live watch, or a scan's catch-up. A report outlives the
 ///     moment that produced it, so without this a consumer reading
 ///     <see cref="RootWatchStatus.CheckpointLoss" /> from inside a
-///     <see cref="FileIndex.WatchFaulted" /> handler could not tell a report about the fault it
+///     <see cref="FileIndex.WatchChanged" /> handler could not tell a report about the fault it
 ///     is handling from one the open left behind.
 /// </summary>
 public enum JournalCheckpointLossDetection

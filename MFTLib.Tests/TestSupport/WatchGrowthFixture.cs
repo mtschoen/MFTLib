@@ -39,7 +39,7 @@ sealed class WatchGrowthFixture : IAsyncDisposable
         Index = index;
         Watches = watches;
         index.Changed += OnChanged;
-        index.WatchFaulted += _faults.Enqueue;
+        index.OnWatchFault(_faults.Enqueue);
     }
 
     readonly List<(int Count, TaskCompletionSource Reached)> _changeWaiters = [];

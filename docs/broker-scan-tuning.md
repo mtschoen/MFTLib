@@ -60,7 +60,7 @@ cursor that is still retained, or a journal query that cannot answer, leaves the
 failure as an ordinary scan error.
 
 `FileIndex` publishes the complete block from a proven loss, marks it
-unresumable, raises `WatchFaultKind.CatchUpLost` when handlers exist, and rescans
+unresumable, raises `WatchFaultKind.CatchUpLost` when the watch is requested, and rescans
 the root. A successful catch-up clears `RootWatchStatus.IsRecoveryStopped`.
 When consecutive losses exhaust the internal retry policy, the flag is set before
 loss notification or open completion, automatic retries stop,

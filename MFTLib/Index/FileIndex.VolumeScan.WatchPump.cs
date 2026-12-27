@@ -142,12 +142,13 @@ public sealed partial class FileIndex
                 {
                     instance.SubscriberFaultAnnounced.Add(view);
                     RecordViewFaultLocked(view, instance, exception);
+                    NoteSubscriberFaultLocked(view, new WatchFault(WatchFaultKind.Subscriber, Volume, exception));
                 }
             }
 
             if (first)
             {
-                view.RaiseWatchFaulted(new WatchFault(WatchFaultKind.Subscriber, Volume, exception));
+                view.RaiseWatchChanges();
             }
         }
 
@@ -164,12 +165,12 @@ public sealed partial class FileIndex
                         ResolveRecoveredFaultLocked(instance);
                     }
 
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                 }
             }
 
             Hooks.WatchPumpStep?.Invoke();
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
             Hooks.WatchPumpStep?.Invoke();
         }
 
@@ -191,51 +192,80 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
+        ///     Ends a watch with the fault its pump read: asks the live journal first whether the watch's
+        ///     position is still in it, then settles the fault with that answer, so the fault's one event is
+        ///     never noted before the report that explains it is recorded.
+        /// </summary>
+        void RecordPumpFault(WatchInstance instance, WatchFault fault)
+        {
+            lock (StateLock)
+            {
+                instance.HasPumpEnded = true;
+            }
+
+            JournalCheckpointLoss? loss = null;
+            try
+            {
+                loss = FindCheckpointLossOfEndedWatch(instance);
+            }
+            finally
+            {
+                // The watch is over even when the checkpoint check threw.
+                SettlePumpFault(instance, fault, loss);
+            }
+        }
+
+        /// <summary>
         ///     Records the fault that ended a watch, only while its instance is still the root's
-        ///     current one and the index is not being disposed: the failure message, the outstanding
-        ///     fault, and the faulted slot, which is the instance's one fault record. Then the checkpoint-loss check, then,
-        ///     for a <see cref="WatchFaultKind.Volume" /> or <see cref="WatchFaultKind.Apply" /> fault,
-        ///     the recovery ticket that makes the root read <see cref="WatchState.Recovering" />,
-        ///     then the catch-up waiter's fault, then <see cref="WatchFaulted" />, so a waiter or a
-        ///     handler that reads <see cref="Status" /> already sees why the root stopped and that it
-        ///     is recovering, and only then the recovery itself.
+        ///     current one and the index is not being disposed. One state-lock section records the
+        ///     checkpoint loss, the failure message, the outstanding fault, the faulted slot, which is the
+        ///     instance's one fault record, and, for a <see cref="WatchFaultKind.Volume" /> or
+        ///     <see cref="WatchFaultKind.Apply" /> fault, the recovery ticket that makes the root read
+        ///     <see cref="WatchState.Recovering" />, and notes the one event that carries the resulting state
+        ///     and the fault. Then come the catch-up waiter's fault and <see cref="WatchChanged" />, so a
+        ///     waiter or a handler that reads <see cref="Status" /> already sees why the root stopped and
+        ///     that it is recovering, and only then the recovery itself.
         ///     A <see cref="WatchFaultKind.Channel" /> fault never recovers. A watch a recovery
         ///     restarted that faults before it first catches up queues no further recovery: its
         ///     <see cref="WatchFaultKind.Volume" /> or <see cref="WatchFaultKind.Apply" /> fault is
         ///     raised as <see cref="WatchFaultKind.Recovery" />.
         /// </summary>
-        void RecordPumpFault(WatchInstance instance, WatchFault fault)
+        void SettlePumpFault(WatchInstance instance, WatchFault fault, JournalCheckpointLoss? loss)
         {
-            var recovers = fault.Kind is WatchFaultKind.Volume or WatchFaultKind.Apply;
-            var recoveryFailed = false;
-            var reported = fault;
-            IndexView[] recipients = [];
             TaskCompletionSource? faultedWaiter = null;
+            RecoveryTicket? recovery = null;
 
             void Settle()
             {
                 lock (StateLock)
                 {
-                    if (IsClosing || !ReferenceEquals(Current, instance) || !instance.IsHealthyRunning)
+                    if (IsClosing || !ReferenceEquals(Current, instance) || instance.IsFaulted)
                     {
                         return;
+                    }
+
+                    if (loss is not null && IsCurrentWatchOverItsBlockLocked(instance))
+                    {
+                        _checkpointLoss = loss;
                     }
 
                     instance.Fault = fault.Exception;
                     _watchFailureMessage = fault.Exception.Message;
                     faultedWaiter = instance.CatchUp.MarkFaulted(fault.Exception);
-                    recoveryFailed = _recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp;
-                    if (recoveryFailed)
+                    var recovers = fault.Kind is WatchFaultKind.Volume or WatchFaultKind.Apply;
+                    var reported = fault;
+                    if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
                     {
                         _recoveryPhase = RecoveryState.None;
-                        if (recovers)
-                        {
-                            reported = fault with { Kind = WatchFaultKind.Recovery };
-                        }
+                        reported = recovers ? fault with { Kind = WatchFaultKind.Recovery } : fault;
+                    }
+                    else if (recovers && IsRecoveryEligibleLocked(instance, instance.ArmedBlock))
+                    {
+                        recovery = InstallRecoveryLocked(instance, instance.ArmedBlock);
                     }
 
-                    recipients = CaptureFaultLocked(reported, _requests.Keys);
-                    NoteWatchStateLocked(reported);
+                    RecordFaultLocked(reported);
+                    NoteWatchChangeLocked(reported);
                 }
             }
 
@@ -253,22 +283,9 @@ public sealed partial class FileIndex
                 return;
             }
 
-            RecoveryTicket? recovery;
-            try
-            {
-                RecordCheckpointLossForFaultedRoot(instance);
-                recovery = recovers && !recoveryFailed ? QueueRecovery(instance, fault) : null;
-            }
-            finally
-            {
-                Hooks.WatchPumpStep?.Invoke();
-                WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
-
-                // Delivers what the settlement noted even when the checkpoint check threw.
-                RaiseWatchStateChanged();
-            }
-
-            RaiseWatchFaulted(reported, recipients);
+            Hooks.WatchPumpStep?.Invoke();
+            WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
+            RaiseWatchChanges();
             Hooks.WatchPumpStep?.Invoke();
             if (recovery is not null)
             {

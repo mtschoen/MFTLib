@@ -98,13 +98,13 @@ public partial class FileIndexWatchRecoveryTests
         // Read from this handler's own completion, not from WaitForFaultAsync: the harness's
         // handler runs first and releases that wait, so the test can resume before this one runs.
         var recoveryQueuedWhenRaised = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Channel && fault.Volume == new VolumeKey('T'))
             {
                 recoveryQueuedWhenRaised.TrySetResult(index.TryGetRecoveryCompletionForTest(out _));
             }
-        };
+        });
 
         harness.Source.WatchFor('T').LoseChannel(new IOException("the broker died"));
         await harness.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
@@ -192,18 +192,18 @@ public partial class FileIndexWatchRecoveryTests
     }
 
     [TestMethod]
-    public async Task RecoveringPublishedBeforeWatchFaultedRaised()
+    public async Task RecoveringPublishedBeforeTheFaultIsRaised()
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.Index;
         WatchState? seenByHandler = null;
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume)
             {
                 seenByHandler = index.Status.Watch.State;
             }
-        };
+        });
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
@@ -337,14 +337,14 @@ public partial class FileIndexWatchRecoveryTests
             }
         };
         var observed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume && index.TryGetRecoveryCompletionForTest(out var completion))
             {
                 _ = completion.ContinueWith(_ => observed.TrySetResult(_completingRecoveryTicket),
                     CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
-        };
+        });
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
 

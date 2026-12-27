@@ -258,13 +258,13 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         }, source.IndexSource, root: rootT), Token);
         index.Hooks.PublishInsideWriteGate = () => producedBlock?.Header.ProducerKind = ProducerKind.Walk;
         var channelFaulted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Channel)
             {
                 channelFaulted.TrySetResult();
             }
-        };
+        });
         await index.StartWatchingAsync(Token);
         source.WatchFor('T').LoseChannel(new IOException("the channel went away"));
         await channelFaulted.Task.WaitAsync(TestContext.CancellationToken);

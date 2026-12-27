@@ -163,7 +163,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
         await using var index = await FileIndex.OpenAsync(Options(false, source.IndexSource), Token);
         index.HoldEveryRecovery();
         var announced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += _ => announced.TrySetResult();
+        index.OnWatchFault(_ => announced.TrySetResult());
         await index.StartWatchingAsync(Token);
         var handle = source.WatchFor('T');
         await handle.Queue(new JournalBatch([], Cursor: new UsnJournalCursor(7, 2_000), []));

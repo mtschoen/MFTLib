@@ -262,7 +262,7 @@ a mid-scan fallback.
 
 **Decision (owner rulings 2026-12-05, group G2 of the 0.3 audit,
 [issue 1130 comment](/schoen/MFTLib/issues/1130#issuecomment-201218)):**
-1. `RootStatus.Volume` is a `VolumeKey?` with the same type and meaning as `WatchStateChange.Volume`: the lettered
+1. `RootStatus.Volume` is a `VolumeKey?` with the same type and meaning as `WatchChange.Volume`: the lettered
    volume under the root, fixed when the index opens. It is read under the same state lock and from the same resolved
    root as `VolumeSerial`, so a status never disagrees with an event already delivered for that root, and rescans,
    replacement publication and watch changes never alter it. A bound directory view that reads Offline because its
@@ -271,7 +271,7 @@ a mid-scan fallback.
    none of those can raise a watch state change. `VolumeSerial` stays as ruled below.
 2. `FileIndex.Root()` is renamed `FileIndex.RootEntry()`. Its existence, signature and refusal text are unchanged.
 
-**Reason:** git-wizard rebuilt each root's volume from `WatchStateChanged` events into a `RootKey` to `VolumeKey` map
+**Reason:** git-wizard rebuilt each root's volume from watch state events into a `RootKey` to `VolumeKey` map
 because the status did not carry it; a read of `Status` replaces the map. `Root` means `RootKey` everywhere else on
 the surface (`RootStatus.Root`, `FileIndexOptions.Root`, `FileEntry.Root`), so a method named `Root` that returns an
 entry misleads a reader.
@@ -369,9 +369,9 @@ One watch serves the nonempty set of requesting views. Each view reports shared 
 Stopping one request leaves the other requests running and consumes only that view's outstanding fault. The last stop
 retires and drains the watch and prevents rescan/recovery restart. Changed reaches every attached view whose current or
 previous change path matches `RootPathMatcher.TryMatch`; a block-root view receives every change.
-WatchStateChanged reaches every attached view in version order. Volume, Apply, Channel, Recovery, RescanRestart and
-CatchUpLost faults capture requesting recipients at settlement. Subscriber faults belong only to the throwing view,
-once per watch generation per view. Outstanding faults are per view; a superseding consumer start clears the prior
+WatchChanged reaches every attached view in version order, faults included, except that a Subscriber fault reaches
+only the throwing view, once per watch generation per view. Volume, Apply, Channel, Recovery, RescanRestart and
+CatchUpLost faults are recorded as outstanding on the views requesting the watch at settlement. Outstanding faults are per view; a superseding consumer start clears the prior
 instance's copies, while a refused start preserves them.
 
 Manual rescans have at most one running and one pending production. Calls join the pending production until it takes
@@ -664,7 +664,7 @@ holds. `VolumeKey` identifies an NTFS volume by one ASCII letter: it normalizes 
 has no `Letter`. Directory keys compare under the platform case policy and the default `RootKey` is invalid.
 Volume-only APIs take `VolumeKey`: `MFTUtilities.GetVolumePath`, `MftVolume` opens,
 `FileIndex.QueryUsnJournalSettings`, `BrokerSession.GrowUsnJournalAsync`, `MftIndexSources.FromMftDumpFile`, every
-broker frame, and the watch notifications `WatchFault.Volume`, `WatchStateChange.Volume` and `JournalCheckpointLoss.Volume`.
+broker frame, and the watch notifications `WatchFault.Volume`, `WatchChange.Volume` and `JournalCheckpointLoss.Volume`.
 Any-root APIs take or carry `RootKey`: `FileEntry`, `IndexRow`, `IndexRecordKey`, `RootStatus`,
 `RootOperationResult`, `IndexScanProgress`, `CachedBlockFile`, `CacheDirectory.DeleteCached`
 and `InspectCached`, and `FileIndexOptions.Root`. Each lifecycle verb of `FileIndex`
@@ -701,7 +701,7 @@ producer needs a volume key that the ASCII letter cannot represent.
 holds, Volume names NTFS and Windows volume facts, and Drive survives only where a drive letter is meant. Renamed: `DriveBlockStatus`,
 `DriveFailure`, `DriveFailureKind`, `DriveOperationOutcome`, `DriveOperationResult`, `DriveState` and `DriveWatchStatus` became the `Root...`
 types; every `RootKey`-typed `Drive` member became `Root` and every `VolumeKey`-typed one `Volume` (`JournalCheckpointLoss`, `WatchFault`,
-`WatchStateChange`, `WindowsVolume`, the scripted-watch types); `ScriptedDriveWatch` became `ScriptedVolumeWatch`, `ScriptedBrokerVolumes.ScanDrive`
+`WatchChange`, `WindowsVolume`, the scripted-watch types); `ScriptedDriveWatch` became `ScriptedVolumeWatch`, `ScriptedBrokerVolumes.ScanDrive`
 and `WatchDrive` became `ScanVolume` and `WatchVolume`, and the `SyntheticNotifications`
 `CreateDrive...` builders became `CreateRoot...`. Internals follow: `DriveBlock` is `RootBlock`, `DriveRuntime` is `VolumeScan` with per-index `IndexView`,
 `IIndexDriveWatch` is `IIndexVolumeWatch`, broker channel and scan types are `BrokerVolume...`. `FileIndex.QueryUsnJournalSettings()` takes no
@@ -865,7 +865,7 @@ nullable `CacheLocation`, null when the block is not backed by a cache location,
 
 **Reason:** two fields stating one fact can contradict each other, and both consumers branch on the state enum
 and only print the reason. Six of the eight state-plus-reason pairs on the public surface already had this
-shape: `RootStatus.Failure`, `WatchStateChange.Fault`, `RootOperationResult.Exception`,
+shape: `RootStatus.Failure`, `WatchChange.Fault`, `RootOperationResult.Exception`,
 `CachedBlockDeletionResult.FailureMessage`, `IndexScanProgress.Outcome` and `RootWatchStatus.FailureMessage`.
 
 **Revisit only if:** a consumer needs to distinguish "checked and valid" from "not checked" on a row it cannot
@@ -965,10 +965,10 @@ distinct meanings of these state questions.
 
 ## Hand-out watch events and operation results are library-constructed
 
-**Decision (API review finding F22):** `WatchStateChange` and
+**Decision (API review finding F22):** `WatchChange` and
 `RootOperationResult` follow the receive-only record rule: explicit internal
 constructors, public init-only properties, and no positional `Deconstruct`.
-Tests construct them through `SyntheticNotifications.CreateWatchStateChange`
+Tests construct them through `SyntheticNotifications.CreateWatchChange`
 and `SyntheticNotifications.CreateRootOperationResult` in `MFTLib.TestExtensions`.
 
 **Reason:** the library produces these events and operation verdicts. The
@@ -1060,8 +1060,8 @@ fallback text. This is the first instance of the state-plus-nullable-reason rule
 
 **Decision (API review finding F3; updated for issue 829):**
 the enum is `WatchState`; its members `NotStarted`, `Recovering` and `Faulted`
-describe the watch lifecycle, and `RootWatchStatus.State` is its property. `FileIndex.WatchStateChanged` is an
-`Action<WatchStateChange>`; `WatchStateChange` carries `VolumeKey Volume`, the same
+describe the watch lifecycle, and `RootWatchStatus.State` is its property. `FileIndex.WatchChanged` is an
+`Action<WatchChange>`; `WatchChange` carries `VolumeKey Volume`, the same
 `RootWatchStatus` snapshot that `RootStatus.Watch` reports (`Watch`), and the optional `Fault`. One builder produces
 the snapshot for both `Status` and the event, so they cannot diverge.
 
@@ -1217,8 +1217,8 @@ does not fall back to a direct scan. `FileIndex.RootEntry(CancellationToken = de
 **Decision:** `IIndexVolumeWatch` supplies a read stream and asynchronous disposal; it carries no
 `Volume`. `FileIndex` attributes batches and faults to the `VolumeScan` that started the pump, and
 `VolumeWatchFaultException` carries only a message and optional inner exception to classify a
-`WatchFaultKind.Volume` fault. Consumers read `WatchFault.Volume`. Scan faults fan out to requesting views captured
-at settlement; subscriber faults stay on the view whose handler threw.
+`WatchFaultKind.Volume` fault. Consumers read `WatchFault.Volume`. Scan faults reach every attached
+view; subscriber faults stay on the view whose handler threw.
 
 **Reason:** the pump owns the authoritative volume and MFTLib issue 844 ruling 5 shares that stream across views.
 Recipient ownership belongs to those views rather than to another volume field on the handle or exception.
@@ -1593,8 +1593,8 @@ rewrite the mapped path, because a name ends in a space or a period, or the path
 containment use, and the set's duplicate check use the form entry paths render, which has no such prefix.
 
 Callback reentrancy is one process-wide rule, not a per-index one: a lifecycle call (`StartWatchingAsync`, `StopWatchingAsync`,
-`RescanAsync`, `DisposeAsync`, an unsettled `WaitForCatchUpAsync`) from inside a `Changed`, `WatchFaulted` or
-`WatchStateChanged` handler of any `FileIndex` throws `InvalidOperationException`, whichever index the call names, because separated indices
+`RescanAsync`, `DisposeAsync`, an unsettled `WaitForCatchUpAsync`) from inside a `Changed` or
+`WatchChanged` handler of any `FileIndex` throws `InvalidOperationException`, whichever index the call names, because separated indices
 whose handlers stop each other would otherwise deadlock both pumps ([contract](watch-lifetime.md)).
 
 **Reason:** git-wizard registers one index per repository root and file-wizard needs each volume queryable as its open
@@ -1930,7 +1930,7 @@ export list. Nothing has shipped, so the rename costs only the listed edits.
 
 ## A synchronous test handler waits for recorded watch state through FileIndexTestAccess
 
-**Decision (owner, 2026-12-09, [issue 1366](/schoen/MFTLib/issues/1366)):** `MFTLibTestExtensions.FileIndexTestAccess.WaitForWatchCondition(FileIndex, Func<bool>, CancellationToken)` blocks the calling thread until a persistent consumer condition holds. It evaluates the condition on the calling thread at once, then re-evaluates on coalescing wake-ups from the index's watch pump: before and after `Changed` delivery for an applied batch, before and after `WatchStateChanged` delivery for the caught-up marker, and for pump-ending faults once the fault and any recovery it queued are readable through `Status` and again once `WatchStateChanged` and `WatchFaulted` are delivered. Multiple signals before the caller runs coalesce into one re-evaluation, so callers wait on persistent state rather than transient edges; non-fatal `WatchFaulted` notifications (such as capacity exhaustion after a batch's `Changed` delivery) are outside this signal. A condition that already holds returns at once; cancellation ends the wait with `OperationCanceledException`. It forwards to one internal per-scan hook, `IndexHooks.WatchPumpStep`, which is null in production.
+**Decision (owner, 2026-12-09, [issue 1366](/schoen/MFTLib/issues/1366)):** `MFTLibTestExtensions.FileIndexTestAccess.WaitForWatchCondition(FileIndex, Func<bool>, CancellationToken)` blocks the calling thread until a persistent consumer condition holds. It evaluates the condition on the calling thread at once, then re-evaluates on coalescing wake-ups from the index's watch pump: before and after `Changed` delivery for an applied batch, before and after `WatchChanged` delivery for the caught-up marker, and for pump-ending faults once the fault and any recovery it queued are readable through `Status` and again once `WatchChanged` is delivered. Multiple signals before the caller runs coalesce into one re-evaluation, so callers wait on persistent state rather than transient edges; faults that leave the watch running (such as capacity exhaustion after a batch's `Changed` delivery) are outside this signal. A condition that already holds returns at once; cancellation ends the wait with `OperationCanceledException`. It forwards to one internal per-scan hook, `IndexHooks.WatchPumpStep`, which is null in production.
 
 **Reason:** git-wizard's last four `SpinWait.SpinUntil` polls ([git-wizard issue 841](/schoen/git-wizard/issues/841)) run inside its own synchronous test hooks while that hook holds a lock the library's next delivery needs, so no public event can reach them: they wait for state the pump records before it delivers. The member is synchronous and evaluates the condition on the calling thread because every caller is such a hook, and a condition evaluated on another thread could block on a lock the hook holds. The consumer supplies the condition, so the package does not grow a predicate per kind of state; the existing `BeforeWatchChanged` and `PumpFaultSettlementWrapper` hooks do not serve, because the first fires only for batches and the second runs before a fault's recovery makes the root read `Recovering`.
 
@@ -2086,3 +2086,86 @@ The exception carries its message only. `WatchFault.IsRecovering` says whether a
 **Reason:** the same fact was public three ways, and `FileIndex.RescanAsync` returns the exception only when recovery stopped.
 
 **Revisit only if:** a consumer holds the exception without its fault or the volume's status and needs the classification.
+
+## One watch event carries state changes and faults, ordered by `Version`
+
+**Decision (owner rulings 2026-12-27, API walk stop 3, [issue 1728](/schoen/MFTLib/issues/1728)):** "WatchChanged with
+Version makes sense." and, to the build list below, "yes, build that".
+
+`FileIndex.WatchChanged` (`Action<WatchChange>`) is the only watch event. `WatchChange` carries `Volume`, `Watch` and
+`Fault`. Every event takes the root's next `RootWatchStatus.Version`, a `Subscriber` or `CapacityExhausted` fault that
+leaves `State` as it was included, and a fault that changes the state is one event carrying both. Every attached view
+receives every event, except that a `Subscriber` fault reaches only the view whose `Changed` handler threw.
+
+Added by the implementation, not part of the owner's words:
+- A `Subscriber` fault takes a version of the root's one counter, so the other views see a gap where it was. Each view
+  still receives each of its events exactly once in strictly increasing version order, and "apply only a larger version"
+  tolerates the gap.
+- A `Volume` or `Apply` fault moves the root straight to `Recovering`. The live-journal check runs before the fault is
+  settled, so a stop during the check wins and drops the fault, and a start during it runs its own attempt.
+- A failed recovery restart raises its `Recovery` fault from the restart, with the lifecycle gate held.
+- A lost catch-up that changes no state while no view requests the watch concerns no watch and is no event.
+- A stop, a cancelled start's withdrawal and one view's disposal deliver on the thread pool, so a stop returns its task
+  while a fault handler is still held.
+- A journal check that throws no longer prevents the recovery that the fault announces.
+
+The rest of the watching surface (API walk stop 4) was read through and stands as it is. Owner, 2026-12-27, same issue:
+"yeah that all lgtm".
+
+**Reason (written by the implementation, not the owner's words):** with a state event and a fault event, the same fault object was delivered twice for six of the eight fault
+kinds, and a consumer had to recognize the pair. The version orders an event against a read of `Status`, which a
+boolean "state changed" flag could not: a consumer that seeds from `Status` drops an event that is older than its read.
+
+**Revisit only if:** a consumer cannot order or tell apart its events by `Version` and `Fault`.
+
+## Lifecycle calls and scan progress keep separate outcome enums
+
+**Decision (owner ruling 2026-12-27, API walk stop 3, [issue 1728](/schoen/MFTLib/issues/1728)):** "yeah I think having
+two enums is fine if they serve distinct purposes"
+
+`RootOperationOutcome` (`Succeeded`, `Failed`, `NotApplicable`) is the verdict of a lifecycle call, where the caller's own
+cancellation throws. `IndexScanOutcome` (`Succeeded`, `Failed`, `Cancelled`) is the last value on a scan's progress
+stream, where nothing can be thrown to the listener.
+
+**Reason (written by the implementation, not the owner's words):** each enum has one value the other can never produce, so
+a merged enum would give every reader a case that cannot happen.
+
+**Revisit only if:** one of the two comes to produce the other's distinct value.
+
+## `BrokerSession.Connected` and `BrokerDiagnostics.Enable` stay public
+
+**Decision (owner ruling 2026-12-27, API walk stop 5, [issue 1728](/schoen/MFTLib/issues/1728)):** asked "Does stop 5 stand
+with `Connected` and `BrokerDiagnostics.Enable` kept?", the owner answered "yes".
+
+**Reason (written by the implementation, not the owner's words):** `Connected` is the only signal that the elevation prompt
+was accepted; git-wizard's startup progress and file-wizard's record of a live broker use it. `Enable` lets an
+application turn tracing on and choose the log folder, where the alternative is setting an environment variable on its
+own process.
+
+**Revisit only if:** another public signal reports the accepted prompt, or no application turns tracing on itself.
+
+## Journal growth keeps every refusal reason
+
+**Decision (owner ruling 2026-12-27, API walk stop 6, [issue 1728](/schoen/MFTLib/issues/1728)):** asked "Does stop 6
+stand entirely as it is, with both `NonPositive` reasons kept?", the owner answered "yep". The two are
+`JournalGrowthTargetRefusalReason.NonPositiveRetentionSize` and `NonPositiveAllocationDelta`. Owner, on
+deleting them as unreachable: "This feature has been rather unpredictable so it may be wise to cover our bases here"
+
+**Reason (written by the implementation, not the owner's words):** the local journal read cannot produce the two values, but
+no test proves that a report delivered by the broker cannot, and a named reason is safer than a growth target built from
+such numbers.
+
+**Revisit only if:** the broker's report is validated and tested so that neither number can reach the projection.
+
+## The three `InUse` values and every `BlockValidationResult` value stay
+
+**Decision (owner ruling 2026-12-27, API walk stop 7, [issue 1728](/schoen/MFTLib/issues/1728)):** asked "Does stop 7 stand as
+it is, with the three `InUse` values and the nine `BlockValidationResult` values kept?", the owner answered "yep makes
+sense".
+
+**Reason (written by the implementation, not the owner's words):** `RootFailureKind.InUse`, `CachedBlockAvailability.InUse` and
+`CachedBlockDeletionOutcome.InUse` are one lock contention seen by an open, an inspection and a delete, each on its own
+result type. `BlockValidationResult` is the only clue to why a cache was rejected, and both consumers print it.
+
+**Revisit only if:** two of those operations come to share a result type, or the consumers stop reporting why a cache was
+rejected.

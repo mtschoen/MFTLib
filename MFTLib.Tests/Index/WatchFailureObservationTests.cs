@@ -62,8 +62,15 @@ public class WatchFailureObservationTests
         var index = harness.Index;
         var announced = new TaskCompletionSource<WatchFault>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnFault(WatchFault fault) => announced.TrySetResult(fault);
-        index.WatchFaulted += OnFault;
+        void OnFault(WatchChange change)
+        {
+            if (change.Fault is { } announcedFault)
+            {
+                announced.TrySetResult(announcedFault);
+            }
+        }
+
+        index.WatchChanged += OnFault;
         try
         {
             // The scripted host answers the channel open and reads StartWatch before the start can return.
@@ -104,7 +111,7 @@ public class WatchFailureObservationTests
         }
         finally
         {
-            index.WatchFaulted -= OnFault;
+            index.WatchChanged -= OnFault;
         }
     }
 

@@ -47,7 +47,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         {
             index.Hooks.BeforeWatchChanged = () => HoldSynchronously(delivery!);
             index.Changed += FailSubscriber;
-            index.WatchFaulted += _ => HoldSynchronously(faultAnnounced!);
+            index.OnWatchFault(_ => HoldSynchronously(faultAnnounced!));
             _ = handle.Queue(WatchHarness.Batch(10, "during.txt"));
             await delivery!.Entered.WaitAsync(TestContext.CancellationToken);
             if (stage == "production")
@@ -221,7 +221,7 @@ public class FileIndexWatchRescanFaultHandoffTests
         var rescan = index.RescanAsync(Token);
         await production.Entered.WaitAsync(TestContext.CancellationToken);
         var faultHandler = harness.TrackGate();
-        index.WatchFaulted += _ => HoldSynchronously(faultHandler);
+        index.OnWatchFault(_ => HoldSynchronously(faultHandler));
         handle.FailVolume(new IOException("watch failed during production"));
         await faultHandler.Entered.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(WatchState.Recovering, index.Status.Watch.State);

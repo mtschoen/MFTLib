@@ -204,15 +204,15 @@ public class RootKeyTests
     {
         Assert.ThrowsExactly<ArgumentException>(() => new IndexRecordKey { Root = default, RecordNumber = 5, ProducerKind = ProducerKind.Mft, SequenceNumber = 0 });
         Assert.ThrowsExactly<ArgumentException>(() => new RootOperationResult(default, RootOperationOutcome.Succeeded, null));
-        Assert.ThrowsExactly<ArgumentException>(() => new WatchStateChange(default, new RootWatchStatus(), null));
+        Assert.ThrowsExactly<ArgumentException>(() => new WatchChange(default, new RootWatchStatus(), null));
         var recordKey = new IndexRecordKey { Root = new VolumeKey('C'), RecordNumber = 5, ProducerKind = ProducerKind.Mft, SequenceNumber = 0 };
         var operationResult = new RootOperationResult(new VolumeKey('C'), RootOperationOutcome.Succeeded, null);
-        var stateChange = new WatchStateChange(new VolumeKey('C'), new RootWatchStatus(), null);
+        var stateChange = new WatchChange(new VolumeKey('C'), new RootWatchStatus(), null);
         Assert.ThrowsExactly<ArgumentException>(() => recordKey with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => operationResult with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => stateChange with { Volume = default });
         Assert.ThrowsExactly<ArgumentException>(() =>
-            SyntheticNotifications.CreateWatchStateChange(default, new RootWatchStatus(), null));
+            SyntheticNotifications.CreateWatchChange(default, new RootWatchStatus(), null));
         Assert.ThrowsExactly<ArgumentException>(() =>
             SyntheticNotifications.CreateRootOperationResult(default, RootOperationOutcome.Succeeded, null));
     }

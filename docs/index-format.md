@@ -988,7 +988,7 @@ Across a successful swap, old `Changed` events can arrive after publication and 
 the new watch's catch-up; queries can lag until it reports `CaughtUp`.
 
 Calling the wait is optional. The index observes the watch's failure even when no caller waits;
-faults still reach `WatchFaulted`, `RootWatchStatus.FailureMessage`, and
+faults still reach `WatchChanged`, `RootWatchStatus.FailureMessage`, and
 `RootWatchStatus.State`.
 
 ## Sidecars

@@ -66,8 +66,14 @@ public sealed partial class FileIndex
         /// </summary>
         public bool IsFaulted => CatchUp.State == WatchState.Faulted;
 
-        /// <summary>A running instance whose pump has not faulted. Read under the state lock.</summary>
-        public bool IsHealthyRunning => State == WatchInstanceState.Running && !IsFaulted;
+        /// <summary>
+        ///     Set under the state lock when the pump read the fault that ends it, before the journal check that
+        ///     precedes the fault's settlement, so a start in between does not join a watch that is already over.
+        /// </summary>
+        public bool HasPumpEnded { get; set; }
+
+        /// <summary>A running instance whose pump has not ended. Read under the state lock.</summary>
+        public bool IsHealthyRunning => State == WatchInstanceState.Running && !IsFaulted && !HasPumpEnded;
 
         /// <summary>
         ///     Completes when teardown has finished: the source's start has returned, any handle

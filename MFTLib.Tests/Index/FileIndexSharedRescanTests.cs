@@ -222,8 +222,8 @@ public sealed class FileIndexSharedRescanTests
         fixture.CatchUpLoss = losses.Dequeue;
         var firstFaults = new List<WatchFault>();
         var secondFaults = new List<WatchFault>();
-        volume.WatchFaulted += firstFaults.Add;
-        source.WatchFaulted += secondFaults.Add;
+        volume.OnWatchFault(firstFaults.Add);
+        source.OnWatchFault(secondFaults.Add);
 
         await volume.RescanAsync(CancellationToken.None);
 

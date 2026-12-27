@@ -40,7 +40,7 @@ public sealed partial class FileIndex
                     handoff = WithdrawEveryRequestLocked();
                     recoveries = Task.WhenAll(_recoveryCompletions);
                 }
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
                 await handoff.DrainAsync().ConfigureAwait(false);
                 await recoveries.ConfigureAwait(false);
                 await DrainRescansAsync().ConfigureAwait(false);

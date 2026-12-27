@@ -40,17 +40,19 @@ public sealed record RootWatchStatus
     public WatchState State { get; init; }
 
     /// <summary>
-    ///     How many times this root's <see cref="State" /> has changed since the index
-    ///     opened: zero while it has never changed (a cold open whose scans reach the catch-up-loss
-    ///     limit opens in <see cref="WatchState.Faulted" /> with version 1), and one more
-    ///     with every change, each of which <see cref="FileIndex.WatchStateChanged" /> delivers in a
-    ///     <see cref="WatchStateChange.Watch" /> carrying this same number. The
+    ///     How many watch events this root has had since its scan opened: zero before the first (a cold
+    ///     open whose scans reach the catch-up-loss limit opens in <see cref="WatchState.Faulted" /> with
+    ///     version 1), and one more with every change of <see cref="State" /> and every fault, including a
+    ///     fault that leaves <see cref="State" /> as it was. <see cref="FileIndex.WatchChanged" /> delivers each
+    ///     in a <see cref="WatchChange.Watch" /> carrying this same number. Indices attached to one scan share
+    ///     the counter, and a <see cref="WatchFaultKind.Subscriber" /> fault is delivered only to the index
+    ///     whose handler threw, so the others see its number here and never in an event. The
     ///     <see cref="RootStatus.Watch" /> of one <see cref="FileIndex.Status" /> snapshot seeds a
-    ///     subscriber that joins late: an event whose <see cref="WatchStateChange.Watch" /> has a
+    ///     subscriber that joins late: an event whose <see cref="WatchChange.Watch" /> has a
     ///     version not larger than the one already applied for the root is older news and is
     ///     dropped. Versions of different roots are independent.
     /// </summary>
-    public long StateVersion { get; init; }
+    public long Version { get; init; }
 
     /// <summary>
     ///     Set when this root's live watch failed, from the message of the exception that ended

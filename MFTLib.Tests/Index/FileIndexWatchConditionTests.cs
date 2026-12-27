@@ -113,7 +113,7 @@ public class FileIndexWatchConditionTests
         var recovery = harness.HoldNextProduction('T');
         var delivery = harness.TrackGate();
         var deliveryFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchStateChanged += change =>
+        index.WatchChanged += change =>
         {
             if (change.Watch.State is not (WatchState.Faulted or WatchState.Recovering))
             {
@@ -142,7 +142,7 @@ public class FileIndexWatchConditionTests
         var index = harness.IndexFor('T');
         var recovery = harness.HoldNextProduction('T');
         var subscriberState = (int)WatchState.NotStarted;
-        index.WatchStateChanged += change => Volatile.Write(ref subscriberState, (int)change.Watch.State);
+        index.WatchChanged += change => Volatile.Write(ref subscriberState, (int)change.Watch.State);
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal failed"));
         FileIndexTestAccess.WaitForWatchCondition(index,
@@ -159,7 +159,7 @@ public class FileIndexWatchConditionTests
         using var harness = await WatchHarness.StartedAsync('T', Token);
         var index = harness.IndexFor('T');
         var subscriberState = (int)WatchState.NotStarted;
-        index.WatchStateChanged += change => Volatile.Write(ref subscriberState, (int)change.Watch.State);
+        index.WatchChanged += change => Volatile.Write(ref subscriberState, (int)change.Watch.State);
 
         _ = harness.Source.WatchFor('T').QueueCaughtUp();
         FileIndexTestAccess.WaitForWatchCondition(index,

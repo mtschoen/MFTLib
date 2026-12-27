@@ -50,7 +50,7 @@ public class FileIndexWatchPumpTests
     }
 
     [TestMethod]
-    public async Task WatchFaulted_AnnouncesTheFirstSubscriberFaultImmediatelyAndOnlyOnce()
+    public async Task WatchChanged_AnnouncesTheFirstSubscriberFaultImmediatelyAndOnlyOnce()
     {
         using var harness = new WatchHarness();
         harness.Index.Changed += _ => throw new InvalidOperationException("subscriber failed");
@@ -95,7 +95,7 @@ public class FileIndexWatchPumpTests
     }
 
     [TestMethod]
-    public async Task WatchFaulted_DoesNotFireForAnOrdinaryStop()
+    public async Task WatchChanged_CarriesNoFaultForAnOrdinaryStop()
     {
         using var harness = new WatchHarness();
 
@@ -107,10 +107,10 @@ public class FileIndexWatchPumpTests
     }
 
     [TestMethod]
-    public async Task WatchFaulted_SwallowsAThrowingFaultHandlerAndStopReportsTheOriginalFailure()
+    public async Task WatchChanged_SwallowsAThrowingFaultHandlerAndStopReportsTheOriginalFailure()
     {
         using var harness = new WatchHarness();
-        harness.Index.WatchFaulted += _ => throw new NotSupportedException("fault handler failed");
+        harness.Index.OnWatchFault(_ => throw new NotSupportedException("fault handler failed"));
         harness.Index.Changed += _ => throw new InvalidOperationException("subscriber failed");
 
         await harness.IndexFor('T').StartWatchingAsync(Token);

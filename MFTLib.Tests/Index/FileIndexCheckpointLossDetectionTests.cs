@@ -8,7 +8,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     Telling apart the two moments a journal position can be found missing, which is what a
-///     <see cref="FileIndex.WatchFaulted" /> handler needs to know before it blames the journal.
+///     <see cref="FileIndex.WatchChanged" /> handler needs to know before it blames the journal.
 ///     A report from the open survives an unrelated watch fault, because the fault did not make
 ///     it untrue, and stays labelled as the open's; a report from the watch replaces it, because
 ///     it is a newer fact about the same root.
@@ -125,8 +125,16 @@ public sealed class FileIndexCheckpointLossDetectionTests : IDisposable
         Exception failure)
     {
         var announced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Observe(WatchFault fault) => announced.TrySetResult();
-        index.WatchFaulted += Observe;
+        void Observe(WatchChange change)
+        {
+            if (change.Fault is not null)
+            {
+                announced.TrySetResult();
+            }
+        }
+
+
+        index.WatchChanged += Observe;
         try
         {
             source.WatchFor('T').FailVolume(failure);
@@ -134,7 +142,7 @@ public sealed class FileIndexCheckpointLossDetectionTests : IDisposable
         }
         finally
         {
-            index.WatchFaulted -= Observe;
+            index.WatchChanged -= Observe;
         }
     }
 

@@ -8,7 +8,7 @@ namespace MFTLib.Tests.Index;
 ///     Version ordering of a consumer-read state, and how handlers are run: outside the state lock,
 ///     isolated from each other and raised once more at disposal.
 /// </summary>
-public partial class FileIndexWatchStateChangedTests
+public partial class FileIndexWatchChangedTests
 {
     /// <summary>
     ///     Item 11 of MFTLib#330: a consumer that decided a root was ready from a status it read,
@@ -33,17 +33,17 @@ public partial class FileIndexWatchStateChangedTests
         var inOrder = new VersionedRootState();
         foreach (var state in recorder.StatesFor('T'))
         {
-            inOrder.Apply(state.Watch.State, state.Watch.StateVersion);
+            inOrder.Apply(state.Watch.State, state.Watch.Version);
         }
 
-        inOrder.Apply(readiness.Watch.State, readiness.Watch.StateVersion);
+        inOrder.Apply(readiness.Watch.State, readiness.Watch.Version);
         Assert.AreEqual(WatchState.Recovering, inOrder.State, "the stale readiness lost to the later fault");
 
         var reversed = new VersionedRootState();
-        reversed.Apply(readiness.Watch.State, readiness.Watch.StateVersion);
+        reversed.Apply(readiness.Watch.State, readiness.Watch.Version);
         foreach (var state in recorder.StatesFor('T').Reverse())
         {
-            reversed.Apply(state.Watch.State, state.Watch.StateVersion);
+            reversed.Apply(state.Watch.State, state.Watch.Version);
         }
 
         Assert.AreEqual(inOrder.State, reversed.State);
@@ -55,7 +55,7 @@ public partial class FileIndexWatchStateChangedTests
 
     /// <summary>
     ///     A handler runs after its change is visible, with the state lock free, and a lifecycle
-    ///     call from it is rejected, as from a WatchFaulted handler.
+    ///     call from it is rejected, as from a Changed handler.
     /// </summary>
     [TestMethod]
     public async Task Handler_RunsWithoutTheStateLock_SeesItsChange_AndCannotCallLifecycleMethods()
@@ -64,12 +64,12 @@ public partial class FileIndexWatchStateChangedTests
         var index = harness.Index;
         var gates = new[] { harness.TrackGate(), harness.TrackGate() };
         var entered = Enumerable.Range(0, 2).Select(_ =>
-            new TaskCompletionSource<(WatchStateChange Change, long VisibleVersion,
+            new TaskCompletionSource<(WatchChange Change, long VisibleVersion,
                 Task RejectedStop)>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
         var exited = Enumerable.Range(0, 2).Select(_ =>
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
 
-        void Observe(WatchStateChange change)
+        void Observe(WatchChange change)
         {
             var position = change.Watch.State switch
             {
@@ -84,7 +84,7 @@ public partial class FileIndexWatchStateChangedTests
 
             var visible = index.Status;
             var rejected = index.StopWatchingAsync(CancellationToken.None);
-            entered[position].TrySetResult((change, visible.Watch.StateVersion, rejected));
+            entered[position].TrySetResult((change, visible.Watch.Version, rejected));
             try
             {
                 gates[position].MarkEntered();
@@ -109,11 +109,11 @@ public partial class FileIndexWatchStateChangedTests
                 var read = await reader.WaitAsync(TestContext.CancellationToken);
                 Assert.IsFalse(exited[position].Task.IsCompleted,
                     "the second-thread read completed while the subscriber was held");
-                Assert.IsGreaterThanOrEqualTo(observation.Change.Watch.StateVersion, observation.VisibleVersion);
-                Assert.IsGreaterThanOrEqualTo(observation.Change.Watch.StateVersion, read.Watch.StateVersion);
+                Assert.IsGreaterThanOrEqualTo(observation.Change.Watch.Version, observation.VisibleVersion);
+                Assert.IsGreaterThanOrEqualTo(observation.Change.Watch.Version, read.Watch.Version);
                 var rejection = await Assert.ThrowsAsync<InvalidOperationException>(
                     () => observation.RejectedStop.WaitAsync(TestContext.CancellationToken));
-                Assert.Contains("WatchStateChanged", rejection.Message);
+                Assert.Contains("WatchChanged", rejection.Message);
             }
             finally
             {
@@ -126,7 +126,7 @@ public partial class FileIndexWatchStateChangedTests
             }
         }
 
-        index.WatchStateChanged += Observe;
+        index.WatchChanged += Observe;
         try
         {
             var start = Task.Run(() => index.StartWatchingAsync(Token), Token);
@@ -141,7 +141,7 @@ public partial class FileIndexWatchStateChangedTests
             {
                 gate.Release();
             }
-            index.WatchStateChanged -= Observe;
+            index.WatchChanged -= Observe;
         }
         await index.StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
@@ -151,7 +151,7 @@ public partial class FileIndexWatchStateChangedTests
     {
         using var harness = new WatchHarness('T');
         var index = harness.Index;
-        index.WatchStateChanged += _ => throw new InvalidOperationException("a broken subscriber");
+        index.WatchChanged += _ => throw new InvalidOperationException("a broken subscriber");
         var recorder = new WatchStateRecorder(index);
 
         await index.StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);

@@ -5,61 +5,42 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     <see cref="FileIndex.WatchStateChanged" />: every change of a root's
-///     <see cref="RootWatchStatus.State" /> is delivered once, with the root's next
-///     <see cref="RootWatchStatus.StateVersion" />, before the <see cref="FileIndex.WatchFaulted" />
-///     of the fault that caused it, with the state lock free. Each case drives the index through the
-///     harness's scripted producer and handles and reads the order the handlers ran in; no clock is
+///     <see cref="FileIndex.WatchChanged" />: every change of a root's <see cref="RootWatchStatus.State" />
+///     and every fault is delivered as one event with the root's next
+///     <see cref="RootWatchStatus.Version" />, with the state lock free. Each case drives the index through
+///     the harness's scripted producer and handles and reads the order the handlers ran in; no clock is
 ///     involved.
 /// </summary>
 [TestClass]
-public partial class FileIndexWatchStateChangedTests
+public partial class FileIndexWatchChangedTests
 {
     public TestContext TestContext { get; set; } = null!;
 
     CancellationToken Token => TestContext.CancellationToken;
 
     /// <summary>
-    ///     The root's recorded history in one line per event: a state as
-    ///     <c>State:Version</c>, with <c>:Kind</c> when a fault caused it, and a
-    ///     <see cref="FileIndex.WatchFaulted" /> fault as <c>!Kind</c>.
+    ///     The root's recorded history in one line per event: <c>State:Version</c>, with <c>:Kind</c> when
+    ///     the event carries a fault.
     /// </summary>
     static string[] History(WatchStateRecorder recorder, char driveLetter) =>
     [
-        .. recorder.EventsFor(driveLetter).Select(item => item switch
-        {
-            WatchStateChange { Fault: { } fault } state => $"{state.Watch.State}:{state.Watch.StateVersion}:{fault.Kind}",
-            WatchStateChange state => $"{state.Watch.State}:{state.Watch.StateVersion}",
-            _ => $"!{((WatchFault)item).Kind}"
-        })
+        .. recorder.StatesFor(driveLetter).Select(change =>
+            $"{change.Watch.State}:{change.Watch.Version}{(change.Fault is { } fault ? $":{fault.Kind}" : string.Empty)}")
     ];
 
-    static void AssertHistory(WatchStateRecorder recorder, char driveLetter, params string[] expected)
-    {
-        Assert.AreSequenceEqual(expected, History(recorder, driveLetter), $"history of {driveLetter}: {string.Join(", ", History(recorder, driveLetter))}");
-        AssertEveryStateChangingFaultFollowsItsState(recorder, driveLetter);
-    }
-
     /// <summary>
-    ///     The contract every case checks: a reported fault that changes the root's state (all but
-    ///     a subscriber fault and a lost catch-up that is still being retried) was preceded by the
-    ///     state change it caused, carrying that same fault.
+    ///     Asserts the root's history and the contract every case checks: versions only increase, so none is
+    ///     delivered twice, and no fault is delivered twice.
     /// </summary>
-    static void AssertEveryStateChangingFaultFollowsItsState(WatchStateRecorder recorder, char driveLetter)
+    internal static void AssertHistory(WatchStateRecorder recorder, char driveLetter, params string[] expected)
     {
-        var events = recorder.EventsFor(driveLetter);
-        for (var position = 0; position < events.Count; position++)
-        {
-            if (events[position] is not WatchFault fault || fault.Kind == WatchFaultKind.Subscriber ||
-                (fault.Kind == WatchFaultKind.CatchUpLost && fault.IsRecovering))
-            {
-                continue;
-            }
-
-            Assert.Contains(state => Equals(state.Fault, fault), events.Take(position).OfType<WatchStateChange>(),
-                $"{fault.Kind} of {driveLetter} was reported before any state change carrying it: " +
-                string.Join(", ", History(recorder, driveLetter)));
-        }
+        var history = string.Join(", ", History(recorder, driveLetter));
+        Assert.AreSequenceEqual(expected, History(recorder, driveLetter), $"history of {driveLetter}: {history}");
+        var versions = recorder.StatesFor(driveLetter).Select(change => change.Watch.Version).ToArray();
+        Assert.AreSequenceEqual(versions.Distinct().Order().ToArray(), versions, $"versions of {driveLetter}: {history}");
+        var exceptions = recorder.FaultsFor(driveLetter).Select(fault => fault.Exception).ToArray();
+        Assert.HasCount(exceptions.Length, exceptions.Distinct(ReferenceEqualityComparer.Instance),
+            $"a fault of {driveLetter} was delivered twice: {history}");
     }
 
     /// <summary>The last event's snapshot is the root's status snapshot: every field agrees.</summary>
@@ -75,7 +56,7 @@ public partial class FileIndexWatchStateChangedTests
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
-        Assert.AreEqual(0, harness.RootFor('T').Watch.StateVersion);
+        Assert.AreEqual(0, harness.RootFor('T').Watch.Version);
 
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         AssertHistory(recorder, 'T', "CatchingUp:1");
@@ -96,7 +77,7 @@ public partial class FileIndexWatchStateChangedTests
     ///     events alone, awaiting the restarted watch's CaughtUp with no status polling.
     /// </summary>
     [TestMethod]
-    public async Task RootFaultRecovery_RaisesFaultedAndRecoveringBeforeWatchFaulted_ThenCatchingUpAndCaughtUp()
+    public async Task RootFaultRecovery_RaisesRecoveringWithTheFault_ThenCatchingUpAndCaughtUp()
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
@@ -105,7 +86,7 @@ public partial class FileIndexWatchStateChangedTests
         var failedHandle = harness.Source.WatchFor('T');
 
         failedHandle.FailVolume(new IOException("T's journal wrapped"));
-        var restarted = await recorder.WaitForStateAsync('T', state => state.Watch.StateVersion > 4);
+        var restarted = await recorder.WaitForStateAsync('T', state => state.Watch.Version > 3);
         Assert.AreEqual(WatchState.CatchingUp, restarted.Watch.State);
 
         // The restarted watch registers, and reports CatchingUp, before its source returns the
@@ -114,12 +95,7 @@ public partial class FileIndexWatchStateChangedTests
         Assert.AreNotSame(failedHandle, harness.Source.WatchFor('T'));
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
-        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "Faulted:3:Volume", "Recovering:4:Volume", "!Volume",
-            "CatchingUp:5", "CaughtUp:6");
-        var states = recorder.StatesFor('T');
-        var reported = recorder.EventsFor('T').OfType<WatchFault>().Single();
-        Assert.AreEqual(reported, states[2].Fault);
-        Assert.AreEqual(reported, states[3].Fault);
+        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "Recovering:3:Volume", "CatchingUp:4", "CaughtUp:5");
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
         await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
@@ -127,7 +103,7 @@ public partial class FileIndexWatchStateChangedTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task FailedRecoveryScanOrRestart_RaisesFaultedWithTheRecoveryFaultBeforeWatchFaulted(bool failRestart)
+    public async Task FailedRecoveryScanOrRestart_RaisesFaultedWithTheRecoveryFaultOnce(bool failRestart)
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
@@ -151,13 +127,11 @@ public partial class FileIndexWatchStateChangedTests
         {
             // The abandoned restart's own failure is the Recovery fault the recovery reports.
             Assert.AreSame(failure, reported.Exception);
-            AssertHistory(recorder, 'T', "CatchingUp:1", "Faulted:2:Volume", "Recovering:3:Volume", "!Volume",
-                "CatchingUp:4", "Faulted:5:Recovery", "!Recovery");
+            AssertHistory(recorder, 'T', "CatchingUp:1", "Recovering:2:Volume", "CatchingUp:3", "Faulted:4:Recovery");
         }
         else
         {
-            AssertHistory(recorder, 'T', "CatchingUp:1", "Faulted:2:Volume", "Recovering:3:Volume", "!Volume",
-                "Faulted:4:Recovery", "!Recovery");
+            AssertHistory(recorder, 'T', "CatchingUp:1", "Recovering:2:Volume", "Faulted:3:Recovery");
         }
 
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
@@ -178,17 +152,17 @@ public partial class FileIndexWatchStateChangedTests
     ///     volume fault is reported as a failed recovery, and a lost channel as itself.
     /// </summary>
     [TestMethod]
-    [DataRow(false, "Faulted:6:Recovery", "!Recovery")]
-    [DataRow(true, "Faulted:6:Channel", "!Channel")]
+    [DataRow(false, "Faulted:5:Recovery")]
+    [DataRow(true, "Faulted:5:Channel")]
     public async Task RecoveredWatchEndingBeforeItCatchesUp_RaisesFaultedWithTheReportedFault(bool loseChannel,
-        string faulted, string reported)
+        string faulted)
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        _ = await recorder.WaitForStateAsync('T', state => state.Watch.StateVersion == 5);
+        _ = await recorder.WaitForStateAsync('T', state => state.Watch.Version == 4);
         await harness.WaitForRecoveryAsync('T');
 
         if (loseChannel)
@@ -202,8 +176,7 @@ public partial class FileIndexWatchStateChangedTests
 
         await recorder.WaitForFaultAsync(loseChannel ? WatchFaultKind.Channel : WatchFaultKind.Recovery, 'T');
 
-        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "Faulted:3:Volume", "Recovering:4:Volume", "!Volume",
-            "CatchingUp:5", faulted, reported);
+        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "Recovering:3:Volume", "CatchingUp:4", faulted);
     }
 
     [TestMethod]
@@ -224,7 +197,7 @@ public partial class FileIndexWatchStateChangedTests
     }
 
     [TestMethod]
-    public async Task RescanWhoseReplacementCannotStart_RaisesFaultedBeforeWatchFaulted()
+    public async Task RescanWhoseReplacementCannotStart_RaisesFaultedWithTheRestartFault()
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
@@ -234,11 +207,10 @@ public partial class FileIndexWatchStateChangedTests
 
         await harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
-        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "CatchingUp:3", "Faulted:4:RescanRestart",
-            "!RescanRestart");
+        AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "CatchingUp:3", "Faulted:4:RescanRestart");
         await RootResultAssertions.FailureAsync<InvalidOperationException>(() => harness.IndexFor('T').StopWatchingAsync(Token));
         AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "CatchingUp:3", "Faulted:4:RescanRestart",
-            "!RescanRestart", "NotStarted:5");
+            "NotStarted:5");
     }
 
     [TestMethod]
@@ -254,7 +226,7 @@ public partial class FileIndexWatchStateChangedTests
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         AssertHistory(recorder, 'T', "CatchingUp:1", "CaughtUp:2", "CatchingUp:3", "Recovering:4:CatchUpLost",
-            "!CatchUpLost", "CatchingUp:5", "CaughtUp:6");
+            "CatchingUp:5", "CaughtUp:6");
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
         await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
@@ -294,8 +266,8 @@ public partial class FileIndexWatchStateChangedTests
             await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
             await harness.WaitForRecoveryAsync('T');
             AssertHistory(recorder, 'T', [
-                .. opening, At("Faulted", 1) + ":Volume", At("Recovering", 2) + ":Volume", "!Volume",
-                "!CatchUpLost", "!CatchUpLost", At("Faulted", 3) + ":CatchUpLost", "!CatchUpLost"
+                .. opening, At("Recovering", 1) + ":Volume", At("Recovering", 2) + ":CatchUpLost",
+                At("Recovering", 3) + ":CatchUpLost", At("Faulted", 4) + ":CatchUpLost"
             ]);
             stopped = (JournalCatchUpLostException)recorder.StatesFor('T')[^1].Fault!.Exception;
         }
@@ -304,8 +276,8 @@ public partial class FileIndexWatchStateChangedTests
             stopped = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
                 () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
             AssertHistory(recorder, 'T', [
-                .. opening, At("CatchingUp", 1), At("Recovering", 2) + ":CatchUpLost", "!CatchUpLost",
-                "!CatchUpLost", At("Faulted", 3) + ":CatchUpLost", "!CatchUpLost"
+                .. opening, At("CatchingUp", 1), At("Recovering", 2) + ":CatchUpLost",
+                At("Recovering", 3) + ":CatchUpLost", At("Faulted", 4) + ":CatchUpLost"
             ]);
         }
 
@@ -324,12 +296,12 @@ public partial class FileIndexWatchStateChangedTests
             await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         }
 
-        Assert.AreEqual(At("NotStarted", 4), History(recorder, 'T')[^1]);
+        Assert.AreEqual(At("NotStarted", 5), History(recorder, 'T')[^1]);
 
         // A refusal of a root that is not faulted is a change of its own.
         await RootResultAssertions.FailureAsync<InvalidOperationException>(
             () => harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken));
-        Assert.AreEqual(At("Faulted", 5), History(recorder, 'T')[^1]);
+        Assert.AreEqual(At("Faulted", 6), History(recorder, 'T')[^1]);
         AssertStatusMatchesLastEvent(harness, recorder, 'T');
         await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
     }
@@ -377,7 +349,7 @@ public partial class FileIndexWatchStateChangedTests
 
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
-        Assert.AreEqual(0, harness.RootFor('U').Watch.StateVersion);
+        Assert.AreEqual(0, harness.RootFor('U').Watch.Version);
         Assert.IsEmpty(recorder.StatesFor('U'));
         await harness.IndexFor('U').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 

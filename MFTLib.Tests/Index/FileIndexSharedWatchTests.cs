@@ -32,7 +32,7 @@ public sealed partial class FileIndexSharedWatchTests
         Assert.HasCount(1, volumeFaults);
         Assert.HasCount(1, sourceFaults);
         Assert.AreEqual(WatchFaultKind.Volume, sourceFaults[0].Kind);
-        Assert.IsEmpty(probe.WorkFaults);
+        Assert.AreEqual(WatchFaultKind.Volume, probe.WorkFaults.Single().Kind, "a view that requested no watch still sees the event");
     }
 
     [TestMethod]
@@ -114,8 +114,8 @@ public sealed partial class FileIndexSharedWatchTests
         await source.StartWatchingAsync(CancellationToken.None);
         var first = new List<WatchFault>();
         var second = new List<WatchFault>();
-        volume.WatchFaulted += first.Add;
-        source.WatchFaulted += second.Add;
+        volume.OnWatchFault(first.Add);
+        source.OnWatchFault(second.Add);
         watches.StartFailure = _ => new IOException("replacement start refused");
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.RescanAsync(CancellationToken.None)).Outcome);
@@ -153,7 +153,7 @@ public sealed partial class FileIndexSharedWatchTests
     }
 
     [TestMethod]
-    public async Task WatchStateChanged_ReachesEveryAttachedView_InVersionOrder()
+    public async Task WatchChanged_ReachesEveryAttachedView_InVersionOrder()
     {
         var watches = new ScriptedWatchSource { CatchUpOnStart = true };
         using var fixture = new SharedScanFixture(watches);
@@ -161,8 +161,8 @@ public sealed partial class FileIndexSharedWatchTests
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), TestContext.CancellationToken);
         var first = new List<long>();
         var second = new List<long>();
-        volume.WatchStateChanged += change => first.Add(change.Watch.StateVersion);
-        source.WatchStateChanged += change => second.Add(change.Watch.StateVersion);
+        volume.WatchChanged += change => first.Add(change.Watch.Version);
+        source.WatchChanged += change => second.Add(change.Watch.Version);
 
         await volume.StartWatchingAsync(CancellationToken.None);
         await source.WaitForCatchUpAsync(CancellationToken.None);
@@ -199,7 +199,7 @@ public sealed partial class FileIndexSharedWatchTests
         watches.HoldStart(gate, observeToken: false);
         using var cancellation = new CancellationTokenSource();
         var notStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        source.WatchStateChanged += change =>
+        source.WatchChanged += change =>
         {
             if (change.Watch.State == WatchState.NotStarted)
             {
@@ -346,7 +346,7 @@ public sealed partial class FileIndexSharedWatchTests
 
         Assert.AreEqual(WatchState.CaughtUp, source.Status.Watch.State);
         Assert.IsFalse(source.Status.Watch.IsRequested);
-        Assert.AreEqual(volume.Status.Watch.StateVersion, source.Status.Watch.StateVersion);
+        Assert.AreEqual(volume.Status.Watch.Version, source.Status.Watch.Version);
     }
 
     [TestMethod]
@@ -394,18 +394,20 @@ public sealed partial class FileIndexSharedWatchTests
         await source.StartWatchingAsync(CancellationToken.None);
         var firstFault = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondFault = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var unrequestedFaults = 0;
-        volume.WatchFaulted += fault => firstFault.TrySetResult(fault);
-        source.WatchFaulted += fault => secondFault.TrySetResult(fault);
-        work.WatchFaulted += _ => Interlocked.Increment(ref unrequestedFaults);
+        var unrequestedFault = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
+        volume.OnWatchFault(fault => firstFault.TrySetResult(fault));
+        source.OnWatchFault(fault => secondFault.TrySetResult(fault));
+        work.OnWatchFault(fault => unrequestedFault.TrySetResult(fault));
         var failure = new IOException("synthetic channel failure");
 
         watches.Watches.Single().LoseChannel(failure);
-        await Task.WhenAll(firstFault.Task, secondFault.Task);
+        await Task.WhenAll(firstFault.Task, secondFault.Task, unrequestedFault.Task);
 
         Assert.AreSame(failure, (await volume.StopWatchingAsync(CancellationToken.None)).Exception);
         Assert.AreSame(failure, (await source.StopWatchingAsync(CancellationToken.None)).Exception);
-        Assert.AreEqual(0, unrequestedFaults);
+        Assert.AreSame(failure, (await unrequestedFault.Task).Exception, "every attached view sees the event");
+        Assert.AreEqual(RootOperationOutcome.NotApplicable, (await work.StopWatchingAsync(CancellationToken.None)).Outcome,
+            "a view that never requested the watch holds no outstanding fault");
         Assert.AreEqual(RootOperationOutcome.NotApplicable, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
         Assert.AreEqual(RootOperationOutcome.NotApplicable, (await source.StopWatchingAsync(CancellationToken.None)).Outcome);
     }
@@ -424,8 +426,8 @@ public sealed partial class FileIndexSharedWatchTests
         var changes = 0;
         var failure = new InvalidOperationException("synthetic subscriber failure");
         source.Changed += _ => throw failure;
-        source.WatchFaulted += fault => ownFault.TrySetResult(fault);
-        volume.WatchFaulted += _ => Interlocked.Increment(ref otherFaults);
+        source.OnWatchFault(fault => ownFault.TrySetResult(fault));
+        volume.OnWatchFault(_ => Interlocked.Increment(ref otherFaults));
         volume.Changed += _ => Interlocked.Increment(ref changes);
 
         await watches.Watches.Single().Queue(new JournalBatch(

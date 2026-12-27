@@ -36,28 +36,10 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Stores a recovery ticket for a root whose current instance just faulted with a
-        ///     <see cref="WatchFaultKind.Volume" /> or <see cref="WatchFaultKind.Apply" /> fault, which
-        ///     makes the root read <see cref="WatchState.Recovering" />, and returns it for
-        ///     <see cref="StartRecovery" /> once the fault has been raised. Returns null when the
-        ///     instance is no longer the root's current faulted watch, its watch is no longer
-        ///     requested, or the index is being disposed.
-        /// </summary>
-        RecoveryTicket? QueueRecovery(WatchInstance instance, WatchFault fault)
-        {
-            lock (StateLock)
-            {
-                return IsRecoveryEligibleLocked(instance, instance.ArmedBlock)
-                    ? InstallRecoveryLocked(instance, instance.ArmedBlock, fault)
-                    : null;
-            }
-        }
-
-        /// <summary>
         ///     The eligibility every recovery admission shares: the index is not closing, the watch is still
         ///     requested, <paramref name="instance" /> is still the root's current watch and its catch-up slot
         ///     faulted, and <paramref name="block" /> is still the root's MFT-backed block. The block is the
-        ///     caller's: a queue passes the block the instance was armed from, while revalidation and revival pass
+        ///     caller's: a fault settlement passes the block the instance was armed from, while revalidation and revival pass
         ///     the block the recovery owns, which its own publication retargets. Each caller adds its own guards.
         ///     The caller holds <see cref="StateLock" />.
         /// </summary>
@@ -67,17 +49,16 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Installs a fresh ticket for <paramref name="instance" /> over <paramref name="block" />, which makes the
-        ///     root read <see cref="WatchState.Recovering" />, counts its completion among those disposal waits for,
-        ///     and notes the state with <paramref name="cause" />. The caller starts it once it has released the
-        ///     state lock. The caller holds <see cref="StateLock" />.
+        ///     root read <see cref="WatchState.Recovering" />, and counts its completion among those disposal waits
+        ///     for. The caller holds <see cref="StateLock" />, notes the change in the same section, and starts
+        ///     the recovery once it has released the lock.
         /// </summary>
-        RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block, WatchFault? cause)
+        RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block)
         {
             var ticket = new RecoveryTicket(instance, block, ClosingToken);
             Recovery = ticket;
             _recoveryPhase = RecoveryState.Recovering;
             _recoveryCompletions.Add(ticket.Completion);
-            NoteWatchStateLocked(cause);
             return ticket;
         }
 
@@ -109,7 +90,8 @@ public sealed partial class FileIndex
         ///     a retry, since a volume that came back after the scan failed reads ready too. A
         ///     recovery that fails any other way, fails that re-attempt with the volume still ready,
         ///     or fails its last retry, while its ticket is still the root's raises
-        ///     <see cref="WatchFaultKind.Recovery" /> after releasing the gate, and the root stays
+        ///     <see cref="WatchFaultKind.Recovery" /> (after releasing the gate, or for a failed restart
+        ///     while still holding it), and the root stays
         ///     <see cref="WatchState.Faulted" /> until the consumer rescans or starts it, or, when
         ///     the last retry failed with the volume still absent, until a volume arrival revives it.
         ///     A volume arrival during a pause ends it early once the volume reads ready. Never
@@ -280,7 +262,8 @@ public sealed partial class FileIndex
         /// <summary>
         ///     Clears the ticket when it is still the root's, raises <see cref="WatchFaultKind.Recovery" />
         ///     for a failure only in that case, since a superseded recovery's failure describes no watch
-        ///     the root still has, then completes the ticket, and only then stops counting it among
+        ///     the root still has, and not for a failed restart, whose own settlement already raised it.
+        ///     Then completes the ticket, and only then stops counting it among
         ///     the recoveries disposal waits for. A recovery whose last retry failed with the volume
         ///     still absent is kept for a volume arrival to revive, and an arrival that reached the ticket
         ///     of a recovery whose last rescan produced no block revives it at once, in the same
@@ -289,8 +272,6 @@ public sealed partial class FileIndex
         /// </summary>
         void EndRecovery(RecoveryTicket ticket, Exception? failure, bool gaveUpOnAbsentVolume)
         {
-            WatchFault? reported = null;
-            IndexView[] recipients = [];
             RecoveryTicket? revived = null;
             var arrivalPending = false;
             lock (StateLock)
@@ -303,17 +284,18 @@ public sealed partial class FileIndex
                         _recoveryPhase = RecoveryState.None;
                     }
 
-                    reported = failure is null ? null : new WatchFault(WatchFaultKind.Recovery, Volume, failure);
-                    if (reported is not null)
+                    WatchFault? reported = null;
+                    if (failure is not null && !ReferenceEquals(failure, ticket.ReportedRestartFailure))
                     {
-                        recipients = CaptureFaultLocked(reported, _requests.Keys);
+                        reported = new WatchFault(WatchFaultKind.Recovery, Volume, failure);
+                        RecordFaultLocked(reported);
                         arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                         if (gaveUpOnAbsentVolume || arrivalPending)
                         {
                             _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock);
                         }
                     }
-                    NoteWatchStateLocked(reported);
+                    NoteWatchChangeLocked(reported);
                     if (arrivalPending)
                     {
                         revived = ReviveAbsentRecoveryLocked();
@@ -325,11 +307,7 @@ public sealed partial class FileIndex
 
             try
             {
-                RaiseWatchStateChanged();
-                if (reported is not null)
-                {
-                    RaiseWatchFaulted(reported, recipients);
-                }
+                RaiseWatchChanges();
             }
             finally
             {

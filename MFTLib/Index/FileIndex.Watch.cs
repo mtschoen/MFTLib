@@ -12,7 +12,7 @@ public sealed partial class FileIndex
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
-    /// <exception cref="InvalidOperationException">The call was made from inside a Changed, WatchFaulted or WatchStateChanged handler of any index.</exception>
+    /// <exception cref="InvalidOperationException">The call was made from inside a Changed or WatchChanged handler of any index.</exception>
     public Task<RootOperationResult> StartWatchingAsync(CancellationToken cancellationToken)
     {
         if (RejectedTask<RootOperationResult>(nameof(StartWatchingAsync)) is { } rejected)
@@ -36,7 +36,7 @@ public sealed partial class FileIndex
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
-    /// <exception cref="InvalidOperationException">The call was made from inside a Changed, WatchFaulted or WatchStateChanged handler of any index.</exception>
+    /// <exception cref="InvalidOperationException">The call was made from inside a Changed or WatchChanged handler of any index.</exception>
     public Task<RootOperationResult> StopWatchingAsync(CancellationToken cancellationToken)
     {
         if (RejectedTask<RootOperationResult>(nameof(StopWatchingAsync)) is { } rejected)
@@ -58,7 +58,7 @@ public sealed partial class FileIndex
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
-    /// <exception cref="InvalidOperationException">The call was made from inside a Changed, WatchFaulted or WatchStateChanged handler of any index.</exception>
+    /// <exception cref="InvalidOperationException">The call was made from inside a Changed or WatchChanged handler of any index.</exception>
     public Task<RootOperationResult> RescanAsync(CancellationToken cancellationToken)
     {
         if (RejectedTask<RootOperationResult>(nameof(RescanAsync)) is { } rejected)
@@ -88,7 +88,7 @@ public sealed partial class FileIndex
     /// </summary>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
-    /// <exception cref="InvalidOperationException">A wait that is not yet settled was requested from inside a Changed, WatchFaulted or WatchStateChanged handler of any index.</exception>
+    /// <exception cref="InvalidOperationException">A wait that is not yet settled was requested from inside a Changed or WatchChanged handler of any index.</exception>
     public Task<RootOperationResult> WaitForCatchUpAsync(CancellationToken cancellationToken)
     {
         Task? wait;

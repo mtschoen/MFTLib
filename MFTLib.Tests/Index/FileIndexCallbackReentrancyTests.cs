@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     A <see cref="FileIndex.Changed" /> or <see cref="FileIndex.WatchFaulted" /> handler runs on a
+///     A <see cref="FileIndex.Changed" /> or <see cref="FileIndex.WatchChanged" /> handler runs on a
 ///     root's pump, or on the scan operation that raised a lost catch-up, so a lifecycle call it
 ///     blocks on can wait for a pump that is itself blocked in a handler. Every such
 ///     call is rejected at entry whichever index it names. Each handler here catches the outcome
@@ -110,9 +110,9 @@ public partial class FileIndexCallbackReentrancyTests
     }
 
     [TestMethod]
-    [DataRow(nameof(FileIndex.RescanAsync), false, DisplayName = "WatchFaultedHandler_CallsRescanOfAnotherIndex_Throws")]
-    [DataRow(nameof(FileIndex.StartWatchingAsync), true, DisplayName = "WatchFaultedHandler_CallsStartOfAnotherIndex_Throws")]
-    public async Task WatchFaultedHandler_CallsALifecycleVerbOfAnotherIndex_Throws(string operation, bool callsStart)
+    [DataRow(nameof(FileIndex.RescanAsync), false, DisplayName = "WatchChangedHandler_CallsRescanOfAnotherIndex_Throws")]
+    [DataRow(nameof(FileIndex.StartWatchingAsync), true, DisplayName = "WatchChangedHandler_CallsStartOfAnotherIndex_Throws")]
+    public async Task WatchChangedHandler_CallsALifecycleVerbOfAnotherIndex_Throws(string operation, bool callsStart)
     {
         using var harness = new WatchHarness('T', 'U');
         harness.HoldEveryRecovery();
@@ -236,13 +236,13 @@ public partial class FileIndexCallbackReentrancyTests
         var target = ofAnotherIndex ? harness.IndexFor('U') : index;
         harness.ScriptScans('T', new WatchHarnessScan(CatchUpLoss: CatchUpLossTestSupport.StandardCatchUpLoss('T')));
         var outcome = NewSignal<Exception?>();
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.CatchUpLost)
             {
                 outcome.TrySetResult(BlockOn(() => target.RescanAsync(CancellationToken.None)));
             }
-        };
+        });
 
         await index.RescanAsync(Token).WaitAsync(TestContext.CancellationToken);
 
@@ -389,13 +389,13 @@ public partial class FileIndexCallbackReentrancyTests
 
     static void OnRootFault(WatchHarness harness, Action handler)
     {
-        harness.Index.WatchFaulted += fault =>
+        harness.Index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
             {
                 handler();
             }
-        };
+        });
     }
 
     /// <summary>
@@ -424,7 +424,7 @@ public partial class FileIndexCallbackReentrancyTests
     {
         Assert.IsInstanceOfType<InvalidOperationException>(failure, $"{operation} was not rejected: {failure}");
         Assert.AreEqual(
-            $"FileIndex.{operation} was called from inside a Changed, WatchFaulted or WatchStateChanged handler; it " +
+            $"FileIndex.{operation} was called from inside a Changed or WatchChanged handler; it " +
             "can wait for a watch pump that is blocked in a handler. Queue the call to run after the handler " +
             "returns, for example with Task.Run.",
             failure.Message);

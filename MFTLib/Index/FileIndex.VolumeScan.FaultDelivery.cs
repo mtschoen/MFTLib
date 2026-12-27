@@ -4,23 +4,20 @@ public sealed partial class FileIndex
 {
     internal sealed partial class VolumeScan
     {
-        // I8 Faults: settlement captures the requesters and their outstanding copies under StateLock.
-        // Delivery consumes only that captured set outside the lock, even if requests change meanwhile.
+        // I8 Faults: settlement records each requester's outstanding copy and queues the fault's one
+        // event under StateLock. Delivery runs outside the lock, even if requests change meanwhile.
 
         /// <summary>
-        ///     Captures the requesting views and records <paramref name="fault" /> as each one's outstanding fault. The
-        ///     caller holds <see cref="StateLock" />, as every caller does (catch-up, recovery, rescan restart and the
-        ///     watch pump), so settlement and capture are one atomic step; delivery then runs outside the lock.
+        ///     Records <paramref name="fault" /> as the outstanding fault of every view requesting the watch. The caller
+        ///     holds <see cref="StateLock" /> and notes the fault's event in the same section, so a view that saw the
+        ///     event also finds the fault at its stop.
         /// </summary>
-        IndexView[] CaptureFaultLocked(WatchFault fault, ICollection<IndexView> requestingViews)
+        void RecordFaultLocked(WatchFault fault)
         {
-            IndexView[] recipients = [.. requestingViews];
-            foreach (var view in recipients)
+            foreach (var view in _requests.Keys)
             {
                 RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);
             }
-
-            return recipients;
         }
 
         static void RecordViewFaultLocked(IndexView view, WatchInstance? instance, Exception exception, bool replace = false)
@@ -34,9 +31,9 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Notifies every requesting view that a journal change could not be stored on <paramref name="skip" />'s
+        ///     Notifies every attached view that a journal change could not be stored on <paramref name="skip" />'s
         ///     lineage, once per lineage, with its cause as the exception. Under <see cref="StateLock" /> it claims the
-        ///     lineage's notification and captures the recipients only while <paramref name="instance" /> is still the
+        ///     lineage's notification and notes the event only while <paramref name="instance" /> is still the
         ///     root's running watch and the skip's lineage is still the published one, so a rescan that published a
         ///     replacement meanwhile suppresses it. Not a watch fault: no view records it as outstanding, so a stop
         ///     never returns it, and no watch state changes. Called by the pump with no gate or lock held; delivery
@@ -44,7 +41,6 @@ public sealed partial class FileIndex
         /// </summary>
         void RaiseCapacityExhausted(WatchInstance instance, CapacityExhaustion skip)
         {
-            IndexView[] recipients;
             lock (StateLock)
             {
                 if (IsClosing || !instance.IsHealthyRunning || !ReferenceEquals(Block?.Mapped, skip.Lineage) ||
@@ -53,18 +49,10 @@ public sealed partial class FileIndex
                     return;
                 }
 
-                recipients = [.. _requests.Keys];
+                NoteWatchChangeLocked(new WatchFault(WatchFaultKind.CapacityExhausted, Volume, skip.Cause));
             }
 
-            RaiseWatchFaulted(new WatchFault(WatchFaultKind.CapacityExhausted, Volume, skip.Cause), recipients);
-        }
-
-        static void RaiseWatchFaulted(WatchFault fault, IReadOnlyList<IndexView> recipients)
-        {
-            foreach (var view in recipients)
-            {
-                view.RaiseWatchFaulted(fault);
-            }
+            RaiseWatchChanges();
         }
     }
 }

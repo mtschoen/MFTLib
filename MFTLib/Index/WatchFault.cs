@@ -5,7 +5,7 @@ public enum WatchFaultKind
 {
     /// <summary>
     ///     A <see cref="FileIndex.Changed" /> subscriber threw while receiving a batch. The root
-    ///     keeps watching; this is announced once per watch of the root.
+    ///     keeps watching; this is announced once per watch of the root, only to the index whose subscriber threw.
     /// </summary>
     Subscriber,
 

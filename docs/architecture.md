@@ -640,13 +640,13 @@ internal `ScriptedVolumeAccess` in MFTLibTestExtensions throws for unsupported o
 producer receives its TimeProvider independently of volume access and samples completion time after
 batch enumeration.
 
-### Watch state events
+### Watch events
 
-`FileIndex.WatchStateChanged` reports every change of the root's derived `RootWatchStatus.State` as
-a `WatchStateChange` whose `Watch` is the root's `RootWatchStatus` with a `StateVersion`, built by
-the same helper `Status` uses and noted by one helper inside the state-lock section that made the
-change and delivered with neither `_stateLock` nor a write gate held, in version order, before the
-`WatchFaulted` of the fault that caused it. Handlers follow the `Changed`/`WatchFaulted` reentrancy
+`FileIndex.WatchChanged` reports every change of the root's derived `RootWatchStatus.State` and every
+fault as one `WatchChange`, whose `Watch` is the root's `RootWatchStatus` with a `Version` and whose
+`Fault` is the fault, when there is one. The snapshot is built by the same helper `Status` uses, noted
+inside the state-lock section that made the change or settled the fault, and delivered with neither
+`StateLock` nor a write gate held, in version order. Handlers follow the `Changed` reentrancy
 rules. The full contract is in `docs/watch-lifetime.md`. A consumer seeds its history from
 `Status.Watch`, the same type an event carries; event faults live only on the event.
 `WatchFault.IsRecovering` classifies recovery associated with a fault notification rather than

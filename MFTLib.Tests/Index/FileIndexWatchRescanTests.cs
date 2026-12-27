@@ -457,13 +457,13 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
     static Task<WatchFault> NextFaultOf(FileIndex index, char driveLetter)
     {
         var completion = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Volume == new VolumeKey(driveLetter))
             {
                 completion.TrySetResult(fault);
             }
-        };
+        });
         return completion.Task;
     }
 

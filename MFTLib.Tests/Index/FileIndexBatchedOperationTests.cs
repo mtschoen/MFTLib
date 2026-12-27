@@ -41,7 +41,7 @@ public class FileIndexBatchedOperationTests
         Assert.IsNull(resultV.Exception);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
         Assert.IsEmpty(harness.Source.TargetsFor('V'), "a root with no block never reaches the source");
-        Assert.IsEmpty(harness.Faults, "a failed source start raises no WatchFaulted");
+        Assert.IsEmpty(harness.Faults, "a failed source start reports no fault");
     }
 
     [TestMethod]

@@ -103,7 +103,9 @@ public sealed partial class FileIndex
                 return null;
             }
 
-            return InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock, cause: null);
+            var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock);
+            NoteWatchChangeLocked();
+            return revived;
         }
 
         /// <summary>
@@ -138,7 +140,7 @@ public sealed partial class FileIndex
                 return;
             }
 
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
             StartRecovery(revived);
         }
     }

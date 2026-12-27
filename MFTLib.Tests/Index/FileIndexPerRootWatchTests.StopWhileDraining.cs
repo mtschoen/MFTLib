@@ -147,7 +147,7 @@ public partial class FileIndexPerRootWatchTests
         await applying.Entered.WaitAsync(Token);
         // 0 before the stop, 1 once it is called, 2 once its state-change delivery let the batch through.
         var stopping = new StrongBox<int>();
-        index.WatchStateChanged += _ =>
+        index.WatchChanged += _ =>
         {
             if (Interlocked.CompareExchange(ref stopping.Value, 2, 1) == 1)
             {

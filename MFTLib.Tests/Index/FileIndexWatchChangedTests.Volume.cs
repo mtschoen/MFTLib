@@ -6,11 +6,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     <see cref="RootStatus.Volume" /> is the volume every <see cref="WatchStateChange" /> of the root names, before,
+///     <see cref="RootStatus.Volume" /> is the volume every <see cref="WatchChange" /> of the root names, before,
 ///     during and after the changes a start, a rescan and a stop make, including on a bound directory view whose
 ///     directory is absent from the published block.
 /// </summary>
-public partial class FileIndexWatchStateChangedTests
+public partial class FileIndexWatchChangedTests
 {
     [TestMethod]
     public async Task StatusVolume_MatchesEveryDeliveredEvent_ThroughStartRescanAndStop()
@@ -29,12 +29,12 @@ public partial class FileIndexWatchStateChangedTests
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
 
         await harness.IndexFor('T').StopWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
-        var states = recorder.Events.OfType<WatchStateChange>().ToArray();
+        var states = recorder.Events;
         Assert.IsNotEmpty(states);
         foreach (var state in states)
         {
-            Assert.AreEqual(expected, state.Volume, $"event {state.Watch.State}:{state.Watch.StateVersion}");
-            Assert.AreEqual(harness.RootFor('T').Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.StateVersion}");
+            Assert.AreEqual(expected, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
+            Assert.AreEqual(harness.RootFor('T').Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
         }
     }
 
@@ -59,15 +59,15 @@ public partial class FileIndexWatchStateChangedTests
         await watches.WatchFor(fixture.Volume).PublishCaughtUpAsync(TestContext.CancellationToken).WaitAsync(Token);
         await volume.StopWatchingAsync(Token).WaitAsync(Token);
 
-        var states = recorder.Events.OfType<WatchStateChange>().ToArray();
+        var states = recorder.Events;
         Assert.AreSequenceEqual(
             [WatchState.CatchingUp, WatchState.CaughtUp, WatchState.NotStarted],
             states.Select(state => state.Watch.State).ToArray());
         Assert.AreEqual(RootState.Offline, offlineView.Status.State);
         foreach (var state in states)
         {
-            Assert.AreEqual(initialStatus.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.StateVersion}");
-            Assert.AreEqual(offlineView.Status.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.StateVersion}");
+            Assert.AreEqual(initialStatus.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
+            Assert.AreEqual(offlineView.Status.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
         }
     }
 }

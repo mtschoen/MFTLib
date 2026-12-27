@@ -67,7 +67,7 @@ sealed partial class WatchHarness
     {
         foreach (var index in _indicesByDrive.Values)
         {
-            index.WatchStateChanged += RecordRevivedRecovery;
+            index.WatchChanged += RecordRevivedRecovery;
         }
 
         try
@@ -78,12 +78,12 @@ sealed partial class WatchHarness
         {
             foreach (var index in _indicesByDrive.Values)
             {
-                index.WatchStateChanged -= RecordRevivedRecovery;
+                index.WatchChanged -= RecordRevivedRecovery;
             }
         }
     }
 
-    void RecordRevivedRecovery(WatchStateChange change)
+    void RecordRevivedRecovery(WatchChange change)
     {
         if (change.Watch.State != WatchState.Recovering ||
             !IndexFor(change.Volume.Letter).TryGetRecoveryCompletionForTest(out var recovery))

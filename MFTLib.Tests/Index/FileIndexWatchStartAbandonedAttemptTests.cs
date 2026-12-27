@@ -243,7 +243,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
             await teardown.Entered.WaitAsync(Token);
 
             var catchingUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            index.WatchStateChanged += change =>
+            index.WatchChanged += change =>
             {
                 if (change.Watch.State == WatchState.CatchingUp)
                 {

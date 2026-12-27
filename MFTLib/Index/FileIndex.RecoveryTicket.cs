@@ -67,6 +67,13 @@ public sealed partial class FileIndex
         /// <summary>Whether the latest rescan attempt of this recovery failed in the producer, publishing nothing.</summary>
         public bool RescanProducerFailed { get; set; }
 
+        /// <summary>
+        ///     The failure of the watch restart this recovery made, once its settlement noted the
+        ///     <see cref="WatchFaultKind.Recovery" /> event, so the recovery's end does not report it again.
+        ///     Written and read under the state lock.
+        /// </summary>
+        public Exception? ReportedRestartFailure { get; set; }
+
         public void Complete()
         {
             _disposalLink.Dispose();

@@ -192,8 +192,14 @@ var options = new FileIndexOptions
 
 await using var index = await FileIndex.OpenAsync(options, cancellationToken);
 index.Changed += change => Console.WriteLine($"{change.Kind}: {change.Path ?? change.Name}");
-index.WatchFaulted += fault => Console.Error.WriteLine(
-    $"Volume {fault.Volume}: {fault.Kind}, automatic recovery: {fault.IsRecovering}");
+index.WatchChanged += change =>
+{
+    Console.WriteLine($"Volume {change.Volume}: {change.Watch.State}");
+    if (change.Fault is { } fault)
+    {
+        Console.Error.WriteLine($"{fault.Kind}: {fault.Exception.Message}, automatic recovery: {fault.IsRecovering}");
+    }
+};
 
 var startResult = await index.StartWatchingAsync(cancellationToken);
 if (startResult.Outcome == RootOperationOutcome.Failed)
@@ -238,9 +244,9 @@ and block generation and checkpoint facts are shared. Walks and dumps own privat
   `RescanAsync`, except that `MftUnavailable` with `NoMftSource` stays failed while `FileIndexOptions.MftSource` is null.
 - **`RootOperationResult.Exception`** carries the exception of a `Failed` result from the four lifecycle verbs on `FileIndex` and from `ReadInlineContentAsync`.
   `StopWatchingAsync` returns an outstanding watch fault once as a `Failed` result.
-- **`FileIndex.WatchFaulted`** reports live watch faults. `WatchFault.IsRecovering` says
-  whether automatic recovery accompanies that fault, and `FileIndex.WatchStateChanged` reports
-  every change of `RootStatus.Watch.State`, including recovery and its return to `CaughtUp`.
+- **`FileIndex.WatchChanged`** reports every change of `RootStatus.Watch.State`, including recovery and its
+  return to `CaughtUp`, and every live watch fault, in one event with a per-root version.
+  `WatchFault.IsRecovering` says whether automatic recovery accompanies that fault.
 - **Exceptions** are for caller errors: invalid options, duplicate roots in `FileIndexSet`,
   a lifecycle call from inside an index event handler, cancellation and use after disposal.
   An unusable `CacheDirectory` is not one: `OpenAsync` scans privately, or with `ExistingOnly`

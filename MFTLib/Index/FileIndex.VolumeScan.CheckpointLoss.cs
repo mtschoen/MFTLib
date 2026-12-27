@@ -6,7 +6,7 @@ public sealed partial class FileIndex
     {
         /// <summary>
         ///     Asks the live journal whether a volume whose watch just died is still inside it, and
-        ///     records a <see cref="JournalCheckpointLoss" /> when it is not. The position asked
+        ///     returns a <see cref="JournalCheckpointLoss" /> when it is not. The position asked
         ///     about is the root's block header cursor, which is both where
         ///     <see cref="BuildWatchTarget(RootBlock)" /> armed the watch from and where every
         ///     applied batch has since advanced it to, so this is the same question over the same
@@ -14,14 +14,15 @@ public sealed partial class FileIndex
         ///     open. Running it on every watch fault rather than on a classified subset of them is
         ///     deliberate: the native layer turns a journal error into a message and no error code
         ///     reaches managed code, so the only honest classifier is the journal itself. A fault
-        ///     with an unrelated cause records nothing, because the position is still there, not
+        ///     with an unrelated cause finds nothing, because the position is still there, not
         ///     because the exception was inspected.
         /// </summary>
         /// <remarks>
         ///     The journal read runs outside <see cref="StateLock" />, and what it answers is a
         ///     point-in-time fact about a journal that keeps moving, which is all it claims to be.
-        ///     The loss is recorded only while <paramref name="instance" /> is still the root's
-        ///     current watch and the block it was armed from is still this root's block, so a rescan
+        ///     It runs before the fault is settled, so the fault's one event is noted with the loss already
+        ///     recorded, whichever thread delivers it. The settlement records the loss only while
+        ///     <paramref name="instance" /> is still the root's current watch and the block it was armed from is still this root's block, so a rescan
         ///     that swapped the block in the meantime, and cleared the reports that explained the old
         ///     one with it, is not undone by this, and neither is a newer watch.
         ///     <para>
@@ -31,37 +32,23 @@ public sealed partial class FileIndex
         ///         not falsify. A loss found here replaces it, as the newer fact about the same
         ///         root; anything else leaves it alone, and
         ///         <see cref="JournalCheckpointLoss.DetectedDuring" /> is what keeps the two
-        ///         distinguishable to a <see cref="WatchFaulted" /> handler.
+        ///         distinguishable to a <see cref="WatchChanged" /> handler.
         ///     </para>
         /// </remarks>
-        void RecordCheckpointLossForFaultedRoot(WatchInstance instance)
+        JournalCheckpointLoss? FindCheckpointLossOfEndedWatch(WatchInstance instance)
         {
-            var volume = Volume;
-            var rootBlock = instance.ArmedBlock;
             UsnJournalCursor cursor;
             lock (StateLock)
             {
                 if (!IsCurrentWatchOverItsBlockLocked(instance))
                 {
-                    return;
+                    return null;
                 }
 
-                cursor = rootBlock.Block.Header.JournalCursor;
+                cursor = instance.ArmedBlock.Block.Header.JournalCursor;
             }
 
-            if (JournalCheckpointCheck.Check(volume, cursor,
-                    JournalCheckpointLossDetection.LiveWatch) is not { } loss)
-            {
-                return;
-            }
-
-            lock (StateLock)
-            {
-                if (IsCurrentWatchOverItsBlockLocked(instance))
-                {
-                    _checkpointLoss = loss;
-                }
-            }
+            return JournalCheckpointCheck.Check(Volume, cursor, JournalCheckpointLossDetection.LiveWatch);
         }
 
         /// <summary>
@@ -127,7 +114,7 @@ public sealed partial class FileIndex
         ///     watch request, since the root can no longer be watched at all, and faults any
         ///     restart-pending wait. A faulted watch the rescan retained is superseded with its status,
         ///     so the root reads <see cref="WatchState.NotStarted" /> whether its old watch was healthy
-        ///     or faulted. That fault was already raised through <see cref="WatchFaulted" />, and no
+        ///     or faulted. That fault was already raised through <see cref="WatchChanged" />, and no
         ///     stop remains to rethrow it. The caller holds <see cref="StateLock" />.
         /// </summary>
         void WithdrawRestartedWatchLocked(InvalidOperationException failure)

@@ -40,8 +40,8 @@ public sealed partial class FileIndex
         /// <summary>
         ///     The one scan operation of a root, run with the root's lifecycle gate held by the open's cold
         ///     scan, a manual rescan and a recovery: produce, publish, and, when the published block's
-        ///     catch-up was lost, raise <see cref="WatchFaultKind.CatchUpLost" /> to the views requesting
-        ///     the watch at that moment and scan again at once while the root's count is below
+        ///     catch-up was lost, raise <see cref="WatchFaultKind.CatchUpLost" /> to the attached views
+        ///     (while one requests the watch, or when the loss changes the root's state) and scan again at once while the root's count is below
         ///     <see cref="LostCatchUpRecoveryLimit" />. A sibling index sharing the scan can request the
         ///     watch while an open retries, so the open raises the fault too. The fault is raised with no
         ///     write gate and no <see cref="StateLock" /> held, while this operation still holds the
@@ -70,9 +70,7 @@ public sealed partial class FileIndex
                         return attempt;
                     }
 
-                    var recorded = RecordLostCatchUp(catchUpLoss);
-                    RaiseWatchFaulted(recorded.Fault, recorded.Recipients);
-                    if (recorded.StoppedLoss is { } stoppedLoss)
+                    if (RecordLostCatchUp(catchUpLoss) is { } stoppedLoss)
                     {
                         return attempt with { StoppedLoss = stoppedLoss };
                     }
@@ -97,37 +95,28 @@ public sealed partial class FileIndex
                 lock (StateLock)
                 {
                     _retriedLostCatchUp = null;
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                 }
 
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
             }
         }
 
-        /// <summary>One recorded lost catch-up: what the scan operation raises and whether it stops.</summary>
-        /// <param name="Fault">The fault to raise.</param>
-        /// <param name="Recipients">The views the fault is raised to.</param>
-        /// <param name="StoppedLoss">The loss that stopped automatic recovery, or null when another scan follows.</param>
-        readonly record struct LostCatchUp(
-            WatchFault Fault,
-            IndexView[] Recipients,
-            JournalCatchUpLostException? StoppedLoss);
-
         /// <summary>
-        ///     Publishes what a lost catch-up means for the root before its fault is raised, and captures
-        ///     the views requesting the watch now as the fault's recipients, recording it as each one's
-        ///     outstanding fault. Below the limit a watched root reads <see cref="WatchState.Recovering" />
+        ///     Publishes what a lost catch-up means for the root, records it as the outstanding fault of the
+        ///     views requesting the watch now, and raises its one event. Returns the loss that stopped
+        ///     automatic recovery, or null when another scan follows. Below the limit a watched root reads <see cref="WatchState.Recovering" />
         ///     while the next scan runs. At the limit the root's watch is refused with the exception as its
         ///     failure, so it reads <see cref="WatchState.Faulted" /> with the exception's message.
         /// </summary>
-        LostCatchUp RecordLostCatchUp(JournalCheckpointLoss catchUpLoss)
+        JournalCatchUpLostException? RecordLostCatchUp(JournalCheckpointLoss catchUpLoss)
         {
-            var volume = Volume;
-            LostCatchUp recorded;
+            JournalCatchUpLostException lost;
+            bool recoveryStopped;
             lock (StateLock)
             {
-                var recoveryStopped = IsRecoveryStoppedLocked;
-                var lost = new JournalCatchUpLostException(
+                recoveryStopped = IsRecoveryStoppedLocked;
+                lost = new JournalCatchUpLostException(
                     DescribeLostCatchUp(_consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
                 _retriedLostCatchUp = !recoveryStopped && AnyRequestLocked ? lost : null;
                 FaultRestartPendingWaiterLocked(lost);
@@ -145,14 +134,13 @@ public sealed partial class FileIndex
                     _watchFailureMessage = lost.Message;
                 }
 
-                var fault = WatchFault.ForLostCatchUp(volume, lost, isRetried: !recoveryStopped);
-                recorded = new LostCatchUp(fault, CaptureFaultLocked(fault, _requests.Keys),
-                    recoveryStopped ? lost : null);
-                NoteWatchStateLocked(fault);
+                var fault = WatchFault.ForLostCatchUp(Volume, lost, isRetried: !recoveryStopped);
+                RecordFaultLocked(fault);
+                NoteWatchChangeLocked(fault);
             }
 
-            RaiseWatchStateChanged();
-            return recorded;
+            RaiseWatchChanges();
+            return recoveryStopped ? lost : null;
         }
 
         string DescribeLostCatchUp(int consecutiveLostCatchUps, bool recoveryStopped,

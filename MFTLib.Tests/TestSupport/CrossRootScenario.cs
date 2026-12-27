@@ -266,7 +266,7 @@ sealed class CrossRootScenario : IAsyncDisposable
                 CacheMode = CacheMode.Disabled,
                 MftSource = source
             }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), _roots.Path, serial)), Token);
-            index.WatchFaulted += fault => RecordFault(index, fault);
+            index.OnWatchFault(fault => RecordFault(index, fault));
             _indices[letter] = index;
         }
     }

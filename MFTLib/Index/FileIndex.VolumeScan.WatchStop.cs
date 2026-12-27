@@ -47,10 +47,10 @@ public sealed partial class FileIndex
                 retired = RetireCurrentLocked();
                 drain = retired?.Drained ?? _retiring?.Drained;
                 view.WithdrawalDrain = drain;
-                NoteWatchStateLocked();
+                NoteWatchChangeLocked();
             }
 
-            RaiseWatchStateChanged();
+            await RaiseWatchChangesOffCallerAsync().ConfigureAwait(false);
             retired?.RequestStop();
             if (drain is not null)
             {
@@ -120,12 +120,12 @@ public sealed partial class FileIndex
                 if (ReferenceEquals(_retiring, instance))
                 {
                     _retiring = null;
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                 }
             }
 
             instance.CompleteDrain();
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
         }
     }
 }

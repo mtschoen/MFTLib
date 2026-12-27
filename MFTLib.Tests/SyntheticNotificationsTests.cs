@@ -182,21 +182,21 @@ public class SyntheticNotificationsTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void CreateWatchStateChange_ForwardsEveryValue(bool includeFault)
+    public void CreateWatchChange_ForwardsEveryValue(bool includeFault)
     {
         var watch = SyntheticNotifications.CreateRootStatus(new VolumeKey('T'), RootState.Offline, null, null).Watch
             with
-        { State = WatchState.Faulted, StateVersion = 7, FailureMessage = "watch failed" };
+        { State = WatchState.Faulted, Version = 7, FailureMessage = "watch failed" };
         var fault = includeFault
             ? SyntheticNotifications.CreateWatchFault(WatchFaultKind.Channel, 'T', new IOException("pipe closed"))
             : null;
 
-        var change = SyntheticNotifications.CreateWatchStateChange('t', watch, fault);
+        var change = SyntheticNotifications.CreateWatchChange('t', watch, fault);
 
         Assert.AreEqual(new VolumeKey('T'), change.Volume);
         Assert.AreSame(watch, change.Watch);
         Assert.AreSame(fault, change.Fault);
-        Assert.AreEqual(new WatchStateChange('T', watch, fault), change);
+        Assert.AreEqual(new WatchChange('T', watch, fault), change);
     }
 
     [TestMethod]

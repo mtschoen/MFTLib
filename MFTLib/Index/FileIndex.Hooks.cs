@@ -92,12 +92,12 @@ public sealed partial class FileIndex
         internal Action? ApplyJournalEntriesEntered { get; set; }
 
         /// <summary>
-        ///     Invoked when a watch-state delivery finds another thread delivering the same root, after its failed
+        ///     Invoked when a watch event delivery finds another thread delivering the same root, after its failed
         ///     delivery-lock attempt and before it waits for that lock; no write gate or state lock is held, though
         ///     the lifecycle gate may be held (for example, during an admitted rescan).
         ///     Must not wait for the delivery it is about to queue behind or for an operation needing the lifecycle gate.
         /// </summary>
-        internal Action? WatchStateDeliveryContended { get; set; }
+        internal Action? WatchChangeDeliveryContended { get; set; }
 
         /// <summary>
         ///     Invoked with own write gate held, state lock released, no lifecycle gate acquired by apply.

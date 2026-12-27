@@ -102,7 +102,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         var cyclesBefore = fixture.RootBlock.ReportedCycles;
         var rootBlockBefore = fixture.RootBlock;
         var stateChanges = 0;
-        fixture.Index.WatchStateChanged += _ => Interlocked.Increment(ref stateChanges);
+        fixture.Index.WatchChanged += _ => Interlocked.Increment(ref stateChanges);
         BlockHeader retiredHeader = default, replacementHeader = default;
         RootStatus? statusAtPublication = null;
         var retired = fixture.RootBlock.Mapped.Current;

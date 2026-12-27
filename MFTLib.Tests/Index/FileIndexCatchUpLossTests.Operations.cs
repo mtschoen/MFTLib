@@ -22,7 +22,7 @@ public partial class FileIndexCatchUpLossTests
         var index = harness.Index;
         var token = Token;
         var queuedRescan = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind != WatchFaultKind.CatchUpLost)
             {
@@ -30,7 +30,7 @@ public partial class FileIndexCatchUpLossTests
             }
 
             // The continuation inherits the delivery marker, which stays active until every
-            // subscriber has returned. The held retry scan enters Produce only after RaiseWatchFaulted
+            // subscriber has returned. The held retry scan enters Produce only after RaiseWatchChanges
             // has returned, while the scan operation still holds the lifecycle gate, so waiting for it
             // releases the queued rescan outside the handler and before the gate frees.
             _ = Task.Run(async () =>
@@ -38,7 +38,7 @@ public partial class FileIndexCatchUpLossTests
                 await heldRetry.Entered;
                 queuedRescan.TrySetResult(index.RescanAsync(token));
             }, TestContext.CancellationToken);
-        };
+        });
         var producedBefore = harness.ProductionCount('T');
 
         var operation = index.RescanAsync(Token);

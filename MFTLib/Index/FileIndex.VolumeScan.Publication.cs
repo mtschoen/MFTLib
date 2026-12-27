@@ -134,14 +134,14 @@ public sealed partial class FileIndex
                     _published = new PublishedSnapshot(rootBlock, produced.Facts);
                     _scanFailure = null;
                     RecordCatchUpLocked(produced, checkpointLoss, clearsCheckpointLoss);
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                     return new Publication(handoff, unexposed);
                 }
             }
             finally
             {
                 WriteGate.Release();
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
             }
         }
 

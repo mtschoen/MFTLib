@@ -1,8 +1,8 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     Rejects lifecycle calls made from inside any <see cref="FileIndex" />'s <see cref="Changed" />,
-///     <see cref="WatchFaulted" /> or <see cref="WatchStateChanged" /> handler, whichever index the call
+///     Rejects lifecycle calls made from inside any <see cref="FileIndex" />'s <see cref="Changed" />
+///     or <see cref="WatchChanged" /> handler, whichever index the call
 ///     names, with <see cref="InvalidOperationException" /> to prevent deadlocks between event delivery
 ///     and lifecycle work. Two indices whose handlers stop each other would otherwise block both pumps. Queue lifecycle work to run after the handler returns.
 ///     Work executing after that invocation returns is allowed, including queued work
@@ -35,19 +35,6 @@ public sealed partial class FileIndex
     }
 
     /// <summary>
-    ///     Invokes every subscriber of a multicast event in order, each under its own marker that goes
-    ///     inactive when that subscriber returns. A subscriber's exception stops the later ones, as
-    ///     a plain multicast invocation would.
-    /// </summary>
-    static void DeliverToEach<TArgument>(Action<TArgument> subscribers, TArgument argument)
-    {
-        foreach (var subscriber in subscribers.GetInvocationList())
-        {
-            Deliver((Action<TArgument>)subscriber, argument);
-        }
-    }
-
-    /// <summary>
     ///     The exception a lifecycle call named <paramref name="operation" /> fails with when it is
     ///     made from inside a handler of any index, or null when the call is allowed.
     /// </summary>
@@ -55,7 +42,7 @@ public sealed partial class FileIndex
     {
         return IsInsideHandler()
             ? new InvalidOperationException(
-                $"FileIndex.{operation} was called from inside a Changed, WatchFaulted or WatchStateChanged " +
+                $"FileIndex.{operation} was called from inside a Changed or WatchChanged " +
                 "handler; it can wait for a watch pump that is blocked in a handler. Queue the call to run " +
                 "after the handler returns, for example with Task.Run.")
             : null;

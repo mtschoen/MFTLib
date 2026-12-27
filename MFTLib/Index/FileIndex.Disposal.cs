@@ -8,7 +8,7 @@ public sealed partial class FileIndex
     /// <summary>
     ///     Closes this view, cancels its queries and waits, and drains its own borrows. The last view stops
     ///     the shared watch and recovery, releases current and retired mappings, and releases canonical ownership.
-    ///     Watch faults are reported through WatchFaulted rather than thrown by disposal.
+    ///     Watch faults are reported through WatchChanged rather than thrown by disposal.
     /// </summary>
     /// <remarks>
     ///     Suspended enumerators retain borrows: dispose them promptly. Active queries observe cancellation at
@@ -90,6 +90,9 @@ public sealed partial class FileIndex
         }
         finally
         {
+            // An earlier stop or cancelled start can have noted an event its own delivery has not reached this view
+            // with. Disposal delivers it before the gate closes; off this thread, since a handler can still be running.
+            await Task.Run(view.RaiseWatchChanges, CancellationToken.None).ConfigureAwait(false);
             await view.CloseDeliveriesAsync().ConfigureAwait(false);
             scan.RemoveView(view);
         }

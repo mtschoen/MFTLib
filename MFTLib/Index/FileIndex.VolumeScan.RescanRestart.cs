@@ -28,10 +28,10 @@ public sealed partial class FileIndex
                 lock (StateLock)
                 {
                     ClearRecoveryLocked();
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                 }
 
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
             }
 
             ScanAttempt outcome;
@@ -103,13 +103,13 @@ public sealed partial class FileIndex
                     if (AnyRequestLocked)
                     {
                         RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock));
-                        NoteWatchStateLocked();
+                        NoteWatchChangeLocked();
                     }
                 }
             }
             finally
             {
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
             }
         }
 
@@ -144,10 +144,10 @@ public sealed partial class FileIndex
 
                 _refusedStartFault = null;
                 _watchFailureMessage = null;
-                NoteWatchStateLocked();
+                NoteWatchChangeLocked();
             }
 
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
         }
 
         /// <summary>
@@ -188,7 +188,6 @@ public sealed partial class FileIndex
                 $"A rescan replaced root {Root}'s block and the watch could not be started on it.",
                 startFailure);
             var fault = new WatchFault(WatchFaultKind.RescanRestart, Volume, failure);
-            IndexView[] recipients;
             lock (StateLock)
             {
                 if (IsClosing || !ReferenceEquals(Current, instance))
@@ -198,12 +197,12 @@ public sealed partial class FileIndex
 
                 instance.CatchUp.Fault(failure);
                 _watchFailureMessage = failure.Message;
-                recipients = CaptureFaultLocked(fault, _requests.Keys);
-                NoteWatchStateLocked(fault);
+                RecordFaultLocked(fault);
+                NoteWatchChangeLocked(fault);
             }
 
+            // Raises the event noted above once the drain is complete.
             CompleteInstanceDrain(instance);
-            RaiseWatchFaulted(fault, recipients);
             return true;
         }
     }

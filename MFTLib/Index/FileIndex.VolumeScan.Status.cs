@@ -112,7 +112,7 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     The one builder of a root's <see cref="RootWatchStatus" />, shared by
-        ///     <see cref="Status" /> and the changes <see cref="FileIndex.WatchStateChanged" /> delivers. A change is
+        ///     <see cref="Status" /> and the events <see cref="FileIndex.WatchChanged" /> delivers. An event is
         ///     only ever noted for a root with a block: a watch is requested only against a block,
         ///     and blocks are never removed. The caller holds <see cref="FileIndex.StateLock" />.
         /// </summary>
@@ -123,7 +123,7 @@ public sealed partial class FileIndex
                 IsSupported = HasWatchableBlockLocked(),
                 IsRequested = IsRequestedLocked(view),
                 State = GetWatchStateLocked(),
-                StateVersion = _watchStateVersion,
+                Version = _watchVersion,
                 FailureMessage = _watchFailureMessage,
                 ConsecutiveLostCatchUps = _consecutiveLostCatchUps,
                 IsRecoveryStopped = IsRecoveryStoppedLocked,

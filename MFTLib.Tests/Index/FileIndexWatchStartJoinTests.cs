@@ -66,7 +66,7 @@ public sealed class FileIndexWatchStartJoinTests
     {
         var parked = harness.TrackGate();
         var contentions = 0;
-        harness.Index.Hooks.WatchStateDeliveryContended = () =>
+        harness.Index.Hooks.WatchChangeDeliveryContended = () =>
         {
             if (Interlocked.Increment(ref contentions) == 1)
             {
@@ -99,10 +99,10 @@ public sealed class FileIndexWatchStartJoinTests
         Task<RootOperationResult> first, TestGate parked)
     {
         var startsBefore = harness.Source.Starts.Count;
-        var versionBefore = harness.RootFor('T').Watch.StateVersion;
+        var versionBefore = harness.RootFor('T').Watch.Version;
         harness.Source.WatchFor('T').LoseChannel(new IOException("the running channel closed"));
         await recorder.WaitForStateAsync('T', change =>
-            change.Watch.State == WatchState.Faulted && change.Watch.StateVersion > versionBefore).WaitAsync(Token);
+            change.Watch.State == WatchState.Faulted && change.Watch.Version > versionBefore).WaitAsync(Token);
         Assert.IsFalse(first.IsCompleted, "the attempt has not reported to its caller yet");
 
         var second = harness.Index.StartWatchingAsync(Token);

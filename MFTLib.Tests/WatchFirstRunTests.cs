@@ -392,7 +392,7 @@ public sealed class WatchFirstRunTests : IDisposable
         var faultSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var notifyingWriter = new LineCollectingWriter(lines, line =>
         {
-            if (line.StartsWith("  watch fault X: ", StringComparison.Ordinal))
+            if (line.StartsWith("  watch X: ", StringComparison.Ordinal) && line.Contains(", fault ", StringComparison.Ordinal))
             {
                 faultSeen.TrySetResult();
             }
@@ -413,7 +413,7 @@ public sealed class WatchFirstRunTests : IDisposable
             TestContext.CancellationToken);
 
         var all = string.Join(Environment.NewLine, lines);
-        Assert.Contains(line => line.StartsWith("  watch fault X: Channel: ", StringComparison.Ordinal), lines, all);
+        Assert.Contains(line => line.StartsWith("  watch X: Faulted (version ", StringComparison.Ordinal) && line.Contains("), fault Channel of X: ", StringComparison.Ordinal), lines, all);
         Assert.Contains(line => line.StartsWith("Broker ended: ", StringComparison.Ordinal), lines, all);
     }
 

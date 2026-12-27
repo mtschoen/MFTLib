@@ -170,7 +170,7 @@ public partial class FileIndexCallbackReentrancyTests
     }
 
     [TestMethod]
-    public async Task WatchFaultedSubscriberA_QueuedWorkRunsWhileSubscriberBStillRuns_IsAllowed()
+    public async Task WatchChangedSubscriberA_QueuedWorkRunsWhileSubscriberBStillRuns_IsAllowed()
     {
         using var harness = new WatchHarness('T', 'U');
         harness.HoldEveryRecovery();
@@ -178,7 +178,7 @@ public partial class FileIndexCallbackReentrancyTests
         var indexU = harness.IndexFor('U');
         var subscriberBGate = harness.TrackGate();
         var outcome = NewSignal<Exception?>();
-        indexT.WatchFaulted += fault =>
+        indexT.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
             {
@@ -188,15 +188,15 @@ public partial class FileIndexCallbackReentrancyTests
                     outcome.TrySetResult(BlockOn(() => indexU.StopWatchingAsync(CancellationToken.None)));
                 }, TestContext.CancellationToken);
             }
-        };
-        indexT.WatchFaulted += fault =>
+        });
+        indexT.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
             {
                 subscriberBGate.MarkEntered();
                 subscriberBGate.WaitForRelease(TestContext.CancellationToken);
             }
-        };
+        });
         await StartBothAsync(harness).WaitAsync(TestContext.CancellationToken);
 
         harness.Source.WatchFor('T').FailVolume(new IOException("the volume went away"));

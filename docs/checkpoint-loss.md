@@ -2,7 +2,8 @@
 
 Checkpoint classification, consecutive-loss count and recovery-stopped state belong to the VolumeScan and are
 reported identically by every attached view. Detection labels retain their meaning. One fault queues one recovery
-for the scan; CatchUpLost notifications reach only views with a watch request at settlement.
+for the scan. A CatchUpLost event reaches every attached view; only the views requesting the watch at settlement
+record it as their outstanding fault.
 
 - Index contracts:
     - **Checkpoint loss**: opening a volume reads the live journal through the unelevated
@@ -49,14 +50,15 @@ for the scan; CatchUpLost notifications reach only views with a watch request at
       At exhaustion, public `RescanAsync` returns `RootOperationOutcome.Failed` for that root
       with the last `JournalCatchUpLostException` in `RootOperationResult.Exception`. Its
       complete block stays queryable, but a watch start fails and retains the watch request
-      until a successful rescan. Each proven attempt raises `WatchFaultKind.CatchUpLost` to requesting views.
+      until a successful rescan. Each proven attempt while a view requests the watch, and
+      any that changes the root's `State`, raises `WatchFaultKind.CatchUpLost` to every attached view.
       A catch-up failure the journal cannot prove is an ordinary failed scan and carries no report.
       `JournalCheckpointLoss` keeps the checkpoint, first and next USN positions internal: the broker
       protocol carries them, report equality covers them, and `BytesBehind` and
       `SizeThatWouldHaveRetained` derive from them. `JournalCatchUpLostException` carries only
        its message; the root is the fault's `WatchFault.Volume`, `WatchFault.IsRecovering` says
       whether another scan follows, and the recovery-stopped flag and the report are the root's
-      `RootStatus.Watch` values, which a `WatchFaulted` handler reads when the fault is raised.
+      `RootStatus.Watch` values, which the event that raises the fault carries in `WatchChange.Watch`.
       A stopped-loss message with a retained-size suggestion names the public
       `BrokerSession.GrowUsnJournalAsync` remedy, followed by `FileIndex.RescanAsync`.
       A bounded catch-up read that returns entries without advancing its cursor ends catch-up; the live journal

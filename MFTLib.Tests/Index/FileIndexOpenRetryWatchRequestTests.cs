@@ -165,17 +165,12 @@ public sealed class FileIndexOpenRetryWatchRequestTests
     /// </summary>
     static void AssertOnlyTheSecondLossReachedTheRequester(WatchStateRecorder recorder)
     {
-        var events = recorder.EventsFor('T');
-        var losses = events.OfType<WatchFault>().Where(fault => fault.Kind == WatchFaultKind.CatchUpLost).ToList();
+        var losses = recorder.StatesFor('T').Where(change => change.Fault?.Kind == WatchFaultKind.CatchUpLost).ToList();
         Assert.HasCount(1, losses, "only the loss proven after the request reaches the requester");
-        var loss = (JournalCatchUpLostException)losses[0].Exception;
-        Assert.IsTrue(losses[0].IsRecovering);
+        var fault = losses[0].Fault!;
+        var loss = (JournalCatchUpLostException)fault.Exception;
+        Assert.IsTrue(fault.IsRecovering);
         Assert.Contains("(2 in a row)", loss.Message);
-        var faultAt = events.ToList().IndexOf(losses[0]);
-        var stateAt = events.ToList().FindIndex(item =>
-            item is WatchStateChange { Watch.State: WatchState.Recovering } change &&
-            ReferenceEquals(change.Fault?.Exception, loss));
-        Assert.IsGreaterThanOrEqualTo(0, stateAt, "the loss moved the requester's root to Recovering");
-        Assert.IsLessThan(faultAt, stateAt, "the state change is delivered before the fault");
+        Assert.AreEqual(WatchState.Recovering, losses[0].Watch.State, "the loss moved the requester's root to Recovering");
     }
 }

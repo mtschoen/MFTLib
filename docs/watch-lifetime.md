@@ -29,7 +29,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       admission fail the call; operational failures are returned in `RootOperationResult.Exception`. Disposal after
       admission cancels an admitted start or rescan as a `Failed` result carrying
       `OperationCanceledException`; it cancels a catch-up wait with `OperationCanceledException`.
-    - **Reported volume**: `RootStatus.Volume` is the `VolumeKey` that `WatchStateChange.Volume` names for the root,
+    - **Reported volume**: `RootStatus.Volume` is the `VolumeKey` that `WatchChange.Volume` names for the root,
       fixed at open and read under the state lock with the other status fields, so it never disagrees with a delivered
       event and rescans and replacement publication leave it unchanged. A bound directory view whose directory is
       absent from the published block (at open or after a journal batch) reads `Offline` and retains its volume. It is
@@ -43,8 +43,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `Apply`, and for `CatchUpLost` only when the loss did not stop automatic recovery. It is false for
       `Subscriber`, `Channel`, `Recovery`, `RescanRestart` and `CapacityExhausted`. It describes recovery
       associated with that notification, not the root's subsequent live-watch health.
-      A `Subscriber` fault leaves the watch running. `WatchFaulted` names the root;
-      notifications run after status has been updated.
+      A `Subscriber` fault leaves the watch running. Every fault names the root;
+      `WatchChanged` runs after status has been updated.
       During `Recovering`, queries use the current complete block, which may lag the volume.
       `Faulted` covers failed recovery, channel loss, refused start and exhausted catch-up;
       inspect `FailureMessage` and the fault exception before starting or rescanning again.
@@ -52,10 +52,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       Pipe EOF, failure, stall or invalid frames report `WatchFaultKind.Channel` with an
       `IOException` and no automatic recovery; reconnect the process when needed, then
       rescan or reopen the affected state. A host-reported root error is `WatchFaultKind.Volume`.
-    - **One snapshot shape**: `RootStatus.Watch` and `WatchStateChange.Watch` are the same
+    - **One snapshot shape**: `RootStatus.Watch` and `WatchChange.Watch` are the same
       `RootWatchStatus`, built by one helper under `StateLock`, so a consumer seeds its history
-      from `Status.Watch` and applies events by the same `StateVersion` check. The version is
-      exact, including zero. `WatchStateChange.Fault` exists only on events: a snapshot retains
+      from `Status.Watch` and applies events by the same `Version` check. The version is
+      exact, including zero. `WatchChange.Fault` exists only on events: a snapshot retains
       `Watch.FailureMessage`, never a fault.
     - **Catch-up recovery exhaustion**: `RootWatchStatus.IsRecoveryStopped` records exhausted
       automatic recovery from consecutive scan catch-up losses, independently of watch requests
@@ -76,12 +76,16 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `WatchState.CatchingUp`; journal batches through the tip captured at start are applied
       before `VolumeCaughtUp` moves the root to `CaughtUp`. `WaitForCatchUpAsync(token)` follows that instance:
       its result succeeds when the root catches up and is `Failed` with the watch fault or the cancellation
-      of an instance retired by stop or rescan. Disposal cancels the wait. A pump fault settles the wait last: the fault,
-      its `LiveWatch` checkpoint loss and its recovery ticket (`Recovering`) are recorded first,
-      then the failed result settles, then `WatchFaulted` is raised, so a consumer reading `Status` from
-      the failed result sees the same state a `WatchFaulted` handler sees. A stop in that
-      window retains the watch's fault in the wait's result. A `Volume` or
-      `Apply` fault publishes `Recovering`, raises `WatchFaulted`, and automatically rescans and
+      of an instance retired by stop or rescan. Disposal cancels the wait. A pump that reads a fault first asks the
+      live journal whether the watch's position is still in it, while the root still reads as it did; a stop or a
+      replacement commit in that window wins, and the fault is dropped with the watch. A start in that window does not
+      join the ended watch: it waits for the fault to settle and the watch to drain, then runs its own attempt. A check that
+      throws reports no loss and changes nothing else about the fault. The fault,
+      its `LiveWatch` checkpoint loss and its recovery ticket (`Recovering`) are then recorded in one state-lock section,
+      then the failed result settles, then `WatchChanged` is raised, so a consumer reading `Status` from
+      the failed result sees the same state a `WatchChanged` handler sees. A stop between that section and the
+      settled wait retains the watch's fault in the wait's result. A `Volume` or
+      `Apply` fault publishes `Recovering` in its one event and automatically rescans and
       restarts the root. A recovery rescan that produces no block while the volume reads not ready
       (detached, replugged or remounting) is retried after pauses of 1, 2, 4, 8 and 15 seconds
       on the index's `TimeProvider`, about 30 seconds in all; the root reads `Recovering` throughout,
@@ -92,7 +96,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       failure stands. Any other recovery scan failure and a failure of the last retry do not retry,
       so one recovery runs at most seven scans. A second `Volume` or `Apply` fault before the
       restarted watch reaches `CaughtUp` (a second `Channel` fault stays `Channel`), or a failed
-      recovery scan, raises `WatchFaulted(Recovery)` and leaves the root `Faulted` until a consumer
+      recovery scan, raises a `Recovery` fault and leaves the root `Faulted` until a consumer
       calls `RescanAsync(token)` or `StartWatchingAsync(token)`; a failed automatic restart likewise
       reads `Faulted`, never `NotStarted`. `Channel` faults never recover.
       Automatic recovery also hears the operating system announce that a volume arrived (on Windows,
@@ -154,45 +158,53 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       message, so the root reads `NotStarted` either way. `RootWatchStatus.State` derives, in order: `Recovering`; the current instance's
       state; `Faulted` for a failed or refused start; `CatchingUp` while requested with no
       instance; otherwise `NotStarted`.
-    - **Watch state events**: `FileIndex.WatchStateChanged` delivers a `WatchStateChange`
-      (`Volume`, `Watch`, `Fault`) for every change of the root's derived
-      `State`, where `Watch` is the root's `RootWatchStatus` after the change and its
-      `StateVersion` is the counter, shared by every view of the scan: zero after a fresh scan's open
-      unless open-time scans exhausted catch-up retries (which leaves the root `Faulted` with version 1),
-      one more per change. A view that joins a scan another view opened reads the scan's counter as it
-      stands, so zero at open is a fact about a fresh scan, not about each view: a joined view may observe an
-      advanced version. The version counts state transitions, not faults: a sibling that requests the watch
-      while an open retries a lost catch-up sees `CatchingUp`, and a subsequent proven loss can cause a
-      `Recovering` transition and a fault notification before that open returns. Every section that changes an
-      input of `GetWatchStateLocked` (start registration, a start whose source threw or its
-      caller cancelled, a refused start, catch-up, pump fault settlement, recovery queued and
-      ended, lost-catch-up retry and its end, rescan commit and recovery clear, a replacement's
-      refusal or failed restart, stop, disposal) calls `NoteWatchStateLocked` before releasing
-      `StateLock`; it rederives the state, and only when it differs from the last noted one bumps
-      the shared version and queues a view-specific change on every attached IndexView. `RaiseWatchStateChanged` runs after
-      every such section, and at the start of `RaiseWatchFaulted` and in the pump's fault
-      settlement `finally`, with neither `StateLock` nor a write gate held. It holds the view's
-      `DeliveryLock` (taken before `StateLock`, never under it) from taking the queue until the last
-      handler returns, so changes are delivered one at a time in version order, and a
-      caller that finds the queue empty waits for a delivery another thread is making. That is
-      what keeps a fault's `WatchFaulted` behind the state change it caused (`Fault` set) when a
-      concurrent stop took that change from the queue. A `Volume` or `Apply` fault moves the root to `Faulted` and then, once
-      its recovery is queued, to `Recovering`; both carry the fault. A finished recovery is
+    - **Watch events**: `FileIndex.WatchChanged` delivers one `WatchChange` (`Volume`, `Watch`, `Fault`) for
+      every change of the root's derived `State` and for every fault. `Watch` is the root's `RootWatchStatus` after
+      the event, and `Fault` is the fault it reports, or null. A fault that changes the state is one event carrying
+      both. A `Volume` or `Apply` fault moves the root straight to `Recovering`, a failed recovery (its scan or its
+      restart) to `Faulted` with the `Recovery` fault. A finished recovery is
       `CatchingUp` when the restarted watch registers and `CaughtUp` when it catches up, so no
-      consumer polls for it. Delivery uses `Deliver`, so the reentrancy rules below apply, and a
-      throwing `WatchStateChanged` handler is discarded without starving the others, while a throwing `WatchFaulted`
-      handler is discarded but ends that fault's delivery to the later subscribers. `WatchFaulted` delivery takes the
-      view's separate `FaultDeliveryLock` with no other lock held, so its fault callbacks
-      never overlap even after a recovery releases the lifecycle gate; a blocked fault handler
-      delays only the next fault. A handler must not block waiting
-      for another change of its root. A start, rescan or recovery delivers while holding the
+      consumer polls for it. These faults leave `State` as it was and are events of their own: `Subscriber`,
+      `CapacityExhausted`, and a `CatchUpLost` whose retry already read `Recovering` or that reaches the limit on a root that
+      already reads `Faulted`. A `CatchUpLost` that leaves `State` as it was while no view requests the watch is no event.
+    - **Event version**: `RootWatchStatus.Version` is the root's event counter, shared by every view of the scan: zero
+      after a fresh scan's open unless open-time scans exhausted catch-up retries (which leaves the root `Faulted` with
+      version 1), and one more per event. A view that joins a scan another view opened reads the scan's counter as it
+      stands, so zero at open is a fact about a fresh scan, not about each view. A sibling that requests the watch
+      while an open retries a lost catch-up sees `CatchingUp`, and a subsequent proven loss can raise
+      `CatchUpLost` with `Recovering` before that open returns.
+    - **Event recipients**: every attached view receives every event, whether or not it requests the watch, except that
+      a `Subscriber` fault reaches only the view whose `Changed` handler threw. That fault takes a version like any other event, so the other views
+      read the advanced version in `Status` and see a gap in their events. Each view receives each of its events
+      exactly once, in strictly increasing version order; a gap is always another view's subscriber fault.
+      Outstanding faults are recorded only on the views requesting the watch, in the section that notes the event.
+    - **Noting and delivering events**: every section that changes an
+      input of `GetWatchStateLocked` (start registration, a start whose source threw or its
+      caller cancelled, a refused start, catch-up, pump fault settlement, recovery revived and
+      ended, lost-catch-up retry and its end, rescan commit and recovery clear, a replacement's
+      refusal or failed restart, stop, disposal) calls `NoteWatchChangeLocked` before releasing
+      `StateLock`, with the fault when there is one. It rederives the state, and when it differs from the last noted one or
+      a fault is reported it bumps the version and queues a view-specific event on every attached IndexView
+      (`NoteSubscriberFaultLocked` queues on one). `RaiseWatchChanges` runs after
+      every such section with neither `StateLock` nor a write gate held. It holds the view's
+      `DeliveryLock` (taken before `StateLock`, never under it) from taking the queue until the last
+      handler returns, so events are delivered one at a time in version order, and a
+      caller that finds the queue empty waits for a delivery another thread is making. A blocked handler therefore
+      delays every later event of its root on that view. A raise visits the views in turn, so it also delays those events on the
+      views after it until another raise or their own disposal delivers them, and with them the completion of the start, stop, rescan
+      or pump that is raising. A stop, the withdrawal of a cancelled start and the
+      disposal of one of several views deliver on the thread pool (`RaiseWatchChangesOffCallerAsync`), so a stop returns its task with the request
+      withdrawn while a handler is still held; a consumer can hold a fault's handler until then to prevent its recovery scan. Delivery uses `Deliver`, so
+      the reentrancy rules below apply, and a throwing handler is discarded without starving the others. A handler must not block waiting
+      for another event of its root. A start, rescan or recovery can deliver while holding the
       lifecycle gate. A consumer that also reads `Status`, where state and version are
-      read together, applies an event only when its version is newer than the last it applied,
-      because its read can be newer than an event still being delivered. A
+      read together, applies an event only when its version is larger than the last it applied,
+      because its read can be newer than an event still being delivered. `Status` carries no fault, so a consumer
+      handles `WatchChange.Fault` of every event, also of one whose version a read already applied. A
       readiness decision tagged with the version it read is therefore superseded by any later
       fault, which is how a consumer orders its own publication against the library's fault
       settlement without a callback under the lock. A disposal that stops the watch delivers the final change
-      before DisposeAsync returns; another view's disposal leaves the watch running. Delivery admission closes and
+      before its task completes, and every disposal first delivers what an earlier stop or cancelled start noted for its view; another view's disposal leaves the watch running. Delivery admission closes and
       disposal drains that view's already-entered handlers; none start after its gate closes. Status already throws then.
     - **Runtime state machine**: each FileIndex has one IndexView attached to a VolumeScan; each actual watch start creates
       a distinct `WatchInstance` with its own generation, cancellation sources, handle, pump,
@@ -219,8 +231,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       Stop during a recovery or rescan wins: it clears the request, prevents the restart, and
       reports that view's outstanding fault once as Failed. An automatic recovery, including a revived one, resolves
       the fault it recovered from when its restarted watch reaches `CaughtUp`: no view retains that fault afterwards,
-      so a later stop succeeds, while a stop before then still returns it once as Failed. Fault recipients are captured under the state lock at
-      settlement, then delivered outside it. Each view retains the first outstanding fault of a watch generation;
+      so a later stop succeeds, while a stop before then still returns it once as Failed. Outstanding faults are recorded under the state lock at
+      settlement, and the fault's event is delivered outside it. Each view retains the first outstanding fault of a watch generation;
       a later generation's fault or RescanRestart replaces it. Subscriber faults stay on the throwing view, once per
       watch generation per view. A rescan retains its retired watch's subscriber fault through draining and replacement
       startup until stop consumes it, a superseding consumer start clears it, or RescanRestart replaces it.
@@ -239,7 +251,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       [checkpoint loss](checkpoint-loss.md). A warm adoption, the cold open's scan, a rescan and a recovery
       commit through one publish step (`PublishBlockAsync`), and the cold open, a rescan and a recovery run one
       scan operation (`RunScanOperationAsync`), so each checks closing at the commit point, raises each proven
-      `CatchUpLost` to the views requesting the watch then, and ends its lost-catch-up retry on every exit. A
+      `CatchUpLost` while the watch is requested or when it changes the state, and ends its lost-catch-up retry on every exit. A
       rescan's or recovery's replaced block is always retired; the cold open's retry releases the lost block it
       replaces at once only while no view has returned from its open, since only then can no handle reach it.
       `FileIndexOptions.ScanProgress` samples a scan while its producer runs, then `VolumeScan`
@@ -262,7 +274,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the attached recipients before releasing the gate. Current or previous path containment uses
       RootPathMatcher.TryMatch, including equal paths; a block-root view receives every change. Each Entry is
       rebound to the recipient's RootBlock with its captured sequence. A move across view boundaries is Renamed on
-      both views; a held-handle delete into `$Extend\$Deleted` keeps its pre-move path and emits `DeletePending` followed by `Deleted`, never `Renamed`. Changed delivery does not require a watch request; scan fault delivery does.
+      both views; a held-handle delete into `$Extend\$Deleted` keeps its pre-move path and emits `DeletePending` followed by `Deleted`, never `Renamed`. Neither Changed nor WatchChanged delivery requires a watch request.
     - **Growth**: a batch applies until the first record the block refuses (`JournalMutator.ApplyUntilRefusal`,
       which leaves the block's cursor on that record's USN `u`). When a larger block can hold the record, the apply
       grows the block and resumes at that record with the same `RootBlock`, and the batch ends at its own cursor as
@@ -315,16 +327,16 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the rest of that batch only: the next refusal in a later batch tries again, at most once per batch. A name
       region found at its clamp is remembered by the lineage (`LineageCapacity`) and not retried until a rescan starts
       a new lineage; a slot plan past the largest plannable slot region belongs to its record and is not remembered.
-    - **Cannot grow**: the pump raises `WatchFaulted` with `WatchFaultKind.CapacityExhausted` once per lineage, for
+    - **Cannot grow**: the pump raises `WatchChanged` with `WatchFaultKind.CapacityExhausted` once per lineage, for
       the first skipped record, after that batch's `Changed` delivery and with no gate or lock held. The exception is
       the cause: the growth's `IOException` or `UnauthorizedAccessException`, or an `InvalidOperationException`
       naming the region and its clamp or the out-of-range record. Under `StateLock` the pump claims the lineage's
-      notification and snapshots the requesting views only while its watch is still the root's running watch and the
+      notification and notes the event only while its watch is still the root's running watch and the
       lineage it skipped on is still the published one; a rescan that published a replacement meanwhile (for example
       while the batch's `Changed` handlers ran) suppresses it, and a growth, which keeps the lineage, does not.
-      Delivery runs outside the lock. Recipients are that snapshot;
+      Delivery runs outside the lock, to every attached view;
       no view records it as an outstanding fault, so a stop never returns it as Failed, `IsRecovering` is false, no
-      recovery starts and no `WatchStateChanged` is raised. `RootBlockStatus.IsCapacityExhausted` reads true. A
+      recovery starts and `State` stays as it was. `RootBlockStatus.IsCapacityExhausted` reads true. A
       direct journal apply (no pump) flags and skips without notifying, and leaves the lineage's notification for its
       watch. A rescan starts a new lineage, which can notify again.
       A process killed before step 3 leaves the old block at `u` or an earlier cursor and a `.growing-*` sibling;
@@ -365,10 +377,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       status, and scan outcome under `StateLock`, retiring a healthy watch in that same
       section. After releasing both `StateLock` and the write gate, it requests stop and awaits
       `Drained` for the watch being retired or its already-retiring predecessor, holding only the lifecycle gate.
-      `Changed`, `WatchFaulted` and `WatchStateChanged` run with no
-      write gate and no `StateLock`; pumps hold no gate when raising any of them. The scan path
-      may raise `WatchFaulted(CatchUpLost)` or `WatchFaulted(RescanRestart)` while
-      holding the lifecycle gate, after draining the old pump, and starts, rescans and recoveries
-      raise `WatchStateChanged` while holding the lifecycle gate.
-    - **Callback reentrancy**: a `Changed`, `WatchFaulted` or `WatchStateChanged` handler runs on the root's pump (or, for `WatchFaultKind.CatchUpLost` and `WatchFaultKind.RescanRestart`, on the scan operation that holds the lifecycle gate, and for a state change on whichever start, stop, rescan or recovery made it), so a lifecycle call that waits for the pump or lifecycle gate can deadlock. `FileIndex.Reentrancy.cs` sets one process-wide `AsyncLocal` delivery marker around every handler invocation of every index (`Deliver`, used by `RaiseChanged`, `RaiseWatchFaulted` and `RaiseWatchStateChanged`); `StartWatchingAsync`, `StopWatchingAsync`, `RescanAsync`, `DisposeAsync` and an unsettled `WaitForCatchUpAsync` check it synchronously at entry and return an already faulted task carrying `InvalidOperationException`, whichever index the call names. Scans may be independent and views may share one scan, so the check cannot be per index: a handler of index T that stopped index U while a handler of U stopped T would block both pumps. A handler of one index that triggers a handler of another stays inside a handler for the whole chain. The marker flows into awaits and work the handler starts; its `Active` flag is cleared when the invocation returns, so work queued from a handler that runs afterwards is allowed. Queries, `Status`, `QueryUsnJournalSettings` and a settled catch-up wait are never rejected. The recovery's restart and a rescan's restart use internal helpers that carry no check. Every waiter a handler can settle or cancel completes its continuations asynchronously (`RunContinuationsAsynchronously`, `AwaitQueuedAsync` for token cancellation), so a continuation never runs on the handler's stack.
+      `Changed` and `WatchChanged` run with no
+      write gate and no `StateLock`; pumps hold no gate when raising either. Starts, rescans and recoveries
+      can raise `WatchChanged` while holding the lifecycle gate; `CatchUpLost` and `RescanRestart` always are, after
+      the old pump drained.
+    - **Callback reentrancy**: a `Changed` or `WatchChanged` handler runs on the root's pump (or, for a `WatchChanged` event, on whichever start, stop, rescan or recovery made it, some of which hold the lifecycle gate), so a lifecycle call that waits for the pump or lifecycle gate can deadlock. `FileIndex.Reentrancy.cs` sets one process-wide `AsyncLocal` delivery marker around every handler invocation of every index (`Deliver`, used by `RaiseChanged` and `RaiseWatchChanges`); `StartWatchingAsync`, `StopWatchingAsync`, `RescanAsync`, `DisposeAsync` and an unsettled `WaitForCatchUpAsync` check it synchronously at entry and return an already faulted task carrying `InvalidOperationException`, whichever index the call names. Scans may be independent and views may share one scan, so the check cannot be per index: a handler of index T that stopped index U while a handler of U stopped T would block both pumps. A handler of one index that triggers a handler of another stays inside a handler for the whole chain. The marker flows into awaits and work the handler starts; its `Active` flag is cleared when the invocation returns, so work queued from a handler that runs afterwards is allowed. Queries, `Status`, `QueryUsnJournalSettings` and a settled catch-up wait are never rejected. The recovery's restart and a rescan's restart use internal helpers that carry no check. Every waiter a handler can settle or cancel completes its continuations asynchronously (`RunContinuationsAsynchronously`, `AwaitQueuedAsync` for token cancellation), so a continuation never runs on the handler's stack.
       `BrokerSession.GrowUsnJournalAsync` is outside the index and is allowed from its callbacks.

@@ -69,7 +69,7 @@ public class FileIndexAdmittedOperationDisposalTests
         var lostRaised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flagSet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.DisposedFlagSet = () => flagSet.TrySetResult();
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.CatchUpLost)
             {
@@ -78,7 +78,7 @@ public class FileIndexAdmittedOperationDisposalTests
                 lostRaised.TrySetResult();
                 TestGate.WaitSynchronously(flagSet.Task, TestContext.CancellationToken);
             }
-        };
+        });
         var producedBefore = harness.ProductionCount('T');
         var rescan = Task.Run(() => index.RescanAsync(Token), Token);
         await lostRaised.Task.WaitAsync(TestContext.CancellationToken);

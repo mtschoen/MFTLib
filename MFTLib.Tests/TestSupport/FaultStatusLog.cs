@@ -4,7 +4,7 @@ namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
 ///     Keeps the root's status as it stood when each lost-catch-up fault was raised, which is
-///     what a <see cref="FileIndex.WatchFaulted" /> handler can read. The fault's exception no
+///     what a <see cref="FileIndex.WatchChanged" /> handler can read. The fault's exception no
 ///     longer carries the root's count or report, and a status read after the fact reflects a
 ///     later retry.
 /// </summary>

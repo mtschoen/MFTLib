@@ -199,13 +199,14 @@ fault consumption and block replacement.
 Subscribe before starting a watch:
 
 ```csharp
-index.WatchFaulted += fault =>
+index.WatchChanged += change =>
 {
-    var status = index.Status;
-
-    Console.Error.WriteLine(
-        $"Volume {fault.Volume}: {fault.Kind}, {status.Watch.State}, " +
-        $"automatic recovery: {fault.IsRecovering}");
+    if (change.Fault is { } fault)
+    {
+        Console.Error.WriteLine(
+            $"Volume {fault.Volume}: {fault.Kind}, {change.Watch.State}, " +
+            $"automatic recovery: {fault.IsRecovering}");
+    }
 };
 ```
 
@@ -213,7 +214,7 @@ Use [watch lifetime](watch-lifetime.md) to interpret fault kinds and recovery st
 [session ownership](broker-lifetime.md#session-ownership) for a completed `Ended`,
 and [checkpoint loss](checkpoint-loss.md) for `JournalCatchUpLostException`.
 
-To follow state without polling, subscribe to `WatchStateChanged`, then seed from
+To follow state without polling, subscribe to `WatchChanged`, then seed from
 `Status` through the same version check:
 
 ```csharp
@@ -225,16 +226,16 @@ void ApplyWatchState(VolumeKey volume, RootWatchStatus watch)
     // delivered concurrently can never publish after a newer one.
     lock (gate)
     {
-        if (applied.TryGetValue(volume, out var version) && version >= watch.StateVersion)
+        if (applied.TryGetValue(volume, out var version) && version >= watch.Version)
         {
             return;
         }
 
-        applied[volume] = watch.StateVersion;
+        applied[volume] = watch.Version;
         Publish(volume, watch.State);
     }
 }
-index.WatchStateChanged += change => ApplyWatchState(change.Volume, change.Watch);
+index.WatchChanged += change => ApplyWatchState(change.Volume, change.Watch);
 var status = index.Status;
 if (status.Root.TryGetVolume(out var volume))
 {
@@ -242,7 +243,8 @@ if (status.Root.TryGetVolume(out var volume))
 }
 ```
 
-The snapshot, state-version and callback-reentrancy rules are in
+`Status` carries no fault, so handle `change.Fault` of every event outside that version check, as above.
+The snapshot, version and callback-reentrancy rules are in
 [watch lifetime](watch-lifetime.md). Queue lifecycle work to run after the handler returns.
 
 ## 6. Recover from a lost scan catch-up

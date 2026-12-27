@@ -89,12 +89,12 @@ public static class SyntheticNotifications
             : new WatchFault(kind, volume, exception);
     }
 
-    /// <summary>Builds a watch state change for a consumer event handler.</summary>
-    /// <param name="volume">The root whose watch changed state.</param>
-    /// <param name="watch">The root's watch status after the change.</param>
-    /// <param name="fault">The fault that caused the change, or null.</param>
-    /// <returns>The state change.</returns>
-    public static WatchStateChange CreateWatchStateChange(VolumeKey volume, RootWatchStatus watch,
+    /// <summary>Builds a watch event for a consumer event handler.</summary>
+    /// <param name="volume">The root whose watch the event concerns.</param>
+    /// <param name="watch">The root's watch status after the event.</param>
+    /// <param name="fault">The fault the event reports, or null.</param>
+    /// <returns>The event.</returns>
+    public static WatchChange CreateWatchChange(VolumeKey volume, RootWatchStatus watch,
         WatchFault? fault) =>
         new(volume, watch, fault);
 

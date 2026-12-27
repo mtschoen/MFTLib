@@ -220,7 +220,7 @@ public class FileIndexWatchRescanHandoffTests
             restart.WaitForRelease(TestContext.CancellationToken);
         };
         WatchState? stateAtFault = null;
-        index.WatchFaulted += _ => stateAtFault = index.Status.Watch.State;
+        index.OnWatchFault(_ => stateAtFault = index.Status.Watch.State);
         var publishing = harness.TrackGate();
         harness.Index.Hooks.PublishInsideWriteGate = () => publishing.MarkEntered();
         production.Release();

@@ -51,8 +51,13 @@ public sealed partial class FileIndex
                 handoff = WithdrawEveryRequestLocked();
                 view.WithdrawalDrain = handoff.Drained;
             }
-            RaiseWatchStateChanged();
-            return handoff.DrainAsync();
+            return DeliverAndDrainAsync(handoff);
+        }
+
+        async Task DeliverAndDrainAsync(WatchHandoff handoff)
+        {
+            await RaiseWatchChangesOffCallerAsync().ConfigureAwait(false);
+            await handoff.DrainAsync().ConfigureAwait(false);
         }
 
         /// <summary>
@@ -82,7 +87,7 @@ public sealed partial class FileIndex
             ClearRecoveryLocked();
             var retired = RetireCurrentLocked();
             var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;
-            NoteWatchStateLocked();
+            NoteWatchChangeLocked();
             return new WatchHandoff(retired, drain);
         }
 

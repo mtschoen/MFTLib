@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MFTLib.Index;
+using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -29,9 +30,9 @@ public sealed partial class FileIndexSharedWatchTests
             _volume = volume;
             _source = source;
             _testContext = testContext;
-            volume.WatchFaulted += VolumeFaults.Enqueue;
-            source.WatchFaulted += SourceFaults.Enqueue;
-            work.WatchFaulted += WorkFaults.Enqueue;
+            volume.OnWatchFault(VolumeFaults.Enqueue);
+            source.OnWatchFault(SourceFaults.Enqueue);
+            work.OnWatchFault(WorkFaults.Enqueue);
             volume.Hooks.RecoveryBeforeLifecycleGate = _ =>
             {
                 Interlocked.Exchange(ref _recoveryBeforeLifecycleGateReached, 1);

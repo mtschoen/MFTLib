@@ -49,12 +49,9 @@ public sealed partial class FileIndex
     ///     <see cref="Lock" /> never held across an <c>await</c>. A disposal takes gates only on
     ///     its own scan, and only when its last view detaches. No code acquires a gate
     ///     while holding the state lock. <see cref="FileIndex.Changed" /> and
-    ///     <see cref="FileIndex.WatchFaulted" /> are raised with no write gate and no state lock
-    ///     held; a pump holds no gate at all when it raises, a recovery raises
-    ///     <see cref="WatchFaultKind.Recovery" /> after releasing the root's lifecycle gate, and
-    ///     a scan operation raising <see cref="WatchFaultKind.CatchUpLost" /> between attempts or
-    ///     <see cref="WatchFaultKind.RescanRestart" /> after a failed restart holds the root's
-    ///     lifecycle gate.
+    ///     <see cref="FileIndex.WatchChanged" /> are raised with no write gate and no state lock
+    ///     held. A pump holds no gate at all when it raises; a start, a rescan or a recovery can
+    ///     raise while it holds the root's lifecycle gate.
     /// </remarks>
     internal sealed partial class VolumeScan : IAsyncDisposable
     {

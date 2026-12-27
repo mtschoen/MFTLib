@@ -94,8 +94,8 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
         Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.Recovery], FaultKinds(harness, 'T'));
         Assert.AreSequenceEqual(
-            [WatchState.Faulted, WatchState.Recovering, WatchState.Faulted, WatchState.Recovering, WatchState.CatchingUp, WatchState.CaughtUp],
-            [.. recorder.StatesFor('T').Select(change => change.Watch.State).SkipWhile(state => state != WatchState.Faulted)],
+            [WatchState.Recovering, WatchState.Faulted, WatchState.Recovering, WatchState.CatchingUp, WatchState.CaughtUp],
+            [.. recorder.StatesFor('T').Select(change => change.Watch.State).SkipWhile(state => state != WatchState.Recovering)],
             "the revival publishes Recovering before it rescans");
         Assert.IsFalse(harness.ArrivalRegistration.IsHeld, "nothing listens once the root recovered");
         await harness.IndexFor('T').StopWatchingAsync(Token);

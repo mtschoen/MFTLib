@@ -272,12 +272,12 @@ public class FileIndexMidSessionCheckpointLossTests
     }
 
     /// <summary>
-    ///     A <see cref="FileIndex.WatchFaulted" /> handler decides whether to blame the journal
+    ///     A <see cref="FileIndex.WatchChanged" /> handler decides whether to blame the journal
     ///     by reading <see cref="RootWatchStatus.CheckpointLoss" />, so the live-watch report must
     ///     already be on the root when the handler runs, not recorded after it returns.
     /// </summary>
     [TestMethod]
-    public async Task WatchFaultOnT_LiveWatchLossRecordedBeforeWatchFaultedRaised()
+    public async Task WatchFaultOnT_LiveWatchLossRecordedBeforeItsEventIsRaised()
     {
         using var journal = Journal(WatchedJournalIdentifier,
             firstUsn: ArmedUsn + 500, nextUsn: ArmedUsn + 4_000);
@@ -285,13 +285,13 @@ public class FileIndexMidSessionCheckpointLossTests
         var seenByHandler = new TaskCompletionSource<JournalCheckpointLoss?>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var index = harness.Index;
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Volume)
             {
                 seenByHandler.TrySetResult(index.Status.Watch.CheckpointLoss);
             }
-        };
+        });
 
         harness.Source.WatchFor('T').FailVolume(
             new IOException("USN journal entries have been deleted; full rescan needed"));

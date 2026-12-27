@@ -36,14 +36,14 @@ public partial class FileIndexCatchUpLossTests
         var index = harness.Index;
         WatchState? stateSeenByHandler = null;
         var retiredAtFirstLoss = false;
-        index.WatchFaulted += fault =>
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.CatchUpLost)
             {
                 retiredAtFirstLoss = oldHandle.DisposeCount == 1;
                 stateSeenByHandler = index.Status.Watch.State;
             }
-        };
+        });
         var producedBefore = harness.ProductionCount('T');
 
         var rescan = harness.IndexFor('T').RescanAsync(Token);
@@ -94,7 +94,7 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreSequenceEqual([1, 2, 3], [.. statusesAtLoss.Select(status => status.Watch.ConsecutiveLostCatchUps)]);
         Assert.AreSequenceEqual([true, true, false], [.. CatchUpLossFaults(harness, 'T').Select(fault => fault.IsRecovering)]);
         Assert.AreSequenceEqual([false, false, true], [.. statusesAtLoss.Select(status => status.Watch.IsRecoveryStopped)]);
-        AssertExhaustionWasReportedBeforeItsFault(recorder);
+        AssertExhaustionWasReportedWithItsFault(recorder);
         Assert.AreEqual(3, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
         Assert.AreSame(losses[^1], failure, "the rescan returns the loss that stopped recovery");
         Assert.IsTrue(harness.RootFor('T').Watch.IsRecoveryStopped);
@@ -119,15 +119,13 @@ public partial class FileIndexCatchUpLossTests
         Assert.Contains("RescanAsync", refusal.Message);
     }
 
-    static void AssertExhaustionWasReportedBeforeItsFault(WatchStateRecorder recorder)
+    static void AssertExhaustionWasReportedWithItsFault(WatchStateRecorder recorder)
     {
         var states = recorder.StatesFor('T');
         Assert.IsTrue(states.All(change => change.Watch.IsRecoveryStopped == (change.Watch.ConsecutiveLostCatchUps >= 3)));
         var stopped = states.Single(change => change.Watch.IsRecoveryStopped);
-        var events = recorder.Events.ToList();
-        var fault = events.OfType<WatchFault>().Single(each =>
-            each.Kind == WatchFaultKind.CatchUpLost && !each.IsRecovering);
-        Assert.IsLessThan(events.IndexOf(fault), events.IndexOf(stopped));
+        Assert.AreEqual(WatchFaultKind.CatchUpLost, stopped.Fault?.Kind);
+        Assert.IsFalse(stopped.Fault!.IsRecovering);
     }
 
     [TestMethod]

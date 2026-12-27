@@ -147,8 +147,7 @@ MFTLib.Index.FileEntry :: property public Root { get; } : MFTLib.Index.RootKey
 MFTLib.Index.FileEntry :: property public Size { get; } : long
 MFTLib.Index.FileEntry :: type public readonly struct : System.IEquatable<MFTLib.Index.FileEntry>
 MFTLib.Index.FileIndex :: event public Changed : System.Action<MFTLib.Index.FileChange>?
-MFTLib.Index.FileIndex :: event public WatchFaulted : System.Action<MFTLib.Index.WatchFault>?
-MFTLib.Index.FileIndex :: event public WatchStateChanged : System.Action<MFTLib.Index.WatchStateChange>?
+MFTLib.Index.FileIndex :: event public WatchChanged : System.Action<MFTLib.Index.WatchChange>?
 MFTLib.Index.FileIndex :: method public DisposeAsync() : System.Threading.Tasks.ValueTask
 MFTLib.Index.FileIndex :: method public Enumerate(MFTLib.Index.SearchQuery query, System.Threading.CancellationToken cancellationToken = default) : System.Collections.Generic.IEnumerable<MFTLib.Index.FileEntry>
 MFTLib.Index.FileIndex :: method public EnumerateRows(MFTLib.Index.SearchQuery query, System.Threading.CancellationToken cancellationToken = default) : MFTLib.Index.IndexRowEnumerable
@@ -404,7 +403,7 @@ MFTLib.Index.RootWatchStatus :: property public IsRecoveryStopped { get; init; }
 MFTLib.Index.RootWatchStatus :: property public IsRequested { get; init; } : bool
 MFTLib.Index.RootWatchStatus :: property public IsSupported { get; init; } : bool
 MFTLib.Index.RootWatchStatus :: property public State { get; init; } : MFTLib.Index.WatchState
-MFTLib.Index.RootWatchStatus :: property public StateVersion { get; init; } : long
+MFTLib.Index.RootWatchStatus :: property public Version { get; init; } : long
 MFTLib.Index.RootWatchStatus :: type public sealed class : System.IEquatable<MFTLib.Index.RootWatchStatus>
 MFTLib.Index.SearchQuery :: constructor public (string? namePattern, MFTLib.Index.NameMatchMode matchMode = 1)
 MFTLib.Index.SearchQuery :: method public <Clone>$() : MFTLib.Index.SearchQuery
@@ -436,6 +435,17 @@ MFTLib.Index.VolumeKey :: method public static op_Implicit(char letter) : MFTLib
 MFTLib.Index.VolumeKey :: method public static op_Inequality(MFTLib.Index.VolumeKey left, MFTLib.Index.VolumeKey right) : bool
 MFTLib.Index.VolumeKey :: property public Letter { get; } : char
 MFTLib.Index.VolumeKey :: type public readonly struct : System.IEquatable<MFTLib.Index.VolumeKey>
+MFTLib.Index.WatchChange :: method public <Clone>$() : MFTLib.Index.WatchChange
+MFTLib.Index.WatchChange :: method public Equals(MFTLib.Index.WatchChange? other) : bool
+MFTLib.Index.WatchChange :: method public override Equals(object? obj) : bool
+MFTLib.Index.WatchChange :: method public override GetHashCode() : int
+MFTLib.Index.WatchChange :: method public override ToString() : string
+MFTLib.Index.WatchChange :: method public static op_Equality(MFTLib.Index.WatchChange? left, MFTLib.Index.WatchChange? right) : bool
+MFTLib.Index.WatchChange :: method public static op_Inequality(MFTLib.Index.WatchChange? left, MFTLib.Index.WatchChange? right) : bool
+MFTLib.Index.WatchChange :: property public Fault { get; init; } : MFTLib.Index.WatchFault?
+MFTLib.Index.WatchChange :: property public Volume { get; init; } : MFTLib.Index.VolumeKey
+MFTLib.Index.WatchChange :: property public Watch { get; init; } : MFTLib.Index.RootWatchStatus
+MFTLib.Index.WatchChange :: type public sealed class : System.IEquatable<MFTLib.Index.WatchChange>
 MFTLib.Index.WatchFault :: method public <Clone>$() : MFTLib.Index.WatchFault
 MFTLib.Index.WatchFault :: method public Equals(MFTLib.Index.WatchFault? other) : bool
 MFTLib.Index.WatchFault :: method public override Equals(object? obj) : bool
@@ -463,17 +473,6 @@ MFTLib.Index.WatchState :: field public const Faulted : MFTLib.Index.WatchState 
 MFTLib.Index.WatchState :: field public const NotStarted : MFTLib.Index.WatchState = 0
 MFTLib.Index.WatchState :: field public const Recovering : MFTLib.Index.WatchState = 3
 MFTLib.Index.WatchState :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
-MFTLib.Index.WatchStateChange :: method public <Clone>$() : MFTLib.Index.WatchStateChange
-MFTLib.Index.WatchStateChange :: method public Equals(MFTLib.Index.WatchStateChange? other) : bool
-MFTLib.Index.WatchStateChange :: method public override Equals(object? obj) : bool
-MFTLib.Index.WatchStateChange :: method public override GetHashCode() : int
-MFTLib.Index.WatchStateChange :: method public override ToString() : string
-MFTLib.Index.WatchStateChange :: method public static op_Equality(MFTLib.Index.WatchStateChange? left, MFTLib.Index.WatchStateChange? right) : bool
-MFTLib.Index.WatchStateChange :: method public static op_Inequality(MFTLib.Index.WatchStateChange? left, MFTLib.Index.WatchStateChange? right) : bool
-MFTLib.Index.WatchStateChange :: property public Fault { get; init; } : MFTLib.Index.WatchFault?
-MFTLib.Index.WatchStateChange :: property public Volume { get; init; } : MFTLib.Index.VolumeKey
-MFTLib.Index.WatchStateChange :: property public Watch { get; init; } : MFTLib.Index.RootWatchStatus
-MFTLib.Index.WatchStateChange :: type public sealed class : System.IEquatable<MFTLib.Index.WatchStateChange>
 MFTLib.Index.WindowsVolume :: method public <Clone>$() : MFTLib.Index.WindowsVolume
 MFTLib.Index.WindowsVolume :: method public Equals(MFTLib.Index.WindowsVolume? other) : bool
 MFTLib.Index.WindowsVolume :: method public override Equals(object? obj) : bool

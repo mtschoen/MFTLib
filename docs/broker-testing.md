@@ -8,7 +8,7 @@ temporary cache directories.
 
 ## Synthetic events and operation results
 
-`WatchStateChange` and `RootOperationResult` are library-constructed records.
+`WatchChange` and `RootOperationResult` are library-constructed records.
 Consumer tests that feed event handlers or result presenters use
 `SyntheticNotifications` from the test package:
 
@@ -17,8 +17,8 @@ using MFTLib.Index;
 using MFTLibTestExtensions;
 
 var watch = SyntheticNotifications.CreateRootStatus(new VolumeKey('T'), RootState.Offline, null, null).Watch
-    with { State = WatchState.CatchingUp, StateVersion = 1 };
-var change = SyntheticNotifications.CreateWatchStateChange('T', watch, null);
+    with { State = WatchState.CatchingUp, Version = 1 };
+var change = SyntheticNotifications.CreateWatchChange('T', watch, null);
 var failure = new System.IO.IOException("scan failed");
 var result = SyntheticNotifications.CreateRootOperationResult(new VolumeKey('T'), RootOperationOutcome.Failed, failure);
 ```
@@ -29,7 +29,7 @@ Both nullable trailing arguments are explicit: pass null when there is no
 fault or failure. Read the records' properties instead of positional
 deconstruction.
 
-Production applications receive events from `FileIndex.WatchStateChanged` and
+Production applications receive events from `FileIndex.WatchChanged` and
 results from index operations. Seed watch history directly from `RootStatus.Watch`
 using the shared version check in [broker integration](broker-integration.md#5-handle-faults-and-recovery);
 an application-owned refusal stays in the application's own error path.

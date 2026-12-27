@@ -4,7 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
 
-/// <summary>One root's <see cref="FileIndex.WatchFaulted" /> callbacks never overlap, even across a recovery.</summary>
+/// <summary>One root's <see cref="FileIndex.WatchChanged" /> callbacks never overlap, even across a recovery.</summary>
 [TestClass]
 public class FileIndexWatchFaultSerializationTests
 {
@@ -12,50 +12,41 @@ public class FileIndexWatchFaultSerializationTests
     CancellationToken Token => TestContext.CancellationToken;
 
     [TestMethod]
-    public async Task SuccessorFaultDuringRecoveryFaultHandler_DoesNotOverlapIt()
+    public async Task EventsAfterARecoveryFault_WaitForItsHandlerToReturn()
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);
         // The volume reads ready, so the recovery re-attempts its failed scan once before it fails.
         harness.ScriptScans('T', new WatchHarnessScan(Failure: new IOException("the volume went away")),
             new WatchHarnessScan(Failure: new IOException("the volume is still away")));
-        var recoveryHandlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseRecoveryHandler = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var successorHandlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Thread? successorPump = null;
-        bool recoveryHandlerReturned = false, overlapped = false;
-        harness.Index.WatchFaulted += fault =>
+        var index = harness.Index;
+        var recoveryHandler = harness.TrackGate();
+        var successorContended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Hooks.WatchChangeDeliveryContended = () => successorContended.TrySetResult();
+        index.OnWatchFault(fault =>
         {
             if (fault.Kind == WatchFaultKind.Recovery)
             {
-                recoveryHandlerEntered.SetResult();
-                releaseRecoveryHandler.Task.Wait(Token);
-                recoveryHandlerReturned = true;
+                recoveryHandler.MarkEntered();
+                recoveryHandler.WaitForRelease(Token);
             }
-            else if (fault.Kind == WatchFaultKind.Channel)
-            {
-                overlapped = !recoveryHandlerReturned;
-                successorHandlerEntered.SetResult();
-            }
-        };
-        harness.Index.WatchStateChanged += change => successorPump = change.Fault?.Kind == WatchFaultKind.Channel
-            ? Thread.CurrentThread
-            : successorPump;
+        });
+        // Subscribed last, so it records an event only after the held handler returned for it.
+        var recorder = new WatchStateRecorder(index);
 
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
-        await recoveryHandlerEntered.Task.WaitAsync(Token);
-        await harness.IndexFor('T').StartWatchingAsync(Token);
+        await recoveryHandler.Entered.WaitAsync(Token);
+        var start = index.StartWatchingAsync(Token);
+        await successorContended.Task.WaitAsync(Token);
+
+        Assert.IsFalse(start.IsCompleted, "the start delivers before it returns, so it waits behind the held handler");
+        Assert.AreEqual(WatchFaultKind.Volume, recorder.StatesFor('T')[^1].Fault?.Kind);
+
+        recoveryHandler.Release();
+        await start.WaitAsync(Token);
         harness.Source.WatchFor('T').LoseChannel(new IOException("the successor's broker died"));
+        await recorder.WaitForFaultAsync(WatchFaultKind.Channel, 'T');
 
-        // Serialized, the successor's pump (captured by its state change) blocks; overlapped, its handler enters.
-        while (!successorHandlerEntered.Task.IsCompleted && successorPump?.ThreadState.HasFlag(ThreadState.WaitSleepJoin) != true)
-        {
-            TestContext.CancellationToken.ThrowIfCancellationRequested();
-            await Task.Yield();
-        }
-
-        releaseRecoveryHandler.SetResult();
-        await successorHandlerEntered.Task.WaitAsync(Token);
-
-        Assert.IsFalse(overlapped, "the successor's fault was delivered while the recovery's fault handler ran");
+        FileIndexWatchChangedTests.AssertHistory(recorder, 'T', "Recovering:2:Volume", "Faulted:3:Recovery",
+            "CatchingUp:4", "Faulted:5:Channel");
     }
 }

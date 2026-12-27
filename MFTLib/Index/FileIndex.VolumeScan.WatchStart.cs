@@ -156,7 +156,7 @@ public sealed partial class FileIndex
             }
             finally
             {
-                RaiseWatchStateChanged();
+                RaiseWatchChanges();
             }
 
             if (preparation is not { } prepared)
@@ -178,7 +178,7 @@ public sealed partial class FileIndex
             }
 
             var registration = RegisterStartingInstance(armedBlock, restart, recovery, consumerStart);
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
             if (registration is not { } registered)
             {
                 return;
@@ -237,15 +237,17 @@ public sealed partial class FileIndex
                         return null;
                     }
 
-                    var previousDrain = Current is { IsFaulted: true } faulted
-                        ? faulted.Drained
+                    // An ended watch whose fault is not settled yet settles it before it drains, so it is
+                    // faulted by the time this start registers.
+                    var previousDrain = Current is { } ended && (ended.IsFaulted || ended.HasPumpEnded)
+                        ? ended.Drained
                         : _retiring?.Drained;
                     return (armedBlock, previousDrain);
                 }
                 finally
                 {
                     // Clearing a recovery and every refusal above change the root's state.
-                    NoteWatchStateLocked();
+                    NoteWatchChangeLocked();
                 }
             }
         }
@@ -276,7 +278,7 @@ public sealed partial class FileIndex
             }
 
             var published = TryPublishHandle(registration, handle);
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
             if (published)
             {
                 return;
@@ -339,7 +341,7 @@ public sealed partial class FileIndex
                     ? RecoveryState.RecoveredAwaitingCatchUp
                     : RecoveryState.None;
                 _watchFailureMessage = null;
-                NoteWatchStateLocked();
+                NoteWatchChangeLocked();
                 return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
             }
         }
@@ -355,7 +357,7 @@ public sealed partial class FileIndex
                 if (ReferenceEquals(Current, instance))
                 {
                     Current = null;
-                    WatchFault? cause = null;
+                    WatchFault? fault = null;
                     if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     {
                         instance.CatchUp.Cancel();
@@ -369,15 +371,17 @@ public sealed partial class FileIndex
                         // retired this instance, so a recovery restart still current is still ticketed.
                         if (recovery is not null)
                         {
-                            cause = new WatchFault(WatchFaultKind.Recovery, Volume, exception);
+                            fault = new WatchFault(WatchFaultKind.Recovery, Volume, exception);
+                            RecordFaultLocked(fault);
+                            recovery.ReportedRestartFailure = exception;
                         }
                     }
 
-                    NoteWatchStateLocked(cause);
+                    NoteWatchChangeLocked(fault);
                 }
             }
 
-            RaiseWatchStateChanged();
+            RaiseWatchChanges();
             CompleteInstanceDrain(instance);
         }
 
@@ -393,7 +397,7 @@ public sealed partial class FileIndex
 
                 instance.State = WatchInstanceState.Running;
                 DetachConsumerStartLocked(registration.ConsumerStart);
-                NoteWatchStateLocked();
+                NoteWatchChangeLocked();
 
                 // Queued rather than run inline, so no source code runs while this lock is held. The
                 // pump's own exit path completes the instance's drain, which is what every waiter

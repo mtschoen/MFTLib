@@ -7,56 +7,47 @@ public sealed partial class FileIndex
     internal sealed partial class IndexView
     {
         /// <summary>
-        ///     Noted changes not yet delivered through <see cref="FileIndex.WatchStateChanged" />, in
+        ///     Noted events not yet delivered through <see cref="FileIndex.WatchChanged" />, in
         ///     version order.
         /// </summary>
-        List<WatchStateChange>? _pendingWatchStates;
+        List<WatchChange>? _pendingWatchChanges;
 
         /// <summary>
-        ///     Serializes delivery of this volume's <see cref="FileIndex.WatchStateChanged" />, held from
-        ///     taking <see cref="_pendingWatchStates" /> until the last handler returns. Taken before
+        ///     Serializes delivery of this view's <see cref="FileIndex.WatchChanged" />, held from
+        ///     taking <see cref="_pendingWatchChanges" /> until the last handler returns. Taken before
         ///     the state lock, never under it or under a write gate.
         /// </summary>
         Lock DeliveryLock { get; } = new();
 
-        /// <summary>
-        ///     Serializes delivery of this volume's <see cref="FileIndex.WatchFaulted" />, whichever thread
-        ///     raises it. Taken with no other lock held.
-        /// </summary>
-        Lock FaultDeliveryLock { get; } = new();
-
-        internal void QueueWatchStateLocked(WatchStateChange change) => (_pendingWatchStates ??= []).Add(change);
+        internal void QueueWatchChangeLocked(WatchChange change) => (_pendingWatchChanges ??= []).Add(change);
 
         /// <summary>
-        ///     Delivers the root's noted changes to every subscriber, in version order, isolating
+        ///     Delivers the view's noted events to every subscriber, in version order, isolating
         ///     each handler's failure. Called with no state lock or write gate held after every section
-        ///     that notes a change, and by <see cref="RaiseWatchFaulted" /> before it reports a fault.
-        ///     The root's <see cref="DeliveryLock" /> is held from taking the queue until
+        ///     that notes an event. The <see cref="DeliveryLock" /> is held from taking the queue until
         ///     its last handler returns, so a caller that finds the queue empty returns only once
-        ///     every change noted before it has been delivered: that is what keeps a fault's
-        ///     <see cref="FileIndex.WatchFaulted" /> behind the state change it caused when another thread took
-        ///     the queue first.
+        ///     every event noted before it has been delivered, whichever thread took it.
         /// </summary>
-        public void RaiseWatchStateChanged() => InDelivery(DeliverWatchStateChanged);
+        public void RaiseWatchChanges() => InDelivery(DeliverWatchChanges);
 
-        void DeliverWatchStateChanged()
+        void DeliverWatchChanges()
         {
             if (!DeliveryLock.TryEnter())
             {
-                Index.Hooks.WatchStateDeliveryContended?.Invoke();
+                Index.Hooks.WatchChangeDeliveryContended?.Invoke();
                 DeliveryLock.Enter();
             }
 
             try
             {
-                List<WatchStateChange>? pending;
+                List<WatchChange>? pending;
                 lock (StateLock)
                 {
-                    pending = _pendingWatchStates;
-                    _pendingWatchStates = null;
+                    pending = _pendingWatchChanges;
+                    _pendingWatchChanges = null;
                 }
 
-                if (pending is null || Index.WatchStateChangedSubscribers is not { } subscribers)
+                if (pending is null || Index.WatchChangedSubscribers is not { } subscribers)
                 {
                     return;
                 }
@@ -67,14 +58,15 @@ public sealed partial class FileIndex
                     {
                         try
                         {
-                            FileIndex.Deliver((Action<WatchStateChange>)handler, change);
+                            FileIndex.Deliver((Action<WatchChange>)handler, change);
                         }
                         catch (Exception exception)
                         {
-                            // A state reporter that throws cannot report its own failure, and the state
-                            // it was told about stays readable through Roots. Discarded through the
-                            // variable rather than an empty body, which is this repository's idiom for a
-                            // deliberate swallow and what keeps RCS1075 honest here.
+                            // A handler that throws cannot report its own failure. The state it was told
+                            // about stays readable through Status, and an outstanding fault through
+                            // StopWatchingAsync. Discarded through the variable rather than an empty body,
+                            // which is this repository's idiom for a deliberate swallow and what keeps
+                            // RCS1075 honest here.
                             _ = exception;
                         }
                     }
@@ -83,31 +75,6 @@ public sealed partial class FileIndex
             finally
             {
                 DeliveryLock.Exit();
-            }
-        }
-
-        internal void RaiseWatchFaulted(WatchFault fault) => InDelivery(() => DeliverWatchFaulted(fault));
-
-        void DeliverWatchFaulted(WatchFault fault)
-        {
-            RaiseWatchStateChanged();
-            try
-            {
-                if (Index.WatchFaultedSubscribers is { } subscribers)
-                {
-                    lock (FaultDeliveryLock)
-                    {
-                        FileIndex.DeliverToEach(subscribers, fault);
-                    }
-                }
-            }
-            catch (Exception exception)
-            {
-                // A fault reporter that throws cannot safely report its own failure. The original
-                // fault remains available through StopWatchingAsync. Discarded through the variable
-                // rather than an empty body, which is this repository's idiom for a deliberate
-                // swallow and what keeps RCS1075 honest here.
-                _ = exception;
             }
         }
 

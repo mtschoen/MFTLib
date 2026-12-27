@@ -10,7 +10,7 @@ namespace MFTLib.Tests.TestSupport;
 ///     Stands one <see cref="FileIndex" /> per drive letter (<c>T</c>, <c>U</c> and <c>V</c> unless
 ///     told otherwise) up over synthetic MFT-shaped blocks, with a scripted producer and a
 ///     <see cref="ScriptedWatchSource" />, and tears them down again. It collects every
-///     <see cref="FileIndex.Changed" /> change and every <see cref="FileIndex.WatchFaulted" /> fault.
+///     <see cref="FileIndex.Changed" /> change and every <see cref="FileIndex.WatchChanged" /> fault.
 /// </summary>
 sealed partial class WatchHarness : IDisposable
 {
@@ -69,7 +69,7 @@ sealed partial class WatchHarness : IDisposable
                     MftSource = mftSource
                 }).WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey(letter), builder.DirectoryPath, builder.VolumeSerial)), letter), CancellationToken.None).GetAwaiter().GetResult();
                 index.Changed += _changes.Enqueue;
-                index.WatchFaulted += fault => RecordFault(index, fault);
+                index.OnWatchFault(fault => RecordFault(index, fault));
                 _indicesByDrive[letter] = index;
             }
 

@@ -38,7 +38,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     {
         var events = new ConcurrentQueue<string>();
         index.Changed += change => events.Enqueue("changed " + change.Entry.Name);
-        index.WatchFaulted += fault => events.Enqueue("faulted " + fault.Kind);
+        index.OnWatchFault(fault => events.Enqueue("faulted " + fault.Kind));
         return events;
     }
 
@@ -65,7 +65,14 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
     static Func<int> CountStateChanges(FileIndex index)
     {
         var count = 0;
-        index.WatchStateChanged += _ => Interlocked.Increment(ref count);
+        var state = index.Status.Watch.State;
+        index.WatchChanged += change =>
+        {
+            if (change.Watch.State != state)
+            {
+                Interlocked.Increment(ref count);
+            }
+        };
         return () => Volatile.Read(ref count);
     }
 
@@ -362,7 +369,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
         }, UniqueVolumeSerial, volume: Volume, volumeRootDirectory: TreeRoot);
 
         await using var index = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
-        index.WatchFaulted += faults.Enqueue;
+        index.OnWatchFault(faults.Enqueue);
         var start = await index.StartWatchingAsync(TestContext.CancellationToken);
         Assert.AreEqual(RootOperationOutcome.Succeeded, start.Outcome);
         var watch = await watches.WaitForStartAsync(Volume, 1, TestContext.CancellationToken);

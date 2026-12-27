@@ -147,10 +147,12 @@ partial class SampleHost
         return counter;
     }
 
+    static string DescribeFault(WatchFault fault) =>
+        $", fault {fault.Kind} of {fault.Volume}: {fault.Exception.Message}{(fault.Exception is JournalCatchUpLostException ? $" (recovering: {fault.IsRecovering})" : string.Empty)}";
+
     void ReportIndexChanges(FileIndex index, RootChangeCounter counter)
     {
-        index.WatchStateChanged += state => _output.WriteLine($"  watch {state.Volume}: {state.Watch.State} (version {state.Watch.StateVersion}){(state.Fault is { } fault ? $", fault {fault.Kind}" : string.Empty)}");
-        index.WatchFaulted += fault => _output.WriteLine($"  watch fault {fault.Volume}: {fault.Kind}: {fault.Exception.Message}{(fault.Exception is JournalCatchUpLostException ? $" (recovering: {fault.IsRecovering})" : string.Empty)}");
+        index.WatchChanged += change => _output.WriteLine($"  watch {change.Volume}: {change.Watch.State} (version {change.Watch.Version}){(change.Fault is { } fault ? DescribeFault(fault) : string.Empty)}");
         index.Changed += change =>
         {
             var isSameFile = counter.Add(change.Entry);
