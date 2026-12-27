@@ -105,13 +105,17 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         fixture.Index.WatchStateChanged += _ => Interlocked.Increment(ref stateChanges);
         BlockHeader retiredHeader = default, replacementHeader = default;
         RootStatus? statusAtPublication = null;
-        var retired = fixture.Block;
+        var retired = fixture.RootBlock.Mapped.Current;
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
             if (step == FileIndex.WatchGrowthStep.Published)
             {
-                retiredHeader = retired.Header;
+                // A held retired mapping stays readable after publication, even across a collection and its finalizers.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                retiredHeader = retired.Block.Header;
                 replacementHeader = rootBlockBefore.Block.Header;
                 statusAtPublication = index.Status;
             }
@@ -120,6 +124,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         // The refused record comes first, so nothing is applied before the growth.
         var changes = await fixture.ApplyAsync(5000, Create(100, "far.txt", 4300),
             Entry(12, RootRow, "open.txt", UsnReason.FileCreate | UsnReason.Close, 4400));
+        GC.KeepAlive(retired);
 
         Assert.AreSame(rootBlockBefore, fixture.RootBlock);
         Assert.AreSame(cyclesBefore, fixture.RootBlock.ReportedCycles);
