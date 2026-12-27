@@ -154,6 +154,12 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     and any explicit <see cref="FileIndexOptions.CacheMode" />), <see cref="FileIndexOptions.DirectoryWalk" /> is
     ///     null or invalid, or <see cref="FileIndexOptions.Root" /> is null or invalid.
     /// </exception>
+    /// <exception cref="InvalidDataException">
+    ///     For a directory root on an NTFS volume, resolving the directory against a warm-started or shared cached
+    ///     block read a corrupt name entry or corrupt posting data. The open cleans up and disposes the index before
+    ///     throwing; clearing the cached block via <see cref="CacheDirectory" /> (<c>DeleteCached</c>)
+    ///     or reopening with <see cref="CacheMode.Disabled" /> recovers.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled before the open finished.</exception>
     public static Task<FileIndex> OpenAsync(FileIndexOptions options,
         CancellationToken cancellationToken) =>

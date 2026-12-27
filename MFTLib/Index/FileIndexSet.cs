@@ -111,7 +111,10 @@ public sealed class FileIndexSet
     /// <param name="path">The path to resolve, in the form <see cref="FileEntry.Path" /> emits.</param>
     /// <param name="cancellationToken">Stops the walk before the first row and at least every 4096 rows.</param>
     /// <returns>The matching entry, or null when no member root matches or the selected root has no matching entry.</returns>
-    /// <exception cref="InvalidDataException">The selected member's block has corrupt posting data. <see cref="FileIndex.RescanAsync" /> on that member rebuilds the block.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The selected member's block is corrupt where the lookup (or directory-view admission) reads it (a name
+    ///     entry or posting data). <see cref="FileIndex.RescanAsync" /> on that member rebuilds the block.
+    /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="path" /> is null.</exception>
     /// <exception cref="ObjectDisposedException">Any member index in <see cref="Indices" /> has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
@@ -289,8 +292,8 @@ public sealed class FileIndexSet
     ///     anchor's block has been released, or this enumeration's shared borrow has been returned.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    ///     A scanned member's block is corrupt where this query reads it (a name entry or posting data), or a
-    ///     candidate's parent chain does not resolve within 16383 parent hops while applying
+    ///     At GetEnumerator or MoveNext: a scanned member's block is corrupt where this query reads it (a name entry
+    ///     or posting data), or a candidate's parent chain does not resolve within 16383 parent hops while applying
     ///     <see cref="SearchQuery.Subtree" />. <see cref="FileIndex.RescanAsync" /> on that member rebuilds the block.
     /// </exception>
     /// <exception cref="OperationCanceledException">At GetEnumerator or MoveNext: caller cancellation or member disposal cancels the enumeration.</exception>

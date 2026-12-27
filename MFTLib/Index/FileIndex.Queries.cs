@@ -36,7 +36,10 @@ public sealed partial class FileIndex
     ///     thereafter, so a cancelled query leaves the mapping promptly.
     /// </param>
     /// <returns>The entry matching the path, or null when no entry matches.</returns>
-    /// <exception cref="InvalidDataException">The block's posting data, which the lookup reads, is corrupt. <see cref="RescanAsync" /> rebuilds the block.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The block is corrupt where the lookup (or directory-view admission) reads it (a name entry or posting
+    ///     data). <see cref="RescanAsync" /> rebuilds the block.
+    /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="path" /> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
@@ -151,9 +154,9 @@ public sealed partial class FileIndex
     /// <exception cref="ObjectDisposedException">At GetEnumerator: the index has been disposed, or the subtree anchor's own index has. At Current or MoveNext: this enumeration's shared borrow has been returned.</exception>
     /// <exception cref="OperationCanceledException">At GetEnumerator or MoveNext: caller cancellation or index disposal cancels the enumeration.</exception>
     /// <exception cref="InvalidDataException">
-    ///     At MoveNext: the block is corrupt where this query reads it (a name entry or posting data), or a
-    ///     candidate's parent chain does not resolve within 16383 parent hops while applying
-    ///     <see cref="SearchQuery.Subtree" />. <see cref="RescanAsync" /> rebuilds the block.
+    ///     At GetEnumerator (when re-resolving a directory root) or MoveNext: the block is corrupt where this query
+    ///     reads it (a name entry or posting data), or a candidate's parent chain does not resolve within 16383
+    ///     parent hops while applying <see cref="SearchQuery.Subtree" />. <see cref="RescanAsync" /> rebuilds the block.
     /// </exception>
     public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -192,6 +195,10 @@ public sealed partial class FileIndex
     /// <param name="cancellationToken">Stops the lookup before it resolves the root row.</param>
     /// <exception cref="InvalidOperationException">
     ///     The root is offline or failed without a block.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    ///     For a directory root on an NTFS volume, directory-view admission re-descended through a corrupt name
+    ///     entry or corrupt posting data. <see cref="RescanAsync" /> rebuilds the block.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>

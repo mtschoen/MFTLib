@@ -33,14 +33,7 @@ static class NamePool
         }
 
         // Shared section storage is hostile: capture the entry once and validate it before slicing.
-        var entry = entries[(int)nameId];
-        var failure = CheckEntry(block, entry);
-        if (failure is not null)
-        {
-            throw Corrupt(block, nameId, failure);
-        }
-
-        return ReadEntry(block, entry);
+        return ReadEntry(block, nameId, entries[(int)nameId]);
     }
 
     /// <summary>Reads one row's name from a single descriptor-word read.</summary>
@@ -52,6 +45,7 @@ static class NamePool
     }
 
     /// <summary>Finds the entry whose spelling equals <paramref name="name" /> exactly; the empty name is identifier zero.</summary>
+    /// <exception cref="InvalidDataException">A candidate entry in the chain fails the read-safety checks.</exception>
     internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name, out uint nameId) =>
         TryFindOrdinal(block, name, CancellationToken.None, out nameId);
 
@@ -59,6 +53,7 @@ static class NamePool
     ///     As above, observing cancellation every <see cref="QueryCancellation.Interval" /> visited entries,
     ///     tag-rejected ones included.
     /// </summary>
+    /// <exception cref="InvalidDataException">A candidate entry in the chain fails the read-safety checks.</exception>
     internal static bool TryFindOrdinal(BlockFile block, ReadOnlySpan<char> name,
         CancellationToken cancellationToken, out uint nameId
 #if QUERY_TEST_INSTRUMENTATION
@@ -80,7 +75,7 @@ static class NamePool
         );
         while (walker.MoveNext(out var candidate, out var entry))
         {
-            if (TryReadEntry(block, entry, out var view) && view.EqualsOrdinal(name))
+            if (ReadEntry(block, candidate, entry).EqualsOrdinal(name))
             {
                 nameId = candidate;
                 return true;
@@ -127,7 +122,7 @@ static class NamePool
                 return lookup.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out nameId);
             }
 
-            if (entry.HashTag == tag && TryReadEntry(block, entry, out var view) && view.EqualsOrdinal(name))
+            if (entry.HashTag == tag && ReadEntry(block, candidate, entry).EqualsOrdinal(name))
             {
                 nameId = candidate;
                 return true;
@@ -145,11 +140,9 @@ static class NamePool
         var walker = new ChainWalker(block, hash, CancellationToken.None, anyTag: true);
         while (walker.MoveNext(out var candidate, out var entry))
         {
-            if (TryReadEntry(block, entry, out var view))
-            {
-                // Newest first; an exact spelling is unique, so the first insert is the only one.
-                lookup.TryAdd(view.ToString(), candidate);
-            }
+            var view = ReadEntry(block, candidate, entry);
+            // Newest first; an exact spelling is unique, so the first insert is the only one.
+            lookup.TryAdd(view.ToString(), candidate);
         }
 
         return lookup;
@@ -274,21 +267,16 @@ static class NamePool
             : null;
     }
 
-    /// <summary>Reads an entry without throwing; false when the entry fails the read-safety checks.</summary>
-    internal static bool TryReadEntry(BlockFile block, NameEntry entry, out NameView view)
+    /// <summary>Validates and slices one captured name entry, throwing on read-safety failure.</summary>
+    /// <exception cref="InvalidDataException">The entry fails the read-safety checks.</exception>
+    internal static NameView ReadEntry(BlockFile block, uint nameId, NameEntry entry)
     {
-        if (CheckEntry(block, entry) is not null)
+        var failure = CheckEntry(block, entry);
+        if (failure is not null)
         {
-            view = default;
-            return false;
+            throw Corrupt(block, nameId, failure);
         }
 
-        view = ReadEntry(block, entry);
-        return true;
-    }
-
-    static NameView ReadEntry(BlockFile block, NameEntry entry)
-    {
         return new NameView(block.GetNamePoolBytes(entry.PoolOffsetBytes,
             entry.Length * (entry.IsUtf16 ? sizeof(char) : 1)), entry.IsUtf16);
     }

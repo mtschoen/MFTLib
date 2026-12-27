@@ -37,6 +37,10 @@ public readonly ref struct IndexRowEnumerable
 
     /// <summary>Takes the block borrow and returns the enumerator.</summary>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> (or a member of <see cref="FileIndexSet" />) has been disposed.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     Directory-view admission encountered a corrupt name entry or corrupt posting data while re-resolving a
+    ///     directory root. <see cref="FileIndex.RescanAsync" /> rebuilds the block.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was already cancelled.</exception>
     public IndexRowEnumerator GetEnumerator() =>
         _source is FileIndexSet indexSet

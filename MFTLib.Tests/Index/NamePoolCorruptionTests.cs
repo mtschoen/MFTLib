@@ -6,9 +6,10 @@ using NamePool = MFTLib.Tests.TestSupport.SyntheticNamePool;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     Name chains and entries of a damaged block: the writer refuses to extend a corrupt bucket, a lookup treats an
-///     entry that fails its read-safety checks as a non-match, and a compacting copy refuses to move a corrupt entry
-///     or a row past the copied names.
+///     Name chains and entries of a damaged block: the writer refuses to extend a corrupt bucket, exact and writer
+///     lookups throw <see cref="InvalidDataException" /> and write a Diagnostics line when a candidate entry fails
+///     its read-safety checks (while non-matching tags are still skipped and invalid chain links still end the walk),
+///     and a compacting copy refuses to move a corrupt entry or a row past the copied names.
 /// </summary>
 [TestClass]
 public sealed class NamePoolCorruptionTests
@@ -74,7 +75,10 @@ public sealed class NamePoolCorruptionTests
     {
         using var builder = new SyntheticBlockBuilder();
         var block = builder.OpenForWriting();
+        var diagnostics = new List<string>();
+        block.Diagnostics = diagnostics.Add;
         var (older, newer) = FindSameBucketNames(block.BucketCount);
+        Assert.AreNotEqual((ushort)(NamePool.Hash(older) >> 48), (ushort)(NamePool.Hash(newer) >> 48));
         Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, older, out var olderId));
         Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, newer, out var newerId));
         Assert.AreEqual(olderId, block.NameEntries[(int)newerId].Next);
@@ -85,9 +89,79 @@ public sealed class NamePoolCorruptionTests
         System.Text.Encoding.ASCII.GetBytes(newer).CopyTo(block.GetNamePoolBytes(beyond, newer.Length));
         block.NameEntries[(int)newerId].PoolOffsetBytes = beyond;
 
-        Assert.IsFalse(NamePool.TryFindOrdinal(block, newer, out _));
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() => NamePool.TryFindOrdinal(block, newer, out _));
+        StringAssert.Contains(failure.Message, block.Path);
+        StringAssert.Contains(failure.Message, $"corrupt name entry {newerId}");
+        Assert.HasCount(1, diagnostics);
+        Assert.AreEqual(failure.Message, diagnostics[0]);
+
+        // A different tag skips the newer entry without reading its pool bytes and still finds the older name.
         Assert.IsTrue(NamePool.TryFindOrdinal(block, older, out var found));
         Assert.AreEqual(olderId, found);
+        Assert.HasCount(1, diagnostics);
+    }
+
+    [TestMethod]
+    public void TryFindOrdinal_WithCorruptSameTagEntryAheadOfTarget_ThrowsAndWritesDiagnostic()
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var block = builder.OpenForWriting();
+        var diagnostics = new List<string>();
+        block.Diagnostics = diagnostics.Add;
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, Casing(0), out var olderId));
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, Casing(1), out var newerId));
+        Assert.AreEqual(olderId, block.NameEntries[(int)newerId].Next);
+        block.NameEntries[(int)newerId].LengthAndEncoding = 0;
+
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() => NamePool.TryFindOrdinal(block, Casing(0), out _));
+
+        StringAssert.Contains(failure.Message, block.Path);
+        StringAssert.Contains(failure.Message, $"corrupt name entry {newerId}");
+        Assert.HasCount(1, diagnostics);
+        Assert.AreEqual(failure.Message, diagnostics[0]);
+    }
+
+    [TestMethod]
+    public void TryGetOrAdd_WithCorruptEntryInShortChain_ThrowsAndWritesDiagnostic()
+    {
+        using var builder = new SyntheticBlockBuilder();
+        var block = builder.OpenForWriting();
+        var diagnostics = new List<string>();
+        block.Diagnostics = diagnostics.Add;
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, Casing(0), out _));
+        Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, Casing(1), out var newerId));
+        block.NameEntries[(int)newerId].LengthAndEncoding = 0;
+
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() => NamePool.TryGetOrAdd(block, Casing(2), out _));
+
+        StringAssert.Contains(failure.Message, block.Path);
+        StringAssert.Contains(failure.Message, $"corrupt name entry {newerId}");
+        Assert.HasCount(1, diagnostics);
+        Assert.AreEqual(failure.Message, diagnostics[0]);
+    }
+
+    [TestMethod]
+    public void TryGetOrAdd_WithCorruptEntryInLongChain_ThrowsAndWritesDiagnostic()
+    {
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 256, namePoolCapacity: 8192);
+        var block = builder.OpenForWriting();
+        var diagnostics = new List<string>();
+        block.Diagnostics = diagnostics.Add;
+        var ids = new uint[33];
+        for (var mask = 0; mask < ids.Length; mask++)
+        {
+            Assert.AreEqual(WriteRefusal.None, NamePool.TryGetOrAdd(block, Casing(mask), out ids[mask]));
+        }
+
+        // Damage the oldest entry so the short walk exceeds LongChainThreshold (32) and triggers BuildOrdinalLookup.
+        block.NameEntries[(int)ids[0]].PoolOffsetBytes = block.NamePoolUsed + 8;
+
+        var failure = Assert.ThrowsExactly<InvalidDataException>(() => NamePool.TryGetOrAdd(block, Casing(33), out _));
+
+        StringAssert.Contains(failure.Message, block.Path);
+        StringAssert.Contains(failure.Message, $"corrupt name entry {ids[0]}");
+        Assert.HasCount(1, diagnostics);
+        Assert.AreEqual(failure.Message, diagnostics[0]);
     }
 
     [TestMethod]

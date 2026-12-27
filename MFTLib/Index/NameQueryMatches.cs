@@ -154,7 +154,13 @@ sealed class NameQueryMatches : IDisposable
         );
         while (walker.MoveNext(out var nameId, out var entry))
         {
-            if (nameId > _entryCount || !NamePool.TryReadEntry(block, entry, out var view) || !pattern.Matches(view, ref scratch))
+            if (nameId > _entryCount)
+            {
+                continue;
+            }
+
+            var view = NamePool.ReadEntry(block, nameId, entry);
+            if (!pattern.Matches(view, ref scratch))
             {
                 continue;
             }
