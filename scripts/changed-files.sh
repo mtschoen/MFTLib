@@ -248,7 +248,8 @@ changed_files_path_scopes() (
     export LC_ALL=C
     shopt -u nocasematch
     local path pattern scope index known has_pin=false has_other=false
-    local -A selected=()
+    # A space-delimited set: macOS ships bash 3.2, which has no associative arrays.
+    local selected=' '
     while IFS= read -r path || [[ -n "$path" ]]; do
         path="${path%$'\r'}"
         [[ -z "$path" ]] && continue
@@ -258,34 +259,34 @@ changed_files_path_scopes() (
         fi
         has_other=true
         if changed_files_path_is_unsafe "$path"; then
-            selected[all]=1
+            selected+='all '
             break
         fi
         known=false
         if changed_files_path_is_docs "$path"; then known=true; fi
         # The Windows coverage-child enumeration matches script extensions case-insensitively.
-        case "$path:${path,,}" in
-            scripts/*:*.ps1|scripts/*:*.psm1|scripts/*:*.sh|scripts/*:*.bat|scripts/*:*.cmd)
+        case "$path" in
+            scripts/*.[pP][sS]1|scripts/*.[pP][sS][mM]1|scripts/*.[sS][hH]|scripts/*.[bB][aA][tT]|scripts/*.[cC][mM][dD])
                 known=true
-                selected[coverage-child]=1 ;;
+                selected+='coverage-child ' ;;
         esac
         for ((index = 0; index < ${#changed_files_path_scope_rules[@]}; index += 2)); do
             pattern="${changed_files_path_scope_rules[index]}"
             # shellcheck disable=SC2053 # the unquoted right-hand side is deliberately a glob
             if [[ "$path" == $pattern ]]; then
                 known=true
-                selected["${changed_files_path_scope_rules[index + 1]}"]=1
+                selected+="${changed_files_path_scope_rules[index + 1]} "
             fi
         done
         if [[ "$known" == false ]]; then
-            selected[all]=1
+            selected+='all '
             break
         fi
     done
     # Empty input and mixed pin diffs both require a full run.
-    if [[ "$has_pin" == "$has_other" ]]; then selected[all]=1; fi
+    if [[ "$has_pin" == "$has_other" ]]; then selected+='all '; fi
     for scope in "${changed_files_all_path_scopes[@]}"; do
-        if [[ -n "${selected[all]:-}" || -n "${selected[$scope]:-}" ]]; then
+        if [[ "$selected" == *" all "* || "$selected" == *" $scope "* ]]; then
             printf '%s\n' "$scope"
         fi
     done

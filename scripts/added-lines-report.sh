@@ -17,7 +17,7 @@ added_lines_base_commit() {
     local base="$1" unshallow=()
     [[ -n "$base" && "$base" != -* ]] || return 1
     if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then unshallow=(--unshallow); fi
-    git fetch --no-tags "${unshallow[@]}" origin "$base" >&2 || return 1
+    git fetch --no-tags ${unshallow[@]+"${unshallow[@]}"} origin "$base" >&2 || return 1
     git merge-base FETCH_HEAD HEAD
 }
 

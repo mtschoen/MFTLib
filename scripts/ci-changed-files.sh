@@ -8,7 +8,7 @@ ci_changed_paths() {
     # since the branch point must not count, and a failed lookup selects the full run.
     local unshallow=()
     if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then unshallow=(--unshallow); fi
-    git fetch --no-tags "${unshallow[@]}" origin "$base" >&2 || return 1
+    git fetch --no-tags ${unshallow[@]+"${unshallow[@]}"} origin "$base" >&2 || return 1
     git diff --no-renames --name-only FETCH_HEAD...HEAD --
 }
 

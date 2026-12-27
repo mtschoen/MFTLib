@@ -6,7 +6,7 @@
 for arguments in '' '--unknown' '--only' '--changed-from' '--only missing' '--all --only docs' '--all --all'; do
     # Intentional splitting models these literal CLI argument vectors.
     read -r -a vector <<< "$arguments"
-    run_case "${vector[@]}"
+    run_case ${vector[@]+"${vector[@]}"}
     assert_equal 2 "$status"
 done
 
