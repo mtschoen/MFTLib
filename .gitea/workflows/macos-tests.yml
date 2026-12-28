@@ -31,3 +31,29 @@ jobs:
       - name: Run the DumpFile tests
         if: always()
         run: bash scripts/run-tests-macos.sh --dump-file --native-output-supplied
+
+  # A failed nightly files (or comments on) the "Nightly macOS test run failed" issue; a green one closes it. The
+  # MACOS_CI switch is repeated here: a skipped test job would otherwise close an open issue.
+  macos-alert:
+    needs: [test-macos]
+    if: always() && github.event_name == 'schedule' && vars.MACOS_CI == 'on' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Windows Python otherwise reads and writes text in the machine's code page.
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      # PYTHON_COMMAND is this host's Python 3 (Windows runners have python and no python3).
+      - name: Select the host Python
+        shell: bash
+        run: bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"
+      - name: File, update or close the macOS nightly failure issue
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_REPORT_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: test-macos=${{ needs.test-macos.result }}
+        run: '"$PYTHON_COMMAND" -B tools/nightly_alert_issue.py macos'

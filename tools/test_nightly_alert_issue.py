@@ -20,6 +20,7 @@ FAILURE_MARKER = [{"number": 12, "title": "Nightly test run failed"}]
 NEAR_MISS = [{"number": 13, "title": "Nightly test run failed again"}]
 DECREASE_MARKER = [{"number": 14, "title": "Nightly coverage decreased"}]
 DECREASES = "Linux managed line: 92.01% -> 91.00% (-1.01)"
+MACOS_MARKER = [{"number": 15, "title": "Nightly macOS test run failed"}]
 
 
 class FakeForge:
@@ -217,6 +218,74 @@ class DecreaseTests(unittest.TestCase):
         self.assertEqual([], forge.writes())
 
 
+class MacosTests(unittest.TestCase):
+    def macos(self, forge, words):
+        environment = {
+            "RUN_URL": RUN_URL,
+            "DATE": DATE,
+            "RESULTS": words,
+            "FLOOR_FAILURES": "Linux managed line: 1% is below its threshold 80%",
+        }
+        return tool.run("macos", environment, forge)
+
+    def test_a_failure_with_no_open_issue_files_the_macos_issue(self):
+        forge = FakeForge()
+        self.assertEqual("created 77", self.macos(forge, "test-macos=failure"))
+        method, path, body = forge.calls[1]
+        self.assertEqual(("POST", "/issues"), (method, path))
+        self.assertEqual("Nightly macOS test run failed", body["title"])
+        self.assertIn(
+            "- 2026-12-08: failed jobs: test-macos\n- Run: https://forge.example/run/9",
+            body["body"],
+        )
+        for text in (
+            "## Mechanism",
+            "## Evidence",
+            "## Detection",
+            "## Done when",
+            "macos-alert job of the macos-tests workflow",
+        ):
+            self.assertIn(text, body["body"])
+        self.assertNotIn("Coverage below threshold", body["body"])
+
+    def test_a_failure_with_the_issue_open_comments_on_it(self):
+        forge = FakeForge(MACOS_MARKER)
+        self.assertEqual("commented 15", self.macos(forge, "test-macos=cancelled"))
+        method, path, body = forge.calls[1]
+        self.assertEqual(("POST", "/issues/15/comments"), (method, path))
+        self.assertTrue(body["body"].startswith("Failed again.\n\n"))
+
+    def test_a_pass_closes_the_open_issue(self):
+        forge = FakeForge(MACOS_MARKER)
+        self.assertEqual("closed 15", self.macos(forge, "test-macos=success"))
+        self.assertEqual(
+            [
+                (
+                    "POST",
+                    "/issues/15/comments",
+                    {
+                        "body": "The nightly macOS run passed.\n\n- 2026-12-08\n- Run: https://forge.example/run/9"
+                    },
+                ),
+                ("PATCH", "/issues/15", {"state": "closed"}),
+            ],
+            forge.writes(),
+        )
+
+    def test_a_pass_with_no_open_issue_does_nothing(self):
+        forge = FakeForge()
+        self.assertEqual("none", self.macos(forge, "test-macos=success"))
+        self.assertEqual([], forge.writes())
+
+    def test_neither_workflow_touches_the_other_issue(self):
+        forge = FakeForge(FAILURE_MARKER)
+        self.assertEqual("none", self.macos(forge, "test-macos=success"))
+        self.assertEqual([], forge.writes())
+        forge = FakeForge(MACOS_MARKER)
+        self.assertEqual("none", results(forge, "linux-coverage=success"))
+        self.assertEqual([], forge.writes())
+
+
 class FindOpenIssueTests(unittest.TestCase):
     def full_page(self, offset=0):
         return [
@@ -349,6 +418,14 @@ class CommandLineTests(unittest.TestCase):
         forge = FakeForge()
         self.assertEqual("created 77", tool.run("decrease", self.ENVIRONMENT, forge))
         self.assertEqual("Nightly coverage decreased", forge.calls[1][2]["title"])
+
+    def test_the_command_line_accepts_macos_mode(self):
+        with (
+            mock.patch.object(tool, "run", return_value="none") as run,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            tool.main(["macos"])
+        run.assert_called_once_with("macos", tool.os.environ)
 
     def test_the_date_defaults_to_today_in_utc(self):
         forge = FakeForge()

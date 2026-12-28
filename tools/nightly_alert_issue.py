@@ -1,15 +1,17 @@
-"""Keep two fixed-title forge issues in step with the nightly test run (.gitea/workflows/test.yml).
+"""Keep three fixed-title forge issues in step with the nightly runs of .gitea/workflows/test.yml and macos-tests.yml.
 
 results (job nightly-alert, the default): a nightly with a failed or cancelled job files the issue "Nightly test run
 failed", or comments on it when it is already open; a nightly with none comments on an open one and closes it.
 decrease (job publish-report): when the nightly measured lower coverage than the previous nightly, files the issue
 "Nightly coverage decreased", or comments on it when it is already open. A decrease itself does not fail the run, but a
 delivery failure prevents report publication. The issue is closed by hand.
+macos (job macos-alert of macos-tests.yml): as results, for the nightly macOS run and its own issue "Nightly macOS test
+run failed", so neither workflow comments on or closes the other's issue.
 
 An issue is found by its exact title among open issues (pull requests excluded), never by fuzzy search.
 
-Environment: RUN_URL, GITEA_TOKEN, SERVER_URL, REPOSITORY; DATE (optional, defaults to today in UTC); for results,
-RESULTS ("<job>=<result>" words, the needs results of the nightly jobs) and, optionally, FLOOR_FAILURES (the figures
+Environment: RUN_URL, GITEA_TOKEN, SERVER_URL, REPOSITORY; DATE (optional, defaults to today in UTC); for results and
+macos, RESULTS ("<job>=<result>" words, the needs results of the nightly jobs); for results, optionally, FLOOR_FAILURES (the figures
 below their coverage thresholds, separated by semicolons, as the coverage-floor job reports them); for decrease,
 DECREASES (one decrease per line, as tools/coverage_decrease.py prints them).
 
@@ -24,9 +26,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import NamedTuple
 
 FAILURE_TITLE = "Nightly test run failed"
 DECREASE_TITLE = "Nightly coverage decreased"
+MACOS_FAILURE_TITLE = "Nightly macOS test run failed"
 ISSUES_PER_PAGE = 50
 MAXIMUM_PAGES = 40
 
@@ -46,6 +50,22 @@ The nightly-alert job of the test workflow files this issue, or comments on it, 
 
 A nightly run passes. That run comments and closes this issue."""
 
+MACOS_FAILURE_BODY = """## Mechanism
+
+The scheduled nightly run of the macOS test workflow failed. The full suite and the tests that write MFT dump files run on macOS only there, so this failure is not seen on pull requests or main pushes.
+
+## Evidence
+
+{evidence}
+
+## Detection
+
+The macos-alert job of the macos-tests workflow files this issue, or comments on it, after each failed nightly.
+
+## Done when
+
+A macOS nightly run passes. That run comments and closes this issue."""
+
 DECREASE_BODY = """## Mechanism
 
 The nightly run measured a figure 0.1 points or more lower than the previous nightly on main, or than the figure recorded in tools/nightly-coverage-floors.json. A decrease is advisory; a figure below its threshold fails the nightly and is reported by the failure issue, and a drop of more than 10 points rejects the Windows measurement.
@@ -61,6 +81,20 @@ The publish-report job of the test workflow compares the report it publishes wit
 ## Done when
 
 The decrease is explained or the coverage is restored, and someone closes this issue by hand."""
+
+
+class FailureAlert(NamedTuple):
+    """The issue one workflow's nightly keeps: its exact title, its body and the comment that closes it."""
+
+    title: str
+    body: str
+    passed: str
+
+
+TEST_ALERT = FailureAlert(FAILURE_TITLE, FAILURE_BODY, "The nightly run passed.")
+MACOS_ALERT = FailureAlert(
+    MACOS_FAILURE_TITLE, MACOS_FAILURE_BODY, "The nightly macOS run passed."
+)
 
 
 class ForgeError(Exception):
@@ -131,8 +165,8 @@ def file_or_comment(api, title, comment, body):
     return f"created {created['number']}"
 
 
-def report_results(api, results, run_url, date, floor_failures=""):
-    """File, update or close the failure issue from the nightly job results; returns the outcome line.
+def report_results(api, results, run_url, date, floor_failures="", alert=TEST_ALERT):
+    """File, update or close `alert`'s failure issue from the nightly job results; returns the outcome line.
 
     `floor_failures` names the figures below their thresholds; they are listed in the evidence of a failure."""
     failed = failed_jobs(results)
@@ -147,14 +181,14 @@ def report_results(api, results, run_url, date, floor_failures=""):
         evidence += f"\n- Run: {run_url}"
         return file_or_comment(
             api,
-            FAILURE_TITLE,
+            alert.title,
             f"Failed again.\n\n{evidence}",
-            FAILURE_BODY.format(evidence=evidence),
+            alert.body.format(evidence=evidence),
         )
-    number = find_open_issue(api, FAILURE_TITLE)
+    number = find_open_issue(api, alert.title)
     if number is None:
         return "none"
-    comment = f"The nightly run passed.\n\n- {date}\n- Run: {run_url}"
+    comment = f"{alert.passed}\n\n- {date}\n- Run: {run_url}"
     api("POST", f"/issues/{number}/comments", {"body": comment})
     api("PATCH", f"/issues/{number}", {"state": "closed"})
     return f"closed {number}"
@@ -198,6 +232,14 @@ def run(mode, environment, api=None):
         return report_decrease(
             api, required_environment(environment, "DECREASES"), run_url, date
         )
+    if mode == "macos":
+        return report_results(
+            api,
+            required_environment(environment, "RESULTS"),
+            run_url,
+            date,
+            alert=MACOS_ALERT,
+        )
     return report_results(
         api,
         required_environment(environment, "RESULTS"),
@@ -210,7 +252,10 @@ def run(mode, environment, api=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
-        "mode", nargs="?", choices=("results", "decrease"), default="results"
+        "mode",
+        nargs="?",
+        choices=("results", "decrease", "macos"),
+        default="results",
     )
     arguments = parser.parse_args(argv)
     try:

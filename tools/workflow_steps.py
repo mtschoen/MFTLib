@@ -236,3 +236,64 @@ def check_remaining_jobs(checks, jobs):
         "bash scripts/publish-test-report-summary.sh",
         command(step(publish, "Generate the summary from the downloaded artifacts")),
     )
+
+
+def check_macos_workflow(checks, workflow):
+    equal = checks.equal
+    triggers = workflow[True] if True in workflow else workflow["on"]
+    # A pull request or push trigger would post a status that branch protection requires.
+    equal(["schedule", "workflow_dispatch"], sorted(triggers), "macOS triggers")
+    equal(["test-macos", "macos-alert"], list(workflow["jobs"]), "macOS jobs")
+    job = workflow["jobs"]["test-macos"]
+    equal("Test (macOS)", job.get("name"), "macOS job name")
+    equal("macos-latest", job.get("runs-on"), "macOS runner label")
+    equal(
+        "vars.MACOS_CI == 'on' && (github.event_name != 'schedule' || vars.NIGHTLY_CI != 'off')",
+        job.get("if"),
+        "macOS job condition",
+    )
+    equal(
+        "bash scripts/run-tests-macos.sh",
+        command(step(job, "Run every test")),
+        "macOS test command",
+    )
+    equal(
+        "bash scripts/run-tests-macos.sh --dump-file --native-output-supplied",
+        command(step(job, "Run the DumpFile tests")),
+        "macOS DumpFile command",
+    )
+    check_macos_alert(checks, workflow["jobs"].get("macos-alert", {"steps": []}))
+
+
+def check_macos_alert(checks, alert):
+    equal = checks.equal
+    equal(["test-macos"], alert.get("needs"), "macOS alert needs")
+    # Without the MACOS_CI switch a skipped test job would close an open alert issue.
+    equal(
+        "always() && github.event_name == 'schedule' && vars.MACOS_CI == 'on' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'",
+        alert.get("if"),
+        "macOS alert condition",
+    )
+    equal("ubuntu-latest", alert.get("runs-on"), "macOS alert runner label")
+    equal(
+        'bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"',
+        command(step(alert, "Select the host Python")),
+        "macOS alert host Python",
+    )
+    alert_step = step(alert, "File, update or close the macOS nightly failure issue")
+    equal(
+        '"$PYTHON_COMMAND" -B tools/nightly_alert_issue.py macos',
+        command(alert_step),
+        "macOS alert command",
+    )
+    environment = alert_step.get("env", {})
+    equal(
+        "${{ secrets.CI_REPORT_TOKEN }}",
+        environment.get("GITEA_TOKEN"),
+        "macOS alert token",
+    )
+    equal(
+        "test-macos=${{ needs.test-macos.result }}",
+        environment.get("RESULTS"),
+        "macOS alert results",
+    )

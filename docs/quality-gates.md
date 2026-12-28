@@ -414,13 +414,17 @@ successful Linux run.
 
 ### Nightly macOS tests
 
-`.gitea/workflows/macos-tests.yml` holds one job, `Test (macOS)` on `macos-latest`, which runs
+`.gitea/workflows/macos-tests.yml` holds the test job `Test (macOS)` on `macos-latest`, which runs
 `scripts/run-tests-macos.sh` (every test but `DumpFile`) and then `scripts/run-tests-macos.sh --dump-file`. It measures no
 coverage. It runs on a nightly schedule and on manual dispatch only: a `pull_request` or `push` trigger would post a
 status that branch protection requires, so an offline macOS runner or a red macOS run would block every pull request
-(`tools/check_workflow.py` pins the triggers). The job is opt-in: it runs only while the repository variable `MACOS_CI`
-is `on`, and is otherwise skipped, needing no runner. `NIGHTLY_CI` set to `off` also skips its scheduled runs. The
-`nightly-alert` job of `test.yml` does not see its result, so a failure shows only as a red `macos-tests` run.
+(`tools/check_workflow.py` pins the triggers). The test job is opt-in: it runs only while the repository variable `MACOS_CI`
+is `on`, and is otherwise skipped, needing no runner. `NIGHTLY_CI` set to `off` also skips its scheduled runs.
+
+The workflow's second job, `macos-alert` on `ubuntu-latest`, runs after every scheduled run on main while `MACOS_CI` is
+`on` and `NIGHTLY_CI` is not `off`. When `Test (macOS)` failed or was cancelled, `tools/nightly_alert_issue.py macos`
+files the issue "Nightly macOS test run failed" with the run link, or comments on it when it is already open; a passing
+run comments on the open issue and closes it. It uses `CI_REPORT_TOKEN`.
 
 ### Nightly switch
 

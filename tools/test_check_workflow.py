@@ -359,6 +359,41 @@ class WorkflowTests(unittest.TestCase):
                     any("macOS triggers" in failure for failure in failures), failures
                 )
 
+    def test_the_macos_alert_is_pinned(self):
+        def drop_switch(jobs):
+            alert = jobs["macos-alert"]
+            alert["if"] = alert["if"].replace("vars.MACOS_CI == 'on' && ", "")
+
+        def alert_step(jobs):
+            return tool.step(
+                jobs["macos-alert"],
+                "File, update or close the macOS nightly failure issue",
+            )
+
+        mutations = (
+            ("macOS jobs", lambda jobs: jobs.pop("macos-alert")),
+            ("macOS alert condition", drop_switch),
+            ("macOS alert needs", lambda jobs: jobs["macos-alert"].pop("needs")),
+            (
+                "macOS alert runner label",
+                lambda jobs: jobs["macos-alert"].update({"runs-on": "macos-latest"}),
+            ),
+            (
+                "macOS alert command",
+                lambda jobs: alert_step(jobs).update(
+                    {"run": "python3 -B tools/nightly_alert_issue.py"}
+                ),
+            ),
+        )
+        for expected, mutate in mutations:
+            with self.subTest(expected=expected):
+                mutated = copy.deepcopy(self.macos_workflow)
+                mutate(mutated["jobs"])
+                failures = self.check(macos_workflow=mutated)
+                self.assertTrue(
+                    any(expected in failure for failure in failures), failures
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
