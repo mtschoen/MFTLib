@@ -112,7 +112,7 @@ public sealed partial class FileIndex
         public SemaphoreSlim WriteGate { get; } = new(1, 1);
 
         /// <summary>
-        ///     The root's queued or running recovery, or none. A manual rescan, a consumer start, a
+        ///     The root's queued or running recovery, or none. A manual rescan, a fresh watch start, a
         ///     stop, or disposal clears it; a recovery acts only while it is still this ticket.
         /// </summary>
         public RecoveryTicket? Recovery;

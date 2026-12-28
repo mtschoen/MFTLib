@@ -11,11 +11,11 @@ public sealed partial class FileIndex
         ///     instance and the block it owned, which a volume arrival revalidates before it revives
         ///     the recovery.
         /// </summary>
-        sealed record AbsentRecovery(WatchInstance FailedInstance, RootBlock FailedBlock);
+        sealed record AbsentRecovery(WatchInstance FailedInstance, RootBlock FailedBlock, bool HasProvenCheckpointLoss);
 
         /// <summary>
         ///     The root's recovery that gave up on an absent volume, until an arrival revives it or a
-        ///     stop, start, rescan or disposal clears it. Guarded by <see cref="StateLock" />.
+        ///     stop, fresh watch start, rescan or disposal clears it. Guarded by <see cref="StateLock" />.
         /// </summary>
         AbsentRecovery? _absentRecovery;
 
@@ -103,7 +103,7 @@ public sealed partial class FileIndex
                 return null;
             }
 
-            var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock);
+            var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock, absent.HasProvenCheckpointLoss);
             NoteWatchChangeLocked();
             return revived;
         }

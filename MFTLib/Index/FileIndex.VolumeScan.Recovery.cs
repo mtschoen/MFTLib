@@ -20,7 +20,7 @@ public sealed partial class FileIndex
         readonly HashSet<Task> _recoveryCompletions = [];
 
         /// <summary>
-        ///     Clears the root's recovery ticket, which a manual rescan, a consumer start, a stop, or
+        ///     Clears the root's recovery ticket, which a manual rescan, a fresh watch start, a stop, or
         ///     disposal supersedes, and any recovery that gave up on an absent volume, which an arrival
         ///     would otherwise revive. A recovery already past its revalidation keeps running, and its
         ///     failure is then no longer reported, since the ticket is not the root's any more. The
@@ -53,9 +53,9 @@ public sealed partial class FileIndex
         ///     for. The caller holds <see cref="StateLock" />, notes the change in the same section, and starts
         ///     the recovery once it has released the lock.
         /// </summary>
-        RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block)
+        RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block, bool hasProvenCheckpointLoss)
         {
-            var ticket = new RecoveryTicket(instance, block, ClosingToken);
+            var ticket = new RecoveryTicket(instance, block, hasProvenCheckpointLoss, ClosingToken);
             Recovery = ticket;
             _recoveryPhase = RecoveryState.Recovering;
             _recoveryCompletions.Add(ticket.Completion);
@@ -85,7 +85,7 @@ public sealed partial class FileIndex
         ///     rescan body with the gate held. A rescan that fails while the volume is absent is
         ///     retried after each of <see cref="RecoveryRetryDelays" />, with the gate released
         ///     during the wait and the root still <see cref="WatchState.Recovering" />; a stop,
-        ///     start or rescan, or disposal, ends the wait at once. A rescan that produces no block
+        ///     fresh watch start, rescan, or disposal ends the wait at once. A rescan that produces no block
         ///     while the volume reads ready is re-attempted at once, once per recovery, without using
         ///     a retry, since a volume that came back after the scan failed reads ready too. A
         ///     recovery that fails any other way, fails that re-attempt with the volume still ready,
@@ -209,7 +209,7 @@ public sealed partial class FileIndex
         ///     ends the pause at once when it reads ready; while it still reads not ready the pause
         ///     keeps its original deadline, since an interface can arrive before its drive letter
         ///     mounts. Returns false when disposal or a stop, start or rescan of the root ended the
-        ///     recovery first.
+        ///     recovery first. A refused start does not end the wait.
         /// </summary>
         async Task<bool> WaitForRecoveryRetryAsync(RecoveryTicket ticket, TimeSpan delay)
         {
@@ -243,7 +243,7 @@ public sealed partial class FileIndex
         ///     still the root's, its instance is still the root's current faulted watch, the block
         ///     that instance was armed from is still published, the watch is still requested, and the
         ///     index is not being disposed. An eligible recovery yields to an awaited consumer start
-        ///     unless the published checkpoint is unresumable.
+        ///     unless the published checkpoint is unresumable or the failed watch proved checkpoint loss.
         /// </summary>
         (bool Eligible, Task? PendingConsumerStart) RevalidateRecovery(RecoveryTicket ticket)
         {
@@ -256,7 +256,8 @@ public sealed partial class FileIndex
                 {
                     return (false, null);
                 }
-                return (true, !HasUnresumableCheckpointLocked && _consumerStart is { } start && IsAwaitedLocked(start)
+                return (true, !HasUnresumableCheckpointLocked && !ticket.HasProvenCheckpointLoss &&
+                    _consumerStart is { } start && IsAwaitedLocked(start)
                     ? start.Task
                     : null);
             }
@@ -323,7 +324,8 @@ public sealed partial class FileIndex
                         arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                         if (gaveUpOnAbsentVolume || arrivalPending)
                         {
-                            _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock);
+                            _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock,
+                                ticket.HasProvenCheckpointLoss);
                         }
                     }
                     NoteWatchChangeLocked(reported);

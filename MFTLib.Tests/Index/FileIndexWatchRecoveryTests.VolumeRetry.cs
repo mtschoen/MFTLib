@@ -187,6 +187,45 @@ public partial class FileIndexWatchRecoveryTests
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "Start takes the free gate during the retry pause")]
+    [DataRow(true, DisplayName = "Start queues behind the failing recovery scan")]
+    public async Task RefusedStartOverLostPublication_PreservesRetry(bool queueBehindScan)
+    {
+        using var harness = await WatchHarness.StartedAsync('T', Token);
+        var secondScan = queueBehindScan ? harness.TrackGate() : null;
+        harness.ScriptScans('T', Lost('T'), new WatchHarnessScan(Failure: new IOException("T was detached"), Hold: secondScan));
+        harness.SetVolumeAbsent('T', absent: true);
+        harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
+        await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T').WaitAsync(Token);
+        var recovery = harness.WaitForRecoveryAsync('T');
+        var pause = harness.Clock.WaitForPauseAsync(Token);
+        await (secondScan?.Entered ?? pause).WaitAsync(Token);
+
+        var producedBefore = harness.ProductionCount('T');
+        var start = harness.Index.StartWatchingAsync(Token);
+        secondScan?.Release();
+        await RootResultAssertions.FailureAsync<InvalidOperationException>(() => start.WaitAsync(Token));
+
+        Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State);
+        Assert.IsTrue(harness.Index.TryGetRecoveryCompletionForTest(out var retained));
+        Assert.AreSame(recovery, retained);
+        Assert.IsTrue(harness.ArrivalRegistration.IsHeld);
+        await pause.WaitAsync(Token);
+
+        harness.SetVolumeAbsent('T', absent: false);
+        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        await recovery.WaitAsync(Token);
+
+        Assert.AreEqual(producedBefore + 1, harness.ProductionCount('T'));
+        Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
+        Assert.AreEqual(0, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
+        Assert.HasCount(2, harness.Source.TargetsFor('T'));
+        Assert.AreSequenceEqual([WatchFaultKind.Volume, WatchFaultKind.CatchUpLost], FaultKinds(harness, 'T'));
+        await harness.Source.WatchFor('T').PublishCaughtUpAsync(Token);
+        Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);
+    }
+
+    [TestMethod]
     public async Task PendingStartDuringRetryPauseAfterOwnCatchUpLossPublication_DoesNotYieldAndRecovers()
     {
         using var harness = await WatchHarness.StartedAsync('T', Token);

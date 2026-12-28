@@ -13,7 +13,9 @@ namespace MFTLib.Tests.Index;
 public partial class FileIndexWatchRecoveryTests
 {
     [TestMethod]
-    public async Task ArrivalAfterExhaustionOverOwnLostPublication_RevivesAgainstTheRetargetedBlock()
+    [DataRow(false, DisplayName = "Arrival revives recovery against its retargeted block")]
+    [DataRow(true, DisplayName = "A refused start preserves standing arrival revival")]
+    public async Task ArrivalAfterExhaustionOverOwnLostPublication_RevivesAgainstTheRetargetedBlock(bool tryStart)
     {
         using var harness = new WatchHarness('T');
         await harness.IndexFor('T').StartWatchingAsync(Token);
@@ -35,6 +37,13 @@ public partial class FileIndexWatchRecoveryTests
             "the recovery published its lost block before the volume went away");
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
         Assert.IsTrue(harness.ArrivalRegistration.IsHeld, "the exhausted recovery keeps listening for its volume");
+
+        if (tryStart)
+        {
+            await RootResultAssertions.FailureAsync<InvalidOperationException>(
+                () => harness.Index.StartWatchingAsync(Token).WaitAsync(Token));
+            Assert.IsTrue(harness.ArrivalRegistration.IsHeld, "the refused start leaves standing revival in place");
+        }
 
         harness.SetVolumeAbsent('T', absent: false);
         harness.RaiseVolumeArrival();

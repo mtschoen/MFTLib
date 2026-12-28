@@ -16,10 +16,12 @@ public sealed partial class FileIndex
         readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         readonly CancellationTokenRegistration _disposalLink;
 
-        public RecoveryTicket(WatchInstance failedInstance, RootBlock failedBlock, CancellationToken disposalToken)
+        public RecoveryTicket(WatchInstance failedInstance, RootBlock failedBlock, bool hasProvenCheckpointLoss,
+            CancellationToken disposalToken)
         {
             FailedInstance = failedInstance;
             FailedBlock = failedBlock;
+            HasProvenCheckpointLoss = hasProvenCheckpointLoss;
 
             // Linked by hand, as WatchInstance links its start: the link is removed when the
             // recovery ends without disposing the source, which disposal may still be cancelling.
@@ -36,6 +38,9 @@ public sealed partial class FileIndex
         /// </summary>
         public RootBlock FailedBlock { get; set; }
 
+        /// <summary>Whether the fault that queued this recovery proved a live-watch checkpoint loss.</summary>
+        public bool HasProvenCheckpointLoss { get; }
+
         /// <summary>Cancelled by the index's disposal; never disposed.</summary>
         public CancellationTokenSource Cancellation { get; } = new();
 
@@ -43,7 +48,7 @@ public sealed partial class FileIndex
 
         readonly TaskCompletionSource _superseded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>Completes when a stop, start, rescan or disposal clears this ticket from its root.</summary>
+        /// <summary>Completes when a stop, fresh watch start, rescan or disposal clears this ticket from its root.</summary>
         public Task Superseded => _superseded.Task;
 
         public void MarkSuperseded() => _superseded.TrySetResult();

@@ -88,7 +88,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replacement commit in that window wins, and the fault is dropped with the watch. A start in that window does not
       join the ended watch: it waits for the fault to settle and the watch to drain, then runs its own attempt.
       Automatic recovery yields the lifecycle gate to an admitted start with a waiter unless the published checkpoint
-      is unresumable, rechecks eligibility if every caller cancels before the start takes the gate, and is superseded
+      is unresumable or the fault that queued recovery proved a `LiveWatch` checkpoint loss. It rechecks eligibility
+      if every caller cancels before the start takes the gate, and is superseded
       when a consumer start registers after draining the ended watch. A check that throws reports no loss and changes
       nothing else about the fault. The fault,
       its `LiveWatch` checkpoint loss and its recovery ticket (`Recovering`) are then recorded in one state-lock section,
@@ -99,8 +100,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       restarts the root. A recovery rescan that produces no block while the volume reads not ready
       (detached, replugged or remounting) is retried after pauses of 1, 2, 4, 8 and 15 seconds
       on the index's `TimeProvider`, about 30 seconds in all; the root reads `Recovering` throughout,
-      the lifecycle gate is released during each pause, and a stop, start, rescan or disposal ends
-      the pause and abandons the remaining retries. A rescan that produces no block while the volume
+      the lifecycle gate is released during each pause, and a stop, fresh watch start, rescan or disposal ends
+      the pause and abandons the remaining retries. A start refused over an unresumable checkpoint leaves
+      the pause and retries in place. A rescan that produces no block while the volume
       reads ready is re-attempted at once, with no pause and without using a retry, once per
       recovery, since a volume that came back after the scan failed reads ready too; a second such
       failure stands. Any other recovery scan failure and a failure of the last retry do not retry,
@@ -121,8 +123,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       and runs the same retry schedule, while the faulted watch and its block are still the root's
       and the watch is still requested; an arrival that lands while a recovery whose last rescan
       produced no block is ending revives it the same way as soon as it ends, never lost between
-      them. A stop, start, rescan or disposal clears that standing
-      revival, and wins over a revived recovery as over any other. A root has at most one recovery,
+      them. A stop, fresh watch start, rescan or disposal clears that standing
+      revival, and wins over a revived recovery as over any other. A start refused over an unresumable
+      checkpoint leaves the revival in place. A root has at most one recovery,
       and an arrival during it only wakes its pauses, so repeated arrivals never overlap recoveries.
       A platform that refuses the registration is reported once per recovery to
       `FileIndexOptions.Diagnostics`, and recovery then retries on its schedule only.
@@ -152,7 +155,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       recovery pausing between scans in place. That check reads each pending start's cancellation token and its view's
       disposed flag under the state lock rather than waiting for cancellation or disposal cleanup to remove the entry.
       An attempt that got past that check runs on for the request even when
-      its last caller then cancels, and supersedes a recovery as any fresh start does. The scan's watch is wanted exactly
+      its last caller then cancels, and supersedes recovery if it proceeds to start a watch. The scan's watch is wanted exactly
       while its request map is nonempty. A start that reaches insertion after its view was disposed fails with
       `OperationCanceledException` and records nothing. A second start joins readiness without another source call and
       adds to the request's pending starts. An attempt can be joined only until its readiness is decided: the

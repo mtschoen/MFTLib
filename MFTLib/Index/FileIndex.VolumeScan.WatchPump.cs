@@ -290,7 +290,7 @@ public sealed partial class FileIndex
                     }
                     else if (recovers && IsRecoveryEligibleLocked(instance, instance.ArmedBlock))
                     {
-                        recovery = InstallRecoveryLocked(instance, instance.ArmedBlock);
+                        recovery = InstallRecoveryLocked(instance, instance.ArmedBlock, hasProvenCheckpointLoss: loss is not null);
                     }
 
                     RecordFaultLocked(reported);

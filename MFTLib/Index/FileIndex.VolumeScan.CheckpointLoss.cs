@@ -88,12 +88,12 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Records a refused start the way any other start failure is reported, through
-        ///     <see cref="RootWatchStatus.FailureMessage" /> and a faulted
-        ///     <see cref="RootWatchStatus.State" />. Like a start whose source threw, the refusal
-        ///     leaves the existing watch request in place and faults any restart-pending wait. A rescan whose
-        ///     catch-up holds writes a fresh cursor, which clears the root's unresumable checkpoint fact
-        ///     and this refusal, and then starts the requested watch. The caller holds
+        ///     Records a refused start through <see cref="RootWatchStatus.FailureMessage" /> while
+        ///     preserving an active automatic recovery's <see cref="WatchState.Recovering" /> state (and
+        ///     reporting <see cref="WatchState.Faulted" /> otherwise). Like a start whose source threw, the
+        ///     refusal leaves the existing watch request in place and faults any restart-pending wait. A
+        ///     rescan whose catch-up holds writes a fresh cursor, which clears the root's unresumable
+        ///     checkpoint fact and this refusal, and then starts the requested watch. The caller holds
         ///     <see cref="StateLock" />.
         /// </summary>
         void RecordRefusedStartLocked(InvalidOperationException failure)

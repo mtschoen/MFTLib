@@ -213,11 +213,6 @@ public sealed partial class FileIndex
                         return null;
                     }
 
-                    if (recovery is null && (Recovery is not null || _absentRecovery is not null))
-                    {
-                        ClearRecoveryLocked();
-                    }
-
                     if (FindWatchableRootBlockLocked() is not { } armedBlock)
                     {
                         var noBlockFailure = StartWithoutWatchableBlockFailure();
@@ -240,6 +235,11 @@ public sealed partial class FileIndex
                     {
                         DetachConsumerStartLocked(consumerStart);
                         return null;
+                    }
+
+                    if (recovery is null && (Recovery is not null || _absentRecovery is not null))
+                    {
+                        ClearRecoveryLocked();
                     }
 
                     // An ended watch whose fault is not settled yet settles it before it drains, so it is
