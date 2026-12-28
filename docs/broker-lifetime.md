@@ -263,15 +263,21 @@ shape, like an unknown outcome, is malformed (`InvalidDataException`). The index
 
 Before writing a batch, the host looks up each distinct (record number, sequence number) whose entries carry
 `USN_REASON_HARD_LINK_CHANGE`, once per batch and in ascending record order, through
-`IVolumeAccess.ReadFileNames`: `NativeMftRecordReader.ReadFileNames` over a volume handle opened for that call,
-with `MftInlineKindFileName` requests to the same native record reader an inline content read uses. A returned answer is
+`IVolumeAccess.OpenFileNameLookup`, using `MftInlineKindFileName` requests. A replay to the tip sampled at
+`StartWatch` lazily opens one lookup volume at its first filtered hard-link batch whose entries all precede
+the sampled tip and reuses it for subsequent below-tip batches. Any batch containing a filtered entry at or
+above the sampled tip releases the held handle first and opens a fresh lookup volume for that batch; otherwise
+the held handle is released before `CaughtUp` or when the watch ends. After catch-up, each hard-link batch
+owns its own lookup volume. Every batch opens and disposes a fresh native reader on its lookup handle, so it
+discovers the MFT layout anew. Journal query and enumeration handles have their own lifetimes. A returned answer is
 the name and parent a scan gives the file (`MftInlineKind` in `MFTLibNative/mft_api.h`); a free or reused
 record is `Superseded`; any other shape, including a nonresident `$ATTRIBUTE_LIST` and a failed extension read, is
 `Unreadable`. No serial is checked: the files are the ones the same volume's journal just reported. The lookup parses
 nothing and takes no part in the parse-thread budget. It runs while the batch's `Processing` step (`journal batch`) is
 published and republishes it per answer, so the 30-second processing limit measures the time between answers. A lookup
 that throws is logged to broker diagnostics with its message, never classified, and leaves every file it did not
-answer `Unreadable`; the watch continues. A batch whose entries carry no hard-link change makes no lookup. A 64 KiB
+answer `Unreadable`. The watch releases any failed lookup and continues with the next batch. A batch whose
+filtered entries carry no hard-link change makes no lookup. A 64 KiB
 journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECORD_V2` is at least 64 bytes), and an answer is at most 533 bytes
 (23 fixed bytes, including the 4-byte name length, plus 255 UTF-16 units), so the file names add at most about 546 KB to a frame.
 

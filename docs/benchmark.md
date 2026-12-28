@@ -46,6 +46,16 @@ The `native-parse-timings` block exposes the native-total median as `Median:` in
 
 `Benchmark.exe index-growth --synthetic N [--iterations K]` measures the pause a watch growth costs on a synthetic MFT block of N rows with the volume plan, phase by phase, and a burst of creates through the journal apply path. It is reported, not part of the release comparison set. See [the measurement procedure and results](index-format.md#measuring-watch-growth).
 
+## Journal catch-up
+
+`Benchmark.exe index-catch-up --synthetic N [--iterations K]` compares a cold index scan with replay of N
+journal records (1 to 1,000,000; K defaults to 3). Each sample builds a persistent index in an empty temporary
+cache from prepared scan records, then starts the production broker watch with one hard-link record per
+512-record batch (including the last partial batch). Journal and lookup I/O are scripted. The replay timer
+ends when the index consumes `CaughtUp`; fixture generation, final cursor and name checks, and cleanup are
+outside the timer. The command reports counts, both medians, and replay records per second. These are
+in-process transport, resolution and apply timings; they do not measure physical NTFS reads or volume-open latency.
+
 ## Name storage and write transfer
 
 `Benchmark.exe index-storage --synthetic N` measures name storage ([measurement procedure](index-format.md#measuring-name-storage)). `Benchmark.exe index-write --synthetic N --iterations K --unique-names U` isolates the transfer cost of the block writer ([measurement procedure](index-format.md#separating-completion-from-row-consumption)). Neither is part of the release comparison set.

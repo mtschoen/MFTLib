@@ -25,6 +25,7 @@ sealed class ScriptedVolumeAccess : IVolumeAccess
     /// <summary>Answers a watch's file name lookups; by default every lookup throws, so its files read as unresolved.</summary>
     internal Action<VolumeKey, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken> FileNameRead
     { get; init; } = UnsupportedFileNameRead;
+    internal Func<VolumeKey, CancellationToken, IFileNameLookup>? FileNameLookup { get; init; }
 
     /// <summary>Runs as a scan opens, with the serial the caller asked to be checked; a throw refuses the scan as a serial mismatch would.</summary>
     internal Action<VolumeKey, ulong>? ScanOpened { get; init; }
@@ -83,12 +84,20 @@ sealed class ScriptedVolumeAccess : IVolumeAccess
     public void ReadInlineContent(VolumeKey volume, ulong expectedVolumeSerial,
         ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken) =>
         InlineContentRead(volume, expectedVolumeSerial, requests, sink, cancellationToken);
-    public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
-        CancellationToken cancellationToken) => FileNameRead(volume, requests, sink, cancellationToken);
+    public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken) =>
+        FileNameLookup?.Invoke(volume, cancellationToken) ?? new ScriptedFileNameLookup(this, volume);
     public UsnJournalGrowthResult GrowUsnJournal(
         VolumeKey volume,
         long maximumSize,
         long allocationDelta,
         bool allowAboveMaximumRecommendedSize) =>
         JournalGrow(volume, maximumSize, allocationDelta, allowAboveMaximumRecommendedSize);
+
+    sealed class ScriptedFileNameLookup(ScriptedVolumeAccess source, VolumeKey volume) : IFileNameLookup
+    {
+        public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
+            CancellationToken cancellationToken) => source.FileNameRead(volume, requests, sink, cancellationToken);
+
+        public void Dispose() { }
+    }
 }

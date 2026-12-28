@@ -46,6 +46,7 @@ sealed partial class JournalBrokerHost
     {
         var volume = channel.Volume;
         var yieldedAny = false;
+        IFileNameLookup? catchUpLookup = null;
         try
         {
             // One journal query both bounds the backlog and resolves a sentinel start to the tip.
@@ -82,7 +83,15 @@ sealed partial class JournalBrokerHost
                 var filtered = logFilter?.Filter(volume, entries) ?? entries;
                 if (filtered.Length > 0)
                 {
-                    var fileNames = ResolveLinkChanges(channel, filtered, cancellationToken);
+                    var crossesTip = !caughtUpReported && HasEntryAtOrAboveTip(filtered, cursor, tip);
+                    if (crossesTip)
+                    {
+                        catchUpLookup?.Dispose();
+                        catchUpLookup = null;
+                    }
+
+                    var fileNames = ResolveLinkChanges(channel, filtered, !caughtUpReported && !crossesTip,
+                        ref catchUpLookup, cancellationToken);
                     await channel.Pipe.WriteFrameAsync(
                         new JournalBatchFrame(cursor, filtered, fileNames),
                         cancellationToken).ConfigureAwait(false);
@@ -90,6 +99,8 @@ sealed partial class JournalBrokerHost
 
                 if (!caughtUpReported && ReachedTip(cursor, tip))
                 {
+                    catchUpLookup?.Dispose();
+                    catchUpLookup = null;
                     await channel.Pipe.WriteFrameAsync(new CaughtUpFrame(), cancellationToken)
                         .ConfigureAwait(false);
                     caughtUpReported = true;
@@ -106,11 +117,18 @@ sealed partial class JournalBrokerHost
             await WriteChannelErrorAsync(channel, DescribeWatchFailure(volume, since, yieldedAny, exception),
                 cancellationToken).ConfigureAwait(false);
         }
+        finally
+        {
+            catchUpLookup?.Dispose();
+        }
     }
 
     // USN offsets from different journal generations are not comparable.
     static bool ReachedTip(UsnJournalCursor cursor, UsnJournalCursor tip) =>
         cursor.JournalIdentifier == tip.JournalIdentifier && cursor.NextUsn >= tip.NextUsn;
+
+    static bool HasEntryAtOrAboveTip(UsnJournalEntry[] entries, UsnJournalCursor cursor, UsnJournalCursor tip) =>
+        cursor.JournalIdentifier == tip.JournalIdentifier && entries.Any(entry => entry.Usn >= tip.NextUsn);
 
     // A failed cached-cursor startup gets rescan wording only when the journal now proves that
     // position is lost. Unknown journal state preserves the original error, as do sentinel starts

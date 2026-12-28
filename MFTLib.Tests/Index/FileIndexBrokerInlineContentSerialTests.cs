@@ -70,26 +70,28 @@ public sealed class FileIndexBrokerInlineContentSerialTests
     }
 
     [TestMethod]
+    [DataRow(true, DisplayName = "valid native layout")]
+    [DataRow(false, DisplayName = "volume opened but native reader setup fails")]
     [OSCondition(OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
-    public async Task ReadFileNames_ResolvesHardLinkChangesFromTheOpenedVolume()
+    public async Task ReadFileNames_ClosesTheOpenedVolumeEvenWhenReaderSetupFails(bool validLayout)
     {
-        using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(MftDumpFixture.Standard()));
+        using var volume = NativeTestHooks.OpenMemoryVolume(validLayout
+            ? SyntheticNtfsImage.Build(MftDumpFixture.Standard()) : new byte[8192]);
         var volumeHandle = volume.Handle;
         FileUtilities.Hooks._getVolumeHandle = _ => volumeHandle;
 
-        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
-        {
-            ReadFileNames = LiveVolumeAccess.Instance.ReadFileNames
-        });
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, tip: new(7, 110),
+            seams: new ScriptedBrokerSeams
+            {
+                OpenFileNameLookup = LiveVolumeAccess.Instance.OpenFileNameLookup
+            });
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
         await using var watch = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         await using var reader = watch.ReadAsync(token).GetAsyncEnumerator(token);
         var run = await harness.Watch('C').RunAsync(1);
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
-
         var timestamp = new DateTime(2026, 11, 18, 6, 0, 0, DateTimeKind.Utc);
         run.Push([
             new UsnJournalEntry(new UsnJournalEntryOptions
@@ -118,10 +120,16 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
         var batch = await WatchReads.NextBatchAsync(reader, token);
 
-        CollectionAssert.AreEqual(new[]
+        if (!validLayout)
         {
-            new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"),
-            new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt")
-        }, batch.FileNames.ToArray());
+            Assert.IsTrue(volumeHandle.IsClosed, "A failed reader open releases the lookup volume before writing the batch.");
+        }
+        FileNameResolution[] expected = validLayout
+            ? [new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"),
+                new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt")]
+            : [FileNameResolution.Unreadable(7, 1), FileNameResolution.Unreadable(9, 1)];
+        CollectionAssert.AreEqual(expected, batch.FileNames.ToArray());
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+        Assert.IsTrue(volumeHandle.IsClosed);
     }
 }

@@ -45,6 +45,7 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
                 JournalRead = seams.ReadJournal ?? ((_, since, _) => ([], since)),
                 JournalWatch = (volume, since, operation, token) => Watch(volume.Letter).RunAsync(since, operation, token),
                 FileNameRead = seams.ReadFileNames ?? ScriptedVolumeAccess.UnsupportedFileNameRead,
+                FileNameLookup = seams.OpenFileNameLookup,
                 VolumeInformation = _ => new NtfsVolumeInformation(1024 * 100, 1024)
             },
             seams.HostClock ?? new FakeTimeProvider(),
@@ -148,6 +149,8 @@ sealed record ScriptedBrokerSeams
         get;
         init;
     }
+
+    public Func<VolumeKey, CancellationToken, IFileNameLookup>? OpenFileNameLookup { get; init; }
 
     /// <summary>The host's clock; null reads the system clock.</summary>
     public TimeProvider? HostClock { get; init; }

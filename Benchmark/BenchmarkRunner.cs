@@ -31,6 +31,7 @@ public partial class BenchmarkRunner
         ("index-pipeline", (runner, arguments) => runner.RunIndexPipelineAsync(arguments)),
         ("index-write", (runner, arguments) => runner.RunIndexWriteAsync(arguments)),
         ("index-growth", (runner, arguments) => runner.RunIndexGrowthAsync(arguments)),
+        ("index-catch-up", (runner, arguments) => runner.RunIndexCatchUpAsync(arguments)),
         ("compare", (runner, arguments) => Task.FromResult(runner.RunCompare(arguments))),
         ("native-timings", (runner, arguments) => runner.RunNativeTimingsAsync(arguments)),
         ("directory-walk", (runner, arguments) => runner.RunDirectoryWalkAsync(arguments)),

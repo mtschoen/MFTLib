@@ -59,16 +59,29 @@ sealed class LiveVolumeAccess : IVolumeAccess
         reader.ReadContent(requests.Span, sink, cancellationToken);
     }
 
-    // Opens the volume, reads the name and parent of the requested records through the native reader and closes the
-    // volume. No serial is checked: the caller asks about files the same volume's journal just reported.
+    // No serial is checked: the caller asks about files the same volume's journal just reported.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests,
-        MftRecordReadSink sink, CancellationToken cancellationToken)
+    public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var mftVolume = MftVolume.Open(volume);
-        using var reader = mftVolume.OpenMftRecordReader();
-        reader.ReadFileNames(requests.Span, sink, cancellationToken);
+        return new VolumeFileNameLookup(volume);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    sealed class VolumeFileNameLookup(VolumeKey volume) : IFileNameLookup
+    {
+        readonly MftVolume _volume = MftVolume.Open(volume);
+
+        public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // The reader snapshots the MFT runs and record count. Refresh both for each batch.
+            using var reader = _volume.OpenMftRecordReader();
+            reader.ReadFileNames(requests.Span, sink, cancellationToken);
+        }
+
+        public void Dispose() => _volume.Dispose();
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

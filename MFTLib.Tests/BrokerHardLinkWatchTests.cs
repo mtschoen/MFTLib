@@ -72,18 +72,134 @@ public sealed class BrokerHardLinkWatchTests
     public async Task Host_BatchWithoutHardLinkChanges_LooksNothingUp()
     {
         var lookups = new int[1];
-        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, seams: new ScriptedBrokerSeams
-        {
-            ReadFileNames = (_, _, _, _) => Interlocked.Increment(ref lookups[0])
-        });
-        var (reader, run) = await StartReadingAsync(harness);
+        await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, tip: new(7, 110),
+            seams: new ScriptedBrokerSeams
+            {
+                OpenFileNameLookup = (_, _) =>
+                {
+                    Interlocked.Increment(ref lookups[0]);
+                    throw new InvalidOperationException("A plain batch does not need the MFT.");
+                }
+            });
+        var (reader, run) = await StartReadingAsync(harness, alreadyCaughtUp: false);
         await using var _ = reader.ConfigureAwait(false);
 
         run.Push(40, "plain.txt", nextUsn: 110);
         var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
 
         Assert.IsEmpty(batch.FileNames);
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
         Assert.AreEqual(0, Volatile.Read(ref lookups[0]));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "catch-up journal read faults")]
+    [DataRow(false, DisplayName = "client disconnects mid-catch-up")]
+    public async Task Host_WatchEndsBeforeTip_ReleasesLookupAndNextWatchOpensItsOwn(bool fault)
+    {
+        var token = TestContext.CancellationToken;
+        var lookups = new ConcurrentQueue<ObservedLookup>();
+        await using var harness = new ScriptedWatchBrokerHarness(token, tip: new(7, 130),
+            seams: new ScriptedBrokerSeams
+            {
+                OpenFileNameLookup = (_, _) =>
+                {
+                    var lookup = new ObservedLookup();
+                    lookups.Enqueue(lookup);
+                    return lookup;
+                }
+            });
+        var entry = Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange);
+        var (reader, run) = await StartReadingAsync(harness, alreadyCaughtUp: false);
+        ObservedLookup original;
+        await using (reader.ConfigureAwait(false))
+        {
+            run.Push([entry], nextUsn: 110);
+            await WatchReads.NextBatchAsync(reader, token);
+            original = lookups.Single();
+            Assert.IsFalse(original.Closed.IsCompleted, "The catch-up still owns its lookup.");
+            if (fault)
+            {
+                run.Fail(new IOException("journal read failed"));
+                var exception = await Assert.ThrowsExactlyAsync<VolumeWatchFaultException>(
+                    () => reader.MoveNextAsync().AsTask());
+                Assert.AreEqual("journal read failed", exception.Message);
+            }
+        }
+        await original.Closed.WaitAsync(token);
+
+        var (nextReader, nextRun) = await StartReadingAsync(harness, alreadyCaughtUp: false, runNumber: 2);
+        await using var nextLifetime = nextReader.ConfigureAwait(false);
+        nextRun.Push([entry], nextUsn: 130);
+        var batch = await WatchReads.NextBatchAsync(nextReader, token);
+        Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
+            NewParentRecord, ChildName), batch.FileNames.Single());
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(nextReader, token));
+        Assert.HasCount(2, lookups);
+        await lookups.Last().Closed.WaitAsync(token);
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "hard-link entry at tip")]
+    [DataRow(false, DisplayName = "hard-link below tip with another entry at tip")]
+    public async Task Host_BatchCrossingTip_ReleasesHeldLookupBeforeOpeningFreshOne(bool hardLinkAtTip)
+    {
+        var token = TestContext.CancellationToken;
+        var lookups = new ConcurrentQueue<ObservedLookup>();
+        var heldClosedBeforeReopen = false;
+        await using var harness = new ScriptedWatchBrokerHarness(token, tip: new(7, 150),
+            seams: new ScriptedBrokerSeams
+            {
+                OpenFileNameLookup = (_, _) =>
+                {
+                    if (lookups.TryPeek(out var existing))
+                    {
+                        heldClosedBeforeReopen = existing.Closed.IsCompleted;
+                    }
+
+                    var lookup = new ObservedLookup();
+                    lookups.Enqueue(lookup);
+                    return lookup;
+                }
+            });
+        var (reader, run) = await StartReadingAsync(harness, alreadyCaughtUp: false);
+        await using var _ = reader.ConfigureAwait(false);
+
+        run.Push([Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 110)], nextUsn: 120);
+        await WatchReads.NextBatchAsync(reader, token);
+        var held = lookups.Single();
+        Assert.IsFalse(held.Closed.IsCompleted, "Below-tip catch-up keeps its lookup open.");
+
+        UsnJournalEntry[] crossingEntries = hardLinkAtTip
+            ? [Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 150)]
+            : [
+                Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 140),
+                Entry(40, RootRecord, "plain.txt", UsnReason.DataExtend, usn: 150)
+            ];
+        run.Push(crossingEntries, nextUsn: 151);
+        var batch = await WatchReads.NextBatchAsync(reader, token);
+        Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
+            NewParentRecord, ChildName), batch.FileNames.Single());
+        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+
+        Assert.HasCount(2, lookups, "The crossing batch opens a fresh lookup.");
+        Assert.IsTrue(heldClosedBeforeReopen, "The held catch-up lookup is disposed before opening the fresh lookup.");
+        await lookups.Last().Closed.WaitAsync(token);
+    }
+
+    sealed class ObservedLookup : IFileNameLookup
+    {
+        readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task Closed => _closed.Task;
+
+        public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
+            CancellationToken cancellationToken)
+        {
+            Assert.IsFalse(Closed.IsCompleted);
+            sink(0, InlineContentOutcome.Returned, NativeName(NewParentRecord, 25, ChildName));
+        }
+
+        public void Dispose() => _closed.SetResult();
     }
 
     /// <summary>A lookup that throws, or answers only part of a batch, leaves the rest unreadable and the watch running.</summary>
@@ -226,14 +342,17 @@ public sealed class BrokerHardLinkWatchTests
     }
 
     static async Task<(IAsyncEnumerator<WatchStreamItem> Reader, ScriptedWatchRun Run)> StartReadingAsync(
-        ScriptedWatchBrokerHarness harness)
+        ScriptedWatchBrokerHarness harness, bool alreadyCaughtUp = true, int runNumber = 1)
     {
         var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource().WatchSource!;
         var token = harness.CancellationToken;
         var handle = await source.StartAsync(new IndexWatchTarget('C', new UsnJournalCursor(7, 100)), token);
         var reader = new DisposingReader(handle, handle.ReadAsync(token).GetAsyncEnumerator(token));
-        var run = await harness.Watch('C').RunAsync(1);
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+        var run = await harness.Watch('C').RunAsync(runNumber);
+        if (alreadyCaughtUp)
+        {
+            Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+        }
         return (reader, run);
     }
 
@@ -247,13 +366,13 @@ public sealed class BrokerHardLinkWatchTests
     }
 
     static UsnJournalEntry Entry(ulong recordNumber, ulong parentRecordNumber, string fileName, UsnReason reason,
-        ushort sequence = ChildSequence, FileAttributes attributes = FileAttributes.Archive) =>
+        ushort sequence = ChildSequence, FileAttributes attributes = FileAttributes.Archive, long usn = 1) =>
         new UsnJournalEntry(new UsnJournalEntryOptions
         {
             RecordNumber = recordNumber,
             ParentRecordNumber = parentRecordNumber,
             SequenceNumber = sequence,
-            Usn = 1,
+            Usn = usn,
             TimestampUtc = ChangeMoment,
             Reason = reason,
             FileAttributes = attributes,

@@ -15,7 +15,7 @@ sealed partial class JournalBrokerHost
     ///     never classified.
     /// </summary>
     FileNameResolution[] ResolveLinkChanges(VolumeChannel channel, UsnJournalEntry[] entries,
-        CancellationToken cancellationToken)
+        bool reuseCatchUpLookup, ref IFileNameLookup? catchUpLookup, CancellationToken cancellationToken)
     {
         var files = entries.Where(entry => (entry.Reason & UsnReason.HardLinkChange) != 0)
             .Select(entry => (entry.RecordNumber, entry.SequenceNumber))
@@ -33,7 +33,11 @@ sealed partial class JournalBrokerHost
             new MftRecordReadRequest(checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
         try
         {
-            _volumeAccess.ReadFileNames(channel.Volume, requests, (requestIndex, outcome, content) =>
+            using var batchLookup = reuseCatchUpLookup ? null :
+                _volumeAccess.OpenFileNameLookup(channel.Volume, cancellationToken);
+            var lookup = batchLookup ?? (catchUpLookup ??=
+                _volumeAccess.OpenFileNameLookup(channel.Volume, cancellationToken));
+            lookup.Read(requests, (requestIndex, outcome, content) =>
             {
                 var (recordNumber, sequenceNumber) = files[requestIndex];
                 answers[requestIndex] = FileNameResolution.FromLookup(recordNumber, sequenceNumber, outcome, content);
@@ -42,6 +46,9 @@ sealed partial class JournalBrokerHost
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            // Leave the next batch free to open its own volume, as it would after a failed single-batch lookup.
+            catchUpLookup?.Dispose();
+            catchUpLookup = null;
             BrokerDiagnostics.Log(channel.Tag,
                 $"File name lookup for {files.Length} hard-link changes failed; they stay unresolved: {exception.Message}");
         }

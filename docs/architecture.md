@@ -79,8 +79,10 @@ for every other shape, including an extension record itself, a nonresident attri
 failed extension read; the broker's watch asks it of hard-link changes
 ([watch protocol](broker-lifetime.md#watch-protocol)).
 
-A volume open reuses the layout discovery of the parse (`LoadVolumeLayout`: boot sector, record 0,
-its attribute list) once and keeps the validated `$MFT` runs as segments; a dump is one segment. A
+A volume reader open reuses the layout discovery of the parse (`LoadVolumeLayout`: boot sector, record 0,
+its attribute list) and keeps the validated `$MFT` runs and record count for that reader; a dump is one segment.
+The broker's watch can keep the volume handle during catch-up, but creates one reader per hard-link batch:
+the journal tip does not prevent the live MFT from growing or moving its runs between reads. A
 read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most
 64 KiB (`kCoalesceGapBytes`) and span at most 8 MiB, so a sparse request reads little of the MFT and
 a dense one reads it in bounded pieces. Each lookup finds a record's segment by a binary search of

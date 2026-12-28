@@ -47,23 +47,24 @@ interface IVolumeAccess
     void ReadInlineContent(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
         MftRecordReadSink sink, CancellationToken cancellationToken);
 
-    /// <summary>
-    ///     Reads the name and parent a scan gives each requested file from the volume's MFT, which needs the same
-    ///     access as a scan. Answers every request exactly once through <paramref name="sink" />, as
-    ///     <see cref="ReadInlineContent" /> does; a returned answer is the 8-byte parent file reference followed by
-    ///     the name's UTF-16 units. The volume is opened for the call and closed before it returns. A watch asks this
-    ///     of the files a journal batch reports a hard-link change for, on the volume whose journal it reads.
-    /// </summary>
-    /// <param name="volume">The volume to read.</param>
-    /// <param name="requests">The requests, ascending by record number.</param>
-    /// <param name="sink">Receives each answer.</param>
-    /// <param name="cancellationToken">Stops the read with <see cref="OperationCanceledException" />.</param>
-    void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
-        CancellationToken cancellationToken);
+    /// <summary>Opens a volume for serial hard-link lookups. The caller owns the returned scope.</summary>
+    IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken);
 
     UsnJournalGrowthResult GrowUsnJournal(
         VolumeKey volume,
         long maximumSize,
         long allocationDelta,
         bool allowAboveMaximumRecommendedSize);
+}
+
+/// <summary>Owns a volume opened for a watch's file name lookups.</summary>
+interface IFileNameLookup : IDisposable
+{
+    /// <summary>
+    ///     Reads the name and parent a scan gives each requested file, using the volume's current MFT layout.
+    ///     Requests are ascending by record number. A returned answer is the 8-byte parent file reference
+    ///     followed by the name's UTF-16 units; answers reach the sink serially on the calling thread.
+    /// </summary>
+    void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
+        CancellationToken cancellationToken);
 }

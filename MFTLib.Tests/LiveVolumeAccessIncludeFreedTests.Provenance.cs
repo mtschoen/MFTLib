@@ -42,8 +42,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
             ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken) =>
             Live.ReadInlineContent(volume, volumeSerial, requests, sink, cancellationToken);
 
-        public void ReadFileNames(VolumeKey volume, ReadOnlyMemory<MftRecordReadRequest> requests,
-            MftRecordReadSink sink, CancellationToken cancellationToken) =>
+        public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken) =>
             throw new AssertFailedException("These tests watch no journal.");
 
         public UsnJournalGrowthResult GrowUsnJournal(VolumeKey volume, long maximumSize, long allocationDelta,
