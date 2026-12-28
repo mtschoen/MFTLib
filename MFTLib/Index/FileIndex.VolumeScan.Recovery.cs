@@ -160,17 +160,41 @@ public sealed partial class FileIndex
         /// <summary>One recovery attempt under the root's lifecycle gate; null when it succeeded or was superseded.</summary>
         async Task<Exception?> RecoverOnceAsync(RecoveryTicket ticket)
         {
-            await LifecycleGate.WaitAsync(ticket.Cancellation.Token).ConfigureAwait(false);
-            try
+            ticket.RescanProducerFailed = false;
+            while (!ticket.Superseded.IsCompleted)
             {
-                ticket.RescanProducerFailed = false;
-                return RevalidateRecovery(ticket)
-                    ? await RecoverWithGateHeldAsync(ticket).ConfigureAwait(false)
-                    : null;
+                Task? pendingConsumerStart;
+                await LifecycleGate.WaitAsync(ticket.Cancellation.Token).ConfigureAwait(false);
+                try
+                {
+                    (var eligible, pendingConsumerStart) = RevalidateRecovery(ticket);
+                    if (!eligible)
+                    {
+                        return null;
+                    }
+                    if (pendingConsumerStart is null)
+                    {
+                        return await RecoverWithGateHeldAsync(ticket).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    LifecycleGate.Release();
+                }
+
+                Hooks.RecoveryYieldedToConsumerStart?.Invoke();
+                await WaitForPendingConsumerStartAsync(ticket, pendingConsumerStart).ConfigureAwait(false);
             }
-            finally
+            return null;
+        }
+
+        static async Task WaitForPendingConsumerStartAsync(RecoveryTicket ticket, Task pendingConsumerStart)
+        {
+            await AwaitQueuedAsync(Task.WhenAny(pendingConsumerStart, ticket.Superseded), ticket.Cancellation.Token)
+                .ConfigureAwait(false);
+            if (pendingConsumerStart.IsFaulted)
             {
-                LifecycleGate.Release();
+                _ = pendingConsumerStart.Exception;
             }
         }
 
@@ -218,16 +242,23 @@ public sealed partial class FileIndex
         ///     The revalidation a recovery runs once it holds the root's lifecycle gate: the ticket is
         ///     still the root's, its instance is still the root's current faulted watch, the block
         ///     that instance was armed from is still published, the watch is still requested, and the
-        ///     index is not being disposed. A recovery that fails any of these ends without scanning.
+        ///     index is not being disposed. An eligible recovery yields to an awaited consumer start
+        ///     unless the published checkpoint is unresumable.
         /// </summary>
-        bool RevalidateRecovery(RecoveryTicket ticket)
+        (bool Eligible, Task? PendingConsumerStart) RevalidateRecovery(RecoveryTicket ticket)
         {
             lock (StateLock)
             {
                 // The ticket's block is read under the lock on every attempt: the recovery's own publication
                 // retargets it.
-                return ReferenceEquals(Recovery, ticket) &&
-                       IsRecoveryEligibleLocked(ticket.FailedInstance, ticket.FailedBlock);
+                if (!ReferenceEquals(Recovery, ticket) ||
+                    !IsRecoveryEligibleLocked(ticket.FailedInstance, ticket.FailedBlock))
+                {
+                    return (false, null);
+                }
+                return (true, !HasUnresumableCheckpointLocked && _consumerStart is { } start && IsAwaitedLocked(start)
+                    ? start.Task
+                    : null);
             }
         }
 

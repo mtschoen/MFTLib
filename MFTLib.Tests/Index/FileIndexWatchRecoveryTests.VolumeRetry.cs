@@ -185,4 +185,41 @@ public partial class FileIndexWatchRecoveryTests
         await harness.WaitForRecoveryAsync('T');
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
     }
+
+    [TestMethod]
+    public async Task PendingStartDuringRetryPauseAfterOwnCatchUpLossPublication_DoesNotYieldAndRecovers()
+    {
+        using var harness = await WatchHarness.StartedAsync('T', Token);
+        var startBeforeGate = harness.TrackGate();
+        var yielded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Index.Hooks.RecoveryYieldedToConsumerStart = () => yielded.TrySetResult();
+        harness.ScriptScans('T', Lost('T'), new WatchHarnessScan(Failure: new IOException("T was detached")));
+        harness.SetVolumeAbsent('T', absent: true);
+        harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
+
+        await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
+        harness.Index.Hooks.ConsumerStartBeforeLifecycleGate = token =>
+        {
+            startBeforeGate.MarkEntered();
+            return startBeforeGate.WaitForReleaseAsync(token);
+        };
+        var start = harness.IndexFor('T').StartWatchingAsync(Token);
+        await startBeforeGate.Entered.WaitAsync(Token);
+
+        harness.SetVolumeAbsent('T', absent: false);
+        var recovery = harness.WaitForRecoveryAsync('T');
+        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        // A recovery that yields on an unresumable checkpoint parks on the consumer start.
+        await Task.WhenAny(yielded.Task, recovery).WaitAsync(Token);
+        startBeforeGate.Release();
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await start.WaitAsync(Token)).Outcome);
+        await recovery.WaitAsync(Token);
+        Assert.IsFalse(yielded.Task.IsCompleted, "recovery does not yield while the published checkpoint is unresumable");
+        Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
+        Assert.AreEqual(0, harness.RootFor('T').Watch.ConsecutiveLostCatchUps);
+        Assert.HasCount(2, harness.Source.TargetsFor('T'));
+        Assert.IsFalse(harness.Faults.Any(fault => fault.Kind == WatchFaultKind.Recovery));
+        await harness.IndexFor('T').StopWatchingAsync(Token);
+    }
 }

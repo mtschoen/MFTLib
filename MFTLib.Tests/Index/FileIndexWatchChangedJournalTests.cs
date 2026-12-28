@@ -1,3 +1,4 @@
+using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -66,6 +67,106 @@ public sealed class FileIndexWatchChangedJournalTests
             Assert.AreEqual(producedBefore, harness.ProductionCount('T'), "the start superseded any recovery");
             Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StopWatchingAsync(Token)).Outcome);
         });
+    }
+
+    [TestMethod]
+    public async Task StartDuringTheJournalCheck_WhenRecoveryReachesGateFirst_YieldsAndStartsWithoutRescan()
+    {
+        using var harness = new WatchHarness('T');
+        var startBeforeGate = harness.TrackGate();
+        var yielded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Index.Hooks.RecoveryYieldedToConsumerStart = () => yielded.TrySetResult();
+        await WhileTheCheckOfAnEndedWatchIsHeldAsync(harness, loseChannel: false, async release =>
+        {
+            var producedBefore = harness.ProductionCount('T');
+            harness.Index.Hooks.ConsumerStartBeforeLifecycleGate = token => ParkAsync(startBeforeGate, token);
+            var start = harness.Index.StartWatchingAsync(Token);
+            await startBeforeGate.Entered.WaitAsync(Token);
+            release();
+            await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T').WaitAsync(Token);
+            var recovery = harness.WaitForRecoveryAsync('T');
+            // A recovery that fails to yield can finish while the start is still parked.
+            await Task.WhenAny(yielded.Task, recovery).WaitAsync(Token);
+            startBeforeGate.Release();
+
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await start.WaitAsync(Token)).Outcome);
+            await recovery.WaitAsync(Token);
+            Assert.AreEqual(producedBefore, harness.ProductionCount('T'));
+            Assert.IsTrue(yielded.Task.IsCompleted);
+            Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
+            Assert.HasCount(2, harness.Source.TargetsFor('T'));
+            Assert.IsFalse(harness.Index.TryGetRecoveryCompletionForTest(out _));
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StopWatchingAsync(Token)).Outcome);
+        });
+    }
+
+    [TestMethod]
+    public async Task StartDuringTheJournalCheck_CancelledAfterRecoveryYielded_LetsRecoveryRestoreWatch()
+    {
+        using var harness = new WatchHarness('T');
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var startBeforeGate = harness.TrackGate();
+        var yielded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Index.Hooks.RecoveryYieldedToConsumerStart = () => yielded.TrySetResult();
+        await WhileTheCheckOfAnEndedWatchIsHeldAsync(harness, loseChannel: false, async release =>
+        {
+            var producedBefore = harness.ProductionCount('T');
+            harness.Index.Hooks.ConsumerStartBeforeLifecycleGate = token => ParkAsync(startBeforeGate, token);
+            var start = harness.Index.StartWatchingAsync(cancellation.Token);
+            await startBeforeGate.Entered.WaitAsync(Token);
+            release();
+            await yielded.Task.WaitAsync(Token);
+
+            await cancellation.CancelAsync();
+            startBeforeGate.Release();
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => start.WaitAsync(Token));
+            await harness.WaitForRecoveryAsync('T').WaitAsync(Token);
+            Assert.AreEqual(producedBefore + 1, harness.ProductionCount('T'));
+            Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
+            Assert.HasCount(2, harness.Source.TargetsFor('T'));
+            await RootResultAssertions.FailureAsync<VolumeWatchFaultException>(() => harness.Index.StopWatchingAsync(Token));
+        });
+    }
+
+    [TestMethod]
+    public async Task StartDuringTheJournalCheck_WhenPrepareRunsBeforeSettlement_ClearsRecoveryAtRegistration()
+    {
+        using var harness = new WatchHarness('T');
+        var recoveryBeforeGate = harness.TrackGate();
+        harness.Index.Hooks.RecoveryBeforeLifecycleGate = token => ParkAsync(recoveryBeforeGate, token);
+        await WhileTheCheckOfAnEndedWatchIsHeldAsync(harness, loseChannel: false, async release =>
+        {
+            var producedBefore = harness.ProductionCount('T');
+            var view = typeof(FileIndex).GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(harness.Index)!;
+            var deliveryLock = (Lock)typeof(FileIndex.IndexView)
+                .GetProperty("DeliveryLock", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
+            var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            harness.Index.Hooks.WatchChangeDeliveryContended = () => prepared.TrySetResult();
+            Task<RootOperationResult> start;
+            lock (deliveryLock)
+            {
+                start = harness.Index.StartWatchingAsync(Token);
+                TestGate.WaitSynchronously(prepared.Task, Token);
+            }
+            release();
+
+            await recoveryBeforeGate.Entered.WaitAsync(Token);
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await start.WaitAsync(Token)).Outcome);
+            Assert.IsFalse(harness.Index.TryGetRecoveryCompletionForTest(out _));
+            Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
+            Assert.HasCount(2, harness.Source.TargetsFor('T'));
+            recoveryBeforeGate.Release();
+            await harness.WaitForRecoveryAsync('T').WaitAsync(Token);
+            Assert.AreEqual(producedBefore, harness.ProductionCount('T'));
+            Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StopWatchingAsync(Token)).Outcome);
+        });
+    }
+
+    static Task ParkAsync(TestGate gate, CancellationToken token)
+    {
+        gate.MarkEntered();
+        return gate.WaitForReleaseAsync(token);
     }
 
     /// <summary>A stop that lands before the fault is settled wins: the fault is dropped with the watch.</summary>

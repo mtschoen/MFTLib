@@ -79,8 +79,11 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       of an instance retired by stop or rescan. Disposal cancels the wait. A pump that reads a fault first asks the
       live journal whether the watch's position is still in it, while the root still reads as it did; a stop or a
       replacement commit in that window wins, and the fault is dropped with the watch. A start in that window does not
-      join the ended watch: it waits for the fault to settle and the watch to drain, then runs its own attempt. A check that
-      throws reports no loss and changes nothing else about the fault. The fault,
+      join the ended watch: it waits for the fault to settle and the watch to drain, then runs its own attempt.
+      Automatic recovery yields the lifecycle gate to an admitted start with a waiter unless the published checkpoint
+      is unresumable, rechecks eligibility if every caller cancels before the start takes the gate, and is superseded
+      when a consumer start registers after draining the ended watch. A check that throws reports no loss and changes
+      nothing else about the fault. The fault,
       its `LiveWatch` checkpoint loss and its recovery ticket (`Recovering`) are then recorded in one state-lock section,
       then the failed result settles, then `WatchChanged` is raised, so a consumer reading `Status` from
       the failed result sees the same state a `WatchChanged` handler sees. A stop between that section and the

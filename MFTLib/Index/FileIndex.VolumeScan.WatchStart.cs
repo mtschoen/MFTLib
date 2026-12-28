@@ -126,6 +126,11 @@ public sealed partial class FileIndex
 
         async Task StartConsumerWatchingAsync(ConsumerStart start, CancellationToken cancellationToken)
         {
+            if (Hooks.ConsumerStartBeforeLifecycleGate is { } beforeGate)
+            {
+                await beforeGate(cancellationToken).ConfigureAwait(false);
+            }
+
             await LifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -134,11 +139,11 @@ public sealed partial class FileIndex
             }
             finally
             {
-                LifecycleGate.Release();
                 lock (StateLock)
                 {
                     DetachConsumerStartLocked(start);
                 }
+                LifecycleGate.Release();
             }
         }
 
@@ -319,6 +324,11 @@ public sealed partial class FileIndex
                 if (Current is { IsFaulted: true })
                 {
                     _ = RetireCurrentLocked();
+                }
+
+                if (recovery is null && (Recovery is not null || _absentRecovery is not null))
+                {
+                    ClearRecoveryLocked();
                 }
 
                 if (!restart)

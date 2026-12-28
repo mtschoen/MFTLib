@@ -61,6 +61,12 @@ public sealed partial class FileIndex
         /// </summary>
         internal Func<CancellationToken, Task>? RecoveryBeforeLifecycleGate { get; set; }
 
+        /// <summary>Awaited with the closing token before a consumer start takes the lifecycle gate, with no gates or state lock held.</summary>
+        internal Func<CancellationToken, Task>? ConsumerStartBeforeLifecycleGate { get; set; }
+
+        /// <summary>Invoked after recovery yields the lifecycle gate, with no gates or state lock held.</summary>
+        internal Action? RecoveryYieldedToConsumerStart { get; set; }
+
         /// <summary>
         ///     Wraps ticket completion after lifecycle release, outside the state lock; must complete once.
         ///     Must not throw or wait for disposal, which waits for this ticket.
