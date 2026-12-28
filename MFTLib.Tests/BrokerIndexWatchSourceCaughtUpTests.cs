@@ -22,9 +22,11 @@ public class BrokerIndexWatchSourceCaughtUpTests
 
         run.Push(1, "backlog.txt", 80);
         Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
+        Assert.AreEqual(new VolumeCatchUpProgress(0.6), await WatchReads.NextAsync(reader, token));
         run.Push(2, "tip.txt", ScriptedWatchBrokerHarness.DefaultTip.NextUsn);
 
         Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
+        Assert.AreEqual(new VolumeCatchUpProgress(1.0), await WatchReads.NextAsync(reader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
     }
 
@@ -55,7 +57,9 @@ public class BrokerIndexWatchSourceCaughtUpTests
         run.Push(3, "live.txt", 200);
 
         Assert.AreEqual(80L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         Assert.AreEqual(ScriptedWatchBrokerHarness.DefaultTip.NextUsn, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
         Assert.AreEqual(200L, (await WatchReads.NextBatchAsync(reader, token)).Cursor.NextUsn);
     }

@@ -100,6 +100,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipe, TestContext.CancellationToken);
         Assert.AreEqual("watched.txt", batch.Entries[0].FileName);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, TestContext.CancellationToken);
         var caughtUp = await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
         Assert.AreEqual(BrokerFrameKind.CaughtUp, caughtUp?.Kind);
 

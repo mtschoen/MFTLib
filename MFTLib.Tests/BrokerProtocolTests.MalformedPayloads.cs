@@ -125,6 +125,9 @@ public partial class BrokerProtocolTests
             case BrokerFrameKind.InlineContentCompleted:
                 BrokerProtocol.Write(buffer, new InlineContentCompletedFrame());
                 break;
+            case BrokerFrameKind.WatchCatchUpProgress:
+                BrokerProtocol.Write(buffer, new WatchCatchUpProgressFrame(0.625));
+                break;
         }
 
         return [.. buffer.WrittenSpan];
@@ -153,6 +156,7 @@ public partial class BrokerProtocolTests
     [DataRow((int)BrokerFrameKind.ReadInlineContent)]
     [DataRow((int)BrokerFrameKind.InlineContentBatch)]
     [DataRow((int)BrokerFrameKind.InlineContentCompleted)]
+    [DataRow((int)BrokerFrameKind.WatchCatchUpProgress)]
     public void ReadFrame_TrailingPayloadByte_ThrowsInvalidDataException(int kindValue, byte[]? trailingBytes = null)
     {
         var kind = (BrokerFrameKind)kindValue;

@@ -53,6 +53,46 @@ public class FileIndexWatchCatchUpTests
     }
 
     [TestMethod]
+    public async Task CatchUpFraction_BelongsToTheCurrentWatchAcrossRescanAndStop()
+    {
+        using var harness = await WatchHarness.StartedAsync('T', Token);
+        var index = harness.Index;
+        var changes = new List<WatchChange>();
+        index.WatchChanged += changes.Add;
+        var original = harness.Source.WatchFor('T');
+        await original.Queue(new VolumeCatchUpProgress(0.5)).WaitAsync(Token);
+        Assert.AreEqual(0.5, index.Status.Watch.CatchUpFraction);
+        var progressVersion = index.Status.Watch.Version;
+
+        await original.Queue(new VolumeCatchUpProgress(0.5)).WaitAsync(Token);
+        await original.Queue(new VolumeCatchUpProgress(0.25)).WaitAsync(Token);
+        await original.Queue(new VolumeCatchUpProgress(double.NaN)).WaitAsync(Token);
+        Assert.AreEqual(progressVersion, index.Status.Watch.Version);
+
+        harness.FailNextProduction('T', new IOException("production failed"));
+        await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.RescanAsync(Token));
+        Assert.AreEqual(0.5, index.Status.Watch.CatchUpFraction);
+        Assert.AreEqual(progressVersion, index.Status.Watch.Version);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.RescanAsync(Token)).Outcome);
+        var replacement = index.Status.Watch;
+        Assert.AreEqual(WatchState.CatchingUp, replacement.State);
+        Assert.IsNull(replacement.CatchUpFraction);
+        Assert.AreEqual(progressVersion + 1, replacement.Version);
+        Assert.AreEqual(replacement, changes[^1].Watch);
+
+        await harness.Source.WatchFor('T').Queue(new VolumeCatchUpProgress(0.25)).WaitAsync(Token);
+        Assert.AreEqual(0.25, index.Status.Watch.CatchUpFraction);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
+        Assert.IsNull(index.Status.Watch.CatchUpFraction);
+        Assert.IsNull(changes[^1].Watch.CatchUpFraction);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StartWatchingAsync(Token)).Outcome);
+        Assert.AreEqual(WatchState.CatchingUp, index.Status.Watch.State);
+        Assert.IsNull(index.Status.Watch.CatchUpFraction);
+    }
+
+    [TestMethod]
     public async Task WaitForCatchUpAsync_CompletesOnlyAfterTheBacklogIsApplied()
     {
         using var harness = new WatchHarness();

@@ -117,6 +117,7 @@ static partial class BrokerProtocol
             BrokerFrameKind.ReadInlineContent => ReadReadInlineContentFrame(ref payload),
             BrokerFrameKind.InlineContentBatch => ReadInlineContentBatchFrame(ref payload),
             BrokerFrameKind.InlineContentCompleted => new InlineContentCompletedFrame(),
+            BrokerFrameKind.WatchCatchUpProgress => ReadWatchCatchUpProgress(ref payload),
             _ => throw new InvalidDataException($"Unknown frame kind: {kind}")
         };
 
@@ -125,6 +126,17 @@ static partial class BrokerProtocol
     }
 
     // Private read helpers
+
+    static WatchCatchUpProgressFrame ReadWatchCatchUpProgress(ref PayloadReader payload)
+    {
+        var fraction = BitConverter.Int64BitsToDouble(payload.Int64());
+        if (!(fraction >= 0.0 && fraction <= 1.0))
+        {
+            throw new InvalidDataException(FormattableString.Invariant($"Invalid watch catch-up fraction: {fraction}."));
+        }
+
+        return new WatchCatchUpProgressFrame(fraction);
+    }
 
     static UsnJournalGrowthResultFrame ReadUsnJournalGrowthResultFrame(ref PayloadReader payload)
     {

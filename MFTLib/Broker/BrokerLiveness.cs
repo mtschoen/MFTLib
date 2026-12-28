@@ -80,8 +80,8 @@ internal static class BrokerLiveness
     public static readonly TimeSpan DiagnosticsFlushTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    ///     Default minimum interval between <c>ScanProgress</c> frames emitted by the host during a
-    ///     root block scan.
+    ///     Minimum interval between intermediate progress frames emitted by the host during a root
+    ///     block scan or watch catch-up.
     /// </summary>
     public static readonly TimeSpan ProgressThrottleInterval = TimeSpan.FromMilliseconds(250);
 

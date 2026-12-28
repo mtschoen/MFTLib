@@ -60,6 +60,9 @@ public sealed partial class FileIndex
 
         public WatchCatchUpSlot CatchUp { get; }
 
+        /// <summary>The most recent replay sample for this instance, read and written under the state lock.</summary>
+        public double? CatchUpFraction { get; set; }
+
         /// <summary>
         ///     The catch-up slot is the one record of the instance's fault: a pump fault marks it, and so does a
         ///     manual rescan's failed restart and a failed start. Read under the state lock.

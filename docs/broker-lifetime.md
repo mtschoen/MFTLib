@@ -60,7 +60,7 @@ formatting (`BrokerLiveness.FormatSeconds`):
   for the caller's control pipe and each volume pipe.
 - `DiagnosticsFlushTimeout` (2 seconds): elevated `--broker` exit wait for diagnostic
   log flushing.
-- `ProgressThrottleInterval` (250 milliseconds): minimum interval between regular `ScanProgress` frames of one phase during a root block scan.
+- `ProgressThrottleInterval` (250 milliseconds): minimum interval between regular `ScanProgress` frames of one phase during a root block scan, and between intermediate `WatchCatchUpProgress` frames on one watch.
   The pump flushes its newest held sample before the first frame of a new phase or on normal completion, even inside that interval.
 
 ## Sleep and resume
@@ -260,6 +260,15 @@ sequence number `u16`, outcome byte (`Resolved` 0, `Superseded` 1, `Unreadable` 
 length-prefixed UTF-16 name; only `Resolved` carries a parent and a name, and it always carries a name, so any other
 shape, like an unknown outcome, is malformed (`InvalidDataException`). The index applies them as
 [journal mutation](index-format.md#mft-blocks) describes.
+
+A `WatchCatchUpProgress` (kind 22) carries one little-endian binary64 fraction, finite and in `[0, 1]`.
+The host compares each yielded batch's next USN to the armed cursor and the fixed tip queried at `StartWatch`,
+all in the same journal generation with a positive replay span. Samples follow their `JournalBatch`, if there
+is one. A batch emptied by diagnostics filtering still supplies its cursor; an empty native read that
+the journal source never yields supplies none. The first advancing sample is immediate and intermediate
+samples increase at most once per `ProgressThrottleInterval` on the host's monotonic clock. A successful
+nonempty replay sends `1.0` before `CaughtUp`, bypassing the throttle. Empty and sentinel starts send
+`CaughtUp` immediately without a sample. Heartbeats never send samples or count as processing progress.
 
 Before writing a batch, the host looks up each distinct (record number, sequence number) whose entries carry
 `USN_REASON_HARD_LINK_CHANGE`, once per batch and in ascending record order, through

@@ -89,6 +89,78 @@ public sealed partial class WatchVerbTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Run_Watch_WithBacklog_PrintsCatchUpPercentagesBeforeCaughtUp()
+    {
+        var first = new SyntheticJournalRecord
+        {
+            RecordNumber = 20,
+            ParentRecordNumber = 5,
+            Usn = 1100,
+            FileName = "first.txt",
+            Reason = SyntheticJournalReason.FileCreate | SyntheticJournalReason.Close
+        };
+        var second = new SyntheticJournalRecord
+        {
+            RecordNumber = 21,
+            ParentRecordNumber = 5,
+            Usn = 1400,
+            FileName = "second.txt",
+            Reason = SyntheticJournalReason.FileCreate | SyntheticJournalReason.Close
+        };
+        var cursorQueries = 0;
+        await using var handle = BrokerTestHarness.StartInProcess(Volumes() with
+        {
+            QueryJournalCursor = _ => Interlocked.Increment(ref cursorQueries) == 1
+                ? Armed
+                : new SyntheticJournalCursor(7, 1400),
+            WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.BatchesThenQuiet(
+                [
+                    ([first], new SyntheticJournalCursor(7, 1200)),
+                    ([second], new SyntheticJournalCursor(7, 1500))
+                ],
+                cancellationToken)
+        }, new FakeTimeProvider());
+        var lines = new List<string>();
+        var caughtUpSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new AutoAdvanceClock(TimeSpan.FromSeconds(30), caughtUpSeen.Task);
+        var host = HostOver(line =>
+        {
+            lock (lines)
+            {
+                lines.Add(line);
+            }
+
+            if (line.StartsWith("  watch X: CaughtUp", StringComparison.Ordinal))
+            {
+                caughtUpSeen.TrySetResult();
+            }
+        }, clock);
+
+        var sessionLaunch = Task.FromResult(handle);
+        var session = BrokerTestHarness.CreateSession(_ => sessionLaunch);
+        var cacheDir = Path.Combine(TemporaryDirectoryPath, "cache");
+        var result = await host.RunThroughBrokerAsync(
+            new WatchArguments(WatchVerb.Watch, [new VolumeKey('X')]) { CacheDirectory = cacheDir, Seconds = 30 },
+            session,
+            TestContext.CancellationToken);
+
+        var output = string.Join(Environment.NewLine, lines);
+        Assert.AreEqual(0, result, output);
+        var intermediateIndex = lines.FindIndex(line =>
+            line.StartsWith("  watch X: CatchingUp ", StringComparison.Ordinal) &&
+            line.EndsWith(", catch-up 50%", StringComparison.Ordinal));
+        var terminalIndex = lines.FindIndex(line =>
+            line.StartsWith("  watch X: CatchingUp ", StringComparison.Ordinal) &&
+            line.EndsWith(", catch-up 100%", StringComparison.Ordinal));
+        var caughtUpIndex = lines.FindIndex(line =>
+            line.StartsWith("  watch X: CaughtUp", StringComparison.Ordinal) &&
+            !line.Contains("catch-up", StringComparison.Ordinal));
+        Assert.IsGreaterThanOrEqualTo(0, intermediateIndex, output);
+        Assert.IsGreaterThan(intermediateIndex, terminalIndex, output);
+        Assert.IsGreaterThan(terminalIndex, caughtUpIndex, output);
+    }
+
+    [TestMethod]
     public async Task Run_Rescan_ScansAgainAndReportsTheCacheState()
     {
         await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());

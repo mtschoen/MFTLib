@@ -34,7 +34,8 @@ enum BrokerFrameKind : byte
     ScanCompleted = 18,
     ReadInlineContent = 19,
     InlineContentBatch = 20,
-    InlineContentCompleted = 21
+    InlineContentCompleted = 21,
+    WatchCatchUpProgress = 22
 }
 
 /// <summary>
@@ -247,6 +248,11 @@ sealed record StartWatchFrame(UsnJournalCursor Cursor) : BrokerFrame
 sealed record CaughtUpFrame : BrokerFrame
 {
     public override BrokerFrameKind Kind => BrokerFrameKind.CaughtUp;
+}
+
+sealed record WatchCatchUpProgressFrame(double Fraction) : BrokerFrame
+{
+    public override BrokerFrameKind Kind => BrokerFrameKind.WatchCatchUpProgress;
 }
 
 // The scan's bounded journal catch-up completed successfully.

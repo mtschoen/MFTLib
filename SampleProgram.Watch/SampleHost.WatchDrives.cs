@@ -152,7 +152,13 @@ partial class SampleHost
 
     void ReportIndexChanges(FileIndex index, RootChangeCounter counter)
     {
-        index.WatchChanged += change => _output.WriteLine($"  watch {change.Volume}: {change.Watch.State} (version {change.Watch.Version}){(change.Fault is { } fault ? DescribeFault(fault) : string.Empty)}");
+        index.WatchChanged += change =>
+        {
+            var progress = change.Watch.CatchUpFraction is { } fraction
+                ? FormattableString.Invariant($", catch-up {Math.Floor(fraction * 100)}%")
+                : string.Empty;
+            _output.WriteLine($"  watch {change.Volume}: {change.Watch.State} (version {change.Watch.Version}){progress}{(change.Fault is { } fault ? DescribeFault(fault) : string.Empty)}");
+        };
         index.Changed += change =>
         {
             var isSameFile = counter.Add(change.Entry);

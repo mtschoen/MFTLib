@@ -46,6 +46,7 @@ public partial class JournalBrokerHostRealSeamsTests
 
         await AssertSingleFileNameBatchAsync(pipe, 120,
             new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"), token);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, token);
         Assert.IsTrue(readers.Single().IsClosed, "The first batch has already disposed its reader.");
 
         // Grow the MFT while the same volume handle is open. The old base record 9 now has its name
@@ -69,6 +70,7 @@ public partial class JournalBrokerHostRealSeamsTests
         await idlePipe.SendAsync(UsnReadBuffers.Build(150, (sequenceOne | 12, 5, 149, hardLinkChange, "removed.txt")));
         await AssertSingleFileNameBatchAsync(pipe, 150,
             new FileNameResolution(12, 1, FileNameLookupOutcome.Resolved, 5, "new.txt"), token);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, token);
         await HostChannelHarness.ReadFrameAsync<CaughtUpFrame>(pipe, token);
 
         // The tip query and journal enumerator own the first two synchronous opens.
@@ -118,12 +120,14 @@ public partial class JournalBrokerHostRealSeamsTests
 
         await AssertSingleFileNameBatchAsync(pipe, 120,
             new FileNameResolution(7, 1, FileNameLookupOutcome.Resolved, 6, "Notes.txt"), token);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, token);
         var heldLookup = opened.Last();
         Assert.IsFalse(heldLookup.IsClosed, "The below-tip batch keeps its catch-up lookup open.");
 
         await idlePipe.SendAsync(UsnReadBuffers.Build(151, (sequenceOne | 9, 5, 150, hardLinkChange, "removed.txt")));
         await AssertSingleFileNameBatchAsync(pipe, 151,
             new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt"), token);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, token);
         await HostChannelHarness.ReadFrameAsync<CaughtUpFrame>(pipe, token);
 
         // Tip query, journal enumerator, one held below-tip lookup, and one fresh lookup for the crossing batch.

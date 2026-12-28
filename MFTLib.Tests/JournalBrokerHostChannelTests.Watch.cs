@@ -31,9 +31,11 @@ public partial class JournalBrokerHostChannelTests
         Assert.AreEqual(new VolumeKey('C'), watchedVolume);
         Assert.AreEqual(since, watchedSince);
         Assert.AreSequenceEqual(
-            [BrokerFrameKind.JournalBatch, BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)]);
+            [BrokerFrameKind.JournalBatch, BrokerFrameKind.WatchCatchUpProgress,
+                BrokerFrameKind.JournalBatch, BrokerFrameKind.WatchCatchUpProgress, BrokerFrameKind.CaughtUp],
+            [.. frames.Select(frame => frame.Kind)]);
         var firstBatch = (JournalBatchFrame)frames[0];
-        var secondBatch = (JournalBatchFrame)frames[1];
+        var secondBatch = (JournalBatchFrame)frames[2];
         Assert.AreEqual(200L, firstBatch.Cursor.NextUsn);
         Assert.AreEqual("a.txt", firstBatch.Entries.Single().FileName);
         Assert.AreEqual(Tip, secondBatch.Cursor);
@@ -145,6 +147,7 @@ public partial class JournalBrokerHostChannelTests
             healthy.Push(Tip);
             var batch = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(healthyPipe, token);
             Assert.AreEqual(Tip, batch.Cursor);
+            await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(healthyPipe, token);
             await HostChannelHarness.ReadFrameAsync<CaughtUpFrame>(healthyPipe, token);
             Assert.IsFalse(blocked.Cancelled.IsCompleted);
         }

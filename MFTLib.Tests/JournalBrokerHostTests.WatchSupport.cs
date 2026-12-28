@@ -19,7 +19,8 @@ public partial class JournalBrokerHostTests
         Func<VolumeKey, UsnJournalCursor, ISourceOperationReporter, CancellationToken, IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)>>? watchVolume = null,
         Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? readJournal = null,
         MftRecordBatchSource? scanVolume = null,
-        Func<BrokerDiagnosticsLogFilter?>? createLogFilter = null)
+        Func<BrokerDiagnosticsLogFilter?>? createLogFilter = null,
+        TimeProvider? timeProvider = null)
     {
         return new JournalBrokerHost(
             new ScriptedVolumeAccess
@@ -30,7 +31,7 @@ public partial class JournalBrokerHostTests
                 JournalWatch = watchVolume ?? ScriptedVolumeAccess.UnsupportedWatch,
                 VolumeInformation = _ => WatchVolume
             },
-            new FakeTimeProvider(),
+            timeProvider ?? new FakeTimeProvider(),
             4,
             createLogFilter: createLogFilter);
     }

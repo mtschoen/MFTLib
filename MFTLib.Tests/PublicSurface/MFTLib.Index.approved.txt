@@ -397,6 +397,7 @@ MFTLib.Index.RootWatchStatus :: method public override GetHashCode() : int
 MFTLib.Index.RootWatchStatus :: method public override ToString() : string
 MFTLib.Index.RootWatchStatus :: method public static op_Equality(MFTLib.Index.RootWatchStatus? left, MFTLib.Index.RootWatchStatus? right) : bool
 MFTLib.Index.RootWatchStatus :: method public static op_Inequality(MFTLib.Index.RootWatchStatus? left, MFTLib.Index.RootWatchStatus? right) : bool
+MFTLib.Index.RootWatchStatus :: property public CatchUpFraction { get; init; } : double?
 MFTLib.Index.RootWatchStatus :: property public CheckpointLoss { get; init; } : MFTLib.Index.JournalCheckpointLoss?
 MFTLib.Index.RootWatchStatus :: property public FailureMessage { get; init; } : string?
 MFTLib.Index.RootWatchStatus :: property public IsRecoveryStopped { get; init; } : bool

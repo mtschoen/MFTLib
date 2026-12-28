@@ -644,13 +644,16 @@ batch enumeration.
 
 ### Watch events
 
-`FileIndex.WatchChanged` reports every change of the root's derived `RootWatchStatus.State` and every
-fault as one `WatchChange`, whose `Watch` is the root's `RootWatchStatus` with a `Version` and whose
+`FileIndex.WatchChanged` reports every change of the root's derived `RootWatchStatus.State` or
+`RootWatchStatus.CatchUpFraction` and every fault as one `WatchChange`, whose `Watch` is the root's
+`RootWatchStatus` with a `Version` and whose
 `Fault` is the fault, when there is one. The snapshot is built by the same helper `Status` uses, noted
 inside the state-lock section that made the change or settled the fault, and delivered with neither
 `StateLock` nor a write gate held, in version order. Handlers follow the `Changed` reentrancy
 rules. The full contract is in `docs/watch-lifetime.md`. A consumer seeds its history from
 `Status.Watch`, the same type an event carries; event faults live only on the event.
+During catch-up, the fraction is the latest throttled sample of USN distance to the fixed replay target.
+A terminal `1.0` sample follows the applied replay and precedes the marker that settles `WaitForCatchUpAsync`.
 `WatchFault.IsRecovering` classifies recovery associated with a fault notification rather than
 querying current watch health.
 

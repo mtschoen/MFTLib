@@ -2169,3 +2169,21 @@ result type. `BlockValidationResult` is the only clue to why a cache was rejecte
 
 **Revisit only if:** two of those operations come to share a result type, or the consumers stop reporting why a cache was
 rejected.
+
+## Watch catch-up progress belongs to the versioned watch status
+
+**Decision (owner ruling 2026-12-28, [catch-up progress issue](/schoen/MFTLib/issues/1755)):**
+"Yes, report progress": "Add catch-up progress to the public surface now and show it in file-wizard."
+
+The implementation adds `RootWatchStatus.CatchUpFraction`, available through `Status.Watch` and `WatchChanged`.
+It reports throttled USN distance through watch replay to the tip sampled at start. The terminal sample of `1.0`
+precedes the caught-up marker, which completes `WaitForCatchUpAsync` and separately produces the
+`WatchState.CaughtUp` event. The consumer measures its own elapsed time across the wait.
+
+**Reason:** file-wizard needs a percentage to show during long replays and to account for their time. The fixed
+journal tip gives it a stable target, and the existing versioned event already orders replay, completion and faults.
+This covers progress in the [catch-up work](/schoen/MFTLib/issues/1753); the separate file-wizard pin bump owns
+desktop and CLI presentation and timing.
+
+**Revisit only if:** a consumer needs to measure a different replay phase or a measure other than USN distance
+and consumer-measured elapsed time.

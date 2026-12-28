@@ -74,7 +74,14 @@ Automatic recovery is one ticket per scan and does not join manual requests.
     - **Watch and catch-up lifetime**: each MFT-backed VolumeScan has one
       internal `IIndexVolumeWatch`, pump, stop source, and catch-up slot, shared by its attached views. `StartWatchingAsync(token)` begins at
       `WatchState.CatchingUp`; journal batches through the tip captured at start are applied
-      before `VolumeCaughtUp` moves the root to `CaughtUp`. `WaitForCatchUpAsync(token)` follows that instance:
+      before `VolumeCaughtUp` moves the root to `CaughtUp`. While catching up, `RootWatchStatus.CatchUpFraction`
+      holds the latest sample for that instance: USN distance replayed from its armed cursor to that fixed tip.
+      Samples follow application of their batch and are throttled; no sample is interpolated between batches.
+      A successful nonempty replay reports `1.0` while still `CatchingUp`, then `CaughtUp` as a separate event.
+      The fraction is null before the first sample, for immediate caught-up starts and outside `CatchingUp`.
+      Stop or replacement clears it, and failed or cancelled rescan production preserves the running watch's sample.
+      To include catch-up in a duration, a consumer measures from before starting the watch through its wait on its own
+      monotonic clock. `WaitForCatchUpAsync(token)` follows that instance:
       its result succeeds when the root catches up and is `Failed` with the watch fault or the cancellation
       of an instance retired by stop or rescan. Disposal cancels the wait. A pump that reads a fault first asks the
       live journal whether the watch's position is still in it, while the root still reads as it did; a stop or a
@@ -162,7 +169,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       state; `Faulted` for a failed or refused start; `CatchingUp` while requested with no
       instance; otherwise `NotStarted`.
     - **Watch events**: `FileIndex.WatchChanged` delivers one `WatchChange` (`Volume`, `Watch`, `Fault`) for
-      every change of the root's derived `State` and for every fault. `Watch` is the root's `RootWatchStatus` after
+      every change of the root's derived `State` or `CatchUpFraction` and for every fault. `Watch` is the root's `RootWatchStatus` after
       the event, and `Fault` is the fault it reports, or null. A fault that changes the state is one event carrying
       both. A `Volume` or `Apply` fault moves the root straight to `Recovering`, a failed recovery (its scan or its
       restart) to `Faulted` with the `Recovery` fault. A finished recovery is
@@ -182,12 +189,12 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       exactly once, in strictly increasing version order; a gap is always another view's subscriber fault.
       Outstanding faults are recorded only on the views requesting the watch, in the section that notes the event.
     - **Noting and delivering events**: every section that changes an
-      input of `GetWatchStateLocked` (start registration, a start whose source threw or its
+      input of `GetWatchStateLocked` or `GetCatchUpFractionLocked` (start registration, a start whose source threw or its
       caller cancelled, a refused start, catch-up, pump fault settlement, recovery revived and
       ended, lost-catch-up retry and its end, rescan commit and recovery clear, a replacement's
       refusal or failed restart, stop, disposal) calls `NoteWatchChangeLocked` before releasing
-      `StateLock`, with the fault when there is one. It rederives the state, and when it differs from the last noted one or
-      a fault is reported it bumps the version and queues a view-specific event on every attached IndexView
+      `StateLock`, with the fault when there is one. It rederives the state and fraction, and when either differs
+      from the last noted value or a fault is reported it bumps the version and queues a view-specific event on every attached IndexView
       (`NoteSubscriberFaultLocked` queues on one). `RaiseWatchChanges` runs after
       every such section with neither `StateLock` nor a write gate held. It holds the view's
       `DeliveryLock` (taken before `StateLock`, never under it) from taking the queue until the last

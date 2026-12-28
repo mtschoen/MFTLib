@@ -20,7 +20,7 @@ sealed partial class JournalBrokerHost
 
     /// <summary>Builds a host over injected volume access, so it runs without real elevation in tests.</summary>
     /// <param name="volumeAccess">The volume operations this host can serve.</param>
-    /// <param name="timeProvider">The clock of every host timeout and heartbeat.</param>
+    /// <param name="timeProvider">The clock of host timeouts, heartbeats and progress throttles.</param>
     /// <param name="processorCount">The parse-thread budget every running scan shares; null is <see cref="Environment.ProcessorCount" />.</param>
     /// <param name="createLogFilter">Creates a fresh diagnostics filter per watch; null uses process diagnostics configuration and the real resolver.</param>
     public JournalBrokerHost(
@@ -54,11 +54,10 @@ sealed partial class JournalBrokerHost
             var tip = _volumeAccess.QueryCursor(volume);
             var effectiveSince = since.JournalIdentifier == 0 ? tip : since;
             var caughtUpReported = ReachedTip(effectiveSince, tip);
+            (double Fraction, long Timestamp) lastProgress = default;
 
-            // While diagnostics are enabled, drop the diagnostics logs' own journal entries: each
-            // shipped frame is logged, the log write produces a USN record, and that record would
-            // ship as another frame. A batch the filter leaves empty is skipped entirely - shipping
-            // it would keep the loop alive, because even an empty frame gets logged.
+            // Diagnostics writes produce journal entries of their own. Skip empty filtered batches:
+            // even an empty JournalBatch would get logged and produce another read.
             var logFilter = _createLogFilter();
             var batches = _volumeAccess.WatchVolume(volume, effectiveSince, channel.Pipe, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
@@ -83,24 +82,27 @@ sealed partial class JournalBrokerHost
                 var filtered = logFilter?.Filter(volume, entries) ?? entries;
                 if (filtered.Length > 0)
                 {
-                    var crossesTip = !caughtUpReported && HasEntryAtOrAboveTip(filtered, cursor, tip);
-                    if (crossesTip)
-                    {
-                        catchUpLookup?.Dispose();
-                        catchUpLookup = null;
-                    }
-
-                    var fileNames = ResolveLinkChanges(channel, filtered, !caughtUpReported && !crossesTip,
+                    var batch = CreateWatchBatch(channel, (filtered, cursor), tip, caughtUpReported,
                         ref catchUpLookup, cancellationToken);
-                    await channel.Pipe.WriteFrameAsync(
-                        new JournalBatchFrame(cursor, filtered, fileNames),
-                        cancellationToken).ConfigureAwait(false);
+                    await channel.Pipe.WriteFrameAsync(batch, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!caughtUpReported && ReachedTip(cursor, tip))
+                var reachedTip = !caughtUpReported && ReachedTip(cursor, tip);
+                if (reachedTip)
                 {
                     catchUpLookup?.Dispose();
                     catchUpLookup = null;
+                }
+
+                if (!caughtUpReported && NextWatchCatchUpSample(effectiveSince, tip, cursor, lastProgress) is { } sample)
+                {
+                    await channel.Pipe.WriteFrameAsync(new WatchCatchUpProgressFrame(sample.Fraction), cancellationToken)
+                        .ConfigureAwait(false);
+                    lastProgress = sample;
+                }
+
+                if (reachedTip)
+                {
                     await channel.Pipe.WriteFrameAsync(new CaughtUpFrame(), cancellationToken)
                         .ConfigureAwait(false);
                     caughtUpReported = true;
@@ -121,6 +123,49 @@ sealed partial class JournalBrokerHost
         {
             catchUpLookup?.Dispose();
         }
+    }
+
+    JournalBatchFrame CreateWatchBatch(VolumeChannel channel, (UsnJournalEntry[] Entries, UsnJournalCursor Cursor) batch,
+        UsnJournalCursor tip, bool caughtUp, ref IFileNameLookup? catchUpLookup, CancellationToken cancellationToken)
+    {
+        var (entries, cursor) = batch;
+        var crossesTip = !caughtUp && HasEntryAtOrAboveTip(entries, cursor, tip);
+        if (crossesTip)
+        {
+            catchUpLookup?.Dispose();
+            catchUpLookup = null;
+        }
+
+        var fileNames = ResolveLinkChanges(channel, entries, !caughtUp && !crossesTip, ref catchUpLookup, cancellationToken);
+        return new JournalBatchFrame(cursor, entries, fileNames);
+    }
+
+    (double Fraction, long Timestamp)? NextWatchCatchUpSample(UsnJournalCursor since, UsnJournalCursor tip,
+        UsnJournalCursor cursor, (double Fraction, long Timestamp) previous)
+    {
+        if (since.JournalIdentifier != tip.JournalIdentifier || cursor.JournalIdentifier != tip.JournalIdentifier ||
+            tip.NextUsn <= since.NextUsn || cursor.NextUsn <= since.NextUsn)
+        {
+            return null;
+        }
+
+        var timestamp = _timeProvider.GetTimestamp();
+        if (cursor.NextUsn >= tip.NextUsn)
+        {
+            return (1.0, timestamp);
+        }
+
+        if (previous.Fraction > 0 &&
+            _timeProvider.GetElapsedTime(previous.Timestamp, timestamp) < BrokerLiveness.ProgressThrottleInterval)
+        {
+            return null;
+        }
+
+        // Widen before subtracting; reserve one for a cursor that reached the tip.
+        var replayed = (decimal)cursor.NextUsn - since.NextUsn;
+        var span = (decimal)tip.NextUsn - since.NextUsn;
+        var fraction = Math.Min(Math.BitDecrement(1.0), (double)(replayed / span));
+        return fraction > previous.Fraction ? (fraction, timestamp) : null;
     }
 
     // USN offsets from different journal generations are not comparable.

@@ -22,10 +22,11 @@ public sealed partial class FileIndex
     public event Action<FileChange>? Changed;
 
     /// <summary>
-    ///     Raised for every change of the root's <see cref="RootWatchStatus.State" /> and for every fault. One
+    ///     Raised for every change of the root's <see cref="RootWatchStatus.State" /> or
+    ///     <see cref="RootWatchStatus.CatchUpFraction" /> and for every fault. One
     ///     event carries the root's <see cref="RootStatus.Watch" /> after it and, when a fault caused or is the
     ///     event, that <see cref="WatchFault" />, so a fault that changes the state is one event. State
-    ///     changes are a start, a catch-up, a fault, a recovery finishing (the restarted watch reads
+    ///     changes are a start, catch-up completion, a fault, a recovery finishing (the restarted watch reads
     ///     <see cref="WatchState.CatchingUp" />, then <see cref="WatchState.CaughtUp" />) or failing, a
     ///     rescan retiring and replacing the watch, a lost catch-up, a refused start, a stop, and disposal.
     ///     Faults that leave the state as it was are a <see cref="WatchFaultKind.Subscriber" /> fault, raised

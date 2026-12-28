@@ -129,6 +129,7 @@ public sealed class FileIndexBrokerInlineContentSerialTests
                 new FileNameResolution(9, 1, FileNameLookupOutcome.Resolved, 8, "leaf.txt")]
             : [FileNameResolution.Unreadable(7, 1), FileNameResolution.Unreadable(9, 1)];
         CollectionAssert.AreEqual(expected, batch.FileNames.ToArray());
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
         Assert.IsTrue(volumeHandle.IsClosed);
     }

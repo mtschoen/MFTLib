@@ -110,6 +110,9 @@ public sealed partial class FileIndex
             return AnyRequestLocked ? WatchState.CatchingUp : WatchState.NotStarted;
         }
 
+        double? GetCatchUpFractionLocked(WatchState state) =>
+            state == WatchState.CatchingUp ? Current?.CatchUpFraction : null;
+
         /// <summary>
         ///     The one builder of a root's <see cref="RootWatchStatus" />, shared by
         ///     <see cref="Status" /> and the events <see cref="FileIndex.WatchChanged" /> delivers. An event is
@@ -118,11 +121,13 @@ public sealed partial class FileIndex
         /// </summary>
         RootWatchStatus DescribeWatchLocked(IndexView view)
         {
+            var state = GetWatchStateLocked();
             return new RootWatchStatus
             {
                 IsSupported = HasWatchableBlockLocked(),
                 IsRequested = IsRequestedLocked(view),
-                State = GetWatchStateLocked(),
+                State = state,
+                CatchUpFraction = GetCatchUpFractionLocked(state),
                 Version = _watchVersion,
                 FailureMessage = _watchFailureMessage,
                 ConsecutiveLostCatchUps = _consecutiveLostCatchUps,

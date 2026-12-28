@@ -40,7 +40,9 @@ public partial class JournalBrokerHostLivenessTests
         await scenario.CaughtUpWritten.Entered.WaitAsync(TestContext.CancellationToken);
         var frames = await scenario.FinishAsync();
         Assert.AreSequenceEqual(
-            [.. Enumerable.Repeat(BrokerFrameKind.Heartbeat, 5), BrokerFrameKind.JournalBatch, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)], $"A frame completed after the sweep began is this interval's write: no Stalled and no sixth heartbeat. Saw {string.Join(", ", frames.Select(frame => frame.Kind))}.");
+            [.. Enumerable.Repeat(BrokerFrameKind.Heartbeat, 5), BrokerFrameKind.JournalBatch,
+                BrokerFrameKind.WatchCatchUpProgress, BrokerFrameKind.CaughtUp], [.. frames.Select(frame => frame.Kind)],
+            $"A frame completed after the sweep began is this interval's write: no Stalled and no sixth heartbeat. Saw {string.Join(", ", frames.Select(frame => frame.Kind))}.");
     }
 
     sealed class SweepScenario(CancellationToken cancellationToken) : IAsyncDisposable

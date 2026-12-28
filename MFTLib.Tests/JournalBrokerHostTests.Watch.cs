@@ -24,6 +24,7 @@ public partial class JournalBrokerHostTests
 
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
         var first = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipe, TestContext.CancellationToken);
+        await HostChannelHarness.ReadFrameAsync<WatchCatchUpProgressFrame>(pipe, TestContext.CancellationToken);
         var second = await HostChannelHarness.ReadFrameAsync<JournalBatchFrame>(pipe, TestContext.CancellationToken);
 
         Assert.AreEqual(new UsnJournalCursor(7UL, 110L), first.Cursor);
@@ -84,7 +85,8 @@ public partial class JournalBrokerHostTests
         var pipe = await harness.OpenWatchChannelAsync('C', new UsnJournalCursor(7UL, 100L));
         var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-        Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)], "Natural completion is not a fault: no Error frame is sent before the channel closes.");
+        Assert.AreSequenceEqual([BrokerFrameKind.JournalBatch, BrokerFrameKind.WatchCatchUpProgress],
+            [.. frames.Select(frame => frame.Kind)], "Natural completion is not a fault: no Error frame is sent before the channel closes.");
         await AssertControlStillServesAsync(harness);
     }
 

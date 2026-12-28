@@ -40,9 +40,20 @@ public sealed record RootWatchStatus
     public WatchState State { get; init; }
 
     /// <summary>
+    ///     The fraction (zero through one) of USN distance replayed from the watch's starting cursor
+    ///     to the journal tip sampled when it started. Null before the first sample, for starts with no
+    ///     replay to report, or outside <see cref="WatchState.CatchingUp" />. A value of one precedes the
+    ///     caught-up marker, which completes <see cref="FileIndex.WaitForCatchUpAsync" /> and separately
+    ///     produces the <see cref="WatchState.CaughtUp" /> event.
+    ///     These throttled samples measure journal position.
+    /// </summary>
+    public double? CatchUpFraction { get; init; }
+
+    /// <summary>
     ///     How many watch events this root has had since its scan opened: zero before the first (a cold
     ///     open whose scans reach the catch-up-loss limit opens in <see cref="WatchState.Faulted" /> with
-    ///     version 1), and one more with every change of <see cref="State" /> and every fault, including a
+    ///     version 1), and one more with every change of <see cref="State" /> or <see cref="CatchUpFraction" />
+    ///     and every fault, including a
     ///     fault that leaves <see cref="State" /> as it was. <see cref="FileIndex.WatchChanged" /> delivers each
     ///     in a <see cref="WatchChange.Watch" /> carrying this same number. Indices attached to one scan share
     ///     the counter, and a <see cref="WatchFaultKind.Subscriber" /> fault is delivered only to the index

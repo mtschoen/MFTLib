@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -14,6 +16,102 @@ namespace MFTLib.Tests;
 [TestClass]
 public sealed class BrokerFileIndexRescanTests
 {
+    [TestMethod]
+    public async Task WatchCatchUpProgress_ReachesOneBeforeCaughtUp()
+    {
+        var clock = new FakeTimeProvider();
+        var token = TestContext.CancellationToken;
+        using var scenario = new BrokerScenario(token);
+        await using var harness = scenario.CreateHarness(token, new ScriptedBrokerSeams { HostClock = clock });
+        var source = new BrokerMftBlockProducer(harness.ConnectAsync).CreateIndexSource();
+        await using var index = await scenario.OpenIndexAsync('T', source.Producer, source.WatchSource!, token);
+        harness.SetTip('T', new UsnJournalCursor(7, 500));
+        await ExerciseCatchUpAsync(index, harness, clock, token);
+    }
+
+    static async Task ExerciseCatchUpAsync(FileIndex index, ScriptedWatchBrokerHarness harness, FakeTimeProvider clock,
+        CancellationToken token)
+    {
+        var observations = Channel.CreateUnbounded<(WatchChange Change, RootWatchStatus Status)>();
+        index.WatchChanged += change =>
+        {
+            if (change.Watch.State == WatchState.NotStarted)
+            {
+                return;
+            }
+
+            try
+            {
+                observations.Writer.TryWrite((change, index.Status.Watch));
+            }
+            catch (Exception exception)
+            {
+                observations.Writer.TryComplete(exception);
+            }
+        };
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StartWatchingAsync(token)).Outcome);
+        var initial = await observations.Reader.ReadAsync(token);
+        Assert.AreEqual(WatchState.CatchingUp, initial.Change.Watch.State);
+        Assert.IsNull(initial.Change.Watch.CatchUpFraction);
+        var run = await harness.Watch('T').RunAsync(1);
+        Assert.AreEqual(new UsnJournalCursor(7, 100), run.Since);
+
+        run.Push(42, "first.txt", 200);
+        var version = await AssertProgressAsync(0.25, initial.Change.Watch.Version + 1);
+        Assert.HasCount(1, index.Search(new SearchQuery("first.txt", NameMatchMode.Exact), token));
+
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+        run.Push(43, "second.txt", 350);
+        version = await AssertProgressAsync(0.625, version + 1);
+
+        var catchUp = index.WaitForCatchUpAsync(token);
+        var terminal = new TaskCompletionSource<(bool WaitPending, int AppliedRows)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.WatchChanged += change =>
+        {
+            if (change.Watch.CatchUpFraction is 1.0)
+            {
+                try
+                {
+                    terminal.TrySetResult((!catchUp.IsCompleted, index.Search(new SearchQuery("tip.txt", NameMatchMode.Exact), token).Count));
+                }
+                catch (Exception exception)
+                {
+                    terminal.TrySetException(exception);
+                }
+            }
+        };
+        run.Push(44, "tip.txt", 550);
+        version = await AssertProgressAsync(1.0, version + 1);
+        var completedReplay = await terminal.Task.WaitAsync(token);
+        Assert.IsTrue(completedReplay.WaitPending, "The completion sample cannot settle the catch-up wait.");
+        Assert.AreEqual(1, completedReplay.AppliedRows, "The tip-crossing batch is visible at completion.");
+        var settled = await observations.Reader.ReadAsync(token);
+        Assert.AreEqual(WatchState.CaughtUp, settled.Change.Watch.State);
+        Assert.AreEqual(++version, settled.Change.Watch.Version);
+        Assert.IsNull(settled.Change.Watch.CatchUpFraction);
+        Assert.IsNull(settled.Change.Fault);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await catchUp).Outcome);
+
+        var applied = ChangeSignal.WhenApplied(index, "live.txt", token);
+        run.Push(45, "live.txt", 600);
+        await applied;
+        Assert.IsNull(index.Status.Watch.CatchUpFraction);
+        Assert.AreEqual(version, index.Status.Watch.Version);
+        Assert.IsFalse(observations.Reader.TryRead(out _));
+
+        async Task<long> AssertProgressAsync(double expectedFraction, long expectedVersion)
+        {
+            var observation = await observations.Reader.ReadAsync(token);
+            Assert.AreEqual(WatchState.CatchingUp, observation.Change.Watch.State);
+            Assert.AreEqual(expectedFraction, observation.Change.Watch.CatchUpFraction);
+            Assert.AreEqual(expectedVersion, observation.Change.Watch.Version);
+            Assert.AreEqual(observation.Change.Watch, observation.Status);
+            Assert.IsNull(observation.Change.Fault);
+            return observation.Change.Watch.Version;
+        }
+    }
+
     [TestMethod]
     public async Task RescanOfT_OverBroker_ReopensOnlyTsChannel()
     {
@@ -195,7 +293,8 @@ public sealed class BrokerFileIndexRescanTests
             }
         }
 
-        public ScriptedWatchBrokerHarness CreateHarness(CancellationToken cancellationToken) => new(cancellationToken, scanVolume: Scan);
+        public ScriptedWatchBrokerHarness CreateHarness(CancellationToken cancellationToken, ScriptedBrokerSeams? seams = null) =>
+            new(cancellationToken, scanVolume: Scan, seams: seams);
 
         /// <summary>Parks T's second scan inside the host until the returned gate is released.</summary>
         public TestGate HoldSecondScanOfT() => _heldScanOfT = new TestGate();

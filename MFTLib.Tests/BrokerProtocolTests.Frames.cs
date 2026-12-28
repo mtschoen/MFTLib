@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using MFTLib.Index;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -120,6 +121,49 @@ public partial class BrokerProtocolTests
     {
         AssertWireBytes(new HeartbeatFrame(), [0x01, 0x00, 0x00, 0x00, 0x08]);
         AssertWireBytes(new CaughtUpFrame(), [0x01, 0x00, 0x00, 0x00, 0x11]);
+    }
+
+    [TestMethod]
+    [DataRow(0.0)]
+    [DataRow(0.625)]
+    [DataRow(1.0)]
+    public void WatchCatchUpProgressFrame_RoundTrips_Fraction(double fraction)
+    {
+        Assert.AreEqual(fraction, RoundTrip(new WatchCatchUpProgressFrame(fraction)).Fraction);
+    }
+
+    [TestMethod]
+    public void WireBytes_Golden_WatchCatchUpProgressFrame()
+    {
+        AssertWireBytes(new WatchCatchUpProgressFrame(0.625),
+            [0x09, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE4, 0x3F]);
+    }
+
+    [TestMethod]
+    [DataRow(double.NaN)]
+    [DataRow(double.NegativeInfinity)]
+    [DataRow(double.PositiveInfinity)]
+    [DataRow(-0.01)]
+    [DataRow(1.01)]
+    public void WatchCatchUpProgressFrame_InvalidFraction_IsRejectedByBothCodecDirections(double fraction)
+    {
+        var payload = new byte[sizeof(double)];
+        BinaryPrimitives.WriteInt64LittleEndian(payload, BitConverter.DoubleToInt64Bits(fraction));
+        var bytes = FrameWithPayload(BrokerFrameKind.WatchCatchUpProgress, payload);
+        var buffer = new ArrayBufferWriter<byte>();
+
+        Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(bytes, out _));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => BrokerProtocol.Write(buffer, new WatchCatchUpProgressFrame(fraction)));
+        Assert.AreEqual(0, buffer.WrittenCount);
+    }
+
+    [TestMethod]
+    public void WatchCatchUpProgressFrame_ShortPayload_IsRejected()
+    {
+        var bytes = FrameWithPayload(BrokerFrameKind.WatchCatchUpProgress, new byte[7]);
+
+        var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(bytes, out _));
+        Assert.Contains("8 bytes needed, 7 left", exception.Message);
     }
 
     [TestMethod]

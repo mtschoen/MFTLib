@@ -11,7 +11,7 @@ namespace MFTLib;
 sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
 {
     /// <summary>
-    ///     Yields the volume's batches and its caught-up marker. The host's <c>Error</c> frame throws
+    ///     Yields the volume's batches, catch-up samples and its caught-up marker. The host's <c>Error</c> frame throws
     ///     <see cref="VolumeWatchFaultException" />; a stall report, an end of the pipe, a failed read
     ///     or a frame that has no place in a watch throws <see cref="BrokerChannelLostException" />.
     ///     Cancelling <paramref name="cancellationToken" /> ends a pending read without disposing
@@ -33,6 +33,10 @@ sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
 
                 case JournalBatchFrame batch:
                     yield return new JournalBatch(batch.Entries, batch.Cursor, batch.FileNames);
+                    break;
+
+                case WatchCatchUpProgressFrame progress:
+                    yield return new VolumeCatchUpProgress(progress.Fraction);
                     break;
 
                 case CaughtUpFrame:

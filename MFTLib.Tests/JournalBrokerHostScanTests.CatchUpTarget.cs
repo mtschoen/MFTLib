@@ -37,9 +37,13 @@ public partial class JournalBrokerHostScanTests
         var watch = await harness.OpenWatchChannelAsync('C', ((CursorFrame)frames[0]).Cursor);
         var delivered = new List<long>();
         BrokerFrame? frame;
-        while ((frame = await HostChannelHarness.ReadFrameAsync(watch, TestContext.CancellationToken)) is JournalBatchFrame batch)
+        while ((frame = await HostChannelHarness.ReadFrameAsync(watch, TestContext.CancellationToken))
+               is JournalBatchFrame or WatchCatchUpProgressFrame)
         {
-            delivered.AddRange(batch.Entries.Select(entry => entry.Usn));
+            if (frame is JournalBatchFrame batch)
+            {
+                delivered.AddRange(batch.Entries.Select(entry => entry.Usn));
+            }
         }
 
         Assert.IsInstanceOfType<CaughtUpFrame>(frame);

@@ -62,6 +62,9 @@ static partial class BrokerProtocol
             case InlineContentBatchFrame typed:
                 WriteInlineContentBatch(writer, typed);
                 break;
+            case WatchCatchUpProgressFrame typed:
+                WriteWatchCatchUpProgress(writer, typed);
+                break;
             case HeartbeatFrame or CaughtUpFrame or ScanCompletedFrame or InlineContentCompletedFrame:
                 new PayloadWriter().WriteTo(writer, frame.Kind);
                 break;
@@ -238,5 +241,16 @@ static partial class BrokerProtocol
         }
 
         payload.WriteTo(writer, BrokerFrameKind.InlineContentBatch);
+    }
+
+    // payload: [fraction binary64]
+    static void WriteWatchCatchUpProgress(IBufferWriter<byte> writer, WatchCatchUpProgressFrame frame)
+    {
+        if (!(frame.Fraction >= 0.0 && frame.Fraction <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(frame), frame.Fraction, "Watch catch-up fraction must be between zero and one.");
+        }
+
+        new PayloadWriter().Int64(BitConverter.DoubleToInt64Bits(frame.Fraction)).WriteTo(writer, frame.Kind);
     }
 }

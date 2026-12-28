@@ -2,7 +2,8 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     One item a root's <see cref="IIndexVolumeWatch" /> yields: a <see cref="JournalBatch" /> to
-///     apply, or the <see cref="VolumeCaughtUp" /> marker. The handle belongs to one root, so no
+///     apply, a <see cref="VolumeCatchUpProgress" /> sample, or the <see cref="VolumeCaughtUp" /> marker.
+///     The handle belongs to one root, so no
 ///     item names one. A failure is not an item: the handle's read throws instead.
 /// </summary>
 abstract record WatchStreamItem
@@ -18,3 +19,6 @@ abstract record WatchStreamItem
 ///     there is no backlog.
 /// </summary>
 sealed record VolumeCaughtUp : WatchStreamItem;
+
+/// <summary>A fraction of USN distance replayed toward the fixed tip, delivered after the corresponding batch, if any.</summary>
+sealed record VolumeCatchUpProgress(double Fraction) : WatchStreamItem;

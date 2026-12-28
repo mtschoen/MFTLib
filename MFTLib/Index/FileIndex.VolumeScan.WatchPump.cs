@@ -64,6 +64,10 @@ public sealed partial class FileIndex
                     {
                         CompleteWatchCatchUp(instance);
                     }
+                    else if (item is VolumeCatchUpProgress progress)
+                    {
+                        RecordWatchCatchUpProgress(instance, progress.Fraction);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
@@ -150,6 +154,31 @@ public sealed partial class FileIndex
             {
                 view.RaiseWatchChanges();
             }
+        }
+
+        void RecordWatchCatchUpProgress(WatchInstance instance, double fraction)
+        {
+            if (fraction is not (>= 0.0 and <= 1.0))
+            {
+                return;
+            }
+
+            lock (StateLock)
+            {
+                if (!IsCurrentWatchOverItsBlockLocked(instance) || !instance.IsHealthyRunning ||
+                    GetWatchStateLocked() != WatchState.CatchingUp ||
+                    (instance.CatchUpFraction is { } previous && fraction <= previous))
+                {
+                    return;
+                }
+
+                instance.CatchUpFraction = fraction;
+                NoteWatchChangeLocked();
+            }
+
+            Hooks.WatchPumpStep?.Invoke();
+            RaiseWatchChanges();
+            Hooks.WatchPumpStep?.Invoke();
         }
 
         void CompleteWatchCatchUp(WatchInstance instance)

@@ -11,7 +11,8 @@ namespace MFTLib.Index;
 interface IIndexVolumeWatch : IAsyncDisposable
 {
     /// <summary>
-    ///     Yields the root's <see cref="JournalBatch" /> items, and one <see cref="VolumeCaughtUp" />
+    ///     Yields the root's <see cref="JournalBatch" /> items, optional <see cref="VolumeCatchUpProgress" />
+    ///     samples during replay, and one <see cref="VolumeCaughtUp" />
     ///     once the backlog present when the watch started has been delivered (immediately when
     ///     there is none). Cancelling <paramref name="cancellationToken" /> ends the enumeration
     ///     promptly; that is how the index stops a root's pump. Otherwise the enumeration ends only
@@ -20,7 +21,7 @@ interface IIndexVolumeWatch : IAsyncDisposable
     ///     cancellation is treated as a lost channel.
     /// </summary>
     /// <param name="cancellationToken">Token used by the index to stop this root's pump.</param>
-    /// <returns>An asynchronous sequence of journal batches and the caught-up marker.</returns>
+    /// <returns>An asynchronous sequence of journal batches, catch-up progress samples and the caught-up marker.</returns>
     /// <exception cref="VolumeWatchFaultException">The root's own watch reports a fault.</exception>
     IAsyncEnumerable<WatchStreamItem> ReadAsync(CancellationToken cancellationToken);
 }

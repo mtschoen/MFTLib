@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     One event of a root's watch, as <see cref="FileIndex.WatchChanged" /> delivers it: a change of the
-///     watch's state, a fault, or both. <see cref="Watch" /> is the same <see cref="RootWatchStatus" /> a
+///     watch's state or catch-up fraction, a fault, or a combination. <see cref="Watch" /> is the same <see cref="RootWatchStatus" /> a
 ///     consumer reads from <see cref="RootStatus.Watch" />, captured at the event. Its
 ///     <see cref="RootWatchStatus.Version" /> increases with every event of that root, independently of
 ///     every other root, so of two snapshots of one root the one with the larger version is the later.

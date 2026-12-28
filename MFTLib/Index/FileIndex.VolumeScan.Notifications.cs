@@ -5,26 +5,30 @@ public sealed partial class FileIndex
     internal sealed partial class VolumeScan
     {
         WatchState _notedWatchState;
+        double? _notedCatchUpFraction;
 
         /// <summary>The root's event counter: every event of the root, on whichever views, takes the next number.</summary>
         long _watchVersion;
 
         /// <summary>
-        ///     Queues one event on every attached view when the root's derived state changed or
-        ///     <paramref name="fault" /> is reported, carrying both. A fault that leaves the state as it was is
+        ///     Queues one event on every attached view when the root's derived state or catch-up fraction
+        ///     changed or <paramref name="fault" /> is reported. A fault that leaves the status as it was is
         ///     reported only while a view requests the watch: a lost catch-up of an unwatched root that changes no
         ///     state is no event. Every section that changes an input of <see cref="GetWatchStateLocked" />
-        ///     calls this before it releases <see cref="StateLock" />, which the caller holds.
+        ///     or <see cref="GetCatchUpFractionLocked" /> calls this before it releases <see cref="StateLock" />.
         /// </summary>
         void NoteWatchChangeLocked(WatchFault? fault = null)
         {
             var state = GetWatchStateLocked();
-            if (state == _notedWatchState && (fault is null || !AnyRequestLocked))
+            var catchUpFraction = GetCatchUpFractionLocked(state);
+            if (state == _notedWatchState && Nullable.Equals(catchUpFraction, _notedCatchUpFraction) &&
+                (fault is null || !AnyRequestLocked))
             {
                 return;
             }
 
             _notedWatchState = state;
+            _notedCatchUpFraction = catchUpFraction;
             _watchVersion++;
             foreach (var view in _views)
             {

@@ -88,6 +88,7 @@ public sealed class BrokerHardLinkWatchTests
         var batch = await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken);
 
         Assert.IsEmpty(batch.FileNames);
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
         Assert.AreEqual(0, Volatile.Read(ref lookups[0]));
     }
@@ -116,6 +117,7 @@ public sealed class BrokerHardLinkWatchTests
         {
             run.Push([entry], nextUsn: 110);
             await WatchReads.NextBatchAsync(reader, token);
+            Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
             original = lookups.Single();
             Assert.IsFalse(original.Closed.IsCompleted, "The catch-up still owns its lookup.");
             if (fault)
@@ -134,6 +136,7 @@ public sealed class BrokerHardLinkWatchTests
         var batch = await WatchReads.NextBatchAsync(nextReader, token);
         Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
             NewParentRecord, ChildName), batch.FileNames.Single());
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(nextReader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(nextReader, token));
         Assert.HasCount(2, lookups);
         await lookups.Last().Closed.WaitAsync(token);
@@ -167,6 +170,7 @@ public sealed class BrokerHardLinkWatchTests
 
         run.Push([Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 110)], nextUsn: 120);
         await WatchReads.NextBatchAsync(reader, token);
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         var held = lookups.Single();
         Assert.IsFalse(held.Closed.IsCompleted, "Below-tip catch-up keeps its lookup open.");
 
@@ -180,6 +184,7 @@ public sealed class BrokerHardLinkWatchTests
         var batch = await WatchReads.NextBatchAsync(reader, token);
         Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
             NewParentRecord, ChildName), batch.FileNames.Single());
+        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
 
         Assert.HasCount(2, lookups, "The crossing batch opens a fresh lookup.");

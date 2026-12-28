@@ -61,10 +61,11 @@ public partial class JournalBrokerHostTests
             var pipe = await harness.OpenWatchChannelAsync('T', new UsnJournalCursor(7UL, 100L));
             var frames = await HostChannelHarness.ReadToEndAsync(cancellationToken: TestContext.CancellationToken, stream: pipe);
 
-            // No JournalBatch for the filtered-empty first batch, but the CaughtUp marker still
-            // fires because its cursor (7,150) passed the arm-time tip (7,140).
-            Assert.AreSequenceEqual([BrokerFrameKind.CaughtUp, BrokerFrameKind.JournalBatch], [.. frames.Select(frame => frame.Kind)]);
-            var batch = (JournalBatchFrame)frames[1];
+            // No JournalBatch for the filtered-empty first batch, but its cursor passed the tip.
+            Assert.AreSequenceEqual([BrokerFrameKind.WatchCatchUpProgress, BrokerFrameKind.CaughtUp, BrokerFrameKind.JournalBatch],
+                [.. frames.Select(frame => frame.Kind)]);
+            Assert.AreEqual(1.0, ((WatchCatchUpProgressFrame)frames[0]).Fraction);
+            var batch = (JournalBatchFrame)frames[2];
             Assert.HasCount(1, batch.Entries);
             Assert.AreEqual("real.txt", batch.Entries[0].FileName);
         }
