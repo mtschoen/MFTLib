@@ -298,7 +298,7 @@ root has no live watch and no USN journal.
 On Windows:
 
 - Install Visual Studio 2022 with the Desktop development with C++ workload, Windows SDK
-  10.0.28000 (the native project pins it), and the .NET 10 SDK.
+  10.0.28000 (the native project pins it), and .NET SDK 10.0.402 or a later 10.0.4xx patch (`global.json`).
 - Run `.\init.ps1 -Build`, or `.\scripts\build-windows.ps1` to build without checkout
   initialization. The default is Release|x64; pass `-Configuration Debug` for Debug|x64.
 - Run `.\scripts\run-tests.ps1` for the pull request test selection, or
@@ -307,7 +307,7 @@ On Windows:
 
 On Linux:
 
-- Install the .NET 10 SDK, cmake, ninja and g++.
+- Install .NET SDK 10.0.402 or a later 10.0.4xx patch (`global.json`), cmake, ninja and g++.
 - Run `./init.sh --build` to build the native library and the managed projects.
 - Run `bash scripts/run-tests-linux.sh` for the pull request test selection, or
   `bash scripts/coverage-linux.sh` for every test with coverage, as the nightly run does.
