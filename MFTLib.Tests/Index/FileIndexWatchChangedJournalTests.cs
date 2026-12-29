@@ -11,7 +11,7 @@ namespace MFTLib.Tests.Index;
 /// <summary>Watch state-change cases that use the process-wide journal override.</summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class FileIndexWatchChangedJournalTests
+public sealed partial class FileIndexWatchChangedJournalTests
 {
     public TestContext TestContext { get; set; } = null!;
 
@@ -138,18 +138,7 @@ public sealed class FileIndexWatchChangedJournalTests
         await WhileTheCheckOfAnEndedWatchIsHeldAsync(harness, loseChannel: false, async release =>
         {
             var producedBefore = harness.ProductionCount('T');
-            var view = typeof(FileIndex).GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .GetValue(harness.Index)!;
-            var deliveryLock = (Lock)typeof(FileIndex.IndexView)
-                .GetProperty("DeliveryLock", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
-            var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            harness.Index.Hooks.WatchChangeDeliveryContended = () => prepared.TrySetResult();
-            Task<RootOperationResult> start;
-            lock (deliveryLock)
-            {
-                start = harness.Index.StartWatchingAsync(Token);
-                TestGate.WaitSynchronously(prepared.Task, Token);
-            }
+            var start = StartAndWaitForPreparation(harness.Index);
             release();
 
             await recoveryBeforeGate.Entered.WaitAsync(Token);
@@ -162,6 +151,22 @@ public sealed class FileIndexWatchChangedJournalTests
             Assert.AreEqual(producedBefore, harness.ProductionCount('T'));
             Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StopWatchingAsync(Token)).Outcome);
         });
+    }
+
+    Task<RootOperationResult> StartAndWaitForPreparation(FileIndex index)
+    {
+        var view = typeof(FileIndex).GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(index)!;
+        var deliveryLock = (Lock)typeof(FileIndex.IndexView)
+            .GetProperty("DeliveryLock", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
+        var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Hooks.WatchChangeDeliveryContended = () => prepared.TrySetResult();
+        lock (deliveryLock)
+        {
+            var start = index.StartWatchingAsync(Token);
+            TestGate.WaitSynchronously(prepared.Task, Token);
+            return start;
+        }
     }
 
     static Task ParkAsync(TestGate gate, CancellationToken token)

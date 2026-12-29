@@ -182,8 +182,16 @@ public sealed partial class FileIndex
                 await beforeRegistration().ConfigureAwait(false);
             }
 
-            var registration = RegisterStartingInstance(armedBlock, restart, recovery, consumerStart);
-            RaiseWatchChanges();
+            RegisteredWatchStart? registration;
+            try
+            {
+                registration = RegisterStartingInstance(armedBlock, restart, recovery, consumerStart);
+            }
+            finally
+            {
+                RaiseWatchChanges();
+            }
+
             if (registration is not { } registered)
             {
                 return;
@@ -205,6 +213,8 @@ public sealed partial class FileIndex
                     DetachConsumerStartLocked(consumerStart);
                     throw new OperationCanceledException("The watch request was withdrawn before registration.");
                 }
+
+                RefuseProvenLiveWatchLossLocked(restart);
 
                 try
                 {
@@ -318,6 +328,9 @@ public sealed partial class FileIndex
                 {
                     return null;
                 }
+
+                // The ended pump may have proved the loss while this start waited for it to drain.
+                RefuseProvenLiveWatchLossLocked(restart);
 
                 // Its pump has ended and its teardown was awaited, so a faulted instance goes
                 // straight to drained. A manual rescan keeps its fault until the start settles.

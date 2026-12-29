@@ -273,9 +273,11 @@ public sealed partial class FileIndex
                         return;
                     }
 
-                    if (loss is not null && IsCurrentWatchOverItsBlockLocked(instance))
+                    if (loss is not null && _published is { } published &&
+                        ReferenceEquals(published.Block, instance.ArmedBlock))
                     {
                         _checkpointLoss = loss;
+                        _published = published with { HasProvenLiveWatchLoss = true };
                     }
 
                     instance.Fault = fault.Exception;

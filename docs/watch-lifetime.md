@@ -71,6 +71,13 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       with no watch capability makes start `NotApplicable`, with no failure exception and
       without recording a watch request. A root with no MFT-backed block has the same result.
       A watch-capable source's failed start or an unresumable cursor returns `Failed` with its exception.
+      When a live-watch fault proves the published block's cursor is lost, a consumer start
+      that reaches either preparation or registration before the block is replaced returns
+      `Failed` with `InvalidOperationException`. It retains its watch request and leaves any
+      recovery retry pause or arrival revival intact. The refusal does not wait for recovery or
+      schedule a new attempt. If no recovery or revival remains, `RescanAsync` can replace the block.
+      A start that reaches a resumable replacement has normal handle readiness, even when
+      automatic recovery retained the diagnostic report.
     - **Watch and catch-up lifetime**: each MFT-backed VolumeScan has one
       internal `IIndexVolumeWatch`, pump, stop source, and catch-up slot, shared by its attached views. `StartWatchingAsync(token)` begins at
       `WatchState.CatchingUp`; journal batches through the tip captured at start are applied
@@ -109,8 +116,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       so one recovery runs at most seven scans. A second `Volume` or `Apply` fault before the
       restarted watch reaches `CaughtUp` (a second `Channel` fault stays `Channel`), or a failed
       recovery scan, raises a `Recovery` fault and leaves the root `Faulted` until a consumer
-      calls `RescanAsync(token)` or `StartWatchingAsync(token)`; a failed automatic restart likewise
-      reads `Faulted`, never `NotStarted`. `Channel` faults never recover.
+      calls `RescanAsync(token)` (or `StartWatchingAsync(token)`, unless the published block's
+      live-watch checkpoint loss is proven, in which case only `RescanAsync(token)` works); a
+      failed automatic restart likewise reads `Faulted`, never `NotStarted`. `Channel` faults
+      never recover.
       Automatic recovery also hears the operating system announce that a volume arrived (on Windows,
       `CM_Register_Notification` on the volume device interface class, registered unelevated in the
       process hosting the index while some root's recovery needs it and released when none does; other

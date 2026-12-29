@@ -92,7 +92,12 @@ public sealed partial class FileIndex
         /// </summary>
         ResolvedRoot Resolved { get; }
 
-        readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts);
+        readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts)
+        {
+            // This proof expires with the block, even when recovery retains the diagnostic report.
+            public bool HasProvenLiveWatchLoss { get; init; }
+        }
+
         PublishedSnapshot? _published;
         public RootBlock? Block => _published?.Block;
         public RootState BlocklessState = RootState.Offline;

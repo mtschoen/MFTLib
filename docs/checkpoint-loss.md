@@ -30,6 +30,12 @@ record it as their outstanding fault.
       `ScanCatchUp`. A report remains until a newer report replaces it or a consumer rescan clears
       it; an unrelated watch fault does not clear it. A `LiveWatch` report is retained by its
       automatic recovery rescan, because it explains why the published replacement block exists.
+      The proof that a live-watch cursor cannot resume belongs to the block whose cursor was checked.
+      A consumer start that sees the proof during preparation or registration fails and retains
+      its watch request. Pending recovery, including a retry pause or an arrival revival, stays
+      intact. The refusal itself schedules no recovery; if no recovery or revival remains, use
+      `RescanAsync` to replace the block. A start that reaches a resumable replacement follows
+      normal handle readiness without waiting for `CaughtUp`, even if the report is still present.
       A cache-only open adopts an unresumable block as a `Ready` snapshot with its report attached,
       but `StartWatchingAsync` refuses that root and retains the watch request. After `RescanAsync`
       publishes a resumable block, it clears the refusal and starts the requested watch.

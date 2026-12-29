@@ -88,6 +88,25 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
+        ///     Refuses a consumer start while the block that lost its live checkpoint is still published.
+        ///     The caller holds <see cref="StateLock" /> and delivers watch changes after releasing it.
+        /// </summary>
+        void RefuseProvenLiveWatchLossLocked(bool restart)
+        {
+            if (!restart && _published is { HasProvenLiveWatchLoss: true })
+            {
+                var guidance = Recovery is not null || _absentRecovery is not null
+                    ? "Let automatic recovery replace the block, or call FileIndex.RescanAsync if a replacement is still needed."
+                    : "Call FileIndex.RescanAsync for this root to replace the block before watching it.";
+                var failure = new InvalidOperationException(
+                    $"Root {Root} cannot be watched: its live-watch checkpoint could no longer be resumed. {guidance}");
+                RecordRefusedStartLocked(failure);
+                NoteWatchChangeLocked();
+                throw failure;
+            }
+        }
+
+        /// <summary>
         ///     Records a refused start through <see cref="RootWatchStatus.FailureMessage" /> while
         ///     preserving an active automatic recovery's <see cref="WatchState.Recovering" /> state (and
         ///     reporting <see cref="WatchState.Faulted" /> otherwise). Like a start whose source threw, the

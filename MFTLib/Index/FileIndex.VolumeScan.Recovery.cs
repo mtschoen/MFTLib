@@ -92,7 +92,9 @@ public sealed partial class FileIndex
         ///     or fails its last retry, while its ticket is still the root's raises
         ///     <see cref="WatchFaultKind.Recovery" /> (after releasing the gate, or for a failed restart
         ///     while still holding it), and the root stays
-        ///     <see cref="WatchState.Faulted" /> until the consumer rescans or starts it, or, when
+        ///     <see cref="WatchState.Faulted" /> until the consumer rescans it (or starts it, unless
+        ///     the published block's live-watch checkpoint loss is proven, in which case only
+        ///     <see cref="RescanAsync" /> works), or, when
         ///     the last retry failed with the volume still absent, until a volume arrival revives it.
         ///     A volume arrival during a pause ends it early once the volume reads ready. Never
         ///     throws, and always completes its ticket.
