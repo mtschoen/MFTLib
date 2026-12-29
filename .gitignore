@@ -382,6 +382,7 @@ FodyWeavers.xsd
 # registration. Hand-written tooling belongs in scripts/, not here.
 .claude/*
 !.claude/settings.json
+!.claude/skills/
 
 # Test output
 out.txt
