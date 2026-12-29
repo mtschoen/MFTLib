@@ -54,7 +54,8 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(WatchState.Faulted, root.Watch.State);
         Assert.Contains("12288", root.Watch.FailureMessage!);
         Assert.AreSequenceEqual([LossScriptedCache.CanonicalBlockName], cache.BlockFileNames());
-        var refusal = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.StartWatchingAsync(Token));
+        var refusal = await RootResultAssertions.FailureAsync<JournalCheckpointUnresumableException>(
+            () => index.StartWatchingAsync(Token));
         Assert.Contains("RescanAsync", refusal.Message);
     }
 
@@ -93,7 +94,8 @@ public partial class FileIndexCatchUpLossTests
         Assert.AreEqual(StandardCatchUpLoss('T'), root.Watch.CheckpointLoss);
         Assert.AreEqual("the retry scan failed", root.Failure?.Message);
         Assert.AreSequenceEqual([LossScriptedCache.CanonicalBlockName], cache.BlockFileNames());
-        var refusal = await RootResultAssertions.FailureAsync<InvalidOperationException>(() => index.StartWatchingAsync(Token));
+        var refusal = await RootResultAssertions.FailureAsync<JournalCheckpointUnresumableException>(
+            () => index.StartWatchingAsync(Token));
         Assert.Contains("RescanAsync", refusal.Message);
     }
 

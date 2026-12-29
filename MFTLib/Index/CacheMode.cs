@@ -25,7 +25,7 @@ public enum CacheMode
     ///     adopted instead of declined, with <see cref="RootWatchStatus.CheckpointLoss" /> set to say
     ///     why the checkpoint could not be resumed. A later
     ///     <see cref="FileIndex.StartWatchingAsync" /> for such a root returns a failed result carrying
-    ///     <see cref="InvalidOperationException" /> (see <see cref="RootWatchStatus.FailureMessage" />) and retains
+    ///     <see cref="JournalCheckpointUnresumableException" /> (see <see cref="RootWatchStatus.FailureMessage" />) and retains
     ///     the watch request (<see cref="RootWatchStatus.IsRequested" />) until a stop withdraws it or a successful
     ///     <see cref="FileIndex.RescanAsync" /> gives the root a fresh cursor and starts the watch.
     ///     Requires <see cref="FileIndexOptions.CacheDirectory" />.

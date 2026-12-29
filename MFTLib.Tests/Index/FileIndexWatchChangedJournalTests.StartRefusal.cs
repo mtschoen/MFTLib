@@ -98,7 +98,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
         Assert.AreEqual(RootOperationOutcome.Failed, refused.Outcome,
             $"Start saw cursors [{string.Join(", ", cursors.Select(cursor => cursor.NextUsn))}].");
         var failure = refused.Exception;
-        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.IsInstanceOfType<JournalCheckpointUnresumableException>(failure);
         Assert.Contains("live-watch checkpoint", failure.Message);
         Assert.DoesNotContain("automatic recovery", failure.Message);
         Assert.Contains("RescanAsync", failure.Message);
@@ -122,6 +122,48 @@ public sealed partial class FileIndexWatchChangedJournalTests
         Assert.AreEqual(WatchState.CaughtUp, harness.Index.Status.Watch.State);
     }
 
+    [TestMethod]
+    public async Task StartWatchingAsync_SourceFailureAfterRecoveredLoss_IsNotUnresumable()
+    {
+        var source = new TrimmingWatchSource(TrimmedFirstUsn);
+        using var journal = JournalIsolation.OverrideJournalWindow(_ => TrimmedJournal());
+        using var harness = new WatchHarness(source, 'T');
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StartWatchingAsync(Token)).Outcome);
+        var scansBefore = harness.ProductionCount('T');
+        SetRecoveryCursorAtPublication(harness.Index, harness.SetNextProducedCursor);
+        var recorder = new WatchStateRecorder(harness.Index);
+
+        source.Script.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
+        var fault = await recorder.WaitForStateAsync('T', change => change.Fault?.Kind == WatchFaultKind.Volume)
+            .WaitAsync(Token);
+        var loss = fault.Watch.CheckpointLoss;
+        Assert.IsNotNull(loss);
+        await AssertRecoveredWatchAsync(harness, source, harness.WaitForRecoveryAsync('T'), scansBefore + 1);
+        await harness.Index.StopWatchingAsync(Token);
+
+        var sourceFailure = new IOException("the watch channel could not connect");
+        source.Script.FailNextStart(sourceFailure);
+        var failure = await RootResultAssertions.FailureAsync<IOException>(() => harness.Index.StartWatchingAsync(Token));
+
+        var watch = harness.Index.Status.Watch;
+        Assert.AreEqual(WatchState.Faulted, watch.State);
+        Assert.AreSame(loss, watch.CheckpointLoss);
+        Assert.AreSame(sourceFailure, failure);
+    }
+
+    [TestMethod]
+    public async Task StartWatchingAsync_PlainInvalidOperationFromSource_IsNotUnresumable()
+    {
+        using var harness = new WatchHarness('T');
+        var sourceFailure = new InvalidOperationException("the watch source could not start");
+        harness.Source.FailNextStart(sourceFailure);
+
+        var failure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
+            () => harness.Index.StartWatchingAsync(Token));
+
+        Assert.AreSame(sourceFailure, failure);
+    }
+
     static SyntheticJournalWindow TrimmedJournal() =>
         new(WatchHarness.JournalIdentifier, FirstUsn: TrimmedFirstUsn, NextUsn: 8000,
             AllocationDelta: 64, MaximumSize: 128L * 1024 * 1024);
@@ -133,7 +175,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
         Assert.AreEqual(RootOperationOutcome.Failed, result.Outcome,
             $"Start saw cursors [{string.Join(", ", cursors.Select(cursor => cursor.NextUsn))}].");
         var failure = result.Exception;
-        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.IsInstanceOfType<JournalCheckpointUnresumableException>(failure);
         Assert.Contains("live-watch checkpoint", failure.Message);
         Assert.Contains("automatic recovery", failure.Message);
         Assert.AreSequenceEqual([new UsnJournalCursor(WatchHarness.JournalIdentifier, 100)], cursors);

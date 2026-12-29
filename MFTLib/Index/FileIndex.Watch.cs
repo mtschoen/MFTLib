@@ -10,6 +10,12 @@ public sealed partial class FileIndex
     ///     for rescan recovery. Cancelling a start ends only that call; it withdraws the request when no
     ///     other start on it is pending or has ever ended without being cancelled.
     /// </summary>
+    /// <remarks>
+    ///     A start refused because the published checkpoint cannot be resumed returns a
+    ///     <see cref="JournalCheckpointUnresumableException" /> in <see cref="RootOperationResult.Exception" />.
+    ///     If the watch is <see cref="WatchState.Recovering" />, let recovery replace the block.
+    ///     <see cref="RootWatchStatus.CheckpointLoss" /> can describe an earlier loss even after recovery.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="InvalidOperationException">The call was made from inside a Changed or WatchChanged handler of any index.</exception>

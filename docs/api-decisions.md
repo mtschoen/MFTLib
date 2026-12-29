@@ -8,6 +8,20 @@ with evidence that its stated reason no longer holds (for example, the consumers
 Record every new ruling here in the same change that implements or files it: the decision, the reason, and
 what would justify revisiting it.
 
+## A refused watch start carries its checkpoint exception
+
+**Decision (owner ruling 2026-12-29, [watch-start refusal issue 1764](/schoen/MFTLib/issues/1764#issuecomment-285639)):**
+`StartWatchingAsync` returns a `JournalCheckpointUnresumableException` in `RootOperationResult.Exception`
+when it refuses to resume the published block's checkpoint. The sealed `InvalidOperationException`
+subtype is constructed by MFTLib. Consumers use watch state to let active watches or pending recovery
+continue before advising a rescan.
+
+**Reason:** the exception identifies the reason for that call's failure. `RootWatchStatus.CheckpointLoss`
+can outlive the block it describes, and a status property would require pairing the result with a
+separately timed read. A source failure still returns its own exception.
+
+**Revisit only if:** consumers need to distinguish additional causes from the result of the same start.
+
 ## Releasing resident pages is an explicit consumer call
 
 **Decision (owner ruling 2026-10-28, issue 861):** `FileIndex.ReleaseResidentPages()` drops the index's mapped block

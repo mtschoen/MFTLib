@@ -38,9 +38,9 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
     ///     Starts a root whose block is unresumable and returns the refusal the consumer sees.
     ///     The refusal leaves the watch requested, so a stop or a rescan applies afterwards.
     /// </summary>
-    static async Task<InvalidOperationException> RefuseStartAsync(FileIndex index, CancellationToken token)
+    static async Task<JournalCheckpointUnresumableException> RefuseStartAsync(FileIndex index, CancellationToken token)
     {
-        var refusal = await RootResultAssertions.FailureAsync<InvalidOperationException>(
+        var refusal = await RootResultAssertions.FailureAsync<JournalCheckpointUnresumableException>(
             () => index.StartWatchingAsync(token));
         Assert.Contains("RescanAsync", refusal.Message);
         return refusal;
@@ -377,11 +377,6 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.AreEqual(refusal.Message, status.Watch.FailureMessage);
         Assert.AreEqual(WatchState.Faulted, status.Watch.State);
 
-        // The refusal is the root's last start failure, so a catch-up wait faults with it.
-        var waitFailure = await RootResultAssertions.FailureAsync<InvalidOperationException>(
-            () => index.WaitForCatchUpAsync(Token));
-        Assert.Contains("RescanAsync", waitFailure.Message);
-
         // The refusal records the request, so a stop withdraws it without reporting the refusal again,
         // which the start already reported; after that there is nothing left to stop.
         Assert.IsTrue(status.Watch.IsRequested);
@@ -390,5 +385,50 @@ public sealed class FileIndexCacheOnlyUnresumableWatchTests : IDisposable
         Assert.IsFalse(stopped.Watch.IsRequested);
         Assert.AreEqual(WatchState.NotStarted, stopped.Watch.State);
         await RootResultAssertions.NotApplicableAsync(() => index.StopWatchingAsync(Token));
+    }
+
+    [TestMethod]
+    public async Task WaitForCatchUpAsync_AfterCacheOnlyRefusal_ReturnsTheRefusal()
+    {
+        var root = _fixture.Root();
+        await _fixture.Seed(_fixture.Options(root: root), Token);
+        var source = new ScriptedWatchSource();
+        using var journals = Journal(firstUsn: CachedNextUsn + 500, nextUsn: CachedNextUsn + 4_000);
+        await using var index = await FileIndex.OpenAsync(
+            _fixture.Options(watchSource: source.IndexSource, cacheMode: CacheMode.ExistingOnly, root: root), Token);
+        var refusal = await RefuseStartAsync(index, Token);
+
+        var failure = await RootResultAssertions.FailureAsync<JournalCheckpointUnresumableException>(
+            () => index.WaitForCatchUpAsync(Token));
+
+        Assert.AreSame(refusal, failure);
+    }
+
+    [TestMethod]
+    public async Task StartWatchingAsync_SourceFailureAfterRescanClearedRefusal_IsNotUnresumable()
+    {
+        var root = _fixture.Root();
+        await _fixture.Seed(_fixture.Options(root: root), Token);
+        var source = new ScriptedWatchSource();
+        using var journals = Journal(firstUsn: CachedNextUsn + 500, nextUsn: CachedNextUsn + 4_000);
+        await using var index = await FileIndex.OpenAsync(
+            _fixture.Options(watchSource: source.IndexSource, cacheMode: CacheMode.ExistingOnly, root: root), Token);
+        var refusedStart = await index.StartWatchingAsync(Token);
+        Assert.AreEqual(RootOperationOutcome.Failed, refusedStart.Outcome);
+        var refusal = refusedStart.Exception;
+        Assert.IsNotNull(refusal);
+
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.RescanAsync(Token)).Outcome);
+        Assert.AreEqual(WatchState.CatchingUp, index.Status.Watch.State);
+        Assert.HasCount(1, source.Starts);
+        Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(Token)).Outcome);
+        var sourceFailure = new IOException("the watch channel could not connect");
+        source.FailNextStart(sourceFailure);
+
+        var failure = await RootResultAssertions.FailureAsync<IOException>(() => index.StartWatchingAsync(Token));
+
+        Assert.AreSame(sourceFailure, failure);
+        Assert.HasCount(2, source.Starts);
+        Assert.AreSame(refusal, refusedStart.Exception);
     }
 }

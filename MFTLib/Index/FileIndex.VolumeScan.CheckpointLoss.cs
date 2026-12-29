@@ -75,14 +75,14 @@ public sealed partial class FileIndex
         ///     longer holds. Reads the consecutive-loss count and writes nothing. The caller holds
         ///     <see cref="StateLock" />.
         /// </summary>
-        InvalidOperationException UnresumableCheckpointFailure(RootBlock rootBlock)
+        JournalCheckpointUnresumableException UnresumableCheckpointFailure(RootBlock rootBlock)
         {
             var because = _consecutiveLostCatchUps > 0
                 ? $"{_consecutiveLostCatchUps} scans in a row lost their journal catch-up, so its block's " +
                   "journal cursor could no longer be resumed."
                 : "a cache-only open adopted its cached block despite a journal checkpoint that could no longer " +
                   "be resumed.";
-            return new InvalidOperationException(
+            return new JournalCheckpointUnresumableException(
                 $"Root {rootBlock.Root} cannot be watched: {because} Call FileIndex.RescanAsync " +
                 "for this root before watching it.");
         }
@@ -98,7 +98,7 @@ public sealed partial class FileIndex
                 var guidance = Recovery is not null || _absentRecovery is not null
                     ? "Let automatic recovery replace the block, or call FileIndex.RescanAsync if a replacement is still needed."
                     : "Call FileIndex.RescanAsync for this root to replace the block before watching it.";
-                var failure = new InvalidOperationException(
+                var failure = new JournalCheckpointUnresumableException(
                     $"Root {Root} cannot be watched: its live-watch checkpoint could no longer be resumed. {guidance}");
                 RecordRefusedStartLocked(failure);
                 NoteWatchChangeLocked();

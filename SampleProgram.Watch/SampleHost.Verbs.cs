@@ -10,7 +10,13 @@ partial class SampleHost
     {
         foreach (var result in results)
         {
-            _output.WriteLine($"  {operation} {result.Root.ToString()}: {result.Outcome}{(result.Exception is { } exception ? $" ({exception.Message})" : string.Empty)}");
+            var detail = result.Exception switch
+            {
+                JournalCheckpointUnresumableException => " (rescan this root if automatic recovery is not already replacing its block)",
+                { } exception => $" ({exception.Message})",
+                null => string.Empty
+            };
+            _output.WriteLine($"  {operation} {result.Root.ToString()}: {result.Outcome}{detail}");
         }
     }
 

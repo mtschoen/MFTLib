@@ -281,6 +281,7 @@ MFTLib.Index.JournalCheckpointLossDetection :: field public const LiveWatch : MF
 MFTLib.Index.JournalCheckpointLossDetection :: field public const RootOpening : MFTLib.Index.JournalCheckpointLossDetection = 0
 MFTLib.Index.JournalCheckpointLossDetection :: field public const ScanCatchUp : MFTLib.Index.JournalCheckpointLossDetection = 2
 MFTLib.Index.JournalCheckpointLossDetection :: type public enum : int, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+MFTLib.Index.JournalCheckpointUnresumableException :: type public sealed class : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
 MFTLib.Index.JournalGrowthTargetRefusalReason :: field public const CheckpointNotTrimmed : MFTLib.Index.JournalGrowthTargetRefusalReason = 0
 MFTLib.Index.JournalGrowthTargetRefusalReason :: field public const NonPositiveAllocationDelta : MFTLib.Index.JournalGrowthTargetRefusalReason = 3
 MFTLib.Index.JournalGrowthTargetRefusalReason :: field public const NonPositiveRetentionSize : MFTLib.Index.JournalGrowthTargetRefusalReason = 2

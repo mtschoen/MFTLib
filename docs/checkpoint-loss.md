@@ -31,14 +31,16 @@ record it as their outstanding fault.
       it; an unrelated watch fault does not clear it. A `LiveWatch` report is retained by its
       automatic recovery rescan, because it explains why the published replacement block exists.
       The proof that a live-watch cursor cannot resume belongs to the block whose cursor was checked.
-      A consumer start that sees the proof during preparation or registration fails and retains
+      A consumer start that sees the proof during preparation or registration returns `Failed`
+      with `JournalCheckpointUnresumableException` in `RootOperationResult.Exception` and retains
       its watch request. Pending recovery, including a retry pause or an arrival revival, stays
       intact. The refusal itself schedules no recovery; if no recovery or revival remains, use
       `RescanAsync` to replace the block. A start that reaches a resumable replacement follows
       normal handle readiness without waiting for `CaughtUp`, even if the report is still present.
       A cache-only open adopts an unresumable block as a `Ready` snapshot with its report attached,
-      but `StartWatchingAsync` refuses that root and retains the watch request. After `RescanAsync`
-      publishes a resumable block, it clears the refusal and starts the requested watch.
+      but `StartWatchingAsync` returns `Failed` with `JournalCheckpointUnresumableException` and
+      retains the watch request. After `RescanAsync` publishes a resumable block, it clears the
+      refusal and starts the requested watch.
       When catch-up after a scan fails, the host checks the armed cursor against the live journal.
       A proven loss travels through `BrokerScanResult.CatchUpLoss` and
       `MftBlockProduceResult.CatchUpLoss`; the index publishes the complete block as unresumable,
@@ -47,16 +49,17 @@ record it as their outstanding fault.
       policy stops automatic recovery. `RootWatchStatus.IsRecoveryStopped` becomes true when the
       block from the third loss is published, before the loss notification or open completion.
       A scan whose catch-up holds clears it; failed or cancelled production and stopping the watch
-      preserve it. An exhausted open settles the root `Ready` with its last block,
-      refuses its watch, and requires a consumer `RescanAsync` to publish a resumable block
-      and start the watch if it is requested.
+      preserve it. An exhausted open settles the root `Ready` with its last block
+      and a subsequent watch start returns `Failed` with `JournalCheckpointUnresumableException`.
+      A consumer `RescanAsync` can publish a resumable block and start the watch if requested.
       A manual or recovery rescan retries until catch-up succeeds or the root's consecutive-loss count reaches
       three; the count persists across operations, so a rescan after exhaustion gets one attempt. A recovery
       also stops retrying once no view requests the watch.
       At exhaustion, public `RescanAsync` returns `RootOperationOutcome.Failed` for that root
       with the last `JournalCatchUpLostException` in `RootOperationResult.Exception`. Its
-      complete block stays queryable, but a watch start fails and retains the watch request
-      until a successful rescan. Each proven attempt while a view requests the watch, and
+      complete block stays queryable. A later watch start instead returns
+      `JournalCheckpointUnresumableException` and retains the watch request until a successful rescan.
+      Each proven attempt while a view requests the watch, and
       any that changes the root's `State`, raises `WatchFaultKind.CatchUpLost` to every attached view.
       A catch-up failure the journal cannot prove is an ordinary failed scan and carries no report.
       `JournalCheckpointLoss` keeps the checkpoint, first and next USN positions internal: the broker
@@ -69,6 +72,14 @@ record it as their outstanding fault.
       `BrokerSession.GrowUsnJournalAsync` remedy, followed by `FileIndex.RescanAsync`.
       A bounded catch-up read that returns entries without advancing its cursor ends catch-up; the live journal
       then decides whether that is a proven ScanCatchUp loss or an ordinary failed scan.
+
+## Identifying a refused watch start
+
+Pattern-match `RootOperationResult.Exception` from `StartWatchingAsync` for
+`JournalCheckpointUnresumableException`. Let an active watch or pending recovery continue;
+otherwise, a rescan can replace the unresumable block. A retained `CheckpointLoss` describes
+history and does not classify the current start failure. A broker error arriving on the watch
+stream after start readiness goes through watch fault handling and does not change the start result.
 
 ## Reading a report
 

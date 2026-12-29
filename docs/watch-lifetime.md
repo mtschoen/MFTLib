@@ -70,10 +70,12 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       source, the same object that produced the root's block. A null `MftSource` or a source
       with no watch capability makes start `NotApplicable`, with no failure exception and
       without recording a watch request. A root with no MFT-backed block has the same result.
-      A watch-capable source's failed start or an unresumable cursor returns `Failed` with its exception.
+      A watch-capable source's failed start returns `Failed` with its original exception. A start
+      refused because the published checkpoint is unresumable returns `Failed` with
+      `JournalCheckpointUnresumableException`.
       When a live-watch fault proves the published block's cursor is lost, a consumer start
       that reaches either preparation or registration before the block is replaced returns
-      `Failed` with `InvalidOperationException`. It retains its watch request and leaves any
+      that same typed refusal. It retains its watch request and leaves any
       recovery retry pause or arrival revival intact. The refusal does not wait for recovery or
       schedule a new attempt. If no recovery or revival remains, `RescanAsync` can replace the block.
       A start that reaches a resumable replacement has normal handle readiness, even when
