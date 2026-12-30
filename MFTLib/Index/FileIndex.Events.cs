@@ -5,10 +5,12 @@ public sealed partial class FileIndex
     /// <summary>
     ///     Raised once per applied change whose current or previous path lies inside this view, in journal order, to
     ///     every subscriber, even when an earlier subscriber threw for an earlier change (or for
-    ///     this one). The mutation and the USN cursor are already applied to the mapped block by the time any handler
-    ///     runs: the watch applies the whole batch and releases its root's
-    ///     write gate before raising this event at all, so a throwing handler never undoes anything
-    ///     and never stops another handler from seeing the rest of the batch. A close record that
+    ///     this one). Each change and its USN cursor are already applied to the mapped block by the time its handler
+    ///     runs, and the watch releases its root's write gate before raising this event, so a throwing handler
+    ///     never undoes anything and never stops another handler from seeing the rest of the delivered changes.
+    ///     A journal batch is not necessarily applied whole first: when block growth waits for a running rescan,
+    ///     the changes applied so far are delivered before the rest of the batch is applied, and the rest raise
+    ///     nothing here if the rescan publishes. A close record that
     ///     repeats only reasons its open cycle already reported applies its metadata to the
     ///     block without raising this event, so within one block a transition raises one change even
     ///     though NTFS writes at least two journal records for it. A handler exception is reported

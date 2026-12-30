@@ -1045,9 +1045,12 @@ whether they exist.
 `BrokerSession.Ended` is the one member that reports a broker end. It completes once, shortly after the launched
 process ends, with the end reason, and never at disposal. A session that never launched, or that is disposed while
 its process is alive, never completes it. A caller that wants a flag reads
-`Ended.IsCompleted`. A process end that completed before disposal began is still published. After `DisposeAsync`
-every use throws `ObjectDisposedException`; a use after the process ended throws `InvalidOperationException`
-naming the reason.
+`Ended.IsCompleted`. A process end that completed before disposal began is still published.
+`CreateIndexSource` and `GrowUsnJournalAsync` report `InvalidOperationException` naming the reason after
+the process ends, or `ObjectDisposedException` after disposal. A scan or watch start that tries to
+connect through an existing source after disposal fails with `ObjectDisposedException` at the connection;
+`FileIndex` reports it as a producer failure for scans or a failed operation result for watch starts.
+See [broker lifetime](broker-lifetime.md) for the scan and watch reporting details.
 
 **Reason:** consumers must distinguish broker death from their own disposal. One task
 with one meaning supplies both notification and a completion flag without observer lag.

@@ -54,6 +54,21 @@ public partial class BrokerSessionTests
     }
 
     [TestMethod]
+    public async Task CreateIndexSource_AfterTheProcessEndedRefusesNamingTheReason_Issue1779()
+    {
+        await using var handle = StartBroker();
+        var brokerProcess = handle.Process;
+        await using var session = CreateSession(_ => Task.FromResult(brokerProcess));
+        await session.ConnectAsync(CancellationToken.None).WaitAsync(TestContext.CancellationToken);
+        handle.Crash();
+        var reason = await brokerProcess.Ended.WaitAsync(TestContext.CancellationToken);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => session.CreateIndexSource());
+
+        Assert.Contains(reason, refusal.Message);
+    }
+
+    [TestMethod]
     public async Task Ended_KeepsTheProcessReasonAfterTheEndedSessionIsDisposed()
     {
         await using var handle = StartBroker();

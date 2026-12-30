@@ -114,12 +114,22 @@ process is alive, never completes it. A process end completed before disposal is
 still published. Read `Ended.IsCompleted` for a flag. Continuations run asynchronously,
 outside session gates, and may call any member, including `DisposeAsync`.
 
-A session whose process ended stays ended: later uses throw `InvalidOperationException`
-naming the reason. It never relaunches behind indexes referencing the dead process.
+A session whose process ended stays ended: `CreateIndexSource` and
+`GrowUsnJournalAsync` report `InvalidOperationException` naming the reason.
+It never relaunches behind indexes referencing the dead process.
 Close those indexes, dispose the session, then create a new session and new indexes.
 `DisposeAsync` is idempotent. It cancels and awaits an in-flight launch, reclaims and
 disposes a process arriving after disposal began, then disposes the owned process.
-Any use after disposal throws `ObjectDisposedException`.
+After disposal, `CreateIndexSource` throws `ObjectDisposedException`, and awaiting
+`GrowUsnJournalAsync` can throw the same exception. `Ended` stays readable.
+`CreateIndexSource` never launches the broker.
+
+When a scan or watch start through an existing source tries to connect to the disposed
+session, the connection fails with `ObjectDisposedException`. A failed scan records
+`RootFailureKind.ProducerFailed` in the index status. `RescanAsync` also returns
+`RootOperationOutcome.Failed`, with the connection exception as the inner exception of
+`RootOperationResult.Exception`. `StartWatchingAsync` returns
+`RootOperationOutcome.Failed` with the connection exception in `RootOperationResult.Exception`.
 
 ## Scan protocol
 

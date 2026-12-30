@@ -351,8 +351,9 @@ before restoring its defaults.
 ## Broker diagnostics dependencies
 
 `BrokerDiagnostics.Dependencies` is the process-global `DiagnosticsDependencies`
-owner. It holds the diagnostics state itself: the forced opt-in, role, log directory,
-client log path, include-self flag and current writer; the `BrokerDiagnostics` static
+owner. It holds the diagnostics state itself: the forced opt-in, destination (role and
+log path, replaced as one value), client log path, include-self flag, the lazy writer's
+file append and current writer; the `BrokerDiagnostics` static
 API reads and writes them through it. `InstallWriter` installs a sink-injected writer
 and completes its predecessor under the same writer lock used for writer creation and
 queue admission. Append
@@ -363,7 +364,9 @@ The existing isolation detector recognizes both the owner field and its members.
 Fixtures using the owner or changing diagnostics configuration require class-level
 `DoNotParallelize`. Stop brokers and logging tasks, release sink gates, complete each owned writer, and await its `Completion` before resetting configuration or deleting its files. Await retired writers through their retained instances: process-level operations observe only the current writer. `FlushAsync` remains an accepted-record snapshot and does not close the sink. Reset is synchronous and is not a drain wait. The public `BrokerDiagnosticsIsolation` facade retains its client-log flush/reset contract; elevated sink ownership is internal.
 
-`BrokerDiagnosticsWriter` captures its append sink and role provider. Flush
+`BrokerDiagnosticsWriter` captures its append sink and role provider. The lazily created
+writer instead appends each line to the file of the destination it was queued with, so
+`Enable` never redirects a queued line. Flush
 snapshots accepted records under the queue-admission lock and completes when
 those records have been processed, including failed append attempts. Refused
 enqueues are counted as drops but do not increase the flush target. Gated sinks

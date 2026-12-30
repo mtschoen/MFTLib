@@ -23,15 +23,22 @@ namespace MFTLib;
 ///         and fails its callers with <see cref="OperationCanceledException" />.
 ///     </para>
 ///     <para>
-///         A process that ends stays ended. <see cref="Ended" /> completes with the reason, and every later
-///         use throws <see cref="InvalidOperationException" /> naming it. The session never relaunches behind
+///         A process that ends stays ended. <see cref="Ended" /> completes with the reason.
+///         <see cref="CreateIndexSource" /> and <see cref="GrowUsnJournalAsync" /> then throw
+///         <see cref="InvalidOperationException" /> naming it. The session never relaunches behind
 ///         the indexes that still reference the dead process: the owner closes those indexes, disposes this
 ///         session and creates a new one. <see cref="Ended" /> reports only a broker that ended: disposing the
-///         session never ends it by itself (a process end that happened before disposal is still published with its own reason), and every use after disposal throws <see cref="ObjectDisposedException" />.
+///         session never ends it by itself (a process end that happened before disposal is still published with its own reason).
+///         After disposal, <see cref="CreateIndexSource" /> throws <see cref="ObjectDisposedException" /> and
+///         awaiting <see cref="GrowUsnJournalAsync" /> can throw the same exception. A new broker connection
+///         through an existing source fails with that exception. <see cref="FileIndex" /> reports it as a
+///         producer failure for scans or in the failed <see cref="RootOperationResult" /> for a watch start.
 ///     </para>
 ///     <para>
 ///         <see cref="Connecting" /> and <see cref="Connected" /> run on the launching thread-pool thread, outside
-///         every gate the session holds, so a subscriber may call any member. A subscriber that throws does
+///         every gate the session holds, so a subscriber may call any member. It must not block waiting for
+///         <see cref="DisposeAsync" />, or for journal growth, a scan or a watch through this session: each waits for
+///         the launch that is running the subscriber. A subscriber that throws does
 ///         not corrupt the session: every other subscriber still runs, and the exception reaches the callers
 ///         waiting on that launch. A throwing <see cref="Connecting" /> subscriber fails the attempt before
 ///         anything launches. A throwing <see cref="Connected" /> subscriber fails that attempt after the
@@ -131,8 +138,17 @@ public sealed class BrokerSession : IAsyncDisposable
     ///     A new source whose scans and watches run on this session's process. Indexes share a volume scan only
     ///     when they share the returned instance, so create it once and assign it to every index.
     /// </returns>
-    public MftIndexSource CreateIndexSource(MftScanOptions? scanOptions = null) =>
-        new BrokerMftBlockProducer(ConnectAsync, scanOptions).CreateIndexSource();
+    /// <exception cref="InvalidOperationException">The process ended.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
+    public MftIndexSource CreateIndexSource(MftScanOptions? scanOptions = null)
+    {
+        lock (_gate)
+        {
+            ThrowIfEnded();
+        }
+
+        return new BrokerMftBlockProducer(ConnectAsync, scanOptions).CreateIndexSource();
+    }
 
     /// <summary>
     ///     Grows the volume's USN journal (never shrinks it) and returns a <see cref="UsnJournalGrowthResult" />

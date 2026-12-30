@@ -45,6 +45,24 @@ public partial class BrokerSessionTests
     }
 
     [TestMethod]
+    public async Task CreateIndexSource_AfterDisposalThrowsWithoutLaunching_Issue1779()
+    {
+        var launches = 0;
+        var session = CreateSession(_ =>
+        {
+            Interlocked.Increment(ref launches);
+            return new TaskCompletionSource<BrokerProcess>().Task;
+        });
+        Assert.IsNotNull(session.CreateIndexSource());
+
+        await session.DisposeAsync();
+
+        var refusal = Assert.ThrowsExactly<ObjectDisposedException>(() => session.CreateIndexSource());
+        Assert.AreEqual(typeof(BrokerSession).FullName, refusal.ObjectName);
+        Assert.AreEqual(0, launches);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task DisposeAsync_ReclaimsAProcessThatArrivesAfterDisposalBegan(bool callerCancelled)

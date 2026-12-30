@@ -31,7 +31,12 @@ public static class BrokerDiagnostics
     const string LogFilePrefix = "broker-diagnostics.";
     const string LogFileSuffix = ".log";
 
-    internal static string LogFileName => $"{LogFilePrefix}{Dependencies.Role}{LogFileSuffix}";
+    internal static string LogFileName => FileNameFor(Dependencies.Destination.Role);
+
+    static string FileNameFor(string role) => $"{LogFilePrefix}{role}{LogFileSuffix}";
+
+    static BrokerDiagnosticsDestination DestinationFor(string role, string logDirectory) =>
+        new(role, ResolveLogPath(Path.Combine(logDirectory, FileNameFor(role)), OperatingSystem.IsWindows()));
 
     static bool IsValidRole(string? role) =>
         !string.IsNullOrEmpty(role) && role.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
@@ -47,8 +52,7 @@ public static class BrokerDiagnostics
     ///     elevated child as <c>--diag-log</c> so the broker uses its parent directory and
     ///     filters the log file's own journal entries out of the watch stream.
     /// </summary>
-    internal static string LogPath =>
-        ResolveLogPath(Path.Combine(Dependencies.LogDirectory, LogFileName), OperatingSystem.IsWindows());
+    internal static string LogPath => Dependencies.Destination.LogPath;
 
     internal static string ResolveLogPath(string combined, bool isWindows)
     {
@@ -114,8 +118,7 @@ public static class BrokerDiagnostics
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(logDirectory);
-        Dependencies.LogDirectory = logDirectory;
-        Dependencies.Role = role;
+        Dependencies.Destination = DestinationFor(role, logDirectory);
         Dependencies.Forced = true;
     }
 
@@ -163,18 +166,27 @@ public static class BrokerDiagnostics
         readonly Lock _writerLock = new();
 
         BrokerDiagnosticsWriter? _writer;
+        volatile BrokerDiagnosticsDestination _destination = DefaultDestination();
 
         internal bool Forced { get; set; }
 
         internal bool AcceptEnvironmentOptIn { get; set; } = true;
 
-        internal string Role { get; set; } = DefaultRole;
+        /// <summary>The role and log file new lines go to; replaced as one value.</summary>
+        internal BrokerDiagnosticsDestination Destination
+        {
+            get => _destination;
+            set => _destination = value;
+        }
 
-        internal string LogDirectory { get; set; } = Path.GetTempPath();
+        static BrokerDiagnosticsDestination DefaultDestination() => DestinationFor(DefaultRole, Path.GetTempPath());
 
         internal string? ForwardedClientLogPath { get; set; }
 
         internal bool IncludeSelfRequested { get; set; }
+
+        /// <summary>How the lazily created writer appends one line to a log file.</summary>
+        internal Action<string, string> AppendToFile { get; set; } = File.AppendAllText;
 
         internal BrokerDiagnosticsWriter? Writer => Volatile.Read(ref _writer);
 
@@ -186,14 +198,13 @@ public static class BrokerDiagnostics
             }
         }
 
-        internal void Enqueue(string line)
+        internal void Enqueue(string line, BrokerDiagnosticsDestination destination)
         {
             lock (_writerLock)
             {
-                var writer = _writer ??= new BrokerDiagnosticsWriter(
-                    queuedLine => File.AppendAllText(LogPath, queuedLine + Environment.NewLine),
-                    () => Role);
-                writer.TryEnqueue(line);
+                var writer = _writer ??= BrokerDiagnosticsWriter.ForDestinations(
+                    () => Destination, (path, queuedLine) => AppendToFile(path, queuedLine + Environment.NewLine));
+                writer.TryEnqueue(line, destination);
             }
         }
 
@@ -204,10 +215,10 @@ public static class BrokerDiagnostics
                 Interlocked.Exchange(ref _writer, null)?.Complete();
                 Forced = false;
                 AcceptEnvironmentOptIn = true;
-                Role = DefaultRole;
-                LogDirectory = Path.GetTempPath();
+                Destination = DefaultDestination();
                 ForwardedClientLogPath = null;
                 IncludeSelfRequested = false;
+                AppendToFile = File.AppendAllText;
             }
         }
     }
@@ -232,7 +243,9 @@ public static class BrokerDiagnostics
             return;
         }
 
-        Dependencies.Enqueue($"{DateTime.UtcNow:O}  [{Dependencies.Role}:{Environment.ProcessId}:{channel}]  {message}");
+        var destination = Dependencies.Destination;
+        Dependencies.Enqueue($"{DateTime.UtcNow:O}  [{destination.Role}:{Environment.ProcessId}:{channel}]  {message}",
+            destination);
     }
 
     /// <summary>

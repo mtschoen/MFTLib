@@ -2,6 +2,9 @@ using System.Threading.Channels;
 
 namespace MFTLib;
 
+/// <summary>Where one line goes: the role it is tagged with and that role's log file.</summary>
+sealed record BrokerDiagnosticsDestination(string Role, string LogPath);
+
 /// <summary>
 ///     The process's diagnostics sink: callers enqueue formatted lines without waiting for the log, and
 ///     one background task appends them in order. Queue saturation and append failures are counted
@@ -13,8 +16,9 @@ sealed class BrokerDiagnosticsWriter
     /// <summary>Sized so a burst of frame traces from every volume fits while a slow disk catches up.</summary>
     public const int Capacity = 8192;
 
-    readonly Channel<string> _channel;
-    readonly Action<string> _appendLine;
+    // A line without a destination goes to the sink this writer was built over.
+    readonly Channel<(string Line, BrokerDiagnosticsDestination? Destination)> _channel;
+    readonly Action<BrokerDiagnosticsDestination?, string> _appendLine;
     readonly Func<string> _roleProvider;
     readonly Action? _completeSink;
 
@@ -57,8 +61,14 @@ sealed class BrokerDiagnosticsWriter
     /// </param>
     public BrokerDiagnosticsWriter(Action<string> appendLine, Func<string>? roleProvider = null,
         Action? completeSink = null)
+        : this((_, line) => appendLine(line), roleProvider, completeSink)
     {
-        _channel = Channel.CreateBounded<string>(new BoundedChannelOptions(Capacity)
+    }
+
+    BrokerDiagnosticsWriter(Action<BrokerDiagnosticsDestination?, string> appendLine, Func<string>? roleProvider,
+        Action? completeSink)
+    {
+        _channel = Channel.CreateBounded<(string, BrokerDiagnosticsDestination?)>(new BoundedChannelOptions(Capacity)
         {
             // TryWrite on a full Wait-mode channel returns false instead of blocking.
             FullMode = BoundedChannelFullMode.Wait,
@@ -71,6 +81,16 @@ sealed class BrokerDiagnosticsWriter
         Completion = Task.Run(DrainAsync);
     }
 
+    /// <summary>
+    ///     Starts a writer that appends each line to the file of the destination it was enqueued with.
+    /// </summary>
+    /// <param name="currentDestination">Supplies the destination of a line enqueued without one.</param>
+    /// <param name="appendToFile">Appends one line to the file at the given path; may block or throw.</param>
+    public static BrokerDiagnosticsWriter ForDestinations(Func<BrokerDiagnosticsDestination> currentDestination,
+        Action<string, string> appendToFile) =>
+        new((destination, line) => appendToFile((destination ?? currentDestination()).LogPath, line),
+            () => currentDestination().Role, completeSink: null);
+
     /// <summary>Completes once admission is closed, all accepted records are processed, and any owned sink is finalized.</summary>
     public Task Completion { get; }
 
@@ -78,11 +98,11 @@ sealed class BrokerDiagnosticsWriter
     ///     Queues one line. Never waits for the drain; a full queue drops the line and counts it,
     ///     and a writer that was completed refuses it the same way.
     /// </summary>
-    public bool TryEnqueue(string line)
+    public bool TryEnqueue(string line, BrokerDiagnosticsDestination? destination = null)
     {
         lock (_flushLock)
         {
-            if (_channel.Writer.TryWrite(line))
+            if (_channel.Writer.TryWrite((line, destination)))
             {
                 _accepted++;
                 return true;
@@ -122,9 +142,9 @@ sealed class BrokerDiagnosticsWriter
             var reader = _channel.Reader;
             while (await reader.WaitToReadAsync().ConfigureAwait(false))
             {
-                while (reader.TryRead(out var line))
+                while (reader.TryRead(out var entry))
                 {
-                    Append(line);
+                    Append(entry.Line, entry.Destination);
                     NotifyProcessed();
                 }
             }
@@ -143,15 +163,15 @@ sealed class BrokerDiagnosticsWriter
         }
     }
 
-    void Append(string line)
+    void Append(string line, BrokerDiagnosticsDestination? destination)
     {
         var pending = Interlocked.Exchange(ref _dropped, 0);
         if (pending > 0 || _appendFailures > 0)
         {
             try
             {
-                _appendLine(
-                    $"[{_roleProvider()}:{Environment.ProcessId}:diagnostics]  {pending + _appendFailures} records dropped: {DropReason(pending)}");
+                _appendLine(destination,
+                    $"[{destination?.Role ?? _roleProvider()}:{Environment.ProcessId}:diagnostics]  {pending + _appendFailures} records dropped: {DropReason(pending)}");
                 _appendFailures = 0;
                 _lastAppendFailure = null;
             }
@@ -167,7 +187,7 @@ sealed class BrokerDiagnosticsWriter
 
         try
         {
-            _appendLine(line);
+            _appendLine(destination, line);
         }
         catch (Exception exception)
         {
