@@ -15,13 +15,13 @@ sealed class RowEnumerationResources : IDisposable
     readonly IReadOnlyList<FileIndex>? _indices;
     readonly CancellationToken _callerCancellationToken;
     readonly ResolvedSubtree? _explicitSubtree;
-    FileIndex.QueryScope _activeScope;
+    QueryScope _activeScope;
     bool _hasActiveScope;
     bool _initialConsumed;
     int _nextIndex;
     RootRowScan? _activeScan;
 
-    RowEnumerationResources(FileIndex.QueryScope scope, ResolvedSubtree? explicitSubtree)
+    RowEnumerationResources(QueryScope scope, ResolvedSubtree? explicitSubtree)
     {
         _explicitSubtree = explicitSubtree;
         _activeScope = scope;
@@ -44,7 +44,7 @@ sealed class RowEnumerationResources : IDisposable
     ///     Takes ownership of <paramref name="scope" />: it is returned if the query's subtree anchor is refused,
     ///     so a failed <c>GetEnumerator</c> leaves no borrow behind.
     /// </summary>
-    internal static RowEnumerationResources ForSingle(FileIndex.QueryScope scope, SearchQuery query)
+    internal static RowEnumerationResources ForSingle(QueryScope scope, SearchQuery query)
     {
         ResolvedSubtree? subtree;
         try

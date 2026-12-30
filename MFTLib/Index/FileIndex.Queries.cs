@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace MFTLib.Index;
 
 public sealed partial class FileIndex
@@ -19,10 +17,7 @@ public sealed partial class FileIndex
     ///     block is being released, or the operating system refused.
     /// </returns>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    public bool ReleaseResidentPages()
-    {
-        return CurrentBlock is { IsReleased: false } rootBlock && rootBlock.Mapped.TryReleaseResidentPages();
-    }
+    public bool ReleaseResidentPages() => _queries.ReleaseResidentPages();
 
     /// <summary>
     ///     Resolves a native filesystem path to its entry. When the indexed root directory is a
@@ -43,12 +38,8 @@ public sealed partial class FileIndex
     /// <exception cref="ArgumentNullException"><paramref name="path" /> is null.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    public FileEntry? Find(string path, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        using var query = BeginQuery(cancellationToken, current => LookupEngine.SelectPathBlock(current, path));
-        return LookupEngine.Find(query.Pinned, path, query.ViewRow, query.CancellationToken);
-    }
+    public FileEntry? Find(string path, CancellationToken cancellationToken = default) =>
+        _queries.Find(path, cancellationToken);
 
     /// <summary>
     ///     The whole match set, materialized. Callers page by slicing the returned list, which is
@@ -73,12 +64,8 @@ public sealed partial class FileIndex
     /// </exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed, or the subtree anchor's own index has.</exception>
     /// <seealso cref="Enumerate" />
-    public IReadOnlyList<FileEntry> Search(SearchQuery query, CancellationToken cancellationToken = default)
-    {
-        QueryValidation.ThrowIfInvalid(query);
-        using var scope = BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query));
-        return SearchEngine.Search(scope.Pinned, query, scope.ViewRow, scope.CancellationToken);
-    }
+    public IReadOnlyList<FileEntry> Search(SearchQuery query, CancellationToken cancellationToken = default) =>
+        _queries.Search(query, cancellationToken);
 
     /// <summary>
     ///     The streaming form of <see cref="Search" />: the same matches in the same order,
@@ -115,12 +102,8 @@ public sealed partial class FileIndex
     ///     reusing its row slot.
     /// </exception>
     /// <seealso cref="Search" />
-    public IEnumerable<FileEntry> Enumerate(SearchQuery query, CancellationToken cancellationToken = default)
-    {
-        QueryValidation.ThrowIfInvalid(query);
-        ThrowIfDisposed();
-        return EnumerateCore(query, cancellationToken);
-    }
+    public IEnumerable<FileEntry> Enumerate(SearchQuery query, CancellationToken cancellationToken = default) =>
+        _queries.Enumerate(query, cancellationToken);
 
     /// <summary>
     ///     Enumerates the rows matching <paramref name="query" /> as non-allocating <see cref="IndexRow" /> views:
@@ -158,35 +141,12 @@ public sealed partial class FileIndex
     ///     reads it (a name entry or posting data), or a candidate's parent chain does not resolve within 16383
     ///     parent hops while applying <see cref="SearchQuery.Subtree" />. <see cref="RescanAsync" /> rebuilds the block.
     /// </exception>
-    public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default)
-    {
-        QueryValidation.ThrowIfInvalid(query);
-        return new IndexRowEnumerable(this, query, cancellationToken);
-    }
+    public IndexRowEnumerable EnumerateRows(SearchQuery query, CancellationToken cancellationToken = default) =>
+        _queries.EnumerateRows(query, cancellationToken);
 
-    internal IndexRowEnumerator BeginRowEnumeration(SearchQuery query, CancellationToken cancellationToken)
-    {
-        return new IndexRowEnumerator(
-            RowEnumerationResources.ForSingle(
-                BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query)), query),
-            query);
-    }
-
-    /// <summary>
-    ///     The iterator behind <see cref="Enumerate" />, split out so argument and disposal
-    ///     validation throw at call time while the borrow, like the scan, waits for the first
-    ///     MoveNext. The scope sits in a using inside the iterator, so the borrow and the
-    ///     linked token source are returned when the enumerator completes, is disposed, or
-    ///     faults.
-    /// </summary>
-    IEnumerable<FileEntry> EnumerateCore(SearchQuery query, CancellationToken cancellationToken)
-    {
-        using var scope = BeginQuery(cancellationToken, current => SubtreeAnchor.SelectBlock(current, query));
-        foreach (var entry in SearchEngine.Enumerate(scope.Pinned, query, scope.ViewRow, scope.CancellationToken))
-        {
-            yield return entry;
-        }
-    }
+    /// <inheritdoc cref="IndexQueries.BeginRowEnumeration" />
+    internal IndexRowEnumerator BeginRowEnumeration(SearchQuery query, CancellationToken cancellationToken) =>
+        _queries.BeginRowEnumeration(query, cancellationToken);
 
     /// <summary>
     ///     The entry for the index's root: the volume root for a volume root, the walked directory for a walk, and the row
@@ -202,182 +162,19 @@ public sealed partial class FileIndex
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    public FileEntry RootEntry(CancellationToken cancellationToken = default)
-    {
-        using var query = BeginQuery(cancellationToken);
-        query.CancellationToken.ThrowIfCancellationRequested();
-        if (query.Pinned is not { } pinned)
-        {
-            Hooks.RootsReadBeforeLock?.Invoke();
-            string message;
-            lock (StateLock)
-            {
-                // A block published after the reader was refused leaves the blockless state the refusal saw.
-                var described = _view.Scan.DescribeLocked(_view).State;
-                var state = described == RootState.Ready ? _view.Scan.BlocklessState : described;
-                message = $"Root {_view.Root} has no block (state: {state}).";
-            }
+    public FileEntry RootEntry(CancellationToken cancellationToken = default) =>
+        _queries.RootEntry(cancellationToken);
 
-            throw new InvalidOperationException(message);
-        }
+    /// <inheritdoc cref="IndexQueries.SearchExactNames" />
+    internal List<FileEntry>[] SearchExactNames(IReadOnlyList<string> names, SearchQuery? filter,
+        CancellationToken cancellationToken) =>
+        _queries.SearchExactNames(names, filter, cancellationToken);
 
-        return LookupEngine.RootEntry(pinned, query.ViewRow, query.CancellationToken);
-    }
+    /// <inheritdoc cref="IndexQueries.BorrowCurrentSnapshot" />
+    internal SnapshotBorrow BorrowCurrentSnapshot() => _queries.BorrowCurrentSnapshot();
 
-    /// <summary>
-    ///     Takes a reader's claim on the current block. Taken under <see cref="StateLock" />,
-    ///     the same lock a block swap and index disposal publish through, so a borrow is
-    ///     either counted before the block leaves the index (and waited for when it is
-    ///     released) or refused because the release has already begun.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    internal SnapshotBorrow BorrowCurrentSnapshot() => BorrowBlock(null);
-
-    /// <summary>
-    ///     The borrow behind <see cref="BorrowCurrentSnapshot" />: <paramref name="select" /> picks whether
-    ///     to hold the current block under the state lock, and null holds it unconditionally.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
-    SnapshotBorrow BorrowBlock(Func<RootBlock?, RootBlock?>? select)
-    {
-        lock (StateLock)
-        {
-            ObjectDisposedException.ThrowIf(IsDisposed, this);
-            var current = _view.OpenFailure is null ? _view.Block : null;
-            return new SnapshotBorrow(select is null ? current : select(current));
-        }
-    }
-
-    /// <summary>
-    ///     Takes the borrow for a query and, for a directory view, rechecks the view's binding while holding it, outside
-    ///     the state lock: a directory the journal renamed away or deleted since the last batch reads as no block, so
-    ///     the query answers empty instead of reading a stale subtree. A refusal or fault returns the borrow.
-    /// </summary>
-    SnapshotBorrow BorrowForQuery(Func<RootBlock?, RootBlock?>? select, CancellationToken cancellationToken)
-    {
-        var borrow = BorrowBlock(select);
-        if (borrow.Pinned is not { RootBlock.View.IsDirectoryView: true } directoryView)
-        {
-            return borrow;
-        }
-
-        try
-        {
-            if (directoryView.RootBlock.View.TryAdmitBound(directoryView, out var admittedRow))
-            {
-                borrow.ViewRow = admittedRow;
-                return borrow;
-            }
-
-            return AdmitViewForQuery(borrow, directoryView, cancellationToken);
-        }
-        catch
-        {
-            ReturnBorrowOnFault(borrow);
-            throw;
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static SnapshotBorrow AdmitViewForQuery(SnapshotBorrow borrow, PinnedRootBlock pinned,
-        CancellationToken cancellationToken)
-    {
-        if (pinned.RootBlock.View.TryAdmit(pinned, cancellationToken, out var admittedRow))
-        {
-            borrow.ViewRow = admittedRow;
-            return borrow;
-        }
-
-        borrow.Dispose();
-        return new SnapshotBorrow(null);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static void ReturnBorrowOnFault(SnapshotBorrow borrow) => borrow.Dispose();
-
-    /// <summary>
-    ///     Everything a query needs and nothing it has to remember to give back by hand: the
-    ///     block to read with the mapping its borrow pinned, the token to observe, and a borrow that is
-    ///     returned when the query returns, whether it answered or threw.
-    /// </summary>
+    /// <inheritdoc cref="IndexQueries.BeginQuery" />
     internal QueryScope BeginQuery(CancellationToken cancellationToken,
-        Func<RootBlock?, RootBlock?>? select = null)
-    {
-        var scope = AdmitQuery(cancellationToken, select);
-        Hooks.ReaderAdmitted?.Invoke();
-        return scope;
-    }
-
-    /// <summary>
-    ///     Builds the scope <see cref="BeginQuery" /> hands out: the caller's token is checked,
-    ///     linked to disposal when it can be cancelled at all, and the borrow is taken last.
-    /// </summary>
-    QueryScope AdmitQuery(CancellationToken cancellationToken,
-        Func<RootBlock?, RootBlock?>? select = null)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!cancellationToken.CanBeCanceled)
-        {
-            return new QueryScope(BorrowForQuery(select, DisposalToken), DisposalToken);
-        }
-
-        var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken, DisposalToken);
-        var handedOver = false;
-        try
-        {
-            var scope = new QueryScope(BorrowForQuery(select, linkedCancellation.Token), linkedCancellation);
-            handedOver = true;
-            return scope;
-        }
-        finally
-        {
-            if (!handedOver)
-            {
-                linkedCancellation.Dispose();
-            }
-        }
-    }
-
-    /// <summary>One query's hold on the index: the borrowed block and the token that stops it.</summary>
-    internal readonly struct QueryScope : IDisposable
-    {
-        readonly SnapshotBorrow _borrow;
-        readonly CancellationTokenSource? _linkedCancellation;
-
-        /// <summary>For a query that observes a token it does not own, and so has none to dispose.</summary>
-        internal QueryScope(SnapshotBorrow borrow, CancellationToken cancellationToken)
-        {
-            _borrow = borrow;
-            _linkedCancellation = null;
-            CancellationToken = cancellationToken;
-        }
-
-        /// <summary>For a query that owns the linked source its token comes from.</summary>
-        internal QueryScope(SnapshotBorrow borrow, CancellationTokenSource linkedCancellation)
-            : this(borrow, linkedCancellation.Token)
-        {
-            _linkedCancellation = linkedCancellation;
-        }
-
-        /// <summary>The borrowed root block with its pinned mapping, which the query reads through to the end.</summary>
-        internal PinnedRootBlock? Pinned => _borrow.Pinned;
-
-        /// <summary>The row an admitted directory view was bound to; null when the root is not a view.</summary>
-        internal uint? ViewRow => _borrow.ViewRow;
-
-        /// <summary>
-        ///     The token the engines observe: cancelled by the caller's own token or by the
-        ///     index's disposal, whichever comes first.
-        /// </summary>
-        internal CancellationToken CancellationToken { get; }
-
-        public void Dispose()
-        {
-            // The borrow goes back last. Its return is what lets a waiting disposal unmap, so
-            // nothing this query still owns may outlive it.
-            _linkedCancellation?.Dispose();
-            _borrow.Dispose();
-        }
-    }
+        Func<RootBlock?, RootBlock?>? select = null) =>
+        _queries.BeginQuery(cancellationToken, select);
 }

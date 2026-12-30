@@ -15,6 +15,9 @@ public sealed partial class FileIndex : IAsyncDisposable
     /// </summary>
     readonly IndexView _view;
 
+    readonly IndexQueries _queries;
+    readonly IndexInlineContent _inlineContent;
+
     /// <summary>
     ///     Cancelled by <see cref="DisposeAsync" /> before it waits for anything. Every query's
     ///     effective token is linked to this one, so a scan in flight is told to stop rather than
@@ -38,9 +41,9 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     <see cref="CurrentBlock" />) never observes a partial swap. It is innermost in the
     ///     lock order (see <see cref="VolumeScan" />) and never held across an <c>await</c>.
     /// </summary>
-    Lock StateLock => _view.Scan.Context.StateLock;
+    internal Lock StateLock => _view.Scan.Context.StateLock;
 
-    bool IsDisposed => _view.IsDisposed;
+    internal bool IsDisposed => _view.IsDisposed;
 
     /// <summary>
     ///     How many scans of the root in a row may lose their journal catch-up before a scan
@@ -54,6 +57,8 @@ public sealed partial class FileIndex : IAsyncDisposable
         CacheDirectoryPath = cacheDirectoryPath;
         Hooks = hooks;
         _view = new IndexView(this, resolved);
+        _queries = new IndexQueries(this, _view);
+        _inlineContent = new IndexInlineContent(this, options);
         var key = resolved.IsPresent
             ? VolumeScanKey.For(resolved, options, cacheDirectoryPath)
             : null;

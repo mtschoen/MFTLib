@@ -108,7 +108,7 @@ public partial class BenchmarkRunner
         using var borrow = new SnapshotBorrow(root);
         var query = new SearchQuery(null);
         using var enumerator = new IndexRowEnumerator(
-            RowEnumerationResources.ForSingle(new FileIndex.QueryScope(borrow, CancellationToken.None), query), query);
+            RowEnumerationResources.ForSingle(new QueryScope(borrow, CancellationToken.None), query), query);
         long checksum = 0;
         while (enumerator.MoveNext())
         {

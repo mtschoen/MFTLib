@@ -202,6 +202,10 @@ reopen waits for that closing owner. See
 
 ### Public queries and FileIndexSet
 
+`FileIndex` is the public surface; the bodies of its query members live in the internal
+`IndexQueries` and those of its inline content members in the internal `IndexInlineContent`,
+each reached by a one-line forward.
+
 `FileIndex.Search` materializes `FileEntry` values, `Enumerate` streams them for LINQ, and
 `EnumerateRows` provides ref-struct `IndexRow` views with span names, sizes and flags for whole-root
 passes that retain few rows. `FileIndex.RootEntry(CancellationToken = default)` returns the root

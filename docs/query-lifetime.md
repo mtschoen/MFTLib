@@ -1,6 +1,10 @@
 # Query and writer lifetime
 
 - Index contracts:
+    - **Where the code lives**: `FileIndex`'s query and inline-content members are one-line forwards, and their
+      XML docs stay on them. `IndexQueries` holds the query bodies and the borrow admission
+      (`BorrowCurrentSnapshot`, `BeginQuery`), `QueryScope` is one query's borrow and token, and
+      `IndexInlineContent` holds the inline content read.
     - **Query lifetime**: the query operations (`Find`, `Search`, `Enumerate`, `EnumerateRows`, `RootEntry`,
       `FileEntry.Children`, and `FileIndexSet.SearchExactNames`) accept an optional CancellationToken and borrow only the mapping they read for the
       operation's duration. The borrow pins the lineage's current mapping (see Block lineage below), and the query

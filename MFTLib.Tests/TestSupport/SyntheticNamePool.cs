@@ -29,7 +29,7 @@ internal static class SyntheticNamePool
     {
         var rows = new List<(uint Row, string Name)>();
         using var borrow = new SnapshotBorrow(rootBlock);
-        using var scope = new FileIndex.QueryScope(borrow, cancellationToken);
+        using var scope = new QueryScope(borrow, cancellationToken);
         using var enumerator = new IndexRowEnumerator(RowEnumerationResources.ForSingle(scope, query), query);
         while (enumerator.MoveNext())
         {
