@@ -43,7 +43,8 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
                 CursorQuery = volume => _tips.GetValueOrDefault(volume.Letter, journalTip),
                 RecordBatches = scanVolume ?? ((_, _, _, _, _, _) => throw new InvalidOperationException("A scan is not expected.")),
                 JournalRead = seams.ReadJournal ?? ((_, since, _) => ([], since)),
-                JournalWatch = (volume, since, operation, token) => Watch(volume.Letter).RunAsync(since, operation, token),
+                JournalWatch = seams.WatchJournal ?? ((volume, since, operation, token) =>
+                    Watch(volume.Letter).RunAsync(since, operation, token)),
                 FileNameRead = seams.ReadFileNames ?? ScriptedVolumeAccess.UnsupportedFileNameRead,
                 FileNameLookup = seams.OpenFileNameLookup,
                 VolumeInformation = _ => new NtfsVolumeInformation(1024 * 100, 1024)
@@ -139,6 +140,11 @@ sealed record ScriptedBrokerSeams
 {
     /// <summary>The host's journal catch-up source; the default reads nothing and stays at the cursor it is given.</summary>
     public Func<VolumeKey, UsnJournalCursor, int, (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? ReadJournal { get; init; }
+
+    /// <summary>The host's journal watch source; the default is the harness's scripted <see cref="ScriptedHostWatch" />.</summary>
+    public Func<VolumeKey, UsnJournalCursor, ISourceOperationReporter, CancellationToken,
+        IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)>>? WatchJournal
+    { get; init; }
 
     /// <summary>
     ///     The host's file name lookup for a batch's hard-link changes, answering as the native record reader does; the

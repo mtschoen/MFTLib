@@ -62,6 +62,9 @@ record it as their outstanding fault.
       Each proven attempt while a view requests the watch, and
       any that changes the root's `State`, raises `WatchFaultKind.CatchUpLost` to every attached view.
       A catch-up failure the journal cannot prove is an ordinary failed scan and carries no report.
+       A [malformed journal record](architecture.md#malformed-journal-records) does not itself prove
+       loss. It counts toward consecutive losses only if a journal observation independently proves
+       that the armed cursor was lost.
       `JournalCheckpointLoss` keeps the checkpoint, first and next USN positions internal: the broker
       protocol carries them, report equality covers them, and `BytesBehind` and
       `SizeThatWouldHaveRetained` derive from them. `JournalCatchUpLostException` carries only

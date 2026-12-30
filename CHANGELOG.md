@@ -90,6 +90,7 @@ Each removed API is listed with its replacement.
 
 ### Fixed
 
+- A malformed record in the USN journal is an error instead of silently ending the walk of its buffer while the cursor moved past it: a live watch faults and recovers by rescanning, and a scan whose catch-up meets one fails.
 - A native failure inside the parser, including a failed allocation or thread start, fails the scan instead of terminating the host process.
 - A volume scan fails instead of returning a partial inventory when the `$MFT` attribute list or a `$DATA` extension record is unreadable or invalid.
 - A scan writes a row for a base record whose only Win32 or POSIX `$FILE_NAME` lives in an extension record (as NTFS leaves a large or heavily linked directory or file), taking the name from the lowest-numbered in-use extension of the same base sequence, so child rows under such a directory retain their parent.

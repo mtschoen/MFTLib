@@ -10,6 +10,8 @@ sealed partial class UsnJournalVolume
     ///     Blocks on the kernel (zero CPU) until new entries appear.
     ///     Cancellation remains observable across read issuance and interrupts an idle kernel wait.
     ///     The pending read completes before its native buffers and cancellation event are released.
+    ///     A read error, a malformed record included, throws InvalidOperationException without
+    ///     yielding that buffer or moving the cursor.
     /// </summary>
     internal async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> WatchUsnJournal(
         UsnJournalCursor since,

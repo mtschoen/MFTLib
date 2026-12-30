@@ -708,6 +708,25 @@ growth. The owner closes that handle; retained journal components reject operati
 closed. Watches create a separate overlapped handle through `UsnWatchSession`, whose pending read
 and cancellation registration finish before its event and handle are released.
 
+### Malformed journal records
+
+A `FSCTL_READ_USN_JOURNAL` output buffer is the next USN followed by zero or more whole records
+([walking a buffer](https://learn.microsoft.com/en-us/windows/win32/fileio/walking-a-buffer-of-change-journal-records)),
+each aligned on a 64-bit boundary with `RecordLength` as the step to the next one
+([USN_RECORD_V2](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ns-winioctl-usn_record_v2)).
+The native reader validates a whole buffer before it takes any record from it. A record shorter
+than its header or longer than the bytes left is malformed; zero bytes after the last record are
+not. A malformed buffer is an error: a watch read returns no entries and keeps its starting cursor,
+and a multi-buffer read stops with its cursor before that buffer, so no cursor past the unread
+records is published or saved. The read request asks for major version 2 only.
+
+Malformed framing does not establish whether the journal still retains the checkpoint. An independent
+journal observation can prove [checkpoint loss](checkpoint-loss.md). When no loss is proven, a live
+watch (including backlog replay) receives a broker error frame and the root raises a `Volume` fault,
+whose recovery rescans and arms a fresh cursor at the journal's tip. A catch-up after a scan is an
+ordinary failed scan: an open or `RescanAsync` fails, a recovery re-attempts it once, and a second
+failure raises a `Recovery` fault.
+
 ### ElevationUtilities
 
 Names the public route to elevation: `DefaultProvider`, the production `IElevationProvider`. Callers

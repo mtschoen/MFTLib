@@ -2,6 +2,7 @@
 
 #ifdef _WIN32
 
+    #include <algorithm>
     #include <array>
     #include <cstddef>
     #include <iterator>
@@ -232,29 +233,39 @@ bool GrowUsnEntries(UsnJournalResult* result, uint64_t& capacity) {
 }
 
 // Calls visit on each USN record packed in [readBuffer + 8, readBuffer + bytesReturned), in order,
-// until a record fails to parse or visit returns false.
+// until a record fails to parse or visit returns false. Returns where the walk ended.
 template <typename Visit>
-void ForEachUsnRecord(const uint8_t* readBuffer, const DWORD bytesReturned, const Visit& visit) {
+const uint8_t* ForEachUsnRecord(const uint8_t* readBuffer, const DWORD bytesReturned, const Visit& visit) {
     const uint8_t* recordPointer = readBuffer + sizeof(int64_t);
     const uint8_t* endPointer = readBuffer + bytesReturned;
     const USN_RECORD_V2* usnRecord = nullptr;
     while (TryReadUsnRecord(recordPointer, endPointer, &usnRecord) && visit(usnRecord)) {
         recordPointer += usnRecord->RecordLength;
     }
+    return recordPointer;
 }
 
-uint64_t CountUsnRecords(const uint8_t* readBuffer, const DWORD bytesReturned) {
-    uint64_t count = 0;
-    ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2*) {
+// Counts the records of a whole read buffer before any of them is taken. A well-formed buffer is the
+// next USN followed by whole records; zero bytes after the last record hold none. Anything else is a
+// malformed record: the result gets an error and the caller must not move its cursor past this buffer.
+bool TryCountUsnRecords(UsnJournalResult* result, const uint8_t* readBuffer, const DWORD bytesReturned,
+                        const int64_t bufferStartUsn, uint64_t& count) {
+    count = 0;
+    const uint8_t* walkEnd = ForEachUsnRecord(readBuffer, bytesReturned, [&](const USN_RECORD_V2*) {
         count++;
         return true;
     });
-    return count;
+    if (std::all_of(walkEnd, readBuffer + bytesReturned, [](const uint8_t value) { return value == 0; })) {
+        return true;
+    }
+    SetErrorMessage(result->errorMessage, L"Malformed USN record in the journal read from USN %lld; full rescan needed",
+                    static_cast<long long>(bufferStartUsn));
+    return false;
 }
 
-// Reads the next-USN cursor and copies the batch's records into result->entries. No-op when the
-// buffer holds no records. When the entry allocation fails the result carries an error and keeps its
-// starting cursor, so the caller does not step past records it never received.
+// Reads the next-USN cursor and copies the batch's records into result->entries. A buffer holding no
+// records only moves the cursor. A malformed record or a failed entry allocation leaves the result
+// with an error and its starting cursor, so the caller does not step past records it never received.
 void PopulateWatchEntries(UsnJournalResult* result, const uint8_t* readBuffer, const DWORD bytesReturned) {
     if (bytesReturned < sizeof(int64_t)) {
         return;
@@ -262,7 +273,10 @@ void PopulateWatchEntries(UsnJournalResult* result, const uint8_t* readBuffer, c
     int64_t bufferNextUsn;
     memcpy(&bufferNextUsn, readBuffer, sizeof(int64_t));
 
-    const uint64_t count = CountUsnRecords(readBuffer, bytesReturned);
+    uint64_t count = 0;
+    if (!TryCountUsnRecords(result, readBuffer, bytesReturned, result->nextUsn, count)) {
+        return;
+    }
     if (count == 0) {
         result->nextUsn = bufferNextUsn;
         return;
@@ -327,6 +341,11 @@ EXPORT UsnJournalResult* ReadUsnJournal(const HANDLE volumeHandle, const int64_t
 
                 int64_t bufferNextUsn;
                 memcpy(&bufferNextUsn, readBuffer.data(), sizeof(int64_t));
+
+                uint64_t bufferRecordCount = 0;
+                if (!TryCountUsnRecords(result, readBuffer.data(), bytesReturned, nextUsn, bufferRecordCount)) {
+                    break;
+                }
 
                 if (bufferNextUsn == nextUsn) {
                     break;
