@@ -59,6 +59,58 @@ public sealed partial class FileIndexSharedWatchTests
         await first.StopWatchingAsync(CancellationToken.None);
     }
 
+    [TestMethod]
+    public async Task DisposedCreator_CallbackTargetsAreCollectableWhileASiblingKeepsTheScan_Issue1787()
+    {
+        using var fixture = new SharedScanFixture();
+
+        var (survivor, diagnostics, progress) =
+            await OpenSiblingThenDisposeCreatorAsync(fixture, TestContext.CancellationToken);
+        await using var sibling = survivor;
+        // The first resumption can run on top of the helper's own frames, which still reference what it opened.
+        // Each yield leaves that stack; a target the scan holds survives every attempt.
+        for (var attempt = 0; attempt < 10 && (IsReachable(diagnostics) || IsReachable(progress)); attempt++)
+        {
+            await Task.Yield();
+            CollectGarbage();
+        }
+
+        Assert.IsFalse(IsReachable(diagnostics), "the shared scan must not keep the creator's Diagnostics target");
+        Assert.IsFalse(IsReachable(progress), "the shared scan must not keep the creator's ScanProgress target");
+        Assert.AreEqual(1, fixture.ProductionCount, "the sibling attached to the creator's scan");
+        Assert.AreEqual(1, fixture.Registry.LiveScanCount);
+    }
+
+    // Not inlined for the same reason as ObserveChangeThenDisposeAsync: no test local may hold the creator's callbacks.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static async Task<(FileIndex Survivor, WeakReference<CallbackTarget> Diagnostics, WeakReference<CallbackTarget> Progress)>
+        OpenSiblingThenDisposeCreatorAsync(SharedScanFixture fixture, CancellationToken cancellationToken)
+    {
+        var diagnostics = new CallbackTarget();
+        var progress = new CallbackTarget();
+        var creator = await FileIndex.OpenAsync(fixture.Options(fixture.Volume) with
+        {
+            Diagnostics = diagnostics.Receive,
+            ScanProgress = progress
+        }, cancellationToken);
+        var survivor = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), cancellationToken);
+        await creator.DisposeAsync();
+        return (survivor, new WeakReference<CallbackTarget>(diagnostics), new WeakReference<CallbackTarget>(progress));
+    }
+
+    // Its own frame, so the strong reference a successful read produces dies with it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool IsReachable(WeakReference<CallbackTarget> reference) => reference.TryGetTarget(out _);
+
+    sealed class CallbackTarget : IProgress<IndexScanProgress>
+    {
+        int _received;
+
+        public void Receive(string message) => Interlocked.Increment(ref _received);
+
+        public void Report(IndexScanProgress value) => Interlocked.Increment(ref _received);
+    }
+
     // Not inlined, and separate from the test, so no local of the test's own frame holds the disposed index.
     [MethodImpl(MethodImplOptions.NoInlining)]
     static async Task<WeakReference<FileIndex>> ObserveChangeThenDisposeAsync(SharedScanFixture fixture,

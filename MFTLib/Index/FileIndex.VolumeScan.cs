@@ -61,7 +61,8 @@ public sealed partial class FileIndex
         {
             Key = key;
             PreviousClosed = previousClosed ?? Task.CompletedTask;
-            Options = creation.Options;
+            // A sibling can outlive the creating view, whose callbacks are read only through its attached view.
+            Options = creation.Options with { Diagnostics = null, ScanProgress = null };
             Hooks = creation.Hooks;
             Resolved = creation.Resolved;
             Diagnostics = CreateDiagnosticsSink(this);
