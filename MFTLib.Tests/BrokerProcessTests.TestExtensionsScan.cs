@@ -43,7 +43,7 @@ public partial class BrokerProcessTests
 
                     return [[SyntheticRecord(5, ".", 3)]];
                 }
-            }, new FakeTimeProvider());
+            }, new FakeTimeProvider(), parseThreadBudget: 2); // D is admitted while C holds its slot.
 
             var scanC = handle.Process.ScanVolumeAsync(target with { Volume = 'c' }, options, null, CancellationToken.None);
             await firstCallbackEntered.Entered.WaitAsync(TestContext.CancellationToken);

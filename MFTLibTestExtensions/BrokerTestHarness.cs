@@ -24,11 +24,17 @@ public static class BrokerTestHarness
     /// <param name="timeProvider">The client's clock, which measures its write and reply timeouts.</param>
     /// <returns>The handle a test passes to <see cref="CreateSession" /> to volume the in-process broker.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="volumes" /> or <paramref name="timeProvider" /> is null.</exception>
-    public static InProcessBrokerHandle StartInProcess(ScriptedBrokerVolumes volumes, TimeProvider timeProvider)
+    public static InProcessBrokerHandle StartInProcess(ScriptedBrokerVolumes volumes, TimeProvider timeProvider) =>
+        StartInProcess(volumes, timeProvider, parseThreadBudget: null);
+
+    // For a scenario that needs a known number of scans admitted at once: the parse-thread budget is also the
+    // number of scan slots, and null takes it from the machine's processor count.
+    internal static InProcessBrokerHandle StartInProcess(ScriptedBrokerVolumes volumes, TimeProvider timeProvider,
+        int? parseThreadBudget)
     {
         ArgumentNullException.ThrowIfNull(volumes);
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return Start(CreateHost(volumes, timeProvider), ScriptedBrokerResources.Create(timeProvider),
+        return Start(CreateHost(volumes, timeProvider, parseThreadBudget), ScriptedBrokerResources.Create(timeProvider),
             new BrokerTestHarnessOptions { TimeProvider = timeProvider }, null, null);
     }
 
@@ -59,7 +65,8 @@ public static class BrokerTestHarness
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         JournalBrokerHost.RunProgressPumpAsync(pipe, reader, timeProvider, cancellationToken);
 
-    static JournalBrokerHost CreateHost(ScriptedBrokerVolumes volumes, TimeProvider timeProvider)
+    static JournalBrokerHost CreateHost(ScriptedBrokerVolumes volumes, TimeProvider timeProvider,
+        int? parseThreadBudget)
     {
         var queryCursor = volumes.QueryJournalCursor;
         var scan = volumes.ScanVolume;
@@ -84,7 +91,7 @@ public static class BrokerTestHarness
                     volume,
                     new UsnJournalSettings { MaximumSize = maximumSize, AllocationDelta = allocationDelta },
                     allowAboveMaximumRecommendedSize)
-        }, timeProvider);
+        }, timeProvider, parseThreadBudget);
     }
 
     static (IReadOnlyList<SyntheticJournalRecord> Entries, SyntheticJournalCursor Updated) NothingNew(VolumeKey volume,
