@@ -26,9 +26,9 @@ that cannot be created or secured (a file in the way, access refused, a missing 
 long for the file system, protection that cannot be applied) does not fail the open: no lock is attempted and
 nothing in the directory is read or written. A `Persistent` open scans into a private block
 (`CacheLocation.PrivateFallback`), an `ExistingOnly` open reports `RootFailureKind.CacheDirectoryUnusable` with
-the reason in its message, including a cache-only view that joined a `Persistent` open's settle, and
-`Diagnostics` receives one line. A rescan tries the directory again: it writes the canonical slot when the
-directory is usable by then, and a private block when it is not. A string too long to be made into a full path
+the reason in its message, including a cache-only view that joined a `Persistent` open's settle or opened
+after it, and `Diagnostics` receives one line. A rescan tries the directory again: it writes the canonical slot
+when the directory is usable by then, and a private block when it is not. A string too long to be made into a full path
 is an invalid option (`ArgumentException`). `CacheDirectory.EnsureCreated` itself throws what creating or securing
 the directory raised: `IOException`, `UnauthorizedAccessException`, `InvalidOperationException` or
 `NotSupportedException`.

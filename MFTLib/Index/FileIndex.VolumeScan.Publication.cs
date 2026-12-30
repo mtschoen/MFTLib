@@ -101,6 +101,10 @@ public sealed partial class FileIndex
                 var block = produced.Block;
                 var rootBlock = BuildRootBlock(block);
                 var bindings = BindViews(rootBlock.Mapped);
+                // Read under the lifecycle gate, which every ownership attempt holds, so it is this block's own.
+                var facts = produced.Facts.CacheLocation == CacheLocation.PrivateFallback
+                    ? produced.Facts with { PrivateFallbackRefusal = _cacheSlot.DescribeRefusal() }
+                    : produced.Facts;
                 lock (StateLock)
                 {
                     ThrowIfClosing(cancellationToken);
@@ -131,7 +135,7 @@ public sealed partial class FileIndex
                         recovery.FailedBlock = rootBlock;
                     }
 
-                    _published = new PublishedSnapshot(rootBlock, produced.Facts);
+                    _published = new PublishedSnapshot(rootBlock, facts);
                     _scanFailure = null;
                     RecordCatchUpLocked(produced, checkpointLoss, clearsCheckpointLoss);
                     NoteWatchChangeLocked();

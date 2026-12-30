@@ -92,7 +92,17 @@ public sealed partial class FileIndex
     internal readonly record struct PublishedBlockFacts(
         BlockOrigin Origin,
         CacheLocation? CacheLocation,
-        uint SkippedRecordCount);
+        uint SkippedRecordCount)
+    {
+        /// <summary>
+        ///     For a <see cref="MFTLib.Index.CacheLocation.PrivateFallback" /> block, why its publication did not
+        ///     own the canonical slot, which a cache-only view opening after it reports; null for every other block.
+        /// </summary>
+        public SlotRefusal? PrivateFallbackRefusal { get; init; }
+    }
+
+    /// <summary>Why a root does not own its canonical slot, with the directory's own reason when that is why.</summary>
+    internal sealed record SlotRefusal(RootFailureKind Kind, string? DirectoryFailure);
 
     /// <summary>
     ///     A root's last scan failure, which <see cref="RootStatus.Failure" /> reports, and for

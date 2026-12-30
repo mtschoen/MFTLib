@@ -31,6 +31,7 @@ public sealed partial class FileIndex
                 {
                     if (Block is not null && _settle is null)
                     {
+                        DeclinePrivateFallbackLocked(view);
                         return null;
                     }
                     if (Block is null && _runningRescan is not null && view.Options.CacheMode == CacheMode.ExistingOnly)
@@ -61,11 +62,19 @@ public sealed partial class FileIndex
                     {
                         await run.Completion.Task.WaitAsync(wait.Token).ConfigureAwait(false);
                     }
-                    else if (!warm)
+                    else
                     {
                         lock (StateLock)
                         {
-                            RecordViewDeclineLocked(view, run.Decline, run.DeclineDirectoryFailure);
+                            if (!warm)
+                            {
+                                RecordViewDeclineLocked(view, run.Decline, run.DeclineDirectoryFailure);
+                            }
+                            else
+                            {
+                                // A run that found a rescan's block already published counts it warm.
+                                DeclinePrivateFallbackLocked(view);
+                            }
                         }
                     }
                     return null;
@@ -140,6 +149,20 @@ public sealed partial class FileIndex
                     run.DeclineDirectoryFailure = _cacheSlot.DirectoryFailure;
                     run.WarmVerdict.TrySetResult(false);
                 }
+            }
+        }
+
+        /// <summary>
+        ///     A cache-only view lends no private fallback block: it is not the cache, whether the view joined the
+        ///     settle that produced it or opened afterwards. The view records the refusal that block was published
+        ///     with. The caller holds <see cref="StateLock" />.
+        /// </summary>
+        void DeclinePrivateFallbackLocked(IndexView view)
+        {
+            if (view.Options.CacheMode == CacheMode.ExistingOnly &&
+                _published is { Facts.PrivateFallbackRefusal: { } refusal })
+            {
+                RecordViewDeclineLocked(view, refusal.Kind, refusal.DirectoryFailure);
             }
         }
 

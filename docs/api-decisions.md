@@ -375,7 +375,8 @@ resolved path, block handle, borrows, disposal, event delivery, watch request an
 Settle mode is fixed at lifecycle-gate acquisition: Persistent when a joined view writes, otherwise ExistingOnly.
 An earlier attached writer is not a joiner of a later cache-only settle. A cache-only view declined during writing
 records its own CacheDeclined, CacheIdentityMismatch, InUse or CacheDirectoryUnusable and lends no block until
-its successful RescanAsync.
+its successful RescanAsync. A cache-only view that opens after a private fallback block was published records the
+refusal that block was published with and likewise lends no block.
 The scan's root is its volume, independent of the directory of the creating view. Cache directories are resolved
 once at open so a later current-directory change cannot retarget canonical operations.
 

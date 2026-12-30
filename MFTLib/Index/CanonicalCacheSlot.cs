@@ -15,6 +15,14 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
     internal RootFailureKind OwnershipRefusal =>
         DirectoryFailure is null ? RootFailureKind.InUse : RootFailureKind.CacheDirectoryUnusable;
 
+    /// <summary>
+    ///     The refusal of the last ownership attempt, as a value the block published without the slot keeps: a later
+    ///     attempt overwrites the slot's own record. A root that cannot own a slot at all has no usable cache.
+    /// </summary>
+    internal FileIndex.SlotRefusal DescribeRefusal() => CanOwnCanonicalSlot
+        ? new FileIndex.SlotRefusal(OwnershipRefusal, DirectoryFailure)
+        : new FileIndex.SlotRefusal(RootFailureKind.CacheDeclined, DirectoryFailure: null);
+
     internal enum CanonicalSlotOutcome
     {
         NotOwned,

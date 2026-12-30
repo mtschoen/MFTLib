@@ -231,6 +231,78 @@ public sealed class FileIndexUnusableCacheDirectoryTests : IndexTreeTestBase
     }
 
     [TestMethod]
+    [DataRow(true, RootFailureKind.CacheDirectoryUnusable, "cannot be used")]
+    [DataRow(false, RootFailureKind.InUse, "in use by another FileIndex")]
+    public async Task ExistingOnlyOpen_AfterAPersistentPrivateScan_ReportsWhy(bool directoryUnusable,
+        RootFailureKind expected, string expectedInMessage)
+    {
+        using var shared = new SharedScanFixture();
+        var otherOwners = new List<IDisposable>();
+        var occupied = UnusablePath("file in the way");
+        var cacheStore = shared.CacheStore;
+        var store = new FaultingBlockStore(cacheStore);
+        if (!directoryUnusable)
+        {
+            // Another owner takes the slot just before the index asks for it.
+            store.OwnerLockAttempted = path =>
+            {
+                if (cacheStore.TryAcquireOwner(path) is { } owner)
+                {
+                    otherOwners.Add(owner);
+                }
+            };
+        }
+
+        FileIndexOptions Shared(RootKey root, CacheMode? mode = null) => directoryUnusable
+            ? shared.Options(root, mode) with { BlockStore = FileBlockStore.Instance, CacheDirectory = occupied }
+            : shared.Options(root, mode) with { BlockStore = store };
+
+        // One store instance per case: the share key compares it by reference.
+        await using var writer = await FileIndex.OpenAsync(Shared(shared.Volume), TestContext.CancellationToken);
+        AssertPrivateFallback(writer.Status);
+
+        await using var cacheOnly = await FileIndex.OpenAsync(
+            Shared(RootKey.FromDirectory(shared.SourcePath), CacheMode.ExistingOnly), TestContext.CancellationToken);
+
+        Assert.AreEqual(RootState.Failed, cacheOnly.Status.State);
+        Assert.AreEqual(expected, cacheOnly.Status.Failure?.Kind);
+        StringAssert.Contains(cacheOnly.Status.Failure!.Message, expectedInMessage);
+        Assert.IsNull(cacheOnly.Status.Block);
+        Assert.IsNull(cacheOnly.Find(Path.Combine(shared.SourcePath, "a.txt"), TestContext.CancellationToken));
+        AssertPrivateFallback(writer.Status);
+        Assert.AreEqual(1, shared.ProductionCount);
+        otherOwners.ForEach(owner => owner.Dispose());
+    }
+
+    [TestMethod]
+    public async Task ExistingOnlyOpen_DuringARescanThatSecuredTheDirectory_ReportsTheOlderBlocksReason()
+    {
+        using var shared = new SharedScanFixture();
+        var occupied = UnusablePath("file in the way");
+        FileIndexOptions Shared(RootKey root, CacheMode? mode = null) =>
+            shared.Options(root, mode) with { BlockStore = FileBlockStore.Instance, CacheDirectory = occupied };
+
+        await using var writer = await FileIndex.OpenAsync(Shared(shared.Volume), TestContext.CancellationToken);
+        File.Delete(occupied);
+        var production = shared.HoldProduction();
+        var rescan = writer.RescanAsync(TestContext.CancellationToken);
+        try
+        {
+            await production.Entered;
+            await using var cacheOnly = await FileIndex.OpenAsync(
+                Shared(RootKey.FromDirectory(shared.SourcePath), CacheMode.ExistingOnly), TestContext.CancellationToken);
+
+            Assert.AreEqual(RootFailureKind.CacheDirectoryUnusable, cacheOnly.Status.Failure?.Kind);
+            StringAssert.Contains(cacheOnly.Status.Failure!.Message, occupied);
+        }
+        finally
+        {
+            production.Release();
+            await rescan;
+        }
+    }
+
+    [TestMethod]
     public async Task RootMissingAtOpen_SettlesOfflineWithoutThrowing()
     {
         await using var index = await FileIndex.OpenAsync(new FileIndexOptions
