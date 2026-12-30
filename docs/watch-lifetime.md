@@ -395,8 +395,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       rescan queued behind a growth waits for the write gate and supersedes the grown block.
     - **Single writer**: every write to a published block holds the write gate or cannot run during a growth:
         - the journal apply, including the cursor, generation, delta appends, metadata and freshness updates,
-          tombstones and the capacity flag of a skipped record (`ApplyJournalEntriesCoreAsync`, write gate);
-        - the generation advance of a replacement at commit (`PublishBlockAsync`), which writes the unpublished
+          tombstones and the capacity flag of a skipped record (`ScanBlock.ApplyBatchAsync`, write gate);
+        - the generation advance of a replacement at commit (`ScanBlock.AdvanceGenerationLocked`, called by `PublishBlockAsync`), which writes the unpublished
           replacement under the write gate;
         - producers, broker cursor adoption, freed-row trust and walk growth, which write only a block no
           view has yet;

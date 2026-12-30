@@ -99,7 +99,7 @@ internal sealed partial class VolumeScan
     async Task<Exception?> ApplyWatchBatchAsync(WatchInstance instance, JournalBatch batch,
         CancellationToken stopToken)
     {
-        void Deliver(IReadOnlyList<RoutedChanges> routed)
+        void Deliver(IReadOnlyList<ScanBlock.RoutedChanges> routed)
         {
             Context.Hooks.WatchPumpStep?.Invoke();
             Context.Hooks.BeforeWatchChanged?.Invoke();
@@ -107,10 +107,10 @@ internal sealed partial class VolumeScan
             Context.Hooks.WatchPumpStep?.Invoke();
         }
 
-        JournalApplication application;
+        ScanBlock.JournalApplication application;
         try
         {
-            application = await ApplyJournalEntriesCoreAsync(instance, batch, Deliver, stopToken)
+            application = await Block.ApplyBatchAsync(batch, () => IsRunningWatch(instance), Deliver, stopToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (!(exception is OperationCanceledException &&
@@ -126,6 +126,14 @@ internal sealed partial class VolumeScan
         }
 
         return null;
+    }
+
+    bool IsRunningWatch(WatchInstance instance)
+    {
+        lock (Context.StateLock)
+        {
+            return instance.IsHealthyRunning;
+        }
     }
 
     /// <summary>
@@ -259,10 +267,9 @@ internal sealed partial class VolumeScan
 
                 // Current and not faulted yet, so the published block is still the one it was armed on
                 // (see WatchInstance.IsHealthyRunning).
-                if (loss is not null && _published is { } published)
+                if (loss is not null)
                 {
-                    _checkpointLoss = loss;
-                    _published = published with { HasProvenLiveWatchLoss = true };
+                    Block.RecordLiveWatchLossLocked(loss);
                 }
 
                 instance.Fault = fault.Exception;

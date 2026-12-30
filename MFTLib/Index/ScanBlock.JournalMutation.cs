@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanBlock
 {
     /// <summary>
     ///     Applies entries to the volume's current block under its write gate. A record the block cannot store
@@ -13,18 +13,24 @@ internal sealed partial class VolumeScan
     ///     <paramref name="deliverBeforePark" /> with no gate or lock held, the apply waits for the scan to
     ///     publish or give up, and then resumes only if the same watch still runs over the same lineage.
     /// </summary>
+    /// <param name="journalBatch">The records to apply, their file names and the cursor after them.</param>
+    /// <param name="isStillRunning">
+    ///     Whether the watch the batch was read from still runs, asked each time the write gate is taken and without
+    ///     <see cref="ScanContext.StateLock" /> held; null for a direct apply, which has no watch.
+    /// </param>
+    /// <param name="deliverBeforePark">Receives the changes applied so far when the apply parks.</param>
+    /// <param name="cancellationToken">Ends the wait for the gate, a park or a growth.</param>
     /// <returns>
     ///     The changes applied after the last park, routed to their views, and the batch's first skipped record,
-    ///     which a pump reports as <see cref="WatchFaultKind.CapacityExhausted" /> once per lineage.
+    ///     which a pump reports as <c>CapacityExhausted</c> once per lineage.
     /// </returns>
-    public async Task<JournalApplication> ApplyJournalEntriesCoreAsync(WatchInstance? instance,
-        JournalBatch journalBatch, Action<IReadOnlyList<RoutedChanges>> deliverBeforePark,
-        CancellationToken cancellationToken)
+    internal async Task<JournalApplication> ApplyBatchAsync(JournalBatch journalBatch, Func<bool>? isStillRunning,
+        Action<IReadOnlyList<RoutedChanges>> deliverBeforePark, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
         var entries = journalBatch.Entries;
 
-        if (instance is not null)
+        if (isStillRunning is not null)
         {
             Context.Hooks.ApplyJournalEntriesEntered?.Invoke();
         }
@@ -38,7 +44,7 @@ internal sealed partial class VolumeScan
             IReadOnlyList<RoutedChanges> routed;
             try
             {
-                if (instance is not null && !IsRunningWatch(instance))
+                if (isStillRunning is not null && !isStillRunning())
                 {
                     return JournalApplication.Nothing;
                 }
@@ -47,7 +53,7 @@ internal sealed partial class VolumeScan
                 RootBlock rootBlock;
                 lock (Context.StateLock)
                 {
-                    rootBlock = Block ?? throw new InvalidOperationException(
+                    rootBlock = CurrentLocked ?? throw new InvalidOperationException(
                         $"Volume {Context.Root} is offline and has no block to apply journal entries to.");
                 }
 
@@ -106,12 +112,4 @@ internal sealed partial class VolumeScan
 
     /// <summary>A record skipped because no growth could store it: the lineage it was skipped on and why.</summary>
     internal sealed record CapacityExhaustion(MappedBlock Lineage, Exception Cause);
-
-    bool IsRunningWatch(WatchInstance instance)
-    {
-        lock (Context.StateLock)
-        {
-            return instance.IsHealthyRunning;
-        }
-    }
 }

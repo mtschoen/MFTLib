@@ -14,7 +14,7 @@ internal sealed partial class VolumeScan
     ///     outstanding, so a stop never returns it, and no watch state changes. Called by the pump with no gate or
     ///     lock held; delivery runs outside the lock.
     /// </summary>
-    void RaiseCapacityExhausted(WatchInstance instance, CapacityExhaustion skip)
+    void RaiseCapacityExhausted(WatchInstance instance, ScanBlock.CapacityExhaustion skip)
     {
         lock (Context.StateLock)
         {

@@ -100,7 +100,7 @@ internal sealed class IndexQueries(FileIndex index, IndexView view)
             {
                 // A block published after the reader was refused leaves the blockless state the refusal saw.
                 var described = view.Scan.DescribeLocked(view).State;
-                var state = described == RootState.Ready ? view.Scan.BlocklessState : described;
+                var state = described == RootState.Ready ? view.Scan.Block.BlocklessStateLocked : described;
                 message = $"Root {view.Root} has no block (state: {state}).";
             }
 

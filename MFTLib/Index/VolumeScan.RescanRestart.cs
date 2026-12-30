@@ -75,7 +75,7 @@ internal sealed partial class VolumeScan
     {
         lock (Context.StateLock)
         {
-            if (Block is null && BlocklessState != RootState.Failed)
+            if (Block.CurrentLocked is null && Block.BlocklessStateLocked != RootState.Failed)
             {
                 // ReSharper disable once NotResolvedInText
                 throw new ArgumentException($"Root {Context.Root} has no block.", "root");
@@ -93,14 +93,14 @@ internal sealed partial class VolumeScan
         {
             lock (Context.StateLock)
             {
-                if (FindWatchableRootBlockLocked() is not { } rootBlock || !HasUnresumableCheckpointLocked)
+                if (Block.WatchableLocked is not { } rootBlock || Block.UnresumableReasonLocked is not { } because)
                 {
                     return;
                 }
 
                 if (_watchRequests.AnyLocked)
                 {
-                    RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock));
+                    RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock, because));
                     NoteWatchChangeLocked();
                 }
             }

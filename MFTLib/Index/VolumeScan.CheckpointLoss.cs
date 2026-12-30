@@ -56,34 +56,19 @@ internal sealed partial class VolumeScan
     /// </summary>
     bool IsCurrentWatchOverItsBlockLocked(WatchInstance instance) =>
         ReferenceEquals(Current, instance) &&
-        ReferenceEquals(FindWatchableRootBlockLocked(), instance.ArmedBlock);
-
-    /// <summary>
-    ///     This volume's MFT-backed block, or null when it has none. The caller holds
-    ///     <see cref="ScanContext.StateLock" /> and compares the instance, not the ordinal, so a block a
-    ///     rescan replaced is recognizable as a different one.
-    /// </summary>
-    RootBlock? FindWatchableRootBlockLocked() =>
-        Block is { Kind.IsLiveVolume: true } block ? block : null;
+        ReferenceEquals(Block.WatchableLocked, instance.ArmedBlock);
 
     /// <summary>
     ///     The failure of a watch over a volume whose block's journal cursor cannot be resumed: a
     ///     cache-only open adopted the block despite a lost checkpoint, or the scan that produced it
-    ///     lost its journal catch-up. Resuming from that cursor would read a position the journal no
-    ///     longer holds. Reads the consecutive-loss count and writes nothing. The caller holds
-    ///     <see cref="ScanContext.StateLock" />.
+    ///     lost its journal catch-up, which <paramref name="because" /> says
+    ///     (<see cref="ScanBlock.UnresumableReasonLocked" />). Resuming from that cursor would read a position the
+    ///     journal no longer holds. Writes nothing.
     /// </summary>
-    JournalCheckpointUnresumableException UnresumableCheckpointFailure(RootBlock rootBlock)
-    {
-        var because = _consecutiveLostCatchUps > 0
-            ? $"{_consecutiveLostCatchUps} scans in a row lost their journal catch-up, so its block's " +
-              "journal cursor could no longer be resumed."
-            : "a cache-only open adopted its cached block despite a journal checkpoint that could no longer " +
-              "be resumed.";
-        return new JournalCheckpointUnresumableException(
+    static JournalCheckpointUnresumableException UnresumableCheckpointFailure(RootBlock rootBlock, string because) =>
+        new(
             $"Root {rootBlock.Root} cannot be watched: {because} Call FileIndex.RescanAsync " +
             "for this root before watching it.");
-    }
 
     /// <summary>
     ///     Refuses a consumer start while the block that lost its live checkpoint is still published.
@@ -91,7 +76,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void RefuseProvenLiveWatchLossLocked(bool restart)
     {
-        if (!restart && _published is { HasProvenLiveWatchLoss: true })
+        if (!restart && Block.HasProvenLiveWatchLossLocked)
         {
             var guidance = Recovery is not null || _absentRecovery is not null
                 ? "Let automatic recovery replace the block, or call FileIndex.RescanAsync if a replacement is still needed."

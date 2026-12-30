@@ -2,10 +2,7 @@ namespace MFTLib.Index;
 
 internal sealed partial class VolumeScan
 {
-    /// <summary>Scans of this volume in a row whose journal catch-up was lost.</summary>
-    int _consecutiveLostCatchUps;
-
-    bool IsRecoveryStoppedLocked => _consecutiveLostCatchUps >= FileIndex.LostCatchUpRecoveryLimit;
+    bool IsRecoveryStoppedLocked => Block.ConsecutiveLostCatchUpsLocked >= FileIndex.LostCatchUpRecoveryLimit;
 
     /// <summary>The lost catch-up a retrying scan operation is rescanning for, while it retries.</summary>
     JournalCatchUpLostException? _retriedLostCatchUp;
@@ -43,7 +40,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
         !Context.IsClosing && ReferenceEquals(Current, instance) && instance.IsFaulted &&
-        ReferenceEquals(FindWatchableRootBlockLocked(), block);
+        ReferenceEquals(Block.WatchableLocked, block);
 
     /// <summary>
     ///     Installs a fresh ticket for <paramref name="instance" /> over <paramref name="block" />, which makes the
@@ -257,8 +254,8 @@ internal sealed partial class VolumeScan
             {
                 return (false, null);
             }
-            return (true, !HasUnresumableCheckpointLocked &&
-                _published is not { HasProvenLiveWatchLoss: true } &&
+            return (true, Block.UnresumableReasonLocked is null &&
+                !Block.HasProvenLiveWatchLossLocked &&
                 _watchRequests.AttemptLocked is { } start && _watchRequests.IsAwaitedLocked(start)
                 ? start.Task
                 : null);

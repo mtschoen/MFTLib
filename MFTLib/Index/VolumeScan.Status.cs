@@ -21,16 +21,16 @@ internal sealed partial class VolumeScan
             };
         }
         var root = view.Root;
-        var unavailable = resolved.MftUnavailable ?? _scanFailure?.MftUnavailable;
-        if (_published is not { } published || view.Block is not { } rootBlock)
+        var unavailable = resolved.MftUnavailable ?? Block.ScanFailureLocked?.MftUnavailable;
+        if (Block.FactsLocked is not { } facts || view.Block is not { } rootBlock)
         {
             // Offline here is a root absent at open, which never reached selection.
-            var reachedSelection = BlocklessState != RootState.Offline;
-            return new RootStatus(root, BlocklessState)
+            var reachedSelection = Block.BlocklessStateLocked != RootState.Offline;
+            return new RootStatus(root, Block.BlocklessStateLocked)
             {
                 Volume = reachedSelection ? volume : null,
                 VolumeSerial = reachedSelection ? serial : null,
-                Failure = _scanFailure?.Failure,
+                Failure = Block.ScanFailureLocked?.Failure,
                 Watch = DescribeWatchLocked(view),
                 Producer = reachedSelection ? resolved.Kind.ProducerKind : null,
                 MftUnavailable = reachedSelection ? unavailable : null
@@ -51,7 +51,6 @@ internal sealed partial class VolumeScan
             };
         }
 
-        var facts = published.Facts;
         var block = rootBlock.Block;
         ref readonly var header = ref block.Header;
         var (liveRowCount, liveFileCount) = BlockHeader.ReadLiveCounts(in header);
@@ -59,7 +58,7 @@ internal sealed partial class VolumeScan
         {
             Volume = volume,
             VolumeSerial = serial,
-            Failure = _scanFailure?.Failure,
+            Failure = Block.ScanFailureLocked?.Failure,
             Producer = resolved.Kind.ProducerKind,
             MftUnavailable = unavailable,
             Block = new RootBlockStatus
@@ -128,14 +127,14 @@ internal sealed partial class VolumeScan
             CatchUpFraction = GetCatchUpFractionLocked(state),
             Version = _watchVersion,
             FailureMessage = _watchFailureMessage,
-            ConsecutiveLostCatchUps = _consecutiveLostCatchUps,
+            ConsecutiveLostCatchUps = Block.ConsecutiveLostCatchUpsLocked,
             IsRecoveryStopped = IsRecoveryStoppedLocked,
-            CheckpointLoss = _checkpointLoss
+            CheckpointLoss = Block.CheckpointLossLocked
         };
     }
 
     public bool HasWatchableBlockLocked() =>
-        Context.WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
+        Context.WatchSourceOrNull is not null && Block.WatchableLocked is not null;
 
     bool IsWatchingLocked(IndexView view) => _watchRequests.IsRequestedLocked(view) ||
         (!_watchRequests.AnyLocked && _retiring is not null);

@@ -1,6 +1,7 @@
 # Checkpoint loss
 
-Checkpoint classification, consecutive-loss count and recovery-stopped state belong to the VolumeScan and are
+Checkpoint classification, consecutive-loss count and recovery-stopped state belong to the VolumeScan, whose
+`ScanBlock` records the count, the report and the proof beside the published block, and are
 reported identically by every attached view. Detection labels retain their meaning. One fault queues one recovery
 for the scan. A CatchUpLost event reaches every attached view; only the views requesting the watch at settlement
 record it as their outstanding fault.

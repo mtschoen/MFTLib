@@ -45,7 +45,7 @@ internal sealed partial class VolumeScan
     void SettleWithoutBlock(ScanOutcome outcome)
     {
         _cacheSlot.PrepareUnusedDirectory();
-        RecordOutcome(outcome);
+        Block.RecordOutcome(outcome);
     }
 
     /// <summary>
@@ -61,7 +61,7 @@ internal sealed partial class VolumeScan
         {
             var refusal = _cacheSlot.OwnershipRefusal;
             DeclineWarmStart(refusal);
-            RecordOutcome(ScanOutcome.Failed(refusal,
+            Block.RecordOutcome(ScanOutcome.Failed(refusal,
                 DescribeExistingOnlyRefusal(Context.Root, refusal, _cacheSlot.DirectoryFailure)));
             return;
         }
@@ -88,7 +88,7 @@ internal sealed partial class VolumeScan
         DeclineWarmStart(failureKind);
         if (!writes)
         {
-            RecordOutcome(ScanOutcome.Failed(failureKind,
+            Block.RecordOutcome(ScanOutcome.Failed(failureKind,
                     DescribeExistingOnlyRefusal(Context.Root, failureKind, directoryFailure: null))
                 .WithCheckpointLoss(warmStart.CheckpointLoss));
             return;
@@ -98,7 +98,7 @@ internal sealed partial class VolumeScan
         // would already have been adopted above.
         if (Context.Resolved.Kind.ProducerKind == ProducerKind.Mft && Context.Options.MftSource is null)
         {
-            RecordOutcome(_production.DescribeUnavailable(MftUnavailableReason.NoMftSource)
+            Block.RecordOutcome(_production.DescribeUnavailable(MftUnavailableReason.NoMftSource)
                 .WithCheckpointLoss(warmStart.CheckpointLoss));
             return;
         }

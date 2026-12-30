@@ -51,11 +51,11 @@ internal sealed partial class VolumeScan
                 {
                     await view.Borrows.CloseAndDrainAsync().ConfigureAwait(false);
                 }
-                await ReleaseRetiredBlocksAsync().ConfigureAwait(false);
+                await Block.ReleaseRetiredAsync().ConfigureAwait(false);
                 RootBlock? current;
                 lock (Context.StateLock)
                 {
-                    current = DetachCurrentBlockLocked();
+                    current = Block.DetachCurrentLocked();
                 }
                 if (current is not null)
                 {

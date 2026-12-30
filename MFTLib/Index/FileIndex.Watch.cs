@@ -183,7 +183,7 @@ public sealed partial class FileIndex
         ArgumentNullException.ThrowIfNull(entries);
         var runtime = _view.Scan;
         var delivered = new List<FileChange>();
-        void DeliverRouted(IReadOnlyList<VolumeScan.RoutedChanges> routed)
+        void DeliverRouted(IReadOnlyList<ScanBlock.RoutedChanges> routed)
         {
             runtime.DeliverChanges(routed, null);
             delivered.AddRange(routed.FirstOrDefault(route => ReferenceEquals(route.View, _view)).Changes ?? []);
@@ -191,9 +191,8 @@ public sealed partial class FileIndex
 
         // A direct apply has no pump, so a skipped record flags the block without a notification. It has no source to
         // look up a hard-link change's surviving name either, so it carries no file names.
-        DeliverRouted((await runtime.ApplyJournalEntriesCoreAsync(null,
-            new JournalBatch(entries, cursor, []), DeliverRouted,
-            CancellationToken.None).ConfigureAwait(false)).Routed);
+        DeliverRouted((await runtime.Block.ApplyBatchAsync(new JournalBatch(entries, cursor, []),
+            isStillRunning: null, DeliverRouted, CancellationToken.None).ConfigureAwait(false)).Routed);
         return delivered;
     }
 }

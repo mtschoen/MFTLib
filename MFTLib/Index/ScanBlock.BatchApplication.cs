@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanBlock
 {
     /// <summary>
     ///     Where one journal batch stands across the growths and parks of its application: the next record to
@@ -17,7 +17,7 @@ internal sealed partial class VolumeScan
 
         /// <summary>
         ///     The lineage the batch first skipped a record on, with that skip's cause; null before any. A watch
-        ///     raises <see cref="WatchFaultKind.CapacityExhausted" /> with it once per lineage.
+        ///     raises <c>CapacityExhausted</c> with it once per lineage.
         /// </summary>
         public CapacityExhaustion? FirstSkip { get; private set; }
 

@@ -59,7 +59,7 @@ public sealed partial class FileIndex
     }
 
     /// <summary>A test observation: the background flush of the root's latest watch growth into its canonical slot.</summary>
-    internal Task GrowthFlushForTest() => _view.Scan.LastGrowthFlush;
+    internal Task GrowthFlushForTest() => _view.Scan.Block.LastGrowthFlush;
 
     /// <summary>
     ///     A test seam: the hooks of the volume scan this index's root currently reads, which are its creator's;

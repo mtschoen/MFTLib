@@ -63,30 +63,21 @@ internal sealed partial class VolumeScan : IAsyncDisposable
         Context = new ScanContext(creation);
         _cacheSlot = new CanonicalCacheSlot(Context.Store, Context.Resolved, Context.Options, Context.Hooks,
             creation.CacheDirectoryPath, Context.Diagnostics);
+        Block = new ScanBlock(Context, _cacheSlot);
         _production = new BlockProduction(Context);
     }
 
     /// <summary>The inputs, locks, closing signal and attached views that every part of this scan shares.</summary>
     internal ScanContext Context { get; }
 
+    /// <summary>The published block, its checkpoint facts and every write to it.</summary>
+    internal ScanBlock Block { get; }
+
     internal VolumeScanKey? Key { get; }
     Task PreviousClosed { get; }
     readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Closed => _closed.Task;
-    readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts)
-    {
-        // This proof expires with the block, even when recovery retains the diagnostic report.
-        public bool HasProvenLiveWatchLoss { get; init; }
-    }
-
-    PublishedSnapshot? _published;
-    public RootBlock? Block => _published?.Block;
-    public RootState BlocklessState = RootState.Offline;
-    ScanFailure? _scanFailure;
     string? _watchFailureMessage;
-    JournalCheckpointLoss? _checkpointLoss;
-    bool _cacheOnlyUnresumable;
-    bool HasUnresumableCheckpointLocked => _consecutiveLostCatchUps > 0 || _cacheOnlyUnresumable;
 
     /// <summary>
     ///     The root's queued or running recovery, or none. A manual rescan, a fresh watch start, a

@@ -15,12 +15,4 @@ internal sealed partial class VolumeScan
         }
         return [.. bindings];
     }
-
-    static void PublishBindingsLocked((IndexView View, RootBlock Block)[] bindings)
-    {
-        foreach (var (view, bound) in bindings)
-        {
-            view.Block = bound;
-        }
-    }
 }

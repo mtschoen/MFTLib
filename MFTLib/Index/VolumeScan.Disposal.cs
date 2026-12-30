@@ -2,8 +2,6 @@ namespace MFTLib.Index;
 
 internal sealed partial class VolumeScan
 {
-    readonly List<RootBlockRelease> _retiredBlocks = [];
-
     /// <summary>
     ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
     ///     <paramref name="request" /> and <paramref name="pending" /> entry it joined, removing its pending start
@@ -43,18 +41,6 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
-    ///     Keeps the release state of every mapping of a replaced lineage until its release
-    ///     completes, so disposal can release them even after their last handle was collected.
-    ///     Sealing the lineage refuses any later replacement, so the list is complete. The caller
-    ///     holds <see cref="ScanContext.StateLock" />.
-    /// </summary>
-    void RetireBlockLocked(RootBlock replaced)
-    {
-        _retiredBlocks.RemoveAll(retired => retired.IsReleaseComplete);
-        _retiredBlocks.AddRange(replaced.Mapped.Seal());
-    }
-
-    /// <summary>
     ///     Leaves the watch unwanted: cancels any pending restart waiter, supersedes active recovery and
     ///     retires the current instance, returning the watch's drain. A superseded recovery can still be
     ///     scanning, uncancelled, for the views that stay, so only the scan's own teardown waits for it. The
@@ -71,38 +57,4 @@ internal sealed partial class VolumeScan
         NoteWatchChangeLocked();
         return new WatchHandoff(retired, drain);
     }
-
-    /// <summary>
-    ///     Releases all retired blocks that were replaced during rescans.
-    /// </summary>
-    async Task ReleaseRetiredBlocksAsync()
-    {
-        RootBlockRelease[] retired;
-        lock (Context.StateLock)
-        {
-            retired = [.. _retiredBlocks];
-            _retiredBlocks.Clear();
-        }
-
-        foreach (var release in retired)
-        {
-            await release.DrainAndReleaseAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    ///     Detaches and returns the current block and clears its published facts. The caller holds
-    ///     <see cref="ScanContext.StateLock" />.
-    /// </summary>
-    RootBlock? DetachCurrentBlockLocked()
-    {
-        var current = Block;
-        _published = null;
-        foreach (var view in Context.ViewsLocked)
-        {
-            view.Block = null;
-        }
-        return current;
-    }
-
 }

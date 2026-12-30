@@ -40,10 +40,10 @@ internal sealed partial class VolumeScan
         var heldOwnerLock = cacheSlot.HoldsCanonicalOwnership();
         var takesCanonicalSlot = operation.TakesCanonicalSlot();
         var tookOwnerLock = takesCanonicalSlot && !heldOwnerLock;
-        ProductionStart start;
+        ScanBlock.ProductionStart start;
         try
         {
-            start = await BeginProductionAsync(takesCanonicalSlot, tookOwnerLock, cancellationToken)
+            start = await Block.BeginProductionAsync(takesCanonicalSlot, tookOwnerLock, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch when (tookOwnerLock)
@@ -62,19 +62,19 @@ internal sealed partial class VolumeScan
         try
         {
             produced = await _production.ProduceAsync(start.Target,
-                cacheSlot.DescribeCacheLocation(start.Target.OwnsCanonicalSlot), GrowthMinimum(), cancellationToken)
+                cacheSlot.DescribeCacheLocation(start.Target.OwnsCanonicalSlot), Block.GrowthMinimum(), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
         {
-            AbandonProduction(start, producedBlock: null);
+            Block.AbandonProduction(start, producedBlock: null);
             throw;
         }
 
         if (produced.Produced is not { } fresh)
         {
-            AbandonProduction(start, producedBlock: null);
-            RecordOutcome(produced.WithCheckpointLoss(openingReport));
+            Block.AbandonProduction(start, producedBlock: null);
+            Block.RecordOutcome(produced.WithCheckpointLoss(openingReport));
             return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
         }
 
@@ -87,7 +87,7 @@ internal sealed partial class VolumeScan
         }
         catch
         {
-            AbandonProduction(start, fresh.Block);
+            Block.AbandonProduction(start, fresh.Block);
             throw;
         }
 

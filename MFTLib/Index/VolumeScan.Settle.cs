@@ -27,12 +27,12 @@ internal sealed partial class VolumeScan
             SettleRun? started = null;
             lock (Context.StateLock)
             {
-                if (Block is not null && _settle is null)
+                if (Block.CurrentLocked is not null && _settle is null)
                 {
                     DeclinePrivateFallbackLocked(view);
                     return null;
                 }
-                if (Block is null && _runningRescan is not null && view.Options.CacheMode == CacheMode.ExistingOnly)
+                if (Block.CurrentLocked is null && _runningRescan is not null && view.Options.CacheMode == CacheMode.ExistingOnly)
                 {
                     RecordViewDeclineLocked(view, RootFailureKind.CacheDeclined);
                     return null;
@@ -81,12 +81,12 @@ internal sealed partial class VolumeScan
             await run.Completion.Task.WaitAsync(wait.Token).ConfigureAwait(false);
             lock (Context.StateLock)
             {
-                if (view.Options.Producer == ProducerSelection.Automatic && Block is null &&
-                    _scanFailure is { Failure.Kind: RootFailureKind.MftUnavailable } unavailable)
+                if (view.Options.Producer == ProducerSelection.Automatic && Block.CurrentLocked is null &&
+                    Block.ScanFailureLocked is { Failure.Kind: RootFailureKind.MftUnavailable } unavailable)
                 {
                     return unavailable.MftUnavailable;
                 }
-                if (run.Writes || Block is not null || BlocklessState == RootState.Offline)
+                if (run.Writes || Block.CurrentLocked is not null || Block.BlocklessStateLocked == RootState.Offline)
                 {
                     return null;
                 }
@@ -107,7 +107,7 @@ internal sealed partial class VolumeScan
                 {
                     run.Writes = run.RequestedWrites;
                     run.ModeSelected = true;
-                    needsSettle = Block is null;
+                    needsSettle = Block.CurrentLocked is null;
                 }
                 if (needsSettle)
                 {
@@ -120,7 +120,7 @@ internal sealed partial class VolumeScan
             }
             lock (Context.StateLock)
             {
-                run.WarmVerdict.TrySetResult(Block is not null);
+                run.WarmVerdict.TrySetResult(Block.CurrentLocked is not null);
                 _settle = null;
                 run.Completion.TrySetResult();
             }
@@ -158,7 +158,7 @@ internal sealed partial class VolumeScan
     void DeclinePrivateFallbackLocked(IndexView view)
     {
         if (view.Options.CacheMode == CacheMode.ExistingOnly &&
-            _published is { Facts.PrivateFallbackRefusal: { } refusal })
+            Block.FactsLocked is { PrivateFallbackRefusal: { } refusal })
         {
             RecordViewDeclineLocked(view, refusal.Kind, refusal.DirectoryFailure);
         }
@@ -191,7 +191,7 @@ internal sealed partial class VolumeScan
             RootBlock? current;
             lock (Context.StateLock)
             {
-                current = Block;
+                current = Block.CurrentLocked;
             }
             var bound = current is null ? null : view.BindBlock(current.Mapped);
             lock (Context.StateLock)

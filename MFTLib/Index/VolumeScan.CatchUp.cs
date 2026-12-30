@@ -115,7 +115,7 @@ internal sealed partial class VolumeScan
         {
             recoveryStopped = IsRecoveryStoppedLocked;
             lost = new JournalCatchUpLostException(
-                DescribeLostCatchUp(_consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
+                DescribeLostCatchUp(Block.ConsecutiveLostCatchUpsLocked, recoveryStopped, catchUpLoss));
             _retriedLostCatchUp = !recoveryStopped && _watchRequests.AnyLocked ? lost : null;
             FaultRestartPendingWaiterLocked(lost);
             if (recoveryStopped)

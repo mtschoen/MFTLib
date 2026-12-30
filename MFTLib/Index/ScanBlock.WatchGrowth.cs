@@ -24,7 +24,7 @@ internal enum WatchGrowthStep
     Flushed
 }
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanBlock
 {
     Task _lastGrowthFlush = Task.CompletedTask;
 

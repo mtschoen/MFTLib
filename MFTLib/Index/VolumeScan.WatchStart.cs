@@ -191,7 +191,7 @@ internal sealed partial class VolumeScan
                     return null;
                 }
 
-                if (FindWatchableRootBlockLocked() is not { } armedBlock)
+                if (Block.WatchableLocked is not { } armedBlock)
                 {
                     var noBlockFailure = StartWithoutWatchableBlockFailure();
                     if (restart)
@@ -202,9 +202,9 @@ internal sealed partial class VolumeScan
                     throw noBlockFailure;
                 }
 
-                if (HasUnresumableCheckpointLocked)
+                if (Block.UnresumableReasonLocked is { } because)
                 {
-                    var refusal = UnresumableCheckpointFailure(armedBlock);
+                    var refusal = UnresumableCheckpointFailure(armedBlock, because);
                     RecordRefusedStartLocked(refusal);
                     throw refusal;
                 }

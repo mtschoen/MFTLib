@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanBlock
 {
     /// <summary>
     ///     Set while a scan produces a replacement for this root's block, from the moment it renamed the canonical
@@ -15,7 +15,7 @@ internal sealed partial class VolumeScan
     /// <param name="Target">Where the scan writes.</param>
     /// <param name="Retired">The canonical file it renamed aside, or null when it renamed none.</param>
     /// <param name="TookOwnerLock">Whether this attempt took the canonical slot's owner lock, rather than finding it held.</param>
-    readonly record struct ProductionStart(CanonicalCacheSlot.ScanBlockTarget Target,
+    internal readonly record struct ProductionStart(CanonicalCacheSlot.ScanBlockTarget Target,
         CanonicalCacheSlot.RetiredCanonicalFile? Retired, bool TookOwnerLock);
 
     /// <summary>
@@ -27,7 +27,7 @@ internal sealed partial class VolumeScan
     /// <param name="ownsCanonicalSlot">Whether the scan writes the canonical slot.</param>
     /// <param name="tookOwnerLock">Whether this attempt took the slot's owner lock, which giving up then releases.</param>
     /// <param name="cancellationToken">Ends the wait for the write gate; nothing has moved yet then.</param>
-    async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, bool tookOwnerLock,
+    internal async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, bool tookOwnerLock,
         CancellationToken cancellationToken)
     {
         await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -36,7 +36,7 @@ internal sealed partial class VolumeScan
             RootBlock? superseded;
             lock (Context.StateLock)
             {
-                superseded = Block;
+                superseded = CurrentLocked;
             }
 
             var target = _cacheSlot.ComputeScanTarget(ownsCanonicalSlot);
@@ -58,11 +58,11 @@ internal sealed partial class VolumeScan
     ///     Derives the replacement's regional minima from the adopted block under the state lock. Read before
     ///     producing: the production marker already parks growth, and a walk block never takes journal writes.
     /// </summary>
-    BlockCapacities GrowthMinimum()
+    internal BlockCapacities GrowthMinimum()
     {
         lock (Context.StateLock)
         {
-            return Block is null ? default : BlockLayout.GrowthMinimum(in Block.Block.Header);
+            return CurrentLocked is null ? default : BlockLayout.GrowthMinimum(in CurrentLocked.Block.Header);
         }
     }
 
@@ -76,7 +76,7 @@ internal sealed partial class VolumeScan
     ///     write gate: no growth runs while the marker is set, so the restore cannot race one, and a scan
     ///     cancelled at the publication gate must clean up without waiting for that gate.
     /// </summary>
-    void AbandonProduction(ProductionStart start, BlockFile? producedBlock)
+    internal void AbandonProduction(ProductionStart start, BlockFile? producedBlock)
     {
         producedBlock?.Dispose();
         try
