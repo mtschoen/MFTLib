@@ -39,6 +39,8 @@ namespace MFTLib.Index;
 ///     Equality and hashing use the stored handle identity and remain available, as do
 ///     <see cref="IsValid" /> and <see cref="IsDisposed" />. <see cref="ToString" /> remains safe
 ///     and returns a disposed marker. A held handle does not prevent that release.
+///     Finish or stop every reader before the last <see cref="FileIndex.DisposeAsync" />: a property read or
+///     <see cref="ToString" /> still running then can end the process with an access violation instead of throwing.
 /// </remarks>
 public readonly partial record struct FileEntry
 {

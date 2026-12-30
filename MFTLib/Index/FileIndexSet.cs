@@ -3,7 +3,8 @@ namespace MFTLib.Index;
 /// <summary>
 ///     Queries across an ordered set of <see cref="FileIndex" /> instances. Each member index owns
 ///     one root, its block, its watch and its disposal; this set coordinates point lookups and
-///     row scans across them without owning their lifecycle.
+///     row scans across them without owning their lifecycle. Finish or stop every reader of a member's
+///     <see cref="FileEntry" /> values before disposing that member (<see cref="FileIndex.DisposeAsync" />).
 /// </summary>
 public sealed class FileIndexSet
 {

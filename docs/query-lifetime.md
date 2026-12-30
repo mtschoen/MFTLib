@@ -24,7 +24,7 @@
       check; `Root` and `RecordKey` are also release-checked. Each such read loads the lineage's current mapping
       once and makes its incarnation check and every column, name and parent read of that call on it. It takes
       no read scope either: an interlocked count around each read was measured on the consumer loop and not
-      shipped, so a read can still race the unmapping by index disposal. What protects it from a watch growth is the
+      shipped, so a read can still race the unmapping by index disposal ("Shutdown order" below). What protects it from a watch growth is the
       `BlockMapping` it holds: `FileEntry.Read` is the one path from a handle to mapped memory, keeps the mapping in a
       local and ends with `GC.KeepAlive`, and a retired mapping is released only once nothing reaches it. A `BlockFile`,
       a span or a `ref` into a mapping keeps nothing mapped, so no unborrowed read returns one. `FileEntry.Open` and `OpenStream` (which
@@ -42,6 +42,15 @@
       bound applies to active scanning, not time spent suspended. Scanning on one thread while another
       disposes is therefore safe. The mapped block finalizer path
       is unaffected: a borrow holds its mapping, so a borrowed mapping is never collected.
+
+    - **Shutdown order**: finish or stop every reader of an index's `FileEntry` values, then call `DisposeAsync`.
+      Disposal waits for queries, enumerators, `Children` and the index's own event handlers, but not for a row-backed
+      property read or a `ToString()`. After disposal, a release-checked property read throws `ObjectDisposedException` and
+      `ToString()` returns `<disposed FileEntry>`, but either call still running when the last index sharing the scan
+      unmaps it can end the process with an access violation, which no handler catches.
+      Cancelling a reader is not enough: await its end. A rescan or a watch growth needs no such care, because the block
+      it replaces stays mapped while a handle or read reaches it, until that last disposal unmaps it too. Why disposal
+      does not wait: [ruling](api-decisions.md#disposal-does-not-wait-for-fileentry-property-reads).
 
     - **Handle lifetime**: a retained FileEntry holds its view's RootBlock, which reaches one lineage
       (`MappedBlock`) and its view's borrow counter. It retains no scan or other lineage. A rescan replaces every

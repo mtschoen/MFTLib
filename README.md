@@ -123,6 +123,9 @@ foreach (var entry in index.Enumerate(query, cancellationToken).Take(20))
 - Pass `null` as the name pattern to skip name matching. Set optional filters in the object initializer.
 - Eligible MFT opens of one share key use one scan. Run as many queries as you like against it, and finish every
   enumeration inside the `await using` scope. Sizes and times are what the scan observed.
+- Finish or stop every reader of the index's `FileEntry` values before the index is disposed. A property read
+  still running on another thread at that moment can crash the process instead of throwing
+  ([shutdown order](docs/query-lifetime.md)).
 
 ## Quick start: query a saved MFT dump
 

@@ -2228,3 +2228,22 @@ twice. file-wizard keys its watch state by `RootKey`, and a letter did not match
 git-wizard already binds each index's root to its handler.
 
 **Revisit only if:** an event must be reported that belongs to no index's root.
+
+## Disposal does not wait for `FileEntry` property reads
+
+**Decision (agent decision 2026-12-30, not an owner ruling, [issue 1782](/schoen/MFTLib/issues/1782)):** the caller stops
+its readers before the last `DisposeAsync`; MFTLib adds no mechanism for a property read that overlaps it. The contract
+is in [query lifetime](query-lifetime.md), "Shutdown order".
+
+**Reason:** the overlap crashes the process, and each mechanism tried costs more than stating the order. A stress program
+read `Path` without pause while indexes were opened and disposed, up to 1,000 times per child process:
+
+| Design | Children crashed | Read cost | Why declined |
+|---|---|---|---|
+| None (shipped) | 19 of 20 with 1 reader, 20 of 20 with 4 and with 16 | none | accepted, with the shutdown order documented |
+| Each read marks its thread; disposal waits | 0 of 10 with 16 readers | about 2 ns per getter: `Size` 6.8 to 8.9 ns, a mixed loop 34.7 to 41.4 ns | the ruling against a cost on each read ([replaced copies](#a-replaced-block-copy-is-released-once-nobody-reads-it)) |
+| The finalizer unmaps, disposal only closes the files | 0 of 10 with 1 reader and with 16 | none above noise | the file cannot be truncated or opened without write sharing until a collection; 35 of 3,250 index and block tests failed |
+| Disposal forces a collection and checks a weak reference | not built | none expected | generation 0 does not see the mapping; a full blocking collection took 1.8 s with 4.5 GB live, and a paused reader still holds it |
+
+**Revisit only if:** a consumer cannot stop its readers before disposal, or .NET gains a way to wait for running readers
+that costs a read nothing.

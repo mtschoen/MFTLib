@@ -13,7 +13,12 @@ public sealed partial class FileIndex
     /// <remarks>
     ///     Suspended enumerators retain borrows: dispose them promptly. Active queries observe cancellation at
     ///     most every 4096 rows. Children uses only its caller's token, so disposal waits for that listing.
-    ///     FileEntry property reads check release state per access and do not take a borrow.
+    ///     Finish or stop everything that reads this index's <see cref="FileEntry" /> values before calling this.
+    ///     Disposal does not wait for <see cref="FileEntry" /> property reads or <see cref="FileEntry.ToString" />.
+    ///     After disposal, a release-checked property read throws <see cref="ObjectDisposedException" /> and
+    ///     <see cref="FileEntry.ToString" /> returns <c>&lt;disposed FileEntry&gt;</c>, but either call still running
+    ///     when the last index sharing the scan unmaps it can end the process with an access violation, which
+    ///     cannot be caught. Queries, enumerations and this index's own event handlers are waited for.
     /// </remarks>
     public ValueTask DisposeAsync()
     {
