@@ -9,7 +9,7 @@ internal sealed partial class IndexView
 
     internal async Task DetachAsync()
     {
-        Scan.RemoveView(this);
+        Scan.Context.RemoveView(this);
         if (DetachRegistry())
         {
             await Scan.DisposeAsync().ConfigureAwait(false);

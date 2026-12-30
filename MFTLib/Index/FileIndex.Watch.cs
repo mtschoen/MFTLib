@@ -167,7 +167,7 @@ public sealed partial class FileIndex
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(entries);
-        if (!_view.Scan.ServesVolume(root) && _view.Root != root)
+        if (!_view.Scan.Context.ServesVolume(root) && _view.Root != root)
         {
             throw new ArgumentException($"Root {root} is not part of this index.", nameof(root));
         }

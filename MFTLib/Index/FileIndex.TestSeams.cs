@@ -6,10 +6,10 @@ public sealed partial class FileIndex
 {
     /// <summary>A test seam: takes the root's write gate, as a batch or a commit would.</summary>
     internal Task WaitForRootWriteGateForTest(CancellationToken cancellationToken) =>
-        _view.Scan.WriteGate.WaitAsync(cancellationToken);
+        _view.Scan.Context.WriteGate.WaitAsync(cancellationToken);
 
     /// <summary>A test seam: releases the write gate <see cref="WaitForRootWriteGateForTest" /> took.</summary>
-    internal void ReleaseRootWriteGateForTest() => _view.Scan.WriteGate.Release();
+    internal void ReleaseRootWriteGateForTest() => _view.Scan.Context.WriteGate.Release();
 
     /// <summary>
     ///     A test seam: true when neither the root's lifecycle gate nor its write gate is held.
@@ -19,7 +19,7 @@ public sealed partial class FileIndex
     {
         var runtime = _view.Scan;
         var free = true;
-        foreach (var gate in new[] { runtime.LifecycleGate, runtime.WriteGate })
+        foreach (var gate in new[] { runtime.Context.LifecycleGate, runtime.Context.WriteGate })
         {
             if (gate.Wait(0, CancellationToken.None))
             {
@@ -55,5 +55,5 @@ public sealed partial class FileIndex
     ///     A test seam: the hooks of the volume scan this index's root currently reads, which are its creator's;
     ///     an index attached to a sibling's shared scan reaches the sibling's hooks here, not its own.
     /// </summary>
-    internal IndexHooks ScanHooksForTest => _view.Scan.Hooks;
+    internal IndexHooks ScanHooksForTest => _view.Scan.Context.Hooks;
 }

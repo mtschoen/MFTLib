@@ -9,9 +9,9 @@ internal sealed partial class VolumeScan
     /// </summary>
     RootBlock BuildRootBlock(BlockFile block)
     {
-        block.Diagnostics = Diagnostics;
-        return new RootBlock(BlockRoot, block, rootDirectoryPath: Resolved.RenderRootDirectory,
-            kind: Resolved.Kind);
+        block.Diagnostics = Context.Diagnostics;
+        return new RootBlock(Context.BlockRoot, block, rootDirectoryPath: Context.Resolved.RenderRootDirectory,
+            kind: Context.Resolved.Kind);
     }
 
     /// <summary>
@@ -20,7 +20,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void RecordOutcome(ScanOutcome outcome)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             _scanFailure = outcome.Failure;
             if (_scanFailure is null)
@@ -42,7 +42,7 @@ internal sealed partial class VolumeScan
         }
     }
 
-    /// <summary>Records a published block's catch-up under <see cref="StateLock" />.</summary>
+    /// <summary>Records a published block's catch-up under <see cref="ScanContext.StateLock" />.</summary>
     void RecordCatchUpLocked(ProducedBlock produced, JournalCheckpointLoss? report, bool clearsCheckpointLoss)
     {
         _cacheOnlyUnresumable = produced.CacheOnlyUnresumable;
@@ -77,7 +77,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     The one publish step, for a warm adoption, a cold open, a rescan and a recovery: under the
-    ///     root's write gate, then <see cref="StateLock" />, builds the <see cref="RootBlock" /> over
+    ///     root's write gate, then <see cref="ScanContext.StateLock" />, builds the <see cref="RootBlock" /> over
     ///     the produced block, commits it with its facts, and publishes the snapshot. A batch on the root
     ///     therefore lands on the old block before this or is dropped after it. The closing check runs at the
     ///     commit point under the lock, so an index whose last view detached while this waited never publishes.
@@ -92,10 +92,10 @@ internal sealed partial class VolumeScan
         bool clearsCheckpointLoss, RecoveryTicket? recovery, bool releasesUnexposedBlock,
         CancellationToken cancellationToken)
     {
-        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Hooks.PublishInsideWriteGate?.Invoke();
+            Context.Hooks.PublishInsideWriteGate?.Invoke();
             var block = produced.Block;
             var rootBlock = BuildRootBlock(block);
             var bindings = BindViews(rootBlock.Mapped);
@@ -103,9 +103,9 @@ internal sealed partial class VolumeScan
             var facts = produced.Facts.CacheLocation == CacheLocation.PrivateFallback
                 ? produced.Facts with { PrivateFallbackRefusal = _cacheSlot.DescribeRefusal() }
                 : produced.Facts;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
-                ThrowIfClosing(cancellationToken);
+                Context.ThrowIfClosing(cancellationToken);
                 // Abandonment is decided under this lock from the callers' own state, before any
                 // cancellation callback lands, so a caller cancelled or disposed now never publishes.
                 if (recovery is null && _runningRescan is { } running && running.IsAbandonedByEveryCallerLocked())
@@ -142,7 +142,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            WriteGate.Release();
+            Context.WriteGate.Release();
             RaiseWatchChanges();
         }
     }
@@ -152,7 +152,7 @@ internal sealed partial class VolumeScan
     ///     an unexposed block and no view has returned from its open yet: until then no caller holds the
     ///     index, so nothing can have borrowed the block or kept a handle into it. A returned view, even one
     ///     whose open failed or declined, can hold a routed handle, so its presence retires the block. The
-    ///     caller holds <see cref="StateLock" />.
+    ///     caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     RootBlock? SupersedeBlockLocked(RootBlock? replaced, bool releasesUnexposedBlock)
     {
@@ -161,7 +161,7 @@ internal sealed partial class VolumeScan
             return null;
         }
 
-        if (releasesUnexposedBlock && !_views.Exists(view => view.OpenCompleted))
+        if (releasesUnexposedBlock && !Context.AnyOpenCompletedLocked())
         {
             return replaced;
         }

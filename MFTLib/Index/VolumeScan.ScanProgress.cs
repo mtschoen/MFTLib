@@ -46,15 +46,16 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            ((IProgress<IndexScanProgress>)this).Report(new IndexScanProgress(Root, IndexScanPhase.Finished, rowsWritten)
-            {
-                Outcome = outcome
-            });
+            ((IProgress<IndexScanProgress>)Context).Report(
+                new IndexScanProgress(Context.Root, IndexScanPhase.Finished, rowsWritten)
+                {
+                    Outcome = outcome
+                });
         }
         catch (Exception exception)
         {
-            DiagnosticsReport.Send(Diagnostics,
-                $"Root {Root}: the progress handler threw on the Finished sample: {exception.Message}");
+            DiagnosticsReport.Send(Context.Diagnostics,
+                $"Root {Context.Root}: the progress handler threw on the Finished sample: {exception.Message}");
         }
     }
 }

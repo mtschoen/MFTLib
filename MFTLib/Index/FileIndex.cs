@@ -38,7 +38,7 @@ public sealed partial class FileIndex : IAsyncDisposable
     ///     <see cref="CurrentBlock" />) never observes a partial swap. It is innermost in the
     ///     lock order (see <see cref="VolumeScan" />) and never held across an <c>await</c>.
     /// </summary>
-    Lock StateLock => _view.Scan.StateLock;
+    Lock StateLock => _view.Scan.Context.StateLock;
 
     bool IsDisposed => _view.IsDisposed;
 

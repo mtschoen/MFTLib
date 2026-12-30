@@ -2,15 +2,15 @@ using System.Runtime.ExceptionServices;
 
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan : IProgress<IndexScanProgress>
+internal sealed partial class ScanContext : IProgress<IndexScanProgress>
 {
-    Action<string> Diagnostics { get; }
+    internal Action<string> Diagnostics { get; }
 
-    static Action<string> CreateDiagnosticsSink(VolumeScan scan)
+    static Action<string> CreateDiagnosticsSink(ScanContext context)
     {
-        // A retained entry reaches BlockFile.Diagnostics. Its callback must not retain the scan,
+        // A retained entry reaches BlockFile.Diagnostics. Its callback must not retain the scan's context,
         // other views or later mappings after this block retires.
-        var owner = new WeakReference<VolumeScan>(scan);
+        var owner = new WeakReference<ScanContext>(context);
         return message =>
         {
             if (owner.TryGetTarget(out var current))

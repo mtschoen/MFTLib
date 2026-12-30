@@ -30,7 +30,7 @@ internal sealed partial class VolumeScan
     async Task<ScanAttempt> ScanAndPublishAsync(ScanOperation operation, bool firstAttempt,
         CancellationToken cancellationToken)
     {
-        ThrowIfClosing(cancellationToken);
+        Context.ThrowIfClosing(cancellationToken);
         var openingReport = firstAttempt ? operation.OpeningReport : null;
 
         // The rename-aside is licensed by the owner lock: an index that does not hold it (its
@@ -51,7 +51,7 @@ internal sealed partial class VolumeScan
         {
             // Failed or cancelled before production started: give back the owner lock this attempt
             // took, so the slot is not held for a block that stays private.
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 cacheSlot.ReleaseCanonicalOwnership();
             }

@@ -50,8 +50,8 @@ internal sealed partial class VolumeScan
                 Dispose();
                 if (!deleteOnClose)
                 {
-                    runtime.Store.Delete(blockPath);
-                    runtime.Store.Move(replacementPath, blockPath);
+                    runtime.Context.Store.Delete(blockPath);
+                    runtime.Context.Store.Move(replacementPath, blockPath);
                     replacement.AdoptRenamedPath(blockPath);
                 }
             }
@@ -60,7 +60,7 @@ internal sealed partial class VolumeScan
                 replacement.Dispose();
                 if (!deleteOnClose)
                 {
-                    runtime.Store.Delete(replacementPath);
+                    runtime.Context.Store.Delete(replacementPath);
                 }
 
                 throw;
@@ -68,7 +68,7 @@ internal sealed partial class VolumeScan
 
             _capacities = next;
             _block = replacement;
-            DiagnosticsReport.Send(runtime.Diagnostics,
+            DiagnosticsReport.Send(runtime.Context.Diagnostics,
                 $"Grew block file '{(deleteOnClose ? replacementPath : blockPath)}': walk capacity exhausted at {rowCount} rows; " +
                 $"the walk continues with {_capacities.SlotCapacity} slots, {_capacities.NameEntryCapacity} name entries " +
                 $"and {_capacities.NamePoolCapacity} name-pool bytes.");

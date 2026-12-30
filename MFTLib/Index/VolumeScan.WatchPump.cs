@@ -44,7 +44,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     async Task<WatchFault?> ReadWatchAsync(WatchInstance instance, IIndexVolumeWatch handle)
     {
-        var volume = Volume;
+        var volume = Context.Volume;
         var stopToken = instance.PumpStop.Token;
         try
         {
@@ -101,10 +101,10 @@ internal sealed partial class VolumeScan
     {
         void Deliver(IReadOnlyList<RoutedChanges> routed)
         {
-            Hooks.WatchPumpStep?.Invoke();
-            Hooks.BeforeWatchChanged?.Invoke();
+            Context.Hooks.WatchPumpStep?.Invoke();
+            Context.Hooks.BeforeWatchChanged?.Invoke();
             DeliverChanges(routed, instance);
-            Hooks.WatchPumpStep?.Invoke();
+            Context.Hooks.WatchPumpStep?.Invoke();
         }
 
         JournalApplication application;
@@ -137,7 +137,7 @@ internal sealed partial class VolumeScan
     void AnnounceSubscriberFault(WatchInstance instance, IndexView view, Exception exception)
     {
         bool first;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (!ReferenceEquals(Current, instance) && instance.State != WatchInstanceState.Retiring)
             {
@@ -153,7 +153,7 @@ internal sealed partial class VolumeScan
             if (first)
             {
                 view.AnnouncedSubscriberFaultGeneration = instance.Generation;
-                NoteSubscriberFaultLocked(view, new WatchFault(WatchFaultKind.Subscriber, Volume, exception));
+                NoteSubscriberFaultLocked(view, new WatchFault(WatchFaultKind.Subscriber, Context.Volume, exception));
             }
         }
 
@@ -170,7 +170,7 @@ internal sealed partial class VolumeScan
             return;
         }
 
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (!IsCurrentWatchOverItsBlockLocked(instance) || !instance.IsHealthyRunning ||
                 GetWatchStateLocked() != WatchState.CatchingUp ||
@@ -183,14 +183,14 @@ internal sealed partial class VolumeScan
             NoteWatchChangeLocked();
         }
 
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
         RaiseWatchChanges();
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
     }
 
     void CompleteWatchCatchUp(WatchInstance instance)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (ReferenceEquals(Current, instance) && instance.IsHealthyRunning)
             {
@@ -205,19 +205,19 @@ internal sealed partial class VolumeScan
             }
         }
 
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
         RaiseWatchChanges();
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
     }
 
     /// <summary>
     ///     A recovery's restarted watch caught up, so the fault the recovery was for is no longer
     ///     outstanding on any view and a later stop does not report it. Any other retained fault,
-    ///     such as a subscriber fault, stays. The caller holds <see cref="StateLock" />.
+    ///     such as a subscriber fault, stays. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void ResolveRecoveredFaultLocked(WatchInstance instance)
     {
-        foreach (var view in _views)
+        foreach (var view in Context.ViewsLocked)
         {
             if (ReferenceEquals(view.OutstandingFault, instance.RecoveredFault))
             {
@@ -234,7 +234,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void RecordPumpFault(WatchInstance instance, WatchFault fault)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             instance.HasPumpEnded = true;
         }
@@ -273,9 +273,9 @@ internal sealed partial class VolumeScan
 
         void Settle()
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
-                if (IsClosing || !ReferenceEquals(Current, instance) || instance.IsFaulted)
+                if (Context.IsClosing || !ReferenceEquals(Current, instance) || instance.IsFaulted)
                 {
                     return;
                 }
@@ -307,7 +307,7 @@ internal sealed partial class VolumeScan
             }
         }
 
-        if (Hooks.PumpFaultSettlementWrapper is { } wrapper)
+        if (Context.Hooks.PumpFaultSettlementWrapper is { } wrapper)
         {
             wrapper(Settle);
         }
@@ -321,10 +321,10 @@ internal sealed partial class VolumeScan
             return;
         }
 
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
         WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
         RaiseWatchChanges();
-        Hooks.WatchPumpStep?.Invoke();
+        Context.Hooks.WatchPumpStep?.Invoke();
         if (recovery is not null)
         {
             StartRecovery(recovery);

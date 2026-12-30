@@ -7,7 +7,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Withdraws this root's request and drains its watch without taking the lifecycle gate. Returns false,
     ///     with nothing stopped, when the root has no request, current or retiring watch at the decision under
-    ///     <see cref="StateLock" />.
+    ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
     public async Task<bool> StopRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
     {
@@ -19,14 +19,14 @@ internal sealed partial class VolumeScan
         WatchInstance? retired;
         Task? drain;
         Exception? outstandingFault;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (!IsWatchingLocked(view))
             {
                 return false;
             }
 
-            ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
+            ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
             var withdrew = _requests.Remove(view);
             outstandingFault = TakeOutstandingFaultLocked(view);
             if (AnyRequestLocked)
@@ -68,7 +68,7 @@ internal sealed partial class VolumeScan
             await FileIndex.AwaitQueuedAsync(drain, cancellationToken).ConfigureAwait(false);
         }
 
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             // A fault recorded for a request admitted during the drain belongs to that request.
             if (!IsRequestedLocked(view))
@@ -95,7 +95,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Moves the root's current instance to retiring, cancels its catch-up slot, and returns
-    ///     it, or returns null when the root has none. The caller holds <see cref="StateLock" />
+    ///     it, or returns null when the root has none. The caller holds <see cref="ScanContext.StateLock" />
     ///     and calls <see cref="WatchInstance.RequestStop" /> on the result after releasing it.
     ///     An instance whose teardown already finished (a faulted one whose pump has returned) goes
     ///     straight out, since there is nothing left for a successor to wait for.
@@ -126,7 +126,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void CompleteInstanceDrain(WatchInstance instance)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (ReferenceEquals(_retiring, instance))
             {

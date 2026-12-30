@@ -181,9 +181,11 @@ single raw device-path formatter used by volume opens and NTFS sizing queries.
 Each `FileIndex` owns one `IndexView`. Eligible live MFT views with the same source instance,
 volume, serial, normalized cache directory and tag attach through `VolumeScanRegistry` to one
 `VolumeScan`. Walks, dumps and roots ineligible or missing at open own private scans. The scan owns
-the mapped block, `CanonicalCacheSlot`, production, watch/pump, recovery, checkpoint facts and
-lifecycle/write/state gates. The slot owns the owner lock and the cache file operations, except the
-two renames that move a grown watch block into place, which stay in `VolumeScan`. Its handle lock
+the mapped block, `CanonicalCacheSlot`, production, watch/pump, recovery and checkpoint facts. Its
+`ScanContext` holds what those parts share: the inputs, the lifecycle/write/state gates, the closing
+signal, the attached views and the fan-out of diagnostics and progress to them. The slot owns the owner
+lock and the cache file operations, except the two renames that move a grown watch block into place,
+which stay in `VolumeScan`. Its handle lock
 comes after the lifecycle gate, write gate and `StateLock`; the handle lock's sections only read,
 set or dispose the owner handle, with diagnostics and hooks outside those sections.
 

@@ -36,10 +36,11 @@ internal sealed partial class VolumeScan
     ///     <paramref name="rootBlock" /> into a replacement planned for <paramref name="refusal" />, renames it into
     ///     the canonical slot when this index owns it, publishes it as the lineage's current mapping, and flushes it
     ///     in the background. The complete flag of a flushed replacement stays clear until that flush ends, so a power
-    ///     loss or a kill before then leaves a canonical file the next open rejects. A compacting copy stores only the referenced names; nothing outside the block holds a
-    ///     name identifier, so no reader observes the renumbering. The caller holds <see cref="WriteGate" />, not <see cref="StateLock" />, and found no
-    ///     production marker. Until the renames begin, cancellation deletes the replacement and leaves the old
-    ///     block published at the refused record's cursor; after them only disposal stops the growth.
+    ///     loss or a kill before then leaves a canonical file the next open rejects. A compacting copy stores only the
+    ///     referenced names; nothing outside the block holds a name identifier, so no reader observes the renumbering.
+    ///     The caller holds <see cref="ScanContext.WriteGate" />, not <see cref="ScanContext.StateLock" />, and found
+    ///     no production marker. Until the renames begin, cancellation deletes the replacement and leaves the old block
+    ///     published at the refused record's cursor; after them only disposal stops the growth.
     /// </summary>
     /// <param name="rootBlock">The root block the batch applies to; its lineage keeps its identity.</param>
     /// <param name="plan">The replacement's capacities and whether the copy compacts names, from <see cref="WatchGrowthPlan.Plan" />.</param>
@@ -58,7 +59,8 @@ internal sealed partial class VolumeScan
     {
         var source = references.Block;
         var capacities = plan.Capacities;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ClosingToken);
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Context.ClosingToken);
         var canonicalPath = _cacheSlot.OwnsCanonicalFileOf(source) ? _cacheSlot.CanonicalBlockPath() : null;
         var replacementPath = canonicalPath is null
             ? _cacheSlot.ComputeScanTarget(ownsCanonicalSlot: false).Path
@@ -68,7 +70,7 @@ internal sealed partial class VolumeScan
         var renamed = false;
         try
         {
-            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.ReplacementCreated, cancellation.Token);
+            Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.ReplacementCreated, cancellation.Token);
             if (plan.CompactsNames)
             {
                 BlockCopier.CopyCompacting(source, replacement, references, cancellation.Token);
@@ -83,7 +85,7 @@ internal sealed partial class VolumeScan
                 replacement.SetFlags(BlockFlags.Complete);
             }
 
-            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Copied, cancellation.Token);
+            Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Copied, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (canonicalPath is not null)
             {
@@ -91,7 +93,7 @@ internal sealed partial class VolumeScan
                 renamed = true;
             }
 
-            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedIntoPlace, cancellation.Token);
+            Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedIntoPlace, cancellation.Token);
             PublishGrownBlock(rootBlock, replacement);
         }
         catch
@@ -114,7 +116,7 @@ internal sealed partial class VolumeScan
         }
 
         ReportGrowth(rootBlock, refusal, entry, capacities, plan.CompactsNames ? references.Usage : null);
-        Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
+        Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Published, cancellation.Token);
         // The access is taken here, under the write gate that disposal waits for, and not in the task: a disposal
         // that began before the task ran would otherwise unmap the replacement without ever completing it.
         if (replacement.FlushesOnCompletion && replacement.TryTakeAccess())
@@ -130,21 +132,21 @@ internal sealed partial class VolumeScan
         var replacement = BlockFile.Create(new BlockFileCreateOptions
         {
             Path = path,
-            Root = BlockRoot,
+            Root = Context.BlockRoot,
             VolumeSerial = source.Header.VolumeSerial,
             ProducerKind = source.Header.ProducerKind,
-            Store = Store,
+            Store = Context.Store,
             RootRow = source.Header.RootRow,
             SlotCapacity = capacities.SlotCapacity,
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
             DeleteOnClose = deleteOnClose,
-            Diagnostics = Diagnostics,
+            Diagnostics = Context.Diagnostics,
             CacheTag = source.Header.CacheTag,
             ScanShape = source.Header.ScanShape
         });
-        replacement.Diagnostics = Diagnostics;
+        replacement.Diagnostics = Context.Diagnostics;
         return replacement;
     }
 
@@ -160,11 +162,11 @@ internal sealed partial class VolumeScan
         string canonicalPath, CancellationToken cancellationToken)
     {
         var retiredPath = $"{canonicalPath}.retired-{Guid.NewGuid():N}";
-        Store.Move(canonicalPath, retiredPath);
+        Context.Store.Move(canonicalPath, retiredPath);
         try
         {
-            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedAside, cancellationToken);
-            Store.Move(replacementPath, canonicalPath);
+            Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.RenamedAside, cancellationToken);
+            Context.Store.Move(replacementPath, canonicalPath);
         }
         catch
         {
@@ -172,7 +174,7 @@ internal sealed partial class VolumeScan
             throw;
         }
 
-        rootBlock.ReleaseState.ScheduleDeleteAt(retiredPath, Diagnostics);
+        rootBlock.ReleaseState.ScheduleDeleteAt(retiredPath, Context.Diagnostics);
         replacement.AdoptRenamedPath(canonicalPath);
     }
 
@@ -180,7 +182,7 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            Store.Move(retiredPath, canonicalPath);
+            Context.Store.Move(retiredPath, canonicalPath);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -190,14 +192,15 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
-    ///     Step 4: moves every view onto the replacement in one volatile store. Under <see cref="StateLock" />, so a
-    ///     disposal that has begun closing refuses it and the old block stays published.
+    ///     Step 4: moves every view onto the replacement in one volatile store. Under
+    ///     <see cref="ScanContext.StateLock" />, so a disposal that has begun closing refuses it and the old block
+    ///     stays published.
     /// </summary>
     void PublishGrownBlock(RootBlock rootBlock, BlockFile replacement)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            ThrowIfClosing(CancellationToken.None);
+            Context.ThrowIfClosing(CancellationToken.None);
             rootBlock.Mapped.Replace(replacement);
         }
     }
@@ -216,7 +219,7 @@ internal sealed partial class VolumeScan
         var grown = FormattableString.Invariant(
             $"{capacities.SlotCapacity} slots, {capacities.NameEntryCapacity} name entries, {capacities.NamePoolCapacity} name-pool bytes and {capacities.DeltaCapacity} delta entries");
         var retained = FormattableString.Invariant($"{rootBlock.Mapped.RetiredBytes}");
-        DiagnosticsReport.Send(Diagnostics,
+        DiagnosticsReport.Send(Context.Diagnostics,
             $"Grew block file '{rootBlock.Block.Path}': {refused}; the watch continues with {grown}. " +
             $"Retired mappings hold {retained} bytes until their last readers finish and a garbage collection releases them.");
     }
@@ -238,7 +241,7 @@ internal sealed partial class VolumeScan
         {
             grown.Block.ReturnAccess();
             GC.KeepAlive(grown);
-            Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Flushed, CancellationToken.None);
+            Context.Hooks.WatchGrowthStepReached?.Invoke(WatchGrowthStep.Flushed, CancellationToken.None);
         }
     }
 
@@ -254,7 +257,7 @@ internal sealed partial class VolumeScan
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            DiagnosticsReport.Send(Diagnostics,
+            DiagnosticsReport.Send(Context.Diagnostics,
                 $"Could not flush grown block file '{replacement.Path}': {exception.Message} The next open may reject the file and scan again.");
         }
     }

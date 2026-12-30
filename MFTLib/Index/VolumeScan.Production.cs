@@ -15,7 +15,7 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            if (Resolved.Kind == RootKind.DirectoryWalk)
+            if (Context.Resolved.Kind == RootKind.DirectoryWalk)
             {
                 using var walkLease = await WalkLimit.EnterAsync(cancellationToken).ConfigureAwait(false);
                 // ReSharper disable once AccessToDisposedClosure
@@ -29,12 +29,12 @@ internal sealed partial class VolumeScan
 
             // The producer is fixed at open, so a root the MFT cannot serve fails here, on every attempt, and
             // never walks. MftOnly over an ineligible volume is the only way Resolved carries a reason.
-            if (Resolved.MftUnavailable is { } ineligible)
+            if (Context.Resolved.MftUnavailable is { } ineligible)
             {
                 return DescribeUnavailable(ineligible);
             }
 
-            if (Options.MftSource is not { } source)
+            if (Context.Options.MftSource is not { } source)
             {
                 return DescribeUnavailable(MftUnavailableReason.NoMftSource);
             }
@@ -66,17 +66,20 @@ internal sealed partial class VolumeScan
     /// <exception cref="InvalidOperationException">The failure carries no message.</exception>
     string RequireFailureMessage(Exception failure) =>
         (string?)failure.Message ?? throw new InvalidOperationException(
-            $"Root {Root} failed without a failure message.", failure);
+            $"Root {Context.Root} failed without a failure message.", failure);
 
     /// <summary>The failed outcome of an attempt the MFT could not serve because of a volume fact or a missing source.</summary>
     ScanOutcome DescribeUnavailable(MftUnavailableReason reason) => ScanOutcome.Failed(
         RootFailureKind.MftUnavailable,
         reason switch
         {
-            MftUnavailableReason.NoMftSource => $"Volume {Root}: no MFT source is available to scan this volume.",
+            MftUnavailableReason.NoMftSource =>
+                $"Volume {Context.Root}: no MFT source is available to scan this volume.",
             MftUnavailableReason.PlatformWithoutMft =>
-                $"Root {Root}: the MFT is read on Windows only (PlatformWithoutMft) and FileIndexOptions.Producer is MftOnly.",
-            _ => $"Root {Root}: the MFT cannot serve this root ({reason}) and FileIndexOptions.Producer is MftOnly."
+                $"Root {Context.Root}: the MFT is read on Windows only (PlatformWithoutMft) and " +
+                "FileIndexOptions.Producer is MftOnly.",
+            _ => $"Root {Context.Root}: the MFT cannot serve this root ({reason}) and " +
+                "FileIndexOptions.Producer is MftOnly."
         },
         reason);
 
@@ -92,16 +95,16 @@ internal sealed partial class VolumeScan
     {
         var request = new MftBlockProduceRequest
         {
-            Volume = Volume,
-            VolumeSerial = Resolved.VolumeSerial,
+            Volume = Context.Volume,
+            VolumeSerial = Context.Resolved.VolumeSerial,
             BlockPath = blockPath,
             DeleteOnClose = deleteOnClose,
-            Store = Store,
+            Store = Context.Store,
             MinimumCapacities = GrowthMinimumLocked(),
-            Progress = this,
-            CacheTag = Options.CacheTag,
+            Progress = Context,
+            CacheTag = Context.Options.CacheTag,
             ScanShape = _cacheSlot.ExpectedScanShape,
-            Diagnostics = Diagnostics
+            Diagnostics = Context.Diagnostics
         };
 
         var produceResult = await producer(request, cancellationToken).ConfigureAwait(false);
@@ -112,7 +115,7 @@ internal sealed partial class VolumeScan
     /// <summary>Derives the replacement's regional minima from the adopted block under the state lock.</summary>
     BlockCapacities GrowthMinimumLocked()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             return Block is null ? default : BlockLayout.GrowthMinimum(in Block.Block.Header);
         }
@@ -133,25 +136,27 @@ internal sealed partial class VolumeScan
         WalkLimit.Lease walkLease, CancellationToken cancellationToken)
     {
         var capacities = BlockLayout.PlanCapacities(
-            WalkProducer.EstimateRowCount(Resolved.RootDirectory, DirectorySource), GrowthMinimumLocked());
+            WalkProducer.EstimateRowCount(Context.Resolved.RootDirectory, Context.DirectorySource),
+            GrowthMinimumLocked());
 
         cancellationToken.ThrowIfCancellationRequested();
         using var growth = new WalkBlockGrowth(this, blockPath, deleteOnClose, capacities);
         var producer = new WalkProducer(new WalkProducerOptions
         {
-            RootDirectory = Resolved.RootDirectory,
-            Root = BlockRoot,
-            DirectoryWalk = Options.DirectoryWalk,
-            DirectorySource = DirectorySource
+            RootDirectory = Context.Resolved.RootDirectory,
+            Root = Context.BlockRoot,
+            DirectoryWalk = Context.Options.DirectoryWalk,
+            DirectorySource = Context.DirectorySource
         })
         {
             GrowWriter = growth.Grow
         };
 
-        producer.Produce(new BlockWriter(growth.Block), this, walkLease, cancellationToken);
+        producer.Produce(new BlockWriter(growth.Block), Context, walkLease, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        ((IProgress<IndexScanProgress>)this).Report(new IndexScanProgress(Root, IndexScanPhase.Indexing, 0));
-        new BlockWriter(growth.Block).Complete(Options.TimeProvider.GetUtcNow().UtcDateTime, null, cancellationToken: cancellationToken);
+        ((IProgress<IndexScanProgress>)Context).Report(new IndexScanProgress(Context.Root, IndexScanPhase.Indexing, 0));
+        new BlockWriter(growth.Block).Complete(Context.Options.TimeProvider.GetUtcNow().UtcDateTime, null,
+            cancellationToken: cancellationToken);
         return growth.Release();
     }
 
@@ -159,17 +164,17 @@ internal sealed partial class VolumeScan
         BlockFile.Create(new BlockFileCreateOptions
         {
             Path = blockPath,
-            Root = BlockRoot,
-            VolumeSerial = Resolved.VolumeSerial,
+            Root = Context.BlockRoot,
+            VolumeSerial = Context.Resolved.VolumeSerial,
             ProducerKind = ProducerKind.Walk,
-            Store = Store,
+            Store = Context.Store,
             SlotCapacity = capacities.SlotCapacity,
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
             DeleteOnClose = deleteOnClose,
-            Diagnostics = Diagnostics,
-            CacheTag = Options.CacheTag,
+            Diagnostics = Context.Diagnostics,
+            CacheTag = Context.Options.CacheTag,
             ScanShape = _cacheSlot.ExpectedScanShape
         });
 

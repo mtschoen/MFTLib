@@ -16,7 +16,7 @@ internal sealed partial class VolumeScan
     ///     because the exception was inspected.
     /// </summary>
     /// <remarks>
-    ///     The journal read runs outside <see cref="StateLock" />, and what it answers is a
+    ///     The journal read runs outside <see cref="ScanContext.StateLock" />, and what it answers is a
     ///     point-in-time fact about a journal that keeps moving, which is all it claims to be.
     ///     It runs before the fault is settled, so the fault's one event is noted with the loss already
     ///     recorded, whichever thread delivers it. The settlement records the loss only while
@@ -36,7 +36,7 @@ internal sealed partial class VolumeScan
     JournalCheckpointLoss? FindCheckpointLossOfEndedWatch(WatchInstance instance)
     {
         UsnJournalCursor cursor;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (!IsCurrentWatchOverItsBlockLocked(instance))
             {
@@ -46,13 +46,13 @@ internal sealed partial class VolumeScan
             cursor = instance.ArmedBlock.Block.Header.JournalCursor;
         }
 
-        return JournalCheckpointCheck.Check(Volume, cursor, JournalCheckpointLossDetection.LiveWatch);
+        return JournalCheckpointCheck.Check(Context.Volume, cursor, JournalCheckpointLossDetection.LiveWatch);
     }
 
     /// <summary>
     ///     The scoping rule's check: <paramref name="instance" /> is still its root's current
     ///     watch and the block it was armed from is still the root's published block. The caller
-    ///     holds <see cref="StateLock" />.
+    ///     holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     bool IsCurrentWatchOverItsBlockLocked(WatchInstance instance) =>
         ReferenceEquals(Current, instance) &&
@@ -60,7 +60,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     This volume's MFT-backed block, or null when it has none. The caller holds
-    ///     <see cref="StateLock" /> and compares the instance, not the ordinal, so a block a
+    ///     <see cref="ScanContext.StateLock" /> and compares the instance, not the ordinal, so a block a
     ///     rescan replaced is recognizable as a different one.
     /// </summary>
     RootBlock? FindWatchableRootBlockLocked() =>
@@ -71,7 +71,7 @@ internal sealed partial class VolumeScan
     ///     cache-only open adopted the block despite a lost checkpoint, or the scan that produced it
     ///     lost its journal catch-up. Resuming from that cursor would read a position the journal no
     ///     longer holds. Reads the consecutive-loss count and writes nothing. The caller holds
-    ///     <see cref="StateLock" />.
+    ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
     JournalCheckpointUnresumableException UnresumableCheckpointFailure(RootBlock rootBlock)
     {
@@ -87,7 +87,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Refuses a consumer start while the block that lost its live checkpoint is still published.
-    ///     The caller holds <see cref="StateLock" /> and delivers watch changes after releasing it.
+    ///     The caller holds <see cref="ScanContext.StateLock" /> and delivers watch changes after releasing it.
     /// </summary>
     void RefuseProvenLiveWatchLossLocked(bool restart)
     {
@@ -97,7 +97,8 @@ internal sealed partial class VolumeScan
                 ? "Let automatic recovery replace the block, or call FileIndex.RescanAsync if a replacement is still needed."
                 : "Call FileIndex.RescanAsync for this root to replace the block before watching it.";
             var failure = new JournalCheckpointUnresumableException(
-                $"Root {Root} cannot be watched: its live-watch checkpoint could no longer be resumed. {guidance}");
+                $"Root {Context.Root} cannot be watched: its live-watch checkpoint could no longer be resumed. " +
+                guidance);
             RecordRefusedStartLocked(failure);
             NoteWatchChangeLocked();
             throw failure;
@@ -111,7 +112,7 @@ internal sealed partial class VolumeScan
     ///     refusal leaves the existing watch request in place and faults any restart-pending wait. A
     ///     rescan whose catch-up holds writes a fresh cursor, which clears the root's unresumable
     ///     checkpoint fact and this refusal, and then starts the requested watch. The caller holds
-    ///     <see cref="StateLock" />.
+    ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
     void RecordRefusedStartLocked(InvalidOperationException failure)
     {
@@ -124,7 +125,7 @@ internal sealed partial class VolumeScan
     ///     The failure of a start over a volume with no MFT-backed block. Writes nothing.
     /// </summary>
     InvalidOperationException StartWithoutWatchableBlockFailure() =>
-        new($"Root {Root} has no MFT-backed block, so there is no journal cursor to watch from.");
+        new($"Root {Context.Root} has no MFT-backed block, so there is no journal cursor to watch from.");
 
     /// <summary>
     ///     A restart whose rescan replaced the block with one that cannot be watched withdraws the
@@ -132,13 +133,13 @@ internal sealed partial class VolumeScan
     ///     restart-pending wait. A faulted watch the rescan retained is superseded with its status,
     ///     so the root reads <see cref="WatchState.NotStarted" /> whether its old watch was healthy
     ///     or faulted. That fault was already raised through <see cref="FileIndex.WatchChanged" />, and no
-    ///     stop remains to rethrow it. The caller holds <see cref="StateLock" />.
+    ///     stop remains to rethrow it. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void WithdrawRestartedWatchLocked(InvalidOperationException failure)
     {
         _requests.Clear();
         _refusedStartFault = null;
-        foreach (var view in _views)
+        foreach (var view in Context.ViewsLocked)
         {
             view.OutstandingFault = null;
         }
@@ -150,5 +151,5 @@ internal sealed partial class VolumeScan
 
     /// <summary>The watch target at the journal cursor persisted in the volume's block header.</summary>
     IndexWatchTarget BuildWatchTarget(RootBlock rootBlock)
-        => new(Volume, rootBlock.Block.Header.JournalCursor);
+        => new(Context.Volume, rootBlock.Block.Header.JournalCursor);
 }

@@ -10,11 +10,11 @@ internal sealed partial class VolumeScan
             return rejected;
         }
 
-        ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
+        ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
         cancellationToken.ThrowIfCancellationRequested();
         PendingStart pending;
         WatchRequest request;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             // Admitted before the view's disposal finished its withdrawal: a request inserted now would keep the
             // watch wanted with nobody left to withdraw it, so the call ends as disposal after admission does.
@@ -63,7 +63,7 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            await StartConsumerWatchingAsync(start, ClosingToken).ConfigureAwait(false);
+            await StartConsumerWatchingAsync(start, Context.ClosingToken).ConfigureAwait(false);
             start.Complete();
         }
         catch (Exception exception)
@@ -84,7 +84,7 @@ internal sealed partial class VolumeScan
             await FileIndex.AwaitQueuedAsync(pending.Attempt.Task, wait.Token).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             wait.Token.ThrowIfCancellationRequested();
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 request.PendingStarts.Remove(pending);
                 released = true;
@@ -99,7 +99,7 @@ internal sealed partial class VolumeScan
         }
         catch (OperationCanceledException) when (
             (cancellationToken.IsCancellationRequested || view.IsDisposed || wait is { IsCancellationRequested: true }) &&
-            !IsClosing)
+            !Context.IsClosing)
         {
             released = true;
             await WithdrawViewForDisposalAsync(view, request, pending).ConfigureAwait(false);
@@ -111,7 +111,7 @@ internal sealed partial class VolumeScan
             {
                 // The attempt itself failed. A request already withdrawn is never consulted again, so
                 // marking it changes nothing.
-                lock (StateLock)
+                lock (Context.StateLock)
                 {
                     request.PendingStarts.Remove(pending);
                     request.HasSettledStart = true;
@@ -124,12 +124,12 @@ internal sealed partial class VolumeScan
 
     async Task StartConsumerWatchingAsync(ConsumerStart start, CancellationToken cancellationToken)
     {
-        if (Hooks.ConsumerStartBeforeLifecycleGate is { } beforeGate)
+        if (Context.Hooks.ConsumerStartBeforeLifecycleGate is { } beforeGate)
         {
             await beforeGate(cancellationToken).ConfigureAwait(false);
         }
 
-        await LifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Context.LifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await StartWatchingWithGateHeldAsync(restart: false, recovery: null, cancellationToken, start)
@@ -137,20 +137,20 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 DetachConsumerStartLocked(start);
             }
-            LifecycleGate.Release();
+            Context.LifecycleGate.Release();
         }
     }
 
     async Task StartWatchingWithGateHeldAsync(bool restart, RecoveryTicket? recovery,
         CancellationToken cancellationToken, ConsumerStart? consumerStart = null)
     {
-        ThrowIfClosing(cancellationToken);
-        var source = WatchSourceOrNull ?? throw new InvalidOperationException(
-            MftIndexSource.FormatUnavailable(Volume, MftIndexSource.NoWatchReason));
+        Context.ThrowIfClosing(cancellationToken);
+        var source = Context.WatchSourceOrNull ?? throw new InvalidOperationException(
+            MftIndexSource.FormatUnavailable(Context.Volume, MftIndexSource.NoWatchReason));
 
         (RootBlock ArmedBlock, Task? PreviousDrain)? preparation;
         try
@@ -175,7 +175,7 @@ internal sealed partial class VolumeScan
             await FileIndex.AwaitQueuedAsync(previousDrain, cancellationToken).ConfigureAwait(false);
         }
 
-        if (restart && Hooks.RestartBeforeRegistration is { } beforeRegistration)
+        if (restart && Context.Hooks.RestartBeforeRegistration is { } beforeRegistration)
         {
             await beforeRegistration().ConfigureAwait(false);
         }
@@ -202,7 +202,7 @@ internal sealed partial class VolumeScan
     (RootBlock ArmedBlock, Task? PreviousDrain)? PrepareStart(bool restart,
         RecoveryTicket? recovery, ConsumerStart? consumerStart)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             // An attempt whose every caller cancelled or stopped while it waited for the lifecycle gate ends
             // here, before it could supersede a recovery that pauses between scans and still serves the request.
@@ -315,9 +315,9 @@ internal sealed partial class VolumeScan
     RegisteredWatchStart? RegisterStartingInstance(
         RootBlock armedBlock, bool restart, RecoveryTicket? recovery, ConsumerStart? consumerStart)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            ThrowIfClosing(CancellationToken.None);
+            Context.ThrowIfClosing(CancellationToken.None);
             if (!restart && !IsCurrentConsumerStartLocked(consumerStart))
             {
                 throw new OperationCanceledException("The watch request was withdrawn before registration.");
@@ -344,15 +344,15 @@ internal sealed partial class VolumeScan
 
             if (!restart)
             {
-                foreach (var view in _views)
+                foreach (var view in Context.ViewsLocked)
                 {
                     view.OutstandingFault = null;
                 }
             }
 
             var currentRecovery = recovery is not null && ReferenceEquals(Recovery, recovery) ? recovery : null;
-            var instance = new WatchInstance(Root, _nextGeneration++, armedBlock,
-                TakeRestartPendingWaiterLocked(), ClosingToken)
+            var instance = new WatchInstance(Context.Root, _nextGeneration++, armedBlock,
+                TakeRestartPendingWaiterLocked(), Context.ClosingToken)
             {
                 RecoveredFault = currentRecovery?.FailedInstance.Fault
             };
@@ -373,7 +373,7 @@ internal sealed partial class VolumeScan
     void AbandonFailedStart(WatchInstance instance, Exception exception,
         RecoveryTicket? recovery, CancellationToken cancellationToken)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (ReferenceEquals(Current, instance))
             {
@@ -392,7 +392,7 @@ internal sealed partial class VolumeScan
                     // retired this instance, so a recovery restart still current is still ticketed.
                     if (recovery is not null)
                     {
-                        fault = new WatchFault(WatchFaultKind.Recovery, Volume, exception);
+                        fault = new WatchFault(WatchFaultKind.Recovery, Context.Volume, exception);
                         RecordFaultLocked(fault);
                         recovery.ReportedRestartFailure = exception;
                     }
@@ -409,7 +409,7 @@ internal sealed partial class VolumeScan
     bool TryPublishHandle(RegisteredWatchStart registration, IIndexVolumeWatch handle)
     {
         var instance = registration.Instance;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (!ReferenceEquals(Current, instance) || instance.State != WatchInstanceState.Starting)
             {

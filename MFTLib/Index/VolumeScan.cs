@@ -38,12 +38,12 @@ internal enum RecoveryState
 
 /// <summary>
 ///     One scan's shared watch and production records. The fields are read and written under
-///     <see cref="StateLock" />; <see cref="LifecycleGate" /> and
-///     <see cref="WriteGate" /> are not.
+///     <see cref="ScanContext.StateLock" />; <see cref="ScanContext.LifecycleGate" /> and
+///     <see cref="ScanContext.WriteGate" /> are not.
 /// </summary>
 /// <remarks>
-///     Lock order, outermost first: the scan's <see cref="LifecycleGate" />, then its
-///     <see cref="WriteGate" />, then <see cref="StateLock" />, which is a
+///     Lock order, outermost first: the scan's <see cref="ScanContext.LifecycleGate" />, then its
+///     <see cref="ScanContext.WriteGate" />, then <see cref="ScanContext.StateLock" />, which is a
 ///     <see cref="Lock" /> never held across an <c>await</c>. A disposal takes gates only on
 ///     its own scan, and only when its last view detaches. No code acquires a gate
 ///     while holding the state lock. <see cref="FileIndex.Changed" /> and
@@ -59,38 +59,18 @@ internal sealed partial class VolumeScan : IAsyncDisposable
     {
         Key = key;
         PreviousClosed = previousClosed ?? Task.CompletedTask;
-        // A sibling can outlive the creating view, whose callbacks are read only through its attached view.
-        Options = creation.Options with { Diagnostics = null, ScanProgress = null };
-        Hooks = creation.Hooks;
-        Resolved = creation.Resolved;
-        Diagnostics = CreateDiagnosticsSink(this);
-        _cacheSlot = new CanonicalCacheSlot(Store, Resolved, Options, Hooks, creation.CacheDirectoryPath, Diagnostics);
+        Context = new ScanContext(creation);
+        _cacheSlot = new CanonicalCacheSlot(Context.Store, Context.Resolved, Context.Options, Context.Hooks,
+            creation.CacheDirectoryPath, Context.Diagnostics);
     }
+
+    /// <summary>The inputs, locks, closing signal and attached views that every part of this scan shares.</summary>
+    internal ScanContext Context { get; }
 
     internal VolumeScanKey? Key { get; }
     Task PreviousClosed { get; }
     readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Closed => _closed.Task;
-    internal Lock StateLock { get; } = new();
-    FileIndexOptions Options { get; }
-
-    BlockStore Store => Options.BlockStore;
-    IDirectorySource DirectorySource => Options.DirectorySource ?? FileSystemDirectorySource.Instance;
-    internal IndexHooks Hooks { get; }
-    // Like the gates, this source stays readable by operations racing completed teardown.
-    readonly CancellationTokenSource _closing = new();
-    internal CancellationToken ClosingToken => _closing.Token;
-    bool _isClosing;
-    bool IsClosing => Volatile.Read(ref _isClosing);
-    internal void MarkClosingLocked() => Volatile.Write(ref _isClosing, true);
-    IIndexWatchSource? WatchSourceOrNull => Options.MftSource?.WatchSource;
-
-    /// <summary>
-    ///     The registered scan's volume root, or a private scan's own root. Automatic fallback
-    ///     detaches the view and creates a private walk scan; this owner's resolution is immutable.
-    /// </summary>
-    ResolvedRoot Resolved { get; }
-
     readonly record struct PublishedSnapshot(RootBlock Block, PublishedBlockFacts Facts)
     {
         // This proof expires with the block, even when recovery retains the diagnostic report.
@@ -105,15 +85,6 @@ internal sealed partial class VolumeScan : IAsyncDisposable
     JournalCheckpointLoss? _checkpointLoss;
     bool _cacheOnlyUnresumable;
     bool HasUnresumableCheckpointLocked => _consecutiveLostCatchUps > 0 || _cacheOnlyUnresumable;
-
-    /// <summary>Serializes start and rescan for this volume. Never taken under the state lock.</summary>
-    public SemaphoreSlim LifecycleGate { get; } = new(1, 1);
-
-    /// <summary>
-    ///     Serializes this volume's batch application against the commit of this volume's block.
-    ///     Never taken under the state lock.
-    /// </summary>
-    public SemaphoreSlim WriteGate { get; } = new(1, 1);
 
     /// <summary>
     ///     The root's queued or running recovery, or none. A manual rescan, a fresh watch start, a

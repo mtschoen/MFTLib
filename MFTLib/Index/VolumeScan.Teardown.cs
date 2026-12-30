@@ -8,9 +8,9 @@ internal sealed partial class VolumeScan
 
     public ValueTask DisposeAsync()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            MarkClosingLocked();
+            Context.MarkClosingLocked();
             _teardown ??= Task.Run(CloseAsync, CancellationToken.None);
             return new ValueTask(_teardown);
         }
@@ -25,7 +25,7 @@ internal sealed partial class VolumeScan
         {
             try
             {
-                await CancelClosingAsync().ConfigureAwait(false);
+                await Context.CancelClosingAsync().ConfigureAwait(false);
             }
             catch (AggregateException exception)
             {
@@ -33,7 +33,7 @@ internal sealed partial class VolumeScan
             }
             WatchHandoff handoff;
             Task recoveries;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 handoff = WithdrawEveryRequestLocked();
                 recoveries = Task.WhenAll(_recoveryCompletions);
@@ -42,18 +42,18 @@ internal sealed partial class VolumeScan
             await handoff.DrainAsync().ConfigureAwait(false);
             await recoveries.ConfigureAwait(false);
             await DrainRescansAsync().ConfigureAwait(false);
-            await LifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-            Hooks.LifecycleGatesTakenForDisposal?.Invoke();
-            await WriteGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Context.LifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            Context.Hooks.LifecycleGatesTakenForDisposal?.Invoke();
+            await Context.WriteGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                foreach (var view in ViewsSnapshot())
+                foreach (var view in Context.ViewsSnapshot())
                 {
                     await view.Borrows.CloseAndDrainAsync().ConfigureAwait(false);
                 }
                 await ReleaseRetiredBlocksAsync().ConfigureAwait(false);
                 RootBlock? current;
-                lock (StateLock)
+                lock (Context.StateLock)
                 {
                     current = DetachCurrentBlockLocked();
                 }
@@ -64,26 +64,18 @@ internal sealed partial class VolumeScan
             }
             finally
             {
-                WriteGate.Release();
-                LifecycleGate.Release();
+                Context.WriteGate.Release();
+                Context.LifecycleGate.Release();
             }
             cancellationFailure?.Throw();
         }
         finally
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 _cacheSlot.ReleaseCanonicalOwnership();
             }
             _closed.TrySetResult();
-        }
-    }
-
-    internal void RemoveView(IndexView view)
-    {
-        lock (StateLock)
-        {
-            _views.Remove(view);
         }
     }
 }

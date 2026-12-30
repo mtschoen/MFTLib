@@ -78,7 +78,7 @@ internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)
     internal bool IsDisposed => Volatile.Read(ref _isDisposed);
     internal void MarkDisposedLocked() => Volatile.Write(ref _isDisposed, true);
     internal CancellationToken DisposalToken => Index.DisposalToken;
-    Lock StateLock => Scan.StateLock;
+    Lock StateLock => Scan.Context.StateLock;
     internal RootKey Root => Resolved.Root;
     internal RootKind Kind => Resolved.Kind;
     internal string RootDirectory => Resolved.RenderedDirectory;
@@ -95,7 +95,7 @@ internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)
             : null;
         var block = new RootBlock(Root, mapped, Borrows, Resolved.RenderRootDirectory,
             Resolved.Kind, view);
-        view?.Resolve(block, Scan.ClosingToken);
+        view?.Resolve(block, Scan.Context.ClosingToken);
         return block;
     }
 

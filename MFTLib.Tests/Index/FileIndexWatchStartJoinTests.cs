@@ -46,7 +46,7 @@ public sealed class FileIndexWatchStartJoinTests
 
         // The lifecycle gate goes from the rescan to this test, then to the start, which finds the watch the
         // rescan restarted.
-        var lifecycleGate = ViewOf(harness.Index).Scan.LifecycleGate;
+        var lifecycleGate = ViewOf(harness.Index).Scan.Context.LifecycleGate;
         var gateTaken = lifecycleGate.WaitAsync(Token);
         var first = harness.Index.StartWatchingAsync(Token);
         production.Release();

@@ -134,23 +134,24 @@ internal sealed partial class VolumeScan
         };
     }
 
-    public bool HasWatchableBlockLocked() => WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
+    public bool HasWatchableBlockLocked() =>
+        Context.WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
 
     bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
         (!AnyRequestLocked && _retiring is not null);
 
     public UsnJournalSettings QueryUsnJournalSettings()
     {
-        if (Resolved.Kind.IsDump)
+        if (Context.Resolved.Kind.IsDump)
         {
             throw new InvalidOperationException(
-                MftIndexSource.FormatUnavailable(Volume, MftIndexSource.NoJournalSettingsReason));
+                MftIndexSource.FormatUnavailable(Context.Volume, MftIndexSource.NoJournalSettingsReason));
         }
 
-        if (Resolved is not { Kind.ProducerKind: ProducerKind.Mft, Volume: { } volume })
+        if (Context.Resolved is not { Kind.ProducerKind: ProducerKind.Mft, Volume: { } volume })
         {
             throw new InvalidOperationException(
-                $"Root {Root} is walked rather than read from the MFT, so it has no USN journal settings.");
+                $"Root {Context.Root} is walked rather than read from the MFT, so it has no USN journal settings.");
         }
 
         return UsnJournalSettingsQuery.Query(volume);

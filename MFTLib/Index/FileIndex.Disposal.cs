@@ -64,7 +64,7 @@ public sealed partial class FileIndex
         {
             lock (StateLock)
             {
-                scan.MarkClosingLocked();
+                scan.Context.MarkClosingLocked();
             }
         }
         Hooks.DisposedFlagSet?.Invoke();
@@ -99,7 +99,7 @@ public sealed partial class FileIndex
             // with. Disposal delivers it before the gate closes; off this thread, since a handler can still be running.
             await Task.Run(view.RaiseWatchChanges, CancellationToken.None).ConfigureAwait(false);
             await view.CloseDeliveriesAsync().ConfigureAwait(false);
-            scan.RemoveView(view);
+            scan.Context.RemoveView(view);
         }
         failure?.Throw();
     }

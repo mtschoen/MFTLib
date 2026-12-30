@@ -11,7 +11,7 @@ internal sealed partial class VolumeScan
     List<RoutedChanges> RouteLocked(IReadOnlyList<FileChange> changes)
     {
         var bindings = new List<(IndexView View, RootBlock Block, List<FileChange> Changes)>();
-        foreach (var view in ViewsSnapshot())
+        foreach (var view in Context.ViewsSnapshot())
         {
             if (view.Block is { } block)
             {

@@ -25,7 +25,7 @@ internal sealed partial class VolumeScan
         {
             SettleRun run;
             SettleRun? started = null;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 if (Block is not null && _settle is null)
                 {
@@ -62,7 +62,7 @@ internal sealed partial class VolumeScan
                 }
                 else
                 {
-                    lock (StateLock)
+                    lock (Context.StateLock)
                     {
                         if (!warm)
                         {
@@ -79,7 +79,7 @@ internal sealed partial class VolumeScan
             }
 
             await run.Completion.Task.WaitAsync(wait.Token).ConfigureAwait(false);
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 if (view.Options.Producer == ProducerSelection.Automatic && Block is null &&
                     _scanFailure is { Failure.Kind: RootFailureKind.MftUnavailable } unavailable)
@@ -98,12 +98,12 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            await PreviousClosed.WaitAsync(ClosingToken).ConfigureAwait(false);
-            await LifecycleGate.WaitAsync(ClosingToken).ConfigureAwait(false);
+            await PreviousClosed.WaitAsync(Context.ClosingToken).ConfigureAwait(false);
+            await Context.LifecycleGate.WaitAsync(Context.ClosingToken).ConfigureAwait(false);
             try
             {
                 bool needsSettle;
-                lock (StateLock)
+                lock (Context.StateLock)
                 {
                     run.Writes = run.RequestedWrites;
                     run.ModeSelected = true;
@@ -111,14 +111,14 @@ internal sealed partial class VolumeScan
                 }
                 if (needsSettle)
                 {
-                    await SettleAsync(run.Writes, ClosingToken).ConfigureAwait(false);
+                    await SettleAsync(run.Writes, Context.ClosingToken).ConfigureAwait(false);
                 }
             }
             finally
             {
-                LifecycleGate.Release();
+                Context.LifecycleGate.Release();
             }
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 run.WarmVerdict.TrySetResult(Block is not null);
                 _settle = null;
@@ -127,7 +127,7 @@ internal sealed partial class VolumeScan
         }
         catch (Exception exception)
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 _settle = null;
                 run.WarmVerdict.TrySetException(exception);
@@ -138,7 +138,7 @@ internal sealed partial class VolumeScan
 
     void DeclineWarmStart(RootFailureKind kind)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (_settle is { } run)
             {
@@ -153,7 +153,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     A cache-only view lends no private fallback block: it is not the cache, whether the view joined the
     ///     settle that produced it or opened afterwards. The view records the refusal that block was published
-    ///     with. The caller holds <see cref="StateLock" />.
+    ///     with. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void DeclinePrivateFallbackLocked(IndexView view)
     {
@@ -185,24 +185,24 @@ internal sealed partial class VolumeScan
 
     internal async Task AttachToCurrentBlockAsync(IndexView view, CancellationToken cancellationToken)
     {
-        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             RootBlock? current;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 current = Block;
             }
             var bound = current is null ? null : view.BindBlock(current.Mapped);
-            lock (StateLock)
+            lock (Context.StateLock)
             {
-                _views.Add(view);
+                Context.AddViewLocked(view);
                 view.Block = bound;
             }
         }
         finally
         {
-            WriteGate.Release();
+            Context.WriteGate.Release();
         }
     }
 }

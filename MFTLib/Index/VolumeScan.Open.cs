@@ -5,7 +5,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Settles the root while opening: warm-starts it from its cached block or runs the root's scan
     ///     operation, and either way commits the block through the one publish step under
-    ///     <see cref="StateLock" />. A root that ends with no block is recorded as blockless instead.
+    ///     <see cref="ScanContext.StateLock" />. A root that ends with no block is recorded as blockless instead.
     ///     A root missing at open settles Offline before selection, except that an MftOnly open on a platform without
     ///     an MFT fails first with that reason. An <see cref="ProducerSelection.Automatic" />
     ///     open whose cold scan finds the MFT unusable (no source, no broker, elevation declined) settles once
@@ -16,19 +16,20 @@ internal sealed partial class VolumeScan
     {
         // A platform without an MFT is a fact about the host, not about the root: an MftOnly open reports it
         // even though the root's host path (a drive letter off Windows) does not exist there.
-        if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
+        if (Context.Resolved is
+            { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
         {
             SettleWithoutBlock(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
             return;
         }
 
-        if (!Resolved.Kind.IsDump && !Resolved.IsPresent)
+        if (!Context.Resolved.Kind.IsDump && !Context.Resolved.IsPresent)
         {
             SettleWithoutBlock(ScanOutcome.Offline);
             return;
         }
 
-        if (Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
+        if (Context.Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
         {
             SettleWithoutBlock(DescribeUnavailable(ineligible));
             return;
@@ -61,7 +62,7 @@ internal sealed partial class VolumeScan
             var refusal = _cacheSlot.OwnershipRefusal;
             DeclineWarmStart(refusal);
             RecordOutcome(ScanOutcome.Failed(refusal,
-                DescribeExistingOnlyRefusal(Root, refusal, _cacheSlot.DirectoryFailure)));
+                DescribeExistingOnlyRefusal(Context.Root, refusal, _cacheSlot.DirectoryFailure)));
             return;
         }
 
@@ -87,14 +88,15 @@ internal sealed partial class VolumeScan
         DeclineWarmStart(failureKind);
         if (!writes)
         {
-            RecordOutcome(ScanOutcome.Failed(failureKind, DescribeExistingOnlyRefusal(Root, failureKind, directoryFailure: null))
+            RecordOutcome(ScanOutcome.Failed(failureKind,
+                    DescribeExistingOnlyRefusal(Context.Root, failureKind, directoryFailure: null))
                 .WithCheckpointLoss(warmStart.CheckpointLoss));
             return;
         }
 
         // A missing source is judged here and only here at open: the open has to produce, and a cached block
         // would already have been adopted above.
-        if (Resolved.Kind.ProducerKind == ProducerKind.Mft && Options.MftSource is null)
+        if (Context.Resolved.Kind.ProducerKind == ProducerKind.Mft && Context.Options.MftSource is null)
         {
             RecordOutcome(DescribeUnavailable(MftUnavailableReason.NoMftSource)
                 .WithCheckpointLoss(warmStart.CheckpointLoss));

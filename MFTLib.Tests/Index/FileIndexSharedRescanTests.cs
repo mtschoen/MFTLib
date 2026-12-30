@@ -267,7 +267,7 @@ public sealed class FileIndexSharedRescanTests
         try
         {
             var disposedView = new IndexView(source, resolved) { Scan = scan };
-            lock (scan.StateLock)
+            lock (scan.Context.StateLock)
             {
                 disposedView.MarkDisposedLocked();
             }

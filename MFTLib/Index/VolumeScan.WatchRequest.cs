@@ -34,7 +34,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Whether a start still pending on a current request waits for <paramref name="start" />, read from
     ///     each pending start's cancellation token and its view's disposed flag directly under
-    ///     <see cref="StateLock" /> rather than waiting for cancellation or disposal cleanup to remove it.
+    ///     <see cref="ScanContext.StateLock" /> rather than waiting for cancellation or disposal cleanup to remove it.
     /// </summary>
     bool IsAwaitedLocked(ConsumerStart start)
     {
@@ -60,7 +60,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Closes <paramref name="start" /> to later joiners. Called in the state-lock section that decides its
     ///     readiness, because the watch can fault before the attempt returns to its callers, and a start made
-    ///     after that fault needs an attempt of its own. The caller holds <see cref="StateLock" />.
+    ///     after that fault needs an attempt of its own. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void DetachConsumerStartLocked(ConsumerStart? start)
     {

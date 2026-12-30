@@ -42,7 +42,7 @@ internal sealed partial class VolumeScan
     ///     (while one requests the watch, or when the loss changes the root's state) and scan again at once while the root's count is below
     ///     <see cref="FileIndex.LostCatchUpRecoveryLimit" />. A sibling index sharing the scan can request the
     ///     watch while an open retries, so the open raises the fault too. The fault is raised with no
-    ///     write gate and no <see cref="StateLock" /> held, while this operation still holds the
+    ///     write gate and no <see cref="ScanContext.StateLock" /> held, while this operation still holds the
     ///     lifecycle gate; the first publication has retired and drained the old pump, so delivery
     ///     between retries stays serialized. Production before that publication keeps a healthy pump
     ///     running. Only the first attempt's publish of a manual rescan clears the root's
@@ -76,7 +76,7 @@ internal sealed partial class VolumeScan
                 if (operation.Recovery is not null)
                 {
                     bool watchRequested;
-                    lock (StateLock)
+                    lock (Context.StateLock)
                     {
                         watchRequested = AnyRequestLocked;
                     }
@@ -90,7 +90,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 _retriedLostCatchUp = null;
                 NoteWatchChangeLocked();
@@ -111,7 +111,7 @@ internal sealed partial class VolumeScan
     {
         JournalCatchUpLostException lost;
         bool recoveryStopped;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             recoveryStopped = IsRecoveryStoppedLocked;
             lost = new JournalCatchUpLostException(
@@ -132,7 +132,7 @@ internal sealed partial class VolumeScan
                 _watchFailureMessage = lost.Message;
             }
 
-            var fault = WatchFault.ForLostCatchUp(Volume, lost, isRetried: !recoveryStopped);
+            var fault = WatchFault.ForLostCatchUp(Context.Volume, lost, isRetried: !recoveryStopped);
             RecordFaultLocked(fault);
             NoteWatchChangeLocked(fault);
         }
@@ -146,7 +146,7 @@ internal sealed partial class VolumeScan
     {
         if (!recoveryStopped)
         {
-            return $"Root {Root}: the journal no longer held the cursor armed before the scan when the " +
+            return $"Root {Context.Root}: the journal no longer held the cursor armed before the scan when the " +
                    $"scan finished, so its catch-up was lost ({consecutiveLostCatchUps} in a row). The root is " +
                    "being scanned again.";
         }
@@ -157,7 +157,7 @@ internal sealed partial class VolumeScan
             ? $"Grow the volume's USN journal to at least {size} bytes (BrokerSession.GrowUsnJournalAsync), " +
               "then call FileIndex.RescanAsync for this root."
             : "Call FileIndex.RescanAsync for this root.";
-        return $"Root {Root}: {consecutiveLostCatchUps} scans in a row lost their journal catch-up, so " +
+        return $"Root {Context.Root}: {consecutiveLostCatchUps} scans in a row lost their journal catch-up, so " +
                $"the root keeps its last block, which cannot be watched. {remedy}";
     }
 }

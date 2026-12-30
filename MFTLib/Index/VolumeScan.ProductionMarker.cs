@@ -5,8 +5,8 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Set while a scan produces a replacement for this root's block, from the moment it renamed the canonical
     ///     file aside until it publishes, or until it restores the file and discards what it produced. Read and
-    ///     written under <see cref="StateLock" />, and set with <see cref="WriteGate" /> held, so a
-    ///     watch growth, which holds the write gate from its marker check to its publication, never runs while a
+    ///     written under <see cref="ScanContext.StateLock" />, and set with <see cref="ScanContext.WriteGate" /> held,
+    ///     so a watch growth, which holds the write gate from its marker check to its publication, never runs while a
     ///     scan owns the canonical slot. A growth that meets the marker parks on it instead.
     /// </summary>
     TaskCompletionSource? _productionMarker;
@@ -25,18 +25,18 @@ internal sealed partial class VolumeScan
     /// <param name="cancellationToken">Ends the wait for the write gate; nothing has moved yet then.</param>
     async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, CancellationToken cancellationToken)
     {
-        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             RootBlock? superseded;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 superseded = Block;
             }
 
             var target = _cacheSlot.ComputeScanTarget(ownsCanonicalSlot);
             var retired = _cacheSlot.RenameAsideForRescan(target, superseded);
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 _productionMarker ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
@@ -45,7 +45,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            WriteGate.Release();
+            Context.WriteGate.Release();
         }
     }
 
@@ -65,7 +65,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 if (releaseCanonicalOwnership)
                 {
@@ -78,8 +78,8 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
-    ///     Releases every growth parked on the production marker. The caller holds <see cref="StateLock" />;
-    ///     continuations run asynchronously, so none runs under the lock.
+    ///     Releases every growth parked on the production marker. The caller holds
+    ///     <see cref="ScanContext.StateLock" />; continuations run asynchronously, so none runs under the lock.
     /// </summary>
     void ClearProductionMarkerLocked()
     {
@@ -90,7 +90,7 @@ internal sealed partial class VolumeScan
     /// <summary>The marker a growth parks on; false when no scan is producing.</summary>
     bool TryGetProductionMarker(out Task marker)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             marker = _productionMarker?.Task ?? Task.CompletedTask;
             return _productionMarker is not null;

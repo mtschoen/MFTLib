@@ -48,7 +48,7 @@ internal sealed partial class VolumeScan
     void ReleaseRescanWaiter(RescanRequest request)
     {
         var cancelAbandoned = false;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             request.Waiters--;
             if (request.Waiters == 0 && !request.Completion.Task.IsCompleted)
@@ -71,9 +71,9 @@ internal sealed partial class VolumeScan
     {
         cancellationToken.ThrowIfCancellationRequested();
         RescanRequest request;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            ThrowIfClosing(cancellationToken);
+            Context.ThrowIfClosing(cancellationToken);
             if (view.IsDisposed)
             {
                 throw new OperationCanceledException("The view is being disposed.", view.DisposalToken);
@@ -104,7 +104,7 @@ internal sealed partial class VolumeScan
             waiter.Release();
             bool lastCleanup;
             bool waitForDrain;
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 request.CleanupWaiters--;
                 lastCleanup = request.CleanupWaiters == 0;
@@ -126,14 +126,15 @@ internal sealed partial class VolumeScan
     async Task RunRescanAsync(RescanRequest request)
     {
         Exception? failure = null;
-        using (var production = CancellationTokenSource.CreateLinkedTokenSource(ClosingToken, request.Abandoned.Token))
+        using (var production =
+            CancellationTokenSource.CreateLinkedTokenSource(Context.ClosingToken, request.Abandoned.Token))
         {
             try
             {
-                await LifecycleGate.WaitAsync(production.Token).ConfigureAwait(false);
+                await Context.LifecycleGate.WaitAsync(production.Token).ConfigureAwait(false);
                 try
                 {
-                    lock (StateLock)
+                    lock (Context.StateLock)
                     {
                         production.Token.ThrowIfCancellationRequested();
                         _runningRescan = request;
@@ -146,11 +147,11 @@ internal sealed partial class VolumeScan
                 }
                 finally
                 {
-                    lock (StateLock)
+                    lock (Context.StateLock)
                     {
                         _runningRescan = null;
                     }
-                    LifecycleGate.Release();
+                    Context.LifecycleGate.Release();
                 }
             }
             catch (Exception exception)
@@ -159,7 +160,7 @@ internal sealed partial class VolumeScan
             }
         }
 
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (failure is null)
             {
@@ -176,7 +177,7 @@ internal sealed partial class VolumeScan
 
     Task DrainRescansAsync()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             return Task.WhenAll(_rescanDrains);
         }

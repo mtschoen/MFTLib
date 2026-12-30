@@ -13,17 +13,17 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     The root's recovery that gave up on an absent volume, until an arrival revives it or a
-    ///     stop, fresh watch start, rescan or disposal clears it. Guarded by <see cref="StateLock" />.
+    ///     stop, fresh watch start, rescan or disposal clears it. Guarded by <see cref="ScanContext.StateLock" />.
     /// </summary>
     AbsentRecovery? _absentRecovery;
 
     /// <summary>
     ///     The scan's subscription to volume arrivals, held while a recovery is queued or running or
-    ///     a recovery gave up on an absent volume. Guarded by <see cref="StateLock" />.
+    ///     a recovery gave up on an absent volume. Guarded by <see cref="ScanContext.StateLock" />.
     /// </summary>
     IDisposable? _arrivalSubscription;
 
-    bool NeedsVolumeArrivalsLocked => !IsClosing && (Recovery is not null || _absentRecovery is not null);
+    bool NeedsVolumeArrivalsLocked => !Context.IsClosing && (Recovery is not null || _absentRecovery is not null);
 
     /// <summary>
     ///     Subscribes to volume arrivals for the running recovery, outside the state lock since the
@@ -33,7 +33,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void SubscribeToVolumeArrivals()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (_arrivalSubscription is not null || !NeedsVolumeArrivalsLocked)
             {
@@ -44,16 +44,17 @@ internal sealed partial class VolumeScan
         IDisposable subscription;
         try
         {
-            subscription = Options.VolumeArrivals.Subscribe(OnVolumeArrival);
+            subscription = Context.Options.VolumeArrivals.Subscribe(OnVolumeArrival);
         }
         catch (Win32Exception failure)
         {
-            DiagnosticsReport.Send(Diagnostics,
-                $"Root {Root}: volume arrival notifications are unavailable ({failure.Message}); automatic recovery retries on its schedule only.");
+            DiagnosticsReport.Send(Context.Diagnostics,
+                $"Root {Context.Root}: volume arrival notifications are unavailable ({failure.Message}); " +
+                "automatic recovery retries on its schedule only.");
             return;
         }
 
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (_arrivalSubscription is null && NeedsVolumeArrivalsLocked)
             {
@@ -117,9 +118,9 @@ internal sealed partial class VolumeScan
     void OnVolumeArrival()
     {
         RecoveryTicket? revived;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            if (IsClosing)
+            if (Context.IsClosing)
             {
                 return;
             }

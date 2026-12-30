@@ -21,19 +21,19 @@ internal sealed partial class VolumeScan
         JournalBatch journalBatch, Action<IReadOnlyList<RoutedChanges>> deliverBeforePark,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
+        ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
         var entries = journalBatch.Entries;
 
         if (instance is not null)
         {
-            Hooks.ApplyJournalEntriesEntered?.Invoke();
+            Context.Hooks.ApplyJournalEntriesEntered?.Invoke();
         }
 
         var batch = new BatchApplication(journalBatch);
         MappedBlock? lineage = null;
         while (true)
         {
-            await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             Task? park;
             IReadOnlyList<RoutedChanges> routed;
             try
@@ -43,12 +43,12 @@ internal sealed partial class VolumeScan
                     return JournalApplication.Nothing;
                 }
 
-                ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
+                ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
                 RootBlock rootBlock;
-                lock (StateLock)
+                lock (Context.StateLock)
                 {
                     rootBlock = Block ?? throw new InvalidOperationException(
-                        $"Volume {Root} is offline and has no block to apply journal entries to.");
+                        $"Volume {Context.Root} is offline and has no block to apply journal entries to.");
                 }
 
                 // A parked batch resumes only on the lineage it parked on: a published rescan replays from its own cursor.
@@ -61,14 +61,14 @@ internal sealed partial class VolumeScan
                 if (rootBlock.ProducerKind != ProducerKind.Mft)
                 {
                     throw new InvalidOperationException(
-                        $"Volume {Root} was indexed by a walk producer and does not support journal mutation.");
+                        $"Volume {Context.Root} was indexed by a walk producer and does not support journal mutation.");
                 }
 
-                Hooks.ApplyJournalEntriesInsideWriteGate?.Invoke();
+                Context.Hooks.ApplyJournalEntriesInsideWriteGate?.Invoke();
                 var changes = ApplyUntilParked(rootBlock, batch, cancellationToken, out park);
                 // Still under the write gate: a directory view follows its directory through renames, deletions and
                 // re-creations by rechecking its binding once per applied batch.
-                foreach (var view in ViewsSnapshot())
+                foreach (var view in Context.ViewsSnapshot())
                 {
                     if (view.Block is { } bound)
                     {
@@ -80,7 +80,7 @@ internal sealed partial class VolumeScan
             }
             finally
             {
-                WriteGate.Release();
+                Context.WriteGate.Release();
                 lineage?.ReportRetiredMemory();
             }
 
@@ -109,7 +109,7 @@ internal sealed partial class VolumeScan
 
     bool IsRunningWatchOverItsBlock(WatchInstance instance)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             return instance.IsHealthyRunning &&
                    IsCurrentWatchOverItsBlockLocked(instance);

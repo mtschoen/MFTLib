@@ -23,7 +23,7 @@ internal sealed partial class VolumeScan
     {
         if (recovery is null)
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 ClearRecoveryLocked();
                 NoteWatchChangeLocked();
@@ -35,7 +35,7 @@ internal sealed partial class VolumeScan
         ScanAttempt outcome;
         try
         {
-            ThrowIfClosing(cancellationToken);
+            Context.ThrowIfClosing(cancellationToken);
             AdmitRescan();
             outcome = await RunScanOperationAsync(ForRescan(recovery), cancellationToken).ConfigureAwait(false);
         }
@@ -64,7 +64,7 @@ internal sealed partial class VolumeScan
         }
 
         throw new InvalidOperationException(
-            $"Root {Root} was not rescanned: {outcome.ProducerFailureMessage}", outcome.ProducerFailure);
+            $"Root {Context.Root} was not rescanned: {outcome.ProducerFailureMessage}", outcome.ProducerFailure);
     }
 
     /// <summary>
@@ -73,12 +73,12 @@ internal sealed partial class VolumeScan
     /// </summary>
     void AdmitRescan()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (Block is null && BlocklessState != RootState.Failed)
             {
                 // ReSharper disable once NotResolvedInText
-                throw new ArgumentException($"Root {Root} has no block.", "root");
+                throw new ArgumentException($"Root {Context.Root} has no block.", "root");
             }
         }
     }
@@ -91,7 +91,7 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 if (FindWatchableRootBlockLocked() is not { } rootBlock || !HasUnresumableCheckpointLocked)
                 {
@@ -133,7 +133,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     void ClearRefusedStartAfterReplacement()
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (Current is not null)
             {
@@ -157,11 +157,11 @@ internal sealed partial class VolumeScan
     /// </summary>
     Task RestartRequestedWatchAsync(RecoveryTicket? recovery)
     {
-        Hooks.BeforeRestartDecision?.Invoke();
+        Context.Hooks.BeforeRestartDecision?.Invoke();
         bool requested;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
-            ThrowIfClosing(CancellationToken.None);
+            Context.ThrowIfClosing(CancellationToken.None);
 
             requested = AnyRequestLocked;
         }
@@ -171,7 +171,7 @@ internal sealed partial class VolumeScan
             return Task.CompletedTask;
         }
 
-        Hooks.RestartRequested?.Invoke();
+        Context.Hooks.RestartRequested?.Invoke();
         return StartWatchingWithGateHeldAsync(restart: true, recovery, CancellationToken.None);
     }
 
@@ -183,12 +183,12 @@ internal sealed partial class VolumeScan
     bool RecordRescanRestartFailure(WatchInstance instance, Exception startFailure)
     {
         var failure = new InvalidOperationException(
-            $"A rescan replaced root {Root}'s block and the watch could not be started on it.",
+            $"A rescan replaced root {Context.Root}'s block and the watch could not be started on it.",
             startFailure);
-        var fault = new WatchFault(WatchFaultKind.RescanRestart, Volume, failure);
-        lock (StateLock)
+        var fault = new WatchFault(WatchFaultKind.RescanRestart, Context.Volume, failure);
+        lock (Context.StateLock)
         {
-            if (IsClosing || !ReferenceEquals(Current, instance))
+            if (Context.IsClosing || !ReferenceEquals(Current, instance))
             {
                 return false;
             }

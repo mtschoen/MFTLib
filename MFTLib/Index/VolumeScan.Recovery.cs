@@ -13,7 +13,7 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     The completion of every recovery that has been queued and has not ended, including one
     ///     whose ticket a stop, start, or rescan has since cleared. Guarded by
-    ///     <see cref="StateLock" />; the last view's disposal waits for all of them.
+    ///     <see cref="ScanContext.StateLock" />; the last view's disposal waits for all of them.
     /// </summary>
     readonly HashSet<Task> _recoveryCompletions = [];
 
@@ -22,7 +22,7 @@ internal sealed partial class VolumeScan
     ///     disposal supersedes, and any recovery that gave up on an absent volume, which an arrival
     ///     would otherwise revive. A recovery already past its revalidation keeps running, and its
     ///     failure is then no longer reported, since the ticket is not the root's any more. The
-    ///     caller holds <see cref="StateLock" />.
+    ///     caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void ClearRecoveryLocked()
     {
@@ -39,21 +39,21 @@ internal sealed partial class VolumeScan
     ///     faulted, and <paramref name="block" /> is still the root's MFT-backed block. The block is the
     ///     caller's: a fault settlement passes the block the instance was armed from, while revalidation and revival pass
     ///     the block the recovery owns, which its own publication retargets. Each caller adds its own guards.
-    ///     The caller holds <see cref="StateLock" />.
+    ///     The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
-        !IsClosing && ReferenceEquals(Current, instance) && instance.IsFaulted &&
+        !Context.IsClosing && ReferenceEquals(Current, instance) && instance.IsFaulted &&
         ReferenceEquals(FindWatchableRootBlockLocked(), block);
 
     /// <summary>
     ///     Installs a fresh ticket for <paramref name="instance" /> over <paramref name="block" />, which makes the
     ///     root read <see cref="WatchState.Recovering" />, and counts its completion among those disposal waits
-    ///     for. The caller holds <see cref="StateLock" />, notes the change in the same section, and starts
+    ///     for. The caller holds <see cref="ScanContext.StateLock" />, notes the change in the same section, and starts
     ///     the recovery once it has released the lock.
     /// </summary>
     RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block, bool hasProvenCheckpointLoss)
     {
-        var ticket = new RecoveryTicket(instance, block, hasProvenCheckpointLoss, ClosingToken);
+        var ticket = new RecoveryTicket(instance, block, hasProvenCheckpointLoss, Context.ClosingToken);
         Recovery = ticket;
         _recoveryPhase = RecoveryState.Recovering;
         _recoveryCompletions.Add(ticket.Completion);
@@ -104,7 +104,7 @@ internal sealed partial class VolumeScan
         try
         {
             SubscribeToVolumeArrivals();
-            if (Hooks.RecoveryBeforeLifecycleGate is { } beforeGate)
+            if (Context.Hooks.RecoveryBeforeLifecycleGate is { } beforeGate)
             {
                 await beforeGate(ticket.Cancellation.Token).ConfigureAwait(false);
             }
@@ -164,7 +164,7 @@ internal sealed partial class VolumeScan
         while (!ticket.Superseded.IsCompleted)
         {
             Task? pendingConsumerStart;
-            await LifecycleGate.WaitAsync(ticket.Cancellation.Token).ConfigureAwait(false);
+            await Context.LifecycleGate.WaitAsync(ticket.Cancellation.Token).ConfigureAwait(false);
             try
             {
                 (var eligible, pendingConsumerStart) = RevalidateRecovery(ticket);
@@ -179,10 +179,10 @@ internal sealed partial class VolumeScan
             }
             finally
             {
-                LifecycleGate.Release();
+                Context.LifecycleGate.Release();
             }
 
-            Hooks.RecoveryYieldedToConsumerStart?.Invoke();
+            Context.Hooks.RecoveryYieldedToConsumerStart?.Invoke();
             await WaitForPendingConsumerStartAsync(ticket, pendingConsumerStart).ConfigureAwait(false);
         }
         return null;
@@ -202,7 +202,8 @@ internal sealed partial class VolumeScan
     ///     True when the volume under the root reads as not ready now, which is what a rescan
     ///     that produced no block is retried for. Reads the facts the open read.
     /// </summary>
-    bool IsVolumeAbsent() => !RootResolution.ReadVolumeFacts(Options, Root, Resolved.RootDirectory).IsReady;
+    bool IsVolumeAbsent() =>
+        !RootResolution.ReadVolumeFacts(Context.Options, Context.Root, Context.Resolved.RootDirectory).IsReady;
 
     /// <summary>
     ///     Waits out one retry pause on the index's clock. A volume arrival probes the volume and
@@ -214,7 +215,7 @@ internal sealed partial class VolumeScan
     async Task<bool> WaitForRecoveryRetryAsync(RecoveryTicket ticket, TimeSpan delay)
     {
         using var timerCancellation = CancellationTokenSource.CreateLinkedTokenSource(ticket.Cancellation.Token);
-        var elapsed = Task.Delay(delay, Options.TimeProvider, timerCancellation.Token);
+        var elapsed = Task.Delay(delay, Context.Options.TimeProvider, timerCancellation.Token);
         try
         {
             while (true)
@@ -247,7 +248,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     (bool Eligible, Task? PendingConsumerStart) RevalidateRecovery(RecoveryTicket ticket)
     {
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             // The ticket's block is read under the lock on every attempt: the recovery's own publication
             // retargets it.
@@ -281,7 +282,7 @@ internal sealed partial class VolumeScan
         {
             return null;
         }
-        catch (Exception) when (ticket.Cancellation.IsCancellationRequested || IsClosing)
+        catch (Exception) when (ticket.Cancellation.IsCancellationRequested || Context.IsClosing)
         {
             return null;
         }
@@ -306,7 +307,7 @@ internal sealed partial class VolumeScan
     {
         RecoveryTicket? revived = null;
         var arrivalPending = false;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             if (ReferenceEquals(Recovery, ticket))
             {
@@ -319,7 +320,7 @@ internal sealed partial class VolumeScan
                 WatchFault? reported = null;
                 if (failure is not null && !ReferenceEquals(failure, ticket.ReportedRestartFailure))
                 {
-                    reported = new WatchFault(WatchFaultKind.Recovery, Volume, failure);
+                    reported = new WatchFault(WatchFaultKind.Recovery, Context.Volume, failure);
                     RecordFaultLocked(reported);
                     arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                     if (gaveUpOnAbsentVolume || arrivalPending)
@@ -344,7 +345,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            if (Hooks.RecoveryCompletionWrapper is { } wrapper)
+            if (Context.Hooks.RecoveryCompletionWrapper is { } wrapper)
             {
                 wrapper(ticket.Complete);
             }
@@ -353,7 +354,7 @@ internal sealed partial class VolumeScan
                 ticket.Complete();
             }
 
-            lock (StateLock)
+            lock (Context.StateLock)
             {
                 _recoveryCompletions.Remove(ticket.Completion);
             }

@@ -14,7 +14,7 @@ internal sealed partial class VolumeScan
         PendingStart? pending = null)
     {
         WatchHandoff handoff;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             // A different request present on the view replaced this one and keeps its own fault; an absent
             // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
@@ -62,7 +62,7 @@ internal sealed partial class VolumeScan
     ///     Keeps the release state of every mapping of a replaced lineage until its release
     ///     completes, so disposal can release them even after their last handle was collected.
     ///     Sealing the lineage refuses any later replacement, so the list is complete. The caller
-    ///     holds <see cref="StateLock" />.
+    ///     holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void RetireBlockLocked(RootBlock replaced)
     {
@@ -74,7 +74,7 @@ internal sealed partial class VolumeScan
     ///     Leaves the watch unwanted: cancels any pending restart waiter, supersedes active recovery and
     ///     retires the current instance, returning the watch's drain. A superseded recovery can still be
     ///     scanning, uncancelled, for the views that stay, so only the scan's own teardown waits for it. The
-    ///     caller holds <see cref="StateLock" />.
+    ///     caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     WatchHandoff WithdrawEveryRequestLocked()
     {
@@ -95,7 +95,7 @@ internal sealed partial class VolumeScan
     async Task ReleaseRetiredBlocksAsync()
     {
         RootBlockRelease[] retired;
-        lock (StateLock)
+        lock (Context.StateLock)
         {
             retired = [.. _retiredBlocks];
             _retiredBlocks.Clear();
@@ -109,13 +109,13 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Detaches and returns the current block and clears its published facts. The caller holds
-    ///     <see cref="StateLock" />.
+    ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
     RootBlock? DetachCurrentBlockLocked()
     {
         var current = Block;
         _published = null;
-        foreach (var view in _views)
+        foreach (var view in Context.ViewsLocked)
         {
             view.Block = null;
         }

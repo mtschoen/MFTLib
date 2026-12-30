@@ -69,7 +69,7 @@ internal sealed partial class VolumeScan
     ///     refusal and skipping each record that cannot be stored (the first skip is kept as
     ///     <see cref="BatchApplication.FirstSkip" />). Stops early to park, with
     ///     <paramref name="park" /> set to the production marker, when a scan is producing this root's replacement,
-    ///     or when a stop or disposal ended a growth. The caller holds <see cref="WriteGate" />.
+    ///     or when a stop or disposal ended a growth. The caller holds <see cref="ScanContext.WriteGate" />.
     /// </summary>
     List<FileChange> ApplyUntilParked(RootBlock rootBlock, BatchApplication batch,
         CancellationToken cancellationToken, out Task? park)
@@ -161,7 +161,7 @@ internal sealed partial class VolumeScan
             batch.LastGrowth = (refusal.Index, refusal.Reason);
             return null;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || IsClosing)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || Context.IsClosing)
         {
             batch.Stopped = true;
             return null;
@@ -185,7 +185,7 @@ internal sealed partial class VolumeScan
     void SkipUnstorableRecord(RootBlock rootBlock, UsnJournalEntry entry, JournalRefusal refusal, Exception cause)
     {
         new BlockWriter(rootBlock.Block).MarkCapacityExhausted();
-        DiagnosticsReport.Send(Diagnostics, FormattableString.Invariant(
+        DiagnosticsReport.Send(Context.Diagnostics, FormattableString.Invariant(
             $"Skipped journal record at USN {entry.Usn} (record {entry.RecordNumber}): refused by the {refusal.Reason} region and the block could not grow: {cause.Message}"));
     }
 }

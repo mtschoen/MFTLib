@@ -71,7 +71,7 @@ public sealed class FileIndexRecoveryOwnershipOrderTests
             recoveryQueued.MarkCurrentWork();
             return Task.CompletedTask;
         };
-        var lifecycleGate = ScanOf(index).LifecycleGate;
+        var lifecycleGate = ScanOf(index).Context.LifecycleGate;
         await lifecycleGate.WaitAsync(Token);
         var producedBefore = harness.ProductionCount('T');
         Task<RootOperationResult> rescan;

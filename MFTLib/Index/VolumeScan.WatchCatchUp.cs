@@ -7,7 +7,7 @@ internal sealed partial class VolumeScan
     ///     current instance's catch-up, the fault of a failed or refused start, or, while the watch
     ///     is requested with no current instance, the root's restart-pending waiter, which the
     ///     replacement instance adopts; null when the root has no catch-up to wait for. The caller
-    ///     holds <see cref="StateLock" />.
+    ///     holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     public Task? GetCatchUpWaitLocked()
     {
@@ -34,7 +34,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Hands the root's restart-pending waiter, if any, to the instance being registered. The
-    ///     caller holds <see cref="StateLock" />.
+    ///     caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     TaskCompletionSource? TakeRestartPendingWaiterLocked()
     {
@@ -45,7 +45,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Faults the root's restart-pending waiter, if any, with the reason no replacement watch
-    ///     will adopt it. The caller holds <see cref="StateLock" />.
+    ///     will adopt it. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void FaultRestartPendingWaiterLocked(Exception exception)
     {
@@ -57,7 +57,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Cancels the root's restart-pending waiter, if any, when a stop or disposal withdraws
-    ///     the watch request. The caller holds <see cref="StateLock" />.
+    ///     the watch request. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void CancelRestartPendingWaiterLocked()
     {

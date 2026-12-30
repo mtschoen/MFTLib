@@ -13,7 +13,8 @@ internal sealed partial class VolumeScan
     ///     changed or <paramref name="fault" /> is reported. A fault that leaves the status as it was is
     ///     reported only while a view requests the watch: a lost catch-up of an unwatched root that changes no
     ///     state is no event. Every section that changes an input of <see cref="GetWatchStateLocked" />
-    ///     or <see cref="GetCatchUpFractionLocked" /> calls this before it releases <see cref="StateLock" />.
+    ///     or <see cref="GetCatchUpFractionLocked" /> calls this before it releases
+    ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
     void NoteWatchChangeLocked(WatchFault? fault = null)
     {
@@ -28,7 +29,7 @@ internal sealed partial class VolumeScan
         _notedWatchState = state;
         _notedCatchUpFraction = catchUpFraction;
         _watchVersion++;
-        foreach (var view in _views)
+        foreach (var view in Context.ViewsLocked)
         {
             QueueWatchChangeLocked(view, fault);
         }
@@ -36,7 +37,7 @@ internal sealed partial class VolumeScan
 
     /// <summary>
     ///     Queues a subscriber fault on the one view whose handler threw. It takes a version of the root like
-    ///     any other event, which the other views skip. The caller holds <see cref="StateLock" />.
+    ///     any other event, which the other views skip. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     void NoteSubscriberFaultLocked(IndexView view, WatchFault fault)
     {
@@ -52,7 +53,7 @@ internal sealed partial class VolumeScan
         view.QueueWatchChangeLocked(new WatchChange(view.Root, DescribeWatchLocked(view),
             fault is null ? null : fault with { Root = view.Root }));
 
-    void RaiseWatchChanges() => ForEachView(view => view.RaiseWatchChanges());
+    void RaiseWatchChanges() => Context.ForEachView(view => view.RaiseWatchChanges());
 
     /// <summary>
     ///     <see cref="RaiseWatchChanges" /> on the thread pool, for a stop, a cancelled start's withdrawal or a
