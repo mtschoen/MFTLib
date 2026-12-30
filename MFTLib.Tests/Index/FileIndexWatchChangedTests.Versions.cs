@@ -23,9 +23,12 @@ public partial class FileIndexWatchChangedTests
         using var fixture = new SharedScanFixture(watches);
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
+        var caughtUp = Task.WhenAll(
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
         await volume.StartWatchingAsync(Token);
         await source.StartWatchingAsync(Token);
-        await source.WaitForCatchUpAsync(Token);
+        await caughtUp.WaitAsync(Token);
         var throwing = new WatchStateRecorder(source);
         var other = new WatchStateRecorder(volume);
         var versionBefore = source.Status.Watch.Version;
@@ -58,8 +61,11 @@ public partial class FileIndexWatchChangedTests
         using var fixture = new SharedScanFixture(watches);
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
+        var caughtUp = Task.WhenAll(
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
         await volume.StartWatchingAsync(Token);
-        await volume.WaitForCatchUpAsync(Token);
+        await caughtUp.WaitAsync(Token);
         Assert.IsFalse(source.Status.Watch.IsRequested);
         var recorders = new[] { new WatchStateRecorder(volume), new WatchStateRecorder(source) };
         var versionBefore = volume.Status.Watch.Version;
@@ -90,8 +96,11 @@ public partial class FileIndexWatchChangedTests
         using var fixture = new SharedScanFixture(watches);
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
+        var caughtUp = Task.WhenAll(
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
         await source.StartWatchingAsync(Token);
-        await source.WaitForCatchUpAsync(Token);
+        await caughtUp.WaitAsync(Token);
         var recorder = new WatchStateRecorder(source);
         var volumeHandler = new TestGate();
         volume.WatchChanged += change =>

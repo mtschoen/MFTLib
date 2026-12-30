@@ -27,6 +27,14 @@ sealed class WatchStateRecorder
         }
     }
 
+    /// <summary>
+    ///     Completes once <paramref name="index" />'s handlers have been given its <see cref="WatchState.CaughtUp" />
+    ///     event. Call it before the watch starts. <see cref="FileIndex.WaitForCatchUpAsync" /> can return before that
+    ///     event is delivered, so a handler subscribed after the wait can still receive it.
+    /// </summary>
+    public static Task<WatchChange> CaughtUpDeliveredAsync(FileIndex index, char driveLetter) =>
+        new WatchStateRecorder(index).WaitForStateAsync(driveLetter, change => change.Watch.State == WatchState.CaughtUp);
+
     /// <summary>Every recorded event, in order.</summary>
     public IReadOnlyList<WatchChange> Events
     {
