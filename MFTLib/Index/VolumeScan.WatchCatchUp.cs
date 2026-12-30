@@ -26,7 +26,7 @@ internal sealed partial class VolumeScan
             return Task.FromException(refused);
         }
 
-        return AnyRequestLocked
+        return _watchRequests.AnyLocked
             ? (_restartPendingWaiter ??=
                 new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task
             : null;

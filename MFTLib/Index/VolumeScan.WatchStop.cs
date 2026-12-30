@@ -26,11 +26,9 @@ internal sealed partial class VolumeScan
             }
 
             ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
-            var withdrew = _requests.Remove(view);
-            outstandingFault = TakeOutstandingFaultLocked(view);
-            if (AnyRequestLocked)
+            var withdrew = _watchRequests.WithdrawLocked(view, out outstandingFault);
+            if (_watchRequests.AnyLocked)
             {
-                view.WithdrawalDrain = null;
                 if (outstandingFault is not null)
                 {
                     ExceptionDispatchInfo.Capture(outstandingFault).Throw();
@@ -40,17 +38,18 @@ internal sealed partial class VolumeScan
             handoff = WithdrawEveryRequestLocked();
             if (withdrew)
             {
-                view.StopDrainGeneration = (handoff.Retired ?? _retiring)?.Generation;
+                WatchRequests.RecordStopDrainGenerationLocked(view,
+                    (handoff.Retired ?? _retiring)?.Generation);
             }
 
             // This stop already has the fault it returns; one more from the drain would outlive it or be
             // returned a second time by an overlapping stop.
             if (outstandingFault is not null)
             {
-                view.StopDrainGeneration = null;
+                WatchRequests.RecordStopDrainGenerationLocked(view, null);
             }
 
-            view.WithdrawalDrain = handoff.Drained;
+            WatchRequests.RecordWithdrawalDrainLocked(view, handoff.Drained);
         }
 
         await RaiseWatchChangesOffCallerAsync().ConfigureAwait(false);
@@ -59,9 +58,9 @@ internal sealed partial class VolumeScan
         lock (Context.StateLock)
         {
             // A fault recorded for a request admitted during the drain belongs to that request.
-            if (!IsRequestedLocked(view))
+            if (!_watchRequests.IsRequestedLocked(view))
             {
-                outstandingFault ??= TakeOutstandingFaultLocked(view);
+                outstandingFault ??= WatchRequests.TakeFaultLocked(view);
             }
         }
 
@@ -71,14 +70,6 @@ internal sealed partial class VolumeScan
         }
 
         return true;
-    }
-
-    static Exception? TakeOutstandingFaultLocked(IndexView view)
-    {
-        var fault = view.OutstandingFault;
-        view.OutstandingFault = null;
-        view.OutstandingFaultGeneration = null;
-        return fault;
     }
 
     /// <summary>

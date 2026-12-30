@@ -6,29 +6,6 @@ internal sealed partial class VolumeScan
     // event under StateLock. Delivery runs outside the lock, even if requests change meanwhile.
 
     /// <summary>
-    ///     Records <paramref name="fault" /> as the outstanding fault of every view requesting the watch. The caller
-    ///     holds <see cref="ScanContext.StateLock" /> and notes the fault's event in the same section, so a view that
-    ///     saw the event also finds the fault at its stop.
-    /// </summary>
-    void RecordFaultLocked(WatchFault fault)
-    {
-        foreach (var view in _requests.Keys)
-        {
-            RecordViewFaultLocked(view, Current, fault.Exception, fault.Kind == WatchFaultKind.RescanRestart);
-        }
-    }
-
-    static void RecordViewFaultLocked(IndexView view, WatchInstance? instance, Exception exception, bool replace = false)
-    {
-        if (replace || view.OutstandingFault is null ||
-            (instance is not null && instance.Generation != view.OutstandingFaultGeneration))
-        {
-            view.OutstandingFault = exception;
-            view.OutstandingFaultGeneration = instance?.Generation;
-        }
-    }
-
-    /// <summary>
     ///     Notifies every attached view that a journal change could not be stored on <paramref name="skip" />'s
     ///     lineage, once per lineage, with its cause as the exception. Under <see cref="ScanContext.StateLock" /> it
     ///     claims the lineage's notification and notes the event only while <paramref name="instance" /> is still the

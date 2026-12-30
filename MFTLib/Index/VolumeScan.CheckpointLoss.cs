@@ -137,12 +137,9 @@ internal sealed partial class VolumeScan
     /// </summary>
     void WithdrawRestartedWatchLocked(InvalidOperationException failure)
     {
-        _requests.Clear();
+        _watchRequests.ClearLocked();
         _refusedStartFault = null;
-        foreach (var view in Context.ViewsLocked)
-        {
-            view.OutstandingFault = null;
-        }
+        WatchRequests.ClearFaultsLocked(Context.ViewsLocked);
         FaultRestartPendingWaiterLocked(failure);
         _ = RetireCurrentLocked();
 

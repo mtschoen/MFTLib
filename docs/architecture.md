@@ -184,7 +184,9 @@ volume, serial, normalized cache directory and tag attach through `VolumeScanReg
 the mapped block, `CanonicalCacheSlot`, production, watch/pump, recovery and checkpoint facts. Its
 `ScanContext` holds what those parts share: the inputs, the lifecycle/write/state gates, the closing
 signal, the attached views and the fan-out of diagnostics and progress to them. Its `BlockProduction`
-produces each unpublished block from the MFT or a walk and takes no gate or lock. The slot owns the owner
+produces each unpublished block from the MFT or a walk and takes no gate or lock. Its `WatchRequests`
+records who wants the watch, which starts are pending and which fault each view has outstanding;
+the scan calls it inside its own `StateLock` sections, and it takes no lock itself. The slot owns the owner
 lock and the cache file operations, except the two renames that move a grown watch block into place,
 which stay in `VolumeScan`. Its handle lock
 comes after the lifecycle gate, write gate and `StateLock`; the handle lock's sections only read,

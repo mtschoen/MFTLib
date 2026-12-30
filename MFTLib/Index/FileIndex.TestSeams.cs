@@ -48,6 +48,16 @@ public sealed partial class FileIndex
         }
     }
 
+    /// <summary>A test observation: the task of the attempt the root's pending consumer start waits for.</summary>
+    internal Task PendingStartAttemptForTest()
+    {
+        lock (StateLock)
+        {
+            return (_view.Scan.PendingStartAttemptLocked ??
+                    throw new InvalidOperationException("No consumer start is pending.")).Task;
+        }
+    }
+
     /// <summary>A test observation: the background flush of the root's latest watch growth into its canonical slot.</summary>
     internal Task GrowthFlushForTest() => _view.Scan.LastGrowthFlush;
 

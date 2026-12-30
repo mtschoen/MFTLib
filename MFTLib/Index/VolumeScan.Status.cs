@@ -105,7 +105,7 @@ internal sealed partial class VolumeScan
             return WatchState.Faulted;
         }
 
-        return AnyRequestLocked ? WatchState.CatchingUp : WatchState.NotStarted;
+        return _watchRequests.AnyLocked ? WatchState.CatchingUp : WatchState.NotStarted;
     }
 
     double? GetCatchUpFractionLocked(WatchState state) =>
@@ -123,7 +123,7 @@ internal sealed partial class VolumeScan
         return new RootWatchStatus
         {
             IsSupported = HasWatchableBlockLocked(),
-            IsRequested = IsRequestedLocked(view),
+            IsRequested = _watchRequests.IsRequestedLocked(view),
             State = state,
             CatchUpFraction = GetCatchUpFractionLocked(state),
             Version = _watchVersion,
@@ -137,8 +137,8 @@ internal sealed partial class VolumeScan
     public bool HasWatchableBlockLocked() =>
         Context.WatchSourceOrNull is not null && FindWatchableRootBlockLocked() is not null;
 
-    bool IsWatchingLocked(IndexView view) => IsRequestedLocked(view) ||
-        (!AnyRequestLocked && _retiring is not null);
+    bool IsWatchingLocked(IndexView view) => _watchRequests.IsRequestedLocked(view) ||
+        (!_watchRequests.AnyLocked && _retiring is not null);
 
     public UsnJournalSettings QueryUsnJournalSettings()
     {

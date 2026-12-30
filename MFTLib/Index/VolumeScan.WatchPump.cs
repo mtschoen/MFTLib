@@ -144,15 +144,9 @@ internal sealed partial class VolumeScan
                 return;
             }
 
-            if (IsRequestedLocked(view) || view.StopDrainGeneration == instance.Generation)
-            {
-                RecordViewFaultLocked(view, instance, exception);
-            }
-
-            first = view.AnnouncedSubscriberFaultGeneration != instance.Generation;
+            first = _watchRequests.RecordSubscriberFaultLocked(view, instance, exception);
             if (first)
             {
-                view.AnnouncedSubscriberFaultGeneration = instance.Generation;
                 NoteSubscriberFaultLocked(view, new WatchFault(WatchFaultKind.Subscriber, Context.Volume, exception));
             }
         }
@@ -198,7 +192,7 @@ internal sealed partial class VolumeScan
                 if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
                 {
                     _recoveryPhase = RecoveryState.None;
-                    ResolveRecoveredFaultLocked(instance);
+                    WatchRequests.ResolveRecoveredFaultLocked(Context.ViewsLocked, instance.RecoveredFault);
                 }
 
                 NoteWatchChangeLocked();
@@ -208,23 +202,6 @@ internal sealed partial class VolumeScan
         Context.Hooks.WatchPumpStep?.Invoke();
         RaiseWatchChanges();
         Context.Hooks.WatchPumpStep?.Invoke();
-    }
-
-    /// <summary>
-    ///     A recovery's restarted watch caught up, so the fault the recovery was for is no longer
-    ///     outstanding on any view and a later stop does not report it. Any other retained fault,
-    ///     such as a subscriber fault, stays. The caller holds <see cref="ScanContext.StateLock" />.
-    /// </summary>
-    void ResolveRecoveredFaultLocked(WatchInstance instance)
-    {
-        foreach (var view in Context.ViewsLocked)
-        {
-            if (ReferenceEquals(view.OutstandingFault, instance.RecoveredFault))
-            {
-                view.OutstandingFault = null;
-                view.OutstandingFaultGeneration = null;
-            }
-        }
     }
 
     /// <summary>
@@ -303,7 +280,7 @@ internal sealed partial class VolumeScan
                     recovery = InstallRecoveryLocked(instance, instance.ArmedBlock);
                 }
 
-                RecordFaultLocked(reported);
+                _watchRequests.RecordFaultLocked(reported, Current);
                 NoteWatchChangeLocked(reported);
             }
         }

@@ -98,7 +98,7 @@ internal sealed partial class VolumeScan
                     return;
                 }
 
-                if (AnyRequestLocked)
+                if (_watchRequests.AnyLocked)
                 {
                     RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock));
                     NoteWatchChangeLocked();
@@ -163,7 +163,7 @@ internal sealed partial class VolumeScan
         {
             Context.ThrowIfClosing(CancellationToken.None);
 
-            requested = AnyRequestLocked;
+            requested = _watchRequests.AnyLocked;
         }
 
         if (!requested)
@@ -195,7 +195,7 @@ internal sealed partial class VolumeScan
 
             instance.CatchUp.Fault(failure);
             _watchFailureMessage = failure.Message;
-            RecordFaultLocked(fault);
+            _watchRequests.RecordFaultLocked(fault, Current);
             NoteWatchChangeLocked(fault);
         }
 

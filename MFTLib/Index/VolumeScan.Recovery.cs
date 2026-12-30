@@ -259,7 +259,7 @@ internal sealed partial class VolumeScan
             }
             return (true, !HasUnresumableCheckpointLocked &&
                 _published is not { HasProvenLiveWatchLoss: true } &&
-                _consumerStart is { } start && IsAwaitedLocked(start)
+                _watchRequests.AttemptLocked is { } start && _watchRequests.IsAwaitedLocked(start)
                 ? start.Task
                 : null);
         }
@@ -322,7 +322,7 @@ internal sealed partial class VolumeScan
                 if (failure is not null && !ReferenceEquals(failure, ticket.ReportedRestartFailure))
                 {
                     reported = new WatchFault(WatchFaultKind.Recovery, Context.Volume, failure);
-                    RecordFaultLocked(reported);
+                    _watchRequests.RecordFaultLocked(reported, Current);
                     arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                     if (gaveUpOnAbsentVolume || arrivalPending)
                     {

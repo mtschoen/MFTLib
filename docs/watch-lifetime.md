@@ -1,8 +1,9 @@
 # Watch lifetime
 
 Eligible views with one share key attach to one VolumeScan. The scan owns watch readiness, its pump, catch-up,
-checkpoint facts and recovery; each IndexView owns its request, outstanding fault and delivery gates. Walks and dumps
-own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
+checkpoint facts and recovery; each IndexView owns its request, outstanding fault and delivery gates. The scan's
+`WatchRequests` records every view's request, the pending starts and the outstanding faults under the state lock, and is
+the only writer of the per-view fault and drain records, which stay on the view. Walks and dumps own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
 
 Manual RescanAsync calls join the pending request until it takes the lifecycle gate. A call after that point queues
 the next production: at most one runs and one is pending. Caller cancellation or view disposal ends only that wait;
@@ -154,8 +155,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replacement and the failed watch start. The root stays `Faulted` without automatic
       recovery until a consumer starts or rescans it; stop returns that fault once as `Failed`.
       A failed automatic recovery, including its restart, reports `Recovery`.
-    - **Watch request**: `RootWatchStatus.IsRequested` exposes whether the view is a key of the scan's request map,
-      the one store of membership; each key's value is the request object its start admitted. A
+    - **Watch request**: `RootWatchStatus.IsRequested` exposes whether the view is a key of the request map
+      in the scan's `WatchRequests`, the one store of membership; each key's value is the request object its start admitted. A
       consumer start sets it before invoking the source, and it stays set when the source throws
       or when the start is refused because the block's journal cursor cannot be resumed; stop,
       disposal and the cancellation of the last pending start on a request no start has settled on clear only that

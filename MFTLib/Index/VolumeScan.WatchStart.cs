@@ -16,45 +16,20 @@ internal sealed partial class VolumeScan
         WatchRequest request;
         lock (Context.StateLock)
         {
-            // Admitted before the view's disposal finished its withdrawal: a request inserted now would keep the
-            // watch wanted with nobody left to withdraw it, so the call ends as disposal after admission does.
-            if (view.IsDisposed)
-            {
-                throw new OperationCanceledException("The view was disposed before its watch request was admitted.");
-            }
-
-            // A start on a view that already requests joins that request; one after a withdrawal
-            // admits a new request, which no older call's cleanup can remove.
-            if (_requests.TryGetValue(view, out var admitted))
-            {
-                request = admitted;
-            }
-            else
-            {
-                request = new WatchRequest();
-                _requests.Add(view, request);
-            }
-
-            view.WithdrawalDrain = null;
+            request = _watchRequests.AdmitLocked(view);
             if (Current is { IsHealthyRunning: true })
             {
-                request.HasSettledStart = true;
+                WatchRequests.SettleStartLocked(request);
                 return Task.CompletedTask;
             }
-            ConsumerStart start;
-            if (_consumerStart is null)
+
+            var start = _watchRequests.JoinOrOpenAttemptLocked(out var opened);
+            if (opened)
             {
-                start = new ConsumerStart();
-                _consumerStart = start;
                 _ = Task.Run(() => CompleteConsumerStartAsync(start), CancellationToken.None);
             }
-            else
-            {
-                start = _consumerStart;
-            }
 
-            pending = new PendingStart(start, cancellationToken);
-            request.PendingStarts.Add(pending);
+            pending = WatchRequests.AddPendingStartLocked(request, start, cancellationToken);
         }
         return AwaitConsumerStartAsync(view, request, pending);
     }
@@ -86,15 +61,11 @@ internal sealed partial class VolumeScan
             wait.Token.ThrowIfCancellationRequested();
             lock (Context.StateLock)
             {
-                request.PendingStarts.Remove(pending);
                 released = true;
-                // A sibling's request can carry the shared start to readiness after this one was stopped.
-                if (view.IsDisposed || !_requests.TryGetValue(view, out var current) || !ReferenceEquals(current, request))
+                if (!_watchRequests.SettleReadyStartLocked(view, request, pending))
                 {
                     throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
                 }
-
-                request.HasSettledStart = true;
             }
         }
         catch (OperationCanceledException) when (
@@ -109,12 +80,10 @@ internal sealed partial class VolumeScan
         {
             if (!released)
             {
-                // The attempt itself failed. A request already withdrawn is never consulted again, so
-                // marking it changes nothing.
+                // The attempt itself failed.
                 lock (Context.StateLock)
                 {
-                    request.PendingStarts.Remove(pending);
-                    request.HasSettledStart = true;
+                    WatchRequests.SettleStartLocked(request, pending);
                 }
             }
 
@@ -139,7 +108,7 @@ internal sealed partial class VolumeScan
         {
             lock (Context.StateLock)
             {
-                DetachConsumerStartLocked(start);
+                _watchRequests.DetachAttemptLocked(start);
             }
             Context.LifecycleGate.Release();
         }
@@ -206,9 +175,10 @@ internal sealed partial class VolumeScan
         {
             // An attempt whose every caller cancelled or stopped while it waited for the lifecycle gate ends
             // here, before it could supersede a recovery that pauses between scans and still serves the request.
-            if (!restart && !(IsCurrentConsumerStartLocked(consumerStart) && IsAwaitedLocked(consumerStart)))
+            if (!restart && !(_watchRequests.IsCurrentAttemptLocked(consumerStart) &&
+                              _watchRequests.IsAwaitedLocked(consumerStart)))
             {
-                DetachConsumerStartLocked(consumerStart);
+                _watchRequests.DetachAttemptLocked(consumerStart);
                 throw new OperationCanceledException("The watch request was withdrawn before registration.");
             }
 
@@ -241,7 +211,7 @@ internal sealed partial class VolumeScan
 
                 if (Current is { IsHealthyRunning: true })
                 {
-                    DetachConsumerStartLocked(consumerStart);
+                    _watchRequests.DetachAttemptLocked(consumerStart);
                     return null;
                 }
 
@@ -318,7 +288,7 @@ internal sealed partial class VolumeScan
         lock (Context.StateLock)
         {
             Context.ThrowIfClosing(CancellationToken.None);
-            if (!restart && !IsCurrentConsumerStartLocked(consumerStart))
+            if (!restart && !_watchRequests.IsCurrentAttemptLocked(consumerStart))
             {
                 throw new OperationCanceledException("The watch request was withdrawn before registration.");
             }
@@ -344,10 +314,7 @@ internal sealed partial class VolumeScan
 
             if (!restart)
             {
-                foreach (var view in Context.ViewsLocked)
-                {
-                    view.OutstandingFault = null;
-                }
+                WatchRequests.ClearFaultsLocked(Context.ViewsLocked);
             }
 
             var currentRecovery = recovery is not null && ReferenceEquals(Recovery, recovery) ? recovery : null;
@@ -368,7 +335,7 @@ internal sealed partial class VolumeScan
     }
 
     bool IsRestartStillRequestedLocked(RecoveryTicket? recovery) =>
-        AnyRequestLocked && (recovery is null || ReferenceEquals(Recovery, recovery));
+        _watchRequests.AnyLocked && (recovery is null || ReferenceEquals(Recovery, recovery));
 
     void AbandonFailedStart(WatchInstance instance, Exception exception,
         RecoveryTicket? recovery, CancellationToken cancellationToken)
@@ -393,7 +360,7 @@ internal sealed partial class VolumeScan
                     if (recovery is not null)
                     {
                         fault = new WatchFault(WatchFaultKind.Recovery, Context.Volume, exception);
-                        RecordFaultLocked(fault);
+                        _watchRequests.RecordFaultLocked(fault, Current);
                         recovery.ReportedRestartFailure = exception;
                     }
                 }
@@ -417,7 +384,7 @@ internal sealed partial class VolumeScan
             }
 
             instance.State = WatchInstanceState.Running;
-            DetachConsumerStartLocked(registration.ConsumerStart);
+            _watchRequests.DetachAttemptLocked(registration.ConsumerStart);
             NoteWatchChangeLocked();
 
             // Queued rather than run inline, so no source code runs while this lock is held. The

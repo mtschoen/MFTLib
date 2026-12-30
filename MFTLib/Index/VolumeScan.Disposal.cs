@@ -16,38 +16,22 @@ internal sealed partial class VolumeScan
         WatchHandoff handoff;
         lock (Context.StateLock)
         {
-            // A different request present on the view replaced this one and keeps its own fault; an absent
-            // one was already withdrawn, so this still takes the view's fault and follows that withdrawal.
-            if (request is not null && pending is { } entry)
+            if (request is not null && pending is { } entry &&
+                !_watchRequests.WithdrawCancelledStartLocked(view, request, entry))
             {
-                request.PendingStarts.Remove(entry);
-                if (_requests.TryGetValue(view, out var present))
-                {
-                    if (!ReferenceEquals(present, request))
-                    {
-                        return Task.CompletedTask;
-                    }
-
-                    if (!view.IsDisposed && (request.PendingStarts.Count > 0 || request.HasSettledStart))
-                    {
-                        return Task.CompletedTask;
-                    }
-                }
+                return Task.CompletedTask;
             }
 
-            var removed = _requests.Remove(view);
-            _ = TakeOutstandingFaultLocked(view);
-            if (!removed)
+            if (!_watchRequests.WithdrawLocked(view, out _))
             {
                 return view.WithdrawalDrain ?? Task.CompletedTask;
             }
-            if (AnyRequestLocked)
+            if (_watchRequests.AnyLocked)
             {
-                view.WithdrawalDrain = null;
                 return Task.CompletedTask;
             }
             handoff = WithdrawEveryRequestLocked();
-            view.WithdrawalDrain = handoff.Drained;
+            WatchRequests.RecordWithdrawalDrainLocked(view, handoff.Drained);
         }
         return DeliverAndDrainAsync(handoff);
     }
@@ -78,8 +62,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     WatchHandoff WithdrawEveryRequestLocked()
     {
-        _consumerStart = null;
-        _requests.Clear();
+        _watchRequests.WithdrawEveryLocked();
         _refusedStartFault = null;
         CancelRestartPendingWaiterLocked();
         ClearRecoveryLocked();

@@ -1,4 +1,3 @@
-using System.Reflection;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
@@ -27,7 +26,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         var recovery = harness.WaitForRecoveryAsync('T');
         using var cancellation = new CancellationTokenSource();
         var start = harness.Index.StartWatchingAsync(cancellation.Token);
-        var attempt = PendingAttemptOf(harness.Index);
+        var attempt = harness.Index.PendingStartAttemptForTest();
         await cancellation.CancelAsync();
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => start.WaitAsync(Token));
 
@@ -59,7 +58,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         try
         {
             var start = harness.Index.StartWatchingAsync(cancellation.Token);
-            var attempt = PendingAttemptOf(harness.Index);
+            var attempt = harness.Index.PendingStartAttemptForTest();
             await blocked.TriggerAsync(() => cancelAsynchronously
                 ? cancellation.CancelAsync()
                 : Task.Run(cancellation.Cancel, CancellationToken.None));
@@ -101,7 +100,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         await using var shared = await SharedAbsentRecovery.CreateAsync(Token);
         using var cancellation = new CancellationTokenSource();
         var start = shared.Source.StartWatchingAsync(cancellation.Token);
-        var attempt = PendingAttemptOf(shared.Source);
+        var attempt = shared.Source.PendingStartAttemptForTest();
         if (mode == "cancel")
         {
             await cancellation.CancelAsync();
@@ -136,7 +135,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         var blockedToken = mode == "cancel" ? cancellation.Token : shared.Source.DisposalToken;
         await using var blocked = new BlockedCallback(blockedToken, Token);
         var start = shared.Source.StartWatchingAsync(mode == "cancel" ? cancellation.Token : Token);
-        var attempt = PendingAttemptOf(shared.Source);
+        var attempt = shared.Source.PendingStartAttemptForTest();
         await blocked.TriggerAsync(() => mode == "cancel"
             ? cancellation.CancelAsync()
             : shared.Source.DisposeAsync().AsTask());
@@ -431,18 +430,6 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T').WaitAsync(Token);
         await production.Entered.WaitAsync(Token);
         return production;
-    }
-
-    /// <summary>The attempt the scan's queued consumer start runs, as its task.</summary>
-    static Task PendingAttemptOf(FileIndex index)
-    {
-        var view = (IndexView)typeof(FileIndex)
-            .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .GetValue(index)!;
-        var attempt = (VolumeScan.ConsumerStart)typeof(VolumeScan)
-            .GetField("_consumerStart", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .GetValue(view.Scan)!;
-        return attempt.Task;
     }
 
     /// <summary>Waits until <paramref name="attempt" /> has ended, however it ended.</summary>

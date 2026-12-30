@@ -21,7 +21,7 @@ internal sealed partial class VolumeScan
         var state = GetWatchStateLocked();
         var catchUpFraction = GetCatchUpFractionLocked(state);
         if (state == _notedWatchState && Nullable.Equals(catchUpFraction, _notedCatchUpFraction) &&
-            (fault is null || !AnyRequestLocked))
+            (fault is null || !_watchRequests.AnyLocked))
         {
             return;
         }

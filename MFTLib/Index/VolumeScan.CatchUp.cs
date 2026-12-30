@@ -78,7 +78,7 @@ internal sealed partial class VolumeScan
                     bool watchRequested;
                     lock (Context.StateLock)
                     {
-                        watchRequested = AnyRequestLocked;
+                        watchRequested = _watchRequests.AnyLocked;
                     }
 
                     if (!watchRequested)
@@ -116,7 +116,7 @@ internal sealed partial class VolumeScan
             recoveryStopped = IsRecoveryStoppedLocked;
             lost = new JournalCatchUpLostException(
                 DescribeLostCatchUp(_consecutiveLostCatchUps, recoveryStopped, catchUpLoss));
-            _retriedLostCatchUp = !recoveryStopped && AnyRequestLocked ? lost : null;
+            _retriedLostCatchUp = !recoveryStopped && _watchRequests.AnyLocked ? lost : null;
             FaultRestartPendingWaiterLocked(lost);
             if (recoveryStopped)
             {
@@ -133,7 +133,7 @@ internal sealed partial class VolumeScan
             }
 
             var fault = WatchFault.ForLostCatchUp(Context.Volume, lost, isRetried: !recoveryStopped);
-            RecordFaultLocked(fault);
+            _watchRequests.RecordFaultLocked(fault, Current);
             NoteWatchChangeLocked(fault);
         }
 

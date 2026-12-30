@@ -102,6 +102,12 @@ internal sealed partial class VolumeScan : IAsyncDisposable
     /// </summary>
     RecoveryState _recoveryPhase;
 
+    /// <summary>Who wants the watch, which starts are pending and which fault each view has outstanding.</summary>
+    readonly WatchRequests _watchRequests = new();
+
+    /// <summary>The attempt a consumer start made now would join, or none.</summary>
+    internal ConsumerStart? PendingStartAttemptLocked => _watchRequests.AttemptLocked;
+
     /// <summary>The root's current watch instance, or none.</summary>
     public WatchInstance? Current;
 

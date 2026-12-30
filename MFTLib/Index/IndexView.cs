@@ -3,27 +3,6 @@ namespace MFTLib.Index;
 internal sealed record VolumeScanCreation(ResolvedRoot Resolved, FileIndexOptions Options,
     string CacheDirectoryPath, IndexHooks Hooks);
 
-/// <summary>
-///     One admitted watch request, stored in its scan's request map and compared by reference only: each
-///     admission after a withdrawal is a new object, so a start's cancellation cleanup withdraws the view's
-///     request only while it is still the one that start admitted, no sibling start remains on it and none has
-///     settled on it.
-/// </summary>
-internal sealed class WatchRequest
-{
-    /// <summary>
-    ///     The attempt and caller token each start still pending on this request waits with, one entry per start.
-    /// </summary>
-    internal List<VolumeScan.PendingStart> PendingStarts { get; } = [];
-
-    /// <summary>
-    ///     Whether any start on this request ended other than by cancellation, a failed or refused one included.
-    ///     Never cleared: from then on a cancelled start leaves the request alone, and only a stop, the view's
-    ///     disposal or a rescan that publishes a block that cannot be watched withdraws it.
-    /// </summary>
-    internal bool HasSettledStart { get; set; }
-}
-
 internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)
 {
     FileIndex Index { get; } = index;
@@ -60,6 +39,8 @@ internal sealed partial class IndexView(FileIndex index, ResolvedRoot resolved)
     // open can later read a sibling's settle, so its retry mappings must retain handle lifetime.
     internal bool OpenCompleted { get; private set; }
     internal void CompleteOpenLocked() => OpenCompleted = true;
+    // The five watch records below live here, not in WatchRequests, so a detached view stays collectable. Only
+    // WatchRequests assigns them, under the scan's state lock.
     internal Task? WithdrawalDrain { get; set; }
     /// <summary>
     ///     The generation of the watch this view's last-request stop drains, whose late subscriber fault that
