@@ -197,9 +197,8 @@ internal sealed partial class VolumeScan
             if (instance.IsHealthyRunning)
             {
                 instance.CatchUp.Complete();
-                if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
+                if (_watchRecovery.CaughtUpLocked())
                 {
-                    _recoveryPhase = RecoveryState.None;
                     WatchRequests.ResolveRecoveredFaultLocked(Context.ViewsLocked, instance.RecoveredFault);
                 }
 
@@ -277,14 +276,13 @@ internal sealed partial class VolumeScan
                 faultedWaiter = instance.CatchUp.MarkFaulted(fault.Exception);
                 var recovers = fault.Kind is WatchFaultKind.Volume or WatchFaultKind.Apply;
                 var reported = fault;
-                if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
+                if (_watchRecovery.RestartedWatchFaultedLocked())
                 {
-                    _recoveryPhase = RecoveryState.None;
                     reported = recovers ? fault with { Kind = WatchFaultKind.Recovery } : fault;
                 }
                 else if (recovers)
                 {
-                    recovery = InstallRecoveryLocked(instance, instance.ArmedBlock);
+                    recovery = _watchRecovery.InstallLocked(instance, instance.ArmedBlock);
                 }
 
                 _watchRequests.RecordFaultLocked(reported, Current);
@@ -312,7 +310,7 @@ internal sealed partial class VolumeScan
         Context.Hooks.WatchPumpStep?.Invoke();
         if (recovery is not null)
         {
-            StartRecovery(recovery);
+            _watchRecovery.Start(recovery);
         }
     }
 }

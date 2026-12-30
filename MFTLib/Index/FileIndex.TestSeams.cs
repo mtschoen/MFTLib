@@ -43,7 +43,7 @@ public sealed partial class FileIndex
         var runtime = _view.Scan;
         lock (StateLock)
         {
-            completion = runtime.Recovery?.Completion;
+            completion = runtime.RecoveryTicketLocked?.Completion;
             return completion is not null;
         }
     }

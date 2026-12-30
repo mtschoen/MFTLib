@@ -38,7 +38,7 @@ public partial class FileIndexWatchRecoveryTests
         await FaultVolumeWhileAbsentAsync(harness, Token);
         await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(WatchRecovery.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
         await harness.Source.WatchFor('T').Queue(new VolumeCaughtUp());
         Assert.AreEqual(WatchState.CaughtUp, harness.RootFor('T').Watch.State);

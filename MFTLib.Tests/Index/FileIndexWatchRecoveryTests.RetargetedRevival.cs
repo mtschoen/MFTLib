@@ -20,7 +20,7 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = new WatchHarness('T');
         await harness.IndexFor('T').StartWatchingAsync(Token);
         var armed = harness.IndexFor('T').RootEntry(Token).RootBlock;
-        var delays = VolumeScan.RecoveryRetryDelays;
+        var delays = WatchRecovery.RecoveryRetryDelays;
         harness.ScriptScans('T', [Lost('T'), .. Enumerable.Range(0, delays.Length + 1).Select(attempt =>
             new WatchHarnessScan(Failure: new IOException($"T was detached (scan {attempt})")))]);
         harness.SetVolumeAbsent('T', absent: true);

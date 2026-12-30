@@ -16,26 +16,6 @@ internal enum WatchInstanceState
     Retiring
 }
 
-/// <summary>Where a root stands in its automatic recovery.</summary>
-internal enum RecoveryState
-{
-    /// <summary>No recovery is queued, running, or waiting for its restarted watch.</summary>
-    None,
-
-    /// <summary>
-    ///     A recovery is queued or running for the root's faulted watch; the root reads
-    ///     <see cref="WatchState.Recovering" />.
-    /// </summary>
-    Recovering,
-
-    /// <summary>
-    ///     A recovery restarted the root's watch, which has not reached
-    ///     <see cref="WatchState.CaughtUp" /> yet. A fault of that watch now ends the
-    ///     recovery with <see cref="WatchFaultKind.Recovery" /> instead of queuing another.
-    /// </summary>
-    RecoveredAwaitingCatchUp
-}
-
 /// <summary>
 ///     One scan's shared watch and production records. The fields are read and written under
 ///     <see cref="ScanContext.StateLock" />; <see cref="ScanContext.LifecycleGate" /> and
@@ -65,6 +45,7 @@ internal sealed partial class VolumeScan : IAsyncDisposable
             creation.CacheDirectoryPath, Context.Diagnostics);
         Block = new ScanBlock(Context, _cacheSlot);
         _production = new BlockProduction(Context);
+        _watchRecovery = new WatchRecovery(Context, this, RescanWithGateHeldAsync);
     }
 
     /// <summary>The inputs, locks, closing signal and attached views that every part of this scan shares.</summary>
@@ -79,28 +60,31 @@ internal sealed partial class VolumeScan : IAsyncDisposable
     internal Task Closed => _closed.Task;
     string? _watchFailureMessage;
 
-    /// <summary>
-    ///     The root's queued or running recovery, or none. A manual rescan, a fresh watch start, a
-    ///     stop, or disposal clears it; a recovery acts only while it is still this ticket.
-    /// </summary>
-    public RecoveryTicket? Recovery;
-
-    /// <summary>
-    ///     Where the root stands in its automatic recovery. This is a phase, not the ticket's lifetime:
-    ///     <see cref="RecoveryState.RecoveredAwaitingCatchUp" /> starts when a recovery's restart registers
-    ///     and deliberately survives the ticket's removal until that watch catches up, faults, or is
-    ///     superseded.
-    /// </summary>
-    RecoveryState _recoveryPhase;
-
     /// <summary>Who wants the watch, which starts are pending and which fault each view has outstanding.</summary>
     readonly WatchRequests _watchRequests = new();
+
+    /// <summary>The root's automatic recovery and its revival by a volume arrival.</summary>
+    readonly WatchRecovery _watchRecovery;
 
     /// <summary>The attempt a consumer start made now would join, or none.</summary>
     internal ConsumerStart? PendingStartAttemptLocked => _watchRequests.AttemptLocked;
 
+    /// <summary>
+    ///     The pending consumer start that an automatic recovery yields the lifecycle gate to: one that a caller still
+    ///     awaits, unless the published checkpoint is unresumable or its live-watch loss is proven.
+    /// </summary>
+    internal Task? AwaitedStartLocked =>
+        Block.UnresumableReasonLocked is null &&
+        !Block.HasProvenLiveWatchLossLocked &&
+        _watchRequests.AttemptLocked is { } start && _watchRequests.IsAwaitedLocked(start)
+            ? start.Task
+            : null;
+
+    /// <summary>The root's queued or running recovery, or none, for the test seam that observes its completion.</summary>
+    internal RecoveryTicket? RecoveryTicketLocked => _watchRecovery.TicketLocked;
+
     /// <summary>The root's current watch instance, or none.</summary>
-    public WatchInstance? Current;
+    internal WatchInstance? Current { get; private set; }
 
     /// <summary>The previous instance until its <see cref="WatchInstance.Drained" /> completes.</summary>
     WatchInstance? _retiring;

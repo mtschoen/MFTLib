@@ -248,7 +248,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
         using var harness = new WatchHarness(source, 'T');
         var recorder = new WatchStateRecorder(harness.Index);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StartWatchingAsync(Token)).Outcome);
-        var delays = VolumeScan.RecoveryRetryDelays;
+        var delays = WatchRecovery.RecoveryRetryDelays;
         harness.ScriptScans('T', [.. Enumerable.Range(0, delays.Length + 1).Select(attempt =>
             new WatchHarnessScan(Failure: new IOException($"T was detached (scan {attempt})")))]);
         harness.SetVolumeAbsent('T', absent: true);

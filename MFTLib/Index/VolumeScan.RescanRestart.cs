@@ -25,7 +25,7 @@ internal sealed partial class VolumeScan
         {
             lock (Context.StateLock)
             {
-                ClearRecoveryLocked();
+                _watchRecovery.ClearLocked();
                 NoteWatchChangeLocked();
             }
 

@@ -51,7 +51,7 @@ internal sealed partial class VolumeScan
         _watchRequests.WithdrawEveryLocked();
         _refusedStartFault = null;
         CancelRestartPendingWaiterLocked();
-        ClearRecoveryLocked();
+        _watchRecovery.ClearLocked();
         var retired = RetireCurrentLocked();
         var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;
         NoteWatchChangeLocked();

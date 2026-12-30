@@ -215,9 +215,9 @@ internal sealed partial class VolumeScan
                     return null;
                 }
 
-                if (recovery is null && (Recovery is not null || _absentRecovery is not null))
+                if (recovery is null && _watchRecovery.IsPendingLocked)
                 {
-                    ClearRecoveryLocked();
+                    _watchRecovery.ClearLocked();
                 }
 
                 // An ended watch whose fault is not settled yet settles it before it drains, so it is
@@ -307,9 +307,9 @@ internal sealed partial class VolumeScan
                 _ = RetireCurrentLocked();
             }
 
-            if (recovery is null && (Recovery is not null || _absentRecovery is not null))
+            if (recovery is null && _watchRecovery.IsPendingLocked)
             {
-                ClearRecoveryLocked();
+                _watchRecovery.ClearLocked();
             }
 
             if (!restart)
@@ -317,7 +317,7 @@ internal sealed partial class VolumeScan
                 WatchRequests.ClearFaultsLocked(Context.ViewsLocked);
             }
 
-            var currentRecovery = recovery is not null && ReferenceEquals(Recovery, recovery) ? recovery : null;
+            var currentRecovery = recovery is not null && _watchRecovery.IsCurrentLocked(recovery) ? recovery : null;
             var instance = new WatchInstance(Context.Root, _nextGeneration++, armedBlock,
                 TakeRestartPendingWaiterLocked(), Context.ClosingToken)
             {
@@ -325,9 +325,7 @@ internal sealed partial class VolumeScan
             };
             Current = instance;
             _refusedStartFault = null;
-            _recoveryPhase = currentRecovery is not null
-                ? RecoveryState.RecoveredAwaitingCatchUp
-                : RecoveryState.None;
+            _watchRecovery.RestartRegisteredLocked(currentRecovery);
             _watchFailureMessage = null;
             NoteWatchChangeLocked();
             return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
@@ -335,7 +333,7 @@ internal sealed partial class VolumeScan
     }
 
     bool IsRestartStillRequestedLocked(RecoveryTicket? recovery) =>
-        _watchRequests.AnyLocked && (recovery is null || ReferenceEquals(Recovery, recovery));
+        _watchRequests.AnyLocked && (recovery is null || _watchRecovery.IsCurrentLocked(recovery));
 
     void AbandonFailedStart(WatchInstance instance, Exception exception,
         RecoveryTicket? recovery, CancellationToken cancellationToken)

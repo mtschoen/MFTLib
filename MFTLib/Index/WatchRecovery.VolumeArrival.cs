@@ -2,7 +2,7 @@ using System.ComponentModel;
 
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class WatchRecovery
 {
     /// <summary>
     ///     A recovery whose last retry failed while its volume still read not ready: the faulted
@@ -23,7 +23,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     IDisposable? _arrivalSubscription;
 
-    bool NeedsVolumeArrivalsLocked => !Context.IsClosing && (Recovery is not null || _absentRecovery is not null);
+    bool NeedsVolumeArrivalsLocked => !Context.IsClosing && IsPendingLocked;
 
     /// <summary>
     ///     Subscribes to volume arrivals for the running recovery, outside the state lock since the
@@ -102,8 +102,8 @@ internal sealed partial class VolumeScan
             return null;
         }
 
-        var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock);
-        NoteWatchChangeLocked();
+        var revived = InstallLocked(absent.FailedInstance, absent.FailedBlock);
+        _watch.NoteWatchChangeLocked();
         return revived;
     }
 
@@ -125,7 +125,7 @@ internal sealed partial class VolumeScan
                 return;
             }
 
-            if (Recovery is { } recovering)
+            if (_recovery is { } recovering)
             {
                 recovering.SignalArrival();
                 return;
@@ -139,7 +139,7 @@ internal sealed partial class VolumeScan
             return;
         }
 
-        RaiseWatchChanges();
-        StartRecovery(revived);
+        _watch.RaiseWatchChanges();
+        Start(revived);
     }
 }

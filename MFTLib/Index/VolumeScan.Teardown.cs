@@ -36,7 +36,7 @@ internal sealed partial class VolumeScan
             lock (Context.StateLock)
             {
                 handoff = WithdrawEveryRequestLocked();
-                recoveries = Task.WhenAll(_recoveryCompletions);
+                recoveries = _watchRecovery.CompletionsLocked;
             }
             RaiseWatchChanges();
             await handoff.DrainAsync().ConfigureAwait(false);

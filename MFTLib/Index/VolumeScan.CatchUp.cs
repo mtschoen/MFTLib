@@ -2,6 +2,11 @@ namespace MFTLib.Index;
 
 internal sealed partial class VolumeScan
 {
+    bool IsRecoveryStoppedLocked => Block.ConsecutiveLostCatchUpsLocked >= FileIndex.LostCatchUpRecoveryLimit;
+
+    /// <summary>The lost catch-up a retrying scan operation is rescanning for, while it retries.</summary>
+    JournalCatchUpLostException? _retriedLostCatchUp;
+
     /// <summary>
     ///     What one entry of the scan operation asks of it. <see cref="ForSettle" /> is the open's cold
     ///     scan, <see cref="ForRescan" /> a manual rescan or an automatic recovery.
@@ -123,11 +128,7 @@ internal sealed partial class VolumeScan
                 // A recovery that reaches the limit ends here, so the root reads Faulted with
                 // this loss as its cause now, before the loss is reported, rather than when the
                 // recovery returns.
-                if (_recoveryPhase == RecoveryState.Recovering)
-                {
-                    _recoveryPhase = RecoveryState.None;
-                }
-
+                _watchRecovery.StopAtLimitLocked();
                 _refusedStartFault = lost;
                 _watchFailureMessage = lost.Message;
             }

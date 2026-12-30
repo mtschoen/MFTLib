@@ -59,6 +59,15 @@ internal sealed partial class VolumeScan
         ReferenceEquals(Block.WatchableLocked, instance.ArmedBlock);
 
     /// <summary>
+    ///     Whether <paramref name="instance" /> is still the root's current watch and faulted, and
+    ///     <paramref name="block" /> still the root's MFT-backed block. The caller holds
+    ///     <see cref="ScanContext.StateLock" />.
+    /// </summary>
+    internal bool IsFaultedOverLocked(WatchInstance instance, RootBlock block) =>
+        ReferenceEquals(Current, instance) && instance.IsFaulted &&
+        ReferenceEquals(Block.WatchableLocked, block);
+
+    /// <summary>
     ///     The failure of a watch over a volume whose block's journal cursor cannot be resumed: a
     ///     cache-only open adopted the block despite a lost checkpoint, or the scan that produced it
     ///     lost its journal catch-up, which <paramref name="because" /> says
@@ -78,7 +87,7 @@ internal sealed partial class VolumeScan
     {
         if (!restart && Block.HasProvenLiveWatchLossLocked)
         {
-            var guidance = Recovery is not null || _absentRecovery is not null
+            var guidance = _watchRecovery.IsPendingLocked
                 ? "Let automatic recovery replace the block, or call FileIndex.RescanAsync if a replacement is still needed."
                 : "Call FileIndex.RescanAsync for this root to replace the block before watching it.";
             var failure = new JournalCheckpointUnresumableException(

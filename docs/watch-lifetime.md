@@ -3,7 +3,8 @@
 Eligible views with one share key attach to one VolumeScan. The scan owns watch readiness, its pump, catch-up,
 checkpoint facts and recovery; each IndexView owns its request, outstanding fault and delivery gates. The scan's
 `WatchRequests` records every view's request, the pending starts and the outstanding faults under the state lock, and is
-the only writer of the per-view fault and drain records, which stay on the view. Walks and dumps own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
+the only writer of the per-view fault and drain records, which stay on the view. The scan's `WatchRecovery` owns the
+recovery ticket, its phase and the volume-arrival subscription, under the same lock. Walks and dumps own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
 
 Manual RescanAsync calls join the pending request until it takes the lifecycle gate. A call after that point queues
 the next production: at most one runs and one is pending. Caller cancellation or view disposal ends only that wait;

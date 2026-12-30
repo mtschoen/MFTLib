@@ -16,7 +16,7 @@ internal sealed partial class VolumeScan
     ///     or <see cref="GetCatchUpFractionLocked" /> calls this before it releases
     ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
-    void NoteWatchChangeLocked(WatchFault? fault = null)
+    internal void NoteWatchChangeLocked(WatchFault? fault = null)
     {
         var state = GetWatchStateLocked();
         var catchUpFraction = GetCatchUpFractionLocked(state);
@@ -36,6 +36,12 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
+    ///     Records <paramref name="fault" /> as the outstanding fault of the views requesting the watch now. The
+    ///     caller holds <see cref="ScanContext.StateLock" /> and notes the change in the same section.
+    /// </summary>
+    internal void RecordFaultLocked(WatchFault fault) => _watchRequests.RecordFaultLocked(fault, Current);
+
+    /// <summary>
     ///     Queues a subscriber fault on the one view whose handler threw. It takes a version of the root like
     ///     any other event, which the other views skip. The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
@@ -53,7 +59,7 @@ internal sealed partial class VolumeScan
         view.QueueWatchChangeLocked(new WatchChange(view.Root, DescribeWatchLocked(view),
             fault is null ? null : fault with { Root = view.Root }));
 
-    void RaiseWatchChanges() => Context.ForEachView(view => view.RaiseWatchChanges());
+    internal void RaiseWatchChanges() => Context.ForEachView(view => view.RaiseWatchChanges());
 
     /// <summary>
     ///     <see cref="RaiseWatchChanges" /> on the thread pool, for a stop, a cancelled start's withdrawal or a

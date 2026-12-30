@@ -1,64 +1,9 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class WatchRecovery
 {
-    bool IsRecoveryStoppedLocked => Block.ConsecutiveLostCatchUpsLocked >= FileIndex.LostCatchUpRecoveryLimit;
-
-    /// <summary>The lost catch-up a retrying scan operation is rescanning for, while it retries.</summary>
-    JournalCatchUpLostException? _retriedLostCatchUp;
-
-    /// <summary>
-    ///     The completion of every recovery that has been queued and has not ended, including one
-    ///     whose ticket a stop, start, or rescan has since cleared. Guarded by
-    ///     <see cref="ScanContext.StateLock" />; the last view's disposal waits for all of them.
-    /// </summary>
-    readonly HashSet<Task> _recoveryCompletions = [];
-
-    /// <summary>
-    ///     Clears the root's recovery ticket, which a manual rescan, a fresh watch start, a stop, or
-    ///     disposal supersedes, and any recovery that gave up on an absent volume, which an arrival
-    ///     would otherwise revive. A recovery already past its revalidation keeps running, and its
-    ///     failure is then no longer reported, since the ticket is not the root's any more. The
-    ///     caller holds <see cref="ScanContext.StateLock" />.
-    /// </summary>
-    void ClearRecoveryLocked()
-    {
-        Recovery?.MarkSuperseded();
-        Recovery = null;
-        _recoveryPhase = RecoveryState.None;
-        _absentRecovery = null;
-        ReleaseArrivalSubscriptionLocked();
-    }
-
-    /// <summary>
-    ///     The eligibility the revalidation and the revival of a recovery share: the index is not closing, the
-    ///     watch is still requested, <paramref name="instance" /> is still the root's current watch and its
-    ///     catch-up slot faulted, and <paramref name="block" />, the block the recovery owns, which its own
-    ///     publication retargets, is still the root's MFT-backed block. Each caller adds its own guards. A
-    ///     fault settlement needs no such check: it runs over the current watch and the block it was armed on.
-    ///     The caller holds <see cref="ScanContext.StateLock" />.
-    /// </summary>
-    bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
-        !Context.IsClosing && ReferenceEquals(Current, instance) && instance.IsFaulted &&
-        ReferenceEquals(Block.WatchableLocked, block);
-
-    /// <summary>
-    ///     Installs a fresh ticket for <paramref name="instance" /> over <paramref name="block" />, which makes the
-    ///     root read <see cref="WatchState.Recovering" />, and counts its completion among those disposal waits
-    ///     for. The caller holds <see cref="ScanContext.StateLock" />, notes the change in the same section, and starts
-    ///     the recovery once it has released the lock.
-    /// </summary>
-    RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block)
-    {
-        var ticket = new RecoveryTicket(instance, block, Context.ClosingToken);
-        Recovery = ticket;
-        _recoveryPhase = RecoveryState.Recovering;
-        _recoveryCompletions.Add(ticket.Completion);
-        return ticket;
-    }
-
     /// <summary>Runs the recovery on the thread pool, off the pump that queued it.</summary>
-    void StartRecovery(RecoveryTicket ticket)
+    internal void Start(RecoveryTicket ticket)
     {
         // Never the disposal token: the recovery is the only completer of the ticket that
         // disposal awaits, so it must start even after disposal has begun.
@@ -89,7 +34,7 @@ internal sealed partial class VolumeScan
     ///     while still holding it), and the root stays
     ///     <see cref="WatchState.Faulted" /> until the consumer rescans it (or starts it, unless
     ///     the published block's live-watch checkpoint loss is proven, in which case only
-    ///     <see cref="RescanAsync" /> works), or, when
+    ///     <see cref="FileIndex.RescanAsync" /> works), or, when
     ///     the last retry failed with the volume still absent, until a volume arrival revives it.
     ///     A volume arrival during a pause ends it early once the volume reads ready. Never
     ///     throws, and always completes its ticket.
@@ -249,16 +194,12 @@ internal sealed partial class VolumeScan
         {
             // The ticket's block is read under the lock on every attempt: the recovery's own publication
             // retargets it.
-            if (!ReferenceEquals(Recovery, ticket) ||
+            if (!IsCurrentLocked(ticket) ||
                 !IsRecoveryEligibleLocked(ticket.FailedInstance, ticket.FailedBlock))
             {
                 return (false, null);
             }
-            return (true, Block.UnresumableReasonLocked is null &&
-                !Block.HasProvenLiveWatchLossLocked &&
-                _watchRequests.AttemptLocked is { } start && _watchRequests.IsAwaitedLocked(start)
-                ? start.Task
-                : null);
+            return (true, _watch.AwaitedStartLocked);
         }
     }
 
@@ -273,7 +214,7 @@ internal sealed partial class VolumeScan
     {
         try
         {
-            await RescanWithGateHeldAsync(ticket, ticket.Cancellation.Token).ConfigureAwait(false);
+            await _rescanWithGateHeld(ticket, ticket.Cancellation.Token).ConfigureAwait(false);
             return null;
         }
         catch (JournalCatchUpLostException)
@@ -307,9 +248,9 @@ internal sealed partial class VolumeScan
         var arrivalPending = false;
         lock (Context.StateLock)
         {
-            if (ReferenceEquals(Recovery, ticket))
+            if (IsCurrentLocked(ticket))
             {
-                Recovery = null;
+                _recovery = null;
                 if (failure is not null || _recoveryPhase == RecoveryState.Recovering)
                 {
                     _recoveryPhase = RecoveryState.None;
@@ -319,14 +260,14 @@ internal sealed partial class VolumeScan
                 if (failure is not null && !ReferenceEquals(failure, ticket.ReportedRestartFailure))
                 {
                     reported = new WatchFault(WatchFaultKind.Recovery, Context.Volume, failure);
-                    _watchRequests.RecordFaultLocked(reported, Current);
+                    _watch.RecordFaultLocked(reported);
                     arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                     if (gaveUpOnAbsentVolume || arrivalPending)
                     {
                         _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock);
                     }
                 }
-                NoteWatchChangeLocked(reported);
+                _watch.NoteWatchChangeLocked(reported);
                 if (arrivalPending)
                 {
                     revived = ReviveAbsentRecoveryLocked();
@@ -338,7 +279,7 @@ internal sealed partial class VolumeScan
 
         try
         {
-            RaiseWatchChanges();
+            _watch.RaiseWatchChanges();
         }
         finally
         {
@@ -359,7 +300,7 @@ internal sealed partial class VolumeScan
             // Disposal already counts the revived recovery, so it must start whatever was raised.
             if (revived is not null)
             {
-                StartRecovery(revived);
+                Start(revived);
             }
         }
     }

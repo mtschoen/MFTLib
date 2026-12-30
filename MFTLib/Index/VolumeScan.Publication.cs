@@ -67,7 +67,7 @@ internal sealed partial class VolumeScan
                 var handoff = RetireWatchAtCommitLocked();
                 if (recovery is null)
                 {
-                    ClearRecoveryLocked();
+                    _watchRecovery.ClearLocked();
                 }
 
                 var unexposed = Block.CommitLocked(rootBlock, described, bindings, checkpointLoss,

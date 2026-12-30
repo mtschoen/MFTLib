@@ -191,7 +191,10 @@ commit, whose section `VolumeScan` holds. It takes the write gate only to
 begin a production and to apply a batch, never takes the lifecycle gate, and never calls the watch: a
 batch brings its own check of whether its watch still runs. Its `WatchRequests`
 records who wants the watch, which starts are pending and which fault each view has outstanding;
-the scan calls it inside its own `StateLock` sections, and it takes no lock itself. The slot owns the owner
+the scan calls it inside its own `StateLock` sections, and it takes no lock itself. Its `WatchRecovery` runs at most
+one automatic recovery, with its retry pauses and volume-arrival revival, and owns the recovery ticket, its phase and
+the arrival subscription. It takes the lifecycle gate for each attempt, never takes the write gate, and runs the
+scan's own rescan with that gate held. The slot owns the owner
 lock and the cache file operations, except the two renames that move a grown watch block into place,
 which stay in `ScanBlock`. Its handle lock
 comes after the lifecycle gate, write gate and `StateLock`; the handle lock's sections only read,

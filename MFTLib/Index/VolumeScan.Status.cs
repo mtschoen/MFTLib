@@ -89,7 +89,7 @@ internal sealed partial class VolumeScan
     /// </summary>
     WatchState GetWatchStateLocked()
     {
-        if (_retriedLostCatchUp is not null || _recoveryPhase == RecoveryState.Recovering)
+        if (_retriedLostCatchUp is not null || _watchRecovery.IsRecoveringLocked)
         {
             return WatchState.Recovering;
         }
