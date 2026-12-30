@@ -75,7 +75,7 @@ public sealed class FileIndexWatchStartJoinTests
             }
         };
         var view = ViewOf(harness.Index);
-        var deliveryLock = (Lock)typeof(FileIndex.IndexView)
+        var deliveryLock = (Lock)typeof(IndexView)
             .GetProperty("DeliveryLock", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(view)!;
         var delivering = harness.TrackGate();
@@ -116,7 +116,7 @@ public sealed class FileIndexWatchStartJoinTests
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StopWatchingAsync(Token)).Outcome);
     }
 
-    static FileIndex.IndexView ViewOf(FileIndex index) => (FileIndex.IndexView)typeof(FileIndex)
+    static IndexView ViewOf(FileIndex index) => (IndexView)typeof(FileIndex)
         .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
         .GetValue(index)!;
 }

@@ -29,7 +29,7 @@ public sealed class FileIndexGrowthDuringRestoreTests : IndexTreeTestBase
         var before = fixture.RootBlock;
         var index = fixture.Index;
         var canonicalPath = fixture.CanonicalPath;
-        var steps = new List<FileIndex.WatchGrowthStep>();
+        var steps = new List<WatchGrowthStep>();
         index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
             lock (steps)
@@ -39,7 +39,7 @@ public sealed class FileIndexGrowthDuringRestoreTests : IndexTreeTestBase
         };
         Task<IReadOnlyList<FileChange>>? applying = null;
         var parkedDuringRestore = false;
-        FileIndex.WatchGrowthStep[] stepsDuringRestore = [];
+        WatchGrowthStep[] stepsDuringRestore = [];
         store.FailMove = (source, destination) =>
         {
             if (applying is null && destination == canonicalPath &&

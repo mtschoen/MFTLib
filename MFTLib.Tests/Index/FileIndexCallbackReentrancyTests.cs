@@ -196,7 +196,7 @@ public partial class FileIndexCallbackReentrancyTests
         var index = harness.Index;
         var token = CancellationToken.None;
         // The scan's own start and stop reject a handler's call too, for a caller that reaches them past the index.
-        var view = (FileIndex.IndexView)typeof(FileIndex)
+        var view = (IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(index)!;
         var scan = view.Scan;
         var calls = new (string Operation, Func<Task> Call)[]

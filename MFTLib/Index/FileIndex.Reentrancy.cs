@@ -18,7 +18,7 @@ public sealed partial class FileIndex
     static readonly AsyncLocal<DeliveryMarker?> Delivery = new();
 
     /// <summary>Invokes one handler with a delivery marker set for the duration of the call.</summary>
-    static void Deliver<TArgument>(Action<TArgument> handler, TArgument argument)
+    internal static void Deliver<TArgument>(Action<TArgument> handler, TArgument argument)
     {
         var previous = Delivery.Value;
         var marker = new DeliveryMarker(previous);
@@ -38,7 +38,7 @@ public sealed partial class FileIndex
     ///     The exception a lifecycle call named <paramref name="operation" /> fails with when it is
     ///     made from inside a handler of any index, or null when the call is allowed.
     /// </summary>
-    static InvalidOperationException? RejectInsideHandler(string operation)
+    internal static InvalidOperationException? RejectInsideHandler(string operation)
     {
         return IsInsideHandler()
             ? new InvalidOperationException(
@@ -65,7 +65,7 @@ public sealed partial class FileIndex
     }
 
     /// <summary>An already faulted task for a rejected call, or null when the call is allowed.</summary>
-    static Task? RejectedTask(string operation) =>
+    internal static Task? RejectedTask(string operation) =>
         RejectInsideHandler(operation) is { } rejection ? Task.FromException(rejection) : null;
 
     /// <summary>The typed counterpart of <see cref="RejectedTask(string)" />.</summary>
@@ -81,7 +81,7 @@ public sealed partial class FileIndex
     ///     promise. A pump settling a waiter, or a handler cancelling a token, therefore never runs
     ///     the waiter's code on its own thread.
     /// </summary>
-    static async Task AwaitQueuedAsync(Task wait, CancellationToken cancellationToken)
+    internal static async Task AwaitQueuedAsync(Task wait, CancellationToken cancellationToken)
     {
         if (wait.IsCompleted || !cancellationToken.CanBeCanceled)
         {

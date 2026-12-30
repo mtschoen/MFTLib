@@ -26,14 +26,14 @@ public sealed class FileIndexWatchGrowthCrashTests : IndexTreeTestBase
     protected override bool SeedDocuments => false;
 
     [TestMethod]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.ReplacementCreated), "old", DisplayName = "killed after the replacement is created")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Copied), "old", DisplayName = "killed after the copy")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedAside), "none", DisplayName = "killed between the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedIntoPlace), "incomplete", DisplayName = "killed after the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Published), "incomplete", DisplayName = "killed after publication")]
+    [DataRow(nameof(WatchGrowthStep.ReplacementCreated), "old", DisplayName = "killed after the replacement is created")]
+    [DataRow(nameof(WatchGrowthStep.Copied), "old", DisplayName = "killed after the copy")]
+    [DataRow(nameof(WatchGrowthStep.RenamedAside), "none", DisplayName = "killed between the renames")]
+    [DataRow(nameof(WatchGrowthStep.RenamedIntoPlace), "incomplete", DisplayName = "killed after the renames")]
+    [DataRow(nameof(WatchGrowthStep.Published), "incomplete", DisplayName = "killed after publication")]
     public async Task AKillAtEachStep_ReopensToTheDocumentedOutcome(string atStep, string slot)
     {
-        var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
+        var at = Enum.Parse<WatchGrowthStep>(atStep);
         using var killed = new TempDirectory("mftlib-growth-killed");
         var snapshot = Path.Combine(killed.Path, "cache");
         await using (var fixture = await WatchGrowthFixture.OpenAsync(CacheDirectoryPath, TreeRoot, UniqueVolumeSerial,

@@ -13,7 +13,7 @@ public class ScanOutcomeTests
     [TestMethod]
     public void Failed_ProjectsItsMessageAsTheRootFailure()
     {
-        var outcome = FileIndex.ScanOutcome.Failed(RootFailureKind.ProducerFailed, "elevation declined");
+        var outcome = ScanOutcome.Failed(RootFailureKind.ProducerFailed, "elevation declined");
 
         Assert.AreEqual("elevation declined", outcome.Failure?.Failure.Message);
         Assert.AreEqual(RootFailureKind.ProducerFailed, outcome.Failure?.Failure.Kind);
@@ -25,7 +25,7 @@ public class ScanOutcomeTests
     [DataRow(RootFailureKind.ProducerFailed, null)]
     public void Failed_KeepsTheMftReasonOnlyForMftUnavailable(RootFailureKind kind, MftUnavailableReason? expected)
     {
-        var outcome = FileIndex.ScanOutcome.Failed(kind, "the MFT could not serve the root",
+        var outcome = ScanOutcome.Failed(kind, "the MFT could not serve the root",
             MftUnavailableReason.ElevationDeclined);
 
         Assert.AreEqual(expected, outcome.Failure?.MftUnavailable);

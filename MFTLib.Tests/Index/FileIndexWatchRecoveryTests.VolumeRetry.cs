@@ -30,7 +30,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'));
 
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
@@ -44,7 +44,7 @@ public partial class FileIndexWatchRecoveryTests
     [TestMethod]
     public async Task VolumeNeverReturns_RetriesOnTheScheduleThenRaisesRecovery()
     {
-        var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
+        var delays = VolumeScan.RecoveryRetryDelays;
         Assert.AreSequenceEqual(
             [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4),
                 TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15)], delays);
@@ -122,7 +122,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.Source.WatchFor('T').FailVolume(new IOException("T was detached"));
         await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T');
         await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForFaultAsync(WatchFaultKind.Recovery, 'T');
         await harness.WaitForRecoveryAsync('T');
 
@@ -159,7 +159,7 @@ public partial class FileIndexWatchRecoveryTests
 
         await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
@@ -175,7 +175,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.SetVolumeAbsent('T', absent: true);
         harness.Source.WatchFor('T').FailVolume(new IOException("T's journal wrapped"));
 
-        foreach (var delay in FileIndex.VolumeScan.RecoveryRetryDelays)
+        foreach (var delay in VolumeScan.RecoveryRetryDelays)
         {
             await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
             harness.Clock.Advance(delay);
@@ -213,7 +213,7 @@ public partial class FileIndexWatchRecoveryTests
         await pause.WaitAsync(Token);
 
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await recovery.WaitAsync(Token);
 
         Assert.AreEqual(producedBefore + 1, harness.ProductionCount('T'));
@@ -247,7 +247,7 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.SetVolumeAbsent('T', absent: false);
         var recovery = harness.WaitForRecoveryAsync('T');
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         // A recovery that yields on an unresumable checkpoint parks on the consumer start.
         await Task.WhenAny(yielded.Task, recovery).WaitAsync(Token);
         startBeforeGate.Release();

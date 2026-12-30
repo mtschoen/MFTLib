@@ -8,7 +8,7 @@ namespace MFTLib.Index;
 /// </summary>
 public sealed partial class FileIndex : IAsyncDisposable
 {
-    readonly FileIndexOptions _options;
+    internal readonly FileIndexOptions _options;
 
     /// <summary>
     ///     The runtime for this index's configured root, created with the index and kept until it is disposed.

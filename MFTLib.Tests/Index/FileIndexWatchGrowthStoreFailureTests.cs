@@ -100,7 +100,7 @@ public sealed class FileIndexWatchGrowthStoreFailureTests : IndexTreeTestBase
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
-            if (step == FileIndex.WatchGrowthStep.Published)
+            if (step == WatchGrowthStep.Published)
             {
                 var replacement = index.CurrentBlock!.Block;
                 if (atTheFile)

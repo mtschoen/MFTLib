@@ -10,7 +10,7 @@ namespace MFTLibTestExtensions;
 /// </summary>
 sealed class WatchPumpSignal
 {
-    static readonly ConditionalWeakTable<FileIndex.IndexHooks, WatchPumpSignal> Signals = new();
+    static readonly ConditionalWeakTable<IndexHooks, WatchPumpSignal> Signals = new();
     static readonly Lock InstallGate = new();
 
     TaskCompletionSource _next = NewSignal();

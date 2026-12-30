@@ -105,7 +105,7 @@ public sealed class FileIndexPublicationTests
         var publishEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var publishResume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var publishes = 0;
-        var hooks = new FileIndex.IndexHooks
+        var hooks = new IndexHooks
         {
             PublishInsideWriteGate = () =>
             {
@@ -199,7 +199,7 @@ public sealed class FileIndexPublicationTests
         fixture.CatchUpLoss = () => production == 1 ? StandardCatchUpLoss('T') : null;
         var coldPublishes = 0;
         await using (var cold = await FileIndex.OpenWithHooksAsync(fixture.Options(fixture.Volume),
-                         new FileIndex.IndexHooks { PublishInsideWriteGate = () => coldPublishes++ }, Token))
+                         new IndexHooks { PublishInsideWriteGate = () => coldPublishes++ }, Token))
         {
             Assert.AreEqual(2, coldPublishes, "the open published its lost block and then its retry");
             await using (var sibling = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token))
@@ -214,7 +214,7 @@ public sealed class FileIndexPublicationTests
 
         var warmPublishes = 0;
         await using var warm = await FileIndex.OpenWithHooksAsync(fixture.Options(fixture.Volume),
-            new FileIndex.IndexHooks { PublishInsideWriteGate = () => warmPublishes++ }, Token);
+            new IndexHooks { PublishInsideWriteGate = () => warmPublishes++ }, Token);
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, warm.Status.Block!.Origin);
         Assert.AreEqual(CacheLocation.OwnedCanonical, warm.Status.Block.CacheLocation);
@@ -238,7 +238,7 @@ public sealed class FileIndexPublicationTests
             MappingOpened = view => mappedView.TrySetResult(view)
         };
         var options = fixture.Options(fixture.Volume, CacheMode.ExistingOnly) with { BlockStore = store };
-        var hooks = new FileIndex.IndexHooks
+        var hooks = new IndexHooks
         {
             PublishInsideWriteGate = () => throw new OperationCanceledException("warm publication aborted")
         };

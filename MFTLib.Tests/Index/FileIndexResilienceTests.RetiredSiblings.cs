@@ -92,7 +92,7 @@ public partial class FileIndexResilienceTests
             BlockFile.BlockFileName(new VolumeKey('T'), UniqueVolumeSerial) + ".retired-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllTextAsync(staleRetiredPath, "leftover from a killed process", TestContext.CancellationToken).WaitAsync(TestContext.CancellationToken);
         var listings = new List<string>();
-        var hooks = new FileIndex.IndexHooks
+        var hooks = new IndexHooks
         {
             EnumerateCacheFiles = (directory, pattern) =>
             {

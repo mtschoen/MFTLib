@@ -436,10 +436,10 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
     /// <summary>The attempt the scan's queued consumer start runs, as its task.</summary>
     static Task PendingAttemptOf(FileIndex index)
     {
-        var view = (FileIndex.IndexView)typeof(FileIndex)
+        var view = (IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(index)!;
-        var attempt = (FileIndex.VolumeScan.ConsumerStart)typeof(FileIndex.VolumeScan)
+        var attempt = (VolumeScan.ConsumerStart)typeof(VolumeScan)
             .GetField("_consumerStart", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(view.Scan)!;
         return attempt.Task;

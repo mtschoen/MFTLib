@@ -249,11 +249,11 @@ public sealed class FileIndexNameCompactionTests : IndexTreeTestBase
 
     /// <summary>A stop during a compacting copy deletes the replacement and leaves the old block, its unused names included, published.</summary>
     [TestMethod]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.ReplacementCreated))]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Copied))]
+    [DataRow(nameof(WatchGrowthStep.ReplacementCreated))]
+    [DataRow(nameof(WatchGrowthStep.Copied))]
     public async Task AStopDuringACompactingCopy_KeepsTheOldBlockPublished(string atStep)
     {
-        var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
+        var at = Enum.Parse<WatchGrowthStep>(atStep);
         await using var fixture = await OpenAsync();
         await FillDeltaAsync(fixture);
         var watch = await fixture.StartWatchingAsync(cancellationToken: TestContext.CancellationToken);

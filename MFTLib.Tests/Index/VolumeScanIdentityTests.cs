@@ -56,8 +56,8 @@ public sealed class VolumeScanIdentityTests
         var registry = new VolumeScanRegistry();
         var key = BaseKey with { Source = fixture.Source };
         var creation = CreateCreation(fixture);
-        var registered = registry.Attach(key, previous => new FileIndex.VolumeScan(creation, key, previous));
-        var stranger = new FileIndex.VolumeScan(creation, key, Task.CompletedTask);
+        var registered = registry.Attach(key, previous => new VolumeScan(creation, key, previous));
+        var stranger = new VolumeScan(creation, key, Task.CompletedTask);
         try
         {
             Assert.AreSame(registered, registry.Attach(key, _ => throw new InvalidOperationException("must reuse")));
@@ -76,11 +76,11 @@ public sealed class VolumeScanIdentityTests
         }
     }
 
-    static FileIndex.VolumeScanCreation CreateCreation(SharedScanFixture fixture)
+    static VolumeScanCreation CreateCreation(SharedScanFixture fixture)
     {
         var options = fixture.Options(fixture.Volume);
         var resolved = RootResolution.Resolve(RootKind.PrepareOpenOptions(options));
-        return new FileIndex.VolumeScanCreation(resolved, options,
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.CacheDirectoryPath)), new FileIndex.IndexHooks());
+        return new VolumeScanCreation(resolved, options,
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.CacheDirectoryPath)), new IndexHooks());
     }
 }

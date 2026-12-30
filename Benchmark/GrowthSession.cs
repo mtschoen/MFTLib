@@ -83,17 +83,17 @@ sealed class GrowthSession : IAsyncDisposable
     public ValueTask DisposeAsync() => _index.DisposeAsync();
 
     /// <summary>Times a growth from its empty replacement to its copy and on to its publication, and measures what it wrote.</summary>
-    void Observe(FileIndex.WatchGrowthStep step)
+    void Observe(WatchGrowthStep step)
     {
         switch (step)
         {
-            case FileIndex.WatchGrowthStep.ReplacementCreated:
+            case WatchGrowthStep.ReplacementCreated:
                 _replacementCreated = _clock.GetTimestamp();
                 break;
-            case FileIndex.WatchGrowthStep.Copied:
+            case WatchGrowthStep.Copied:
                 _copied = _clock.GetTimestamp();
                 break;
-            case FileIndex.WatchGrowthStep.Published:
+            case WatchGrowthStep.Published:
                 var published = _clock.GetTimestamp();
                 _published.Add(new GrowthObservation(GrowthCopyPhases.UsedBytes(Block),
                     _clock.GetElapsedTime(_replacementCreated, _copied).TotalMilliseconds,

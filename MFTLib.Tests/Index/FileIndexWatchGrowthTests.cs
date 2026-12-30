@@ -109,7 +109,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
-            if (step == FileIndex.WatchGrowthStep.Published)
+            if (step == WatchGrowthStep.Published)
             {
                 // A held retired mapping stays readable after publication, even across a collection and its finalizers.
                 GC.Collect();
@@ -240,7 +240,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         var lineage = fixture.RootBlock.Mapped;
         fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
-            if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
+            if (step == WatchGrowthStep.RenamedIntoPlace)
             {
                 lineage.Seal();
             }

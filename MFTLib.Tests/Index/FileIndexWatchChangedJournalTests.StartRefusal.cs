@@ -29,7 +29,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
         AssertRefusedStart(harness, source, recovery, result);
 
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await AssertRecoveredWatchAsync(harness, source, recovery, scansBefore + 2);
     }
 

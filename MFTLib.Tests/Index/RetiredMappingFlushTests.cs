@@ -111,7 +111,7 @@ public sealed class RetiredMappingFlushTests : IndexTreeTestBase
         var cancellationToken = TestContext.CancellationToken;
         fixture.Index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
-            if (step != FileIndex.WatchGrowthStep.Published)
+            if (step != WatchGrowthStep.Published)
             {
                 return;
             }

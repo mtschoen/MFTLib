@@ -266,7 +266,7 @@ public sealed class FileIndexSharedRescanTests
         var scan = fixture.Registry.Attach(key, _ => throw new InvalidOperationException("must reuse live scan"));
         try
         {
-            var disposedView = new FileIndex.IndexView(source, resolved) { Scan = scan };
+            var disposedView = new IndexView(source, resolved) { Scan = scan };
             lock (scan.StateLock)
             {
                 disposedView.MarkDisposedLocked();

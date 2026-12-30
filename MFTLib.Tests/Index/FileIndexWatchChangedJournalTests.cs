@@ -157,7 +157,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
     {
         var view = typeof(FileIndex).GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(index)!;
-        var deliveryLock = (Lock)typeof(FileIndex.IndexView)
+        var deliveryLock = (Lock)typeof(IndexView)
             .GetProperty("DeliveryLock", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
         var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         index.Hooks.WatchChangeDeliveryContended = () => prepared.TrySetResult();
@@ -248,7 +248,7 @@ public sealed partial class FileIndexWatchChangedJournalTests
         using var harness = new WatchHarness(source, 'T');
         var recorder = new WatchStateRecorder(harness.Index);
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await harness.Index.StartWatchingAsync(Token)).Outcome);
-        var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
+        var delays = VolumeScan.RecoveryRetryDelays;
         harness.ScriptScans('T', [.. Enumerable.Range(0, delays.Length + 1).Select(attempt =>
             new WatchHarnessScan(Failure: new IOException($"T was detached (scan {attempt})")))]);
         harness.SetVolumeAbsent('T', absent: true);

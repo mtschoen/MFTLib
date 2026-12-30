@@ -387,11 +387,11 @@ drop notice and completion only after the accepted lines drain.
 
 ## FileIndex component injection
 
-Each FileIndex owns one internal Hooks object of type FileIndex.IndexHooks.
+Each FileIndex owns one internal Hooks object of type IndexHooks.
 Public OpenAsync creates a fresh default object. Tests that replace cache listing
 use OpenWithHooksAsync(options, hooks, cancellationToken), which supplies that
 object to construction before any root settles. A hooks object belongs to one
-index and is instance-local, so it needs no DoNotParallelize. FileIndex.Hooks.cs
+index and is instance-local, so it needs no DoNotParallelize. IndexHooks.cs
 documents each member's lock context and waiting restriction. Release test gates
 in finally blocks, and dispose the index before discarding callback state.
 
@@ -423,7 +423,7 @@ Single access paths remain for non-substitutable test observation and gate contr
 - `Task FileIndex.WaitForRootWriteGateForTest(CancellationToken)` and `void FileIndex.ReleaseRootWriteGateForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Tests own a real gate acquisition and release it in `finally`. Used by `FileIndexRescanCleanupTests.cs:RescanAsync_CancelledAtTheWriteGate_RestoresTheRenamedAsideCacheFile` and `FileIndexWatchFailedRescanTests.cs:CancelledPublication_PreservesFaultAndDisposesUnpublishedBlock` to test cancellation while queued at the write gate, and by handoff tests to observe publication leaving its write gate.
 - `bool FileIndex.AreRootGatesFreeForTest()` in `MFTLib/Index/FileIndex.TestSeams.cs`: Nonblocking acquire/release of lifecycle and write gates under a test-controlled ordering. Owned by `FileIndexConcurrentRescanTests.cs:ApplyJournalEntries_TakesOnlyItsRootsWriteGate`, `FileIndexCatchUpLossTests.Operations.cs:CatchUpLost_HandlerRunsWithLifecycleGateHeld`, and `FileIndexDisposalOrderTests.cs:Dispose_DuringGatedRescans_CancelsThemAwaitsPumpsReleasesGates`.
 - `bool FileIndex.TryGetRecoveryCompletionForTest([NotNullWhen(true)] out Task?)` in `MFTLib/Index/FileIndex.TestSeams.cs`: Exposes exact recovery ticket completion identity under the state lock. Owned by `FileIndexWatchRecoveryTests.cs:RecoveryTicketCompletion_ContinuationNotInline`, `QueuedRecovery_SupersededByConsumerStart_DoesNotScan`, and harness recovery waits.
-- `IndexHooks.WatchChangeDeliveryContended` in `MFTLib/Index/FileIndex.Hooks.cs` fires after a failed `DeliveryLock.TryEnter` in `FileIndex.IndexView.Delivery.cs`, before the blocking acquire. `FileIndexWatchChangedTests.Paths.cs:FaultEventTakenByAConcurrentStop_IsDeliveredOnceInOrder` holds the subscriber the stop is delivering the fault event to until the pump has actually contended for delivery, awaiting the hook instead of polling. `BeforeWatchChanged` belongs to file-change delivery after journal application and is absent from this fault path. A signal before the lock attempt, or the final event history alone, cannot establish that the pump attempted delivery while the subscriber was held; the hook fires only after the failed attempt, so it is the deterministic race witness.
+- `IndexHooks.WatchChangeDeliveryContended` in `MFTLib/Index/IndexHooks.cs` fires after a failed `DeliveryLock.TryEnter` in `IndexView.Delivery.cs`, before the blocking acquire. `FileIndexWatchChangedTests.Paths.cs:FaultEventTakenByAConcurrentStop_IsDeliveredOnceInOrder` holds the subscriber the stop is delivering the fault event to until the pump has actually contended for delivery, awaiting the hook instead of polling. `BeforeWatchChanged` belongs to file-change delivery after journal application and is absent from this fault path. A signal before the lock attempt, or the final event history alone, cannot establish that the pump attempted delivery while the subscriber was held; the hook fires only after the failed attempt, so it is the deterministic race witness.
 
 Lifecycle races are tested behaviorally without one-use test seams:
 - Freedom from `_stateLock` during `WatchChanged` delivery is tested positively in `FileIndexWatchChangedTests.Delivery.cs:Handler_RunsWithoutTheStateLock_SeesItsChange_AndCannotCallLifecycleMethods`: a held subscriber permits a concurrent second thread to read `Drives` while asserting that the subscriber has not yet exited.

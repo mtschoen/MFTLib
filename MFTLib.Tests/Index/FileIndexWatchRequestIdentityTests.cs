@@ -84,7 +84,7 @@ public sealed class FileIndexWatchRequestIdentityTests
         await using var volume = await fixture.OpenAsync(fixture.Volume, CancellationToken.None);
         var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), CancellationToken.None);
         await volume.StartWatchingAsync(CancellationToken.None);
-        var sourceView = (FileIndex.IndexView)typeof(FileIndex)
+        var sourceView = (IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(source)!;
         var scan = sourceView.Scan;

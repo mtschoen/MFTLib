@@ -36,7 +36,7 @@ public sealed class FileIndexWatchGrowthFlushOrderTests : IndexTreeTestBase
         var completeAtPublication = true;
         index.Hooks.WatchGrowthStepReached = (step, _) =>
         {
-            if (step == FileIndex.WatchGrowthStep.Published)
+            if (step == WatchGrowthStep.Published)
             {
                 var replacement = index.CurrentBlock!.Block;
                 completeAtPublication = replacement.Header.IsComplete;
@@ -65,7 +65,7 @@ public sealed class FileIndexWatchGrowthFlushOrderTests : IndexTreeTestBase
             var index = fixture.Index;
             index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
             {
-                if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
+                if (step == WatchGrowthStep.RenamedIntoPlace)
                 {
                     disposal = index.DisposeAsync().AsTask();
                     // the disposal reached the growth
@@ -105,7 +105,7 @@ public sealed class FileIndexWatchGrowthFlushOrderTests : IndexTreeTestBase
             var retired = fixture.RootBlock.Mapped.Current;
             index.Hooks.WatchGrowthStepReached = (step, _) =>
             {
-                if (step == FileIndex.WatchGrowthStep.Published)
+                if (step == WatchGrowthStep.Published)
                 {
                     var hooks = index.CurrentBlock!.Block.Hooks;
                     hooks._flushViewRange = (_, _) => Hold();

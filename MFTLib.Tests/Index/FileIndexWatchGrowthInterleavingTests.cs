@@ -226,7 +226,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
-            if (step == FileIndex.WatchGrowthStep.ReplacementCreated)
+            if (step == WatchGrowthStep.ReplacementCreated)
             {
                 stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None));
                 // the stop reached the growth
@@ -258,7 +258,7 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         var index = fixture.Index;
         index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>
         {
-            if (step == FileIndex.WatchGrowthStep.RenamedIntoPlace)
+            if (step == WatchGrowthStep.RenamedIntoPlace)
             {
                 stop = Task.Run(() => index.StopWatchingAsync(CancellationToken.None));
                 // the stop reached the growth
@@ -283,14 +283,14 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
     ///     survives it.
     /// </summary>
     [TestMethod]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.ReplacementCreated), false, DisplayName = "after the replacement is created")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Copied), false, DisplayName = "after the copy")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedAside), true, DisplayName = "between the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.RenamedIntoPlace), true, DisplayName = "after the renames")]
-    [DataRow(nameof(FileIndex.WatchGrowthStep.Published), true, DisplayName = "after publication")]
+    [DataRow(nameof(WatchGrowthStep.ReplacementCreated), false, DisplayName = "after the replacement is created")]
+    [DataRow(nameof(WatchGrowthStep.Copied), false, DisplayName = "after the copy")]
+    [DataRow(nameof(WatchGrowthStep.RenamedAside), true, DisplayName = "between the renames")]
+    [DataRow(nameof(WatchGrowthStep.RenamedIntoPlace), true, DisplayName = "after the renames")]
+    [DataRow(nameof(WatchGrowthStep.Published), true, DisplayName = "after publication")]
     public async Task ADisposalAtEachStep_LeavesAnAdoptableSlot(string atStep, bool grown)
     {
-        var at = Enum.Parse<FileIndex.WatchGrowthStep>(atStep);
+        var at = Enum.Parse<WatchGrowthStep>(atStep);
         var fixture = await OpenAsync();
         Task? disposal = null;
         fixture.Index.Hooks.WatchGrowthStepReached = (step, cancellationToken) =>

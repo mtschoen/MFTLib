@@ -12,13 +12,13 @@ sealed class VolumeScanRegistry
     readonly Dictionary<VolumeScanKey, Task> _closing = [];
     internal static VolumeScanRegistry Process { get; } = new();
 
-    sealed class Registration(FileIndex.VolumeScan scan)
+    sealed class Registration(VolumeScan scan)
     {
-        internal FileIndex.VolumeScan Scan { get; } = scan;
+        internal VolumeScan Scan { get; } = scan;
         internal int Views { get; set; } = 1;
     }
 
-    internal FileIndex.VolumeScan Attach(VolumeScanKey key, Func<Task, FileIndex.VolumeScan> create)
+    internal VolumeScan Attach(VolumeScanKey key, Func<Task, VolumeScan> create)
     {
         lock (_gate)
         {
@@ -33,7 +33,7 @@ sealed class VolumeScanRegistry
         }
     }
 
-    internal bool Detach(VolumeScanKey key, FileIndex.VolumeScan scan)
+    internal bool Detach(VolumeScanKey key, VolumeScan scan)
     {
         lock (_gate)
         {

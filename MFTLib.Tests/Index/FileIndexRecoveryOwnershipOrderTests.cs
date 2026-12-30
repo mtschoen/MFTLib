@@ -192,7 +192,7 @@ public sealed class FileIndexRecoveryOwnershipOrderTests
         Assert.IsNull(index.Status.Watch.FailureMessage);
     }
 
-    static FileIndex.VolumeScan ScanOf(FileIndex index) => ((FileIndex.IndexView)typeof(FileIndex)
+    static VolumeScan ScanOf(FileIndex index) => ((IndexView)typeof(FileIndex)
         .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
         .GetValue(index)!).Scan;
 }

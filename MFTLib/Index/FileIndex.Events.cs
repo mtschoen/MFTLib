@@ -83,6 +83,6 @@ public sealed partial class FileIndex
     /// </summary>
     public event Action<WatchChange>? WatchChanged;
 
-    Action<FileChange>? ChangedSubscribers => Changed;
-    Action<WatchChange>? WatchChangedSubscribers => WatchChanged;
+    internal Action<FileChange>? ChangedSubscribers => Changed;
+    internal Action<WatchChange>? WatchChangedSubscribers => WatchChanged;
 }

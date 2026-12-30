@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>Owns a scan's canonical cache file and its sibling owner lock.</summary>
 internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot resolved, FileIndexOptions options,
-    FileIndex.IndexHooks hooks, string cacheDirectoryPath, Action<string> diagnostics)
+    IndexHooks hooks, string cacheDirectoryPath, Action<string> diagnostics)
 {
     // Leaf lock after the scan's lifecycle gate, write gate and StateLock; it guards only the owner handle.
     readonly Lock _ownerLock = new();
@@ -19,9 +19,9 @@ internal sealed partial class CanonicalCacheSlot(BlockStore store, ResolvedRoot 
     ///     The refusal of the last ownership attempt, as a value the block published without the slot keeps: a later
     ///     attempt overwrites the slot's own record. A root that cannot own a slot at all has no usable cache.
     /// </summary>
-    internal FileIndex.SlotRefusal DescribeRefusal() => CanOwnCanonicalSlot
-        ? new FileIndex.SlotRefusal(OwnershipRefusal, DirectoryFailure)
-        : new FileIndex.SlotRefusal(RootFailureKind.CacheDeclined, DirectoryFailure: null);
+    internal SlotRefusal DescribeRefusal() => CanOwnCanonicalSlot
+        ? new SlotRefusal(OwnershipRefusal, DirectoryFailure)
+        : new SlotRefusal(RootFailureKind.CacheDeclined, DirectoryFailure: null);
 
     internal enum CanonicalSlotOutcome
     {

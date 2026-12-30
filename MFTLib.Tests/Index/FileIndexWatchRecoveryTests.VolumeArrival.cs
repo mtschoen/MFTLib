@@ -16,7 +16,7 @@ public partial class FileIndexWatchRecoveryTests
     static async Task ExhaustRetriesWhileAbsentAsync(WatchHarness harness, CancellationToken token)
     {
         await FaultVolumeWhileAbsentAsync(harness, token);
-        foreach (var delay in FileIndex.VolumeScan.RecoveryRetryDelays)
+        foreach (var delay in VolumeScan.RecoveryRetryDelays)
         {
             await harness.Clock.WaitForPauseAsync(token).WaitAsync(token);
             harness.Clock.Advance(delay);
@@ -67,7 +67,7 @@ public partial class FileIndexWatchRecoveryTests
         Assert.AreSequenceEqual([WatchFaultKind.Volume], FaultKinds(harness, 'T'), "no premature Recovery fault");
 
         harness.SetVolumeAbsent('T', absent: false);
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(2, harness.ProductionCount('T') - producedBefore, "the pause still ends on its own deadline");
@@ -107,7 +107,7 @@ public partial class FileIndexWatchRecoveryTests
         using var harness = new WatchHarness('T');
         var producedBefore = harness.ProductionCount('T');
         await FaultVolumeWhileAbsentAsync(harness, Token);
-        var delays = FileIndex.VolumeScan.RecoveryRetryDelays;
+        var delays = VolumeScan.RecoveryRetryDelays;
         for (var retry = 0; retry < delays.Length; retry++)
         {
             await harness.Clock.WaitForPauseAsync(Token).WaitAsync(Token);
@@ -201,7 +201,7 @@ public partial class FileIndexWatchRecoveryTests
         harness.SetVolumeAbsent('T', absent: false);
 
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);
-        Assert.AreEqual(FileIndex.VolumeScan.RecoveryRetryDelays.Length + 1, harness.ProductionCount('T') - producedBefore);
+        Assert.AreEqual(VolumeScan.RecoveryRetryDelays.Length + 1, harness.ProductionCount('T') - producedBefore);
         Assert.AreEqual(1, harness.RecoveryCount('T'));
     }
 
@@ -349,7 +349,7 @@ public partial class FileIndexWatchRecoveryTests
 
         harness.SetVolumeAbsent('T', absent: false);
         harness.RaiseVolumeArrival();
-        harness.Clock.Advance(FileIndex.VolumeScan.RecoveryRetryDelays[0]);
+        harness.Clock.Advance(VolumeScan.RecoveryRetryDelays[0]);
         await harness.WaitForRecoveryAsync('T');
 
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('T').Watch.State);
