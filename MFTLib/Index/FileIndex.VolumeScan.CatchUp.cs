@@ -153,7 +153,9 @@ public sealed partial class FileIndex
                        "being scanned again.";
             }
 
-            var remedy = catchUpLoss.SizeThatWouldHaveRetained is { } size
+            // Windows keeps no larger journal, so a size above the limit leaves only the rescan.
+            var remedy = catchUpLoss.SizeThatWouldHaveRetained is { } size &&
+                         size <= UsnJournalSettings.RecommendedMaximumSizeCeilingBytes
                 ? $"Grow the volume's USN journal to at least {size} bytes (BrokerSession.GrowUsnJournalAsync), " +
                   "then call FileIndex.RescanAsync for this root."
                 : "Call FileIndex.RescanAsync for this root.";

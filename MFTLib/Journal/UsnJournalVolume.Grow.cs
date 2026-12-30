@@ -21,8 +21,9 @@ sealed partial class UsnJournalVolume
     ///     every journal consumer on the volume (Windows Search, backup agents, replication)
     ///     may still need. Without <paramref name="allowAboveMaximumRecommendedSize" />, a
     ///     requested <paramref name="maximumSize" /> above <see cref="QueryMaximumRecommendedSize" />
-    ///     (5 percent of the volume's total size queried at request
-    ///     time, rounded down to a multiple of 1 MiB) is clamped to that recommended cap and
+    ///     (the smaller of 4 GiB and 5 percent of the volume's total
+    ///     size queried at request time, rounded down to a multiple of 1 MiB)
+    ///     is clamped to that recommended cap and
     ///     reported as <see cref="UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended" />; with
     ///     <paramref name="allowAboveMaximumRecommendedSize" />, the full requested size is applied
     ///     and reported as <see cref="UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride" />.
@@ -191,7 +192,7 @@ sealed partial class UsnJournalVolume
                 $"Volume '{rootPath}' total size ({totalBytes} bytes) is too small to compute a positive USN journal cap.");
         }
 
-        return (long)alignedCapBytes;
+        return (long)Math.Min(alignedCapBytes, UsnJournalSettings.RecommendedMaximumSizeCeilingBytes);
     }
 
     const uint FsctlCreateUsnJournal = 0x000900E7;

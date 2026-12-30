@@ -225,6 +225,25 @@ public partial class FileIndexCatchUpLossTests
     }
 
     [TestMethod]
+    [DataRow(4L * 1024 * 1024 * 1024, true, DisplayName = "at the limit Windows keeps")]
+    [DataRow((4L * 1024 * 1024 * 1024) + 4096, false, DisplayName = "above the limit Windows keeps")]
+    public async Task CatchUpLost_RecoveryStopped_AdvisesGrowthOnlyUpToTheLimit(long retainedSize, bool advisesGrowth)
+    {
+        using var harness = new WatchHarness('T');
+        var loss = StandardCatchUpLoss('T') with { SizeThatWouldHaveRetained = retainedSize };
+        harness.ScriptScans('T', new WatchHarnessScan(loss), new WatchHarnessScan(loss), new WatchHarnessScan(loss));
+
+        var failure = await RootResultAssertions.FailureAsync<JournalCatchUpLostException>(
+            () => harness.IndexFor('T').RescanAsync(Token).WaitAsync(TestContext.CancellationToken));
+
+        Assert.AreEqual(advisesGrowth,
+            failure.Message.Contains($"at least {retainedSize} bytes (BrokerSession.GrowUsnJournalAsync)", StringComparison.Ordinal));
+        Assert.AreEqual(advisesGrowth, CapacityWordingPattern().IsMatch(failure.Message));
+        Assert.Contains("FileIndex.RescanAsync", failure.Message);
+        Assert.AreEqual(retainedSize, harness.RootFor('T').Watch.CheckpointLoss?.SizeThatWouldHaveRetained);
+    }
+
+    [TestMethod]
     public async Task CatchUpFailureNotProven_ScanFailsWithNoBlock_CountUnchangedNoReport()
     {
         using var harness = new WatchHarness('T');

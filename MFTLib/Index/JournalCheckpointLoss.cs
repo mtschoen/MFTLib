@@ -148,7 +148,8 @@ public sealed record JournalCheckpointLoss
     ///     rounded up to <see cref="UsnJournalSettings.AllocationDelta" />, plus one more allocation delta. The
     ///     margin follows NTFS's documented trimming behavior in CREATE_USN_JOURNAL_DATA and
     ///     USN_JOURNAL_DATA, not a live measurement. The library reports this size;
-    ///     the consumer owns the decision to grow the journal.
+    ///     the consumer owns the decision to grow the journal. Windows keeps no journal larger than 4 GiB,
+    ///     so a larger value is still reported as measured but no growth reaches it.
     ///     Null for <see cref="JournalCheckpointLossCause.JournalRecreated" /> and
     ///     <see cref="JournalCheckpointLossCause.JournalAdvanced" />, where no size would have helped,
     ///     and also null for <see cref="JournalCheckpointLossCause.CheckpointTrimmed" />

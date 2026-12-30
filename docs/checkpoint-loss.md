@@ -141,6 +141,9 @@ are reachable through `SyntheticNotifications.CreateJournalCheckpointLoss` and
 The method performs no I/O, growth or new arithmetic. It does not round again,
 clamp to the recommended cap or invent a larger target. The library reports the raw journal
 size that would have retained the checkpoint; the consumer owns the decision to grow.
+Windows keeps no journal larger than 4 GiB. A target above that still projects, but no
+growth reaches it, so offer only a rescan. The message of the `JournalCatchUpLostException`
+that stops automatic recovery advises growth only up to that limit.
 Query `UsnJournalSettings.QueryMaximumRecommendedSize(volume)` before elevation to inspect
 the volume's recommended cap, and pass the target struct to
 `BrokerSession.GrowUsnJournalAsync(volume, target, cancellationToken, allowAboveMaximumRecommendedSize)`.

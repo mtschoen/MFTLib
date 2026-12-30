@@ -8,18 +8,19 @@ public partial class UsnJournalSyntheticTests
     const long OneGiB = 1024L * 1024 * 1024;
 
     [TestMethod]
-    [DataRow(5 * OneGiB, false, 5 * OneGiB, DisplayName = "within the recommended cap")]
-    [DataRow(10 * OneGiB, false, 8 * OneGiB, DisplayName = "clamped to the recommended cap")]
-    [DataRow(10 * OneGiB, true, 10 * OneGiB, DisplayName = "above the cap by override")]
+    [DataRow(3 * OneGiB, false, 3 * OneGiB, 2 * OneGiB, DisplayName = "within the recommended cap")]
+    [DataRow(10 * OneGiB, false, 4 * OneGiB, 2 * OneGiB, DisplayName = "clamped to the recommended cap")]
+    [DataRow(10 * OneGiB, true, 10 * OneGiB, 4 * OneGiB, DisplayName = "above the cap by override")]
     public void GrowUsnJournal_ReadBackLargerThanBeforeButBelowAsked_ReportsGrewLessThanRequested(
         long requestedMaximumSize,
         bool allowAboveMaximumRecommendedSize,
-        long askedOfWindows)
+        long askedOfWindows,
+        long keptByWindows)
     {
         UseFakeHandle();
-        UseDiskSpace(160UL * OneGiB); // 5 percent is 8 GiB
+        UseDiskSpace(160UL * OneGiB); // 5 percent is 8 GiB, so the cap is 4 GiB
         long capturedMaximum = 0;
-        UseTwoQueriesAndCreate(OneGiB, 4UL * OneGiB, (maximum, _) => capturedMaximum = maximum, 0x4000000);
+        UseTwoQueriesAndCreate(OneGiB, (ulong)keptByWindows, (maximum, _) => capturedMaximum = maximum, 0x4000000);
 
         using var volume = MftVolume.Open('C');
         var result = volume.Journal.GrowUsnJournal(requestedMaximumSize, 0x4000000, allowAboveMaximumRecommendedSize);
@@ -27,8 +28,8 @@ public partial class UsnJournalSyntheticTests
         Assert.AreEqual(askedOfWindows, capturedMaximum);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewLessThanRequested, result.Outcome);
         Assert.AreEqual(requestedMaximumSize, result.RequestedMaximumSize);
-        Assert.AreEqual(8 * OneGiB, result.MaximumRecommendedSize);
-        Assert.AreEqual(4 * OneGiB, result.JournalSettings.MaximumSize);
+        Assert.AreEqual(4 * OneGiB, result.MaximumRecommendedSize);
+        Assert.AreEqual(keptByWindows, result.JournalSettings.MaximumSize);
     }
 
     [TestMethod]

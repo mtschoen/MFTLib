@@ -1488,12 +1488,12 @@ is skipped and is not a failure (B2). `VolumeKey.TryParse(string? text, out Volu
 
 **Revisit only if:** a concrete production consumer requirement needs in-place cache-tag mutation outside block creation and replacement rescans.
 
-## GrowUsnJournal exposes a soft 5% recommended cap with clamping, override, and classified outcomes
+## GrowUsnJournal exposes a soft recommended cap with clamping, override, and classified outcomes
 
 **Decision (owner rulings, 2026-11-10, [file-wizard issue 895](/schoen/file-wizard/issues/895) and [issue 936](/schoen/MFTLib/issues/936); broker name validation from 2026-10-27, [issue 778](/schoen/MFTLib/issues/778)):**
 `UsnJournalSettings.QueryMaximumRecommendedSize(VolumeKey volume)` queries the maximum recommended journal size for a volume without
-requiring elevation: 5% of the volume's total size (`totalBytes / 20`, with no fixed byte ceiling),
-rounded down to a multiple of 1 MiB (`1,048,576` bytes), read at request time through `GetDiskSpaceInformationW`
+requiring elevation: the smaller of 4 GiB (`4,294,967,296` bytes) and 5% of the volume's total size (`totalBytes / 20`,
+rounded down to a multiple of 1 MiB, `1,048,576` bytes), read at request time through `GetDiskSpaceInformationW`
 (`ActualTotalAllocationUnits * SectorsPerAllocationUnit * BytesPerSector`) with no caching and ignoring caller quota or
 free-space fields. A volume whose 1 MiB-aligned cap rounds down to zero throws `InvalidOperationException`. One policy
 implementation (`UsnJournalVolume.QueryMaximumRecommendedSize`) serves both the public query and `UsnJournalVolume.GrowUsnJournal`.
@@ -1540,28 +1540,33 @@ soft cap stays and why MFTLib can only observe the ceiling after the fact, as `U
 rule between 1 and 4 GiB is unmeasured.
 
 **Update (owner ruling 2026-12-22, [issue 1636](/schoen/MFTLib/issues/1636)):** on a 3,725 GB volume (Windows 11 build 26300) a
-request for about 5.1 GB was accepted and the journal read back 4 GiB, one observation that is not hard-coded as a limit.
+request for about 5.1 GB was accepted and the journal read back 4 GiB.
 Asked: "For MFTLib journal growth, should the library round each request up to a whole MiB before asking Windows and then report
 'grew less than requested' for any remaining shortfall?" The owner ruled: "Yes, round up then report (Recommended)". Reporting a
 grow that fell short as success is the same defect as silent clamping, and aligning the request removes the observed sub-MiB
 rounding as a source of shortfall, so no tolerance figure is needed.
 
-**Update (owner ruling 2026-12-22, [issue 1636](/schoen/MFTLib/issues/1636)):** asked: "remove the 8 GiB cap from MFTLib, keep
-the 5 percent bound, and have file-wizard remember per drive what a short grow kept?" The owner answered: "yes, remove the cap and
-learn per drive". The recommended cap is the 5% bound alone. MFTLib holds no per-drive or fixed journal ceiling and remembers
-nothing between calls; `UsnJournalGrowthResult.JournalSettings.MaximumSize` is what Windows kept, and the consumer decides what to
-remember from it.
+**Update (owner ruling 2026-12-29, [issue 1788](/schoen/MFTLib/issues/1788)):** "Let's include that link in the comments,
+and bring back the hard-coded cap (4GB this time not 8GB)". The recommended cap is the smaller of 4 GiB and the 5% bound.
+The 4 GiB figure is one named constant whose comment links
+[Keeping an Eye on Your NTFS Drives, Part II](https://jacobfilipp.com/MSJ/journal2.html) (Microsoft Systems Journal,
+October 1999: `MaximumSize` "is limited to 4GB"); Microsoft's current pages state no limit. Measured with
+`fsutil usn createjournal` on Windows build 26300, on throwaway NTFS volumes of 64, 500 and 4000 GB, for new journals and
+in-place grows: requests of 1024, 4095 and 4096 MiB were kept exactly, and 4097, 5120, 8192 and 43930 MiB all read back
+4,294,967,296 bytes with exit code 0. Other builds and cluster sizes are untested. The override bypasses the recommended
+cap and still rounds the size sent to Windows up to a whole MiB, and `UsnJournalGrowthResult.JournalSettings.MaximumSize`
+reports what Windows kept. MFTLib remembers nothing between calls.
 
-**Reason:** the consumer could not see the cap before elevating, and silent clamping or reporting a grow when Windows kept
-the old maximum would leave the tools misreporting the volume's journal state. No fixed byte ceiling fits every volume: a busy
-drive can need more than any chosen figure to retain one checkpoint gap, and what Windows will keep differs by volume and is only
-known from the read-back. UAC is not a security boundary so an in-request guard protects little, and the owner's standing position
-is that the tool gives the user the information and the levers and the user decides the size. Strict prefix-and-hex validation on
-pipe and section names remains so the broker does not connect to or map caller-supplied kernel object names outside MFTLib's own
+**Reason:** a recommendation above what Windows grants makes a consumer offer a size the volume never gets (5% of a 3.7 TB
+volume is about 186 GB). The consumer could not see the cap before elevating, and silent clamping or reporting a grow when
+Windows kept the old maximum would leave the tools misreporting the volume's journal state. UAC is not a security boundary
+so an in-request guard protects little, and the owner's standing position is that the tool gives the user the information
+and the levers and the user decides the size, which is why the override stays. Strict prefix-and-hex validation on pipe and
+section names remains so the broker does not connect to or map caller-supplied kernel object names outside MFTLib's own
 naming scheme.
 
-**Revisit only if:** Windows introduces a native volume query for a USN journal size limit or consumers need another
-growth outcome classification.
+**Revisit only if:** a Windows build keeps a journal above 4 GiB, Windows introduces a native volume query for a USN journal
+size limit, or consumers need another growth outcome classification.
 
 ## One root per FileIndex, and FileIndexSet for multi-index queries
 

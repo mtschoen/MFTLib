@@ -79,7 +79,8 @@ retention size and allocation delta when an eligible growth target exists. It re
 false for non-trimming losses, absent or nonpositive retention sizes, targets at or
 below the recorded maximum, or nonpositive allocation deltas. `loss.GrowthTargetRefusalReason`
 explains refusal and is null when a target exists. The library reports the raw size that
-would have retained the checkpoint; the consumer decides whether to grow.
+would have retained the checkpoint; the consumer decides whether to grow. Windows keeps no
+journal larger than 4 GiB, so when the target is above that, rescan without offering growth.
 Before elevating, a consumer can call `UsnJournalSettings.QueryMaximumRecommendedSize(loss.Volume)`
 to inspect the volume's recommended cap. After user consent, grow through
 `BrokerSession.GrowUsnJournalAsync(loss.Volume, target, cancellationToken, allowAboveMaximumRecommendedSize)`

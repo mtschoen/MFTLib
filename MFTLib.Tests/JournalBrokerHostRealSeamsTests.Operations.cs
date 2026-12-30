@@ -261,7 +261,7 @@ public partial class JournalBrokerHostRealSeamsTests
         Assert.AreEqual(6u, frame.RequestId);
         Assert.AreEqual(expectedOutcome, frame.Growth.Outcome);
         Assert.AreEqual(0x400000L, frame.Growth.RequestedMaximumSize);
-        Assert.AreEqual(5L * 1024 * 1024 * 1024, frame.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(4L * 1024 * 1024 * 1024, frame.Growth.MaximumRecommendedSize);
         Assert.AreEqual(postChangeMaximumBytes, frame.Growth.JournalSettings.MaximumSize);
         Assert.AreEqual(0x200000L, frame.Growth.JournalSettings.AllocationDelta);
         Assert.AreEqual(0x000900E7u, capturedIoctl, "FSCTL_CREATE_USN_JOURNAL");
@@ -278,15 +278,15 @@ public partial class JournalBrokerHostRealSeamsTests
         {
             diskSpaceInformation = new DiskSpaceInformation
             {
-                ActualTotalAllocationUnits = 100UL * 1024 * 1024 * 1024, // 5 GiB cap
+                ActualTotalAllocationUnits = 100UL * 1024 * 1024 * 1024, // 4 GiB cap
                 SectorsPerAllocationUnit = 1,
                 BytesPerSector = 1
             };
             return 0;
         };
-        const long fiveGiB = 5L * 1024 * 1024 * 1024;
-        const long clampedRequest = fiveGiB + 1;
-        const long overrideRequest = fiveGiB + 0x100000;
+        const long fourGiB = 4L * 1024 * 1024 * 1024;
+        const long clampedRequest = fourGiB + 1;
+        const long overrideRequest = fourGiB + 0x100000;
         var currentMaximum = 0x200000L;
         var createMaxima = new List<long>();
         var query = JournalQueryFake.Create(() =>
@@ -309,38 +309,38 @@ public partial class JournalBrokerHostRealSeamsTests
         };
         await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: JournalBrokerHost.CreateDefault(new FakeTimeProvider()));
 
-        // 1. Over cap without override: clamps to 5 GiB and reports GrewClampedToMaximumRecommended.
+        // 1. Over cap without override: clamps to 4 GiB and reports GrewClampedToMaximumRecommended.
         await harness.SendControlAsync(new GrowUsnJournalFrame(15, 'C', clampedRequest, 0x100000, false));
         var clampedReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
         Assert.AreEqual(15u, clampedReply.RequestId);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewClampedToMaximumRecommended, clampedReply.Growth.Outcome);
         Assert.AreEqual(clampedRequest, clampedReply.Growth.RequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, clampedReply.Growth.MaximumRecommendedSize);
-        Assert.AreEqual(fiveGiB, clampedReply.Growth.JournalSettings.MaximumSize);
-        Assert.AreSequenceEqual([fiveGiB], createMaxima);
+        Assert.AreEqual(fourGiB, clampedReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(fourGiB, clampedReply.Growth.JournalSettings.MaximumSize);
+        Assert.AreSequenceEqual([fourGiB], createMaxima);
 
-        // 2. Over cap again without override when already at the 5 GiB cap: no create IOCTL and AlreadyAtOrAboveTarget.
+        // 2. Over cap again without override when already at the 4 GiB cap: no create IOCTL and AlreadyAtOrAboveTarget.
         await harness.SendControlAsync(new GrowUsnJournalFrame(16, 'C', overrideRequest, 0x100000, false));
         var alreadyAtCapReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
         Assert.AreEqual(16u, alreadyAtCapReply.RequestId);
         Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, alreadyAtCapReply.Growth.Outcome);
         Assert.AreEqual(overrideRequest, alreadyAtCapReply.Growth.RequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, alreadyAtCapReply.Growth.MaximumRecommendedSize);
-        Assert.AreEqual(fiveGiB, alreadyAtCapReply.Growth.JournalSettings.MaximumSize);
-        Assert.AreSequenceEqual([fiveGiB], createMaxima, "Already-at-cap clamped request must not issue FSCTL_CREATE_USN_JOURNAL.");
+        Assert.AreEqual(fourGiB, alreadyAtCapReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(fourGiB, alreadyAtCapReply.Growth.JournalSettings.MaximumSize);
+        Assert.AreSequenceEqual([fourGiB], createMaxima, "Already-at-cap clamped request must not issue FSCTL_CREATE_USN_JOURNAL.");
 
-        // 3. Over cap with explicit override: applies the full requested size above 5 GiB.
+        // 3. Over cap with explicit override: applies the full requested size above 4 GiB.
         await harness.SendControlAsync(new GrowUsnJournalFrame(17, 'C', overrideRequest, 0x100000, AllowAboveMaximumRecommendedSize: true));
         var overrideReply = await harness.ReadControlAsync<UsnJournalGrowthResultFrame>();
 
         Assert.AreEqual(17u, overrideReply.RequestId);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAboveMaximumRecommendedByOverride, overrideReply.Growth.Outcome);
         Assert.AreEqual(overrideRequest, overrideReply.Growth.RequestedMaximumSize);
-        Assert.AreEqual(fiveGiB, overrideReply.Growth.MaximumRecommendedSize);
+        Assert.AreEqual(fourGiB, overrideReply.Growth.MaximumRecommendedSize);
         Assert.AreEqual(overrideRequest, overrideReply.Growth.JournalSettings.MaximumSize);
-        Assert.AreSequenceEqual([fiveGiB, overrideRequest], createMaxima);
+        Assert.AreSequenceEqual([fourGiB, overrideRequest], createMaxima);
     }
 
     [TestMethod]

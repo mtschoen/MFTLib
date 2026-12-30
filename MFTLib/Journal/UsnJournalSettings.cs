@@ -12,6 +12,13 @@ namespace MFTLib;
 /// </summary>
 public readonly record struct UsnJournalSettings
 {
+    // The largest journal Windows keeps. https://jacobfilipp.com/MSJ/journal2.html (Microsoft Systems
+    // Journal, October 1999, "Keeping an Eye on Your NTFS Drives, Part II") says MaximumSize "is limited
+    // to 4GB". Measured on Windows build 26300: requests of 1024, 4095 and 4096 MiB were kept exactly;
+    // 4097, 5120, 8192 and 43930 MiB all read back 4,294,967,296 bytes with exit code 0. Other builds and
+    // cluster sizes are untested.
+    internal const long RecommendedMaximumSizeCeilingBytes = 4L * 1024 * 1024 * 1024;
+
     /// <summary>The journal's configured maximum size in bytes, used by Windows as a trimming target.</summary>
     public required long MaximumSize { get; init; }
 
@@ -22,9 +29,9 @@ public readonly record struct UsnJournalSettings
 
     /// <summary>
     ///     Queries the largest <see cref="MaximumSize" /> in bytes that MFTLib recommends by default
-    ///     for <paramref name="volume" />: 5 percent of the volume's total size,
-    ///     rounded down to a multiple of 1 MiB, read from Windows at request time without requiring
-    ///     administrator rights.
+    ///     for <paramref name="volume" />: the smaller of 4 GiB and 5 percent of the volume's total size,
+    ///     rounded down to a multiple of 1 MiB. The size is read from Windows at request time without
+    ///     requiring administrator rights.
     /// </summary>
     /// <param name="volume">The NTFS volume to query.</param>
     /// <returns>The maximum recommended journal size in bytes before clamping.</returns>

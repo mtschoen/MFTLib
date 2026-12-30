@@ -48,11 +48,11 @@ public partial class UsnJournalSyntheticTests
 
     [TestMethod]
     [DataRow(40UL * 1024 * 1024 * 1024, 2L * 1024 * 1024 * 1024)]
-    [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024)]
-    [DataRow(160UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, 52_428L * 1024 * 1024)]
-    [DataRow(3725UL * 1024 * 1024 * 1024, 190_720L * 1024 * 1024)]
-    [DataRow(4096UL * 1024 * 1024 * 1024, 209_715L * 1024 * 1024)]
+    [DataRow((80UL * 1024 * 1024 * 1024) - (20UL * 1024 * 1024), 4095L * 1024 * 1024,
+        DisplayName = "5 percent is one MiB below 4 GiB")]
+    [DataRow(80UL * 1024 * 1024 * 1024, 4L * 1024 * 1024 * 1024, DisplayName = "5 percent is exactly 4 GiB")]
+    [DataRow(100UL * 1024 * 1024 * 1024, 4L * 1024 * 1024 * 1024, DisplayName = "4 GiB is below 5 percent")]
+    [DataRow(3725UL * 1024 * 1024 * 1024, 4L * 1024 * 1024 * 1024)]
     [DataRow(20UL * 1024 * 1024, 1024L * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, 1024L * 1024)]
     [DataRow(4_292_866_048UL, 204L * 1024 * 1024)]
@@ -104,7 +104,7 @@ public partial class UsnJournalSyntheticTests
         Assert.IsFalse(createCalled);
         Assert.AreEqual(UsnJournalGrowthOutcome.AlreadyAtOrAboveTarget, result.Outcome);
         Assert.AreEqual(requestedMaximumSize, result.RequestedMaximumSize);
-        Assert.AreEqual(5L * 1024 * 1024 * 1024, result.MaximumRecommendedSize);
+        Assert.AreEqual(4L * 1024 * 1024 * 1024, result.MaximumRecommendedSize);
         Assert.AreEqual(0x200000L, result.JournalSettings.MaximumSize);
         Assert.AreEqual(0x100000L, result.JournalSettings.AllocationDelta);
     }
@@ -139,7 +139,7 @@ public partial class UsnJournalSyntheticTests
         Assert.AreEqual(0x200000L, capturedDelta);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, result.Outcome);
         Assert.AreEqual(0x400000L, result.RequestedMaximumSize);
-        Assert.AreEqual(5L * 1024 * 1024 * 1024, result.MaximumRecommendedSize);
+        Assert.AreEqual(4L * 1024 * 1024 * 1024, result.MaximumRecommendedSize);
         Assert.AreEqual(0x400000L, result.JournalSettings.MaximumSize);
         Assert.AreEqual(0x200000L, result.JournalSettings.AllocationDelta);
     }
@@ -169,10 +169,9 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024, false)]
-    [DataRow(100UL * 1024 * 1024 * 1024, 5L * 1024 * 1024 * 1024, true)]
-    [DataRow(160UL * 1024 * 1024 * 1024, 8L * 1024 * 1024 * 1024, false)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, 52_428L * 1024 * 1024, false)]
+    [DataRow(100UL * 1024 * 1024 * 1024, 4L * 1024 * 1024 * 1024, false)]
+    [DataRow(100UL * 1024 * 1024 * 1024, 4L * 1024 * 1024 * 1024, true)]
+    [DataRow(60UL * 1024 * 1024 * 1024, 3L * 1024 * 1024 * 1024, false)]
     [DataRow((40UL * 1024 * 1024) - 1, 1024L * 1024, false)]
     [DataRow(4_292_866_048UL, 204L * 1024 * 1024, false)]
     public void GrowUsnJournal_AtExactCap_IssuesCreateAndReturnsSettings(
@@ -196,12 +195,11 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024)]
-    [DataRow(160UL * 1024 * 1024 * 1024, (8L * 1024 * 1024 * 1024) + 1, 8L * 1024 * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, (52_428L * 1024 * 1024) + 1, 52_428L * 1024 * 1024)]
+    [DataRow(100UL * 1024 * 1024 * 1024, (4L * 1024 * 1024 * 1024) + 1, 4L * 1024 * 1024 * 1024)]
+    [DataRow(60UL * 1024 * 1024 * 1024, (3L * 1024 * 1024 * 1024) + 1, 3L * 1024 * 1024 * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024)]
     [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024)]
-    [DataRow(1024UL * 1024 * 1024 * 1024, long.MaxValue, 52_428L * 1024 * 1024)]
+    [DataRow(1024UL * 1024 * 1024 * 1024, long.MaxValue, 4L * 1024 * 1024 * 1024)]
     public void GrowUsnJournal_AboveCapWithoutOverride_ClampsToCapAndReportsClampedOutcome(
         ulong volumeBytes,
         long requestedMaximumSize,
@@ -229,14 +227,14 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(5L * 1024 * 1024 * 1024)]
+    [DataRow(4L * 1024 * 1024 * 1024)]
     [DataRow(6L * 1024 * 1024 * 1024)]
     public void GrowUsnJournal_AboveCapWithoutOverride_WhenCurrentAtOrAboveCap_ReturnsAlreadyAtOrAboveTargetWithoutCreateIoctl(
         long currentMaximumBytes)
     {
         UseFakeHandle();
-        UseDiskSpace(100UL * 1024 * 1024 * 1024); // 5 GiB cap
-        const long expectedRecommendedBytes = 5L * 1024 * 1024 * 1024;
+        UseDiskSpace(100UL * 1024 * 1024 * 1024); // 4 GiB cap
+        const long expectedRecommendedBytes = 4L * 1024 * 1024 * 1024;
         const long requestedMaximumSize = expectedRecommendedBytes + (2L * 1024 * 1024 * 1024);
         var createCalls = 0;
         UseQueryAndCreate(
@@ -254,9 +252,9 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
-    [DataRow(100UL * 1024 * 1024 * 1024, (5L * 1024 * 1024 * 1024) + 1, 5L * 1024 * 1024 * 1024,
-        (5L * 1024 * 1024 * 1024) + (1024L * 1024))]
-    [DataRow(4096UL * 1024 * 1024 * 1024, (209_715L * 1024 * 1024) + 1, 209_715L * 1024 * 1024,
+    [DataRow(100UL * 1024 * 1024 * 1024, (4L * 1024 * 1024 * 1024) + 1, 4L * 1024 * 1024 * 1024,
+        (4L * 1024 * 1024 * 1024) + (1024L * 1024))]
+    [DataRow(4096UL * 1024 * 1024 * 1024, (209_715L * 1024 * 1024) + 1, 4L * 1024 * 1024 * 1024,
         209_716L * 1024 * 1024)]
     [DataRow((40UL * 1024 * 1024) - 1, (1024L * 1024) + 1, 1024L * 1024, 2L * 1024 * 1024)]
     [DataRow(4_292_866_048UL, (204L * 1024 * 1024) + 1, 204L * 1024 * 1024, 205L * 1024 * 1024)]
@@ -290,8 +288,8 @@ public partial class UsnJournalSyntheticTests
     [TestMethod]
     [DataRow(0x100000L, 0x200000L, 0x100000L, false)]
     [DataRow(0x200000L, 0x300000L, 0x100000L, false)]
-    [DataRow(0x100000L, (5L * 1024 * 1024 * 1024) + 1, 0x100000L, false)]
-    [DataRow(0x100000L, (5L * 1024 * 1024 * 1024) + 1, 0x100000L, true)]
+    [DataRow(0x100000L, (4L * 1024 * 1024 * 1024) + 1, 0x100000L, false)]
+    [DataRow(0x100000L, (4L * 1024 * 1024 * 1024) + 1, 0x100000L, true)]
     [DataRow(0x200000L, 0x400000L, 0x100000L, false)]
     public void GrowUsnJournal_ReadBackNotLargerThanBefore_ReturnsUnchangedAndKeptSettings(
         long preCallMaximumBytes,
@@ -300,8 +298,8 @@ public partial class UsnJournalSyntheticTests
         bool allowAboveMaximumRecommendedSize)
     {
         UseFakeHandle();
-        UseDiskSpace(100UL * 1024 * 1024 * 1024); // 5 GiB cap
-        const long recommendedBytes = 5L * 1024 * 1024 * 1024;
+        UseDiskSpace(100UL * 1024 * 1024 * 1024); // 4 GiB cap
+        const long recommendedBytes = 4L * 1024 * 1024 * 1024;
         var createCalls = 0;
         UseTwoQueriesAndCreate((ulong)preCallMaximumBytes, (ulong)postCallMaximumBytes, (_, _) => Interlocked.Increment(ref createCalls), 0x40000);
 
@@ -356,7 +354,7 @@ public partial class UsnJournalSyntheticTests
 
         Assert.AreEqual(2, diskSpaceQueries);
         Assert.AreEqual(UsnJournalGrowthOutcome.GrewAsRequested, second.Outcome);
-        Assert.AreEqual(5L * 1024 * 1024 * 1024, second.MaximumRecommendedSize);
+        Assert.AreEqual(4L * 1024 * 1024 * 1024, second.MaximumRecommendedSize);
         Assert.AreEqual(threeGiB, second.JournalSettings.MaximumSize);
     }
 
@@ -364,18 +362,19 @@ public partial class UsnJournalSyntheticTests
     public void GrowUsnJournal_IgnoresCallerQuotaAndAvailableSpaceFields()
     {
         UseFakeHandle();
-        // 100 GiB total volume (5 GiB cap), but caller quota and available space are only 1 KiB.
+        // 100 GiB total volume (4 GiB cap), but caller quota and available space are only 1 KiB.
         UseDiskSpace(100UL * 1024 * 1024 * 1024,
             callerTotalAllocationUnits: 1024,
             actualAvailableAllocationUnits: 1024,
             callerAvailableAllocationUnits: 1024);
-        const long fiveGiB = 5L * 1024 * 1024 * 1024;
-        UseTwoQueriesAndCreate(0x200000, fiveGiB, allocationDelta: 0x100000);
+        const long fourGiB = 4L * 1024 * 1024 * 1024;
+        UseTwoQueriesAndCreate(0x200000, fourGiB, allocationDelta: 0x100000);
 
         using var volume = MftVolume.Open('C');
-        var result = volume.Journal.GrowUsnJournal(fiveGiB, 0x100000, false);
+        var result = volume.Journal.GrowUsnJournal(fourGiB, 0x100000, false);
 
-        Assert.AreEqual(fiveGiB, result.JournalSettings.MaximumSize);
+        Assert.AreEqual(fourGiB, result.MaximumRecommendedSize);
+        Assert.AreEqual(fourGiB, result.JournalSettings.MaximumSize);
     }
 
     static DeviceIoControl CountedFailingIoctl(Action onCall) =>

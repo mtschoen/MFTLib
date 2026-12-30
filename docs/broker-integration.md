@@ -249,20 +249,25 @@ The snapshot, version and callback-reentrancy rules are in
 Read the root's `RootWatchStatus.CheckpointLoss` using
 [checkpoint loss](checkpoint-loss.md) and its [growth-target rules](checkpoint-loss.md#journal-growth-target).
 [Lost scan catch-up](broker-scan-tuning.md#lost-scan-catch-up) describes the tuning
-workflow. After the user chooses to grow the journal, use the session and rescan:
+workflow. If the target exceeds Windows' 4 GiB limit, rescan directly without querying the live
+journal settings or offering growth. For a target within the limit, the example assumes the user
+has consented to growth.
 
 ```csharp
+const long windowsJournalLimitBytes = 4L * 1024 * 1024 * 1024;
+
 if (index.Status.Watch.CheckpointLoss is { } loss && loss.TryGetGrowthTarget(out var target))
 {
-    var current = index.QueryUsnJournalSettings();
-    if (target.MaximumSize > current.MaximumSize)
+    if (target.MaximumSize <= windowsJournalLimitBytes &&
+        target.MaximumSize > index.QueryUsnJournalSettings().MaximumSize)
     {
         await session.GrowUsnJournalAsync(loss.Volume, target, cancellationToken);
-        var result = await index.RescanAsync(cancellationToken);
-        if (result.Exception is not null)
-        {
-            Console.Error.WriteLine($"Rescan {result.Root}: {result.Exception}");
-        }
+    }
+
+    var result = await index.RescanAsync(cancellationToken);
+    if (result.Exception is not null)
+    {
+        Console.Error.WriteLine($"Rescan {result.Root}: {result.Exception}");
     }
 }
 ```
