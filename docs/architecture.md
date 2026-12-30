@@ -180,27 +180,69 @@ single raw device-path formatter used by volume opens and NTFS sizing queries.
 
 Each `FileIndex` owns one `IndexView`. Eligible live MFT views with the same source instance,
 volume, serial, normalized cache directory and tag attach through `VolumeScanRegistry` to one
-`VolumeScan`. Walks, dumps and roots ineligible or missing at open own private scans. The scan owns
-the mapped block, `CanonicalCacheSlot`, production, watch/pump, recovery and checkpoint facts. Its
-`ScanContext` holds what those parts share: the inputs, the lifecycle/write/state gates, the closing
-signal, the attached views and the fan-out of diagnostics and progress to them. Its `BlockProduction`
-produces each unpublished block from the MFT or a walk and takes no gate or lock. Its `ScanBlock`
-owns the published block with its checkpoint facts, cache slot and retired predecessors, and is the
-only writer of that block: it applies journal batches, grows the block and makes the block's part of a
-commit, whose section `VolumeScan` holds. It takes the write gate only to
-begin a production and to apply a batch, never takes the lifecycle gate, and never calls the watch: a
-batch brings its own check of whether its watch still runs. Its `ScanWatch` runs the one watch over that
-block: start, pump, stop and catch-up, the derived state and the events. It takes the lifecycle gate only for a
-consumer start and never takes the write gate. The watch's `WatchRequests`
-records who wants the watch, which starts are pending and which fault each view has outstanding;
-`ScanWatch` calls it inside its own `StateLock` sections, and it takes no lock itself. The watch's `WatchRecovery` runs at most
-one automatic recovery, with its retry pauses and volume-arrival revival, and owns the recovery ticket, its phase and
-the arrival subscription. It takes the lifecycle gate for each attempt, never takes the write gate, and runs the
-scan's own rescan with that gate held. The slot owns the owner
-lock and the cache file operations, except the two renames that move a grown watch block into place,
-which stay in `ScanBlock`. Its handle lock
-comes after the lifecycle gate, write gate and `StateLock`; the handle lock's sections only read,
-set or dispose the owner handle, with diagnostics and hooks outside those sections.
+`VolumeScan`. Walks, dumps and roots ineligible or missing at open own private scans.
+
+A scan is seven classes. Each of their mutable fields has one owner, and another class changes it
+only through the owner's members. The caller of a member whose name ends in `Locked` holds the scan's
+`StateLock`.
+
+| Class | Job | Mutable state it owns |
+| --- | --- | --- |
+| `VolumeScan` | Runs the operations that replace the block (open, rescan, retry), commits their result, attaches views, reports status and closes the scan. | the settle run, the pending and running rescans and their drains, the teardown task |
+| `ScanContext` | Holds what the parts share: the inputs, the three locks, the closing signal, the attached views and the fan-out of diagnostics and progress to them. | the closing flag, the view list, the scan progress order |
+| `ScanBlock` | Owns the published block and is its only writer: journal batches, growth and the block's part of a commit. | the published block and its facts, the scan failure, the blockless state, the checkpoint report, the lost catch-up count, the production marker, the retired blocks, the last growth flush |
+| `BlockProduction` | Produces one unpublished block from the MFT or a walk. | none |
+| `ScanWatch` | Runs the one watch: start, pump, stop, catch-up, the derived state and the events. | the current and retiring watch instances, the instance numbering, the restart catch-up waiter, the refused start, the failure message, the retried lost catch-up, the noted state, fraction and version |
+| `WatchRequests` | Records who wants the watch, which starts are pending and which fault each view has outstanding. | the request map, the joinable start attempt, the per-view fault and drain records |
+| `WatchRecovery` | Runs at most one automatic recovery, with its retry pauses and volume-arrival revival. | the recovery ticket and its phase, the recovery completions, the recovery given up on an absent volume, the arrival subscription |
+
+The per-view records stay on `IndexView`, so a detached view stays collectable.
+`WatchRequests` is the only class that assigns them.
+
+Who calls whom:
+
+- `FileIndex` and its view call `VolumeScan` to open, rescan, report status and dispose, and
+  `ScanWatch` to start, stop, wait for catch-up, report watch capability, deliver changes and
+  withdraw a departing view. Root queries read `ScanBlock`'s blockless state, and a direct journal
+  apply (test access) calls `ScanBlock.ApplyBatchAsync`.
+- `VolumeScan` calls `BlockProduction`, `ScanBlock` and `ScanWatch`. It never calls
+  `WatchRequests` or `WatchRecovery`.
+- `ScanWatch` constructs `WatchRequests` and `WatchRecovery` and is their only caller. It calls
+  `ScanBlock` to apply a batch, to record a live-watch checkpoint loss and to read the block.
+- `WatchRecovery` calls back into `ScanWatch`, and runs the scan's own rescan through a delegate
+  that `VolumeScan` passes to `ScanWatch`.
+- `ScanBlock` never calls the watch. A batch brings its own check of whether its watch still runs,
+  and its own delivery for changes applied before a growth parks.
+- `BlockProduction` calls none of the other classes except `ScanContext`.
+
+One `RecoveryTicket` passes between three of them: `WatchRecovery` creates it, `VolumeScan` marks
+on it that the rescan produced no block, and `ScanWatch` retargets it at the commit and marks a
+restart failure it has already reported.
+
+Who takes what:
+
+| Class | `LifecycleGate` | `WriteGate` | `StateLock` |
+| --- | --- | --- | --- |
+| `VolumeScan` | open, rescan, close | attach, commit, close | yes |
+| `ScanBlock` | never | begin production, apply a batch | yes |
+| `ScanWatch` | consumer start | never | yes |
+| `WatchRecovery` | each recovery attempt | never | yes |
+| `WatchRequests` | never | never | the caller holds it |
+| `ScanContext` | never | never | view list only |
+| `BlockProduction` | never | never | none of its own |
+
+The order is `LifecycleGate`, then `WriteGate` or a view's `DeliveryLock`, then `StateLock`.
+`WriteGate` and `DeliveryLock` are never held together, and no gate or `DeliveryLock` is taken
+while `StateLock` is held. `DeliveryLock` is private to `IndexView`.
+[Watch lifetime](watch-lifetime.md) says which steps each acquisition covers.
+
+`CanonicalCacheSlot` is shared by two of the classes. `VolumeScan` creates it and uses it at open,
+to take or give back ownership around a rescan, and at close. `ScanBlock` uses it to begin and
+abandon a production, to grow the block and to give up ownership when a root's scan leaves it with
+no block. The slot owns the owner lock and the cache file operations, except the two renames that
+move a grown watch block into place, which stay in `ScanBlock`. Its handle lock comes after the
+lifecycle gate, write gate and `StateLock`; the handle lock's sections only read, set or dispose the
+owner handle, with diagnostics and hooks outside those sections.
 
 Each view owns its resolved root, RootBlock handle, borrow counter, disposal token, watch request,
 outstanding fault and event-delivery gates. A RootBlock reaches one MappedBlock and its view's

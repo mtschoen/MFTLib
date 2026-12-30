@@ -1,11 +1,16 @@
 # Watch lifetime
 
-Eligible views with one share key attach to one VolumeScan. The scan owns watch readiness, its pump, catch-up,
-checkpoint facts and recovery; each IndexView owns its request, outstanding fault and delivery gates. The scan's
-`ScanWatch` runs the watch: start, pump, stop, catch-up, derived state and events. Its
-`WatchRequests` records every view's request, the pending starts and the outstanding faults under the state lock, and is
-the only writer of the per-view fault and drain records, which stay on the view. Its `WatchRecovery` owns the
-recovery ticket, its phase and the volume-arrival subscription, under the same lock. Walks and dumps own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
+Eligible views with one share key attach to one `VolumeScan`; walks and dumps own private scans.
+Three classes of the scan hold the watch. `ScanWatch` runs it: start, pump, stop, catch-up, derived
+state and events. `WatchRequests` records every view's request, the pending starts and the
+outstanding faults, and is the only writer of the per-view fault and drain records, which stay on the
+view. `WatchRecovery` runs the automatic recovery and owns its ticket, its phase and the
+volume-arrival subscription. All three keep their state under the scan's `StateLock`. The pump writes
+the block only through `ScanBlock`, which owns the checkpoint facts; `VolumeScan` runs the rescan a
+recovery asks for, through `BlockProduction` and the same commit as any scan. Each `IndexView` owns
+its delivery lock. See [scan and view ownership](architecture.md#scan-and-view-ownership) for all
+seven classes and what each takes, and [volume scan sharing](api-decisions.md#volume-scan-sharing)
+for the key and open/close rules.
 
 Manual RescanAsync calls join the pending request until it takes the lifecycle gate. A call after that point queues
 the next production: at most one runs and one is pending. Caller cancellation or view disposal ends only that wait;
@@ -244,7 +249,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
     - **Runtime state machine**: each FileIndex has one IndexView attached to a VolumeScan; each actual watch start creates
       a distinct `WatchInstance` with its own generation, cancellation sources, handle, pump,
       catch-up slot, armed block, fault, and `Drained` task. `Current` holds at most one instance,
-      and `Retiring` holds its predecessor until teardown finishes. A pump applies a batch only
+      and `_retiring` holds its predecessor until teardown finishes. A pump applies a batch only
       while it is running and unfaulted. Such an instance is always the current one and its armed block the
       published one, because a commit retires it in the section that replaces the block. A fault, with its
       checkpoint report and recovery ticket, and a cleanup check the instance's identity, so a retiring pump
@@ -407,14 +412,32 @@ Automatic recovery is one ticket per scan and does not join manual requests.
 
       `FileIndex.ReleaseResidentPages` unlocks resident pages without changing content, and the view binding,
       deleted-child links and name ordinal lookups are managed caches, not block writes.
-    - **Lock order**: the order is the lifecycle gate, the write gate, then
-      `StateLock`. No gate is acquired while `StateLock` is held; disposal takes the lifecycle gate and then the
-      write gate. Production holds the lifecycle gate; it takes the write gate only briefly before producing, to find the
-      superseded block, rename the canonical file aside and set the production marker, and holds neither the write gate
-      nor `StateLock` while it produces; publication takes the write gate and commits the block,
-      status, and scan outcome under `StateLock`, retiring a healthy watch in that same
+    - **Lock order**: the order is the lifecycle gate, then the write gate or a view's `DeliveryLock`,
+      then `StateLock`. No gate is acquired while `StateLock` is held, and the write gate and a
+      `DeliveryLock` are never held together. Below `StateLock` are the leaf locks of the cache
+      slot's owner handle, `MappedBlock` and `VolumeArrivalSignal`.
+        - The lifecycle gate is taken by `VolumeScan` for the open's settle, a rescan and close, by
+          `ScanWatch` for a consumer start, and by `WatchRecovery` for each attempt. A rescan's and a
+          recovery's restart run under the gate their operation already holds.
+        - The write gate is taken by `VolumeScan` to attach a view, to commit and to close, and by
+          `ScanBlock` to begin a production and to apply a batch.
+        - `ScanContext` takes `StateLock` to read or change the view list. `WatchRequests` takes no
+          lock; `ScanWatch` calls it with `StateLock` held. `BlockProduction` takes none of the
+          three.
+      Disposal of the scan takes the lifecycle gate and then the write gate. Production holds the
+      lifecycle gate; it takes the write gate only briefly before producing, to find the
+      superseded block, rename the canonical file aside and set the production marker, and holds
+      neither the write gate nor `StateLock` while it produces; `VolumeScan` publication takes the
+      write gate and commits the block, status, and scan outcome under `StateLock`, calling
+      `ScanBlock` for the block's part and `ScanWatch` to retire a healthy watch in that same
       section. After releasing both `StateLock` and the write gate, it requests stop and awaits
-      `Drained` for the watch being retired or its already-retiring predecessor, holding only the lifecycle gate.
+      `Drained` for the watch being retired or its already-retiring predecessor, holding only the
+      lifecycle gate. Waiting for a task must not close a cycle with these locks: the commit clears
+      the production marker before it drains the old pump, which can be parked on it; a start and a
+      rescan wait for a pump while holding the lifecycle gate, so a pump never takes it and only
+      starts a recovery without awaiting it; a recovery releases the gate before it waits for a
+      consumer start it yields to; and close drains the watch, the recoveries and the rescans before
+      it takes the gates.
       `Changed` and `WatchChanged` run with no
       write gate and no `StateLock`; pumps hold no gate when raising either. Starts, rescans and recoveries
       can raise `WatchChanged` while holding the lifecycle gate; `CatchUpLost` and `RescanRestart` always are, after

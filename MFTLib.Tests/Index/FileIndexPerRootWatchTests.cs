@@ -12,7 +12,7 @@ namespace MFTLib.Tests.Index;
 ///     disposal during a start cancels the source's start; R4: a rescan holds the root's
 ///     lifecycle gate through production) are pinned with <see cref="TestGate" /> holds rather
 ///     than timing. Ordered across files: this one covers start, stop, the pump and faults;
-///     <c>FileIndexPerDriveWatchTests.Lifecycle.cs</c> covers retirement, rescan, disposal,
+///     <c>FileIndexPerRootWatchTests.Lifecycle.cs</c> covers retirement, rescan, disposal,
 ///     handle ownership, and catch-up waits.
 /// </summary>
 [TestClass]
