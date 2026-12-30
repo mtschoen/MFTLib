@@ -29,9 +29,9 @@ public sealed partial class FileIndex
 
         /// <summary>
         ///     Subscribes to volume arrivals for the running recovery, outside the state lock since the
-        ///     platform registration is a system call. A failed registration is reported to
-        ///     <see cref="FileIndexOptions.Diagnostics" />, and the recovery then retries on its schedule
-        ///     only.
+        ///     platform registration is a system call. A failed registration is reported to every
+        ///     attached view's <see cref="FileIndexOptions.Diagnostics" />, and the recovery then retries on
+        ///     its schedule only.
         /// </summary>
         void SubscribeToVolumeArrivals()
         {
@@ -50,7 +50,7 @@ public sealed partial class FileIndex
             }
             catch (Win32Exception failure)
             {
-                DiagnosticsReport.Send(Options.Diagnostics,
+                DiagnosticsReport.Send(Diagnostics,
                     $"Root {Root}: volume arrival notifications are unavailable ({failure.Message}); automatic recovery retries on its schedule only.");
                 return;
             }

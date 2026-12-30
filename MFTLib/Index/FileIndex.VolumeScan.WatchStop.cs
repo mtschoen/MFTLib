@@ -29,7 +29,7 @@ public sealed partial class FileIndex
                 }
 
                 ObjectDisposedException.ThrowIf(IsClosing, typeof(FileIndex));
-                _requests.Remove(view);
+                var withdrew = _requests.Remove(view);
                 outstandingFault = TakeOutstandingFaultLocked(view);
                 if (AnyRequestLocked)
                 {
@@ -45,7 +45,20 @@ public sealed partial class FileIndex
                 CancelRestartPendingWaiterLocked();
                 ClearRecoveryLocked();
                 retired = RetireCurrentLocked();
-                drain = retired?.Drained ?? _retiring?.Drained;
+                var draining = retired ?? _retiring;
+                drain = draining?.Drained;
+                if (withdrew)
+                {
+                    view.StopDrainGeneration = draining?.Generation;
+                }
+
+                // This stop already has the fault it returns; one more from the drain would outlive it or be
+                // returned a second time by an overlapping stop.
+                if (outstandingFault is not null)
+                {
+                    view.StopDrainGeneration = null;
+                }
+
                 view.WithdrawalDrain = drain;
                 NoteWatchChangeLocked();
             }

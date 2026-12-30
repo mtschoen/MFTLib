@@ -63,8 +63,19 @@ public sealed partial class FileIndex
         internal bool OpenCompleted { get; private set; }
         internal void CompleteOpenLocked() => OpenCompleted = true;
         internal Task? WithdrawalDrain { get; set; }
+        /// <summary>
+        ///     The generation of the watch this view's last-request stop drains, whose late subscriber fault that
+        ///     stop returns although the request is already withdrawn. Generations are never reused, so a value
+        ///     left behind matches no later watch. Guarded by the scan's state lock.
+        /// </summary>
+        internal long? StopDrainGeneration { get; set; }
         internal Exception? OutstandingFault { get; set; }
         internal long? OutstandingFaultGeneration { get; set; }
+        /// <summary>
+        ///     The last watch generation whose subscriber fault this view was told of. Kept here rather than on the
+        ///     watch, which outlives a disposed view and must not hold it. Guarded by the scan's state lock.
+        /// </summary>
+        internal long? AnnouncedSubscriberFaultGeneration { get; set; }
         bool _isDisposed;
         internal bool IsDisposed => Volatile.Read(ref _isDisposed);
         internal void MarkDisposedLocked() => Volatile.Write(ref _isDisposed, true);

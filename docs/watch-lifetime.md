@@ -138,8 +138,8 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       revival, and wins over a revived recovery as over any other. A start refused over an unresumable
       checkpoint leaves the revival in place. A root has at most one recovery,
       and an arrival during it only wakes its pauses, so repeated arrivals never overlap recoveries.
-      A platform that refuses the registration is reported once per recovery to
-      `FileIndexOptions.Diagnostics`, and recovery then retries on its schedule only.
+      A platform that refuses the registration is reported once per recovery to every attached
+      view's `FileIndexOptions.Diagnostics` (equal sinks once), and recovery then retries on its schedule only.
       A rescan keeps a healthy watch and its pending catch-up waits attached throughout
       production. Failed or cancelled production leaves them untouched; retirement cancels
       pending waits when the replacement commits. From that commit until the replacement
@@ -201,7 +201,14 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       a `Subscriber` fault reaches only the view whose `Changed` handler threw. That fault takes a version like any other event, so the other views
       read the advanced version in `Status` and see a gap in their events. Each view receives each of its events
       exactly once, in strictly increasing version order; a gap is always another view's subscriber fault.
-      Outstanding faults are recorded only on the views requesting the watch, in the section that notes the event.
+      Outstanding faults are recorded only on the views requesting the watch, in the section that notes the event, with
+      two exceptions for `Subscriber` faults. The event is announced once per watch generation per view, but every later
+      throw is still recorded when the view requests the watch and holds no outstanding fault, so a request that joins a
+      watch the view already threw on returns its own fault from its stop. And a stop that withdrew the last request
+      still returns its own view's subscriber fault raised while the watch it retired drains, unless it already took
+      one: a throw on each side of that stop is returned once and leaves none outstanding. A subscriber fault on a view
+      that neither requests the watch nor waits in such a stop is an event only, so a later start and stop of that view
+      never return it.
     - **Noting and delivering events**: every section that changes an
       input of `GetWatchStateLocked` or `GetCatchUpFractionLocked` (start registration, a start whose source threw or its
       caller cancelled, a refused start, catch-up, pump fault settlement, recovery revived and
@@ -258,8 +265,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the fault it recovered from when its restarted watch reaches `CaughtUp`: no view retains that fault afterwards,
       so a later stop succeeds, while a stop before then still returns it once as Failed. Outstanding faults are recorded under the state lock at
       settlement, and the fault's event is delivered outside it. Each view retains the first outstanding fault of a watch generation;
-      a later generation's fault or RescanRestart replaces it. Subscriber faults stay on the throwing view, once per
-      watch generation per view. A rescan retains its retired watch's subscriber fault through draining and replacement
+      a later generation's fault or RescanRestart replaces it. Subscriber faults stay on the throwing view, announced once per
+      watch generation per view; the view records the generation it was last told of, so a running watch holds no
+      reference to a view that detached. A rescan retains its retired watch's subscriber fault through draining and replacement
       startup until stop consumes it, a superseding consumer start clears it, or RescanRestart replaces it.
       A fresh consumer start supersedes a
       recovery and discards the faulted instance's outstanding fault. If a restart itself failed

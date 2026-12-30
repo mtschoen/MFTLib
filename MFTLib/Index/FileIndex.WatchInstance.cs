@@ -44,8 +44,6 @@ public sealed partial class FileIndex
 
         public WatchInstanceState State = WatchInstanceState.Starting;
 
-        public HashSet<IndexView> SubscriberFaultAnnounced { get; } = [];
-
         /// <summary>
         ///     The fault that ended this instance's pump, set under the state lock at settlement. A
         ///     recovery that restarts the root resolves it once the restarted watch catches up.

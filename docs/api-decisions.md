@@ -386,8 +386,9 @@ retires and drains the watch and prevents rescan/recovery restart. Changed reach
 previous change path matches `RootPathMatcher.TryMatch`; a block-root view receives every change.
 WatchChanged reaches every attached view in version order, faults included, except that a Subscriber fault reaches
 only the throwing view, once per watch generation per view. Volume, Apply, Channel, Recovery, RescanRestart and
-CatchUpLost faults are recorded as outstanding on the views requesting the watch at settlement. Outstanding faults are per view; a superseding consumer start clears the prior
-instance's copies, while a refused start preserves them.
+CatchUpLost faults are recorded as outstanding on the views requesting the watch at settlement; a Subscriber fault is
+recorded on the throwing view only while it requests the watch or its stop is draining it. Outstanding faults are per
+view; a superseding consumer start clears the prior instance's copies, while a refused start preserves them.
 
 Manual rescans have at most one running and one pending production. Calls join the pending production until it takes
 the lifecycle gate; later calls queue another, so no caller receives a production started before its call. Cancelling

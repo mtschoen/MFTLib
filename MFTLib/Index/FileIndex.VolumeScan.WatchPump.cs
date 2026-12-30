@@ -131,21 +131,30 @@ public sealed partial class FileIndex
         }
 
         /// <summary>
-        ///     Announces a subscriber fault once per instance and keeps the first as the instance's
-        ///     outstanding fault, unless one is already held. The root keeps watching. A delayed fault
-        ///     from a watch retired during rescan publication is also retained for stop handoff.
+        ///     Announces a subscriber fault to the throwing view, once per instance. The root keeps watching.
+        ///     Announced or not, the fault is also kept as the view's outstanding fault, unless it already holds
+        ///     one, while the view requests the watch (a delayed fault from a watch a rescan retired included) or
+        ///     while its stop drains this instance. A view that only receives changes has no stop to return it to.
         /// </summary>
         void AnnounceSubscriberFault(WatchInstance instance, IndexView view, Exception exception)
         {
             bool first;
             lock (StateLock)
             {
-                first = !instance.SubscriberFaultAnnounced.Contains(view) &&
-                        (ReferenceEquals(Current, instance) || instance.State == WatchInstanceState.Retiring);
+                if (!ReferenceEquals(Current, instance) && instance.State != WatchInstanceState.Retiring)
+                {
+                    return;
+                }
+
+                if (IsRequestedLocked(view) || view.StopDrainGeneration == instance.Generation)
+                {
+                    RecordViewFaultLocked(view, instance, exception);
+                }
+
+                first = view.AnnouncedSubscriberFaultGeneration != instance.Generation;
                 if (first)
                 {
-                    instance.SubscriberFaultAnnounced.Add(view);
-                    RecordViewFaultLocked(view, instance, exception);
+                    view.AnnouncedSubscriberFaultGeneration = instance.Generation;
                     NoteSubscriberFaultLocked(view, new WatchFault(WatchFaultKind.Subscriber, Volume, exception));
                 }
             }
