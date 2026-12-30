@@ -11,9 +11,12 @@ internal sealed partial class VolumeScan
     /// </summary>
     TaskCompletionSource? _productionMarker;
 
-    /// <summary>What a scan set up before producing: where it writes, and what it renamed aside.</summary>
+    /// <summary>What a scan set up before producing, which <see cref="AbandonProduction" /> undoes.</summary>
+    /// <param name="Target">Where the scan writes.</param>
+    /// <param name="Retired">The canonical file it renamed aside, or null when it renamed none.</param>
+    /// <param name="TookOwnerLock">Whether this attempt took the canonical slot's owner lock, rather than finding it held.</param>
     readonly record struct ProductionStart(CanonicalCacheSlot.ScanBlockTarget Target,
-        CanonicalCacheSlot.RetiredCanonicalFile? Retired);
+        CanonicalCacheSlot.RetiredCanonicalFile? Retired, bool TookOwnerLock);
 
     /// <summary>
     ///     Takes the write gate briefly to find the block a scan supersedes (the root's published block, or
@@ -22,8 +25,10 @@ internal sealed partial class VolumeScan
     ///     file moves.
     /// </summary>
     /// <param name="ownsCanonicalSlot">Whether the scan writes the canonical slot.</param>
+    /// <param name="tookOwnerLock">Whether this attempt took the slot's owner lock, which giving up then releases.</param>
     /// <param name="cancellationToken">Ends the wait for the write gate; nothing has moved yet then.</param>
-    async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, CancellationToken cancellationToken)
+    async Task<ProductionStart> BeginProductionAsync(bool ownsCanonicalSlot, bool tookOwnerLock,
+        CancellationToken cancellationToken)
     {
         await Context.WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -41,7 +46,7 @@ internal sealed partial class VolumeScan
                 _productionMarker ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
 
-            return new ProductionStart(target, retired);
+            return new ProductionStart(target, retired, tookOwnerLock);
         }
         finally
         {
@@ -62,24 +67,34 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
-    ///     Ends a production that published nothing: restores or discards what the scan left
-    ///     (<paramref name="cleanUp" />) and then releases canonical ownership when
-    ///     <paramref name="releaseCanonicalOwnership" /> is true and clears the production marker, so a parked
-    ///     growth resumes only once the canonical file is back. Unlike setting the marker, clearing it does not
-    ///     take the write gate: no growth runs while the marker is set, so the restore cannot race one, and a
-    ///     scan cancelled at the publication gate must clean up without waiting for that gate.
+    ///     Ends a production that published nothing. Without a <paramref name="producedBlock" /> the scan left at
+    ///     most a partial file, so its target is discarded. A produced block was never published, so it owns no
+    ///     references: its mapping is closed directly, and only then is the renamed-aside file restored, over
+    ///     the produced file. With nothing renamed aside, a complete canonical file stays in the slot. Then
+    ///     releases the owner lock when this attempt took it and clears the production marker, so a parked growth
+    ///     resumes only once the canonical file is back. Unlike setting the marker, clearing it does not take the
+    ///     write gate: no growth runs while the marker is set, so the restore cannot race one, and a scan
+    ///     cancelled at the publication gate must clean up without waiting for that gate.
     /// </summary>
-    void EndUnpublishedProduction(Action cleanUp, bool releaseCanonicalOwnership)
+    void AbandonProduction(ProductionStart start, BlockFile? producedBlock)
     {
+        producedBlock?.Dispose();
         try
         {
-            cleanUp();
+            if (producedBlock is null)
+            {
+                _cacheSlot.DiscardUnproducedTarget(start.Target, start.Retired);
+            }
+            else
+            {
+                _cacheSlot.RestoreRetiredFile(start.Retired);
+            }
         }
         finally
         {
             lock (Context.StateLock)
             {
-                if (releaseCanonicalOwnership)
+                if (start.TookOwnerLock)
                 {
                     _cacheSlot.ReleaseCanonicalOwnership();
                 }

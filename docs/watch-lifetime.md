@@ -97,7 +97,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replacement commit in that window wins, and the fault is dropped with the watch. A start in that window does not
       join the ended watch: it waits for the fault to settle and the watch to drain, then runs its own attempt.
       Automatic recovery yields the lifecycle gate to an admitted start with a waiter unless the published checkpoint
-      is unresumable or the fault that queued recovery proved a `LiveWatch` checkpoint loss. It rechecks eligibility
+      is unresumable or its `LiveWatch` checkpoint loss is proven. It rechecks eligibility
       if every caller cancels before the start takes the gate, and is superseded
       when a consumer start registers after draining the ended watch. A check that throws reports no loss and changes
       nothing else about the fault. The fault,
@@ -242,9 +242,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       a distinct `WatchInstance` with its own generation, cancellation sources, handle, pump,
       catch-up slot, armed block, fault, and `Drained` task. `Current` holds at most one instance,
       and `Retiring` holds its predecessor until teardown finishes. A pump applies a batch only
-      while it is still the current running instance armed against the published block; every
-      completion, fault, checkpoint report, recovery ticket, and cleanup performs the same
-      identity check, so a retiring pump cannot change its successor's block or state.
+      while it is running and unfaulted. Such an instance is always the current one and its armed block the
+      published one, because a commit retires it in the section that replaces the block. A fault, with its
+      checkpoint report and recovery ticket, and a cleanup check the instance's identity, so a retiring pump
+      cannot change its successor's block or state.
       Start linearizes when the returned handle is published and the instance becomes running;
       stop linearizes when the view leaves the request map and the instance becomes retiring; rescan
       and recovery linearize when the replacement block is committed; disposal linearizes when
@@ -364,9 +365,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       the first skipped record, after that batch's `Changed` delivery and with no gate or lock held. The exception is
       the cause: the growth's `IOException` or `UnauthorizedAccessException`, or an `InvalidOperationException`
       naming the region and its clamp or the out-of-range record. Under `StateLock` the pump claims the lineage's
-      notification and notes the event only while its watch is still the root's running watch and the
-      lineage it skipped on is still the published one; a rescan that published a replacement meanwhile (for example
-      while the batch's `Changed` handlers ran) suppresses it, and a growth, which keeps the lineage, does not.
+      notification and notes the event only while its watch is still the root's running watch, which
+      is armed on the lineage it skipped on; a rescan that published a replacement meanwhile (for example
+      while the batch's `Changed` handlers ran) retired that watch and suppresses it, and a growth, which keeps the
+      lineage, does not.
       Delivery runs outside the lock, to every attached view;
       no view records it as an outstanding fault, so a stop never returns it as Failed, `IsRecovering` is false, no
       recovery starts and `State` stays as it was. `RootBlockStatus.IsCapacityExhausted` reads true. A

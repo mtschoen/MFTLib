@@ -16,8 +16,7 @@ internal sealed partial class VolumeScan
             throw rejection;
         }
 
-        WatchInstance? retired;
-        Task? drain;
+        WatchHandoff handoff;
         Exception? outstandingFault;
         lock (Context.StateLock)
         {
@@ -38,16 +37,10 @@ internal sealed partial class VolumeScan
                 }
                 return true;
             }
-            _consumerStart = null;
-            _refusedStartFault = null;
-            CancelRestartPendingWaiterLocked();
-            ClearRecoveryLocked();
-            retired = RetireCurrentLocked();
-            var draining = retired ?? _retiring;
-            drain = draining?.Drained;
+            handoff = WithdrawEveryRequestLocked();
             if (withdrew)
             {
-                view.StopDrainGeneration = draining?.Generation;
+                view.StopDrainGeneration = (handoff.Retired ?? _retiring)?.Generation;
             }
 
             // This stop already has the fault it returns; one more from the drain would outlive it or be
@@ -57,16 +50,11 @@ internal sealed partial class VolumeScan
                 view.StopDrainGeneration = null;
             }
 
-            view.WithdrawalDrain = drain;
-            NoteWatchChangeLocked();
+            view.WithdrawalDrain = handoff.Drained;
         }
 
         await RaiseWatchChangesOffCallerAsync().ConfigureAwait(false);
-        retired?.RequestStop();
-        if (drain is not null)
-        {
-            await FileIndex.AwaitQueuedAsync(drain, cancellationToken).ConfigureAwait(false);
-        }
+        await FileIndex.AwaitQueuedAsync(handoff.DrainAsync(), cancellationToken).ConfigureAwait(false);
 
         lock (Context.StateLock)
         {

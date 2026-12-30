@@ -39,15 +39,14 @@ internal sealed partial class VolumeScan
         var cacheSlot = _cacheSlot;
         var heldOwnerLock = cacheSlot.HoldsCanonicalOwnership();
         var takesCanonicalSlot = operation.TakesCanonicalSlot();
-        var releaseCanonicalOwnership = takesCanonicalSlot && !heldOwnerLock;
-        CanonicalCacheSlot.ScanBlockTarget target;
-        CanonicalCacheSlot.RetiredCanonicalFile? retired;
+        var tookOwnerLock = takesCanonicalSlot && !heldOwnerLock;
+        ProductionStart start;
         try
         {
-            (target, retired) = await BeginProductionAsync(takesCanonicalSlot, cancellationToken)
+            start = await BeginProductionAsync(takesCanonicalSlot, tookOwnerLock, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch when (releaseCanonicalOwnership)
+        catch when (tookOwnerLock)
         {
             // Failed or cancelled before production started: give back the owner lock this attempt
             // took, so the slot is not held for a block that stays private.
@@ -62,21 +61,19 @@ internal sealed partial class VolumeScan
         ScanOutcome produced;
         try
         {
-            produced = await _production.ProduceAsync(target,
-                cacheSlot.DescribeCacheLocation(target.OwnsCanonicalSlot), GrowthMinimum(), cancellationToken)
+            produced = await _production.ProduceAsync(start.Target,
+                cacheSlot.DescribeCacheLocation(start.Target.OwnsCanonicalSlot), GrowthMinimum(), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
         {
-            EndUnpublishedProduction(() => cacheSlot.DiscardUnproducedTarget(target, retired),
-                releaseCanonicalOwnership);
+            AbandonProduction(start, producedBlock: null);
             throw;
         }
 
         if (produced.Produced is not { } fresh)
         {
-            EndUnpublishedProduction(() => cacheSlot.DiscardUnproducedTarget(target, retired),
-                releaseCanonicalOwnership);
+            AbandonProduction(start, producedBlock: null);
             RecordOutcome(produced.WithCheckpointLoss(openingReport));
             return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
         }
@@ -90,9 +87,7 @@ internal sealed partial class VolumeScan
         }
         catch
         {
-            // Never published, so it owns no references; its mapping is closed directly.
-            fresh.Block.Dispose();
-            EndUnpublishedProduction(() => cacheSlot.RestoreRetiredFile(retired), releaseCanonicalOwnership);
+            AbandonProduction(start, fresh.Block);
             throw;
         }
 

@@ -14,12 +14,10 @@ internal sealed class RecoveryTicket
     readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly CancellationTokenRegistration _disposalLink;
 
-    public RecoveryTicket(WatchInstance failedInstance, RootBlock failedBlock, bool hasProvenCheckpointLoss,
-        CancellationToken disposalToken)
+    public RecoveryTicket(WatchInstance failedInstance, RootBlock failedBlock, CancellationToken disposalToken)
     {
         FailedInstance = failedInstance;
         FailedBlock = failedBlock;
-        HasProvenCheckpointLoss = hasProvenCheckpointLoss;
 
         // Linked by hand, as WatchInstance links its start: the link is removed when the
         // recovery ends without disposing the source, which disposal may still be cancelling.
@@ -35,9 +33,6 @@ internal sealed class RecoveryTicket
     ///     publication from external activity. Written under the state lock.
     /// </summary>
     public RootBlock FailedBlock { get; set; }
-
-    /// <summary>Whether the fault that queued this recovery proved a live-watch checkpoint loss.</summary>
-    public bool HasProvenCheckpointLoss { get; }
 
     /// <summary>Cancelled by the index's disposal; never disposed.</summary>
     public CancellationTokenSource Cancellation { get; } = new();

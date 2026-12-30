@@ -41,7 +41,7 @@ internal sealed partial class VolumeScan
             RaiseWatchChanges();
             await handoff.DrainAsync().ConfigureAwait(false);
             await recoveries.ConfigureAwait(false);
-            await DrainRescansAsync().ConfigureAwait(false);
+            await DrainRescansAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await Context.LifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             Context.Hooks.LifecycleGatesTakenForDisposal?.Invoke();
             await Context.WriteGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);

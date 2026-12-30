@@ -172,7 +172,7 @@ internal sealed partial class VolumeScan
 
         lock (Context.StateLock)
         {
-            if (!IsCurrentWatchOverItsBlockLocked(instance) || !instance.IsHealthyRunning ||
+            if (!instance.IsHealthyRunning ||
                 GetWatchStateLocked() != WatchState.CatchingUp ||
                 (instance.CatchUpFraction is { } previous && fraction <= previous))
             {
@@ -192,7 +192,7 @@ internal sealed partial class VolumeScan
     {
         lock (Context.StateLock)
         {
-            if (ReferenceEquals(Current, instance) && instance.IsHealthyRunning)
+            if (instance.IsHealthyRunning)
             {
                 instance.CatchUp.Complete();
                 if (_recoveryPhase == RecoveryState.RecoveredAwaitingCatchUp)
@@ -280,8 +280,9 @@ internal sealed partial class VolumeScan
                     return;
                 }
 
-                if (loss is not null && _published is { } published &&
-                    ReferenceEquals(published.Block, instance.ArmedBlock))
+                // Current and not faulted yet, so the published block is still the one it was armed on
+                // (see WatchInstance.IsHealthyRunning).
+                if (loss is not null && _published is { } published)
                 {
                     _checkpointLoss = loss;
                     _published = published with { HasProvenLiveWatchLoss = true };
@@ -297,9 +298,9 @@ internal sealed partial class VolumeScan
                     _recoveryPhase = RecoveryState.None;
                     reported = recovers ? fault with { Kind = WatchFaultKind.Recovery } : fault;
                 }
-                else if (recovers && IsRecoveryEligibleLocked(instance, instance.ArmedBlock))
+                else if (recovers)
                 {
-                    recovery = InstallRecoveryLocked(instance, instance.ArmedBlock, hasProvenCheckpointLoss: loss is not null);
+                    recovery = InstallRecoveryLocked(instance, instance.ArmedBlock);
                 }
 
                 RecordFaultLocked(reported);

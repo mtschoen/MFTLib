@@ -38,7 +38,7 @@ internal sealed partial class VolumeScan
             IReadOnlyList<RoutedChanges> routed;
             try
             {
-                if (instance is not null && !IsRunningWatchOverItsBlock(instance))
+                if (instance is not null && !IsRunningWatch(instance))
                 {
                     return JournalApplication.Nothing;
                 }
@@ -107,12 +107,11 @@ internal sealed partial class VolumeScan
     /// <summary>A record skipped because no growth could store it: the lineage it was skipped on and why.</summary>
     internal sealed record CapacityExhaustion(MappedBlock Lineage, Exception Cause);
 
-    bool IsRunningWatchOverItsBlock(WatchInstance instance)
+    bool IsRunningWatch(WatchInstance instance)
     {
         lock (Context.StateLock)
         {
-            return instance.IsHealthyRunning &&
-                   IsCurrentWatchOverItsBlockLocked(instance);
+            return instance.IsHealthyRunning;
         }
     }
 }

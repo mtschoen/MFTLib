@@ -9,7 +9,7 @@ internal sealed partial class VolumeScan
     ///     instance and the block it owned, which a volume arrival revalidates before it revives
     ///     the recovery.
     /// </summary>
-    sealed record AbsentRecovery(WatchInstance FailedInstance, RootBlock FailedBlock, bool HasProvenCheckpointLoss);
+    sealed record AbsentRecovery(WatchInstance FailedInstance, RootBlock FailedBlock);
 
     /// <summary>
     ///     The root's recovery that gave up on an absent volume, until an arrival revives it or a
@@ -102,7 +102,7 @@ internal sealed partial class VolumeScan
             return null;
         }
 
-        var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock, absent.HasProvenCheckpointLoss);
+        var revived = InstallRecoveryLocked(absent.FailedInstance, absent.FailedBlock);
         NoteWatchChangeLocked();
         return revived;
     }

@@ -20,8 +20,8 @@ internal sealed partial class VolumeScan
     ///     point-in-time fact about a journal that keeps moving, which is all it claims to be.
     ///     It runs before the fault is settled, so the fault's one event is noted with the loss already
     ///     recorded, whichever thread delivers it. The settlement records the loss only while
-    ///     <paramref name="instance" /> is still the root's current watch and the block it was armed from is still this root's block, so a rescan
-    ///     that swapped the block in the meantime, and cleared the reports that explained the old
+    ///     <paramref name="instance" /> is still the root's current watch, whose armed block is then
+    ///     still published, so a rescan that swapped the block in the meantime, and cleared the reports that explained the old
     ///     one with it, is not undone by this, and neither is a newer watch.
     ///     <para>
     ///         What this deliberately does not do is clear a report it did not produce. A root

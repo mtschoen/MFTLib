@@ -34,11 +34,11 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
-    ///     The eligibility every recovery admission shares: the index is not closing, the watch is still
-    ///     requested, <paramref name="instance" /> is still the root's current watch and its catch-up slot
-    ///     faulted, and <paramref name="block" /> is still the root's MFT-backed block. The block is the
-    ///     caller's: a fault settlement passes the block the instance was armed from, while revalidation and revival pass
-    ///     the block the recovery owns, which its own publication retargets. Each caller adds its own guards.
+    ///     The eligibility the revalidation and the revival of a recovery share: the index is not closing, the
+    ///     watch is still requested, <paramref name="instance" /> is still the root's current watch and its
+    ///     catch-up slot faulted, and <paramref name="block" />, the block the recovery owns, which its own
+    ///     publication retargets, is still the root's MFT-backed block. Each caller adds its own guards. A
+    ///     fault settlement needs no such check: it runs over the current watch and the block it was armed on.
     ///     The caller holds <see cref="ScanContext.StateLock" />.
     /// </summary>
     bool IsRecoveryEligibleLocked(WatchInstance instance, RootBlock block) =>
@@ -51,9 +51,9 @@ internal sealed partial class VolumeScan
     ///     for. The caller holds <see cref="ScanContext.StateLock" />, notes the change in the same section, and starts
     ///     the recovery once it has released the lock.
     /// </summary>
-    RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block, bool hasProvenCheckpointLoss)
+    RecoveryTicket InstallRecoveryLocked(WatchInstance instance, RootBlock block)
     {
-        var ticket = new RecoveryTicket(instance, block, hasProvenCheckpointLoss, Context.ClosingToken);
+        var ticket = new RecoveryTicket(instance, block, Context.ClosingToken);
         Recovery = ticket;
         _recoveryPhase = RecoveryState.Recovering;
         _recoveryCompletions.Add(ticket.Completion);
@@ -244,7 +244,7 @@ internal sealed partial class VolumeScan
     ///     still the root's, its instance is still the root's current faulted watch, the block
     ///     that instance was armed from is still published, the watch is still requested, and the
     ///     index is not being disposed. An eligible recovery yields to an awaited consumer start
-    ///     unless the published checkpoint is unresumable or the failed watch proved checkpoint loss.
+    ///     unless the published checkpoint is unresumable or its live-watch loss is proven.
     /// </summary>
     (bool Eligible, Task? PendingConsumerStart) RevalidateRecovery(RecoveryTicket ticket)
     {
@@ -257,7 +257,8 @@ internal sealed partial class VolumeScan
             {
                 return (false, null);
             }
-            return (true, !HasUnresumableCheckpointLocked && !ticket.HasProvenCheckpointLoss &&
+            return (true, !HasUnresumableCheckpointLocked &&
+                _published is not { HasProvenLiveWatchLoss: true } &&
                 _consumerStart is { } start && IsAwaitedLocked(start)
                 ? start.Task
                 : null);
@@ -325,8 +326,7 @@ internal sealed partial class VolumeScan
                     arrivalPending = ticket.RescanProducerFailed && ticket.TryTakeArrival();
                     if (gaveUpOnAbsentVolume || arrivalPending)
                     {
-                        _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock,
-                            ticket.HasProvenCheckpointLoss);
+                        _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock);
                     }
                 }
                 NoteWatchChangeLocked(reported);

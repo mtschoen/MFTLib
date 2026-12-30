@@ -72,6 +72,13 @@ internal sealed class WatchInstance
     public bool HasPumpEnded { get; set; }
 
     /// <summary>A running instance whose pump has not ended. Read under the state lock.</summary>
+    /// <remarks>
+    ///     A running, unfaulted instance is its root's <see cref="VolumeScan.Current" /> one, and the block it was
+    ///     armed on is the published one, so no caller checks either beside this. Only the current instance starts
+    ///     running, retiring it leaves this state, and a commit retires it in the state-lock section that replaces
+    ///     the block. Between the end of its pump and the settlement of its fault the same holds while the
+    ///     instance is still current.
+    /// </remarks>
     public bool IsHealthyRunning => State == WatchInstanceState.Running && !IsFaulted && !HasPumpEnded;
 
     /// <summary>

@@ -11,7 +11,6 @@ internal sealed partial class VolumeScan
     sealed class RescanRequest : IDisposable
     {
         internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Drained { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal CancellationTokenSource Abandoned { get; } = new();
         internal int Waiters { get; set; }
         internal int CleanupWaiters { get; set; }
@@ -81,7 +80,7 @@ internal sealed partial class VolumeScan
             if (_pendingRescan is null)
             {
                 _pendingRescan = new RescanRequest();
-                _rescanDrains.Add(_pendingRescan.Drained.Task);
+                _rescanDrains.Add(_pendingRescan.Completion.Task);
                 var created = _pendingRescan;
                 _ = Task.Run(() => RunRescanAsync(created), CancellationToken.None);
             }
@@ -114,7 +113,8 @@ internal sealed partial class VolumeScan
             {
                 // The final caller owns cancellation cleanup. Other callers end their own waits
                 // independently; the final one observes canonical restoration and post-commit restart.
-                await request.Drained.Task.ConfigureAwait(false);
+                // A failure reaches a caller through its own wait above, never through this one.
+                await request.Completion.Task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
             if (lastCleanup)
             {
@@ -162,6 +162,7 @@ internal sealed partial class VolumeScan
 
         lock (Context.StateLock)
         {
+            _rescanDrains.Remove(request.Completion.Task);
             if (failure is null)
             {
                 request.Completion.TrySetResult();
@@ -170,11 +171,10 @@ internal sealed partial class VolumeScan
             {
                 request.Completion.TrySetException(failure);
             }
-            _rescanDrains.Remove(request.Drained.Task);
-            request.Drained.TrySetResult();
         }
     }
 
+    /// <summary>Ends when every admitted rescan has; it faults with a failed one, which is its callers' to report.</summary>
     Task DrainRescansAsync()
     {
         lock (Context.StateLock)
