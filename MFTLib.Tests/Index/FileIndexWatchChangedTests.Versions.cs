@@ -24,8 +24,8 @@ public partial class FileIndexWatchChangedTests
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
         var caughtUp = Task.WhenAll(
-            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
-            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source));
         await volume.StartWatchingAsync(Token);
         await source.StartWatchingAsync(Token);
         await caughtUp.WaitAsync(Token);
@@ -62,8 +62,8 @@ public partial class FileIndexWatchChangedTests
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         await using var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
         var caughtUp = Task.WhenAll(
-            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
-            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source));
         await volume.StartWatchingAsync(Token);
         await caughtUp.WaitAsync(Token);
         Assert.IsFalse(source.Status.Watch.IsRequested);
@@ -97,8 +97,8 @@ public partial class FileIndexWatchChangedTests
         await using var volume = await fixture.OpenAsync(fixture.Volume, Token);
         var source = await fixture.OpenAsync(RootKey.FromDirectory(fixture.SourcePath), Token);
         var caughtUp = Task.WhenAll(
-            WatchStateRecorder.CaughtUpDeliveredAsync(volume, fixture.Volume.Letter),
-            WatchStateRecorder.CaughtUpDeliveredAsync(source, fixture.Volume.Letter));
+            WatchStateRecorder.CaughtUpDeliveredAsync(volume),
+            WatchStateRecorder.CaughtUpDeliveredAsync(source));
         await source.StartWatchingAsync(Token);
         await caughtUp.WaitAsync(Token);
         var recorder = new WatchStateRecorder(source);
