@@ -1,7 +1,15 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+/// <summary>
+///     Produces one unpublished block from the MFT or a walk. It takes no gate and no lock: what it needs from the
+///     published block, its caller reads first and passes in.
+/// </summary>
+internal sealed partial class BlockProduction(ScanContext context)
 {
+    ScanContext Context { get; } = context;
+
+    ulong ExpectedScanShape => ScanShape.For(Context.Resolved, Context.Options);
+
     /// <summary>
     ///     Picks the producer for one root's scan and returns what it produced, keyed by nothing:
     ///     the finished block with its access-denied count and its lost catch-up, or no block and
@@ -11,7 +19,8 @@ internal sealed partial class VolumeScan
     ///     the backing its target gives the block.
     /// </summary>
     async Task<ScanOutcome> ProduceRootBlockCoreAsync(string blockPath,
-        bool deleteOnClose, CacheLocation? cacheLocation, CancellationToken cancellationToken)
+        bool deleteOnClose, CacheLocation? cacheLocation, BlockCapacities minimumCapacities,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -20,7 +29,8 @@ internal sealed partial class VolumeScan
                 using var walkLease = await WalkLimit.EnterAsync(cancellationToken).ConfigureAwait(false);
                 // ReSharper disable once AccessToDisposedClosure
                 var scannedBlock = await Task
-                    .Run(() => CreateAndPopulateBlock(blockPath, deleteOnClose, walkLease, cancellationToken),
+                    .Run(() => CreateAndPopulateBlock(blockPath, deleteOnClose, walkLease, minimumCapacities,
+                            cancellationToken),
                         cancellationToken)
                     .ConfigureAwait(false);
                 return ScanOutcome.Published(scannedBlock,
@@ -40,7 +50,8 @@ internal sealed partial class VolumeScan
             }
 
             var producer = source.Producer;
-            var produced = await RunMftProducerAsync(blockPath, deleteOnClose, producer, cancellationToken)
+            var produced = await RunMftProducerAsync(blockPath, deleteOnClose, producer, minimumCapacities,
+                    cancellationToken)
                 .ConfigureAwait(false);
             return ScanOutcome.Published(produced.Block,
                 new PublishedBlockFacts(BlockOrigin.ProducedByScan, cacheLocation, produced.SkippedRecordCount),
@@ -69,7 +80,7 @@ internal sealed partial class VolumeScan
             $"Root {Context.Root} failed without a failure message.", failure);
 
     /// <summary>The failed outcome of an attempt the MFT could not serve because of a volume fact or a missing source.</summary>
-    ScanOutcome DescribeUnavailable(MftUnavailableReason reason) => ScanOutcome.Failed(
+    internal ScanOutcome DescribeUnavailable(MftUnavailableReason reason) => ScanOutcome.Failed(
         RootFailureKind.MftUnavailable,
         reason switch
         {
@@ -86,12 +97,13 @@ internal sealed partial class VolumeScan
     /// <summary>
     ///     Runs the MFT producer for one volume and checks its finished block before anything adopts
     ///     it. The returned header contains the durable pre-scan cursor, independently validated
-    ///     by the producer. <see cref="DescribeLocked" /> derives
+    ///     by the producer. <see cref="VolumeScan.DescribeLocked" /> derives
     ///     <see cref="RootBlockStatus.IsCapacityExhausted" /> from the header's own
     ///     <see cref="BlockFlags.CapacityExhausted" /> flag, which the producer sets on the block directly.
     /// </summary>
     async Task<MftBlockProduceResult> RunMftProducerAsync(string blockPath,
-        bool deleteOnClose, MftBlockProducer producer, CancellationToken cancellationToken)
+        bool deleteOnClose, MftBlockProducer producer, BlockCapacities minimumCapacities,
+        CancellationToken cancellationToken)
     {
         var request = new MftBlockProduceRequest
         {
@@ -100,25 +112,16 @@ internal sealed partial class VolumeScan
             BlockPath = blockPath,
             DeleteOnClose = deleteOnClose,
             Store = Context.Store,
-            MinimumCapacities = GrowthMinimumLocked(),
+            MinimumCapacities = minimumCapacities,
             Progress = Context,
             CacheTag = Context.Options.CacheTag,
-            ScanShape = _cacheSlot.ExpectedScanShape,
+            ScanShape = ExpectedScanShape,
             Diagnostics = Context.Diagnostics
         };
 
         var produceResult = await producer(request, cancellationToken).ConfigureAwait(false);
-        ValidateProducedBlock(produceResult, request);
+        MftBlockProduceRequest.ValidateProducedBlock(produceResult, request);
         return produceResult;
-    }
-
-    /// <summary>Derives the replacement's regional minima from the adopted block under the state lock.</summary>
-    BlockCapacities GrowthMinimumLocked()
-    {
-        lock (Context.StateLock)
-        {
-            return Block is null ? default : BlockLayout.GrowthMinimum(in Block.Block.Header);
-        }
     }
 
     /// <summary>
@@ -133,11 +136,11 @@ internal sealed partial class VolumeScan
     ///     only its exhausted regions double, and no directory is read twice.
     /// </summary>
     BlockFile CreateAndPopulateBlock(string blockPath, bool deleteOnClose,
-        WalkLimit.Lease walkLease, CancellationToken cancellationToken)
+        WalkLimit.Lease walkLease, BlockCapacities minimumCapacities, CancellationToken cancellationToken)
     {
         var capacities = BlockLayout.PlanCapacities(
             WalkProducer.EstimateRowCount(Context.Resolved.RootDirectory, Context.DirectorySource),
-            GrowthMinimumLocked());
+            minimumCapacities);
 
         cancellationToken.ThrowIfCancellationRequested();
         using var growth = new WalkBlockGrowth(this, blockPath, deleteOnClose, capacities);
@@ -175,52 +178,6 @@ internal sealed partial class VolumeScan
             DeleteOnClose = deleteOnClose,
             Diagnostics = Context.Diagnostics,
             CacheTag = Context.Options.CacheTag,
-            ScanShape = _cacheSlot.ExpectedScanShape
+            ScanShape = ExpectedScanShape
         });
-
-    /// <summary>
-    ///     The one place the generic block checks run for every producer; a failing block is disposed and its file
-    ///     deleted before the exception propagates.
-    /// </summary>
-    internal static void ValidateProducedBlock(MftBlockProduceResult result, MftBlockProduceRequest request)
-    {
-        try
-        {
-            var header = result.Block.Header;
-            if (header.RowCount == 0)
-            {
-                throw new InvalidOperationException("Block RowCount must be greater than zero.");
-            }
-
-            var validation = BlockHeader.Validate(in header, request.VolumeSerial, result.Block.Length);
-            if (validation is not null)
-            {
-                throw new InvalidOperationException($"Block validation failed: {validation}.");
-            }
-
-            if (header.ProducerKind != ProducerKind.Mft)
-            {
-                throw new InvalidOperationException("Block ProducerKind must be Mft.");
-            }
-
-            if (header.CacheTag != request.CacheTag)
-            {
-                throw new InvalidOperationException(
-                    $"The MFT producer's block carries cache tag {header.CacheTag}, but the request requires {request.CacheTag}.");
-            }
-
-            if (header.ScanShape != request.ScanShape)
-            {
-                throw new InvalidOperationException(FormattableString.Invariant(
-                    $"The MFT producer's block carries scan shape {header.ScanShape:X16}, but the request requires {request.ScanShape:X16}."));
-            }
-        }
-        catch (Exception exception)
-        {
-            result.Block.Dispose();
-            request.Store.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
-                $"the MFT producer's returned block failed validation: {exception.Message}");
-            throw;
-        }
-    }
 }

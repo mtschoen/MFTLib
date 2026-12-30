@@ -50,6 +50,18 @@ internal sealed partial class VolumeScan
     }
 
     /// <summary>
+    ///     Derives the replacement's regional minima from the adopted block under the state lock. Read before
+    ///     producing: the production marker already parks growth, and a walk block never takes journal writes.
+    /// </summary>
+    BlockCapacities GrowthMinimum()
+    {
+        lock (Context.StateLock)
+        {
+            return Block is null ? default : BlockLayout.GrowthMinimum(in Block.Block.Header);
+        }
+    }
+
+    /// <summary>
     ///     Ends a production that published nothing: restores or discards what the scan left
     ///     (<paramref name="cleanUp" />) and then releases canonical ownership when
     ///     <paramref name="releaseCanonicalOwnership" /> is true and clears the production marker, so a parked

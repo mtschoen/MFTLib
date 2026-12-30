@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class BlockProduction
 {
     /// <summary>
     ///     Produces one root's block through <see cref="ProduceRootBlockCoreAsync" /> and ends the
@@ -8,16 +8,17 @@ internal sealed partial class VolumeScan
     ///     <see cref="FileIndexOptions.ScanProgress" />, after the producer's last sample, whether the
     ///     scan produced a block, failed, or was cancelled. Every scan entry point (open, catch-up
     ///     retry, rescan) goes through here, so each scan reports its own.
+    ///     <paramref name="minimumCapacities" /> are the regional minima from the block being replaced.
     /// </summary>
-    async Task<ScanOutcome> ProduceRootBlockAsync(string blockPath, bool deleteOnClose,
-        CacheLocation? cacheLocation, CancellationToken cancellationToken)
+    internal async Task<ScanOutcome> ProduceAsync(CanonicalCacheSlot.ScanBlockTarget target,
+        CacheLocation? cacheLocation, BlockCapacities minimumCapacities, CancellationToken cancellationToken)
     {
         var outcome = IndexScanOutcome.Failed;
         uint rowsWritten = 0;
         try
         {
-            var produced = await ProduceRootBlockCoreAsync(blockPath, deleteOnClose, cacheLocation,
-                cancellationToken).ConfigureAwait(false);
+            var produced = await ProduceRootBlockCoreAsync(target.Path, target.DeleteOnClose, cacheLocation,
+                minimumCapacities, cancellationToken).ConfigureAwait(false);
             if (produced.Block is { } block)
             {
                 outcome = IndexScanOutcome.Succeeded;

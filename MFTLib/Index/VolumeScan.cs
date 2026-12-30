@@ -54,6 +54,7 @@ internal enum RecoveryState
 internal sealed partial class VolumeScan : IAsyncDisposable
 {
     readonly CanonicalCacheSlot _cacheSlot;
+    readonly BlockProduction _production;
 
     internal VolumeScan(VolumeScanCreation creation, VolumeScanKey? key = null, Task? previousClosed = null)
     {
@@ -62,6 +63,7 @@ internal sealed partial class VolumeScan : IAsyncDisposable
         Context = new ScanContext(creation);
         _cacheSlot = new CanonicalCacheSlot(Context.Store, Context.Resolved, Context.Options, Context.Hooks,
             creation.CacheDirectoryPath, Context.Diagnostics);
+        _production = new BlockProduction(Context);
     }
 
     /// <summary>The inputs, locks, closing signal and attached views that every part of this scan shares.</summary>

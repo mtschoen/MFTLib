@@ -19,7 +19,7 @@ internal sealed partial class VolumeScan
         if (Context.Resolved is
             { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: MftUnavailableReason.PlatformWithoutMft })
         {
-            SettleWithoutBlock(DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
+            SettleWithoutBlock(_production.DescribeUnavailable(MftUnavailableReason.PlatformWithoutMft));
             return;
         }
 
@@ -31,7 +31,7 @@ internal sealed partial class VolumeScan
 
         if (Context.Resolved is { Kind.ProducerKind: ProducerKind.Mft, MftUnavailable: { } ineligible })
         {
-            SettleWithoutBlock(DescribeUnavailable(ineligible));
+            SettleWithoutBlock(_production.DescribeUnavailable(ineligible));
             return;
         }
 
@@ -98,7 +98,7 @@ internal sealed partial class VolumeScan
         // would already have been adopted above.
         if (Context.Resolved.Kind.ProducerKind == ProducerKind.Mft && Context.Options.MftSource is null)
         {
-            RecordOutcome(DescribeUnavailable(MftUnavailableReason.NoMftSource)
+            RecordOutcome(_production.DescribeUnavailable(MftUnavailableReason.NoMftSource)
                 .WithCheckpointLoss(warmStart.CheckpointLoss));
             return;
         }

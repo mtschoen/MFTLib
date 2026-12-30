@@ -1,17 +1,17 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class BlockProduction
 {
     /// <summary>
     ///     Owns the walk block while a walk fills it. <see cref="Grow" /> replaces an exhausted
     ///     block with one whose exhausted regions have grown, holding the same rows; disposal releases
     ///     whatever block is current unless <see cref="Release" /> handed it to the caller.
     /// </summary>
-    sealed class WalkBlockGrowth(VolumeScan runtime, string blockPath, bool deleteOnClose,
+    sealed class WalkBlockGrowth(BlockProduction production, string blockPath, bool deleteOnClose,
         BlockCapacities capacities) : IDisposable
     {
         BlockCapacities _capacities = capacities;
-        BlockFile? _block = runtime.CreateWalkBlock(blockPath, deleteOnClose, capacities);
+        BlockFile? _block = production.CreateWalkBlock(blockPath, deleteOnClose, capacities);
 
         public BlockFile Block => _block ?? throw new ObjectDisposedException(nameof(WalkBlockGrowth));
 
@@ -33,7 +33,7 @@ internal sealed partial class VolumeScan
             }
 
             var replacementPath = $"{blockPath}{(deleteOnClose ? ".grown-" : ".growing-")}{Guid.NewGuid():N}";
-            var replacement = runtime.CreateWalkBlock(replacementPath, deleteOnClose, next);
+            var replacement = production.CreateWalkBlock(replacementPath, deleteOnClose, next);
             var rowCount = exhausted.Block.RowCount;
             try
             {
@@ -50,8 +50,8 @@ internal sealed partial class VolumeScan
                 Dispose();
                 if (!deleteOnClose)
                 {
-                    runtime.Context.Store.Delete(blockPath);
-                    runtime.Context.Store.Move(replacementPath, blockPath);
+                    production.Context.Store.Delete(blockPath);
+                    production.Context.Store.Move(replacementPath, blockPath);
                     replacement.AdoptRenamedPath(blockPath);
                 }
             }
@@ -60,7 +60,7 @@ internal sealed partial class VolumeScan
                 replacement.Dispose();
                 if (!deleteOnClose)
                 {
-                    runtime.Context.Store.Delete(replacementPath);
+                    production.Context.Store.Delete(replacementPath);
                 }
 
                 throw;
@@ -68,7 +68,7 @@ internal sealed partial class VolumeScan
 
             _capacities = next;
             _block = replacement;
-            DiagnosticsReport.Send(runtime.Context.Diagnostics,
+            DiagnosticsReport.Send(production.Context.Diagnostics,
                 $"Grew block file '{(deleteOnClose ? replacementPath : blockPath)}': walk capacity exhausted at {rowCount} rows; " +
                 $"the walk continues with {_capacities.SlotCapacity} slots, {_capacities.NameEntryCapacity} name entries " +
                 $"and {_capacities.NamePoolCapacity} name-pool bytes.");

@@ -70,6 +70,52 @@ sealed record MftBlockProduceRequest
     ///     producer failure.
     /// </summary>
     public ulong ScanShape { get; init; }
+
+    /// <summary>
+    ///     The one place the generic block checks run for every producer; a failing block is disposed and its file
+    ///     deleted before the exception propagates.
+    /// </summary>
+    internal static void ValidateProducedBlock(MftBlockProduceResult result, MftBlockProduceRequest request)
+    {
+        try
+        {
+            var header = result.Block.Header;
+            if (header.RowCount == 0)
+            {
+                throw new InvalidOperationException("Block RowCount must be greater than zero.");
+            }
+
+            var validation = BlockHeader.Validate(in header, request.VolumeSerial, result.Block.Length);
+            if (validation is not null)
+            {
+                throw new InvalidOperationException($"Block validation failed: {validation}.");
+            }
+
+            if (header.ProducerKind != ProducerKind.Mft)
+            {
+                throw new InvalidOperationException("Block ProducerKind must be Mft.");
+            }
+
+            if (header.CacheTag != request.CacheTag)
+            {
+                throw new InvalidOperationException(
+                    $"The MFT producer's block carries cache tag {header.CacheTag}, but the request requires {request.CacheTag}.");
+            }
+
+            if (header.ScanShape != request.ScanShape)
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"The MFT producer's block carries scan shape {header.ScanShape:X16}, but the request requires {request.ScanShape:X16}."));
+            }
+        }
+        catch (Exception exception)
+        {
+            result.Block.Dispose();
+            request.Store.TryDeleteFailedCreate(request.BlockPath, request.Diagnostics,
+                $"the MFT producer's returned block failed validation: {exception.Message}");
+            throw;
+        }
+    }
 }
 
 /// <summary>

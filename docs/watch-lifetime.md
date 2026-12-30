@@ -287,7 +287,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `CatchUpLost` while the watch is requested or when it changes the state, and ends its lost-catch-up retry on every exit. A
       rescan's or recovery's replaced block is always retired; the cold open's retry releases the lost block it
       replaces at once only while no view has returned from its open, since only then can no handle reach it.
-      `FileIndexOptions.ScanProgress` samples a scan while its producer runs, then `VolumeScan`
+      `FileIndexOptions.ScanProgress` samples a scan while its producer runs, then `BlockProduction`
       emits one `IndexScanPhase.Finished` sample after the producer's last sample for each
       scan, for MFT and walk producers, in opens and rescans. A scan moves through `Walking` or
       `Scanning`, then `Indexing`, then `Finished`, and never back: `ScanContext` (`ScanProgressOrder`) drops a sample

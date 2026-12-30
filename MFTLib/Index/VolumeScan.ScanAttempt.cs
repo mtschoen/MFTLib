@@ -62,8 +62,9 @@ internal sealed partial class VolumeScan
         ScanOutcome produced;
         try
         {
-            produced = await ProduceRootBlockAsync(target.Path, target.DeleteOnClose,
-                cacheSlot.DescribeCacheLocation(target.OwnsCanonicalSlot), cancellationToken).ConfigureAwait(false);
+            produced = await _production.ProduceAsync(target,
+                cacheSlot.DescribeCacheLocation(target.OwnsCanonicalSlot), GrowthMinimum(), cancellationToken)
+                .ConfigureAwait(false);
         }
         catch
         {
