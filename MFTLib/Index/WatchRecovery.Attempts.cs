@@ -267,7 +267,7 @@ internal sealed partial class WatchRecovery
                         _absentRecovery = new AbsentRecovery(ticket.FailedInstance, ticket.FailedBlock);
                     }
                 }
-                _watch.NoteWatchChangeLocked(reported);
+                _watch.NoteChangeLocked(reported);
                 if (arrivalPending)
                 {
                     revived = ReviveAbsentRecoveryLocked();
@@ -279,7 +279,7 @@ internal sealed partial class WatchRecovery
 
         try
         {
-            _watch.RaiseWatchChanges();
+            _watch.RaiseChanges();
         }
         finally
         {

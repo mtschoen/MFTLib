@@ -43,7 +43,7 @@ public sealed partial class FileIndex
         var runtime = _view.Scan;
         lock (StateLock)
         {
-            completion = runtime.RecoveryTicketLocked?.Completion;
+            completion = runtime.Watch.RecoveryTicketLocked?.Completion;
             return completion is not null;
         }
     }
@@ -53,7 +53,7 @@ public sealed partial class FileIndex
     {
         lock (StateLock)
         {
-            return (_view.Scan.PendingStartAttemptLocked ??
+            return (_view.Scan.Watch.PendingStartAttemptLocked ??
                     throw new InvalidOperationException("No consumer start is pending.")).Task;
         }
     }

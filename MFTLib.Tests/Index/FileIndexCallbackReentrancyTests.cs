@@ -198,7 +198,7 @@ public partial class FileIndexCallbackReentrancyTests
         // The scan's own start and stop reject a handler's call too, for a caller that reaches them past the index.
         var view = (IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(index)!;
-        var scan = view.Scan;
+        var watch = view.Scan.Watch;
         var calls = new (string Operation, Func<Task> Call)[]
         {
             ("StartWatchingAsync", () => index.StartWatchingAsync(token)),
@@ -206,8 +206,8 @@ public partial class FileIndexCallbackReentrancyTests
             ("RescanAsync", () => index.RescanAsync(token)),
             ("WaitForCatchUpAsync", () => index.WaitForCatchUpAsync(token)),
             ("DisposeAsync", () => index.DisposeAsync().AsTask()),
-            ("StartWatchingAsync", () => scan.StartRootWatchingAsync(view, token)),
-            ("StopWatchingAsync", () => scan.StopRootWatchingAsync(view, token))
+            ("StartWatchingAsync", () => watch.StartAsync(view, token)),
+            ("StopWatchingAsync", () => watch.StopAsync(view, token))
         };
         var outcome = NewSignal<Exception?[]>();
         OnChanged(harness, "t.txt", () => outcome.TrySetResult([.. calls.Select(call => BlockOn(call.Call))]));

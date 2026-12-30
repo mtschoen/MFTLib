@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanWatch
 {
     /// <summary>
     ///     Asks the live journal whether a volume whose watch just died is still inside it, and
@@ -94,7 +94,7 @@ internal sealed partial class VolumeScan
                 $"Root {Context.Root} cannot be watched: its live-watch checkpoint could no longer be resumed. " +
                 guidance);
             RecordRefusedStartLocked(failure);
-            NoteWatchChangeLocked();
+            NoteChangeLocked();
             throw failure;
         }
     }

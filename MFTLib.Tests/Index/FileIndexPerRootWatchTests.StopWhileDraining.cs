@@ -65,7 +65,7 @@ public partial class FileIndexPerRootWatchTests
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(index)!;
 
-        var stopped = await view.Scan.StopRootWatchingAsync(view, Token);
+        var stopped = await view.Scan.Watch.StopAsync(view, Token);
 
         Assert.IsFalse(stopped);
     }

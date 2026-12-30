@@ -29,7 +29,7 @@ public sealed partial class FileIndex
         return RunLifecycleOperationAsync(HasWatchableBlock,
             async () =>
             {
-                await _view.Scan.StartRootWatchingAsync(_view, cancellationToken).ConfigureAwait(false);
+                await _view.Scan.Watch.StartAsync(_view, cancellationToken).ConfigureAwait(false);
                 return true;
             }, cancellationToken);
     }
@@ -51,7 +51,7 @@ public sealed partial class FileIndex
         }
 
         return RunLifecycleOperationAsync(applicable: null,
-            () => _view.Scan.StopRootWatchingAsync(_view, cancellationToken), cancellationToken);
+            () => _view.Scan.Watch.StopAsync(_view, cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public sealed partial class FileIndex
             ThrowIfDisposed();
             lock (StateLock)
             {
-                wait = _view.Scan.GetCatchUpWaitLocked();
+                wait = _view.Scan.Watch.GetCatchUpWaitLocked();
             }
 
             disposalToken = DisposalToken;
@@ -127,7 +127,7 @@ public sealed partial class FileIndex
     {
         lock (StateLock)
         {
-            return _view.OpenFailure is null && _view.Scan.HasWatchableBlockLocked();
+            return _view.OpenFailure is null && _view.Scan.Watch.HasWatchableBlockLocked();
         }
     }
 
@@ -185,7 +185,7 @@ public sealed partial class FileIndex
         var delivered = new List<FileChange>();
         void DeliverRouted(IReadOnlyList<ScanBlock.RoutedChanges> routed)
         {
-            runtime.DeliverChanges(routed, null);
+            runtime.Watch.DeliverChanges(routed, null);
             delivered.AddRange(routed.FirstOrDefault(route => ReferenceEquals(route.View, _view)).Changes ?? []);
         }
 

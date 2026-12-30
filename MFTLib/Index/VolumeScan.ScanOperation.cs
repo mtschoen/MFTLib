@@ -2,11 +2,6 @@ namespace MFTLib.Index;
 
 internal sealed partial class VolumeScan
 {
-    bool IsRecoveryStoppedLocked => Block.ConsecutiveLostCatchUpsLocked >= FileIndex.LostCatchUpRecoveryLimit;
-
-    /// <summary>The lost catch-up a retrying scan operation is rescanning for, while it retries.</summary>
-    JournalCatchUpLostException? _retriedLostCatchUp;
-
     /// <summary>
     ///     What one entry of the scan operation asks of it. <see cref="ForSettle" /> is the open's cold
     ///     scan, <see cref="ForRescan" /> a manual rescan or an automatic recovery.
@@ -73,7 +68,7 @@ internal sealed partial class VolumeScan
                     return attempt;
                 }
 
-                if (RecordLostCatchUp(catchUpLoss) is { } stoppedLoss)
+                if (Watch.RecordLostCatchUp(catchUpLoss) is { } stoppedLoss)
                 {
                     return attempt with { StoppedLoss = stoppedLoss };
                 }
@@ -83,7 +78,7 @@ internal sealed partial class VolumeScan
                     bool watchRequested;
                     lock (Context.StateLock)
                     {
-                        watchRequested = _watchRequests.AnyLocked;
+                        watchRequested = Watch.AnyRequestLocked;
                     }
 
                     if (!watchRequested)
@@ -95,70 +90,101 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            lock (Context.StateLock)
-            {
-                _retriedLostCatchUp = null;
-                NoteWatchChangeLocked();
-            }
-
-            RaiseWatchChanges();
+            Watch.EndLostCatchUpRetry();
         }
     }
+
+    /// <summary>What one attempt of a scan operation did.</summary>
+    /// <param name="Published">False when the producer returned no block, so nothing was published.</param>
+    /// <param name="ProducerFailure">The producer's failure when it returned no block.</param>
+    /// <param name="ProducerFailureMessage">What the root's status reports for that failure.</param>
+    /// <param name="CatchUpLoss">Set when the published block's catch-up was lost.</param>
+    /// <param name="StoppedLoss">
+    ///     The loss that reached <see cref="FileIndex.LostCatchUpRecoveryLimit" /> and stopped the operation; each
+    ///     entry decides what it means for its caller.
+    /// </param>
+    readonly record struct ScanAttempt(
+        bool Published,
+        Exception? ProducerFailure = null,
+        string? ProducerFailureMessage = null,
+        JournalCheckpointLoss? CatchUpLoss = null,
+        JournalCatchUpLostException? StoppedLoss = null);
 
     /// <summary>
-    ///     Publishes what a lost catch-up means for the root, records it as the outstanding fault of the
-    ///     views requesting the watch now, and raises its one event. Returns the loss that stopped
-    ///     automatic recovery, or null when another scan follows. Below the limit a watched root reads <see cref="WatchState.Recovering" />
-    ///     while the next scan runs. At the limit the root's watch is refused with the exception as its
-    ///     failure, so it reads <see cref="WatchState.Faulted" /> with the exception's message.
+    ///     One attempt of a scan operation: produces a block for the root and publishes it, or,
+    ///     when the producer returns none, records the producer's failure against the root and
+    ///     publishes nothing. A root with a block has its canonical file renamed aside first and
+    ///     restored whenever nothing replaces it. From the rename-aside until publication or the
+    ///     restore, the production marker parks any watch growth of the superseded block. Only the
+    ///     first attempt carries the operation's opening report, in its outcome whether or not it produced a
+    ///     block, and may clear the root's report.
     /// </summary>
-    JournalCatchUpLostException? RecordLostCatchUp(JournalCheckpointLoss catchUpLoss)
+    async Task<ScanAttempt> ScanAndPublishAsync(ScanOperation operation, bool firstAttempt,
+        CancellationToken cancellationToken)
     {
-        JournalCatchUpLostException lost;
-        bool recoveryStopped;
-        lock (Context.StateLock)
+        Context.ThrowIfClosing(cancellationToken);
+        var openingReport = firstAttempt ? operation.OpeningReport : null;
+
+        // The rename-aside is licensed by the owner lock: an index that does not hold it (its
+        // block came from a private scan while another index owned the slot) scans privately
+        // again and never touches the canonical file.
+        var cacheSlot = _cacheSlot;
+        var heldOwnerLock = cacheSlot.HoldsCanonicalOwnership();
+        var takesCanonicalSlot = operation.TakesCanonicalSlot();
+        var tookOwnerLock = takesCanonicalSlot && !heldOwnerLock;
+        ScanBlock.ProductionStart start;
+        try
         {
-            recoveryStopped = IsRecoveryStoppedLocked;
-            lost = new JournalCatchUpLostException(
-                DescribeLostCatchUp(Block.ConsecutiveLostCatchUpsLocked, recoveryStopped, catchUpLoss));
-            _retriedLostCatchUp = !recoveryStopped && _watchRequests.AnyLocked ? lost : null;
-            FaultRestartPendingWaiterLocked(lost);
-            if (recoveryStopped)
+            start = await Block.BeginProductionAsync(takesCanonicalSlot, tookOwnerLock, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch when (tookOwnerLock)
+        {
+            // Failed or cancelled before production started: give back the owner lock this attempt
+            // took, so the slot is not held for a block that stays private.
+            lock (Context.StateLock)
             {
-                // A recovery that reaches the limit ends here, so the root reads Faulted with
-                // this loss as its cause now, before the loss is reported, rather than when the
-                // recovery returns.
-                _watchRecovery.StopAtLimitLocked();
-                _refusedStartFault = lost;
-                _watchFailureMessage = lost.Message;
+                cacheSlot.ReleaseCanonicalOwnership();
             }
 
-            var fault = WatchFault.ForLostCatchUp(Context.Volume, lost, isRetried: !recoveryStopped);
-            _watchRequests.RecordFaultLocked(fault, Current);
-            NoteWatchChangeLocked(fault);
+            throw;
         }
 
-        RaiseWatchChanges();
-        return recoveryStopped ? lost : null;
-    }
-
-    string DescribeLostCatchUp(int consecutiveLostCatchUps, bool recoveryStopped,
-        JournalCheckpointLoss catchUpLoss)
-    {
-        if (!recoveryStopped)
+        ScanOutcome produced;
+        try
         {
-            return $"Root {Context.Root}: the journal no longer held the cursor armed before the scan when the " +
-                   $"scan finished, so its catch-up was lost ({consecutiveLostCatchUps} in a row). The root is " +
-                   "being scanned again.";
+            produced = await _production.ProduceAsync(start.Target,
+                cacheSlot.DescribeCacheLocation(start.Target.OwnsCanonicalSlot), Block.GrowthMinimum(), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            Block.AbandonProduction(start, producedBlock: null);
+            throw;
         }
 
-        // Windows keeps no larger journal, so a size above the limit leaves only the rescan.
-        var remedy = catchUpLoss.SizeThatWouldHaveRetained is { } size &&
-                     size <= UsnJournalSettings.RecommendedMaximumSizeCeilingBytes
-            ? $"Grow the volume's USN journal to at least {size} bytes (BrokerSession.GrowUsnJournalAsync), " +
-              "then call FileIndex.RescanAsync for this root."
-            : "Call FileIndex.RescanAsync for this root.";
-        return $"Root {Context.Root}: {consecutiveLostCatchUps} scans in a row lost their journal catch-up, so " +
-               $"the root keeps its last block, which cannot be watched. {remedy}";
+        if (produced.Produced is not { } fresh)
+        {
+            Block.AbandonProduction(start, producedBlock: null);
+            Block.RecordOutcome(produced.WithCheckpointLoss(openingReport));
+            return new ScanAttempt(Published: false, produced.Cause, produced.Failure?.Failure.Message);
+        }
+
+        Publication publication;
+        try
+        {
+            publication = await PublishBlockAsync(fresh, openingReport ?? produced.CheckpointLoss,
+                clearsCheckpointLoss: firstAttempt && operation.ClearsCheckpointLoss, operation.Recovery,
+                operation.ReleasesUnexposedBlock, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            Block.AbandonProduction(start, fresh.Block);
+            throw;
+        }
+
+        // Ownership has passed to the snapshot. Teardown cannot enter the unpublished-block cleanup.
+        await CompletePublicationAsync(publication).ConfigureAwait(false);
+        return new ScanAttempt(Published: true, CatchUpLoss: fresh.CatchUpLoss);
     }
 }

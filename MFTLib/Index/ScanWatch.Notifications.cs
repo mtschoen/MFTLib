@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanWatch
 {
     WatchState _notedWatchState;
     double? _notedCatchUpFraction;
@@ -16,7 +16,7 @@ internal sealed partial class VolumeScan
     ///     or <see cref="GetCatchUpFractionLocked" /> calls this before it releases
     ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
-    internal void NoteWatchChangeLocked(WatchFault? fault = null)
+    internal void NoteChangeLocked(WatchFault? fault = null)
     {
         var state = GetWatchStateLocked();
         var catchUpFraction = GetCatchUpFractionLocked(state);
@@ -56,17 +56,17 @@ internal sealed partial class VolumeScan
     ///     volume's scan and each receiving view gets its own copy under its own root.
     /// </summary>
     void QueueWatchChangeLocked(IndexView view, WatchFault? fault) =>
-        view.QueueWatchChangeLocked(new WatchChange(view.Root, DescribeWatchLocked(view),
+        view.QueueWatchChangeLocked(new WatchChange(view.Root, DescribeLocked(view),
             fault is null ? null : fault with { Root = view.Root }));
 
-    internal void RaiseWatchChanges() => Context.ForEachView(view => view.RaiseWatchChanges());
+    internal void RaiseChanges() => Context.ForEachView(view => view.RaiseWatchChanges());
 
     /// <summary>
-    ///     <see cref="RaiseWatchChanges" /> on the thread pool, for a stop, a cancelled start's withdrawal or a
+    ///     <see cref="RaiseChanges" /> on the thread pool, for a stop, a cancelled start's withdrawal or a
     ///     view's disposal, whose caller holds only the returned task. Delivery waits for a handler that is still running, and a consumer may hold
     ///     a fault's handler until its own stop has withdrawn the request, which that stop's returned task tells it.
     ///     The task of a start or rescan can be waiting for that handler, so the consumer requests the stop without
     ///     first awaiting it.
     /// </summary>
-    Task RaiseWatchChangesOffCallerAsync() => Task.Run(RaiseWatchChanges, CancellationToken.None);
+    Task RaiseChangesOffCallerAsync() => Task.Run(RaiseChanges, CancellationToken.None);
 }

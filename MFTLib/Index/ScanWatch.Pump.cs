@@ -1,6 +1,6 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanWatch
 {
     /// <summary>
     ///     One root's pump: reads the root's handle until it is stopped or faults, applies each
@@ -182,11 +182,11 @@ internal sealed partial class VolumeScan
             }
 
             instance.CatchUpFraction = fraction;
-            NoteWatchChangeLocked();
+            NoteChangeLocked();
         }
 
         Context.Hooks.WatchPumpStep?.Invoke();
-        RaiseWatchChanges();
+        RaiseChanges();
         Context.Hooks.WatchPumpStep?.Invoke();
     }
 
@@ -202,12 +202,12 @@ internal sealed partial class VolumeScan
                     WatchRequests.ResolveRecoveredFaultLocked(Context.ViewsLocked, instance.RecoveredFault);
                 }
 
-                NoteWatchChangeLocked();
+                NoteChangeLocked();
             }
         }
 
         Context.Hooks.WatchPumpStep?.Invoke();
-        RaiseWatchChanges();
+        RaiseChanges();
         Context.Hooks.WatchPumpStep?.Invoke();
     }
 
@@ -286,7 +286,7 @@ internal sealed partial class VolumeScan
                 }
 
                 _watchRequests.RecordFaultLocked(reported, Current);
-                NoteWatchChangeLocked(reported);
+                NoteChangeLocked(reported);
             }
         }
 
@@ -306,7 +306,7 @@ internal sealed partial class VolumeScan
 
         Context.Hooks.WatchPumpStep?.Invoke();
         WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
-        RaiseWatchChanges();
+        RaiseChanges();
         Context.Hooks.WatchPumpStep?.Invoke();
         if (recovery is not null)
         {

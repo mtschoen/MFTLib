@@ -105,13 +105,13 @@ internal sealed class IndexHooks
     internal Action? ApplyJournalEntriesInsideWriteGate { get; set; }
 
     /// <summary>
-    ///     Wraps the Settle action in <see cref="VolumeScan.RecordPumpFault" />; pump holds no gate or state lock at entry.
+    ///     Wraps the Settle action in <see cref="ScanWatch.RecordPumpFault" />; pump holds no gate or state lock at entry.
     ///     Cannot wait for pump drainage or full stop completion.
     /// </summary>
     internal Action<Action>? PumpFaultSettlementWrapper { get; set; }
 
     /// <summary>
-    ///     Invoked after apply released the write gate, before <see cref="VolumeScan.DeliverChanges" />; no lifecycle/write/state lock.
+    ///     Invoked after apply released the write gate, before <see cref="ScanWatch.DeliverChanges" />; no lifecycle/write/state lock.
     ///     Cannot await a rescan that drains this same pump.
     /// </summary>
     internal Action? BeforeWatchChanged { get; set; }

@@ -1,25 +1,10 @@
+using System.Runtime.ExceptionServices;
+
 namespace MFTLib.Index;
 
 /// <summary>
-///     <c>Starting</c>: the source has been invoked and has not
-///     returned a handle yet. <c>Running</c>: the handle is published
-///     and the pump is scheduled. A fault is not a lifecycle state: the
-///     instance's catch-up slot is its one record
-///     (<see cref="WatchInstance.IsFaulted" />).
-/// </summary>
-internal enum WatchInstanceState
-{
-    Starting,
-    Running,
-
-    /// <summary>Stopped or superseded; teardown is in progress.</summary>
-    Retiring
-}
-
-/// <summary>
-///     One scan's shared watch and production records. The fields are read and written under
-///     <see cref="ScanContext.StateLock" />; <see cref="ScanContext.LifecycleGate" /> and
-///     <see cref="ScanContext.WriteGate" /> are not.
+///     Runs the operations that replace one scan's block (open, rescan, retry), commits their result, reports
+///     status and closes the scan. The fields are read and written under <see cref="ScanContext.StateLock" />.
 /// </summary>
 /// <remarks>
 ///     Lock order, outermost first: the scan's <see cref="ScanContext.LifecycleGate" />, then its
@@ -45,7 +30,7 @@ internal sealed partial class VolumeScan : IAsyncDisposable
             creation.CacheDirectoryPath, Context.Diagnostics);
         Block = new ScanBlock(Context, _cacheSlot);
         _production = new BlockProduction(Context);
-        _watchRecovery = new WatchRecovery(Context, this, RescanWithGateHeldAsync);
+        Watch = new ScanWatch(Context, Block, RescanWithGateHeldAsync);
     }
 
     /// <summary>The inputs, locks, closing signal and attached views that every part of this scan shares.</summary>
@@ -54,57 +39,86 @@ internal sealed partial class VolumeScan : IAsyncDisposable
     /// <summary>The published block, its checkpoint facts and every write to it.</summary>
     internal ScanBlock Block { get; }
 
+    /// <summary>The one watch over the published block, with its requests, its recovery and its events.</summary>
+    internal ScanWatch Watch { get; }
+
     internal VolumeScanKey? Key { get; }
     Task PreviousClosed { get; }
     readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Closed => _closed.Task;
-    string? _watchFailureMessage;
 
-    /// <summary>Who wants the watch, which starts are pending and which fault each view has outstanding.</summary>
-    readonly WatchRequests _watchRequests = new();
+    Task? _teardown;
 
-    /// <summary>The root's automatic recovery and its revival by a volume arrival.</summary>
-    readonly WatchRecovery _watchRecovery;
+    public ValueTask DisposeAsync()
+    {
+        lock (Context.StateLock)
+        {
+            Context.MarkClosingLocked();
+            _teardown ??= Task.Run(CloseAsync, CancellationToken.None);
+            return new ValueTask(_teardown);
+        }
+    }
 
-    /// <summary>The attempt a consumer start made now would join, or none.</summary>
-    internal ConsumerStart? PendingStartAttemptLocked => _watchRequests.AttemptLocked;
-
-    /// <summary>
-    ///     The pending consumer start that an automatic recovery yields the lifecycle gate to: one that a caller still
-    ///     awaits, unless the published checkpoint is unresumable or its live-watch loss is proven.
-    /// </summary>
-    internal Task? AwaitedStartLocked =>
-        Block.UnresumableReasonLocked is null &&
-        !Block.HasProvenLiveWatchLossLocked &&
-        _watchRequests.AttemptLocked is { } start && _watchRequests.IsAwaitedLocked(start)
-            ? start.Task
-            : null;
-
-    /// <summary>The root's queued or running recovery, or none, for the test seam that observes its completion.</summary>
-    internal RecoveryTicket? RecoveryTicketLocked => _watchRecovery.TicketLocked;
-
-    /// <summary>The root's current watch instance, or none.</summary>
-    internal WatchInstance? Current { get; private set; }
-
-    /// <summary>The previous instance until its <see cref="WatchInstance.Drained" /> completes.</summary>
-    WatchInstance? _retiring;
-
-    /// <summary>
-    ///     A catch-up wait issued while the watch is requested and no instance is current, the
-    ///     window between a rescan retiring the old watch and registering its replacement. The
-    ///     replacement instance adopts it as its own catch-up waiter; a refusal or lost catch-up
-    ///     faults it, and a stop or disposal cancels it.
-    /// </summary>
-    TaskCompletionSource? _restartPendingWaiter;
-
-    long _nextGeneration;
-
-    /// <summary>
-    ///     The failure of the root's last start when that start left no current instance: the
-    ///     source threw, or the root's block cannot be resumed. It is what makes the root read
-    ///     <see cref="WatchState.Faulted" /> with no instance, and what a catch-up wait
-    ///     then faults with. The start already threw it to its caller, so a stop never rethrows
-    ///     it; the root's next start, a stop, or a rescan that replaces the block clears it.
-    /// </summary>
-    Exception? _refusedStartFault;
+    // I12 Teardown: closing cancellation, watch/recovery drain, lifecycle then write gate,
+    // retired and current mappings, canonical ownership, then Closed. No gate under StateLock.
+    async Task CloseAsync()
+    {
+        ExceptionDispatchInfo? cancellationFailure = null;
+        try
+        {
+            try
+            {
+                await Context.CancelClosingAsync().ConfigureAwait(false);
+            }
+            catch (AggregateException exception)
+            {
+                cancellationFailure = ExceptionDispatchInfo.Capture(exception);
+            }
+            WatchHandoff handoff;
+            Task recoveries;
+            lock (Context.StateLock)
+            {
+                handoff = Watch.WithdrawEveryRequestLocked();
+                recoveries = Watch.RecoveriesLocked;
+            }
+            Watch.RaiseChanges();
+            await handoff.DrainAsync().ConfigureAwait(false);
+            await recoveries.ConfigureAwait(false);
+            await DrainRescansAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Context.LifecycleGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            Context.Hooks.LifecycleGatesTakenForDisposal?.Invoke();
+            await Context.WriteGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                foreach (var view in Context.ViewsSnapshot())
+                {
+                    await view.Borrows.CloseAndDrainAsync().ConfigureAwait(false);
+                }
+                await Block.ReleaseRetiredAsync().ConfigureAwait(false);
+                RootBlock? current;
+                lock (Context.StateLock)
+                {
+                    current = Block.DetachCurrentLocked();
+                }
+                if (current is not null)
+                {
+                    await current.Mapped.DrainAndReleaseAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                Context.WriteGate.Release();
+                Context.LifecycleGate.Release();
+            }
+            cancellationFailure?.Throw();
+        }
+        finally
+        {
+            lock (Context.StateLock)
+            {
+                _cacheSlot.ReleaseCanonicalOwnership();
+            }
+            _closed.TrySetResult();
+        }
+    }
 }

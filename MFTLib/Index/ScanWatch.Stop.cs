@@ -2,14 +2,14 @@ using System.Runtime.ExceptionServices;
 
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanWatch
 {
     /// <summary>
     ///     Withdraws this root's request and drains its watch without taking the lifecycle gate. Returns false,
     ///     with nothing stopped, when the root has no request, current or retiring watch at the decision under
     ///     <see cref="ScanContext.StateLock" />.
     /// </summary>
-    public async Task<bool> StopRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
+    public async Task<bool> StopAsync(IndexView view, CancellationToken cancellationToken)
     {
         if (FileIndex.RejectInsideHandler(nameof(FileIndex.StopWatchingAsync)) is { } rejection)
         {
@@ -52,7 +52,7 @@ internal sealed partial class VolumeScan
             WatchRequests.RecordWithdrawalDrainLocked(view, handoff.Drained);
         }
 
-        await RaiseWatchChangesOffCallerAsync().ConfigureAwait(false);
+        await RaiseChangesOffCallerAsync().ConfigureAwait(false);
         await FileIndex.AwaitQueuedAsync(handoff.DrainAsync(), cancellationToken).ConfigureAwait(false);
 
         lock (Context.StateLock)
@@ -110,11 +110,67 @@ internal sealed partial class VolumeScan
             if (ReferenceEquals(_retiring, instance))
             {
                 _retiring = null;
-                NoteWatchChangeLocked();
+                NoteChangeLocked();
             }
         }
 
         instance.CompleteDrain();
-        RaiseWatchChanges();
+        RaiseChanges();
+    }
+
+    /// <summary>
+    ///     Withdraws <paramref name="view" />'s watch request. A cancelled start passes the
+    ///     <paramref name="request" /> and <paramref name="pending" /> entry it joined, removing its pending start
+    ///     and withdrawing only when that request is still current, no sibling start remains on it and no start on it
+    ///     ever settled without cancelling. Disposal passes none.
+    /// </summary>
+    internal Task WithdrawViewAsync(IndexView view, WatchRequest? request = null,
+        PendingStart? pending = null)
+    {
+        WatchHandoff handoff;
+        lock (Context.StateLock)
+        {
+            if (request is not null && pending is { } entry &&
+                !_watchRequests.WithdrawCancelledStartLocked(view, request, entry))
+            {
+                return Task.CompletedTask;
+            }
+
+            if (!_watchRequests.WithdrawLocked(view, out _))
+            {
+                return view.WithdrawalDrain ?? Task.CompletedTask;
+            }
+            if (_watchRequests.AnyLocked)
+            {
+                return Task.CompletedTask;
+            }
+            handoff = WithdrawEveryRequestLocked();
+            WatchRequests.RecordWithdrawalDrainLocked(view, handoff.Drained);
+        }
+        return DeliverAndDrainAsync(handoff);
+    }
+
+    async Task DeliverAndDrainAsync(WatchHandoff handoff)
+    {
+        await RaiseChangesOffCallerAsync().ConfigureAwait(false);
+        await handoff.DrainAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Leaves the watch unwanted: cancels any pending restart waiter, supersedes active recovery and
+    ///     retires the current instance, returning the watch's drain. A superseded recovery can still be
+    ///     scanning, uncancelled, for the views that stay, so only the scan's own teardown waits for it. The
+    ///     caller holds <see cref="ScanContext.StateLock" />.
+    /// </summary>
+    internal WatchHandoff WithdrawEveryRequestLocked()
+    {
+        _watchRequests.WithdrawEveryLocked();
+        _refusedStartFault = null;
+        CancelRestartPendingWaiterLocked();
+        _watchRecovery.ClearLocked();
+        var retired = RetireCurrentLocked();
+        var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;
+        NoteChangeLocked();
+        return new WatchHandoff(retired, drain);
     }
 }

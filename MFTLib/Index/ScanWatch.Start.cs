@@ -1,119 +1,7 @@
 namespace MFTLib.Index;
 
-internal sealed partial class VolumeScan
+internal sealed partial class ScanWatch
 {
-    /// <summary>Starts this root for an admitted consumer request; readiness is handle publication.</summary>
-    public Task StartRootWatchingAsync(IndexView view, CancellationToken cancellationToken)
-    {
-        if (FileIndex.RejectedTask(nameof(FileIndex.StartWatchingAsync)) is { } rejected)
-        {
-            return rejected;
-        }
-
-        ObjectDisposedException.ThrowIf(Context.IsClosing, typeof(FileIndex));
-        cancellationToken.ThrowIfCancellationRequested();
-        PendingStart pending;
-        WatchRequest request;
-        lock (Context.StateLock)
-        {
-            request = _watchRequests.AdmitLocked(view);
-            if (Current is { IsHealthyRunning: true })
-            {
-                WatchRequests.SettleStartLocked(request);
-                return Task.CompletedTask;
-            }
-
-            var start = _watchRequests.JoinOrOpenAttemptLocked(out var opened);
-            if (opened)
-            {
-                _ = Task.Run(() => CompleteConsumerStartAsync(start), CancellationToken.None);
-            }
-
-            pending = WatchRequests.AddPendingStartLocked(request, start, cancellationToken);
-        }
-        return AwaitConsumerStartAsync(view, request, pending);
-    }
-
-    async Task CompleteConsumerStartAsync(ConsumerStart start)
-    {
-        try
-        {
-            await StartConsumerWatchingAsync(start, Context.ClosingToken).ConfigureAwait(false);
-            start.Complete();
-        }
-        catch (Exception exception)
-        {
-            // An independent source cancellation is a fault, preserving its original exception.
-            start.Fail(exception);
-        }
-    }
-
-    async Task AwaitConsumerStartAsync(IndexView view, WatchRequest request, PendingStart pending)
-    {
-        var cancellationToken = pending.CancellationToken;
-        CancellationTokenSource? wait = null;
-        var released = false;
-        try
-        {
-            wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, view.DisposalToken);
-            await FileIndex.AwaitQueuedAsync(pending.Attempt.Task, wait.Token).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            wait.Token.ThrowIfCancellationRequested();
-            lock (Context.StateLock)
-            {
-                released = true;
-                if (!_watchRequests.SettleReadyStartLocked(view, request, pending))
-                {
-                    throw new OperationCanceledException("The watch request was withdrawn while it was starting.");
-                }
-            }
-        }
-        catch (OperationCanceledException) when (
-            (cancellationToken.IsCancellationRequested || view.IsDisposed || wait is { IsCancellationRequested: true }) &&
-            !Context.IsClosing)
-        {
-            released = true;
-            await WithdrawViewForDisposalAsync(view, request, pending).ConfigureAwait(false);
-            throw;
-        }
-        finally
-        {
-            if (!released)
-            {
-                // The attempt itself failed.
-                lock (Context.StateLock)
-                {
-                    WatchRequests.SettleStartLocked(request, pending);
-                }
-            }
-
-            wait?.Dispose();
-        }
-    }
-
-    async Task StartConsumerWatchingAsync(ConsumerStart start, CancellationToken cancellationToken)
-    {
-        if (Context.Hooks.ConsumerStartBeforeLifecycleGate is { } beforeGate)
-        {
-            await beforeGate(cancellationToken).ConfigureAwait(false);
-        }
-
-        await Context.LifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await StartWatchingWithGateHeldAsync(restart: false, recovery: null, cancellationToken, start)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            lock (Context.StateLock)
-            {
-                _watchRequests.DetachAttemptLocked(start);
-            }
-            Context.LifecycleGate.Release();
-        }
-    }
-
     async Task StartWatchingWithGateHeldAsync(bool restart, RecoveryTicket? recovery,
         CancellationToken cancellationToken, ConsumerStart? consumerStart = null)
     {
@@ -128,7 +16,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            RaiseWatchChanges();
+            RaiseChanges();
         }
 
         if (preparation is not { } prepared)
@@ -156,7 +44,7 @@ internal sealed partial class VolumeScan
         }
         finally
         {
-            RaiseWatchChanges();
+            RaiseChanges();
         }
 
         if (registration is not { } registered)
@@ -230,7 +118,7 @@ internal sealed partial class VolumeScan
             finally
             {
                 // Clearing a recovery and every refusal above change the root's state.
-                NoteWatchChangeLocked();
+                NoteChangeLocked();
             }
         }
     }
@@ -261,7 +149,7 @@ internal sealed partial class VolumeScan
         }
 
         var published = TryPublishHandle(registration, handle);
-        RaiseWatchChanges();
+        RaiseChanges();
         if (published)
         {
             return;
@@ -327,7 +215,7 @@ internal sealed partial class VolumeScan
             _refusedStartFault = null;
             _watchRecovery.RestartRegisteredLocked(currentRecovery);
             _watchFailureMessage = null;
-            NoteWatchChangeLocked();
+            NoteChangeLocked();
             return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
         }
     }
@@ -359,15 +247,15 @@ internal sealed partial class VolumeScan
                     {
                         fault = new WatchFault(WatchFaultKind.Recovery, Context.Volume, exception);
                         _watchRequests.RecordFaultLocked(fault, Current);
-                        recovery.ReportedRestartFailure = exception;
+                        recovery.MarkRestartFailureReportedLocked(exception);
                     }
                 }
 
-                NoteWatchChangeLocked(fault);
+                NoteChangeLocked(fault);
             }
         }
 
-        RaiseWatchChanges();
+        RaiseChanges();
         CompleteInstanceDrain(instance);
     }
 
@@ -383,7 +271,7 @@ internal sealed partial class VolumeScan
 
             instance.State = WatchInstanceState.Running;
             _watchRequests.DetachAttemptLocked(registration.ConsumerStart);
-            NoteWatchChangeLocked();
+            NoteChangeLocked();
 
             // Queued rather than run inline, so no source code runs while this lock is held. The
             // pump's own exit path completes the instance's drain, which is what every waiter

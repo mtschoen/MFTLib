@@ -2,8 +2,9 @@
 
 Eligible views with one share key attach to one VolumeScan. The scan owns watch readiness, its pump, catch-up,
 checkpoint facts and recovery; each IndexView owns its request, outstanding fault and delivery gates. The scan's
+`ScanWatch` runs the watch: start, pump, stop, catch-up, derived state and events. Its
 `WatchRequests` records every view's request, the pending starts and the outstanding faults under the state lock, and is
-the only writer of the per-view fault and drain records, which stay on the view. The scan's `WatchRecovery` owns the
+the only writer of the per-view fault and drain records, which stay on the view. Its `WatchRecovery` owns the
 recovery ticket, its phase and the volume-arrival subscription, under the same lock. Walks and dumps own private scans. See [volume scan sharing](api-decisions.md#volume-scan-sharing) for the key and open/close rules.
 
 Manual RescanAsync calls join the pending request until it takes the lifecycle gate. A call after that point queues
@@ -157,7 +158,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       recovery until a consumer starts or rescans it; stop returns that fault once as `Failed`.
       A failed automatic recovery, including its restart, reports `Recovery`.
     - **Watch request**: `RootWatchStatus.IsRequested` exposes whether the view is a key of the request map
-      in the scan's `WatchRequests`, the one store of membership; each key's value is the request object its start admitted. A
+      in the watch's `WatchRequests`, the one store of membership; each key's value is the request object its start admitted. A
       consumer start sets it before invoking the source, and it stays set when the source throws
       or when the start is refused because the block's journal cursor cannot be resumed; stop,
       disposal and the cancellation of the last pending start on a request no start has settled on clear only that
@@ -215,10 +216,10 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       input of `GetWatchStateLocked` or `GetCatchUpFractionLocked` (start registration, a start whose source threw or its
       caller cancelled, a refused start, catch-up, pump fault settlement, recovery revived and
       ended, lost-catch-up retry and its end, rescan commit and recovery clear, a replacement's
-      refusal or failed restart, stop, disposal) calls `NoteWatchChangeLocked` before releasing
+      refusal or failed restart, stop, disposal) calls `NoteChangeLocked` before releasing
       `StateLock`, with the fault when there is one. It rederives the state and fraction, and when either differs
       from the last noted value or a fault is reported it bumps the version and queues a view-specific event on every attached IndexView
-      (`NoteSubscriberFaultLocked` queues on one). `RaiseWatchChanges` runs after
+      (`NoteSubscriberFaultLocked` queues on one). `RaiseChanges` runs after
       every such section with neither `StateLock` nor a write gate held. It holds the view's
       `DeliveryLock` (taken before `StateLock`, never under it) from taking the queue until the last
       handler returns, so events are delivered one at a time in version order, and a
@@ -226,7 +227,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       delays every later event of its root on that view. A raise visits the views in turn, so it also delays those events on the
       views after it until another raise or their own disposal delivers them, and with them the completion of the start, stop, rescan
       or pump that is raising. A stop, the withdrawal of a cancelled start and the
-      disposal of one of several views deliver on the thread pool (`RaiseWatchChangesOffCallerAsync`), so a stop returns its task with the request
+      disposal of one of several views deliver on the thread pool (`RaiseChangesOffCallerAsync`), so a stop returns its task with the request
       withdrawn while a handler is still held; a consumer can hold a fault's handler until then to prevent its recovery scan. The task of a start
       or rescan can be waiting for that handler, so request the stop without first awaiting the start or rescan. Delivery uses `Deliver`, so
       the reentrancy rules below apply, and a throwing handler is discarded without starving the others. A handler must not block waiting

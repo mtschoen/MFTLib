@@ -31,9 +31,9 @@ internal enum RecoveryState
 ///     called without it.
 /// </remarks>
 internal sealed partial class WatchRecovery(
-    ScanContext context, VolumeScan watch, Func<RecoveryTicket, CancellationToken, Task> rescanWithGateHeld)
+    ScanContext context, ScanWatch watch, Func<RecoveryTicket, CancellationToken, Task> rescanWithGateHeld)
 {
-    readonly VolumeScan _watch = watch;
+    readonly ScanWatch _watch = watch;
     readonly Func<RecoveryTicket, CancellationToken, Task> _rescanWithGateHeld = rescanWithGateHeld;
 
     ScanContext Context { get; } = context;

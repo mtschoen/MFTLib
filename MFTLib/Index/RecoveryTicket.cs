@@ -32,7 +32,10 @@ internal sealed class RecoveryTicket
     ///     each block the recovery's own scans publish, so revalidation tells its own
     ///     publication from external activity. Written under the state lock.
     /// </summary>
-    public RootBlock FailedBlock { get; set; }
+    public RootBlock FailedBlock { get; private set; }
+
+    /// <summary>Points the ticket at the block this recovery just published. Called under the state lock.</summary>
+    public void RetargetLocked(RootBlock published) => FailedBlock = published;
 
     /// <summary>Cancelled by the index's disposal; never disposed.</summary>
     public CancellationTokenSource Cancellation { get; } = new();
@@ -70,7 +73,13 @@ internal sealed class RecoveryTicket
     ///     <see cref="WatchFaultKind.Recovery" /> event, so the recovery's end does not report it again.
     ///     Written and read under the state lock.
     /// </summary>
-    public Exception? ReportedRestartFailure { get; set; }
+    public Exception? ReportedRestartFailure { get; private set; }
+
+    /// <summary>
+    ///     Records that this recovery's failed restart was already reported. Called under the state lock, in the
+    ///     section that notes its event.
+    /// </summary>
+    public void MarkRestartFailureReportedLocked(Exception failure) => ReportedRestartFailure = failure;
 
     public void Complete()
     {

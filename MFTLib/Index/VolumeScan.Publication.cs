@@ -64,27 +64,18 @@ internal sealed partial class VolumeScan
                 }
 
                 Block.AdvanceGenerationLocked(block);
-                var handoff = RetireWatchAtCommitLocked();
-                if (recovery is null)
-                {
-                    _watchRecovery.ClearLocked();
-                }
-
+                var handoff = Watch.CommitReplacementLocked(recovery);
                 var unexposed = Block.CommitLocked(rootBlock, described, bindings, checkpointLoss,
                     clearsCheckpointLoss, releasesUnexposedBlock);
-                if (recovery is not null)
-                {
-                    recovery.FailedBlock = rootBlock;
-                }
-
-                NoteWatchChangeLocked();
+                ScanWatch.RetargetRecoveryLocked(recovery, rootBlock);
+                Watch.NoteChangeLocked();
                 return new Publication(handoff, unexposed);
             }
         }
         finally
         {
             Context.WriteGate.Release();
-            RaiseWatchChanges();
+            Watch.RaiseChanges();
         }
     }
 
@@ -102,5 +93,19 @@ internal sealed partial class VolumeScan
         {
             await publication.Handoff.DrainAsync().ConfigureAwait(false);
         }
+    }
+
+    // I4 Publication: bindings are built under WriteGate, outside StateLock; the scan
+    // and all view handles are then swapped together under StateLock.
+    (IndexView View, RootBlock Block)[] BindViews(MappedBlock mapped)
+    {
+        var views = Context.ViewsSnapshot();
+        var bindings = new List<(IndexView, RootBlock)>(views.Length);
+        foreach (var view in views)
+        {
+            Context.ClosingToken.ThrowIfCancellationRequested();
+            bindings.Add((view, view.BindBlock(mapped)));
+        }
+        return [.. bindings];
     }
 }

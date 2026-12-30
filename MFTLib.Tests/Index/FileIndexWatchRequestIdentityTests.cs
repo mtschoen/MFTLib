@@ -87,13 +87,13 @@ public sealed class FileIndexWatchRequestIdentityTests
         var sourceView = (IndexView)typeof(FileIndex)
             .GetField("_view", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(source)!;
-        var scan = sourceView.Scan;
+        var watch = sourceView.Scan.Watch;
 
         // The source view passed admission, then its disposal finished withdrawal while a sibling kept the
         // watch running; only now does its start reach the locked insertion.
         await source.DisposeAsync();
         Assert.ThrowsExactly<OperationCanceledException>(
-            () => scan.StartRootWatchingAsync(sourceView, CancellationToken.None));
+            () => watch.StartAsync(sourceView, CancellationToken.None));
 
         Assert.AreEqual(RootOperationOutcome.Succeeded, (await volume.StopWatchingAsync(CancellationToken.None)).Outcome);
         Assert.AreEqual(1, watches.Watches.Single().DisposeCount, "the sibling's request was the last one");

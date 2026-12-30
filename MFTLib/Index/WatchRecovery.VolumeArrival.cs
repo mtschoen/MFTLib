@@ -103,7 +103,7 @@ internal sealed partial class WatchRecovery
         }
 
         var revived = InstallLocked(absent.FailedInstance, absent.FailedBlock);
-        _watch.NoteWatchChangeLocked();
+        _watch.NoteChangeLocked();
         return revived;
     }
 
@@ -139,7 +139,7 @@ internal sealed partial class WatchRecovery
             return;
         }
 
-        _watch.RaiseWatchChanges();
+        _watch.RaiseChanges();
         Start(revived);
     }
 }

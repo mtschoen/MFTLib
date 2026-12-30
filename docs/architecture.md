@@ -189,9 +189,11 @@ owns the published block with its checkpoint facts, cache slot and retired prede
 only writer of that block: it applies journal batches, grows the block and makes the block's part of a
 commit, whose section `VolumeScan` holds. It takes the write gate only to
 begin a production and to apply a batch, never takes the lifecycle gate, and never calls the watch: a
-batch brings its own check of whether its watch still runs. Its `WatchRequests`
+batch brings its own check of whether its watch still runs. Its `ScanWatch` runs the one watch over that
+block: start, pump, stop and catch-up, the derived state and the events. It takes the lifecycle gate only for a
+consumer start and never takes the write gate. The watch's `WatchRequests`
 records who wants the watch, which starts are pending and which fault each view has outstanding;
-the scan calls it inside its own `StateLock` sections, and it takes no lock itself. Its `WatchRecovery` runs at most
+`ScanWatch` calls it inside its own `StateLock` sections, and it takes no lock itself. The watch's `WatchRecovery` runs at most
 one automatic recovery, with its retry pauses and volume-arrival revival, and owns the recovery ticket, its phase and
 the arrival subscription. It takes the lifecycle gate for each attempt, never takes the write gate, and runs the
 scan's own rescan with that gate held. The slot owns the owner

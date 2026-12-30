@@ -1,9 +1,25 @@
 namespace MFTLib.Index;
 
 /// <summary>
+///     <c>Starting</c>: the source has been invoked and has not
+///     returned a handle yet. <c>Running</c>: the handle is published
+///     and the pump is scheduled. A fault is not a lifecycle state: the
+///     instance's catch-up slot is its one record
+///     (<see cref="WatchInstance.IsFaulted" />).
+/// </summary>
+internal enum WatchInstanceState
+{
+    Starting,
+    Running,
+
+    /// <summary>Stopped or superseded; teardown is in progress.</summary>
+    Retiring
+}
+
+/// <summary>
 ///     One start of one root's watch, with its own identity: the object reference, plus
 ///     <see cref="Generation" /> for diagnostics. Every effect its pump has is conditioned on
-///     the instance still being its root's <see cref="VolumeScan.Current" />, so a retiring
+///     the instance still being its root's <see cref="ScanWatch.Current" />, so a retiring
 ///     pump never touches its successor's block or state.
 /// </summary>
 internal sealed class WatchInstance
@@ -73,7 +89,7 @@ internal sealed class WatchInstance
 
     /// <summary>A running instance whose pump has not ended. Read under the state lock.</summary>
     /// <remarks>
-    ///     A running, unfaulted instance is its root's <see cref="VolumeScan.Current" /> one, and the block it was
+    ///     A running, unfaulted instance is its root's <see cref="ScanWatch.Current" /> one, and the block it was
     ///     armed on is the published one, so no caller checks either beside this. Only the current instance starts
     ///     running, retiring it leaves this state, and a commit retires it in the state-lock section that replaces
     ///     the block. Between the end of its pump and the settlement of its fault the same holds while the
