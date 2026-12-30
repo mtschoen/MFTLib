@@ -88,7 +88,7 @@ public class WatchFailureObservationTests
             await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: host, frame: new StalledFrame(marker));
             var fault = await announced.Task.WaitAsync(token);
             Assert.AreEqual(WatchFaultKind.Channel, fault.Kind);
-            Assert.AreEqual('T', fault.Volume);
+            Assert.AreEqual(new VolumeKey('T'), fault.Root);
             Assert.AreEqual(marker, fault.Exception.Message);
             var status = index.Status;
             Assert.AreEqual(WatchState.Faulted, status.Watch.State);

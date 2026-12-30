@@ -17,18 +17,22 @@ namespace MFTLib.Index;
 public sealed record WatchChange
 {
     /// <summary>Creates a report of one root's watch event.</summary>
-    /// <param name="volume">The root whose watch the event concerns.</param>
+    /// <param name="root">The root of the view the event is delivered to.</param>
     /// <param name="watch">The root's watch status after the event.</param>
     /// <param name="fault">The fault the event reports, or null.</param>
-    internal WatchChange(VolumeKey volume, RootWatchStatus watch, WatchFault? fault)
+    internal WatchChange(RootKey root, RootWatchStatus watch, WatchFault? fault)
     {
-        Volume = volume;
+        Root = root;
         Watch = watch;
         Fault = fault;
     }
 
-    /// <summary>Identifies the watch the event concerns; default keys are rejected.</summary>
-    public VolumeKey Volume { get; init => field = value.Validated(); }
+    /// <summary>
+    ///     The root of the index that raised the event, equal to its <see cref="RootStatus.Root" />; default keys are
+    ///     rejected. Indices sharing one volume's watch each receive their own root. The volume under it is
+    ///     <see cref="RootStatus.Volume" />.
+    /// </summary>
+    public RootKey Root { get; init => field = value.Validated(); }
 
     /// <summary>The root's <see cref="RootStatus.Watch" /> after the event.</summary>
     public RootWatchStatus Watch { get; init; }

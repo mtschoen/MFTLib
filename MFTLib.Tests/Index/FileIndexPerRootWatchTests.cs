@@ -200,7 +200,7 @@ public partial class FileIndexPerRootWatchTests
         await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt"));
 
         Assert.HasCount(1, harness.Faults);
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State);
         Assert.AreEqual(WatchState.CatchingUp, harness.RootFor('U').Watch.State);
         Assert.IsNull(harness.RootFor('U').Watch.FailureMessage);

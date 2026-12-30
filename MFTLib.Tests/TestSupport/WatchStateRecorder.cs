@@ -49,7 +49,7 @@ sealed class WatchStateRecorder
 
     /// <summary>The root's recorded events, in order.</summary>
     public IReadOnlyList<WatchChange> StatesFor(char driveLetter) =>
-        [.. Events.Where(change => change.Volume == driveLetter)];
+        [.. Events.Where(change => change.Root == new VolumeKey(driveLetter))];
 
     /// <summary>The faults the root's recorded events carried, in order.</summary>
     public IReadOnlyList<WatchFault> FaultsFor(char driveLetter) =>
@@ -57,11 +57,17 @@ sealed class WatchStateRecorder
 
     /// <summary>Completes with the first event of the root, recorded or future, that <paramref name="match" /> accepts.</summary>
     public Task<WatchChange> WaitForStateAsync(char driveLetter, Func<WatchChange, bool> match) =>
-        WaitForAsync(change => change.Volume == driveLetter && match(change));
+        WaitForAsync(change => change.Root == new VolumeKey(driveLetter) && match(change));
 
     /// <summary>Completes with the first fault of <paramref name="kind" /> on the root that this recorder has seen.</summary>
     public async Task<WatchFault> WaitForFaultAsync(WatchFaultKind kind, char driveLetter) =>
         (await WaitForStateAsync(driveLetter, change => change.Fault?.Kind == kind)).Fault!;
+
+    /// <summary>
+    ///     Completes with the first event, recorded or future, that <paramref name="match" /> accepts, whichever
+    ///     root it names. For a recorder of one view, whose root may be a directory.
+    /// </summary>
+    public Task<WatchChange> WaitForStateAsync(Func<WatchChange, bool> match) => WaitForAsync(match);
 
     Task<WatchChange> WaitForAsync(Func<WatchChange, bool> match)
     {

@@ -276,7 +276,7 @@ a mid-scan fallback.
 
 **Decision (owner rulings 2026-12-05, group G2 of the 0.3 audit,
 [issue 1130 comment](/schoen/MFTLib/issues/1130#issuecomment-201218)):**
-1. `RootStatus.Volume` is a `VolumeKey?` with the same type and meaning as `WatchChange.Volume`: the lettered
+1. `RootStatus.Volume` is a `VolumeKey?`: the lettered
    volume under the root, fixed when the index opens. It is read under the same state lock and from the same resolved
    root as `VolumeSerial`, so a status never disagrees with an event already delivered for that root, and rescans,
    replacement publication and watch changes never alter it. A bound directory view that reads Offline because its
@@ -680,9 +680,9 @@ holds. `VolumeKey` identifies an NTFS volume by one ASCII letter: it normalizes 
 has no `Letter`. Directory keys compare under the platform case policy and the default `RootKey` is invalid.
 Volume-only APIs take `VolumeKey`: `MFTUtilities.GetVolumePath`, `MftVolume` opens,
 `FileIndex.QueryUsnJournalSettings`, `BrokerSession.GrowUsnJournalAsync`, `MftIndexSources.FromMftDumpFile`, every
-broker frame, and the watch notifications `WatchFault.Volume`, `WatchChange.Volume` and `JournalCheckpointLoss.Volume`.
+broker frame, and the journal report `JournalCheckpointLoss.Volume`.
 Any-root APIs take or carry `RootKey`: `FileEntry`, `IndexRow`, `IndexRecordKey`, `RootStatus`,
-`RootOperationResult`, `IndexScanProgress`, `CachedBlockFile`, `CacheDirectory.DeleteCached`
+`RootOperationResult`, `IndexScanProgress`, `WatchChange`, `WatchFault`, `CachedBlockFile`, `CacheDirectory.DeleteCached`
 and `InspectCached`, and `FileIndexOptions.Root`. Each lifecycle verb of `FileIndex`
 (start watching, stop watching, wait for catch-up, rescan) is one method taking a required `CancellationToken` and returning one
 `RootOperationResult`, with no overloads; a root that cannot be watched answers `NotApplicable`.
@@ -716,8 +716,8 @@ producer needs a volume key that the ASCII letter cannot represent.
 **Vocabulary sweep, issue 806 PR 2 (completed 2026-10-27, owner rulings mftlib-030-closeout links 6 and 9):** Root names anything the index
 holds, Volume names NTFS and Windows volume facts, and Drive survives only where a drive letter is meant. Renamed: `DriveBlockStatus`,
 `DriveFailure`, `DriveFailureKind`, `DriveOperationOutcome`, `DriveOperationResult`, `DriveState` and `DriveWatchStatus` became the `Root...`
-types; every `RootKey`-typed `Drive` member became `Root` and every `VolumeKey`-typed one `Volume` (`JournalCheckpointLoss`, `WatchFault`,
-`WatchChange`, `WindowsVolume`, the scripted-watch types); `ScriptedDriveWatch` became `ScriptedVolumeWatch`, `ScriptedBrokerVolumes.ScanDrive`
+types; every `RootKey`-typed `Drive` member became `Root` and every `VolumeKey`-typed one `Volume` (`JournalCheckpointLoss`,
+`WindowsVolume`, the scripted-watch types); `ScriptedDriveWatch` became `ScriptedVolumeWatch`, `ScriptedBrokerVolumes.ScanDrive`
 and `WatchDrive` became `ScanVolume` and `WatchVolume`, and the `SyntheticNotifications`
 `CreateDrive...` builders became `CreateRoot...`. Internals follow: `DriveBlock` is `RootBlock`, `DriveRuntime` is `VolumeScan` with per-index `IndexView`,
 `IIndexDriveWatch` is `IIndexVolumeWatch`, broker channel and scan types are `BrokerVolume...`. `FileIndex.QueryUsnJournalSettings()` takes no
@@ -1080,7 +1080,7 @@ fallback text. This is the first instance of the state-plus-nullable-reason rule
 **Decision (API review finding F3; updated for issue 829):**
 the enum is `WatchState`; its members `NotStarted`, `Recovering` and `Faulted`
 describe the watch lifecycle, and `RootWatchStatus.State` is its property. `FileIndex.WatchChanged` is an
-`Action<WatchChange>`; `WatchChange` carries `VolumeKey Volume`, the same
+`Action<WatchChange>`; `WatchChange` carries `RootKey Root`, the same
 `RootWatchStatus` snapshot that `RootStatus.Watch` reports (`Watch`), and the optional `Fault`. One builder produces
 the snapshot for both `Status` and the event, so they cannot diverge.
 
@@ -1236,8 +1236,8 @@ does not fall back to a direct scan. `FileIndex.RootEntry(CancellationToken = de
 **Decision:** `IIndexVolumeWatch` supplies a read stream and asynchronous disposal; it carries no
 `Volume`. `FileIndex` attributes batches and faults to the `VolumeScan` that started the pump, and
 `VolumeWatchFaultException` carries only a message and optional inner exception to classify a
-`WatchFaultKind.Volume` fault. Consumers read `WatchFault.Volume`. Scan faults reach every attached
-view; subscriber faults stay on the view whose handler threw.
+`WatchFaultKind.Volume` fault. Consumers read `WatchFault.Root`. Scan faults reach every attached
+view, each copy naming that view's root; subscriber faults stay on the view whose handler threw.
 
 **Reason:** the pump owns the authoritative volume and MFTLib issue 844 ruling 5 shares that stream across views.
 Recipient ownership belongs to those views rather than to another volume field on the handle or exception.
@@ -2111,7 +2111,7 @@ The exception carries its message only. `WatchFault.IsRecovering` says whether a
 **Decision (owner rulings 2026-12-27, API walk stop 3, [issue 1728](/schoen/MFTLib/issues/1728)):** "WatchChanged with
 Version makes sense." and, to the build list below, "yes, build that".
 
-`FileIndex.WatchChanged` (`Action<WatchChange>`) is the only watch event. `WatchChange` carries `Volume`, `Watch` and
+`FileIndex.WatchChanged` (`Action<WatchChange>`) is the only watch event. `WatchChange` carries `Root`, `Watch` and
 `Fault`. Every event takes the root's next `RootWatchStatus.Version`, a `Subscriber` or `CapacityExhausted` fault that
 leaves `State` as it was included, and a fault that changes the state is one event carrying both. Every attached view
 receives every event, except that a `Subscriber` fault reaches only the view whose `Changed` handler threw.
@@ -2206,3 +2206,20 @@ desktop and CLI presentation and timing.
 
 **Revisit only if:** a consumer needs to measure a different replay phase or a measure other than USN distance
 and consumer-measured elapsed time.
+
+## Watch events and faults carry the receiving view's RootKey
+
+**Decision (agent decision 2026-12-30 under the standing 0.3 rule, not an owner ruling on this question;
+[issue 1781](/schoen/MFTLib/issues/1781)):** `WatchChange.Root` and `WatchFault.Root` are a `RootKey`, equal to the
+`RootStatus.Root` of the index that raised the event. Indices sharing one volume scan each receive their own root,
+in the event and in its fault. Neither record carries a `VolumeKey`; a consumer that needs the volume reads
+`RootStatus.Volume`, which is fixed at open and non-null for every root that can raise a watch event.
+`JournalCheckpointLoss.Volume` stays a `VolumeKey`: it reports one NTFS volume's journal. The owner's standing rule
+behind taking this in 0.3: "Nothin but cross-platform FastFileIndex work goes in after 0.3".
+
+**Reason:** a walked directory, an unlettered mount and a non-Windows volume cannot supply a drive letter, so a
+letter on the event would have to be reshaped when such a root can be watched. Keeping both would name one source
+twice. file-wizard keys its watch state by `RootKey`, and a letter did not match the key of a directory root.
+git-wizard already binds each index's root to its handler.
+
+**Revisit only if:** an event must be reported that belongs to no index's root.

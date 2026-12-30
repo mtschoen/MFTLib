@@ -646,8 +646,8 @@ batch enumeration.
 
 `FileIndex.WatchChanged` reports every change of the root's derived `RootWatchStatus.State` or
 `RootWatchStatus.CatchUpFraction` and every fault as one `WatchChange`, whose `Watch` is the root's
-`RootWatchStatus` with a `Version` and whose
-`Fault` is the fault, when there is one. The snapshot is built by the same helper `Status` uses, noted
+`RootWatchStatus` with a `Version`, whose `Root` is the
+receiving view's root and whose `Fault` is the fault, when there is one. The snapshot is built by the same helper `Status` uses, noted
 inside the state-lock section that made the change or settled the fault, and delivered with neither
 `StateLock` nor a write gate held, in version order. Handlers follow the `Changed` reentrancy
 rules. The full contract is in `docs/watch-lifetime.md`. A consumer seeds its history from

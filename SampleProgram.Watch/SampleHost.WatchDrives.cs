@@ -148,7 +148,7 @@ partial class SampleHost
     }
 
     static string DescribeFault(WatchFault fault) =>
-        $", fault {fault.Kind} of {fault.Volume}: {fault.Exception.Message}{(fault.Exception is JournalCatchUpLostException ? $" (recovering: {fault.IsRecovering})" : string.Empty)}";
+        $", fault {fault.Kind} of {fault.Root}: {fault.Exception.Message}{(fault.Exception is JournalCatchUpLostException ? $" (recovering: {fault.IsRecovering})" : string.Empty)}";
 
     void ReportIndexChanges(FileIndex index, RootChangeCounter counter)
     {
@@ -157,7 +157,7 @@ partial class SampleHost
             var progress = change.Watch.CatchUpFraction is { } fraction
                 ? FormattableString.Invariant($", catch-up {Math.Floor(fraction * 100)}%")
                 : string.Empty;
-            _output.WriteLine($"  watch {change.Volume}: {change.Watch.State} (version {change.Watch.Version}){progress}{(change.Fault is { } fault ? DescribeFault(fault) : string.Empty)}");
+            _output.WriteLine($"  watch {change.Root}: {change.Watch.State} (version {change.Watch.Version}){progress}{(change.Fault is { } fault ? DescribeFault(fault) : string.Empty)}");
         };
         index.Changed += change =>
         {

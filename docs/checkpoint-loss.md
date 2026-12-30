@@ -65,7 +65,7 @@ record it as their outstanding fault.
       `JournalCheckpointLoss` keeps the checkpoint, first and next USN positions internal: the broker
       protocol carries them, report equality covers them, and `BytesBehind` and
       `SizeThatWouldHaveRetained` derive from them. `JournalCatchUpLostException` carries only
-       its message; the root is the fault's `WatchFault.Volume`, `WatchFault.IsRecovering` says
+       its message; the root is the fault's `WatchFault.Root`, `WatchFault.IsRecovering` says
       whether another scan follows, and the recovery-stopped flag and the report are the root's
       `RootStatus.Watch` values, which the event that raises the fault carries in `WatchChange.Watch`.
       A stopped-loss message with a retained-size suggestion names the public

@@ -22,5 +22,5 @@ static class CatchUpLossTestSupport
         [.. CatchUpLossFaults(harness, driveLetter).Select(fault => (JournalCatchUpLostException)fault.Exception)];
 
     public static WatchFault[] CatchUpLossFaults(WatchHarness harness, char driveLetter) =>
-        [.. harness.Faults.Where(fault => fault.Kind == WatchFaultKind.CatchUpLost && fault.Volume == driveLetter)];
+        [.. harness.Faults.Where(fault => fault.Kind == WatchFaultKind.CatchUpLost && fault.Root == new VolumeKey(driveLetter))];
 }

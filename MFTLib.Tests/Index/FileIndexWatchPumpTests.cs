@@ -62,7 +62,7 @@ public class FileIndexWatchPumpTests
         var faults = harness.Faults;
         Assert.HasCount(1, faults);
         Assert.AreEqual(WatchFaultKind.Subscriber, faults[0].Kind);
-        Assert.AreEqual('T', faults[0].Volume);
+        Assert.AreEqual(new VolumeKey('T'), faults[0].Root);
         Assert.AreEqual("subscriber failed", faults[0].Exception.Message);
 
         await handle.Queue(WatchHarness.Batch(recordNumber: 10, "two.txt"));

@@ -445,7 +445,7 @@ MFTLib.Index.WatchChange :: method public override ToString() : string
 MFTLib.Index.WatchChange :: method public static op_Equality(MFTLib.Index.WatchChange? left, MFTLib.Index.WatchChange? right) : bool
 MFTLib.Index.WatchChange :: method public static op_Inequality(MFTLib.Index.WatchChange? left, MFTLib.Index.WatchChange? right) : bool
 MFTLib.Index.WatchChange :: property public Fault { get; init; } : MFTLib.Index.WatchFault?
-MFTLib.Index.WatchChange :: property public Volume { get; init; } : MFTLib.Index.VolumeKey
+MFTLib.Index.WatchChange :: property public Root { get; init; } : MFTLib.Index.RootKey
 MFTLib.Index.WatchChange :: property public Watch { get; init; } : MFTLib.Index.RootWatchStatus
 MFTLib.Index.WatchChange :: type public sealed class : System.IEquatable<MFTLib.Index.WatchChange>
 MFTLib.Index.WatchFault :: method public <Clone>$() : MFTLib.Index.WatchFault
@@ -458,7 +458,7 @@ MFTLib.Index.WatchFault :: method public static op_Inequality(MFTLib.Index.Watch
 MFTLib.Index.WatchFault :: property public Exception { get; init; } : System.Exception
 MFTLib.Index.WatchFault :: property public IsRecovering { get; } : bool
 MFTLib.Index.WatchFault :: property public Kind { get; init; } : MFTLib.Index.WatchFaultKind
-MFTLib.Index.WatchFault :: property public Volume { get; init; } : MFTLib.Index.VolumeKey
+MFTLib.Index.WatchFault :: property public Root { get; init; } : MFTLib.Index.RootKey
 MFTLib.Index.WatchFault :: type public sealed class : System.IEquatable<MFTLib.Index.WatchFault>
 MFTLib.Index.WatchFaultKind :: field public const Apply : MFTLib.Index.WatchFaultKind = 2
 MFTLib.Index.WatchFaultKind :: field public const CapacityExhausted : MFTLib.Index.WatchFaultKind = 7

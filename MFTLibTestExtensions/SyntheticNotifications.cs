@@ -65,7 +65,7 @@ public static class SyntheticNotifications
 
     /// <summary>Builds a live watch fault.</summary>
     /// <param name="kind">Which boundary raised the fault.</param>
-    /// <param name="volume">The root the fault names.</param>
+    /// <param name="root">The root the fault names.</param>
     /// <param name="exception">The exception behind the fault.</param>
     /// <param name="isCatchUpRetried">
     ///     For a <see cref="WatchFaultKind.CatchUpLost" /> fault carrying a
@@ -76,27 +76,27 @@ public static class SyntheticNotifications
     /// <exception cref="ArgumentException">
     ///     <paramref name="isCatchUpRetried" /> is true for another kind or another exception type.
     /// </exception>
-    public static WatchFault CreateWatchFault(WatchFaultKind kind, VolumeKey volume, Exception exception,
+    public static WatchFault CreateWatchFault(WatchFaultKind kind, RootKey root, Exception exception,
         bool isCatchUpRetried = false)
     {
         if (kind == WatchFaultKind.CatchUpLost && exception is JournalCatchUpLostException loss)
         {
-            return WatchFault.ForLostCatchUp(volume, loss, isCatchUpRetried);
+            return WatchFault.ForLostCatchUp(root, loss, isCatchUpRetried);
         }
 
         return isCatchUpRetried
             ? throw new ArgumentException("Only a lost catch-up is retried.", nameof(isCatchUpRetried))
-            : new WatchFault(kind, volume, exception);
+            : new WatchFault(kind, root, exception);
     }
 
     /// <summary>Builds a watch event for a consumer event handler.</summary>
-    /// <param name="volume">The root whose watch the event concerns.</param>
+    /// <param name="root">The root whose watch the event concerns.</param>
     /// <param name="watch">The root's watch status after the event.</param>
     /// <param name="fault">The fault the event reports, or null.</param>
     /// <returns>The event.</returns>
-    public static WatchChange CreateWatchChange(VolumeKey volume, RootWatchStatus watch,
+    public static WatchChange CreateWatchChange(RootKey root, RootWatchStatus watch,
         WatchFault? fault) =>
-        new(volume, watch, fault);
+        new(root, watch, fault);
 
     /// <summary>Builds one root's operation result for a consumer result handler.</summary>
     /// <param name="root">The root the result describes.</param>

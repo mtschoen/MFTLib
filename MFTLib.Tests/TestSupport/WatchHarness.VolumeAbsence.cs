@@ -83,18 +83,22 @@ sealed partial class WatchHarness
         }
     }
 
+    static char LetterOf(RootKey root) => root.TryGetVolume(out var volume)
+        ? volume.Letter
+        : throw new InvalidOperationException($"The harness indexes volume roots only, not {root}.");
+
     void RecordRevivedRecovery(WatchChange change)
     {
         if (change.Watch.State != WatchState.Recovering ||
-            !IndexFor(change.Volume.Letter).TryGetRecoveryCompletionForTest(out var recovery))
+            !IndexFor(LetterOf(change.Root)).TryGetRecoveryCompletionForTest(out var recovery))
         {
             return;
         }
 
         lock (_faults)
         {
-            var recoveries = _recoveriesByDrive.GetValueOrDefault(change.Volume.Letter) ?? [];
-            _recoveriesByDrive[change.Volume.Letter] = recoveries;
+            var recoveries = _recoveriesByDrive.GetValueOrDefault(LetterOf(change.Root)) ?? [];
+            _recoveriesByDrive[LetterOf(change.Root)] = recoveries;
             if (!recoveries.Contains(recovery))
             {
                 recoveries.Add(recovery);

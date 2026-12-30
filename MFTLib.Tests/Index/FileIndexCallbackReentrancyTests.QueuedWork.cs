@@ -180,7 +180,7 @@ public partial class FileIndexCallbackReentrancyTests
         var outcome = NewSignal<Exception?>();
         indexT.OnWatchFault(fault =>
         {
-            if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
+            if (fault.Kind == WatchFaultKind.Volume && fault.Root == new VolumeKey('T'))
             {
                 _ = Task.Run(async () =>
                 {
@@ -191,7 +191,7 @@ public partial class FileIndexCallbackReentrancyTests
         });
         indexT.OnWatchFault(fault =>
         {
-            if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
+            if (fault.Kind == WatchFaultKind.Volume && fault.Root == new VolumeKey('T'))
             {
                 subscriberBGate.MarkEntered();
                 subscriberBGate.WaitForRelease(TestContext.CancellationToken);

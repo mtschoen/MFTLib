@@ -145,7 +145,7 @@ public class FileIndexAdmittedOperationDisposalTests
         await recovery.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, harness.ProductionCount('T') - producedBefore, "the recovery scanned once");
         Assert.HasCount(1, harness.Source.TargetsFor('T'), "the recovery restarted nothing");
-        Assert.AreSequenceEqual([WatchFaultKind.Volume], [.. harness.Faults.Where(fault => fault.Volume == 'T').Select(fault => fault.Kind)]);
+        Assert.AreSequenceEqual([WatchFaultKind.Volume], [.. harness.Faults.Where(fault => fault.Root == new VolumeKey('T')).Select(fault => fault.Kind)]);
     }
 
     [TestMethod]

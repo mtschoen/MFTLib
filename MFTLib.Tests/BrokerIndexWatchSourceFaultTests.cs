@@ -125,12 +125,12 @@ public class BrokerIndexWatchSourceFaultTests
 
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 'T').WaitAsync(token);
         Assert.IsInstanceOfType<VolumeWatchFaultException>(fault.Exception);
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         Assert.AreEqual("journal wrapped", fault.Exception.Message);
         var appliedOnU = ChangeSignal.WhenApplied(indexU, "u.txt", TestContext.CancellationToken);
         runU.Push(10, "u.txt", 300);
         await appliedOnU;
-        Assert.IsTrue(harness.Faults.All(raised => raised.Volume == 'T'), "only T raised a fault");
+        Assert.IsTrue(harness.Faults.All(raised => raised.Root == new VolumeKey('T')), "only T raised a fault");
     }
 
     public TestContext TestContext { get; set; } = null!;

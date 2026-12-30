@@ -48,9 +48,9 @@ public partial class FileIndexWatchChangedTests
         Assert.AreEqual(versionBefore + 1, volume.Status.Watch.Version, "the version is the root's, so the other view skips it");
 
         watches.Watches.Single().LoseChannel(new IOException("synthetic channel failure"));
-        var loss = await other.WaitForStateAsync(change.Volume.Letter, next => next.Fault?.Kind == WatchFaultKind.Channel);
+        var loss = await other.WaitForStateAsync(next => next.Fault?.Kind == WatchFaultKind.Channel);
         Assert.AreEqual(versionBefore + 2, loss.Watch.Version);
-        Assert.AreEqual(versionBefore + 2, (await throwing.WaitForStateAsync(change.Volume.Letter,
+        Assert.AreEqual(versionBefore + 2, (await throwing.WaitForStateAsync(
             next => next.Fault?.Kind == WatchFaultKind.Channel)).Watch.Version);
     }
 
@@ -112,7 +112,7 @@ public partial class FileIndexWatchChangedTests
             }
         };
         watches.Watches.Single().LoseChannel(new IOException("synthetic channel failure"));
-        await recorder.WaitForStateAsync(fixture.Volume.Letter, change => change.Fault is not null);
+        await recorder.WaitForStateAsync(change => change.Fault is not null);
         try
         {
             var stop = source.StopWatchingAsync(CancellationToken.None);

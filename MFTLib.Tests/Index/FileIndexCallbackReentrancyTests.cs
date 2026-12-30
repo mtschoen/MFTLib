@@ -391,7 +391,7 @@ public partial class FileIndexCallbackReentrancyTests
     {
         harness.Index.OnWatchFault(fault =>
         {
-            if (fault.Kind == WatchFaultKind.Volume && fault.Volume == new VolumeKey('T'))
+            if (fault.Kind == WatchFaultKind.Volume && fault.Root == new VolumeKey('T'))
             {
                 handler();
             }

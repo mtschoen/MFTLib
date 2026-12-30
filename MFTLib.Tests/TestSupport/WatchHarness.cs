@@ -157,7 +157,7 @@ sealed partial class WatchHarness : IDisposable
     /// <summary>Completes with the first fault of <paramref name="kind" /> on the root, recorded or future.</summary>
     public Task<WatchFault> WaitForFaultAsync(WatchFaultKind kind, char driveLetter)
     {
-        bool Match(WatchFault fault) => fault.Kind == kind && fault.Volume == char.ToUpperInvariant(driveLetter);
+        bool Match(WatchFault fault) => fault.Kind == kind && fault.Root == new VolumeKey(driveLetter);
         lock (_faults)
         {
             if (_faults.FirstOrDefault(Match) is { } recorded)
@@ -320,8 +320,8 @@ sealed partial class WatchHarness : IDisposable
             _faults.Add(fault);
             if (recovery is not null)
             {
-                var recoveries = _recoveriesByDrive.GetValueOrDefault(fault.Volume.Letter) ?? [];
-                _recoveriesByDrive[(fault.Volume).Letter] = recoveries;
+                var recoveries = _recoveriesByDrive.GetValueOrDefault(LetterOf(fault.Root)) ?? [];
+                _recoveriesByDrive[LetterOf(fault.Root)] = recoveries;
                 if (!recoveries.Contains(recovery))
                 {
                     recoveries.Add(recovery);

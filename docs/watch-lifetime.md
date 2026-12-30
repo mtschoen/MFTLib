@@ -29,9 +29,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       admission fail the call; operational failures are returned in `RootOperationResult.Exception`. Disposal after
       admission cancels an admitted start or rescan as a `Failed` result carrying
       `OperationCanceledException`; it cancels a catch-up wait with `OperationCanceledException`.
-    - **Reported volume**: `RootStatus.Volume` is the `VolumeKey` that `WatchChange.Volume` names for the root,
-      fixed at open and read under the state lock with the other status fields, so it never disagrees with a delivered
-      event and rescans and replacement publication leave it unchanged. A bound directory view whose directory is
+    - **Event identity and reported volume**: `WatchChange.Root` and `WatchFault.Root` are the receiving view's
+      `RootStatus.Root`. `RootStatus.Volume` is the `VolumeKey` of the volume under that root,
+      fixed at open and read under the state lock with the other status fields; rescans and replacement publication leave it unchanged. A bound directory view whose directory is
       absent from the published block (at open or after a journal batch) reads `Offline` and retains its volume. It is
       null for a blockless root rejected as absent at open, a root with no lettered volume and dump sources.
     - **Reported volume serial**: `RootStatus.VolumeSerial` publishes the containing volume's full 64-bit serial resolved at
@@ -43,7 +43,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       `Apply`, and for `CatchUpLost` only when the loss did not stop automatic recovery. It is false for
       `Subscriber`, `Channel`, `Recovery`, `RescanRestart` and `CapacityExhausted`. It describes recovery
       associated with that notification, not the root's subsequent live-watch health.
-      A `Subscriber` fault leaves the watch running. Every fault names the root;
+      A `Subscriber` fault leaves the watch running. Every fault names the receiving view's root;
       `WatchChanged` runs after status has been updated.
       During `Recovering`, queries use the current complete block, which may lag the volume.
       `Faulted` covers failed recovery, channel loss, refused start and exhausted catch-up;
@@ -182,7 +182,7 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       message, so the root reads `NotStarted` either way. `RootWatchStatus.State` derives, in order: `Recovering`; the current instance's
       state; `Faulted` for a failed or refused start; `CatchingUp` while requested with no
       instance; otherwise `NotStarted`.
-    - **Watch events**: `FileIndex.WatchChanged` delivers one `WatchChange` (`Volume`, `Watch`, `Fault`) for
+    - **Watch events**: `FileIndex.WatchChanged` delivers one `WatchChange` (`Root`, `Watch`, `Fault`) for
       every change of the root's derived `State` or `CatchUpFraction` and for every fault. `Watch` is the root's `RootWatchStatus` after
       the event, and `Fault` is the fault it reports, or null. A fault that changes the state is one event carrying
       both. A `Volume` or `Apply` fault moves the root straight to `Recovering`, a failed recovery (its scan or its

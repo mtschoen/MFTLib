@@ -21,7 +21,7 @@ public partial class FileIndexWatchRecoveryTests
     CancellationToken Token => TestContext.CancellationToken;
 
     internal static WatchFaultKind[] FaultKinds(WatchHarness harness, char driveLetter) =>
-        [.. harness.Faults.Where(fault => fault.Volume == new VolumeKey(driveLetter)).Select(fault => fault.Kind)];
+        [.. harness.Faults.Where(fault => fault.Root == new VolumeKey(driveLetter)).Select(fault => fault.Kind)];
 
     [TestMethod]
     public async Task ApplyFault_Recovers()
@@ -100,7 +100,7 @@ public partial class FileIndexWatchRecoveryTests
         var recoveryQueuedWhenRaised = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         index.OnWatchFault(fault =>
         {
-            if (fault.Kind == WatchFaultKind.Channel && fault.Volume == new VolumeKey('T'))
+            if (fault.Kind == WatchFaultKind.Channel && fault.Root == new VolumeKey('T'))
             {
                 recoveryQueuedWhenRaised.TrySetResult(index.TryGetRecoveryCompletionForTest(out _));
             }

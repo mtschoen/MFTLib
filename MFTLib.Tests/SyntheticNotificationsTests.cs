@@ -164,11 +164,11 @@ public class SyntheticNotificationsTests
     {
         var exception = new IOException("pipe closed");
 
-        var fault = SyntheticNotifications.CreateWatchFault(WatchFaultKind.Channel, 'T', exception);
+        var fault = SyntheticNotifications.CreateWatchFault(WatchFaultKind.Channel, new VolumeKey('T'), exception);
 
-        Assert.AreEqual(new WatchFault(WatchFaultKind.Channel, 'T', exception), fault);
+        Assert.AreEqual(new WatchFault(WatchFaultKind.Channel, new VolumeKey('T'), exception), fault);
         Assert.AreEqual(WatchFaultKind.Channel, fault.Kind);
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         Assert.AreSame(exception, fault.Exception);
     }
 
@@ -176,7 +176,7 @@ public class SyntheticNotificationsTests
     public void CreateWatchFault_RefusesANullException()
     {
         Assert.ThrowsExactly<ArgumentNullException>(() =>
-            SyntheticNotifications.CreateWatchFault(WatchFaultKind.Volume, 'T', null!));
+            SyntheticNotifications.CreateWatchFault(WatchFaultKind.Volume, new VolumeKey('T'), null!));
     }
 
     [TestMethod]
@@ -188,15 +188,15 @@ public class SyntheticNotificationsTests
             with
         { State = WatchState.Faulted, Version = 7, FailureMessage = "watch failed" };
         var fault = includeFault
-            ? SyntheticNotifications.CreateWatchFault(WatchFaultKind.Channel, 'T', new IOException("pipe closed"))
+            ? SyntheticNotifications.CreateWatchFault(WatchFaultKind.Channel, new VolumeKey('T'), new IOException("pipe closed"))
             : null;
 
-        var change = SyntheticNotifications.CreateWatchChange('t', watch, fault);
+        var change = SyntheticNotifications.CreateWatchChange(new VolumeKey('t'), watch, fault);
 
-        Assert.AreEqual(new VolumeKey('T'), change.Volume);
+        Assert.AreEqual(new VolumeKey('T'), change.Root);
         Assert.AreSame(watch, change.Watch);
         Assert.AreSame(fault, change.Fault);
-        Assert.AreEqual(new WatchChange('T', watch, fault), change);
+        Assert.AreEqual(new WatchChange(new VolumeKey('T'), watch, fault), change);
     }
 
     [TestMethod]
@@ -232,7 +232,7 @@ public class SyntheticNotificationsTests
     {
         var loss = SyntheticNotifications.CreateJournalCatchUpLostException("scan catch-up lost");
 
-        var fault = SyntheticNotifications.CreateWatchFault(WatchFaultKind.CatchUpLost, 'T', loss, isCatchUpRetried);
+        var fault = SyntheticNotifications.CreateWatchFault(WatchFaultKind.CatchUpLost, new VolumeKey('T'), loss, isCatchUpRetried);
 
         Assert.AreSame(loss, fault.Exception);
         Assert.AreEqual(isCatchUpRetried, fault.IsRecovering);
@@ -248,7 +248,7 @@ public class SyntheticNotificationsTests
             : new IOException("pipe closed");
 
         var refusal = Assert.ThrowsExactly<ArgumentException>(() =>
-            SyntheticNotifications.CreateWatchFault(kind, 'T', exception, isCatchUpRetried: true));
+            SyntheticNotifications.CreateWatchFault(kind, new VolumeKey('T'), exception, isCatchUpRetried: true));
 
         Assert.AreEqual("isCatchUpRetried", refusal.ParamName);
     }

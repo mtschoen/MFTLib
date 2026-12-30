@@ -193,7 +193,7 @@ public class RootKeyTests
         Assert.ThrowsExactly<ArgumentException>(() => rootStatus with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => scanProgress with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => checkpointLoss with { Volume = default });
-        Assert.ThrowsExactly<ArgumentException>(() => watchFault with { Volume = default });
+        Assert.ThrowsExactly<ArgumentException>(() => watchFault with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => windowsVolume with { Volume = default });
         Assert.ThrowsExactly<ArgumentException>(() =>
             SyntheticNotifications.CreateWindowsVolume(default, "C:\\", DriveType.Fixed));
@@ -210,7 +210,7 @@ public class RootKeyTests
         var stateChange = new WatchChange(new VolumeKey('C'), new RootWatchStatus(), null);
         Assert.ThrowsExactly<ArgumentException>(() => recordKey with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() => operationResult with { Root = default });
-        Assert.ThrowsExactly<ArgumentException>(() => stateChange with { Volume = default });
+        Assert.ThrowsExactly<ArgumentException>(() => stateChange with { Root = default });
         Assert.ThrowsExactly<ArgumentException>(() =>
             SyntheticNotifications.CreateWatchChange(default, new RootWatchStatus(), null));
         Assert.ThrowsExactly<ArgumentException>(() =>

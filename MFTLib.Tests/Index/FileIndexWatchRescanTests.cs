@@ -459,7 +459,7 @@ public partial class FileIndexWatchRescanTests : IndexTreeTestBase
         var completion = new TaskCompletionSource<WatchFault>(TaskCreationOptions.RunContinuationsAsynchronously);
         index.OnWatchFault(fault =>
         {
-            if (fault.Volume == new VolumeKey(driveLetter))
+            if (fault.Root == new VolumeKey(driveLetter))
             {
                 completion.TrySetResult(fault);
             }

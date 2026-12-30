@@ -204,7 +204,7 @@ index.WatchChanged += change =>
     if (change.Fault is { } fault)
     {
         Console.Error.WriteLine(
-            $"Volume {fault.Volume}: {fault.Kind}, {change.Watch.State}, " +
+            $"Root {fault.Root}: {fault.Kind}, {change.Watch.State}, " +
             $"automatic recovery: {fault.IsRecovering}");
     }
 };
@@ -219,28 +219,25 @@ To follow state without polling, subscribe to `WatchChanged`, then seed from
 
 ```csharp
 var gate = new Lock();
-var applied = new Dictionary<VolumeKey, long>();
-void ApplyWatchState(VolumeKey volume, RootWatchStatus watch)
+var applied = new Dictionary<RootKey, long>();
+void ApplyWatchState(RootKey root, RootWatchStatus watch)
 {
     // The check and the publication share one lock, so an older event
     // delivered concurrently can never publish after a newer one.
     lock (gate)
     {
-        if (applied.TryGetValue(volume, out var version) && version >= watch.Version)
+        if (applied.TryGetValue(root, out var version) && version >= watch.Version)
         {
             return;
         }
 
-        applied[volume] = watch.Version;
-        Publish(volume, watch.State);
+        applied[root] = watch.Version;
+        Publish(root, watch.State);
     }
 }
-index.WatchChanged += change => ApplyWatchState(change.Volume, change.Watch);
+index.WatchChanged += change => ApplyWatchState(change.Root, change.Watch);
 var status = index.Status;
-if (status.Root.TryGetVolume(out var volume))
-{
-    ApplyWatchState(volume, status.Watch);
-}
+ApplyWatchState(status.Root, status.Watch);
 ```
 
 `Status` carries no fault, so handle `change.Fault` of every event outside that version check, as above.

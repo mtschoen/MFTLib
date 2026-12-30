@@ -73,7 +73,7 @@ public class BrokerDeathTests
         await broker.Process.Ended.WaitAsync(TestContext.CancellationToken);
         Assert.AreEqual('T', ((BrokerChannelLostException)faultT.Exception).Volume);
         Assert.AreEqual('U', ((BrokerChannelLostException)faultU.Exception).Volume);
-        Assert.AreSequenceEqual(['T', 'U'], [.. harness.Faults.Select(fault => fault.Volume)], SequenceOrder.InAnyOrder);
+        Assert.AreSequenceEqual([new VolumeKey('T'), new VolumeKey('U')], [.. harness.Faults.Select(fault => fault.Root)], SequenceOrder.InAnyOrder);
         Assert.IsTrue(harness.Faults.All(fault => fault.Kind == WatchFaultKind.Channel));
         Assert.IsNotNull(harness.RootFor('T').Watch.FailureMessage);
         Assert.IsNotNull(harness.RootFor('U').Watch.FailureMessage);

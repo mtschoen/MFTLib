@@ -130,7 +130,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     {
         lock (_gate)
         {
-            var matching = _faults.Where(fault => fault.Kind == kind && fault.Volume == driveLetter).ToList();
+            var matching = _faults.Where(fault => fault.Kind == kind && fault.Root == new VolumeKey(driveLetter)).ToList();
             if (matching.Count >= occurrence)
             {
                 return Task.FromResult(matching[occurrence - 1]);
@@ -143,7 +143,7 @@ sealed class CrossRootScenario : IAsyncDisposable
     }
 
     public IReadOnlyList<WatchFault> FaultsOf(char driveLetter) =>
-        Faults.Where(fault => fault.Volume == driveLetter).ToArray();
+        Faults.Where(fault => fault.Root == new VolumeKey(driveLetter)).ToArray();
 
     /// <summary>
     ///     Starts measuring heartbeats on the control pipe and on each named volume's newest pipe,
@@ -317,9 +317,9 @@ sealed class CrossRootScenario : IAsyncDisposable
         lock (_gate)
         {
             _faults.Add(fault);
-            var occurrence = _faults.Count(other => other.Kind == fault.Kind && other.Volume == fault.Volume);
+            var occurrence = _faults.Count(other => other.Kind == fault.Kind && other.Root == fault.Root);
             foreach (var waiter in _waiters.Where(waiter => waiter.Kind == fault.Kind &&
-                                                            waiter.Drive == fault.Volume &&
+                                                            new VolumeKey(waiter.Drive) == fault.Root &&
                                                             waiter.Occurrence == occurrence))
             {
                 waiter.Signal.TrySetResult(fault);

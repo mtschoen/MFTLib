@@ -9,7 +9,7 @@ namespace MFTLib.Index;
 ///     <see cref="WatchFaultKind.CatchUpLost" /> fault after every such scan, and returned in
 ///     <see cref="RootOperationResult.Exception" /> by <see cref="FileIndex.RescanAsync" /> when the scan operation stops retrying.
 ///     The exception names no volume and carries no recovery classification:
-///     <see cref="WatchFault.Volume" /> names the volume, <see cref="WatchFault.IsRecovering" /> says
+///     <see cref="WatchFault.Root" /> names the root, <see cref="WatchFault.IsRecovering" /> says
 ///     whether another scan follows the fault, and the volume's
 ///     <see cref="RootWatchStatus.IsRecoveryStopped" /> and <see cref="RootWatchStatus.CheckpointLoss" />
 ///     carry the recovery decision and the journal's proof.

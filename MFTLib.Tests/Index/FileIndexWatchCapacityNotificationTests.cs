@@ -91,7 +91,7 @@ public sealed class FileIndexWatchCapacityNotificationTests : IndexTreeTestBase
             events.ToArray());
         var fault = fixture.Faults.Single();
         Assert.AreEqual(WatchFaultKind.CapacityExhausted, fault.Kind);
-        Assert.AreEqual(Volume, fault.Volume);
+        Assert.AreEqual(Volume, fault.Root);
         Assert.IsInstanceOfType<InvalidOperationException>(fault.Exception);
         StringAssert.Contains(fault.Exception.Message, "above 32 bits");
         Assert.IsFalse(fault.IsRecovering);

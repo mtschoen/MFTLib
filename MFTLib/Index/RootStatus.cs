@@ -34,8 +34,8 @@ public sealed record RootStatus
     public ulong? VolumeSerial { get; init; }
 
     /// <summary>
-    ///     The lettered volume under this root: the same <see cref="VolumeKey" /> that <see cref="WatchChange.Volume" />
-    ///     publishes for this root, so a consumer reads it here instead of keeping a map filled from those events.
+    ///     The lettered volume under this root. <see cref="WatchChange.Root" /> names the root, so a consumer that needs
+    ///     the volume of an event reads it here.
     ///     It is fixed when the index opens and unchanged by rescans, watch changes and replacement publication. A directory
     ///     view attached to its volume's block retains its volume while <see cref="RootState.Offline" /> because its
     ///     directory is absent from that block, including at open. It is null for a blockless root rejected as absent at

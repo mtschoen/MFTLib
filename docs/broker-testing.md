@@ -18,7 +18,7 @@ using MFTLibTestExtensions;
 
 var watch = SyntheticNotifications.CreateRootStatus(new VolumeKey('T'), RootState.Offline, null, null).Watch
     with { State = WatchState.CatchingUp, Version = 1 };
-var change = SyntheticNotifications.CreateWatchChange('T', watch, null);
+var change = SyntheticNotifications.CreateWatchChange(new VolumeKey('T'), watch, null);
 var failure = new System.IO.IOException("scan failed");
 var result = SyntheticNotifications.CreateRootOperationResult(new VolumeKey('T'), RootOperationOutcome.Failed, failure);
 ```

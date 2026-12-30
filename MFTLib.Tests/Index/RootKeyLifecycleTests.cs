@@ -60,7 +60,7 @@ public class RootKeyLifecycleTests
         await harness.IndexFor('t').StartWatchingAsync(CancellationToken.None);
         harness.Source.WatchFor('t').FailVolume(new IOException("scripted root failure"));
         var fault = await harness.WaitForFaultAsync(WatchFaultKind.Volume, 't');
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         Assert.AreEqual('T', harness.Source.Starts.Single().Volume);
         Assert.AreEqual('T', harness.Source.Watches.Single().Volume);
     }

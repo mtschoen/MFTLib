@@ -194,7 +194,7 @@ await using var index = await FileIndex.OpenAsync(options, cancellationToken);
 index.Changed += change => Console.WriteLine($"{change.Kind}: {change.Path ?? change.Name}");
 index.WatchChanged += change =>
 {
-    Console.WriteLine($"Volume {change.Volume}: {change.Watch.State}");
+    Console.WriteLine($"Root {change.Root}: {change.Watch.State}");
     if (change.Fault is { } fault)
     {
         Console.Error.WriteLine($"{fault.Kind}: {fault.Exception.Message}, automatic recovery: {fault.IsRecovering}");

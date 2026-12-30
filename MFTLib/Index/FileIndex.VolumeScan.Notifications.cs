@@ -46,8 +46,13 @@ public sealed partial class FileIndex
             QueueWatchChangeLocked(view, fault);
         }
 
+        /// <summary>
+        ///     The one place an event reaches a view, so it names that view's root: a fault is raised once for the
+        ///     volume's scan and each receiving view gets its own copy under its own root.
+        /// </summary>
         void QueueWatchChangeLocked(IndexView view, WatchFault? fault) =>
-            view.QueueWatchChangeLocked(new WatchChange(Volume, DescribeWatchLocked(view), fault));
+            view.QueueWatchChangeLocked(new WatchChange(view.Root, DescribeWatchLocked(view),
+                fault is null ? null : fault with { Root = view.Root }));
 
         void RaiseWatchChanges() => ForEachView(view => view.RaiseWatchChanges());
 

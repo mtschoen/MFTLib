@@ -79,31 +79,34 @@ public sealed record WatchFault
 {
     /// <summary>Creates a fault report.</summary>
     /// <param name="kind">Which boundary raised the fault.</param>
-    /// <param name="volume">The root the fault names.</param>
+    /// <param name="root">The root the fault names.</param>
     /// <param name="exception">The exception that ended or disturbed the watch.</param>
-    internal WatchFault(WatchFaultKind kind, VolumeKey volume, Exception exception)
+    internal WatchFault(WatchFaultKind kind, RootKey root, Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
         Kind = kind;
-        Volume = volume;
+        Root = root;
         Exception = exception;
     }
 
     /// <summary>Creates the report of one lost scan catch-up.</summary>
-    /// <param name="volume">The root whose scan lost its catch-up.</param>
+    /// <param name="root">The root whose scan lost its catch-up.</param>
     /// <param name="loss">The loss.</param>
     /// <param name="isRetried">Whether automatic recovery continues past this loss.</param>
     /// <returns>A <see cref="WatchFaultKind.CatchUpLost" /> fault.</returns>
-    internal static WatchFault ForLostCatchUp(VolumeKey volume, JournalCatchUpLostException loss, bool isRetried) =>
-        new(WatchFaultKind.CatchUpLost, volume, loss) { IsLostCatchUpRetried = isRetried };
+    internal static WatchFault ForLostCatchUp(RootKey root, JournalCatchUpLostException loss, bool isRetried) =>
+        new(WatchFaultKind.CatchUpLost, root, loss) { IsLostCatchUpRetried = isRetried };
 
     bool IsLostCatchUpRetried { get; init; }
 
     /// <summary>Which boundary raised the fault.</summary>
     public WatchFaultKind Kind { get; init; }
 
-    /// <summary>The root whose watch or scan faulted; a fault always names one root.</summary>
-    public VolumeKey Volume { get; init => field = value.Validated(); }
+    /// <summary>
+    ///     The root of the index that receives the fault, equal to its <see cref="RootStatus.Root" />; a fault always
+    ///     names one root. A fault of a shared volume watch names each receiving index's own root.
+    /// </summary>
+    public RootKey Root { get; init => field = value.Validated(); }
 
     /// <summary>The failure itself; its type depends on <see cref="Kind" />, for example a <see cref="JournalCatchUpLostException" /> for a lost catch-up.</summary>
     public Exception Exception { get; init; }

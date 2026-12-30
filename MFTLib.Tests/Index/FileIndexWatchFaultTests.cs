@@ -91,7 +91,7 @@ public class FileIndexWatchFaultTests
         await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 9000));
 
         Assert.HasCount(1, harness.Faults);
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         var rootFault = (VolumeWatchFaultException)fault.Exception;
         Assert.AreSame(wrapped, rootFault.InnerException);
         Assert.AreEqual("journal wrapped", harness.RootFor('T').Watch.FailureMessage);
@@ -117,7 +117,7 @@ public class FileIndexWatchFaultTests
         await harness.Source.WatchFor('U').Queue(WatchHarness.Batch(10, "u.txt", nextUsn: 9000));
 
         Assert.HasCount(1, harness.Faults);
-        Assert.AreEqual('T', fault.Volume);
+        Assert.AreEqual(new VolumeKey('T'), fault.Root);
         Assert.AreSame(lost, fault.Exception);
         Assert.AreEqual("the broker died", harness.RootFor('T').Watch.FailureMessage);
         Assert.AreEqual(WatchState.Faulted, harness.RootFor('T').Watch.State);

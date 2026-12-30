@@ -6,14 +6,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests.Index;
 
 /// <summary>
-///     <see cref="RootStatus.Volume" /> is the volume every <see cref="WatchChange" /> of the root names, before,
-///     during and after the changes a start, a rescan and a stop make, including on a bound directory view whose
-///     directory is absent from the published block.
+///     Every <see cref="WatchChange" /> and <see cref="WatchFault" /> names the root of the view that receives it, while
+///     <see cref="RootStatus.Volume" /> keeps naming the volume under that root.
 /// </summary>
 public partial class FileIndexWatchChangedTests
 {
     [TestMethod]
-    public async Task StatusVolume_MatchesEveryDeliveredEvent_ThroughStartRescanAndStop()
+    public async Task StatusVolume_IsUnchanged_AndEveryEventNamesTheRoot_ThroughStartRescanAndStop()
     {
         using var harness = new WatchHarness('T');
         var recorder = new WatchStateRecorder(harness.Index);
@@ -33,13 +32,12 @@ public partial class FileIndexWatchChangedTests
         Assert.IsNotEmpty(states);
         foreach (var state in states)
         {
-            Assert.AreEqual(expected, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
-            Assert.AreEqual(harness.RootFor('T').Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
+            Assert.AreEqual(harness.RootFor('T').Root, state.Root, $"event {state.Watch.State}:{state.Watch.Version}");
         }
     }
 
     [TestMethod]
-    public async Task BoundOfflineDirectoryView_StatusVolumeMatchesSiblingWatchEvents()
+    public async Task BoundOfflineDirectoryView_SiblingWatchEventsNameTheViewRoot()
     {
         var watches = new ScriptedWatchSource();
         using var fixture = new SharedScanFixture(watches);
@@ -66,8 +64,40 @@ public partial class FileIndexWatchChangedTests
         Assert.AreEqual(RootState.Offline, offlineView.Status.State);
         foreach (var state in states)
         {
-            Assert.AreEqual(initialStatus.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
-            Assert.AreEqual(offlineView.Status.Volume, state.Volume, $"event {state.Watch.State}:{state.Watch.Version}");
+            Assert.AreEqual(initialStatus.Root, state.Root, $"event {state.Watch.State}:{state.Watch.Version}");
+        }
+
+        Assert.AreEqual(initialStatus.Volume, offlineView.Status.Volume);
+    }
+
+    [TestMethod]
+    public async Task ViewsOfOneVolume_EachReceiveEventsAndFaultsNamingTheirOwnRoot()
+    {
+        var watches = new ScriptedWatchSource { CatchUpOnStart = true };
+        using var fixture = new SharedScanFixture(watches);
+        await using var volume = await fixture.OpenAsync(fixture.Volume, Token).WaitAsync(Token);
+        var sourceRoot = RootKey.FromDirectory(fixture.SourcePath);
+        await using var source = await fixture.OpenAsync(sourceRoot, Token).WaitAsync(Token);
+        var volumeEvents = new WatchStateRecorder(volume);
+        var sourceEvents = new WatchStateRecorder(source);
+        await volume.StartWatchingAsync(Token).WaitAsync(Token);
+        await source.StartWatchingAsync(Token).WaitAsync(Token);
+        watches.StartFailure = _ => new IOException("replacement start refused");
+
+        await volume.RescanAsync(Token).WaitAsync(Token);
+
+        AssertNamesOnly(fixture.Volume, volumeEvents);
+        AssertNamesOnly(sourceRoot, sourceEvents);
+
+        static void AssertNamesOnly(RootKey root, WatchStateRecorder recorder)
+        {
+            var events = recorder.Events;
+            Assert.IsTrue(events.Any(change => change.Fault?.Kind == WatchFaultKind.RescanRestart));
+            foreach (var change in events)
+            {
+                Assert.AreEqual(root, change.Root);
+                Assert.AreEqual(root, change.Fault?.Root ?? root);
+            }
         }
     }
 }
