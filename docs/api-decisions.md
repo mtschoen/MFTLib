@@ -704,7 +704,7 @@ containing volume's serial or zero, and the library owns that derivation.
 
 **Implementation note:** the default value of either struct is invalid; `Letter`, `ToString` and public key-accepting
 operations reject it with `ArgumentException`. Key-bearing record constructors and `Root` and `Volume` init accessors validate it
-too. Members carrying a `RootKey` are named `Root` and members carrying a `VolumeKey` are named `Volume`. A directory key whose normalized text exceeds 1,981 UTF-16 code units is rejected by
+too. Members carrying a `RootKey` are named `Root` and members carrying a `VolumeKey` are named `Volume`. A directory key whose normalized text exceeds 1,965 UTF-16 code units is rejected by
 `RootKey.FromDirectory`, the limit of the key text stored in each cache block (see [index format](index-format.md)).
 These choices keep identity and admission in one owner without adding a string conversion.
 
@@ -1874,7 +1874,7 @@ that are not directories, read from the block header (`live file count`, offset 
 8-byte-aligned atomic word with `LiveRowCount` (offset 72). `BlockWriter` publishes the pair together on every row
 transition, for both producers, the journal mutator and block growth; it is never computed by a pass over the rows, at
 scan end or on open. A block of an earlier format version is discarded and the root cold-scans. `RootRow` sits at
-offset 128 and the root key text at offset 132, so the longest directory root key is 1,981 UTF-16 code units.
+offset 128 and the root key text at offset 164, so the longest directory root key is 1,965 UTF-16 code units.
 
 **Reason:** file-wizard prints "Index current, N files". Its CLI computed N with a synchronous pass over every row of
 every drive after each scan (about 28.6 million live rows on the owner's machine), and its UI could not afford that pass,

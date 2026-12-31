@@ -18,7 +18,7 @@ static class ExtendDeletedTarget
         }
 
         var deletedRowIndex = (uint)newParentRecordNumber;
-        ref readonly var deletedRow = ref block.Rows[(int)deletedRowIndex];
+        ref readonly var deletedRow = ref block.RowAt(deletedRowIndex);
         if (!deletedRow.IsLive || !RowNameEquals(block, deletedRowIndex, "$Deleted"))
         {
             return false;
@@ -31,7 +31,7 @@ static class ExtendDeletedTarget
             return false;
         }
 
-        ref readonly var extendRow = ref block.Rows[(int)extendRowIndex];
+        ref readonly var extendRow = ref block.RowAt(extendRowIndex);
         if (!extendRow.IsLive || !RowNameEquals(block, extendRowIndex, "$Extend"))
         {
             return false;
@@ -40,8 +40,8 @@ static class ExtendDeletedTarget
         var rootRowIndex = extendRow.ParentRow;
         return rootRowIndex == VolumeRootRecordNumber &&
                rootRowIndex < block.RowCount &&
-               block.Rows[(int)rootRowIndex].IsInUse &&
-               block.Rows[(int)rootRowIndex].ParentRow == rootRowIndex;
+               block.RowAt(rootRowIndex).IsInUse &&
+               block.RowAt(rootRowIndex).ParentRow == rootRowIndex;
     }
 
     static bool RowNameEquals(BlockFile block, uint rowIndex, ReadOnlySpan<char> expected)

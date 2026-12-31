@@ -155,7 +155,7 @@ public static class SyntheticBlock
         var rows = new List<SyntheticRow>();
         for (var row = 0u; row < block.Header.RowCount; row++)
         {
-            if (block.Rows[(int)row].IsInUse)
+            if (block.RowAt(row).IsInUse)
             {
                 rows.Add(ReadRow(block, row));
             }
@@ -213,6 +213,7 @@ public static class SyntheticBlock
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
+            LinkCapacity = capacities.LinkCapacity,
             DeleteOnClose = placement.DeleteOnClose,
             Store = placement.Store,
             CacheTag = options.CacheTag,
@@ -272,7 +273,7 @@ public static class SyntheticBlock
 
     internal static SyntheticRow ReadRow(BlockFile block, uint row)
     {
-        ref readonly var stored = ref block.Rows[(int)row];
+        ref readonly var stored = ref block.RowAt(row);
         return new SyntheticRow(row, NamePool.ReadRowName(block, row).ToString(), stored.ParentRow)
         {
             IsDirectory = stored.IsDirectory,
@@ -281,7 +282,7 @@ public static class SyntheticBlock
             Size = stored.SizeKnown ? stored.Size : null,
             LastWriteTime = stored.ModifiedUtc,
             IsLastWriteTimeUnknown = !stored.LastWriteTimeKnown,
-            SequenceNumber = block.SequenceNumbers[(int)row]
+            SequenceNumber = block.FileSequenceAt(row)
         };
     }
 

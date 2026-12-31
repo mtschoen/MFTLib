@@ -3,7 +3,7 @@ using MFTLib.Index;
 namespace MFTLib;
 
 /// <summary>
-///     Calculates slot, name entry and name pool capacities for packed index blocks from NTFS volume information.
+///     Calculates the region capacities for packed index blocks from NTFS volume information.
 ///     The layout's one planner is shared with the walk producer.
 /// </summary>
 static class MftBlockCapacity
@@ -64,6 +64,7 @@ static class MftBlockCapacity
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
+            LinkCapacity = capacities.LinkCapacity,
             CacheTag = identity.CacheTag,
             ScanShape = identity.ScanShape
         };
@@ -72,7 +73,7 @@ static class MftBlockCapacity
     /// <summary>Computes every region's capacity from the volume geometry and independent regional minima.</summary>
     /// <param name="volumeInformation">The NTFS volume information.</param>
     /// <param name="minimum">Regional minima the planned block must meet.</param>
-    /// <returns>The four planned capacities.</returns>
+    /// <returns>The planned capacities.</returns>
     public static BlockCapacities Plan(NtfsVolumeInformation volumeInformation, BlockCapacities minimum)
     {
         return BlockLayout.PlanCapacities(EstimateRowCount(volumeInformation), minimum);

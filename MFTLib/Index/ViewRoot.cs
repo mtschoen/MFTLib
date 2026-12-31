@@ -236,7 +236,7 @@ sealed class ViewRoot
         _absence = resolved ? null : absence;
         _resolvedOn = pinned.Block;
         Volatile.Write(ref _state, resolved
-            ? PresentBit | ((long)pinned.Block.SequenceNumbers[(int)row] << SequenceShift) | row
+            ? PresentBit | ((long)pinned.Block.FileSequenceAt(row) << SequenceShift) | row
             : 0);
         return resolved;
     }
@@ -280,8 +280,8 @@ sealed class ViewRoot
             return false;
         }
 
-        ref readonly var candidate = ref block.Rows[(int)row];
-        if (!candidate.IsLive || !candidate.IsDirectory || block.SequenceNumbers[(int)row] != sequence)
+        ref readonly var candidate = ref block.RowAt(row);
+        if (!candidate.IsLive || !candidate.IsDirectory || block.FileSequenceAt(row) != sequence)
         {
             return false;
         }

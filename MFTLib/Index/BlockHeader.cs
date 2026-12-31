@@ -82,7 +82,7 @@ struct BlockHeader
     [FieldOffset(108)] public uint BucketCount;
     /// <summary>Names that existed when the posting base was built; names interned later appear only in delta chains.</summary>
     [FieldOffset(112)] public uint PostingBaseNameCount;
-    /// <summary>Row indices held by the posting base: the sum of the base lists, at most <see cref="RowCount" />.</summary>
+    /// <summary>Row indices held by the posting base: the sum of the base lists, at most <see cref="RowCount" /> plus <see cref="LinkRowCount" />.</summary>
     [FieldOffset(116)] public uint PostingBaseRowCount;
     /// <summary>Published delta entries, excluding reserved entry zero.</summary>
     [FieldOffset(120)] public uint DeltaEntryCount;
@@ -94,6 +94,25 @@ struct BlockHeader
     ///     record, because record 0 is $MFT.
     /// </summary>
     [FieldOffset(128)] public uint RootRow;
+    /// <summary>Number of link rows the block can hold; zero for a block with no link region.</summary>
+    [FieldOffset(132)] public uint LinkCapacity;
+    /// <summary>Highest used link row plus one, removed rows included.</summary>
+    [FieldOffset(136)] public uint LinkRowCount;
+    /// <summary>Row index of the newest removed link row, the head of the free chain; zero when none is free.</summary>
+    [FieldOffset(140)] public uint FreeLinkRow;
+    /// <summary>The crash note of the last hard-link journal record begun, in <see cref="LinkChangeNote" />'s stored form; zero for none.</summary>
+    [FieldOffset(144)] public ulong LinkChangeNote;
+    /// <summary>
+    ///     The boot (<see cref="BootIdentity" />) under which a watch opened this block for link changes, or zero while
+    ///     none has it open. An open under another boot rejects the block.
+    /// </summary>
+    [FieldOffset(152)] public ulong OpenBootIdentity;
+    /// <summary>
+    ///     Nonzero while one link add or remove is storing its rows, entries and chain. A process killed inside one
+    ///     leaves it set, and validation rejects the block. Its own field, because a background flush sets
+    ///     <see cref="Flags" /> while a watch changes links.
+    /// </summary>
+    [FieldOffset(160)] public uint LinkChangeInProgress;
 
     /// <summary>
     ///     Reads <see cref="LiveRowCount" /> and <see cref="LiveFileCount" /> as one 64-bit value. The pair sits at
@@ -207,7 +226,7 @@ struct BlockHeader
         }
 
         var required = BlockLayout.TotalBlockBytes(header.SlotCapacity, header.NameEntryCapacity, header.DeltaCapacity,
-            header.NamePoolCapacity);
+            header.NamePoolCapacity, header.LinkCapacity);
         return mappedLength != required ? BlockValidationResult.InconsistentRegions : null;
     }
 
@@ -232,7 +251,7 @@ struct BlockHeader
         }
 
         var required = BlockLayout.TotalBlockBytes(header.SlotCapacity, header.NameEntryCapacity, header.DeltaCapacity,
-            header.NamePoolCapacity);
+            header.NamePoolCapacity, header.LinkCapacity);
         return fileLength < required ? BlockValidationResult.InconsistentRegions : null;
     }
 
@@ -251,8 +270,8 @@ struct BlockHeader
     }
 
     /// <summary>
-    ///     Capacities within their bounds, row cursor within the slot capacity, and posting cursors within their
-    ///     capacities. Region offsets are derived from the capacities and not stored, so the total size check covers them.
+    ///     Capacities within their bounds, row cursor within the slot capacity, link cursors within the link capacity
+    ///     with no link change cut short, and posting cursors within their capacities. Region offsets are derived from the capacities and not stored, so the total size check covers them.
     /// </summary>
     [SuppressMessage("Roslynator", "RCS1242",
         Justification = "BlockHeader is explicit-layout and intentionally mutable for field-by-field disk mapping; the in-parameter signature is spec-mandated.")]
@@ -262,7 +281,8 @@ struct BlockHeader
                header.DeltaCapacity is >= 1 and < int.MaxValue &&
                header.RowCount <= header.SlotCapacity &&
                header.PostingBaseNameCount <= header.NameEntryCount &&
-               header.PostingBaseRowCount <= header.RowCount &&
+               LinkLayout.HasConsistentCursors(in header) && header.LinkChangeInProgress == 0 &&
+               header.PostingBaseRowCount <= (ulong)header.RowCount + header.LinkRowCount &&
                header.DeltaEntryCount <= header.DeltaCapacity;
     }
 }

@@ -102,6 +102,7 @@ sealed partial class BlockFile
         if (published.SlotCapacity != SlotCapacity || published.NamePoolCapacity != NamePoolCapacity ||
             published.NameEntryCapacity != NameEntryCapacity || published.BucketCount != BucketCount ||
             published.NameEntryCount > NameEntryCapacity || published.RowCount > SlotCapacity || published.NamePoolUsed > NamePoolCapacity ||
+            published.LinkCapacity != LinkCapacity || !LinkLayout.HasConsistentCursors(in published) ||
             !IsWithinPostingBounds(published))
         {
             return false;
@@ -111,6 +112,7 @@ sealed partial class BlockFile
         _namePoolUsed = published.NamePoolUsed;
         Volatile.Write(ref _nameEntryCount, published.NameEntryCount);
         _generation = published.Generation;
+        AdoptLinkCursors(published);
         AdoptPostingCursors(published);
         return true;
     }

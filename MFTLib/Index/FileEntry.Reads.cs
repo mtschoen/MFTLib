@@ -49,7 +49,7 @@ public readonly partial record struct FileEntry
     ref readonly FileRow RowIn(PinnedRootBlock pinned)
     {
         ThrowIfSupersededIn(pinned);
-        return ref Unsafe.AsRef(in pinned.Block.Rows[(int)RowIndex]);
+        return ref Unsafe.AsRef(in pinned.Block.RowAt(RowIndex));
     }
 
     readonly struct SupersededRead : IMappingRead<bool>
@@ -60,7 +60,7 @@ public readonly partial record struct FileEntry
     readonly struct DeletedRead : IMappingRead<bool>
     {
         public static bool Read(in FileEntry entry, PinnedRootBlock pinned) =>
-            entry.IsSupersededIn(pinned) || pinned.Block.Rows[(int)entry.RowIndex].IsDeleted;
+            entry.IsSupersededIn(pinned) || pinned.Block.RowAt(entry.RowIndex).IsDeleted;
     }
 
     readonly struct SizeRead : IMappingRead<long>

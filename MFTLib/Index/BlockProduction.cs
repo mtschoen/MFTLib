@@ -140,7 +140,11 @@ internal sealed partial class BlockProduction(ScanContext context)
     {
         var capacities = BlockLayout.PlanCapacities(
             WalkProducer.EstimateRowCount(Context.Resolved.RootDirectory, Context.DirectorySource),
-            minimumCapacities);
+            minimumCapacities) with
+        {
+            // A walk writes one row per path, so it has no link rows.
+            LinkCapacity = 0
+        };
 
         cancellationToken.ThrowIfCancellationRequested();
         using var growth = new WalkBlockGrowth(this, blockPath, deleteOnClose, capacities);
@@ -175,6 +179,7 @@ internal sealed partial class BlockProduction(ScanContext context)
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
+            LinkCapacity = capacities.LinkCapacity,
             DeleteOnClose = deleteOnClose,
             Diagnostics = Context.Diagnostics,
             CacheTag = Context.Options.CacheTag,

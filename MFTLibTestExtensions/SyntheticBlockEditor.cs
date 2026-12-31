@@ -54,7 +54,7 @@ public sealed class SyntheticBlockEditor
     public void SetAttributes(uint row, FileAttributes attributes)
     {
         RequireRow(row);
-        _block.Rows[(int)row].Attributes = (uint)attributes;
+        _block.RowAt(row).Attributes = (uint)attributes;
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ public sealed class SyntheticBlockEditor
         var marked = 0;
         for (var row = 0u; row < _writer.RowCount; row++)
         {
-            if (_block.Rows[(int)row].IsInUse && matches(SyntheticBlock.ReadRow(_block, row)))
+            if (_block.RowAt(row).IsInUse && matches(SyntheticBlock.ReadRow(_block, row)))
             {
                 WriteSizeUnknown(row);
                 marked++;
@@ -164,7 +164,7 @@ public sealed class SyntheticBlockEditor
     void WriteSizeUnknown(uint rowIndex)
     {
         using var access = _block.TakeAccess();
-        ref var stored = ref _block.Rows[(int)rowIndex];
+        ref var stored = ref _block.RowAt(rowIndex);
         var descriptor = FileRow.ReadDescriptorWord(in stored);
         FileRow.WriteDescriptorWord(ref stored, FileRow.DescriptorNameId(descriptor), FileRow.DescriptorFlags(descriptor) | RowFlags.SizeUnknown);
         stored.Size = 0;
@@ -187,7 +187,7 @@ public sealed class SyntheticBlockEditor
     void RequireRow(uint row)
     {
         EnsureOpen();
-        if (row >= _writer.RowCount || !_block.Rows[(int)row].IsInUse)
+        if (row >= _writer.RowCount || !_block.RowAt(row).IsInUse)
         {
             throw new ArgumentOutOfRangeException(nameof(row), row, "The row is not in use.");
         }

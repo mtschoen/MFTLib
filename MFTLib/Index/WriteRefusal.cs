@@ -6,7 +6,7 @@ namespace MFTLib.Index;
 ///     refusal means flagging the block, growing it, or skipping the record. <see cref="Slots" /> is a row index at or
 ///     past the slot capacity; <see cref="NameEntries" /> a new name with every entry used (or a name too long to
 ///     store); <see cref="NamePool" /> a new name whose bytes do not fit the pool; <see cref="Delta" /> a posting
-///     delta with no room for the association the write would append.
+///     delta with no room for the association the write would append; <see cref="Links" /> a link with every link row used.
 /// </summary>
 enum WriteRefusal
 {
@@ -14,5 +14,6 @@ enum WriteRefusal
     Slots,
     NameEntries,
     NamePool,
-    Delta
+    Delta,
+    Links
 }

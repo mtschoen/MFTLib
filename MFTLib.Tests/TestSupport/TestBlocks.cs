@@ -14,16 +14,16 @@ static class TestBlocks
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
         bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
-        BlockStore? store = null)
+        BlockStore? store = null, uint linkCapacity = 0)
         => BlockFile.Create(Options(path, producer, slotCapacity, namePoolCapacity, nameEntryCapacity,
-            volumeSerial, rootRow, deleteOnClose, cacheTag, scanShape, deltaCapacity, store));
+            volumeSerial, rootRow, deleteOnClose, cacheTag, scanShape, deltaCapacity, store, linkCapacity));
 
     public static BlockFileCreateOptions Options(string? path = null,
         ProducerKind producer = ProducerKind.Walk,
         uint slotCapacity = 64, uint namePoolCapacity = 512, uint? nameEntryCapacity = null,
         ulong volumeSerial = 0x0BADF00D, uint rootRow = 0,
         bool? deleteOnClose = null, CacheTag cacheTag = default, ulong scanShape = 0, uint? deltaCapacity = null,
-        BlockStore? store = null)
+        BlockStore? store = null, uint linkCapacity = 0)
         => new()
         {
             Path = path ?? Path.Combine(Path.GetTempPath(), $"mftlib-block-{Guid.NewGuid():N}.mlix"),
@@ -34,6 +34,7 @@ static class TestBlocks
             NameEntryCapacity = nameEntryCapacity ?? slotCapacity,
             NamePoolCapacity = namePoolCapacity,
             DeltaCapacity = deltaCapacity ?? BlockLayout.ComputeDeltaCapacity(slotCapacity),
+            LinkCapacity = linkCapacity,
             RootRow = rootRow,
             DeleteOnClose = deleteOnClose ?? (path is null),
             CacheTag = cacheTag,

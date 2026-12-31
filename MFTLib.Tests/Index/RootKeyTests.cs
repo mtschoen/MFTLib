@@ -155,7 +155,7 @@ public class RootKeyTests
     [TestMethod]
     public void FromDirectory_AcceptsMaximumStoredKeyLength()
     {
-        var path = FullPathWithLength(1981);
+        var path = FullPathWithLength(1965);
 
         Assert.AreEqual(path, RootKey.FromDirectory(path).ToString());
     }
@@ -163,7 +163,7 @@ public class RootKeyTests
     [TestMethod]
     public void FromDirectory_RejectsPathBeyondStoredKeyLength()
     {
-        var path = FullPathWithLength(1982);
+        var path = FullPathWithLength(1966);
 
         Assert.ThrowsExactly<ArgumentException>(() => RootKey.FromDirectory(path));
     }

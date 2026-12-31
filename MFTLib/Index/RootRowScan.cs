@@ -16,6 +16,7 @@ sealed class RootRowScan : IDisposable
     {
         Pinned = pinned;
         RowCount = candidates?.RowCount ?? pinned.Block.Header.RowCount;
+        LinkRowCount = candidates?.LinkRowCount ?? 0;
         _names = names;
         _candidates = candidates;
         _membership = membership;
@@ -27,6 +28,12 @@ sealed class RootRowScan : IDisposable
     /// <summary>The row count captured once for this scan; rows at or beyond it are outside the scan.</summary>
     internal uint RowCount { get; }
 
+    /// <summary>
+    ///     The used link rows a candidate scan captured; link rows at or beyond it are outside the scan. Zero for a scan
+    ///     without candidates, which passes over the record rows only.
+    /// </summary>
+    uint LinkRowCount { get; }
+
     internal NameQueryMatches? Names => _names;
 
     internal PostingCandidates? Candidates => _candidates;
@@ -36,6 +43,14 @@ sealed class RootRowScan : IDisposable
     internal CancellationToken CancellationToken { get; }
 
     internal bool HasCandidates => _candidates is not null;
+
+    /// <summary>The rows this scan reads, bounded by its captured counts.</summary>
+    internal CapturedRows CaptureRows()
+    {
+        var records = Pinned.Block.Rows;
+        return new CapturedRows(records[..(int)Math.Min(RowCount, (uint)records.Length)],
+            LinkRowCount == 0 ? default : Pinned.Block.LinkRows[..(int)LinkRowCount]);
+    }
 
     internal ScanCheckpoint CreateCheckpoint() =>
         _candidates is { } candidates ? candidates.BeginVerification() : new ScanCheckpoint(CancellationToken);

@@ -214,7 +214,7 @@ public class RowScanCoreTests
             var sink = new CountSink();
             var checkpoint = new ScanCheckpoint(token);
             RowScanCore.RunCandidates<AcceptAllFilter, CountSink, EmptyMatch>(
-                block.Rows[..(int)block.Header.RowCount], ReadOnlySpan<uint>.Empty,
+                new CapturedRows(block.Rows[..(int)block.Header.RowCount], default), ReadOnlySpan<uint>.Empty,
                 ref filter, ref sink, ref checkpoint);
         });
     }

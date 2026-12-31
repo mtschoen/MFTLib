@@ -29,7 +29,7 @@ static class PostingIntegrity
             return "the reserved offsets for name zero are not zero";
         }
 
-        if (offsets[(int)baseNameCount + 1] != block.PostingBaseRowCount || block.PostingBaseRowCount > block.RowCount)
+        if (offsets[(int)baseNameCount + 1] != block.PostingBaseRowCount || block.PostingBaseRowCount > block.RowCount + block.LinkRowCount)
         {
             return $"the final offset {offsets[(int)baseNameCount + 1]} does not equal the base row count {block.PostingBaseRowCount}";
         }
@@ -46,9 +46,9 @@ static class PostingIntegrity
 
             for (var slot = start; slot < end; slot++)
             {
-                if (postingRows[(int)slot] >= block.RowCount)
+                if (!block.IsPublishedRow(postingRows[(int)slot]))
                 {
-                    return $"name {nameId} lists row {postingRows[(int)slot]}, past the row count";
+                    return $"name {nameId} lists row {postingRows[(int)slot]}, not a published row";
                 }
 
                 if (slot > start && postingRows[(int)slot] <= postingRows[(int)slot - 1])
@@ -82,7 +82,7 @@ static class PostingIntegrity
                     return $"delta entry {current} links to {entry.Next}, which is not smaller";
                 }
 
-                if (entry.NameId == 0 || entry.NameId > block.NameEntryCount || entry.Row >= block.RowCount)
+                if (entry.NameId == 0 || entry.NameId > block.NameEntryCount || !block.IsPublishedRow(entry.Row))
                 {
                     return $"delta entry {current} holds an out-of-range name or row";
                 }
@@ -99,17 +99,21 @@ static class PostingIntegrity
         return visited != count ? $"{count - visited} published delta entries are unreachable from the heads" : null;
     }
 
-    static string? CheckEveryNamedRowIsReachable(BlockFile block)
+    static string? CheckEveryNamedRowIsReachable(BlockFile block) =>
+        CheckNamedRowsAreReachable(block, block.Rows[..(int)block.RowCount], 0) ??
+        CheckNamedRowsAreReachable(block, block.LinkRows[..(int)block.LinkRowCount], LinkLayout.FirstRowIndex);
+
+    static string? CheckNamedRowsAreReachable(BlockFile block, ReadOnlySpan<FileRow> rows, uint firstRowIndex)
     {
-        var rows = block.Rows;
         var offsets = block.PostingOffsets;
         var postingRows = block.PostingRows;
         var baseNameCount = block.PostingBaseNameCount;
         var heads = block.DeltaHeads;
         var entries = block.DeltaEntries;
-        for (var rowIndex = 0; rowIndex < block.RowCount; rowIndex++)
+        for (var position = 0; position < rows.Length; position++)
         {
-            var descriptor = FileRow.ReadDescriptorWord(in rows[rowIndex]);
+            var rowIndex = firstRowIndex + (uint)position;
+            var descriptor = FileRow.ReadDescriptorWord(in rows[position]);
             if ((FileRow.DescriptorFlags(descriptor) & RowFlags.DeletePending) != 0)
             {
                 // A delete-pending row stores its full pre-move path in the name column and is excluded
@@ -125,8 +129,8 @@ static class PostingIntegrity
 
             var inBase = nameId <= baseNameCount &&
                          postingRows.Slice((int)offsets[(int)nameId], (int)(offsets[(int)nameId + 1] - offsets[(int)nameId]))
-                             .BinarySearch((uint)rowIndex) >= 0;
-            if (!inBase && !InDelta(heads, entries, nameId, (uint)rowIndex))
+                             .BinarySearch(rowIndex) >= 0;
+            if (!inBase && !InDelta(heads, entries, nameId, rowIndex))
             {
                 return $"row {rowIndex} holds name {nameId} but neither the base nor the delta chain lists it";
             }

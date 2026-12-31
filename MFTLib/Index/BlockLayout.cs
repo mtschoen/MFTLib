@@ -4,8 +4,8 @@ namespace MFTLib.Index;
 ///     Byte geometry of a packed index block: one 4 KB header page, a dense region of
 ///     32-byte rows indexed by record number, a per-row NTFS sequence-number region,
 ///     12-byte interned name entries, a hash bucket directory, the per-name posting regions
-///     (offsets, rows, delta heads and delta entries) and an append-only ASCII and UTF-16LE byte
-///     pool. Every region boundary is 4 KB aligned so a mapped view can be paged independently.
+///     (offsets, rows, delta heads and delta entries), an append-only ASCII and UTF-16LE byte
+///     pool and the link region (<see cref="LinkLayout" />). Every region boundary is 4 KB aligned so a mapped view can be paged independently.
 ///     Entry-dependent regions are sized by the entry capacity E, which the header stores
 ///     separately from the slot capacity S; the delta entries are sized by the delta capacity D.
 /// </summary>
@@ -15,13 +15,13 @@ static class BlockLayout
     public const uint Magic = 0x58494C4D;
 
     /// <summary>A mismatch means discard the block and rescan. There is no migration path.</summary>
-    public const uint FormatVersion = 15;
+    public const uint FormatVersion = 16;
 
     /// <summary>Alignment, in bytes, of each on-disk block region.</summary>
     public const int PageSize = 4096;
 
     /// <summary>Bytes actually occupied by header fields. The header region is padded to a page.</summary>
-    public const int HeaderFieldBytes = 132;
+    public const int HeaderFieldBytes = 164;
 
     /// <summary>Total header-region size in bytes, including padding.</summary>
     public const int HeaderRegionBytes = PageSize;
@@ -120,23 +120,29 @@ static class BlockLayout
     }
 
     /// <summary>
-    ///     Clamps the estimate, computes the volume plan (`S`, then `E`, `P` and `D` from `S`), then raises
-    ///     each region independently to its required minimum.
+    ///     Clamps the estimate, computes the volume plan (`S`, then `E`, `P`, `D` and `L` from `S`), then raises
+    ///     each region independently to its required minimum. The planned link rows give way to the slots where the two
+    ///     together would pass <see cref="LinkLayout.MaximumCombinedRows" />.
     /// </summary>
     /// <param name="estimatedRowCount">Rows the producer estimates, clamped to the largest creatable plan.</param>
     /// <param name="minimum">Regional minima from the block being replaced; <see langword="default" /> asks for the volume plan.</param>
-    /// <returns>The four capacities of the replacement block.</returns>
+    /// <returns>The capacities of the replacement block.</returns>
     internal static BlockCapacities PlanCapacities(uint estimatedRowCount, BlockCapacities minimum)
     {
         var slotCapacity = ComputeSlotCapacity(Math.Min(estimatedRowCount, MaximumEstimatedRowCount));
         var plan = new BlockCapacities(slotCapacity, ComputeNameEntryCapacity(slotCapacity),
-            ComputeNamePoolCapacity(slotCapacity), ComputeDeltaCapacity(slotCapacity));
-        return plan.AtLeast(minimum);
+            ComputeNamePoolCapacity(slotCapacity), ComputeDeltaCapacity(slotCapacity),
+            LinkLayout.ComputeLinkCapacity(slotCapacity)).AtLeast(minimum);
+        return plan with
+        {
+            LinkCapacity = Math.Max(minimum.LinkCapacity,
+                Math.Min(plan.LinkCapacity, LinkLayout.LargestCapacityBeside(plan.SlotCapacity)))
+        };
     }
 
     /// <summary>
     ///     Returns no minimum when the capacity flag is clear; otherwise doubles each exhausted region,
-    ///     using rows as the fallback when neither the entry nor the pool region reached its exhaustion test.
+    ///     using rows as the fallback when no other region reached its exhaustion test.
     ///     A full delta never sets the flag: a watch growth rebuilds the posting base, which empties it.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Roslynator", "RCS1242",
@@ -150,19 +156,22 @@ static class BlockLayout
 
         var entriesExhausted = header.NameEntryCount >= header.NameEntryCapacity;
         var poolExhausted = header.NamePoolCapacity - header.NamePoolUsed <= NamePoolExhaustionMarginBytes;
-        var rowsExhausted = header.RowCount >= header.SlotCapacity || (!entriesExhausted && !poolExhausted);
+        var linksExhausted = LinkLayout.IsExhausted(in header);
+        var rowsExhausted = header.RowCount >= header.SlotCapacity ||
+                            (!entriesExhausted && !poolExhausted && !linksExhausted);
         return new BlockCapacities(
             rowsExhausted ? DoubleCapacity(header.SlotCapacity) : 0,
             entriesExhausted ? DoubleNameEntryCapacity(header.NameEntryCapacity) : 0,
             poolExhausted ? DoubleNamePoolCapacity(header.NamePoolCapacity) : 0,
-            0);
+            0,
+            LinkLayout.IsExhausted(in header) ? LinkLayout.GrowCapacity(header.LinkCapacity, header.SlotCapacity) : 0);
     }
 
     /// <summary>
     ///     The regions a producer that can re-run its scan must enlarge before it may publish a block whose name
-    ///     entries or name pool ran out, or no minimum when the block is not capacity-exhausted or ran out of rows.
+    ///     entries, name pool or link rows ran out, or no minimum when the block is not capacity-exhausted or ran out of rows.
     ///     Entries jump to the slot capacity, which no scan can exceed because every row interns at most one name;
-    ///     the pool doubles. Row exhaustion keeps its flag-and-rescan semantics and is never retried.
+    ///     the pool and the link rows double. Row exhaustion keeps its flag-and-rescan semantics and is never retried.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Roslynator", "RCS1242",
         Justification = "BlockHeader is explicit-layout and intentionally mutable for field-by-field disk mapping; the in-parameter signature is spec-mandated.")]
@@ -180,11 +189,12 @@ static class BlockLayout
                 ? header.NameEntryCapacity < header.SlotCapacity ? header.SlotCapacity : DoubleNameEntryCapacity(header.NameEntryCapacity)
                 : 0,
             poolExhausted ? DoubleNamePoolCapacity(header.NamePoolCapacity) : 0,
-            0);
+            0,
+            LinkLayout.IsExhausted(in header) ? LinkLayout.GrowCapacity(header.LinkCapacity, header.SlotCapacity) : 0);
     }
 
     /// <summary>
-    ///     Whether a producer that can re-run its scan has a larger name region to retry with, so the running scan is
+    ///     Whether a producer that can re-run its scan has a larger name or link region to retry with, so the running scan is
     ///     already doomed to be discarded and may stop; false at the clamps, where the flagged block is published.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Roslynator", "RCS1242",
@@ -192,7 +202,8 @@ static class BlockLayout
     internal static bool RetryGrowsCapacity(in BlockHeader header)
     {
         var retry = RetryMinimum(in header);
-        return retry.NameEntryCapacity > header.NameEntryCapacity || retry.NamePoolCapacity > header.NamePoolCapacity;
+        return retry.NameEntryCapacity > header.NameEntryCapacity || retry.NamePoolCapacity > header.NamePoolCapacity ||
+               retry.LinkCapacity > header.LinkCapacity;
     }
 
     /// <summary>Doubles a capacity while leaving room for reserved name entry zero in an int-indexed span.</summary>
@@ -328,16 +339,16 @@ static class BlockLayout
         return PostingOffsetRegionOffset(slotCapacity, entryCapacity) + PostingOffsetRegionBytes(entryCapacity);
     }
 
-    /// <summary>Gets the page-aligned length of the posting rows: at most one row index per slot.</summary>
-    internal static long PostingRowRegionBytes(uint slotCapacity)
+    /// <summary>Gets the page-aligned length of the posting rows: at most one row index per slot and per link row.</summary>
+    internal static long PostingRowRegionBytes(uint slotCapacity, uint linkCapacity)
     {
-        return AlignUp((long)slotCapacity * PostingWordBytes, PageSize);
+        return AlignUp(((long)slotCapacity + linkCapacity) * PostingWordBytes, PageSize);
     }
 
     /// <summary>Gets the byte offset of the delta heads, which follow the posting rows.</summary>
-    internal static long DeltaHeadRegionOffset(uint slotCapacity, uint entryCapacity)
+    internal static long DeltaHeadRegionOffset(uint slotCapacity, uint entryCapacity, uint linkCapacity)
     {
-        return PostingRowRegionOffset(slotCapacity, entryCapacity) + PostingRowRegionBytes(slotCapacity);
+        return PostingRowRegionOffset(slotCapacity, entryCapacity) + PostingRowRegionBytes(slotCapacity, linkCapacity);
     }
 
     /// <summary>Gets the page-aligned length of the delta heads, one per name bucket.</summary>
@@ -347,9 +358,9 @@ static class BlockLayout
     }
 
     /// <summary>Gets the byte offset of the delta entries, which follow the delta heads.</summary>
-    internal static long DeltaEntryRegionOffset(uint slotCapacity, uint entryCapacity)
+    internal static long DeltaEntryRegionOffset(uint slotCapacity, uint entryCapacity, uint linkCapacity)
     {
-        return DeltaHeadRegionOffset(slotCapacity, entryCapacity) + DeltaHeadRegionBytes(entryCapacity);
+        return DeltaHeadRegionOffset(slotCapacity, entryCapacity, linkCapacity) + DeltaHeadRegionBytes(entryCapacity);
     }
 
     /// <summary>Gets the page-aligned length of the delta entries, including reserved entry zero.</summary>
@@ -362,10 +373,19 @@ static class BlockLayout
     /// <param name="slotCapacity">Number of rows allocated in the block.</param>
     /// <param name="entryCapacity">Number of allocatable name entries.</param>
     /// <param name="deltaCapacity">Number of allocatable delta entries.</param>
+    /// <param name="linkCapacity">Number of link rows allocated in the block, which the posting rows also cover.</param>
     /// <returns>Byte offset from the beginning of the file.</returns>
-    public static long NamePoolOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity)
+    public static long NamePoolOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity, uint linkCapacity)
     {
-        return DeltaEntryRegionOffset(slotCapacity, entryCapacity) + DeltaEntryRegionBytes(deltaCapacity);
+        return DeltaEntryRegionOffset(slotCapacity, entryCapacity, linkCapacity) + DeltaEntryRegionBytes(deltaCapacity);
+    }
+
+    /// <summary>Gets the byte offset of the link region, which follows the name byte pool.</summary>
+    internal static long LinkRegionOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity,
+        uint namePoolCapacity, uint linkCapacity)
+    {
+        return NamePoolOffset(slotCapacity, entryCapacity, deltaCapacity, linkCapacity) +
+               AlignUp(namePoolCapacity, PageSize);
     }
 
     /// <summary>Gets the total page-aligned block-file length required for the supplied capacities.</summary>
@@ -373,9 +393,12 @@ static class BlockLayout
     /// <param name="entryCapacity">Number of allocatable name entries.</param>
     /// <param name="deltaCapacity">Number of allocatable delta entries.</param>
     /// <param name="namePoolCapacity">Name byte-pool capacity in bytes.</param>
+    /// <param name="linkCapacity">Number of link rows allocated in the block.</param>
     /// <returns>Total required block-file length in bytes.</returns>
-    public static long TotalBlockBytes(uint slotCapacity, uint entryCapacity, uint deltaCapacity, uint namePoolCapacity)
+    public static long TotalBlockBytes(uint slotCapacity, uint entryCapacity, uint deltaCapacity, uint namePoolCapacity,
+        uint linkCapacity)
     {
-        return NamePoolOffset(slotCapacity, entryCapacity, deltaCapacity) + AlignUp(namePoolCapacity, PageSize);
+        return LinkRegionOffset(slotCapacity, entryCapacity, deltaCapacity, namePoolCapacity, linkCapacity) +
+               LinkLayout.TotalBytes(linkCapacity);
     }
 }

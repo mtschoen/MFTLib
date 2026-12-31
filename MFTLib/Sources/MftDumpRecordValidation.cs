@@ -66,7 +66,7 @@ sealed class MftDumpRecordValidation
     internal void ThrowUnlessRootRowIsValid()
     {
         using var access = _block.TakeAccess();
-        var root = _block.Rows[(int)RootRow];
+        var root = _block.RowAt(RootRow);
         if (!root.IsLive || !root.IsDirectory || root.ParentRow != RootRow)
         {
             throw new InvalidDataException(NoRootMessage);

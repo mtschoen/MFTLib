@@ -3,7 +3,7 @@ namespace MFTLib.Index;
 /// <summary>
 ///     Builds the immutable posting base by a two-pass counting sort over the descriptor of every row: count rows per
 ///     name, turn the counts into list starts, then place each row in its name's list. Rows are visited in ascending
-///     order, so every list is ascending with no sort, and no array proportional to the block lands on the managed heap.
+///     index order, the link rows after the record rows, so every list is ascending with no sort, and no array proportional to the block lands on the managed heap.
 /// </summary>
 static class PostingBuilder
 {
@@ -21,6 +21,7 @@ static class PostingBuilder
     internal static void Build(BlockFile block, Action? progress, CancellationToken cancellationToken)
     {
         var rows = block.Rows[..(int)block.RowCount];
+        var linkRows = block.LinkRows[..(int)block.LinkRowCount];
         var nameCount = block.NameEntryCount;
         var offsets = block.PostingOffsets;
         var postingRows = block.PostingRows;
@@ -33,7 +34,12 @@ static class PostingBuilder
         }
 
         progress?.Invoke();
-        Count(rows, offsets, nameCount, progress, cancellationToken);
+        Count(rows, 0, offsets, nameCount, progress, cancellationToken);
+        if (!linkRows.IsEmpty)
+        {
+            Count(linkRows, LinkLayout.FirstRowIndex, offsets, nameCount, progress, cancellationToken);
+        }
+
         for (var index = 1; index <= nameCount + 1; index++)
         {
             offsets[index] += offsets[index - 1];
@@ -41,7 +47,11 @@ static class PostingBuilder
 
         var baseRowCount = offsets[(int)nameCount + 1];
         progress?.Invoke();
-        Place(rows, offsets, postingRows, progress, cancellationToken);
+        Place(rows, 0, offsets, postingRows, progress, cancellationToken);
+        if (!linkRows.IsEmpty)
+        {
+            Place(linkRows, LinkLayout.FirstRowIndex, offsets, postingRows, progress, cancellationToken);
+        }
 
         // Placing advanced each start to its list's end, which is the next list's start: shift the starts back.
         for (var index = (int)nameCount; index >= 2; index--)
@@ -53,8 +63,8 @@ static class PostingBuilder
         block.PublishPostingBase(nameCount, baseRowCount);
     }
 
-    static void Count(ReadOnlySpan<FileRow> rows, Span<uint> offsets, uint nameCount, Action? progress,
-        CancellationToken cancellationToken)
+    static void Count(ReadOnlySpan<FileRow> rows, uint firstRowIndex, Span<uint> offsets, uint nameCount,
+        Action? progress, CancellationToken cancellationToken)
     {
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
@@ -67,15 +77,15 @@ static class PostingBuilder
 
             if (nameId > nameCount)
             {
-                throw new InvalidDataException($"Row {rowIndex} names entry {nameId}, past the {nameCount} published names.");
+                throw new InvalidDataException($"Row {firstRowIndex + (uint)rowIndex} names entry {nameId}, past the {nameCount} published names.");
             }
 
             offsets[(int)nameId + 1]++;
         }
     }
 
-    static void Place(ReadOnlySpan<FileRow> rows, Span<uint> offsets, Span<uint> postingRows, Action? progress,
-        CancellationToken cancellationToken)
+    static void Place(ReadOnlySpan<FileRow> rows, uint firstRowIndex, Span<uint> offsets, Span<uint> postingRows,
+        Action? progress, CancellationToken cancellationToken)
     {
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
@@ -83,7 +93,7 @@ static class PostingBuilder
             var nameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in rows[rowIndex]));
             if (nameId != 0)
             {
-                postingRows[(int)offsets[(int)nameId]++] = (uint)rowIndex;
+                postingRows[(int)offsets[(int)nameId]++] = firstRowIndex + (uint)rowIndex;
             }
         }
     }

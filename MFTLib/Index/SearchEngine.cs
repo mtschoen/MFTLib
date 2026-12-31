@@ -53,34 +53,56 @@ static partial class SearchEngine
             using var scan = RootRowScan.ForQuery(root, query, subtree, admittedViewRow, cancellationToken);
             var cursor = 0u;
             var checkpoint = scan.CreateCheckpoint();
-            while (TryPullNextEntry(scan, query, ref cursor, ref checkpoint, out var rowIndex))
+            if (scan.Candidates is { } candidates)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                yield return FileEntry.Create(root, rowIndex);
+                while (TryPullNextCandidate(scan, candidates, query, ref cursor, ref checkpoint, out var candidateRow))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return FileEntry.Create(root, candidateRow);
+                }
+            }
+            else
+            {
+                // A loop of its own: passing this row index to the candidate call would keep it out of a register here.
+                while (TryPullNextRecord(scan, query, ref cursor, ref checkpoint, out var recordRow))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return FileEntry.Create(root, recordRow);
+                }
             }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    static bool TryPullNextEntry(RootRowScan scan, SearchQuery query, ref uint cursor,
+    static bool TryPullNextRecord(RootRowScan scan, SearchQuery query, ref uint cursor,
         ref ScanCheckpoint checkpoint, out uint rowIndex)
     {
         var rows = scan.Pinned.Block.Rows;
         var sink = new FirstEntrySink();
         bool found;
-        if (!scan.HasCandidates && RowPredicates.QueryNeedsOnlyFlags(query) && scan.Membership is null)
+        if (RowPredicates.QueryNeedsOnlyFlags(query) && scan.Membership is null)
         {
             var filter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
                 query.IsDirectory.GetValueOrDefault());
-            found = RowScanCore.PullNext(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
+            found = RowScanCore.PullNextRecord(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
         }
         else
         {
             var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
-            found = RowScanCore.PullNext(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
+            found = RowScanCore.PullNextRecord(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
         }
 
+        rowIndex = sink._rowIndex;
+        return found;
+    }
+
+    static bool TryPullNextCandidate(RootRowScan scan, PostingCandidates candidates, SearchQuery query, ref uint cursor,
+        ref ScanCheckpoint checkpoint, out uint rowIndex)
+    {
+        var sink = new FirstEntrySink();
+        var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
+        var found = RowScanCore.PullNextCandidate(scan, candidates, ref cursor, ref filter, ref sink, ref checkpoint);
         rowIndex = sink._rowIndex;
         return found;
     }

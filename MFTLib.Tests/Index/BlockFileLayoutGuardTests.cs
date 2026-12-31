@@ -44,7 +44,7 @@ public sealed class BlockFileLayoutGuardTests
         var path = PathIn(directory);
         var options = TestBlocks.Options(path, store: store);
         var wanted = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity,
-            options.DeltaCapacity, options.NamePoolCapacity);
+            options.DeltaCapacity, options.NamePoolCapacity, 0);
         options = defect switch
         {
             "SlotCapacityAtTheIntegerLimit" => options with { SlotCapacity = int.MaxValue },
@@ -56,7 +56,7 @@ public sealed class BlockFileLayoutGuardTests
         var length = defect == "Short"
             ? mappingLength
             : BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity,
-                options.DeltaCapacity, options.NamePoolCapacity);
+                options.DeltaCapacity, options.NamePoolCapacity, 0);
         var (owner, view, file) = store.CreateMapping(path, mappingLength, deleteOnClose: false);
 
         Assert.ThrowsExactly<ArgumentException>(() => BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file)));

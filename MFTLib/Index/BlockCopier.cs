@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     Copies the used regions of one mapped block into an empty, larger mapped block with span copies and no
-///     managed staging: rows and sequence numbers, name entries, and name-pool bytes. Posting regions are never
+///     managed staging: rows and sequence numbers, link rows with their entries and buckets, name entries, and name-pool bytes. Posting regions are never
 ///     copied; the caller chooses whether a fresh posting base is built. Each phase is a separate member so a
 ///     caller that must observe cancellation between phases can compose them. <see cref="Copy(BlockFile, BlockFile, bool, CancellationToken)" /> is verbatim: name
 ///     identifiers are preserved, so no row changes. <see cref="CopyCompacting" /> stores only the names some row
@@ -89,24 +89,47 @@ static class BlockCopier
             throw new ArgumentException("A block cannot be copied into itself.", nameof(target));
         }
 
-        if (target.RowCount != 0 || target.NamePoolUsed != 0 || target.NameEntryCount != 0)
+        if (target.RowCount != 0 || target.LinkRowCount != 0 || target.NamePoolUsed != 0 || target.NameEntryCount != 0)
         {
             throw new ArgumentException("A block is copied only into an empty block.", nameof(target));
         }
 
         if (target.SlotCapacity < source.RowCount || target.NamePoolCapacity < source.NamePoolUsed ||
-            target.NameEntryCapacity < source.NameEntryCount)
+            target.NameEntryCapacity < source.NameEntryCount || target.LinkCapacity < source.LinkRowCount)
         {
             throw new ArgumentException("The target block is smaller than the source's used regions.", nameof(target));
         }
     }
 
-    /// <summary>Copies the used rows and their sequence numbers, without publishing the row count.</summary>
+    /// <summary>
+    ///     Copies the used rows of both regions, the sequence numbers and the link chains, without publishing the row
+    ///     counts. A link row keeps its index and its reuse counter, so a handle to it stays valid.
+    /// </summary>
     internal static void CopyRows(BlockFile source, BlockFile target)
     {
         var rowCount = (int)source.RowCount;
         source.Rows[..rowCount].CopyTo(target.Rows);
         source.SequenceNumbers[..rowCount].CopyTo(target.SequenceNumbers);
+        CopyLinks(source, target, (int)source.LinkRowCount);
+    }
+
+    static void CopyLinks(BlockFile source, BlockFile target, int linkRowCount)
+    {
+        if (linkRowCount == 0)
+        {
+            return;
+        }
+
+        source.LinkRows[..linkRowCount].CopyTo(target.LinkRows);
+        source.LinkEntries[..linkRowCount].CopyTo(target.LinkEntries);
+        if (source.LinkBucketCount == target.LinkBucketCount)
+        {
+            source.LinkBuckets.CopyTo(target.LinkBuckets);
+        }
+        else
+        {
+            target.RebuildLinkBuckets((uint)linkRowCount);
+        }
     }
 
     /// <summary>
@@ -133,7 +156,8 @@ static class BlockCopier
 
     /// <summary>
     ///     Carries the identity, journal cursor, counts and flags a reader or a watch depends on from the source
-    ///     header, and publishes the row count last among the cursors. The capacity-exhausted bit is carried only
+    ///     header, and publishes the row count last among the cursors. The crash note and the open mark go with the
+    ///     journal cursor, because a watch that has the source open goes on with the target. The capacity-exhausted bit is carried only
     ///     when the source had it; the complete flag is never carried.
     /// </summary>
     internal static void CarryHeader(BlockFile source, BlockFile target)
@@ -147,6 +171,8 @@ static class BlockCopier
         to.ScanTimestampTicks = from.ScanTimestampTicks;
         to.UsnJournalIdentifier = from.UsnJournalIdentifier;
         to.UsnNextUsn = from.UsnNextUsn;
+        to.LinkChangeNote = from.LinkChangeNote;
+        to.OpenBootIdentity = from.OpenBootIdentity;
         BlockHeader.WriteLiveCounts(ref to, liveRowCount, liveFileCount);
         to.CacheTagFourCc = from.CacheTagFourCc;
         to.CacheTagVersion = from.CacheTagVersion;
@@ -158,6 +184,8 @@ static class BlockCopier
         }
 
         target.PublishGeneration(source.Generation);
+        target.PublishFreeLinkRow(source.FreeLinkRow);
+        target.PublishLinkRowCount(source.LinkRowCount);
         target.PublishRowCount(source.RowCount);
     }
 }

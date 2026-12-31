@@ -71,6 +71,7 @@ sealed class GrowthSyntheticVolume
             NameEntryCapacity = Capacities.NameEntryCapacity,
             NamePoolCapacity = Capacities.NamePoolCapacity,
             DeltaCapacity = Capacities.DeltaCapacity,
+            LinkCapacity = Capacities.LinkCapacity,
             ScanShape = ScanShape.ForMft(includeFreed: false)
         });
         var writer = new BlockWriter(block);

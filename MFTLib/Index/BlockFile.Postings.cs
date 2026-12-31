@@ -48,14 +48,14 @@ sealed unsafe partial class BlockFile
         }
     }
 
-    /// <summary>The posting rows, <see cref="SlotCapacity" /> words long: row indices grouped by name, ascending within a name.</summary>
+    /// <summary>The posting rows, <see cref="SlotCapacity" /> plus <see cref="LinkCapacity" /> words long: row indices grouped by name, ascending within a name.</summary>
     internal Span<uint> PostingRows
     {
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             CountNameRegionAccess();
-            return new Span<uint>(_base + _postingRowRegionOffset, (int)SlotCapacity);
+            return new Span<uint>(_base + _postingRowRegionOffset, (int)(SlotCapacity + LinkCapacity));
         }
     }
 
@@ -89,7 +89,7 @@ sealed unsafe partial class BlockFile
     internal void PublishPostingBase(uint nameCount, uint rowCount)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(nameCount, NameEntryCount);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, RowCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, RowCount + LinkRowCount);
         Volatile.Write(ref _postingBaseNameCount, nameCount);
         Volatile.Write(ref _postingBaseRowCount, rowCount);
         Volatile.Write(ref _deltaEntryCount, 0);
@@ -142,7 +142,7 @@ sealed unsafe partial class BlockFile
     {
         return published.DeltaCapacity == DeltaCapacity && published.DeltaEntryCount <= DeltaCapacity &&
                published.PostingBaseNameCount <= published.NameEntryCount &&
-               published.PostingBaseRowCount <= published.RowCount;
+               published.PostingBaseRowCount <= (ulong)published.RowCount + published.LinkRowCount;
     }
 
     void AdoptPostingCursors(BlockHeader published)

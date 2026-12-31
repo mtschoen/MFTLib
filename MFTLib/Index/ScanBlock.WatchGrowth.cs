@@ -141,6 +141,7 @@ internal sealed partial class ScanBlock
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
+            LinkCapacity = capacities.LinkCapacity,
             DeleteOnClose = deleteOnClose,
             Diagnostics = Context.Diagnostics,
             CacheTag = source.Header.CacheTag,
@@ -217,7 +218,7 @@ internal sealed partial class ScanBlock
         }
 
         var grown = FormattableString.Invariant(
-            $"{capacities.SlotCapacity} slots, {capacities.NameEntryCapacity} name entries, {capacities.NamePoolCapacity} name-pool bytes and {capacities.DeltaCapacity} delta entries");
+            $"{capacities.SlotCapacity} slots, {capacities.NameEntryCapacity} name entries, {capacities.NamePoolCapacity} name-pool bytes, {capacities.DeltaCapacity} delta entries and {capacities.LinkCapacity} link rows");
         var retained = FormattableString.Invariant($"{rootBlock.Mapped.RetiredBytes}");
         DiagnosticsReport.Send(Context.Diagnostics,
             $"Grew block file '{rootBlock.Block.Path}': {refused}; the watch continues with {grown}. " +

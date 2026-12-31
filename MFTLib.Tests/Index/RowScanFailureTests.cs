@@ -158,7 +158,7 @@ public class RowScanFailureTests
 
             // The row count is 4 (root plus three): index 4 is the first one outside it.
             var consumed = RowScanCore.RunCandidates<AcceptAllFilter, CollectRowIndexSink, EmptyMatch>(
-                rows, [1u, 4u, uint.MaxValue, 3u], ref filter, ref sink, ref checkpoint);
+                new CapturedRows(rows, default), [1u, 4u, uint.MaxValue, 3u], ref filter, ref sink, ref checkpoint);
 
             Assert.AreSequenceEqual([1u, 3u], visited);
             Assert.AreEqual(4, consumed);

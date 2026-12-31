@@ -106,7 +106,7 @@ public partial class BenchmarkRunner
         _output.WriteLine($"Posting base names: {block.PostingBaseNameCount}");
         _output.WriteLine($"Posting base rows: {block.PostingBaseRowCount}");
         _output.WriteLine($"Posting offset bytes: {BlockLayout.PostingOffsetRegionBytes(block.NameEntryCapacity)}");
-        _output.WriteLine($"Posting row bytes: {BlockLayout.PostingRowRegionBytes(block.SlotCapacity)}");
+        _output.WriteLine($"Posting row bytes: {BlockLayout.PostingRowRegionBytes(block.SlotCapacity, block.LinkCapacity)}");
         _output.WriteLine($"Delta capacity: {block.DeltaCapacity}");
         _output.WriteLine($"Delta head bytes: {BlockLayout.DeltaHeadRegionBytes(block.NameEntryCapacity)}");
         _output.WriteLine($"Delta entry bytes: {BlockLayout.DeltaEntryRegionBytes(block.DeltaCapacity)}");

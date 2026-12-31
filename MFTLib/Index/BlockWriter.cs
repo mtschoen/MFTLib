@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 /// <summary>
@@ -91,7 +93,8 @@ sealed partial class BlockWriter
             return WriteRefusal.Slots;
         }
 
-        var previousNameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in Block.Rows[(int)rowIndex]));
+        ref var row = ref Block.RowAt(rowIndex);
+        var previousNameId = FileRow.DescriptorNameId(FileRow.ReadDescriptorWord(in row));
         if (DeltaLacksRoomFor(name, previousNameId))
         {
             return WriteRefusal.Delta;
@@ -108,7 +111,6 @@ sealed partial class BlockWriter
         // descriptor word is written first, then the name identifier and flags are
         // published together as one atomic store, exactly as a rename publishes them. That
         // ordering holds for a fresh slot too, so there is no separate unpublished-slot case.
-        ref var row = ref Block.Rows[(int)rowIndex];
         Hooks._rowCaptured?.Invoke();
         var previousDescriptor = FileRow.ReadDescriptorWord(in row);
         var previousFlags = FileRow.DescriptorFlags(previousDescriptor);
@@ -121,11 +123,9 @@ sealed partial class BlockWriter
 #if QUERY_TEST_INSTRUMENTATION
         Hooks._afterSequencePublished?.Invoke();
 #endif
-        row.ParentRow = columns.ParentRow;
-        row.Attributes = columns.Attributes;
-        row.Size = columns.Size;
-        row.ModifiedTicks = columns.ModifiedTicks;
-        FileRow.WriteDescriptorWord(ref row, nameId, columns.Flags);
+        // The slot can still have link rows from its previous occupant, so the flag that says so outlives the rewrite.
+        StoreColumns(ref row, nameId, in columns,
+            (columns.Flags & ~RowFlags.HasOtherLinks) | (previousFlags & RowFlags.HasOtherLinks));
 
         AdjustLiveCounts(previousFlags, columns.Flags);
 
@@ -136,20 +136,21 @@ sealed partial class BlockWriter
 
         if (Block._deletedChildren is { } links)
         {
-            // A create can reuse a deleted row's slot: drop the row's old link before linking its
-            // new shape, so the links always mirror the rows as written.
-            if ((previousFlags & FileRow.DeletedFlags) != 0)
-            {
-                links.RemoveDeletedRow(rowIndex, previousParentRow);
-            }
-
-            if ((columns.Flags & FileRow.DeletedFlags) != 0)
-            {
-                links.AddDeletedRow(rowIndex, columns.ParentRow);
-            }
+            RelinkRewrittenRow(links, rowIndex, previousFlags, previousParentRow, in columns);
         }
 
         return WriteRefusal.None;
+    }
+
+    /// <summary>Stores every column of a row and publishes them with its descriptor word last.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void StoreColumns(ref FileRow row, uint nameId, in RowColumns columns, RowFlags flags)
+    {
+        row.ParentRow = columns.ParentRow;
+        row.Attributes = columns.Attributes;
+        row.Size = columns.Size;
+        row.ModifiedTicks = columns.ModifiedTicks;
+        FileRow.WriteDescriptorWord(ref row, nameId, flags);
     }
 
     /// <summary>
@@ -192,7 +193,7 @@ sealed partial class BlockWriter
     ///     spelling keep it, because entries are immutable. That ordering plus the single store is
     ///     the format's guarantee that a concurrent reader sees the old name or the new one.
     /// </summary>
-    /// <param name="rowIndex">Zero-based row slot to rename or move.</param>
+    /// <param name="rowIndex">Record slot or used link row to rename or move.</param>
     /// <param name="name">New name, or the current name for a parent-only move.</param>
     /// <param name="parentRow">New parent-row index.</param>
     /// <returns>
@@ -202,13 +203,13 @@ sealed partial class BlockWriter
     public WriteRefusal TryRenameRow(uint rowIndex, ReadOnlySpan<char> name, uint parentRow)
     {
         using var access = Block.TakeAccess();
-        if (rowIndex >= Block.SlotCapacity)
+        if (!Block.HoldsRow(rowIndex))
         {
             return WriteRefusal.Slots;
         }
 
         var currentName = NamePool.ReadRowName(Block, rowIndex);
-        ref var row = ref Block.Rows[(int)rowIndex];
+        ref var row = ref Block.RowAt(rowIndex);
         var previousParentRow = row.ParentRow;
         var wasDeleted = row.IsDeleted;
         if (currentName.EqualsOrdinal(name))
@@ -238,75 +239,6 @@ sealed partial class BlockWriter
         RelinkDeletedRow(rowIndex, wasDeleted, previousParentRow, parentRow);
         FileRow.WriteDescriptorWord(ref row, nameId, flags);
         return WriteRefusal.None;
-    }
-
-    /// <summary>
-    ///     Keeps the block's deleted-child links consistent across a parent change. Only a deleted
-    ///     row is linked, and only a create, delete, or detach changes whether a row is deleted;
-    ///     the journal never renames a deleted row, but a direct writer call can, so the relink is
-    ///     unconditional rather than assumed away.
-    /// </summary>
-    void RelinkDeletedRow(uint rowIndex, bool wasDeleted, uint previousParentRow, uint parentRow)
-    {
-        if (!wasDeleted || previousParentRow == parentRow || Block._deletedChildren is not { } links)
-        {
-            return;
-        }
-
-        links.RemoveDeletedRow(rowIndex, previousParentRow);
-        links.AddDeletedRow(rowIndex, parentRow);
-    }
-
-    /// <summary>
-    ///     Points a row at <see cref="BlockLayout.DetachedParentRow" />: its parent could not be verified, so it is
-    ///     nobody's child and its path is its bare name. The parent column is a plain 32-bit field, so the store
-    ///     is atomic by itself and leaves the descriptor word alone.
-    /// </summary>
-    /// <param name="rowIndex">Zero-based row slot to detach.</param>
-    /// <returns><see cref="WriteRefusal.Slots" /> when the index is past the slot capacity; otherwise <see cref="WriteRefusal.None" />.</returns>
-    public WriteRefusal DetachRow(uint rowIndex)
-    {
-        using var access = Block.TakeAccess();
-        if (rowIndex >= Block.SlotCapacity)
-        {
-            return WriteRefusal.Slots;
-        }
-
-        ref var row = ref Block.Rows[(int)rowIndex];
-        var previousParentRow = row.ParentRow;
-        row.ParentRow = BlockLayout.DetachedParentRow;
-        if (row.IsDeleted)
-        {
-            // The row's own deleted children stay linked under it: reusing its slot must still
-            // find them. Only the link from its old parent is out of reach now.
-            Block._deletedChildren?.RemoveDeletedRow(rowIndex, previousParentRow);
-        }
-
-        return WriteRefusal.None;
-    }
-
-    /// <summary>
-    ///     Invalidates affected deleted descendant links when journal creation reuses an ancestor slot:
-    ///     detaches any deleted row whose parent chain reaches <paramref name="ancestorRow" />
-    ///     through deleted rows, so its path becomes its bare name, its parent is null, and subtree
-    ///     queries exclude it. The work is proportional to those descendants, not to the block's
-    ///     row count: <see cref="DeletedChildLinks" /> indexes deleted rows by parent once per
-    ///     block and every writer mutation keeps the index current, so a create on a fresh slot or
-    ///     on an all-live index costs one lookup. A deleted row whose chain reaches the slot only
-    ///     through a live row keeps its parent; a live row that names a deleted slot as its parent is
-    ///     a shape only a corrupt image or journal produces, and one that names a never-written slot
-    ///     needs nothing here because readers already treat that link as broken.
-    /// </summary>
-    public void InvalidateDeletedDescendants(uint ancestorRow)
-    {
-        using var access = Block.TakeAccess();
-        if (ancestorRow >= Block.RowCount)
-        {
-            return;
-        }
-
-        var links = Block._deletedChildren ??= DeletedChildLinks.Build(Block);
-        links.DetachDescendants(Block, ancestorRow);
     }
 
     /// <summary>Marks the block stale because an update could not fit its reserved capacity.</summary>

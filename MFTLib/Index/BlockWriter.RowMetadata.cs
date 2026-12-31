@@ -8,27 +8,28 @@ sealed partial class BlockWriter
 {
     /// <summary>
     ///     Reads a row's state flags as part of the atomic descriptor word, inside an access scope.
-    ///     An index past the slot capacity reads as <see cref="RowFlags.None" />.
+    ///     An index that is neither a record slot nor a used link row reads as <see cref="RowFlags.None" />.
     /// </summary>
-    /// <param name="rowIndex">Zero-based row slot to read.</param>
+    /// <param name="rowIndex">Row index to read.</param>
     /// <returns>The row's flags.</returns>
     public RowFlags ReadRowFlags(uint rowIndex)
     {
         using var access = Block.TakeAccess();
-        if (rowIndex >= Block.SlotCapacity)
+        if (!Block.HoldsRow(rowIndex))
         {
             return RowFlags.None;
         }
 
-        return FileRow.DescriptorFlags(FileRow.ReadDescriptorWord(in Block.Rows[(int)rowIndex]));
+        return FileRow.DescriptorFlags(FileRow.ReadDescriptorWord(in Block.RowAt(rowIndex)));
     }
 
     /// <summary>
-    ///     Marks an allocated row deleted while retaining its name for change reporting. When completing a
+    ///     Marks an allocated row deleted while retaining its name for change reporting. A link row also leaves its
+    ///     file's chain and its slot becomes free for the next link; a record row keeps its slot and its link rows. When completing a
     ///     <see cref="RowFlags.DeletePending" /> row, restores the bare file name from the last segment of the
     ///     stored pre-move path.
     /// </summary>
-    /// <param name="rowIndex">Zero-based row slot to mark.</param>
+    /// <param name="rowIndex">Record slot or used link row to mark.</param>
     /// <returns>
     ///     <see cref="WriteRefusal.None" /> when the row is marked; otherwise the refusal, with the row unchanged:
     ///     a past-the-end index, or a delete-pending row whose restored bare name cannot be stored or cannot take
@@ -37,7 +38,9 @@ sealed partial class BlockWriter
     public WriteRefusal MarkTombstone(uint rowIndex)
     {
         using var access = Block.TakeAccess();
-        return AddRowFlags(rowIndex, RowFlags.Tombstone, ReadOnlySpan<char>.Empty);
+        return LinkLayout.IsLinkRowIndex(rowIndex)
+            ? RemoveLinkRow(rowIndex)
+            : AddRowFlags(rowIndex, RowFlags.Tombstone, ReadOnlySpan<char>.Empty);
     }
 
     /// <summary>
@@ -70,7 +73,7 @@ sealed partial class BlockWriter
     ///     the attribute word is replaced, and <paramref name="freshness" /> decides which scanned
     ///     observations survive. An invalidated observation is marked unknown through the descriptor
     ///     word before its column is zeroed, so a reader never sees a zero it was told to trust. A
-    ///     row that is unused or deleted, or whose index is past the slot capacity, is left untouched;
+    ///     row that is unused or deleted, or an index that names no row, is left untouched;
     ///     callers range-check the index first, because this member never refuses.
     /// </summary>
     /// <param name="rowIndex">Zero-based row slot to update.</param>
@@ -80,12 +83,12 @@ sealed partial class BlockWriter
     public bool UpdateRowMetadata(uint rowIndex, uint attributes, RowFreshness freshness)
     {
         using var access = Block.TakeAccess();
-        if (rowIndex >= Block.SlotCapacity)
+        if (!Block.HoldsRow(rowIndex))
         {
             return false;
         }
 
-        ref var row = ref Block.Rows[(int)rowIndex];
+        ref var row = ref Block.RowAt(rowIndex);
         Hooks._rowCaptured?.Invoke();
         var descriptor = FileRow.ReadDescriptorWord(in row);
         var flags = FileRow.DescriptorFlags(descriptor);
@@ -148,12 +151,12 @@ sealed partial class BlockWriter
             return false;
         }
 
-        ref var row = ref Block.Rows[(int)rowIndex];
+        ref var row = ref Block.RowAt(rowIndex);
         var descriptor = FileRow.ReadDescriptorWord(in row);
         var flags = FileRow.DescriptorFlags(descriptor);
         if ((flags & RowFlags.InUse) == 0 ||
             (flags & (RowFlags.Directory | RowFlags.SizeUnknown)) != RowFlags.SizeUnknown ||
-            Block.SequenceNumbers[(int)rowIndex] != sequenceNumber)
+            Block.FileSequenceAt(rowIndex) != sequenceNumber)
         {
             return false;
         }
@@ -171,12 +174,12 @@ sealed partial class BlockWriter
     /// </summary>
     WriteRefusal AddRowFlags(uint rowIndex, RowFlags additionalFlags, ReadOnlySpan<char> replacementName)
     {
-        if (rowIndex >= Block.SlotCapacity)
+        if (!Block.HoldsRow(rowIndex))
         {
             return WriteRefusal.Slots;
         }
 
-        ref var row = ref Block.Rows[(int)rowIndex];
+        ref var row = ref Block.RowAt(rowIndex);
         var descriptor = FileRow.ReadDescriptorWord(in row);
         var flags = FileRow.DescriptorFlags(descriptor);
         var previousNameId = FileRow.DescriptorNameId(descriptor);

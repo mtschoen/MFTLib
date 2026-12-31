@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Numerics;
 
 namespace MFTLib.Index;
 
@@ -17,7 +16,7 @@ namespace MFTLib.Index;
 ///     identifier zero, the empty name, has no postings (the build skips unnamed rows), so a query for it reads the
 ///     descriptors once instead; that is the only row pass an exact query makes.
 /// </remarks>
-sealed class PostingCandidates : IDisposable
+sealed partial class PostingCandidates : IDisposable
 {
     /// <summary>Candidate rows above which a materialized search verifies them on several threads.</summary>
     internal const int ParallelVerificationThreshold = 64 * 1024;
@@ -63,10 +62,14 @@ sealed class PostingCandidates : IDisposable
         _baseNameCount = block.PostingBaseNameCount;
         _baseRowCount = block.PostingBaseRowCount;
         RowCount = block.RowCount;
+        LinkRowCount = block.LinkRowCount;
     }
 
     /// <summary>The row count captured with the pass; rows at or beyond it are outside the query.</summary>
     internal uint RowCount { get; }
+
+    /// <summary>The used link row count captured with the pass; link rows at or beyond it are outside the query.</summary>
+    internal uint LinkRowCount { get; }
 
     /// <summary>Candidate rows, ascending and unique.</summary>
     internal int Count => _count;
@@ -154,7 +157,7 @@ sealed class PostingCandidates : IDisposable
         {
             var checkpoint = candidates.BeginVerification();
             var baseTotal = candidates.BaseTotal(nameIds, ref checkpoint);
-            if ((baseTotal + candidates._deltaCount) * SparseRowDivisor > candidates.RowCount)
+            if ((baseTotal + candidates._deltaCount) * SparseRowDivisor > (long)candidates.RowCount + candidates.LinkRowCount)
             {
                 candidates.Dispose();
                 return null;
@@ -169,6 +172,10 @@ sealed class PostingCandidates : IDisposable
             throw;
         }
     }
+
+    /// <summary>Whether a row was published when the pass began.</summary>
+    internal bool Covers(uint row) =>
+        row < RowCount || (LinkLayout.IsLinkRowIndex(row) && row - LinkLayout.FirstRowIndex < LinkRowCount);
 
     /// <summary>The identifiers an exact name pass matched, for <see cref="Gather" />.</summary>
     internal static uint[] IdentifiersOf(NameQueryMatches names)
@@ -243,21 +250,34 @@ sealed class PostingCandidates : IDisposable
 
     void AddBaseRows(ReadOnlySpan<uint> list, ref ScanCheckpoint checkpoint)
     {
-        var slotCapacity = _block.SlotCapacity;
         while (!list.IsEmpty)
         {
             checkpoint.Check();
             var chunk = list[..Math.Min(list.Length, QueryCancellation.Interval)];
-            var invalid = chunk.IndexOfAnyExceptInRange(0u, slotCapacity - 1);
-            if (invalid >= 0)
-            {
-                throw Corrupt($"a posting row is {chunk[invalid]}, past the {slotCapacity} slots");
-            }
-
+            RequireRowsInRegions(chunk);
             EnsureCapacity(_count + chunk.Length);
             chunk.CopyTo(_rows.AsSpan(_count));
             _count += chunk.Length;
             list = list[chunk.Length..];
+        }
+    }
+
+    // A list ascends, so everything after its last record slot has to be a link row.
+    void RequireRowsInRegions(ReadOnlySpan<uint> list)
+    {
+        var pastSlots = list.IndexOfAnyExceptInRange(0u, _block.SlotCapacity - 1);
+        if (pastSlots < 0)
+        {
+            return;
+        }
+
+        var links = list[pastSlots..];
+        var invalid = _block.LinkCapacity == 0
+            ? 0
+            : links.IndexOfAnyExceptInRange(LinkLayout.FirstRowIndex, LinkLayout.FirstRowIndex + _block.LinkCapacity - 1);
+        if (invalid >= 0)
+        {
+            throw Corrupt($"a posting row is {links[invalid]}, past the {_block.SlotCapacity} slots and outside the {_block.LinkCapacity} link rows");
         }
     }
 
@@ -279,7 +299,7 @@ sealed class PostingCandidates : IDisposable
             }
 
             var entry = entries[(int)index];
-            if (index <= _deltaCount && entry.NameId == nameId && entry.Row < RowCount)
+            if (index <= _deltaCount && entry.NameId == nameId && Covers(entry.Row))
             {
                 Append(entry.Row);
                 added = true;
@@ -298,14 +318,19 @@ sealed class PostingCandidates : IDisposable
 
     void AddUnnamedRows(ref ScanCheckpoint checkpoint)
     {
-        var rows = _block.Rows;
-        for (var rowIndex = 0u; rowIndex < RowCount; rowIndex++)
+        AddUnnamedRows(_block.Rows[..(int)RowCount], 0, ref checkpoint);
+        AddUnnamedRows(_block.LinkRows[..(int)LinkRowCount], LinkLayout.FirstRowIndex, ref checkpoint);
+    }
+
+    void AddUnnamedRows(ReadOnlySpan<FileRow> rows, uint firstRowIndex, ref ScanCheckpoint checkpoint)
+    {
+        for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
             checkpoint.Step();
-            var descriptor = FileRow.ReadDescriptorWord(in rows[(int)rowIndex]);
+            var descriptor = FileRow.ReadDescriptorWord(in rows[rowIndex]);
             if (FileRow.DescriptorNameId(descriptor) == 0 && (FileRow.DescriptorFlags(descriptor) & RowFlags.InUse) != 0)
             {
-                Append(rowIndex);
+                Append(firstRowIndex + (uint)rowIndex);
             }
         }
     }
@@ -328,68 +353,6 @@ sealed class PostingCandidates : IDisposable
         _rows.AsSpan(0, _count).CopyTo(grown);
         ArrayPool<uint>.Shared.Return(_rows);
         _rows = grown;
-    }
-
-    void SortAndDeduplicate()
-    {
-        var span = _rows.AsSpan(0, _count);
-        var wordCount = (int)(RowCount / 64) + 1;
-        if ((long)_count * BitmapSortDivisor >= wordCount)
-        {
-            SortThroughRowBitmap(span, wordCount);
-            return;
-        }
-
-        span.Sort();
-        var kept = 0;
-        for (var index = 0; index < span.Length; index++)
-        {
-            if (index == 0 || span[index] != span[index - 1])
-            {
-                span[kept++] = span[index];
-            }
-        }
-
-        _count = kept;
-    }
-
-    /// <summary>
-    ///     Sorts and de-duplicates by marking each row in a bitmap of the captured rows and reading the marks back in
-    ///     order: linear in the rows and the candidates, where a comparison sort of a large candidate set is not. A row at
-    ///     or beyond the captured row count is dropped here, as verification would skip it.
-    /// </summary>
-    void SortThroughRowBitmap(Span<uint> span, int wordCount)
-    {
-        var bitmap = ArrayPool<ulong>.Shared.Rent(wordCount);
-        try
-        {
-            var words = bitmap.AsSpan(0, wordCount);
-            words.Clear();
-            foreach (var row in span)
-            {
-                if (row < RowCount)
-                {
-                    words[(int)(row >> 6)] |= 1UL << (int)(row & 63);
-                }
-            }
-
-            var kept = 0;
-            for (var wordIndex = 0; wordIndex < words.Length; wordIndex++)
-            {
-                var word = words[wordIndex];
-                while (word != 0)
-                {
-                    span[kept++] = (uint)(wordIndex * 64 + BitOperations.TrailingZeroCount(word));
-                    word &= word - 1;
-                }
-            }
-
-            _count = kept;
-        }
-        finally
-        {
-            ArrayPool<ulong>.Shared.Return(bitmap);
-        }
     }
 
     InvalidDataException Corrupt(string failure)

@@ -78,7 +78,7 @@ sealed partial class JournalMutator
         }
 
         if (lookup.Outcome == FileNameLookupOutcome.Unreadable &&
-            Writer.Block.Rows[(int)rowIndex].ParentRow != BlockLayout.DetachedParentRow)
+            Writer.Block.RowAt(rowIndex).ParentRow != BlockLayout.DetachedParentRow)
         {
             return Detach(rootBlock, entry, rowIndex, classification);
         }
@@ -110,7 +110,7 @@ sealed partial class JournalMutator
     /// <summary>True when the row's name and parent are already <paramref name="name" /> and <paramref name="parentRecordNumber" />.</summary>
     bool RowShows(uint rowIndex, string name, ulong parentRecordNumber)
     {
-        return Writer.Block.Rows[(int)rowIndex].ParentRow == parentRecordNumber &&
+        return Writer.Block.RowAt(rowIndex).ParentRow == parentRecordNumber &&
                NamePool.ReadRowName(Writer.Block, rowIndex).EqualsOrdinal(name);
     }
 }

@@ -39,9 +39,9 @@ static class IndexNavigation
     /// </summary>
     internal static bool TryGetParentRow(BlockFile block, uint rowIndex, out uint parentRow)
     {
-        parentRow = block.Rows[(int)rowIndex].ParentRow;
+        parentRow = block.RowAt(rowIndex).ParentRow;
         return parentRow != rowIndex && parentRow < block.Header.RowCount &&
-               IsParentRow(in block.Rows[(int)parentRow]);
+               IsParentRow(in block.RowAt(parentRow));
     }
 
     /// <summary>
@@ -85,9 +85,9 @@ static class IndexNavigation
     static string? TryBuildPath(PinnedRootBlock pinned, uint rowIndex, bool requireRoot = false)
     {
         var (rootBlock, block) = pinned;
-        if (rowIndex < block.Header.RowCount)
+        if (block.IsPublishedRow(rowIndex))
         {
-            var descriptor = FileRow.ReadDescriptorWord(in block.Rows[(int)rowIndex]);
+            var descriptor = FileRow.ReadDescriptorWord(in block.RowAt(rowIndex));
             if ((FileRow.DescriptorFlags(descriptor) & RowFlags.DeletePending) != 0)
             {
                 return NamePool.Read(block, FileRow.DescriptorNameId(descriptor)).ToString();
@@ -141,13 +141,14 @@ static class IndexNavigation
         var rowCount = block.Header.RowCount;
         for (var depth = 0; depth <= BlockLayout.MaximumPathDepth; depth++)
         {
-            if (current >= rowCount)
+            // Only the row the walk starts at can be a link row: a parent is a directory, named by its record number.
+            if (current >= rowCount && (depth != 0 || !block.IsUsedLinkRow(current)))
             {
                 isDetached = true;
                 return true;
             }
 
-            ref readonly var row = ref block.Rows[(int)current];
+            ref readonly var row = ref block.RowAt(current);
             // Capture the descriptor once: names remain immutable even if the row is renamed before copying.
             var descriptor = FileRow.ReadDescriptorWord(in row);
             var flags = FileRow.DescriptorFlags(descriptor);

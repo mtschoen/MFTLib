@@ -5,19 +5,21 @@ namespace MFTLib.Index;
 /// <summary>
 ///     Which stored names of one block its rows reference: one bit per name identifier, held in native memory so a
 ///     growth of a large block puts nothing proportional to it on the managed heap. Counted in one pass over the
-///     descriptor words of every row, whatever the row's flags, because a tombstoned or freed row keeps its name. A
+///     descriptor words of every row and link row, whatever the row's flags, because a tombstoned or freed row keeps its name. A
 ///     name no row references is unused, and a compacting copy (<see cref="BlockCopier.CopyCompacting" />) drops it.
 ///     The block must not change while this is used: a watch growth counts and copies under the write gate.
 /// </summary>
 sealed unsafe class NameReferences : IDisposable
 {
     readonly uint _rowCount;
+    readonly uint _linkRowCount;
     ulong* _bits;
 
-    NameReferences(BlockFile block, uint rowCount, ulong* bits, NameUsage usage)
+    NameReferences(BlockFile block, uint rowCount, uint linkRowCount, ulong* bits, NameUsage usage)
     {
         Block = block;
         _rowCount = rowCount;
+        _linkRowCount = linkRowCount;
         _bits = bits;
         Usage = usage;
     }
@@ -45,13 +47,15 @@ sealed unsafe class NameReferences : IDisposable
         using var access = block.TakeAccess();
         var storedEntries = block.NameEntryCount;
         var rowCount = block.RowCount;
+        var linkRowCount = block.LinkRowCount;
         var bits = (ulong*)NativeMemory.AllocZeroed(WordCount(storedEntries), sizeof(ulong));
         try
         {
-            var referenced = Mark(block, rowCount, storedEntries, bits);
+            var referenced = Mark(block, block.Rows[..(int)rowCount], 0, storedEntries, bits) +
+                             Mark(block, block.LinkRows[..(int)linkRowCount], LinkLayout.FirstRowIndex, storedEntries, bits);
             var usage = new NameUsage(storedEntries, referenced, block.NamePoolUsed,
                 MeasureCompactedPool(block, storedEntries, bits));
-            return new NameReferences(block, rowCount, bits, usage);
+            return new NameReferences(block, rowCount, linkRowCount, bits, usage);
         }
         catch
         {
@@ -74,7 +78,7 @@ sealed unsafe class NameReferences : IDisposable
     /// <exception cref="ArgumentException">The count describes a different block or an earlier state of it.</exception>
     internal void EnsureDescribes(BlockFile block)
     {
-        if (!ReferenceEquals(block, Block) || block.RowCount != _rowCount ||
+        if (!ReferenceEquals(block, Block) || block.RowCount != _rowCount || block.LinkRowCount != _linkRowCount ||
             block.NameEntryCount != Usage.StoredEntries || block.NamePoolUsed != Usage.StoredPoolBytes)
         {
             throw new ArgumentException("The name reference count describes a different block or an earlier state of it.",
@@ -99,9 +103,9 @@ sealed unsafe class NameReferences : IDisposable
 
     static bool IsMarked(ulong* bits, uint nameId) => (bits[nameId / 64] & (1UL << (int)(nameId % 64))) != 0;
 
-    static uint Mark(BlockFile block, uint rowCount, uint storedEntries, ulong* bits)
+    // Returns how many names these rows were the first to mark.
+    static uint Mark(BlockFile block, ReadOnlySpan<FileRow> rows, uint firstRowIndex, uint storedEntries, ulong* bits)
     {
-        var rows = block.Rows[..(int)rowCount];
         var referenced = 0u;
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
@@ -114,7 +118,7 @@ sealed unsafe class NameReferences : IDisposable
             if (nameId > storedEntries)
             {
                 throw new InvalidDataException(FormattableString.Invariant(
-                    $"Row {rowIndex} of block file '{block.Path}' names entry {nameId}, past the {storedEntries} published names."));
+                    $"Row {firstRowIndex + (uint)rowIndex} of block file '{block.Path}' names entry {nameId}, past the {storedEntries} published names."));
             }
 
             ref var word = ref bits[nameId / 64];

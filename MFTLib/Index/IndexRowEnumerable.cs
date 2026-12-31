@@ -68,6 +68,7 @@ public ref struct IndexRowEnumerator
     RootRowScan? _activeScan;
     PinnedRootBlock _pinned;
     ReadOnlySpan<FileRow> _rows;
+    ReadOnlySpan<FileRow> _linkRows;
     ScanCheckpoint _checkpoint;
     uint _cursor;
     uint _currentRowIndex;
@@ -85,6 +86,7 @@ public ref struct IndexRowEnumerator
         _activeScan = null;
         _pinned = default;
         _rows = default;
+        _linkRows = default;
         _checkpoint = default;
         _cursor = 0;
         _currentRowIndex = 0;
@@ -109,8 +111,23 @@ public ref struct IndexRowEnumerator
                 throw new InvalidOperationException("The enumerator has no current row.");
             }
 
-            return new IndexRow(_pinned, _currentRowIndex, in _rows[(int)_currentRowIndex],
+            return new IndexRow(_pinned, _currentRowIndex, in CurrentRow,
                 _currentNameId, _resources, _advanceVersion);
+        }
+    }
+
+    readonly ref readonly FileRow CurrentRow
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            // The comparison a bounds check makes anyway; only a link row goes on.
+            if (_currentRowIndex < (uint)_rows.Length)
+            {
+                return ref _rows[(int)_currentRowIndex];
+            }
+
+            return ref _linkRows[unchecked((int)(_currentRowIndex - LinkLayout.FirstRowIndex))];
         }
     }
 
@@ -141,6 +158,7 @@ public ref struct IndexRowEnumerator
                 _activeScan = null;
                 _pinned = default;
                 _rows = default;
+                _linkRows = default;
                 _hasCurrent = false;
             }
 
@@ -170,7 +188,10 @@ public ref struct IndexRowEnumerator
     {
         var filter = new QueryRowFilter(_query, scan.Names, scan.Membership);
         var sink = new FirstRowSink();
-        if (!RowScanCore.PullNext(scan, _rows, ref _cursor, ref filter, ref sink, ref _checkpoint))
+        var found = scan.Candidates is { } candidates
+            ? RowScanCore.PullNextCandidate(scan, candidates, ref _cursor, ref filter, ref sink, ref _checkpoint)
+            : RowScanCore.PullNextRecord(scan, _rows, ref _cursor, ref filter, ref sink, ref _checkpoint);
+        if (!found)
         {
             return false;
         }
@@ -187,8 +208,9 @@ public ref struct IndexRowEnumerator
         {
             _activeScan = scan;
             _pinned = scan.Pinned;
-            var allRows = scan.Pinned.Block.Rows;
-            _rows = allRows[..(int)Math.Min(scan.RowCount, (uint)allRows.Length)];
+            var captured = scan.CaptureRows();
+            _rows = captured.Records;
+            _linkRows = captured.Links;
             _checkpoint = scan.CreateCheckpoint();
             _cursor = 0;
             _flagsOnly = !scan.HasCandidates && RowPredicates.QueryNeedsOnlyFlags(_query) && scan.Membership is null;
@@ -198,6 +220,7 @@ public ref struct IndexRowEnumerator
         _activeScan = null;
         _pinned = default;
         _rows = default;
+        _linkRows = default;
         _hasCurrent = false;
         return false;
     }

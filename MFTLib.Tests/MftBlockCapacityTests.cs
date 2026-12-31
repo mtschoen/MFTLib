@@ -26,7 +26,7 @@ public class MftBlockCapacityTests
 
         var capacities = MftBlockCapacity.Plan(volumeInformation, new BlockCapacities(0, 2_500_000, 0, 0));
 
-        Assert.AreEqual(new BlockCapacities(1_250_000, 2_500_000, 30_003_200, 156_250), capacities);
+        Assert.AreEqual(new BlockCapacities(1_250_000, 2_500_000, 30_003_200, 156_250, 250_000), capacities);
     }
 
     [TestMethod]

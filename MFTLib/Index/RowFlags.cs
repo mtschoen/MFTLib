@@ -36,5 +36,15 @@ enum RowFlags : ushort
     ///     path, and the row is hidden from every query until the final delete record completes the tombstone and
     ///     restores the bare file name.
     /// </summary>
-    DeletePending = 64
+    DeletePending = 64,
+
+    /// <summary>
+    ///     The file can have other names. <see cref="BlockWriter" /> keeps it on the record row exactly while the file
+    ///     has link rows, even after the record row's own name was deleted, and always on a link row, even once it is
+    ///     the file's last name. A file that never had a second name costs a reader one bit test.
+    /// </summary>
+    HasOtherLinks = 128,
+
+    /// <summary>A rename record gave this name as its old one, and the record with the new name has not arrived yet.</summary>
+    RenamePending = 256
 }

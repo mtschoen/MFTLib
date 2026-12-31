@@ -38,6 +38,12 @@ sealed record BlockFileCreateOptions
     public required uint NamePoolCapacity { get; init; }
 
     /// <summary>
+    ///     Link rows, which hold every name of a file after its first. Leave at zero for a block with no link region:
+    ///     a walk block, whose rows are paths and not files.
+    /// </summary>
+    public uint LinkCapacity { get; init; }
+
+    /// <summary>
     ///     No-cache mode: the file is removed when the mapping closes, so whole-volume metadata
     ///     never persists on disk.
     /// </summary>

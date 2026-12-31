@@ -77,7 +77,7 @@ public class BlockLayoutTests
     public void Layout_AtTheLargestSlotCapacity_DoesNotOverflow()
     {
         const uint slots = int.MaxValue - 2;
-        var total = BlockLayout.TotalBlockBytes(slots, slots, BlockLayout.ComputeDeltaCapacity(slots), BlockLayout.ComputeNamePoolCapacity(slots));
+        var total = BlockLayout.TotalBlockBytes(slots, slots, BlockLayout.ComputeDeltaCapacity(slots), BlockLayout.ComputeNamePoolCapacity(slots), 0);
         Assert.IsGreaterThan(0L, total);
         Assert.AreEqual(0L, total % BlockLayout.PageSize);
         Assert.IsGreaterThan(0u, BlockLayout.ComputeBucketCount(slots));
@@ -89,8 +89,8 @@ public class BlockLayoutTests
         // 100 rows * 32 bytes = 3200 -> 4096; 100 * 2-byte sequences -> 4096; 101 * 12-byte entries -> 4096;
         // 1024 four-byte buckets -> 4096; 102 posting offsets -> 4096; 100 posting rows -> 4096;
         // 1024 delta heads -> 4096; 11 * 12-byte delta entries -> 4096; plus the header page.
-        Assert.AreEqual(36864L, BlockLayout.NamePoolOffset(100, 100, 10));
-        Assert.AreEqual(0L, BlockLayout.NamePoolOffset(100, 100, 10) % BlockLayout.PageSize);
+        Assert.AreEqual(36864L, BlockLayout.NamePoolOffset(100, 100, 10, 0));
+        Assert.AreEqual(0L, BlockLayout.NamePoolOffset(100, 100, 10, 0) % BlockLayout.PageSize);
     }
 
     [TestMethod]
@@ -110,13 +110,13 @@ public class BlockLayoutTests
                         BlockLayout.PostingOffsetRegionBytes(slotCapacity),
             BlockLayout.PostingRowRegionOffset(slotCapacity, slotCapacity));
         Assert.AreEqual(BlockLayout.PostingRowRegionOffset(slotCapacity, slotCapacity) +
-                        BlockLayout.PostingRowRegionBytes(slotCapacity),
-            BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity));
-        Assert.AreEqual(BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity) +
+                        BlockLayout.PostingRowRegionBytes(slotCapacity, 0),
+            BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity, 0));
+        Assert.AreEqual(BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity, 0) +
                         BlockLayout.DeltaHeadRegionBytes(slotCapacity),
-            BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity));
-        Assert.AreEqual(BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity) + BlockLayout.DeltaEntryRegionBytes(500),
-            BlockLayout.NamePoolOffset(slotCapacity, slotCapacity, 500));
+            BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity, 0));
+        Assert.AreEqual(BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity, 0) + BlockLayout.DeltaEntryRegionBytes(500),
+            BlockLayout.NamePoolOffset(slotCapacity, slotCapacity, 500, 0));
     }
 
     [TestMethod]
@@ -134,7 +134,7 @@ public class BlockLayoutTests
     [DataRow(1025u, 8192L)]
     public void PostingRowRegion_HoldsOneWordPerSlot(uint slots, long bytes)
     {
-        Assert.AreEqual(bytes, BlockLayout.PostingRowRegionBytes(slots));
+        Assert.AreEqual(bytes, BlockLayout.PostingRowRegionBytes(slots, 0));
     }
 
     [TestMethod]
@@ -201,8 +201,8 @@ public class BlockLayoutTests
     [TestMethod]
     public void TotalBlockBytes_DependsOnTheEntryCapacityIndependently()
     {
-        Assert.IsGreaterThan(BlockLayout.TotalBlockBytes(1000, 1000, BlockLayout.ComputeDeltaCapacity(1000), 4096),
-            BlockLayout.TotalBlockBytes(1000, 2000, BlockLayout.ComputeDeltaCapacity(1000), 4096));
+        Assert.IsGreaterThan(BlockLayout.TotalBlockBytes(1000, 1000, BlockLayout.ComputeDeltaCapacity(1000), 4096, 0),
+            BlockLayout.TotalBlockBytes(1000, 2000, BlockLayout.ComputeDeltaCapacity(1000), 4096, 0));
     }
 
     [TestMethod]
@@ -215,9 +215,9 @@ public class BlockLayoutTests
     [TestMethod]
     public void TotalBlockBytes_IsPageAligned()
     {
-        var total = BlockLayout.TotalBlockBytes(100, 100, BlockLayout.ComputeDeltaCapacity(100), 1000);
+        var total = BlockLayout.TotalBlockBytes(100, 100, BlockLayout.ComputeDeltaCapacity(100), 1000, 0);
         Assert.AreEqual(0L, total % BlockLayout.PageSize);
-        Assert.IsGreaterThanOrEqualTo(BlockLayout.NamePoolOffset(100, 100, BlockLayout.ComputeDeltaCapacity(100)) + 1000, total);
+        Assert.IsGreaterThanOrEqualTo(BlockLayout.NamePoolOffset(100, 100, BlockLayout.ComputeDeltaCapacity(100), 0) + 1000, total);
     }
 
     [TestMethod]
@@ -243,7 +243,7 @@ public class BlockLayoutTests
     [TestMethod]
     public void PlanCapacities_WithoutAMinimum_IsTheVolumePlan()
     {
-        Assert.AreEqual(new BlockCapacities(1250000, 1250000, 30003200, 156250),
+        Assert.AreEqual(new BlockCapacities(1250000, 1250000, 30003200, 156250, 250000),
             BlockLayout.PlanCapacities(1000000, default));
     }
 
@@ -256,7 +256,7 @@ public class BlockLayoutTests
         uint slots, uint entries, uint pool)
     {
         var minimum = new BlockCapacities(minimumSlots, minimumEntries, minimumPool, 0);
-        Assert.AreEqual(new BlockCapacities(slots, entries, pool, 156250),
+        Assert.AreEqual(new BlockCapacities(slots, entries, pool, 156250, 250000),
             BlockLayout.PlanCapacities(1000000, minimum));
     }
 

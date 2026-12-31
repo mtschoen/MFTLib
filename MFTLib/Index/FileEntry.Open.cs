@@ -205,7 +205,7 @@ public readonly partial record struct FileEntry
     {
         var mapping = lineage.Current;
         var volume = new ByIdVolume(mapping.Block.VolumeReference, anyPathOnVolume, mapping.Block.Header.VolumeSerial);
-        var handle = Dependencies._openById(volume, RowIndex, _sequenceNumber, mode);
+        var handle = Dependencies._openById(volume, RowIndex, SequenceNumber, mode);
         GC.KeepAlive(mapping);
         return handle;
     }

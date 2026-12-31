@@ -13,9 +13,30 @@ sealed partial class BlockFile
     {
         ArgumentNullException.ThrowIfNull(options);
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
-            options.NamePoolCapacity);
+            options.NamePoolCapacity, options.LinkCapacity);
         return BuildAndInitialize(options, length,
             options.Store.CreateMapping(options.Path, length, options.DeleteOnClose));
+    }
+
+    static BlockHeader InitialHeader(BlockFileCreateOptions options)
+    {
+        var header = default(BlockHeader);
+        header.Magic = BlockLayout.Magic;
+        header.FormatVersion = BlockLayout.FormatVersion;
+        header.ProducerKind = options.ProducerKind;
+        header.Flags = BlockFlags.None;
+        header.VolumeSerial = options.VolumeSerial;
+        header.RootRow = options.RootRow;
+        header.SlotCapacity = options.SlotCapacity;
+        header.NamePoolCapacity = options.NamePoolCapacity;
+        header.NameEntryCapacity = options.NameEntryCapacity;
+        header.DeltaCapacity = options.DeltaCapacity;
+        header.LinkCapacity = options.LinkCapacity;
+        header.BucketCount = BlockLayout.ComputeBucketCount(options.NameEntryCapacity);
+        header.CacheTagFourCc = options.CacheTag.PackedFourCc;
+        header.CacheTagVersion = options.CacheTag.Version;
+        header.ScanShape = options.ScanShape;
+        return header;
     }
 
     /// <summary>

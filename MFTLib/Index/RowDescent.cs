@@ -17,7 +17,7 @@ static class RowDescent
     internal static bool TryDescendDirectories(PinnedRootBlock pinned, uint startRow, ReadOnlySpan<char> relativePath,
         DescentTrace trace, CancellationToken cancellationToken, out uint row)
     {
-        ref readonly var start = ref pinned.Block.Rows[(int)startRow];
+        ref readonly var start = ref pinned.Block.RowAt(startRow);
         if (!start.IsLive || !start.IsDirectory)
         {
             row = startRow;
@@ -44,7 +44,7 @@ static class RowDescent
             var parent = row;
             // Only a directory has children, the rule the parent walk applies, so no path resolves here that
             // FileEntry.Path would not render.
-            if (!IndexNavigation.IsParentRow(in descent.Block.Rows[(int)parent]) ||
+            if (!IndexNavigation.IsParentRow(in descent.Block.RowAt(parent)) ||
                 !TryFindChild(in descent, parent, segment, out row))
             {
                 row = parent;
@@ -108,19 +108,18 @@ static class RowDescent
             descent.CancellationToken);
         var found = false;
         childRow = 0;
-        var rows = block.Rows;
         var requiredFlags = descent.RequiredFlags;
         var checkedFlags = requiredFlags | FileRow.DeletedFlags;
         var checkpoint = candidates.BeginVerification();
         foreach (var rowIndex in candidates.Rows)
         {
             checkpoint.Step();
-            if (rowIndex >= candidates.RowCount)
+            if (!candidates.Covers(rowIndex))
             {
                 continue;
             }
 
-            ref readonly var row = ref rows[(int)rowIndex];
+            ref readonly var row = ref block.RowAt(rowIndex);
             if ((row.Flags & checkedFlags) != requiredFlags || row.ParentRow != parentRow ||
                 rowIndex == parentRow || !names.Matches(in row))
             {

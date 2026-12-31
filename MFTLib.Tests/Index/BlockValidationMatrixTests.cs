@@ -187,6 +187,21 @@ public sealed class BlockValidationMatrixTests : IndexTreeTestBase
         await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);
     }
 
+    /// <summary>
+    ///     A version 15 block has no link region and its root key text sits at the old offset, so the version check
+    ///     rejects it and the root cold-scans.
+    /// </summary>
+    [TestMethod]
+    public async Task FormatVersionFifteen_ColdScans()
+    {
+        await SeedCacheAsync();
+        var bytes = await File.ReadAllBytesAsync(BlockPath(), TestContext.CancellationToken);
+        BitConverter.GetBytes(15u).CopyTo(bytes, 4);
+        await File.WriteAllBytesAsync(BlockPath(), bytes, TestContext.CancellationToken);
+
+        await AssertColdScansAsync(Options(), BlockValidationResult.WrongFormatVersion);
+    }
+
     // Resolves to the same reason as CorruptedMagic: BlockFile.Open rejects any file shorter
     // than the header page before it ever reads a magic value, so an empty file and a file with
     // a corrupted magic both surface as WrongMagic even though the underlying defect differs.

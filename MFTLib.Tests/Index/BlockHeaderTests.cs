@@ -36,7 +36,7 @@ public class BlockHeaderTests
 
     static long ValidFileLength()
     {
-        return BlockLayout.TotalBlockBytes(100, 100, BlockLayout.ComputeDeltaCapacity(100), 1000);
+        return BlockLayout.TotalBlockBytes(100, 100, BlockLayout.ComputeDeltaCapacity(100), 1000, 0);
     }
 
     [TestMethod]
@@ -57,9 +57,9 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void Header_DeclaresOneHundredThirtyTwoBytesIncludingNameAndPostingRegions()
+    public void Header_DeclaresOneHundredSixtyFourBytesIncludingNamePostingAndLinkRegions()
     {
-        Assert.AreEqual(132, Marshal.SizeOf<BlockHeader>());
+        Assert.AreEqual(164, Marshal.SizeOf<BlockHeader>());
         Assert.AreEqual(88, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.ScanShape)));
         Assert.AreEqual(96, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.AccessDeniedSubtreeCount)));
         Assert.AreEqual(100, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.NameEntryCount)));
@@ -69,6 +69,13 @@ public class BlockHeaderTests
         Assert.AreEqual(116, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.PostingBaseRowCount)));
         Assert.AreEqual(120, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaEntryCount)));
         Assert.AreEqual(124, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.DeltaCapacity)));
+        Assert.AreEqual(128, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.RootRow)));
+        Assert.AreEqual(132, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LinkCapacity)));
+        Assert.AreEqual(136, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LinkRowCount)));
+        Assert.AreEqual(140, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.FreeLinkRow)));
+        Assert.AreEqual(144, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LinkChangeNote)));
+        Assert.AreEqual(152, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.OpenBootIdentity)));
+        Assert.AreEqual(160, (int)Marshal.OffsetOf<BlockHeader>(nameof(BlockHeader.LinkChangeInProgress)));
     }
 
     [TestMethod]
@@ -230,7 +237,7 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void FormatVersion_IsFifteen()
+    public void FormatVersion_IsSixteen()
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
@@ -238,7 +245,7 @@ public class BlockHeaderTests
         using var block = builder.OpenForReading(out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.AreEqual(15u, block.Header.FormatVersion);
+        Assert.AreEqual(16u, block.Header.FormatVersion);
     }
 
     [TestMethod]
@@ -256,7 +263,7 @@ public class BlockHeaderTests
         var header = ValidHeader();
         header.NameEntryCapacity = 2000;
         header.BucketCount = BlockLayout.ComputeBucketCount(2000);
-        Assert.IsNull(BlockHeader.Validate(in header, 0xDEADBEEF, BlockLayout.TotalBlockBytes(100, 2000, BlockLayout.ComputeDeltaCapacity(100), 1000)));
+        Assert.IsNull(BlockHeader.Validate(in header, 0xDEADBEEF, BlockLayout.TotalBlockBytes(100, 2000, BlockLayout.ComputeDeltaCapacity(100), 1000, 0)));
     }
 
     [TestMethod]

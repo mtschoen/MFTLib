@@ -389,8 +389,8 @@ sealed partial class JournalMutator
     /// </summary>
     bool IsEarlierIncarnation(uint rowIndex, UsnJournalEntry entry)
     {
-        ref readonly var row = ref Writer.Block.Rows[(int)rowIndex];
-        var stored = Writer.Block.SequenceNumbers[(int)rowIndex];
+        ref readonly var row = ref Writer.Block.RowAt(rowIndex);
+        var stored = Writer.Block.FileSequenceAt(rowIndex);
         return row.IsInUse && (row.Flags & RowFlags.Tombstone) == 0 && stored != 0 && stored != entry.SequenceNumber;
     }
 

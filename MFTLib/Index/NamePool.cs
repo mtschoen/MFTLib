@@ -40,7 +40,7 @@ static class NamePool
     internal static NameView ReadRowName(BlockFile block, uint rowIndex)
     {
         ArgumentNullException.ThrowIfNull(block);
-        var descriptor = FileRow.ReadDescriptorWord(in block.Rows[(int)rowIndex]);
+        var descriptor = FileRow.ReadDescriptorWord(in block.RowAt(rowIndex));
         return Read(block, FileRow.DescriptorNameId(descriptor));
     }
 

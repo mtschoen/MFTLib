@@ -44,17 +44,18 @@ namespace MFTLib.Index;
 /// </remarks>
 public readonly partial record struct FileEntry
 {
-    readonly ushort _sequenceNumber;
+    // The file's sequence number for a record row, and the slot reuse counter for a link row (BlockFile.IncarnationAt).
+    readonly uint _incarnation;
 
-    FileEntry(RootBlock rootBlock, uint rowIndex, ushort sequenceNumber)
+    FileEntry(RootBlock rootBlock, uint rowIndex, uint incarnation)
     {
         NamedRootBlock = rootBlock;
         RowIndex = rowIndex;
-        _sequenceNumber = sequenceNumber;
+        _incarnation = incarnation;
     }
 
     /// <summary>Routes an event to a view without re-reading a row's possibly replaced incarnation.</summary>
-    internal FileEntry WithRootBlock(RootBlock rootBlock) => new(rootBlock, RowIndex, _sequenceNumber);
+    internal FileEntry WithRootBlock(RootBlock rootBlock) => new(rootBlock, RowIndex, _incarnation);
 
     /// <summary>
     ///     Internal factory. Handles are only ever minted by the index and its query engines. The incarnation is read
@@ -63,8 +64,17 @@ public readonly partial record struct FileEntry
     internal static FileEntry Create(PinnedRootBlock pinned, uint rowIndex)
     {
         ArgumentNullException.ThrowIfNull(pinned.RootBlock);
-        return new FileEntry(pinned.RootBlock, rowIndex, SequenceNumberOf(pinned, rowIndex));
+        // A streaming scan mints one handle per row. The link path is a tail call, so the record path saves no registers
+        // for a call it does not make.
+        return LinkLayout.IsLinkRowIndex(rowIndex)
+            ? CreateOnLinkRow(pinned, rowIndex)
+            : new FileEntry(pinned.RootBlock, rowIndex,
+                pinned.RootBlock.ProducerKind == ProducerKind.Mft ? pinned.Block.SequenceNumbers[(int)rowIndex] : 0u);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static FileEntry CreateOnLinkRow(PinnedRootBlock pinned, uint rowIndex) =>
+        new(pinned.RootBlock, rowIndex, IncarnationOf(pinned, rowIndex));
 
     /// <summary>Mints a handle on the current mapping, for a caller that holds the write gate, where it cannot move.</summary>
     internal static FileEntry Create(RootBlock rootBlock, uint rowIndex)
@@ -97,12 +107,12 @@ public readonly partial record struct FileEntry
         new(typeof(FileEntry).FullName, "<disposed FileEntry> has a released root block.");
 
     /// <summary>
-    ///     The sequence number the root block holds for a row: the incarnation of the file there. Only an
-    ///     MFT block stores one; a walk block is never mutated by the journal, so its rows keep
-    ///     one incarnation for the life of the block.
+    ///     The incarnation the root block holds for a row: the file's sequence number for a record row, the slot reuse
+    ///     counter for a link row. Only an MFT block stores one; a walk block is never mutated by the journal, so its
+    ///     rows keep one incarnation for the life of the block.
     /// </summary>
-    static ushort SequenceNumberOf(PinnedRootBlock pinned, uint rowIndex) =>
-        pinned.RootBlock.ProducerKind == ProducerKind.Mft ? pinned.Block.SequenceNumbers[(int)rowIndex] : (ushort)0;
+    static uint IncarnationOf(PinnedRootBlock pinned, uint rowIndex) =>
+        pinned.RootBlock.ProducerKind == ProducerKind.Mft ? pinned.Block.IncarnationAt(rowIndex) : 0u;
 
     /// <summary>
     ///     True when a newer file incarnation has reused this handle's row slot, so the handle no longer
@@ -113,7 +123,7 @@ public readonly partial record struct FileEntry
     bool IsSuperseded => Read<SupersededRead, bool>();
 
     /// <summary>Whether a newer file has reused this handle's row slot, judged on the mapping the caller pinned.</summary>
-    internal bool IsSupersededIn(PinnedRootBlock pinned) => _sequenceNumber != SequenceNumberOf(pinned, RowIndex);
+    internal bool IsSupersededIn(PinnedRootBlock pinned) => _incarnation != IncarnationOf(pinned, RowIndex);
 
     /// <summary>
     ///     The root block this handle names, or null for the default value. Unlike <see cref="RootBlock" /> it
@@ -130,13 +140,13 @@ public readonly partial record struct FileEntry
     /// <returns>true when both name the same file incarnation in the same root block.</returns>
     public bool Equals(FileEntry other) =>
         ReferenceEquals(NamedRootBlock, other.NamedRootBlock) && RowIndex == other.RowIndex &&
-        _sequenceNumber == other._sequenceNumber;
+        _incarnation == other._incarnation;
 
     /// <summary>Hashes the same root block, row index and sequence number <see cref="Equals(FileEntry)" /> compares. Available after the block is released.</summary>
     /// <returns>The hash code.</returns>
     public override int GetHashCode() =>
         HashCode.Combine(NamedRootBlock is { } rootBlock ? RuntimeHelpers.GetHashCode(rootBlock) : 0, RowIndex,
-            _sequenceNumber);
+            _incarnation);
 
     /// <summary>False for the default value, which references no root block. Remains readable and true after that block is released.</summary>
     public bool IsValid => NamedRootBlock is not null;
@@ -168,7 +178,7 @@ public readonly partial record struct FileEntry
                 Root = rootBlock.Root,
                 RecordNumber = RowIndex,
                 ProducerKind = rootBlock.ProducerKind,
-                SequenceNumber = _sequenceNumber
+                SequenceNumber = SequenceNumber
             };
         }
     }

@@ -4,7 +4,7 @@ One block file per MFT volume (shared by any directory views on that volume), or
 It is the live index, the on-disk cache, and the producer's write target at the
 same time. The format is documented for anyone reading a cache file; the types
 that read and write it (`BlockFile`, `BlockWriter`, `BlockHeader`, `BlockLayout`,
-`FileRow`, `RowColumns`, `RowFlags`, `NamePool`) are internal to MFTLib, and tests
+`FileRow`, `LinkEntry`, `RowColumns`, `RowFlags`, `NamePool`) are internal to MFTLib, and tests
 write blocks through `MFTLibTestExtensions`. A block is rebuildable from the filesystem, so there is no migration
 code: incompatible format, identity, serial, or completeness means reject the
 cache and rescan on a normal open. The stored producer kind must also match
@@ -168,22 +168,26 @@ Little-endian throughout. Every region boundary is 4096-byte aligned.
 
 | Region | Offset | Size |
 | --- | --- | --- |
-| Header | 0 | 4096 (132-byte declared header, including alignment padding) |
+| Header | 0 | 4096 (164-byte declared header, including alignment padding) |
 | Rows | 4096 | `slot capacity * 32`, rounded up to a page |
 | Sequence region | after rows | `slot capacity * 2`, rounded up to a page |
 | Name entry table | after sequence region | `(entry capacity + 1) * 12`, rounded up to a page |
 | Bucket directory | after name entries | `bucket count * 4`, rounded up to a page |
 | Posting offsets | after buckets | `(entry capacity + 2) * 4`, rounded up to a page |
-| Posting rows | after posting offsets | `slot capacity * 4`, rounded up to a page |
+| Posting rows | after posting offsets | `(slot capacity + link capacity) * 4`, rounded up to a page |
 | Delta heads | after posting rows | `bucket count * 4`, rounded up to a page |
 | Delta entries | after delta heads | `(delta capacity + 1) * 12`, rounded up to a page |
 | Name byte pool | after delta entries | `name pool capacity`, rounded up to a page |
+| Link rows | after name byte pool | `link capacity * 32`, rounded up to a page |
+| Link entries | after link rows | `link capacity * 16`, rounded up to a page |
+| Link buckets | after link entries | `link bucket count * 4`, rounded up to a page |
 
 Entry zero is reserved. The header stores the entry capacity `E`, the number of allocatable
 entries excluding that reserved entry. The volume plan sets `E` from the slot capacity `S` (see Capacity), and a rescan
 or growing walk can create a block with a larger independent `E`. Every region offset and size is computed
-from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting and delta regions are described in
-[Posting regions](#posting-regions). The bucket count is the smallest power of two at least
+from the stored `S`, `E`, delta capacity `D`, pool capacity `P` and link capacity `L`. The posting and delta regions are
+described in [Posting regions](#posting-regions), and the last three in [Link region](#link-region). A block with `L` zero
+has no byte of them. The bucket count is the smallest power of two at least
 `max(1024, ceil(E / 4))`. New bucket heads are zero.
 
 ## Header
@@ -213,16 +217,22 @@ from the stored `S`, `E`, delta capacity `D` and pool capacity `P`. The posting 
 | 104 | name entry capacity | u32 | Allocatable entries `E`, excluding entry zero; from `S` in the volume plan (at most `S`), or larger after independent growth |
 | 108 | bucket count | u32 | `max(1024, ceil(E / 4))` rounded up to a power of two |
 | 112 | posting base name count | u32 | `B`, the names that existed when the posting base was built; at most the name entry count |
-| 116 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count |
+| 116 | posting base row count | u32 | `offsets[B + 1]`, the row indices the base holds; at most the row count plus the link row count |
 | 120 | delta entry count | u32 | Published delta entries, excluding entry zero; at most `D` |
 | 124 | delta capacity | u32 | `D`, the allocatable delta entries, excluding entry zero; at least 1 |
 | 128 | root row | u32 | Row index of the indexed root; 0 for walk, normally 5 for MFT |
+| 132 | link capacity | u32 | `L`, the link rows the block can hold; zero for a block with no link region |
+| 136 | link row count | u32 | Highest used link row plus one, removed rows included; at most `L` |
+| 140 | free link row | u32 | Row index of the newest removed link row; zero when none is free |
+| 144 | link change note | u64 | The last hard-link journal record begun; see [Crash state](#crash-state) |
+| 152 | open boot identity | u64 | The boot under which a watch has the block open for link changes; zero while none has |
+| 160 | link change in progress | u32 | Nonzero while one link add or remove is storing; an open rejects such a block |
 
-The format version is 15. The declared header ends at byte 132 within a
+The format version is 16. The declared header ends at byte 164 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
 before any later field is trusted: normal opens rebuild it, and cache-only opens decline the root and leave the block in
 place. A volume filename identifies its root, so unfiltered `cache` can report `Invalid (WrongFormatVersion)` for a
-v14 volume block and `cache --clear` can delete it. A hashed directory filename does not identify the root on its own.
+block of another version and `cache --clear` can delete it. A hashed directory filename does not identify the root on its own.
 If the stored key cannot be read at the current offset or does not match the filename, unfiltered inventory reports
 `Unreadable block root key` and unfiltered clearing leaves the block in place. Passing the directory root explicitly
 lets inspection report `WrongFormatVersion`; `cache --clear ROOT` can then identify the block by the selected root
@@ -250,17 +260,17 @@ Page 0 holds the block's root key after the declared header, for every block:
 
 | Offset | Field | Type | Notes |
 | --- | --- | --- | --- |
-| 132 | key text length | u16 | UTF-16 code units, 1 to 1981 |
-| 134 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
+| 164 | key text length | u16 | UTF-16 code units, 1 to 1965 |
+| 166 | key text | UTF-16 code units | The volume letter (`C`) or the normalized directory path, without a trailing separator |
 
-A reader accepts the key only when the count fits the page (`134 + 2 * count <= 4096`), the text
+A reader accepts the key only when the count fits the page (`166 + 2 * count <= 4096`), the text
 parses to a root key whose own text is exactly the stored text, and the file name equals the name derived from that key
 and the header's volume serial. Malformed text reports `InconsistentRegions`; a name that is not the derived one reports
 `WrongRootDirectory`. Either discards the block and cold-scans. The text is written once when the block is created and
 never changes.
 
 The path length limit follows from the page: `RootKey.FromDirectory` throws `ArgumentException` for a normalized
-directory path longer than 1981 UTF-16 code units, so no walked root can produce a block whose key does not fit.
+directory path longer than 1965 UTF-16 code units, so no walked root can produce a block whose key does not fit.
 
 The complete flag is written last. A producer that dies mid-write leaves a block
 without it, which a reader rejects. The write order holds on disk too: completion flushes the whole block with the
@@ -368,7 +378,9 @@ requested shapes as sixteen hexadecimal digits. The shape has no public accessor
 ## Row
 
 One 32-byte row per slot, dense by record number, so row i is record i and there
-is no lookup table.
+is no lookup table. Row indexes from `0x80000000` are link rows, which have the same 32 bytes in a region of their own
+([Link region](#link-region)). A reader resolves an index of either region through `BlockFile.RowAt`, whose record path
+costs the one comparison a bounds check needs.
 
 | Offset | Field | Type | Notes |
 | --- | --- | --- | --- |
@@ -376,7 +388,7 @@ is no lookup table.
 | 4 | attributes | u32 | NTFS file attributes |
 | 8 | name identifier | u32 | Index into the name entry table; zero means no name (descriptor word low 32 bits) |
 | 12 | reserved | u16 | Zero (descriptor word bits 32..47) |
-| 14 | row flags | u16 | 1 in use, 2 directory, 4 tombstone, 8 size unknown, 16 subtree skipped, 32 last-write time unknown, 64 delete-pending (descriptor word bits 48..63) |
+| 14 | row flags | u16 | 1 in use, 2 directory, 4 tombstone, 8 size unknown, 16 subtree skipped, 32 last-write time unknown, 64 delete-pending, 128 has other links, 256 rename pending (descriptor word bits 48..63) |
 | 16 | size | i64 | Bytes; zero for directories and size-unknown rows |
 | 24 | modified | i64 | UTC ticks of the last-write time a scan observed; zero for last-write-unknown rows |
 
@@ -468,6 +480,71 @@ derive a 64-bit file identifier in the form `(sequenceNumber << 48) | recordNumb
 For slot capacity *N*, the region uses `N * 2` bytes, then aligns to 4 KB like all
 other block regions.
 
+## Link region
+
+A file's first name is its record row. Every other name of the file is a link row, so one file can have several rows. The
+format and its writer support link rows; no scan or journal rule writes them yet, so every block MFTLib produces has a
+link row count of zero.
+
+A link row's index is `0x80000000` plus its position in the region. Record slots stay below that value, so growing the
+record region renumbers no link row and a handle to one stays valid. No index reaches `0xFFFFFFFF`, the detached parent.
+A parent link always names a record row, because a directory has one name.
+
+Each link row has a 16-byte entry at the same position:
+
+| Offset | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 0 | file record number | u32 | The record row of the file |
+| 4 | reuse counter | u32 | Raised each time the slot is given to another link |
+| 8 | next | u32 | Row index of the next link row in the same bucket, or of the next free one once this row is removed; zero ends the chain |
+| 12 | file sequence number | u16 | The file's NTFS sequence number |
+| 14 | reserved | u16 | Zero |
+
+The bucket of a file is `record number & (link bucket count - 1)`, and a bucket head is the row index of its newest link
+row, or zero. The link bucket count is not stored: it is zero for `L` zero, and otherwise the smallest power of two at
+least `max(1024, ceil(L / 8))`.
+
+**Flags.** Has-other-links is set on a record row exactly while the file has link rows, also after the record row's own
+name was deleted, so a file with one name costs one bit test and no chain read. A rewrite of the slot keeps it. It is
+always set on a link row, even one that is the last name of its file. Rename-pending marks the row whose old name a
+rename record gave.
+
+**Changes.** `BlockWriter.TryAddLinkRow` takes the newest removed slot, else the next unused one, and refuses with
+`WriteRefusal.Links` when there is neither. `BlockWriter.MarkTombstone` on a link row marks it deleted, unlinks it and
+puts it on the free chain; its name, parent and file stay readable until the slot is reused. Deleting the record row
+while link rows survive marks that row only: nothing is promoted. A freed or deleted name is never added as a link row.
+The other row writers take an index of either region.
+
+**Handles.** A `FileEntry` holds the reuse counter of a link row where it holds the sequence number of a record row, so a
+handle to a removed link is superseded, not redirected, once the slot is reused.
+
+**Counts.** A live link row counts in the live row count and, unless it is a directory, in the live file count.
+
+**Queries.** Postings list link rows, so an exact-name query, a sparse substring or glob query and a path lookup return
+them. A pass over the row table reads the record rows only.
+
+**Validation.** The writer trusts no chain. A head or next that is not a used link row, a row of another bucket, a
+removed row in a bucket, a cycle, a flag with no row, a row with no flag and a free head that names no removed row each
+write a `Diagnostics` line and throw `InvalidDataException` before anything changes. A walk assumes that nothing else
+changes the region, so its caller holds the write gate. Tests run the full pass through `LinkRegionIntegrity` in
+`MFTLib.Tests/TestSupport`.
+
+### Crash state
+
+NTFS writes the same journal record for an added and a removed link, so applying one again after a crash cannot be
+decided from the rows alone. Three header fields cover it; nothing sets the first two yet.
+
+- **Link change note.** Before a hard-link record is applied, `BlockWriter.NoteLinkChange` stores the journal position and
+  then the note, `(USN + 1) * 2` plus one for an add. A replay of that USN follows the note. Zero is no note.
+- **Open boot identity.** `BlockWriter.MarkOpenForThisBoot` stores the running boot and commits the header page;
+  `BlockWriter.MarkClosed` writes the block out, commits it and then clears the mark. A power loss can keep later pages and
+  lose earlier ones, so an open rejects a block marked by another boot as `Incomplete`. A killed process loses nothing it
+  wrote to the mapping, so the same boot accepts it. The identity is `KUSER_SHARED_DATA.BootId` plus one on Windows and a
+  fold of `/proc/sys/kernel/random/boot_id` on Linux. A boot that cannot be named never matches.
+- **Link change in progress.** Set around the stores of one add or remove. A process killed between them leaves it set, and
+  validation rejects the block as `InconsistentRegions`. It is not a header flag, because a background flush sets those
+  while a watch writes.
+
 ## Capacity
 
 The volume plan clamps the row estimate to 1,717,986,917 rows, then sets slot capacity `S` to the estimate plus
@@ -480,11 +557,14 @@ measured use is 2.7 to 15.2 bytes per slot.
 Delta capacity is `D = max(65536, ceil(S / 8))`: every journal name change consumes one delta entry, so the
 reservation follows the slots, and the figure is calibrated by measuring appends per day on a watched volume.
 
+Link capacity is `L = ceil(S / 5)` for an MFT block: a measured system volume had one extra name per five records. `S` and
+`L` together stay at or below 2147483647, so the plan lowers `L` when `S` nears its clamp. A walk block has `L` zero.
+
 A producer that exhausts rows, name entries or name bytes sets the capacity-exhausted flag; a full delta never sets
 it, because a watch growth rebuilds the posting base, which empties the delta. A clear flag asks for no growth, even
 when a region is full. With the flag set, the header identifies the exhausted regions: entries are exhausted when
-`NameEntryCount >= E`; the pool is exhausted when at most 510 bytes remain; and rows are exhausted when
-`RowCount >= S`, or when neither entries nor pool is exhausted. The posting rows region cannot exhaust (the base holds at most one entry per slot) and neither can the
+`NameEntryCount >= E`; the pool is exhausted when at most 510 bytes remain; link rows are exhausted when `L` is not zero,
+all are used and none is free; and rows are exhausted when `RowCount >= S`, or when no other region is exhausted. The posting rows region cannot exhaust (the base holds at most one entry per slot and link row) and neither can the
 posting offsets (`B <= E`). The row fallback covers a write at a record index
 past `S`, which leaves `RowCount` below `S`. A name of at most 255 UTF-16 units needs at most 510 bytes plus one
 alignment byte, so a pool refusal always leaves at most 510 bytes. When a row refusal coincides with entry or pool
@@ -532,18 +612,20 @@ applies that record on the replacement. No region ever shrinks:
   half of it is free afterwards, so the growth cannot recur at once. At its clamp a region that cannot double keeps
   its capacity while the referenced names leave room for one more name (an entry, or 511 pool bytes); only when the
   referenced names alone fill the clamped region is the refusal final.
+- Link rows: `L` doubles, or is planned when it was zero, up to what fits beside `S`. At that clamp the refusal is final.
 - Delta: `D` doubles on each delta growth until it reaches `S`, then stays; the rebuilt posting base empties the
   delta either way.
 
-The copy keeps row numbers and sequence numbers, carries every header field that describes the
-data (the journal cursor at the refused record, the generation, the counts, the scan timestamp, cache tag and scan
+The copy keeps row numbers and sequence numbers, and every link row with its index, reuse counter and place on the free
+chain (the buckets are copied when their count is unchanged and relinked otherwise). It carries every header field that describes the
+data (the journal cursor at the refused record, the link change note, the open boot identity, the generation, the counts, the scan timestamp, cache tag and scan
 shape, and the capacity-exhausted bit only when the old block already had it), and builds a fresh posting base. It
 keeps name identifiers unless it compacts.
 
 **Name compaction.** Names are interned once and never removed from a block, so journal churn (temporary files,
 lock files, renames) leaves names no row references. Every watch growth first marks the identifiers its rows
 reference in one pass over the descriptor words, into a bitmap of `NameEntryCount` bits held outside the managed
-heap. A name is unused when no row's descriptor word holds it, whatever the row's flags: a tombstoned, delete-pending
+heap. A name is unused when no record or link row's descriptor word holds it, whatever the row's flags: a tombstoned, delete-pending
 or freed row keeps its name, so no row reads differently afterwards. The copy compacts when the refusing region is
 the name entries or the name pool, or when unused names are at least one eighth of the stored names (so a delta or
 slot growth also sheds them); otherwise it copies the name regions verbatim. A compacting copy stores only the
@@ -603,10 +685,10 @@ unwritten bytes. Entries and bytes remain valid after rename or deletion; only a
 
 | Stage | Checks |
 | --- | --- |
-| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount`, root key, file name, producer, cache tag, scan shape and a scan timestamp within the `DateTime` range. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, volume serial, cache tag, root key, file name, producer, scan shape and scan timestamp (the time is stamped at completion), which later checks cover. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
+| Eager at open, constant cost | Magic and version, total size, `RowCount <= S`, `NameEntryCount <= E`, `NamePoolUsed <= P`, `NamePoolUsed >= NameEntryCount`, the bucket count the formula gives for `E`, `L` within what fits beside `S`, the link row count `<= L`, the free link row zero or a used link row, no link change in progress, `D >= 1`, `DeltaEntryCount <= D`, the posting base name count `<= NameEntryCount`, the posting base row count `<= RowCount` plus the link row count, an open boot identity that is zero or the running boot's, root key, file name, producer, cache tag, scan shape and a scan timestamp within the `DateTime` range. Section validation in the broker (`BlockHeader.ValidateSection`, on a private header copy) shares the magic, version, geometry and name-region checks and adds the exact equality of the mapped length with the total block size; it omits completion, the open boot identity, volume serial, cache tag, root key, file name, producer, scan shape and scan timestamp (the time is stamped at completion), which later checks cover. The four name-region facts report `BlockValidationResult.InvalidNameDescriptor`; the other geometry and posting checks report `InconsistentRegions` |
 | Eager on a produced MFT block, constant cost | `MftBlockProduceRequest.ValidateProducedBlock` runs when the MFT producer returns, before the index adopts the block, and on a block that exhausted a region, before growth discards it and retries. It runs `BlockHeader.Validate` on a copy of the header (magic, version, completion, volume serial, cache tag storage, geometry and posting bounds, root row within `RowCount`, name regions, scan timestamp, and a length of at least the total block size) and requires `RowCount > 0`, producer `Mft`, and the request's cache tag and scan shape. It does not check the root key or file name. A failure disposes the block, deletes its file and throws `InvalidOperationException` |
 | Lazy at each read | `NamePool.Read`: the identifier is within the published entry count, the length is nonzero, the offset plus bytes lie within the used pool, and a UTF-16 offset is even. A failure writes a `Diagnostics` line naming the block, the identifier and the failed check, then throws `InvalidDataException` to the query. A chain walk requires each identifier within the published count and each `Next` strictly smaller (a failed step ends the walk as not found, and a mismatched tag skips without reading the entry), and validates each candidate entry through `NamePool.ReadEntry`, writing a `Diagnostics` line and throwing `InvalidDataException` on a corrupt entry |
-| Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S`; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
+| Lazy at each posting read | Posting offsets satisfy `offsets[n] <= offsets[n + 1] <= posting base row count` and each posting row is below `S` or a row of the link region; a violation writes a `Diagnostics` line and throws `InvalidDataException`, as `NamePool.Read` does. A delta walk requires each index within the published delta count and each `Next` strictly smaller; a failed step ends the walk as not found |
 | Run only by tests | Tag correctness, bucket membership, reachability, ASCII validity and per-name rehash, and the posting invariants: ascending base lists, `offsets[B + 1]` equal to the base row count, every delta entry in the head `nameId & (bucket count - 1)`, and every row with a nonzero name listed by its name's base list or delta chain. A corrupt chain can only cause a missed exact match or a duplicate entry, never an out-of-bounds read. Tests run the full passes through the checkers `NamePoolIntegrity` and `PostingIntegrity` in `MFTLib.Tests/TestSupport` |
 
 Nothing is rebuilt or rehashed at open: `BlockFile.Open` touches no name entry, bucket or pool page, and an MFT
@@ -625,7 +707,7 @@ nothing to the posting regions.
 | Region | Contents |
 | --- | --- |
 | Posting offsets | u32 `offsets[0 .. B + 1]`. Name `n` (1 to `B`) owns base slots `[offsets[n], offsets[n + 1])`; `offsets[0] = offsets[1] = 0`. Names interned after the base was built (`n > B`) have no base list |
-| Posting rows | u32 row indices grouped by name identifier, ascending within each name. Rows holding name zero, gap rows and rows never written are not listed; freed and tombstoned rows are |
+| Posting rows | u32 row indices grouped by name identifier, ascending within each name, link rows after record rows. Rows holding name zero, gap rows and rows never written are not listed; freed and tombstoned rows are |
 | Delta heads | u32 newest delta entry for each head, one head per name bucket. Zero is an empty chain. The head of name `n` is `n & (bucket count - 1)`, the identifier rather than the hash, so the writer needs no hash |
 | Delta entries | 12-byte `{ row u32, name identifier u32, next u32 }`; entry zero is reserved. `next` is strictly smaller than the entry's own index, or zero |
 
@@ -671,7 +753,7 @@ An exact query then reads no row table pass: it gathers candidate rows from the 
 verifies them. The gather captures the delta count, the posting base counts and the row count once, under the query's
 borrow, before it reads anything else. For each matching identifier `n` it appends the base list when `n` is within
 the captured base name count, and walks the delta chain from the head `n & (bucket count - 1)`, keeping entries whose
-name is `n`, whose index is within the captured delta count and whose row is within the captured row count. More than
+name is `n`, whose index is within the captured delta count and whose row is within the captured row counts of its region. More than
 one identifier, or any delta row, sorts and de-duplicates the candidates in a rented `uint[]`; one identifier with no
 delta row is already ascending. Each candidate row, in ascending order, is then read once: it is kept only if its
 descriptor still holds one of the identifiers (the verified-postings rule) and it passes the column predicates, the

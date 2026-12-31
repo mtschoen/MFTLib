@@ -12,8 +12,8 @@ static unsafe class NameCompaction
 {
     /// <summary>
     ///     Copies the referenced names of <paramref name="source" /> into <paramref name="target" />, publishes the
-    ///     compacted counts, and rewrites the name identifier of the first <paramref name="rowCount" /> target rows,
-    ///     which <see cref="BlockCopier.CopyRows" /> already copied.
+    ///     compacted counts, and rewrites the name identifier of the first <paramref name="rowCount" /> target rows
+    ///     and of the link rows, which <see cref="BlockCopier.CopyRows" /> already copied.
     /// </summary>
     /// <exception cref="InvalidDataException">A referenced entry or a copied row's identifier is corrupt.</exception>
     internal static void CopyNames(BlockFile source, BlockFile target, NameReferences references, uint rowCount)
@@ -27,7 +27,8 @@ static unsafe class NameCompaction
             var used = StoreReferencedNames(source, target, references, map);
             target.PublishNamePoolUsed(used);
             target.PublishNameEntryCount(references.Usage.ReferencedEntries);
-            RewriteNameIds(target, rowCount, storedEntries, map);
+            RewriteNameIds(target, target.Rows[..(int)rowCount], 0, storedEntries, map);
+            RewriteNameIds(target, target.LinkRows[..(int)source.LinkRowCount], LinkLayout.FirstRowIndex, storedEntries, map);
         }
         finally
         {
@@ -66,9 +67,8 @@ static unsafe class NameCompaction
         return (uint)used;
     }
 
-    static void RewriteNameIds(BlockFile target, uint rowCount, uint storedEntries, uint* map)
+    static void RewriteNameIds(BlockFile target, Span<FileRow> rows, uint firstRowIndex, uint storedEntries, uint* map)
     {
-        var rows = target.Rows[..(int)rowCount];
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
             ref var row = ref rows[rowIndex];
@@ -82,7 +82,7 @@ static unsafe class NameCompaction
             if (nameId > storedEntries)
             {
                 throw new InvalidDataException(FormattableString.Invariant(
-                    $"Row {rowIndex} of block file '{target.Path}' names entry {nameId}, past the {storedEntries} copied names."));
+                    $"Row {firstRowIndex + (uint)rowIndex} of block file '{target.Path}' names entry {nameId}, past the {storedEntries} copied names."));
             }
 
             FileRow.WriteDescriptorWord(ref row, map[nameId], FileRow.DescriptorFlags(descriptor));

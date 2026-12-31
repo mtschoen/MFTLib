@@ -140,7 +140,7 @@ sealed class FreedRowTrust
             }
 
             var nameLength = NamePool.ReadRowName(Block, current).Length;
-            var parent = Block.Rows[(int)current].ParentRow;
+            var parent = Block.RowAt(current).ParentRow;
             if (nameLength == 0 || !TrustsParentHop(current, parent))
             {
                 _verdicts[current] = Untrusted;
@@ -209,10 +209,10 @@ sealed class FreedRowTrust
     {
         if (record < Block.RowCount)
         {
-            ref readonly var row = ref Block.Rows[(int)record];
+            ref readonly var row = ref Block.RowAt(record);
             if (row.IsInUse)
             {
-                facts = new RecordFacts(row.IsDirectory, row.IsDeleted, Block.SequenceNumbers[(int)record]);
+                facts = new RecordFacts(row.IsDirectory, row.IsDeleted, Block.FileSequenceAt(record));
                 return true;
             }
         }

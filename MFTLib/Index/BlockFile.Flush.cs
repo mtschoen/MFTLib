@@ -84,6 +84,48 @@ sealed unsafe partial class BlockFile
     }
 
     /// <summary>
+    ///     Marks the block open for link changes under the running boot and commits the header page, so the mark is on
+    ///     the disk before any change it covers. Until <see cref="FlushThenMarkClosed" /> clears it, an open under
+    ///     another boot rejects the block. The caller holds a <see cref="BlockAccessScope" />.
+    /// </summary>
+    internal void MarkOpenForThisBoot()
+    {
+        Header.OpenBootIdentity = BootIdentity.Current;
+        if (FlushesOnCompletion)
+        {
+            FlushRange(0, BlockLayout.HeaderRegionBytes);
+            CommitFile();
+        }
+    }
+
+    /// <summary>
+    ///     Writes the whole block out, commits it, and only then clears the open mark, so a block without the mark was
+    ///     wholly on the disk. The caller holds a <see cref="BlockAccessScope" /> and changes nothing meanwhile.
+    /// </summary>
+    internal void FlushThenMarkClosed()
+    {
+        if (!FlushesOnCompletion)
+        {
+            Header.OpenBootIdentity = 0;
+            return;
+        }
+
+        FlushUnderHeldAccess(null);
+        CommitFile();
+        Header.OpenBootIdentity = 0;
+        FlushRange(0, BlockLayout.HeaderRegionBytes);
+    }
+
+    void CommitFile()
+    {
+        // A section opened by name has no file here; its creator commits it.
+        if (_file is not null)
+        {
+            Hooks._flushFile();
+        }
+    }
+
+    /// <summary>
     ///     <c>FlushFileBuffers</c> on Windows and <c>fsync</c> on Linux (<c>F_FULLFSYNC</c> on macOS), through the
     ///     runtime. The Linux manual says only that <c>msync(MS_SYNC)</c> waits for the update to complete, while
     ///     <c>fsync</c> is documented to flush the disk cache and the file's metadata, so both platforms commit here.

@@ -13,7 +13,7 @@ static class IndexChildren
     internal static List<FileEntry> Get(PinnedRootBlock pinned, uint rowIndex, CancellationToken cancellationToken)
     {
         var children = new List<FileEntry>();
-        if (rowIndex >= pinned.Block.Header.RowCount || !IndexNavigation.IsParentRow(in pinned.Block.Rows[(int)rowIndex]))
+        if (rowIndex >= pinned.Block.Header.RowCount || !IndexNavigation.IsParentRow(in pinned.Block.RowAt(rowIndex)))
         {
             return children;
         }

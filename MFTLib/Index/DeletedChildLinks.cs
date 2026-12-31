@@ -38,18 +38,21 @@ sealed class DeletedChildLinks
     {
         ArgumentNullException.ThrowIfNull(block);
         var links = new DeletedChildLinks();
-        var rowCount = block.RowCount;
-        var rows = block.Rows;
-        for (var rowIndex = 0u; rowIndex < rowCount; rowIndex++)
+        links.AddDeletedRows(block.Rows[..(int)block.RowCount], 0);
+        links.AddDeletedRows(block.LinkRows[..(int)block.LinkRowCount], LinkLayout.FirstRowIndex);
+        return links;
+    }
+
+    void AddDeletedRows(ReadOnlySpan<FileRow> rows, uint firstRowIndex)
+    {
+        for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
-            ref readonly var row = ref rows[(int)rowIndex];
+            ref readonly var row = ref rows[rowIndex];
             if (row.IsDeleted && row.ParentRow != BlockLayout.DetachedParentRow)
             {
-                links.AddDeletedRow(rowIndex, row.ParentRow);
+                AddDeletedRow(firstRowIndex + (uint)rowIndex, row.ParentRow);
             }
         }
-
-        return links;
     }
 
     /// <summary>Links a row that just became deleted under its parent.</summary>
@@ -122,7 +125,7 @@ sealed class DeletedChildLinks
                     continue;
                 }
 
-                block.Rows[(int)child].ParentRow = BlockLayout.DetachedParentRow;
+                block.RowAt(child).ParentRow = BlockLayout.DetachedParentRow;
                 Observations._descendantsVisited++;
                 pending.Push(child);
             }

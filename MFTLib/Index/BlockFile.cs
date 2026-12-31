@@ -70,11 +70,13 @@ sealed unsafe partial class BlockFile : IDisposable
     BlockFile(string path, long length, BlockMappingParts mapping, BlockHeader layout, RootKey root)
     {
         if (BlockLayout.TotalBlockBytes(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity,
-                layout.NamePoolCapacity) > length ||
+                layout.NamePoolCapacity, layout.LinkCapacity) > length ||
             layout.SlotCapacity >= int.MaxValue || layout.NameEntryCapacity > BlockLayout.MaximumNameEntryCapacity ||
             layout.DeltaCapacity is 0 or >= int.MaxValue ||
             layout.NameEntryCount > layout.NameEntryCapacity ||
-            layout.PostingBaseNameCount > layout.NameEntryCount || layout.PostingBaseRowCount > layout.RowCount ||
+            layout.PostingBaseNameCount > layout.NameEntryCount ||
+            layout.PostingBaseRowCount > (ulong)layout.RowCount + layout.LinkRowCount ||
+            !LinkLayout.HasConsistentCursors(in layout) ||
             layout.DeltaEntryCount > layout.DeltaCapacity ||
             layout.BucketCount != BlockLayout.ComputeBucketCount(layout.NameEntryCapacity) ||
             layout.RowCount > layout.SlotCapacity || layout.NamePoolUsed > layout.NamePoolCapacity)
@@ -93,6 +95,8 @@ sealed unsafe partial class BlockFile : IDisposable
         NameEntryCapacity = layout.NameEntryCapacity;
         BucketCount = layout.BucketCount;
         DeltaCapacity = layout.DeltaCapacity;
+        LinkCapacity = layout.LinkCapacity;
+        LinkBucketCount = LinkLayout.ComputeBucketCount(layout.LinkCapacity);
         _nameEntryCount = layout.NameEntryCount;
         _postingBaseNameCount = layout.PostingBaseNameCount;
         _postingBaseRowCount = layout.PostingBaseRowCount;
@@ -103,9 +107,15 @@ sealed unsafe partial class BlockFile : IDisposable
         _bucketRegionOffset = BlockLayout.BucketRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
         _postingOffsetRegionOffset = BlockLayout.PostingOffsetRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
         _postingRowRegionOffset = BlockLayout.PostingRowRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
-        _deltaHeadRegionOffset = BlockLayout.DeltaHeadRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
-        _deltaEntryRegionOffset = BlockLayout.DeltaEntryRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
-        _namePoolOffset = BlockLayout.NamePoolOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity);
+        _deltaHeadRegionOffset = BlockLayout.DeltaHeadRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.LinkCapacity);
+        _deltaEntryRegionOffset = BlockLayout.DeltaEntryRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.LinkCapacity);
+        _namePoolOffset = BlockLayout.NamePoolOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity,
+            layout.LinkCapacity);
+        _linkRowRegionOffset = BlockLayout.LinkRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity,
+            layout.DeltaCapacity, layout.NamePoolCapacity, layout.LinkCapacity);
+        _linkEntryRegionOffset = _linkRowRegionOffset + LinkLayout.RowRegionBytes(layout.LinkCapacity);
+        _linkBucketRegionOffset = _linkEntryRegionOffset + LinkLayout.EntryRegionBytes(layout.LinkCapacity);
+        AdoptLinkCursors(layout);
         _rowCount = layout.RowCount;
         _namePoolUsed = layout.NamePoolUsed;
         _generation = layout.Generation;
@@ -126,7 +136,7 @@ sealed unsafe partial class BlockFile : IDisposable
 
     /// <summary>
     ///     Gets the fixed mapped-file length in bytes, including the header, rows, sequence
-    ///     numbers, name entries, hash buckets, posting regions and name byte pool.
+    ///     numbers, name entries, hash buckets, posting regions, name byte pool and link region.
     /// </summary>
     public long Length { get; }
 
@@ -374,6 +384,12 @@ sealed unsafe partial class BlockFile : IDisposable
             (mappingOwner, view, var file) = store.OpenMapping(path, length);
             view.Read(0, out BlockHeader header);
             validation = BlockHeader.Validate(in header, expectedVolumeSerial, length);
+            if (validation is null && BootIdentity.IsLeftOpenByAnotherBoot(header.OpenBootIdentity))
+            {
+                // A machine that lost power can have kept later pages and lost earlier ones, so nothing in the block is vouched for.
+                validation = BlockValidationResult.Incomplete;
+            }
+
             RootKey storedRoot = default;
             if (validation is null && !TryReadRootKey(view, out storedRoot))
             {
@@ -409,25 +425,5 @@ sealed unsafe partial class BlockFile : IDisposable
             view?.Dispose();
             mappingOwner?.Dispose();
         }
-    }
-
-    static BlockHeader InitialHeader(BlockFileCreateOptions options)
-    {
-        var header = default(BlockHeader);
-        header.Magic = BlockLayout.Magic;
-        header.FormatVersion = BlockLayout.FormatVersion;
-        header.ProducerKind = options.ProducerKind;
-        header.Flags = BlockFlags.None;
-        header.VolumeSerial = options.VolumeSerial;
-        header.RootRow = options.RootRow;
-        header.SlotCapacity = options.SlotCapacity;
-        header.NamePoolCapacity = options.NamePoolCapacity;
-        header.NameEntryCapacity = options.NameEntryCapacity;
-        header.DeltaCapacity = options.DeltaCapacity;
-        header.BucketCount = BlockLayout.ComputeBucketCount(options.NameEntryCapacity);
-        header.CacheTagFourCc = options.CacheTag.PackedFourCc;
-        header.CacheTagVersion = options.CacheTag.Version;
-        header.ScanShape = options.ScanShape;
-        return header;
     }
 }

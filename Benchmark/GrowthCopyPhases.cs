@@ -93,6 +93,7 @@ static class GrowthCopyPhases
             NameEntryCapacity = capacities.NameEntryCapacity,
             NamePoolCapacity = capacities.NamePoolCapacity,
             DeltaCapacity = capacities.DeltaCapacity,
+            LinkCapacity = capacities.LinkCapacity,
             CacheTag = source.Header.CacheTag,
             ScanShape = source.Header.ScanShape
         });

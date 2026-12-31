@@ -5,7 +5,8 @@ namespace MFTLib.Index;
 ///     compacts names. No region ever shrinks. <see cref="WriteRefusal.Slots" /> re-plans every region from the refused
 ///     record; <see cref="WriteRefusal.NameEntries" /> and <see cref="WriteRefusal.NamePool" /> always compact, then
 ///     double their region only if it is still more than half full; <see cref="WriteRefusal.Delta" /> doubles the delta
-///     until it reaches the slot count, and the posting base the copy rebuilds empties it either way.
+///     until it reaches the slot count, and the posting base the copy rebuilds empties it either way;
+///     <see cref="WriteRefusal.Links" /> doubles the link rows, or plans them for a block that has none.
 /// </summary>
 static class WatchGrowthPlan
 {
@@ -23,7 +24,7 @@ static class WatchGrowthPlan
 
     /// <summary>The capacities of <paramref name="block" /> as built.</summary>
     internal static BlockCapacities CapacitiesOf(BlockFile block) =>
-        new(block.SlotCapacity, block.NameEntryCapacity, block.NamePoolCapacity, block.DeltaCapacity);
+        new(block.SlotCapacity, block.NameEntryCapacity, block.NamePoolCapacity, block.DeltaCapacity, block.LinkCapacity);
 
     /// <summary>
     ///     True when a growth for <paramref name="reason" /> compacts names: always for a name region, otherwise once
@@ -41,8 +42,8 @@ static class WatchGrowthPlan
     /// <param name="names">The block's stored and referenced names, from <see cref="NameReferences.Count" />.</param>
     /// <returns>The replacement's capacities, each at least the current one, and whether the copy compacts names.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     The refused region is at its clamp and, for a name region, its referenced names alone leave no room, so no
-    ///     growth can make room.
+    ///     The refused region is at its clamp and, for a name region, its referenced names alone leave no room, or the
+    ///     record and link rows together pass <see cref="LinkLayout.MaximumCombinedRows" />, so no growth can make room.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="reason" /> is not a growable region.</exception>
     internal static PlannedGrowth Plan(BlockCapacities current, uint rowCount, WriteRefusal reason, uint recordNumber,
@@ -63,6 +64,7 @@ static class WatchGrowthPlan
                     BlockLayout.MaximumNamePoolCapacity)
             },
             WriteRefusal.Delta => current with { DeltaCapacity = PlanDelta(current) },
+            WriteRefusal.Links => current with { LinkCapacity = PlanLinks(current) },
             _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a growable region is planned.")
         };
         return new PlannedGrowth(capacities, CompactsNames(reason, names));
@@ -77,7 +79,23 @@ static class WatchGrowthPlan
                 $"Record {recordNumber} lies past the largest slot region a block can plan ({BlockLayout.MaximumEstimatedRowCount} rows)."));
         }
 
-        return BlockLayout.PlanCapacities((uint)required, current);
+        var planned = BlockLayout.PlanCapacities((uint)required, current);
+        if (planned.LinkCapacity > LinkLayout.LargestCapacityBeside(planned.SlotCapacity))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Record {recordNumber} needs more slots than a block can plan beside its {planned.LinkCapacity} link rows."));
+        }
+
+        return planned;
+    }
+
+    static uint PlanLinks(BlockCapacities current)
+    {
+        var grown = LinkLayout.GrowCapacity(current.LinkCapacity, current.SlotCapacity);
+        return grown > current.LinkCapacity
+            ? grown
+            : throw new InvalidOperationException(FormattableString.Invariant(
+                $"The link region is at its clamp of {current.LinkCapacity} rows beside {current.SlotCapacity} slots."));
     }
 
     /// <summary>

@@ -220,7 +220,7 @@ public class BlockFileTests
         builder.Complete(ScanMoment);
 
         using var block = builder.OpenForReading(out _);
-        var expectedLength = BlockLayout.TotalBlockBytes(64, 64, BlockLayout.ComputeDeltaCapacity(64), 512);
+        var expectedLength = BlockLayout.TotalBlockBytes(64, 64, BlockLayout.ComputeDeltaCapacity(64), 512, 0);
         Assert.AreEqual(expectedLength, block!.Length);
     }
 
@@ -237,7 +237,7 @@ public class BlockFileTests
         {
             Assert.AreEqual(10000u, block.Header.NameEntryCapacity);
             Assert.AreEqual(4096u, block.Header.BucketCount);
-            Assert.AreEqual(BlockLayout.TotalBlockBytes(4096, 10000, BlockLayout.ComputeDeltaCapacity(4096), 1048576), block.Length);
+            Assert.AreEqual(BlockLayout.TotalBlockBytes(4096, 10000, BlockLayout.ComputeDeltaCapacity(4096), 1048576, 0), block.Length);
             var writer = new BlockWriter(block);
             Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, string.Empty, columns));
             writer.Complete(ScanMoment, null, cancellationToken: TestContext.CancellationToken);
@@ -360,7 +360,7 @@ public class BlockFileTests
         var directory = directoryOwner.Path;
         var path = Path.Combine(directory, "partial.mlix");
         var options = TestBlocks.Options(path, namePoolCapacity: 4096);
-        var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.SlotCapacity, BlockLayout.ComputeDeltaCapacity(options.SlotCapacity), options.NamePoolCapacity);
+        var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.SlotCapacity, BlockLayout.ComputeDeltaCapacity(options.SlotCapacity), options.NamePoolCapacity, 0);
         var (mappedFile, view, file) = FileMapping.Open(path, FileMode.Create, length, length, FileOptions.None);
 
         // Disposing the view before handing it over makes acquiring the base pointer in the

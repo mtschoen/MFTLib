@@ -27,7 +27,7 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
     const uint EvilRow = 6;
 
     static readonly long SequenceRegionOffset = BlockLayout.SequenceRegionOffset(SlotCapacity);
-    static readonly long NamePoolOffset = BlockLayout.NamePoolOffset(SlotCapacity, SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity));
+    static readonly long NamePoolOffset = BlockLayout.NamePoolOffset(SlotCapacity, SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity), 0);
 
     TempDirectory _directory = null!;
     string _sectionName = null!;
@@ -95,7 +95,7 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
         using (creator)
         {
             using var opened = NamedBlockSection.OpenExisting(_sectionName, deleteOnClose: false);
-            Assert.AreEqual(BlockLayout.TotalBlockBytes(SlotCapacity, 3 * SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity), NamePoolCapacity), creator.Length);
+            Assert.AreEqual(BlockLayout.TotalBlockBytes(SlotCapacity, 3 * SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity), NamePoolCapacity, 0), creator.Length);
             Assert.AreEqual(creator.Length, opened.Length);
             Assert.AreEqual(3 * SlotCapacity, opened.NameEntryCapacity);
         }

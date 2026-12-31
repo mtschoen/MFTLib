@@ -38,11 +38,11 @@ sealed class InlineContentPlan
         {
             ObserveCancellation(position, cancellationToken);
             var entry = RequireOwnedEntry(pinned, entries, position);
-            if (entry.IsSupersededIn(pinned) || pinned.Block.Rows[(int)entry.RowIndex].IsDeleted)
+            if (entry.IsSupersededIn(pinned) || pinned.Block.RowAt(entry.RowIndex).IsDeleted)
             {
                 decided.Add((position, InlineContentOutcome.Superseded));
             }
-            else if (pinned.Block.Rows[(int)entry.RowIndex].IsDirectory)
+            else if (pinned.Block.RowAt(entry.RowIndex).IsDirectory)
             {
                 decided.Add((position, InlineContentOutcome.NotInline));
             }

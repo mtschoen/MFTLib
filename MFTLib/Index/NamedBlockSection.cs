@@ -33,7 +33,7 @@ static class NamedBlockSection
         ArgumentException.ThrowIfNullOrEmpty(sectionName);
 
         var length = BlockLayout.TotalBlockBytes(options.SlotCapacity, options.NameEntryCapacity, options.DeltaCapacity,
-            options.NamePoolCapacity);
+            options.NamePoolCapacity, options.LinkCapacity);
         var (owner, view, file) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
             sectionName, options.Diagnostics);
         return (BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file)), owner);

@@ -42,12 +42,12 @@ static class RowScanCore
     }
 
     /// <summary>
-    ///     Scans <paramref name="candidates" /> against the captured <paramref name="rows" /> slice, stepping
+    ///     Scans <paramref name="candidates" /> against the captured <paramref name="rows" /> of both regions, stepping
     ///     <paramref name="checkpoint" /> on every examined candidate (including out-of-range, rejects, and empty slices),
     ///     and returns how many candidates were consumed.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static int RunCandidates<TFilter, TSink, TMatch>(ReadOnlySpan<FileRow> rows,
+    internal static int RunCandidates<TFilter, TSink, TMatch>(CapturedRows rows,
         ReadOnlySpan<uint> candidates, ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
         where TFilter : struct, IRowFilter<TMatch>
         where TSink : struct, IRowSink<TMatch>
@@ -58,17 +58,16 @@ static class RowScanCore
             return 0;
         }
 
-        var rowCount = (uint)rows.Length;
         for (var index = 0; index < candidates.Length; index++)
         {
             checkpoint.Step();
             var rowIndex = candidates[index];
-            if (rowIndex >= rowCount)
+            if (!rows.Contains(rowIndex))
             {
                 continue;
             }
 
-            ref readonly var row = ref rows[(int)rowIndex];
+            ref readonly var row = ref rows[rowIndex];
             if (filter.TryMatch(in row, rowIndex, out var match) &&
                 !sink.Accept(in row, rowIndex, in match))
             {
@@ -80,28 +79,31 @@ static class RowScanCore
     }
 
     /// <summary>
-    ///     Pulls the next matching row from <paramref name="cursor" /> using the caller-captured row span.
+    ///     Pulls the next matching record row from <paramref name="cursor" />, for a scan without candidates. Kept apart
+    ///     from <see cref="PullNextCandidate" />, because code for both would hold the sink in memory instead of a register.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool PullNext<TFilter, TSink>(RootRowScan scan, ReadOnlySpan<FileRow> rows, ref uint cursor,
+    internal static bool PullNextRecord<TFilter, TSink>(RootRowScan scan, ReadOnlySpan<FileRow> records, ref uint cursor,
         ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
         where TFilter : struct, IRowFilter<EmptyMatch>
         where TSink : struct, IRowPullSink
     {
-        var boundedRows = rows[..(int)Math.Min(scan.RowCount, (uint)rows.Length)];
-        if (scan.Candidates is { } candidates)
-        {
-            var start = (int)Math.Min(cursor, (uint)candidates.Count);
-            var consumed = RunCandidates<TFilter, TSink, EmptyMatch>(
-                boundedRows, candidates.Rows.AsSpan(start), ref filter, ref sink, ref checkpoint);
-            cursor = (uint)(start + consumed);
-        }
-        else
-        {
-            cursor = RunTable<TFilter, TSink, EmptyMatch>(
-                boundedRows, cursor, scan.RowCount, ref filter, ref sink, ref checkpoint);
-        }
+        var boundedRecords = records[..(int)Math.Min(scan.RowCount, (uint)records.Length)];
+        cursor = RunTable<TFilter, TSink, EmptyMatch>(
+            boundedRecords, cursor, scan.RowCount, ref filter, ref sink, ref checkpoint);
+        return sink.Found;
+    }
 
+    /// <summary>Pulls the next matching row of either region from the candidates, where <paramref name="cursor" /> counts candidates.</summary>
+    internal static bool PullNextCandidate<TFilter, TSink>(RootRowScan scan, PostingCandidates candidates,
+        ref uint cursor, ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
+        where TFilter : struct, IRowFilter<EmptyMatch>
+        where TSink : struct, IRowPullSink
+    {
+        var start = (int)Math.Min(cursor, (uint)candidates.Count);
+        var consumed = RunCandidates<TFilter, TSink, EmptyMatch>(
+            scan.CaptureRows(), candidates.Rows.AsSpan(start), ref filter, ref sink, ref checkpoint);
+        cursor = (uint)(start + consumed);
         return sink.Found;
     }
 
@@ -131,7 +133,7 @@ static class RowScanCore
             throw new InvalidOperationException("Exact-name scan requires gathered posting candidates.");
         if (candidates.Count <= PostingCandidates.ParallelVerificationThreshold)
         {
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows();
             var checkpoint = scan.CreateCheckpoint();
             var sink = new ExactNamesSink(scan.Pinned, destinations);
             RunCandidates<ExactNamesRowFilter, ExactNamesSink, ExactNameMatches>(
@@ -145,7 +147,7 @@ static class RowScanCore
         {
             var (start, end) = partitions[index];
             var local = Array.ConvertAll(destinations, static _ => new List<FileEntry>());
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows();
             var localFilter = filter;
             var sink = new ExactNamesSink(scan.Pinned, local);
             var checkpoint = scan.CreateCheckpoint();
@@ -170,7 +172,7 @@ static class RowScanCore
         var partitionCount = ScanPartitioning.DefaultPartitionCount(scan.RowCount);
         if (partitionCount == 1)
         {
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows().Records;
             var checkpoint = scan.CreateCheckpoint();
             var sink = new EntryListSink(scan.Pinned, destination);
             RunTable<TFilter, EntryListSink, EmptyMatch>(rows, 0, scan.RowCount, ref filter, ref sink, ref checkpoint);
@@ -183,7 +185,7 @@ static class RowScanCore
         {
             var (start, end) = partitions[index];
             var local = new List<FileEntry>();
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows().Records;
             var localFilter = filter;
             var sink = new EntryListSink(scan.Pinned, local);
             var checkpoint = scan.CreateCheckpoint();
@@ -203,7 +205,7 @@ static class RowScanCore
     {
         if (candidates.Count <= PostingCandidates.ParallelVerificationThreshold)
         {
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows();
             var checkpoint = scan.CreateCheckpoint();
             var sink = new EntryListSink(scan.Pinned, destination);
             RunCandidates<TFilter, EntryListSink, EmptyMatch>(
@@ -217,7 +219,7 @@ static class RowScanCore
         {
             var (start, end) = partitions[index];
             var local = new List<FileEntry>();
-            var rows = scan.Pinned.Block.Rows[..(int)scan.RowCount];
+            var rows = scan.CaptureRows();
             var localFilter = filter;
             var sink = new EntryListSink(scan.Pinned, local);
             var checkpoint = scan.CreateCheckpoint();
