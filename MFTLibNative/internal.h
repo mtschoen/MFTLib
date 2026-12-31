@@ -125,6 +125,14 @@ EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, uint64_t s
 // layout read, so a test can change its image between two. Null disarms.
 using MountedValidDataLengthSource = uint64_t (*)();
 EXPORT void SetMountedValidDataLengthSource(MountedValidDataLengthSource source);
+#ifdef _WIN32
+// Answers each control code a file record reader (OpenMftFileRecordReader) issues in place of the volume
+// (core/test_hooks_volume_reads.cpp): fills output, sets *returned and returns ERROR_SUCCESS, or returns the error the
+// call fails with. Null disarms.
+using FileRecordControlSource = unsigned long (*)(unsigned long controlCode, const void* input, unsigned long inputSize,
+                                                  void* output, unsigned long outputSize, unsigned long* returned);
+EXPORT void SetFileRecordControlSource(FileRecordControlSource source);
+#endif
 EXPORT void ResetTestState();
 }
 bool ShouldFailAllocation();
@@ -203,6 +211,8 @@ bool TryReadVolumeMemory(const void* handle, void* buffer, uint64_t from, uint32
 bool TryInjectMountedValidDataLength(uint64_t* length);
 
 #ifdef _WIN32
+// The source SetFileRecordControlSource armed, or null.
+FileRecordControlSource ArmedFileRecordControlSource();
 bool ShouldFailUsnIo(DWORD& outError);
 // Test seam: inject a synthetic IOCTL success response (dequeues one buffer
 // queued via SetUsnIoSuccess), so USN journal success + record-parsing paths

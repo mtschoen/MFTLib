@@ -129,17 +129,24 @@ bool IsAllZero(const uint8_t* bytes, uint32_t length) {
     return std::all_of(bytes, bytes + length, [](uint8_t value) { return value == 0; });
 }
 
-// Checks the record at record[0, recordSize) and reads its header: whether it is readable, in use and which sequence
-// number it carries. An in-use record whose used length exceeds the record is unreadable. Fixes the record up in
-// place, so it is judged once. True when an in-use, readable record is left for its kind to classify.
-bool EvaluateHeader(uint8_t* record, uint32_t recordSize, RecordEvaluation* evaluation, uint32_t* usedLength) {
+// Whether the record's sectors are whole, leaving the bytes their update sequence array saved in place.
+bool HasValidFixup(const MftInlineReader& reader, uint8_t* record) {
+    return reader.fixupsApplied || ApplyFixup(record, reader.recordSize);
+}
+
+// Checks the record at record[0, reader.recordSize) and reads its header: whether it is readable, in use and which
+// sequence number it carries. An in-use record whose used length exceeds the record is unreadable. Fixes the record up
+// in place, so it is judged once. True when an in-use, readable record is left for its kind to classify.
+bool EvaluateHeader(const MftInlineReader& reader, uint8_t* record, RecordEvaluation* evaluation,
+                    uint32_t* usedLength) {
+    const uint32_t recordSize = reader.recordSize;
     const auto* header = reinterpret_cast<const FILE_RECORD_SEGMENT_HEADER*>(record);
     if (IsAllZero(record, recordSize)) {
         // A slot NTFS never wrote is zero-filled throughout: free, not damaged.
         evaluation->readable = true;
         return false;
     }
-    if (header->MultiSectorHeader.Magic != kFileRecordMagic || !ApplyFixup(record, recordSize)) {
+    if (header->MultiSectorHeader.Magic != kFileRecordMagic || !HasValidFixup(reader, record)) {
         return false;
     }
     evaluation->readable = true;
@@ -152,11 +159,11 @@ bool EvaluateHeader(uint8_t* record, uint32_t recordSize, RecordEvaluation* eval
     return evaluation->inUse && evaluation->readable;
 }
 
-// Judges the record at record[0, recordSize) for its resident content.
-RecordEvaluation EvaluateRecord(uint8_t* record, uint32_t recordSize) {
+// Judges the record at record[0, reader.recordSize) for its resident content.
+RecordEvaluation EvaluateRecord(const MftInlineReader& reader, uint8_t* record) {
     RecordEvaluation evaluation;
     uint32_t usedLength = 0;
-    if (EvaluateHeader(record, recordSize, &evaluation, &usedLength)) {
+    if (EvaluateHeader(reader, record, &evaluation, &usedLength)) {
         ClassifyInUseRecord(record, usedLength, &evaluation);
     }
     return evaluation;

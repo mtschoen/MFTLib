@@ -119,7 +119,7 @@ public sealed class BrokerHardLinkWatchTests
             await WatchReads.NextBatchAsync(reader, token);
             Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
             original = lookups.Single();
-            Assert.IsFalse(original.Closed.IsCompleted, "The catch-up still owns its lookup.");
+            Assert.IsFalse(original.Closed.IsCompleted, "The watch still owns its lookup.");
             if (fault)
             {
                 run.Fail(new IOException("journal read failed"));
@@ -131,76 +131,103 @@ public sealed class BrokerHardLinkWatchTests
         await original.Closed.WaitAsync(token);
 
         var (nextReader, nextRun) = await StartReadingAsync(harness, alreadyCaughtUp: false, runNumber: 2);
-        await using var nextLifetime = nextReader.ConfigureAwait(false);
-        nextRun.Push([entry], nextUsn: 130);
-        var batch = await WatchReads.NextBatchAsync(nextReader, token);
-        Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
-            NewParentRecord, ChildName), batch.FileNames.Single());
-        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(nextReader, token));
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(nextReader, token));
-        Assert.HasCount(2, lookups);
+        await using (nextReader.ConfigureAwait(false))
+        {
+            nextRun.Push([entry], nextUsn: 130);
+            var batch = await WatchReads.NextBatchAsync(nextReader, token);
+            Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
+                NewParentRecord, ChildName), batch.FileNames.Single());
+            Assert.HasCount(2, lookups);
+        }
+
         await lookups.Last().Closed.WaitAsync(token);
     }
 
+    /// <summary>Catch-up, the batch that reaches the tip and every live batch read through the lookup the first one opened.</summary>
     [TestMethod]
-    [DataRow(true, DisplayName = "hard-link entry at tip")]
-    [DataRow(false, DisplayName = "hard-link below tip with another entry at tip")]
-    public async Task Host_BatchCrossingTip_ReleasesHeldLookupBeforeOpeningFreshOne(bool hardLinkAtTip)
+    public async Task Host_HardLinkBatchesBelowAcrossAndAboveTheTip_ShareOneLookup()
     {
         var token = TestContext.CancellationToken;
         var lookups = new ConcurrentQueue<ObservedLookup>();
-        var heldClosedBeforeReopen = false;
-        await using var harness = new ScriptedWatchBrokerHarness(token, tip: new(7, 150),
-            seams: new ScriptedBrokerSeams
-            {
-                OpenFileNameLookup = (_, _) =>
-                {
-                    if (lookups.TryPeek(out var existing))
-                    {
-                        heldClosedBeforeReopen = existing.Closed.IsCompleted;
-                    }
-
-                    var lookup = new ObservedLookup();
-                    lookups.Enqueue(lookup);
-                    return lookup;
-                }
-            });
+        await using var harness = HarnessCountingLookups(lookups, tip: new(7, 150));
         var (reader, run) = await StartReadingAsync(harness, alreadyCaughtUp: false);
+        await using (reader.ConfigureAwait(false))
+        {
+            foreach (var nextUsn in new long[] { 120, 151, 160, 170, 180 })
+            {
+                run.Push([Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: nextUsn - 1)], nextUsn);
+                var batch = await WatchReads.NextBatchAsync(reader, token);
+                Assert.AreEqual(ChildName, batch.FileNames.Single().Name);
+                if (nextUsn <= 151)
+                {
+                    Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
+                }
+
+                if (nextUsn == 151)
+                {
+                    Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+                }
+            }
+
+            Assert.HasCount(1, lookups, "Five batches, three of them live, open one lookup.");
+            Assert.AreEqual(5, lookups.Single().Reads);
+            Assert.IsFalse(lookups.Single().Closed.IsCompleted, "The watch holds the lookup while it runs.");
+        }
+
+        await lookups.Single().Closed.WaitAsync(token);
+    }
+
+    [TestMethod]
+    public async Task Host_LookupFails_IsReleasedAndTheNextBatchOpensAnother()
+    {
+        var token = TestContext.CancellationToken;
+        var lookups = new ConcurrentQueue<ObservedLookup>();
+        await using var harness = HarnessCountingLookups(lookups, failFirst: true);
+        var (reader, run) = await StartReadingAsync(harness);
         await using var _ = reader.ConfigureAwait(false);
+        var entry = Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange);
 
-        run.Push([Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 110)], nextUsn: 120);
-        await WatchReads.NextBatchAsync(reader, token);
-        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
-        var held = lookups.Single();
-        Assert.IsFalse(held.Closed.IsCompleted, "Below-tip catch-up keeps its lookup open.");
+        run.Push([entry], nextUsn: 110);
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, (await WatchReads.NextBatchAsync(reader, token)).FileNames.Single().Outcome);
+        Assert.IsTrue(lookups.Single().Closed.IsCompleted, "The failed lookup is released before its batch is sent.");
+        run.Push([entry], nextUsn: 120);
 
-        UsnJournalEntry[] crossingEntries = hardLinkAtTip
-            ? [Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 150)]
-            : [
-                Entry(ChildRecord, OldParentRecord, ChildName, UsnReason.HardLinkChange, usn: 140),
-                Entry(40, RootRecord, "plain.txt", UsnReason.DataExtend, usn: 150)
-            ];
-        run.Push(crossingEntries, nextUsn: 151);
-        var batch = await WatchReads.NextBatchAsync(reader, token);
-        Assert.AreEqual(new FileNameResolution(ChildRecord, ChildSequence, FileNameLookupOutcome.Resolved,
-            NewParentRecord, ChildName), batch.FileNames.Single());
-        Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
-        Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
+        Assert.AreEqual(ChildName, (await WatchReads.NextBatchAsync(reader, token)).FileNames.Single().Name);
+        Assert.HasCount(2, lookups);
+    }
 
-        Assert.HasCount(2, lookups, "The crossing batch opens a fresh lookup.");
-        Assert.IsTrue(heldClosedBeforeReopen, "The held catch-up lookup is disposed before opening the fresh lookup.");
-        await lookups.Last().Closed.WaitAsync(token);
+    ScriptedWatchBrokerHarness HarnessCountingLookups(ConcurrentQueue<ObservedLookup> lookups,
+        UsnJournalCursor? tip = null, bool failFirst = false)
+    {
+        var seams = new ScriptedBrokerSeams
+        {
+            OpenFileNameLookup = (_, _) =>
+            {
+                var lookup = new ObservedLookup { Fails = failFirst && lookups.IsEmpty };
+                lookups.Enqueue(lookup);
+                return lookup;
+            }
+        };
+        return new ScriptedWatchBrokerHarness(TestContext.CancellationToken, tip: tip, seams: seams);
     }
 
     sealed class ObservedLookup : IFileNameLookup
     {
         readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task Closed => _closed.Task;
+        internal bool Fails { get; init; }
+        internal int Reads { get; private set; }
 
         public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
             CancellationToken cancellationToken)
         {
             Assert.IsFalse(Closed.IsCompleted);
+            if (Fails)
+            {
+                throw new IOException("the volume went away");
+            }
+
+            Reads++;
             sink(0, InlineContentOutcome.Returned, NativeName(NewParentRecord, 25, ChildName));
         }
 

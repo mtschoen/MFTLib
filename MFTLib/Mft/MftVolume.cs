@@ -176,6 +176,19 @@ sealed class MftVolume : IDisposable
         return NativeMftRecordReader.Open(_volumeHandle);
     }
 
+    /// <summary>
+    ///     Opens a native reader that asks the mounted file system for each MFT record instead of reading the volume.
+    ///     The reader borrows the volume handle, so the caller disposes it before this volume.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">This volume has been disposed.</exception>
+    /// <exception cref="IOException">The volume is not a mounted NTFS volume; the message says why.</exception>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal NativeMftRecordReader OpenMountedRecordReader()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return NativeMftRecordReader.OpenMounted(_volumeHandle);
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal NtfsVolumeInformation QueryVolumeInformation()
     {

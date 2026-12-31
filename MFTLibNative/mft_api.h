@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 17;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 18;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -181,7 +181,8 @@ static_assert(offsetof(MftInlineRequest, outcome) == 12, "outcome follows expect
 static_assert(offsetof(MftInlineRequest, contentOffset) == 16, "contentOffset follows outcome");
 
 // An opened reader of specific MFT records: built by OpenMftInlineReader for a volume or image
-// handle, or by OpenMftDumpInlineReader for an opened dump, used by one thread at a time, and
+// handle, by OpenMftFileRecordReader for a mounted volume the file system answers for (Windows only), or by
+// OpenMftDumpInlineReader for an opened dump, used by one thread at a time, and
 // released by CloseMftInlineReader. It borrows the handle or the dump input, which must outlive it.
 struct MftInlineReader;
 
@@ -289,6 +290,9 @@ EXPORT MftParseResult* ParseMftDumpInputStreaming(const MftDumpInput* input, uin
                                                   void* callbackContext, const MftParseSink* sink);
 EXPORT void CloseMftDumpInput(MftDumpInput* input);
 EXPORT MftInlineReader* OpenMftInlineReader(void* volumeHandle, MftInlineReaderInfo* info);
+#ifdef _WIN32
+EXPORT MftInlineReader* OpenMftFileRecordReader(void* volumeHandle, MftInlineReaderInfo* info);
+#endif
 EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftInlineReaderInfo* info);
 EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCall* request,
                                  MftInlineReadResult* result);

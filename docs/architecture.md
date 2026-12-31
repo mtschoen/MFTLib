@@ -45,7 +45,7 @@ for offsets and lengths and a memory size for addresses, and fails every read br
 
 ### Compact ABI and streaming parse
 
-Results cross the P/Invoke boundary through compact ABI version 17 (`MFT_NATIVE_ABI_VERSION`):
+Results cross the P/Invoke boundary through compact ABI version 18 (`MFT_NATIVE_ABI_VERSION`):
 52-byte `MftCompactEntry` rows with int64 size at offset 32, int64 modified time (FILETIME) at
 offset 40, uint16 sequence number at offset 48, and uint16 parent sequence number (the sequence the
 record's name stores in its parent reference) at offset 50, plus separate UTF-16 string pools. Flags
@@ -63,8 +63,8 @@ MiB is read as up to eight concurrent parts, each through its own handle on the 
 
 ### Inline content
 
-`OpenMftInlineReader` (a volume or image handle) and `OpenMftDumpInlineReader` (an opened dump)
-build a reader of specific MFT records, `ReadMftInlineContent` answers an ascending array of
+`OpenMftInlineReader` (a volume or image handle), `OpenMftFileRecordReader` (a mounted volume, Windows
+only) and `OpenMftDumpInlineReader` (an opened dump) build a reader of specific MFT records, `ReadMftInlineContent` answers an ascending array of
 `MftInlineRequest` (record number, expected sequence number, kind, outcome and the content's place
 in the caller's buffer), and `CloseMftInlineReader` frees it.
 
@@ -81,9 +81,14 @@ failed extension read; the broker's watch asks it of hard-link changes
 
 A volume reader open reuses the layout discovery of the parse (`LoadVolumeLayout`: boot sector, record 0,
 its attribute list) and keeps the validated `$MFT` runs and record count for that reader; a dump is one segment.
-The broker's watch can keep the volume handle during catch-up, but creates one reader per hard-link batch:
-the journal tip does not prevent the live MFT from growing or moving its runs between reads. A
-read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most
+A mounted record reader (`mft.inline_records.cpp`) reads no volume bytes: it asks NTFS for its current copy of
+each wanted record with `FSCTL_GET_NTFS_FILE_RECORD`, one call per record and none for the gaps between them,
+so an answer includes changes not yet on disk. The call answers for a record that is not in use with the nearest
+lower one that is, so the reader compares the returned record number and treats any other number as a free slot;
+the expected sequence number then tells a reused record. Extension records are followed through the same call.
+NTFS returns records with their update sequence array already applied, and the reader never applies it again. The
+broker's watch holds one volume handle for these reads and creates one reader per hard-link batch, because the
+record count is a snapshot. A raw read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most
 64 KiB (`kCoalesceGapBytes`) and span at most 8 MiB, so a sparse request reads little of the MFT and
 a dense one reads it in bounded pieces. Each lookup finds a record's segment by a binary search of
 the sorted segments, so one lookup examines at most ceil(log2(runs + 1)) segments whatever the
@@ -571,7 +576,7 @@ guarded by `_WIN32`. The volume and dump parse exports take a `MftProgressCallba
 merged chunk. The managed side passes one `[UnmanagedCallersOnly]` trampoline and a `GCHandle` to
 the caller's `IProgress` as the context (`NativeProgressRegistration`), so every parse import is a
 blittable `LibraryImport` and no delegate has to be kept alive. Native and managed binaries are
-built and deployed together from the same revision under ABI version 17.
+built and deployed together from the same revision under ABI version 18.
 
 ### Native parse demo
 
@@ -996,7 +1001,8 @@ armed when the dump part reopen loop starts fails the parse with a distinct mess
 reserve-first from reopen-first. `SetVolumeMemorySource` serves every volume read of one handle (the
 tests pass a null-device handle) from a caller-pinned image until a null handle or `ResetTestState`
 disarms it. `SetMountedValidDataLengthSource` stands in for the `$MFT` valid data length a mounted volume
-reports: it calls the test back once per layout read, so the test can also change its image between two. On
+reports: it calls the test back once per layout read, so the test can also change its image between two.
+`SetFileRecordControlSource` answers the control codes a mounted record reader issues, in place of the volume. On
 POSIX, `SetInterruptedIo` and `GetInterruptedIoCalls` cover positioned I/O retries and short-read
 accumulation by injecting results or limiting the first real read (`NativeInterruptedIoTests`).
 

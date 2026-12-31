@@ -36,7 +36,7 @@ constexpr uint64_t kMaximumRereadsPerCall = 256;
 #undef AISLOP_TU_FRAGMENT_INLINE_CLASSIFY
 
 // The requests [first, end) that one read serves, and the bytes it covers: records in one segment
-// whose gaps stay within kCoalesceGapBytes and whose span stays within kMaximumReadBytes.
+// whose gaps stay within the reader's coalesceGapBytes and whose span stays within kMaximumReadBytes.
 struct Group {
     uint64_t first = 0;
     uint64_t end = 0;
@@ -108,7 +108,7 @@ Group BuildGroup(const Call* call, uint64_t endLimit) {
         const uint64_t start = number * recordSize;
         const uint64_t end = start + recordSize;
         const uint64_t gap = start > group.lastByte ? start - group.lastByte : 0;
-        if (end > segmentEnd || gap > kCoalesceGapBytes || end - group.firstByte > kMaximumReadBytes) {
+        if (end > segmentEnd || gap > call->reader->coalesceGapBytes || end - group.firstByte > kMaximumReadBytes) {
             break;
         }
         group.lastByte = (std::max)(group.lastByte, end);
@@ -217,7 +217,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
             return;
         }
         auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
-        if (header->MultiSectorHeader.Magic != kFileRecordMagic || !ApplyFixup(record, recordSize) ||
+        if (header->MultiSectorHeader.Magic != kFileRecordMagic || !HasValidFixup(*call->reader, record) ||
             !IsExtensionOf(*header, baseRecordNumber, baseSequence)) {
             continue;
         }
@@ -233,7 +233,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
 RecordEvaluation EvaluateNameRecord(const Call* call, uint8_t* record, uint64_t recordNumber) {
     RecordEvaluation evaluation;
     uint32_t usedLength = 0;
-    if (!EvaluateHeader(record, call->reader->recordSize, &evaluation, &usedLength)) {
+    if (!EvaluateHeader(*call->reader, record, &evaluation, &usedLength)) {
         return evaluation;
     }
     auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
@@ -297,7 +297,7 @@ void AnswerGroup(Call* call, const Group& group, uint64_t validEnd) {
                 uint8_t* record = call->reader->scratch.data() + (recordStart - group.firstByte);
                 evaluation = call->kind == MftInlineKindFileName
                                  ? EvaluateNameRecord(call, record, request.recordNumber)
-                                 : EvaluateRecord(record, call->reader->recordSize);
+                                 : EvaluateRecord(*call->reader, record);
             } else if (bytes == RecordBytes::Cancelled) {
                 call->result->cancelled = 1;
                 return;

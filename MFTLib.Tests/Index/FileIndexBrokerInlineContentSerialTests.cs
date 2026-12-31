@@ -71,15 +71,15 @@ public sealed class FileIndexBrokerInlineContentSerialTests
 
     [TestMethod]
     [DataRow(true, DisplayName = "valid native layout")]
-    [DataRow(false, DisplayName = "volume opened but native reader setup fails")]
+    [DataRow(false, DisplayName = "volume opened but reader setup fails")]
     [OSCondition(OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
     [SupportedOSPlatform("windows")]
-    public async Task ReadFileNames_ClosesTheOpenedVolumeEvenWhenReaderSetupFails(bool validLayout)
+    public async Task ReadFileNames_HoldsTheOpenedVolumeUnlessReaderSetupFails(bool validLayout)
     {
-        using var volume = NativeTestHooks.OpenMemoryVolume(validLayout
-            ? SyntheticNtfsImage.Build(MftDumpFixture.Standard()) : new byte[8192]);
-        var volumeHandle = volume.Handle;
+        const uint accessDenied = 5;
+        using var volume = new MountedMftFake(MftDumpFixture.Standard()) { VolumeDataError = validLayout ? 0 : accessDenied };
+        var volumeHandle = FakeVolumeHandle.Create();
         FileUtilities.Hooks._getVolumeHandle = _ => volumeHandle;
 
         await using var harness = new ScriptedWatchBrokerHarness(TestContext.CancellationToken, tip: new(7, 110),
@@ -131,6 +131,6 @@ public sealed class FileIndexBrokerInlineContentSerialTests
         CollectionAssert.AreEqual(expected, batch.FileNames.ToArray());
         Assert.IsInstanceOfType<VolumeCatchUpProgress>(await WatchReads.NextAsync(reader, token));
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, token));
-        Assert.IsTrue(volumeHandle.IsClosed);
+        Assert.AreEqual(!validLayout, volumeHandle.IsClosed, "The watch holds a lookup volume that works.");
     }
 }

@@ -46,7 +46,7 @@ sealed partial class JournalBrokerHost
     {
         var volume = channel.Volume;
         var yieldedAny = false;
-        IFileNameLookup? catchUpLookup = null;
+        IFileNameLookup? lookup = null;
         try
         {
             // One journal query both bounds the backlog and resolves a sentinel start to the tip.
@@ -82,18 +82,12 @@ sealed partial class JournalBrokerHost
                 var filtered = logFilter?.Filter(volume, entries) ?? entries;
                 if (filtered.Length > 0)
                 {
-                    var batch = CreateWatchBatch(channel, (filtered, cursor), tip, caughtUpReported,
-                        ref catchUpLookup, cancellationToken);
+                    var batch = new JournalBatchFrame(cursor, filtered,
+                        ResolveLinkChanges(channel, filtered, ref lookup, cancellationToken));
                     await channel.Pipe.WriteFrameAsync(batch, cancellationToken).ConfigureAwait(false);
                 }
 
                 var reachedTip = !caughtUpReported && ReachedTip(cursor, tip);
-                if (reachedTip)
-                {
-                    catchUpLookup?.Dispose();
-                    catchUpLookup = null;
-                }
-
                 if (!caughtUpReported && NextWatchCatchUpSample(effectiveSince, tip, cursor, lastProgress) is { } sample)
                 {
                     await channel.Pipe.WriteFrameAsync(new WatchCatchUpProgressFrame(sample.Fraction), cancellationToken)
@@ -121,23 +115,8 @@ sealed partial class JournalBrokerHost
         }
         finally
         {
-            catchUpLookup?.Dispose();
+            lookup?.Dispose();
         }
-    }
-
-    JournalBatchFrame CreateWatchBatch(VolumeChannel channel, (UsnJournalEntry[] Entries, UsnJournalCursor Cursor) batch,
-        UsnJournalCursor tip, bool caughtUp, ref IFileNameLookup? catchUpLookup, CancellationToken cancellationToken)
-    {
-        var (entries, cursor) = batch;
-        var crossesTip = !caughtUp && HasEntryAtOrAboveTip(entries, cursor, tip);
-        if (crossesTip)
-        {
-            catchUpLookup?.Dispose();
-            catchUpLookup = null;
-        }
-
-        var fileNames = ResolveLinkChanges(channel, entries, !caughtUp && !crossesTip, ref catchUpLookup, cancellationToken);
-        return new JournalBatchFrame(cursor, entries, fileNames);
     }
 
     (double Fraction, long Timestamp)? NextWatchCatchUpSample(UsnJournalCursor since, UsnJournalCursor tip,
@@ -171,9 +150,6 @@ sealed partial class JournalBrokerHost
     // USN offsets from different journal generations are not comparable.
     static bool ReachedTip(UsnJournalCursor cursor, UsnJournalCursor tip) =>
         cursor.JournalIdentifier == tip.JournalIdentifier && cursor.NextUsn >= tip.NextUsn;
-
-    static bool HasEntryAtOrAboveTip(UsnJournalEntry[] entries, UsnJournalCursor cursor, UsnJournalCursor tip) =>
-        cursor.JournalIdentifier == tip.JournalIdentifier && entries.Any(entry => entry.Usn >= tip.NextUsn);
 
     // A failed cached-cursor startup gets rescan wording only when the journal now proves that
     // position is lost. Unknown journal state preserves the original error, as do sentinel starts

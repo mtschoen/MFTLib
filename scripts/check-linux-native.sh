@@ -40,15 +40,34 @@ if readelf -d "$LIBRARY" | grep -Eq '\((RPATH|RUNPATH)\)'; then
 fi
 
 INTEROP="$(cd "$(dirname "${BASH_SOURCE[0]}")/../MFTLib/NativeInterop" && pwd)"
-# USN journal imports are Windows-only. Cross-platform declarations spell out EntryPoint.
-IMPORTS="$(grep -hF --exclude=MFTLibNative.UsnJournal.cs '[LibraryImport(LibraryName, EntryPoint = "' "$INTEROP"/MFTLibNative*.cs)"
+# Windows-only imports carry [WindowsOnlyLibraryImport]. Cross-platform declarations spell out EntryPoint.
+IMPORTS="$(awk '
+    { sub(/\r$/, "") }
+    FNR == 1 { windows_only = 0 }
+    /^[[:space:]]*\[WindowsOnlyLibraryImport\]/ { windows_only = 1; next }
+    /\[LibraryImport\(LibraryName, EntryPoint = "/ {
+        if (!windows_only) {
+            line = $0
+            sub(/.*EntryPoint = "/, "", line)
+            sub(/".*/, "", line)
+            print line
+        }
+        windows_only = 0
+        next
+    }
+    !/^[[:space:]]*\[/ { windows_only = 0 }
+' "$INTEROP"/MFTLibNative*.cs)"
+if [ -z "$IMPORTS" ]; then
+    echo "error: no cross-platform MFTLibNative imports found in $INTEROP." >&2
+    exit 1
+fi
 EXPORTS="$(awk '$2 == "T" { print $3 }' <<<"$SYMBOLS")"
 while IFS= read -r entry; do
     if ! grep -Fxq "$entry" <<<"$EXPORTS"; then
         echo "error: the library does not export $entry." >&2
         exit 1
     fi
-done < <(cut -d '"' -f 2 <<<"$IMPORTS")
+done <<<"$IMPORTS"
 
 # The highest version of each versioned symbol family the library imports.
 highest_version() {

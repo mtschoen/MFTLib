@@ -18,6 +18,16 @@ static partial class MFTLibNative
         return NativeOpenMftInlineReader(volumeHandle, out info);
     }
 
+    /// <summary>
+    ///     Opens a reader that asks the mounted file system for its current copy of each record; the volume handle must
+    ///     outlive the reader.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static MftInlineReaderHandle OpenMftFileRecordReader(SafeHandle volumeHandle, out MftInlineReaderInfo info)
+    {
+        return NativeOpenMftFileRecordReader(volumeHandle, out info);
+    }
+
     /// <summary>Opens a reader on an opened dump's records; the dump input must outlive the reader.</summary>
     internal static MftInlineReaderHandle OpenMftDumpInlineReader(MftDumpInputHandle input,
         out MftInlineReaderInfo info)
@@ -34,6 +44,12 @@ static partial class MFTLibNative
     [LibraryImport(LibraryName, EntryPoint = "OpenMftInlineReader")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial MftInlineReaderHandle NativeOpenMftInlineReader(SafeHandle volumeHandle,
+        out MftInlineReaderInfo info);
+
+    [WindowsOnlyLibraryImport]
+    [LibraryImport(LibraryName, EntryPoint = "OpenMftFileRecordReader")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial MftInlineReaderHandle NativeOpenMftFileRecordReader(SafeHandle volumeHandle,
         out MftInlineReaderInfo info);
 
     [LibraryImport(LibraryName, EntryPoint = "OpenMftDumpInlineReader")]

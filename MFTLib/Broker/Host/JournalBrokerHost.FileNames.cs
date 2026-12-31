@@ -11,11 +11,12 @@ sealed partial class JournalBrokerHost
     ///     an inline content read. The journal record alone does not say which of a file's links survives, so the
     ///     index applies these answers rather than the record's own name and parent. The read runs while the batch's
     ///     Processing step is published and republishes it per answer, so a long read keeps the watch channel's
-    ///     progress clock moving. A read that throws leaves every unanswered file Unreadable: its message is logged,
+    ///     progress clock moving. The first batch with a hard-link change opens <paramref name="lookup" />, which the watch
+    ///     then holds until it ends. A read that throws leaves every unanswered file Unreadable: its message is logged,
     ///     never classified.
     /// </summary>
     FileNameResolution[] ResolveLinkChanges(VolumeChannel channel, UsnJournalEntry[] entries,
-        bool reuseCatchUpLookup, ref IFileNameLookup? catchUpLookup, CancellationToken cancellationToken)
+        ref IFileNameLookup? lookup, CancellationToken cancellationToken)
     {
         var files = entries.Where(entry => (entry.Reason & UsnReason.HardLinkChange) != 0)
             .Select(entry => (entry.RecordNumber, entry.SequenceNumber))
@@ -33,10 +34,7 @@ sealed partial class JournalBrokerHost
             new MftRecordReadRequest(checked((long)file.RecordNumber), file.SequenceNumber)).ToArray();
         try
         {
-            using var batchLookup = reuseCatchUpLookup ? null :
-                _volumeAccess.OpenFileNameLookup(channel.Volume, cancellationToken);
-            var lookup = batchLookup ?? (catchUpLookup ??=
-                _volumeAccess.OpenFileNameLookup(channel.Volume, cancellationToken));
+            lookup ??= _volumeAccess.OpenFileNameLookup(channel.Volume, cancellationToken);
             lookup.Read(requests, (requestIndex, outcome, content) =>
             {
                 var (recordNumber, sequenceNumber) = files[requestIndex];
@@ -46,9 +44,9 @@ sealed partial class JournalBrokerHost
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // Leave the next batch free to open its own volume, as it would after a failed single-batch lookup.
-            catchUpLookup?.Dispose();
-            catchUpLookup = null;
+            // A failed volume may stay failed on this handle, so the next batch opens another.
+            lookup?.Dispose();
+            lookup = null;
             BrokerDiagnostics.Log(channel.Tag,
                 $"File name lookup for {files.Length} hard-link changes failed; they stay unresolved: {exception.Message}");
         }

@@ -12,6 +12,7 @@
 #include "mft.layout.cpp"
 #include "mft.parse.cpp"
 #include "mft.inline_volume.cpp"
+#include "mft.inline_records.cpp"
 // ReSharper restore CppUnusedIncludeDirective
 // NOLINTEND(bugprone-suspicious-include)
 #undef AISLOP_TU_FRAGMENT

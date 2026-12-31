@@ -52,6 +52,7 @@ fixture_coverage=true check_case 1 'coverage instrumented' "$library"
 fixture_dynamic=' (RPATH) /fixture' check_case 1 'RPATH or RUNPATH' "$library"
 fixture_dynamic=' (RUNPATH) /fixture' check_case 1 'RPATH or RUNPATH' "$library"
 fixture_missing_export=GetMftNativeAbiVersion check_case 1 'does not export GetMftNativeAbiVersion' "$library"
+fixture_missing_export=OpenMftDumpInlineReader check_case 1 'does not export OpenMftDumpInlineReader' "$library"
 fixture_missing_export=ReadMftInlineContent check_case 1 'does not export ReadMftInlineContent' "$library"
 # With pipefail, a missing family causes the current version pipeline to exit 1.
 fixture_versions='GLIBC_2.33' check_case 1 '' "$library"

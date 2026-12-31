@@ -15,6 +15,9 @@ std::atomic<void*> g_memoryVolumeHandle{nullptr};
 const uint8_t* g_memoryVolumeImage = nullptr;
 uint64_t g_memoryVolumeSize = 0;
 std::atomic<MountedValidDataLengthSource> g_mountedValidDataLengthSource{nullptr};
+#ifdef _WIN32
+std::atomic<FileRecordControlSource> g_fileRecordControlSource{nullptr};
+#endif
 
 // Under SetVolumeAlignmentOverride, a read the armed alignment does not allow fails as a noncached handle's would.
 bool BreaksArmedAlignment(const void* buffer, const uint64_t from, const uint32_t count) {
@@ -48,6 +51,10 @@ bool TryInjectMountedValidDataLength(uint64_t* length) {
     return true;
 }
 
+#ifdef _WIN32
+FileRecordControlSource ArmedFileRecordControlSource() { return g_fileRecordControlSource.load(); }
+#endif
+
 VolumeReadHook ConsultVolumeReadHooks(const void* handle, void* buffer, const uint64_t from, const uint32_t count,
                                       uint32_t* served) {
     if (ShouldFailRead()) {
@@ -78,4 +85,7 @@ EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, const uint
 EXPORT void SetMountedValidDataLengthSource(const MountedValidDataLengthSource source) {
     g_mountedValidDataLengthSource = source;
 }
+#ifdef _WIN32
+EXPORT void SetFileRecordControlSource(const FileRecordControlSource source) { g_fileRecordControlSource = source; }
+#endif
 }

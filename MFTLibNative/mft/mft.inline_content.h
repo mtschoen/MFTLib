@@ -19,7 +19,7 @@ struct Segment {
     uint64_t sourceOffset;
 };
 
-// The largest distance between two wanted records that one read still spans. Records further apart
+// The largest distance between two wanted records that one raw read still spans. Records further apart
 // start a new read. Measurement showed that a 1 MiB gap made a sparse request read most of the MFT.
 constexpr uint64_t kCoalesceGapBytes = uint64_t{64} << 10;
 
@@ -39,6 +39,11 @@ struct MftInlineReader {
     uint64_t totalRecords = 0;
     uint32_t recordSize = 0;
     ReadBytesFunction read = nullptr;
+    // The largest distance between two wanted records one read spans. Zero where each record costs its own call.
+    uint64_t coalesceGapBytes = mftlib::inline_content::kCoalesceGapBytes;
+    // Whether read delivers records with their update sequence array already applied. Applying it again would reject a
+    // good record, or overwrite its sector ends when they happen to match.
+    bool fixupsApplied = false;
     // What read reads: the handle of a volume or image, or the open file of a dump. A reader sets the one
     // its read function uses and borrows it, so it must outlive the reader.
     mftlib::ntfs::detail::RawVolume volume{};
@@ -46,6 +51,8 @@ struct MftInlineReader {
     // The bytes of the group being evaluated, page-aligned so a volume group read lands in them directly. Kept
     // between calls so a long request reuses one allocation.
     mftlib::platform::AlignedBuffer scratch;
+    // What one FSCTL_GET_NTFS_FILE_RECORD call answers, before its record is copied out.
+    mftlib::platform::AlignedBuffer controlOutput;
     // One extension record a file name request reads while the group's bytes stay in scratch.
     mftlib::platform::AlignedBuffer extensionScratch;
 };

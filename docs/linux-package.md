@@ -13,8 +13,8 @@ The Release library built by `scripts/build-linux.sh`, never the coverage build 
 no older build container, no static libstdc++. `scripts/check-linux-native.sh <library>` is the
 acceptance check. It fails unless the library is a 64-bit x86-64 ELF shared object, shows no
 `__gcov` symbol in `nm -D`, carries no RPATH or RUNPATH, and exports every cross-platform
-`MFTLibNative` entry point declared in the managed interop sources. The Windows-only imports
-live in `MFTLibNative.UsnJournal.cs`. The check prints the highest `GLIBC_` and `GLIBCXX_` symbol
+`MFTLibNative` entry point declared in the managed interop sources (skipping declarations
+marked `[WindowsOnlyLibraryImport]`). The check prints the highest `GLIBC_` and `GLIBCXX_` symbol
 version the library imports (`objdump -T`); those printed values are the floor the package README
 states. The current floors are glibc 2.33 and GLIBCXX_3.4.22, as this check prints them. Update the README
 sentence when the check prints different values.

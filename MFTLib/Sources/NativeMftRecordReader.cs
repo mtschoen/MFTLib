@@ -44,6 +44,18 @@ sealed unsafe class NativeMftRecordReader : IDisposable
         return Finish(MFTLibNative.OpenMftInlineReader(volumeHandle, out var info), info);
     }
 
+    /// <summary>
+    ///     Opens a reader that asks the mounted file system for each record, so its answers include changes NTFS has not
+    ///     written to disk. The volume handle must stay open until this is disposed.
+    /// </summary>
+    /// <exception cref="IOException">The handle is not a mounted NTFS volume; the message says why.</exception>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static NativeMftRecordReader OpenMounted(SafeHandle volumeHandle)
+    {
+        MFTLibNative.EnsureCompatibleNativeAbi();
+        return Finish(MFTLibNative.OpenMftFileRecordReader(volumeHandle, out var info), info);
+    }
+
     /// <summary>Opens a reader on an opened dump, which must stay open until this is disposed.</summary>
     /// <exception cref="IOException">The native open failed; the message says why.</exception>
     internal static NativeMftRecordReader Open(MftDumpInputHandle dumpInput)

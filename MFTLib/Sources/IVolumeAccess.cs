@@ -61,7 +61,7 @@ interface IVolumeAccess
 interface IFileNameLookup : IDisposable
 {
     /// <summary>
-    ///     Reads the name and parent a scan gives each requested file, using the volume's current MFT layout.
+    ///     Reads the name and parent a scan gives each requested file, from the file system's current copy of its record.
     ///     Requests are ascending by record number. A returned answer is the 8-byte parent file reference
     ///     followed by the name's UTF-16 units; answers reach the sink serially on the calling thread.
     /// </summary>

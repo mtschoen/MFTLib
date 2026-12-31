@@ -475,6 +475,7 @@ EXPORT void ResetTestState() {
             g_cancelCheckCountdownArmed = false;
             g_cancelCheckCountdown = 0;
 #ifdef _WIN32
+            SetFileRecordControlSource(nullptr);
             g_usnIoFailError = 0;
             g_usnIoFailCountdown = 0;
             g_usnIoHead = 0;

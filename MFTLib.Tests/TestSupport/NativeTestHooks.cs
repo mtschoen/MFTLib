@@ -101,6 +101,15 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetMountedValidDataLengthSource", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetMountedValidDataLengthSource(MountedValidDataLengthSource? source);
 
+    // Answers each control code a file record reader issues in place of the volume, returning zero or the error the call
+    // fails with; null (or NativeResetTestState) disarms. MountedMftFake owns the arming and keeps the delegate alive.
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate uint FileRecordControlSource(uint controlCode, IntPtr input, uint inputSize, IntPtr output,
+        uint outputSize, out uint returned);
+
+    [DllImport(LibraryName, EntryPoint = "SetFileRecordControlSource", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void NativeSetFileRecordControlSource(FileRecordControlSource? source);
+
     // How many volume reads went through the native bounce buffer since the last NativeResetTestState.
     [DllImport(LibraryName, EntryPoint = "GetBouncedVolumeReads", CallingConvention = CallingConvention.Cdecl)]
     internal static extern ulong NativeGetBouncedVolumeReads();
@@ -160,6 +169,9 @@ static partial class NativeTestHooks
 
     [DllImport(LibraryName, EntryPoint = "OpenMftInlineReader", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr NativeOpenMftInlineReaderRaw(IntPtr volumeHandle, IntPtr info);
+
+    [DllImport(LibraryName, EntryPoint = "OpenMftFileRecordReader", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr NativeOpenMftFileRecordReaderRaw(IntPtr volumeHandle, IntPtr info);
 
     [DllImport(LibraryName, EntryPoint = "ReadMftInlineContent", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeReadMftInlineContentRaw(IntPtr reader, IntPtr request, IntPtr result);

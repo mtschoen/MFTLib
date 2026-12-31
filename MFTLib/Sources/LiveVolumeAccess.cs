@@ -76,8 +76,10 @@ sealed class LiveVolumeAccess : IVolumeAccess
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // The reader snapshots the MFT runs and record count. Refresh both for each batch.
-            using var reader = _volume.OpenMftRecordReader();
+            // NTFS answers with its current copy of each record, so one handle stays right for a whole watch. A raw read
+            // would see only what is on disk: the old name of a file just relinked. The record count is a snapshot, so
+            // each batch opens a reader.
+            using var reader = _volume.OpenMountedRecordReader();
             reader.ReadFileNames(requests.Span, sink, cancellationToken);
         }
 
