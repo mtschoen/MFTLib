@@ -174,13 +174,13 @@ Little-endian throughout. Every region boundary is 4096-byte aligned.
 | Name entry table | after sequence region | `(entry capacity + 1) * 12`, rounded up to a page |
 | Bucket directory | after name entries | `bucket count * 4`, rounded up to a page |
 | Posting offsets | after buckets | `(entry capacity + 2) * 4`, rounded up to a page |
-| Posting rows | after posting offsets | `(slot capacity + link capacity) * 4`, rounded up to a page |
-| Delta heads | after posting rows | `bucket count * 4`, rounded up to a page |
+| Delta heads | after posting offsets | `bucket count * 4`, rounded up to a page |
 | Delta entries | after delta heads | `(delta capacity + 1) * 12`, rounded up to a page |
 | Name byte pool | after delta entries | `name pool capacity`, rounded up to a page |
 | Link rows | after name byte pool | `link capacity * 32`, rounded up to a page |
 | Link entries | after link rows | `link capacity * 16`, rounded up to a page |
 | Link buckets | after link entries | `link bucket count * 4`, rounded up to a page |
+| Posting rows | after link buckets | `(slot capacity + link capacity) * 4`, rounded up to a page |
 
 Entry zero is reserved. The header stores the entry capacity `E`, the number of allocatable
 entries excluding that reserved entry. The volume plan sets `E` from the slot capacity `S` (see Capacity), and a rescan
@@ -228,7 +228,7 @@ has no byte of them. The bucket count is the smallest power of two at least
 | 152 | open boot identity | u64 | The boot under which a watch has the block open for link changes; zero while none has |
 | 160 | link change in progress | u32 | Nonzero while one link add or remove is storing; an open rejects such a block |
 
-The format version is 16. The declared header ends at byte 164 within a
+The format version is 17. The declared header ends at byte 164 within a
 4096-byte header page; the root key text follows it. A version mismatch rejects the block as `WrongFormatVersion`
 before any later field is trusted: normal opens rebuild it, and cache-only opens decline the root and leave the block in
 place. A volume filename identifies its root, so unfiltered `cache` can report `Invalid (WrongFormatVersion)` for a
@@ -289,6 +289,14 @@ ever reads it back from disk. A block in the test-only memory store ([block stor
 flushes either. A cached block flushes, and so does a section the broker opened by name unless the request asked for delete-on-close. A
 [watch growth](watch-lifetime.md) publishes its replacement before the flush, so the file in the canonical slot stays
 incomplete until the background flush ends. The running index does not read the flag of the block it publishes.
+
+An incomplete block whose `L` is zero can be extended once to a final `L`. The operation extends the backing store,
+replaces the block's view, publishes the new capacity in the header and reconstructs the cached offsets. Record rows,
+sequence numbers, name entries, name buckets, posting offsets, delta storage, name bytes and the root key keep their
+byte offsets and contents. The link rows, entries and buckets start empty, and posting rows remain unused until completion.
+A final capacity of zero is a no-op. Extension requires a clear complete flag, zero link rows and free-link head, a zero
+link-change note and open-boot identity, and no link change in progress. Rejection changes nothing. A failed extend or
+remap leaves an incomplete block for the producer to dispose. The operation is single-writer and never sets the complete flag.
 
 The root row is a row index, not a producer-independent constant. Walk
 blocks assign the configured starting directory, which can be any directory and not
@@ -619,8 +627,14 @@ measured use is 2.7 to 15.2 bytes per slot.
 Delta capacity is `D = max(65536, ceil(S / 8))`: every journal name change consumes one delta entry, so the
 reservation follows the slots, and the figure is calibrated by measuring appends per day on a watched volume.
 
-Link capacity is `L = ceil(S / 5)` for an MFT block: a measured system volume had one extra name per five records. `S` and
+A new MFT block plan reserves `L = ceil(S / 5)`: a measured system volume had one extra name per five records. `S` and
 `L` together stay at or below 2147483647, so the plan lowers `L` when `S` nears its clamp. A walk block has `L` zero.
+Slot growth keeps the current `L` rather than increasing it with `S`.
+
+For a scan that starts with `L` zero and accepts `U` links, final link capacity is zero when `U` is zero, and otherwise
+`min(clamp, max(U + 4096, ceil(5 * U / 4)))`, evaluated in checked 64-bit unsigned arithmetic. The clamp is the capacity
+that fits beside `S` under the combined row limit. Every populated region before the link rows keeps its offset for every
+final `L`; the posting rows, which are built after link finalization, follow the link buckets.
 
 A producer that exhausts rows, name entries or name bytes sets the capacity-exhausted flag; a full delta never sets
 it, because a watch growth rebuilds the posting base, which empties the delta. A clear flag asks for no growth, even
@@ -674,7 +688,7 @@ applies that record on the replacement. No region ever shrinks:
   half of it is free afterwards, so the growth cannot recur at once. At its clamp a region that cannot double keeps
   its capacity while the referenced names leave room for one more name (an entry, or 511 pool bytes); only when the
   referenced names alone fill the clamped region is the refusal final.
-- Link rows: `L` doubles, or is planned when it was zero, up to what fits beside `S`. At that clamp the refusal is final.
+- Link rows: `L` doubles, or becomes 4096 when it was zero, up to what fits beside `S`. At that clamp the refusal is final.
 - Delta: `D` doubles on each delta growth until it reaches `S`, then stays; the rebuilt posting base empties the
   delta either way.
 

@@ -8,7 +8,7 @@ namespace MFTLib.Index;
 sealed unsafe partial class BlockFile
 {
     readonly long _postingOffsetRegionOffset;
-    readonly long _postingRowRegionOffset;
+    long _postingRowRegionOffset;
     readonly long _deltaHeadRegionOffset;
     readonly long _deltaEntryRegionOffset;
     uint _postingBaseNameCount;

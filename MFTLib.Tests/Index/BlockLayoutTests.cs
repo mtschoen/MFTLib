@@ -87,10 +87,33 @@ public class BlockLayoutTests
     public void NamePoolOffset_IsPageAlignedAfterRows()
     {
         // 100 rows * 32 bytes = 3200 -> 4096; 100 * 2-byte sequences -> 4096; 101 * 12-byte entries -> 4096;
-        // 1024 four-byte buckets -> 4096; 102 posting offsets -> 4096; 100 posting rows -> 4096;
+        // 1024 four-byte buckets -> 4096; 102 posting offsets -> 4096;
         // 1024 delta heads -> 4096; 11 * 12-byte delta entries -> 4096; plus the header page.
-        Assert.AreEqual(36864L, BlockLayout.NamePoolOffset(100, 100, 10, 0));
-        Assert.AreEqual(0L, BlockLayout.NamePoolOffset(100, 100, 10, 0) % BlockLayout.PageSize);
+        Assert.AreEqual(32768L, BlockLayout.NamePoolOffset(100, 100, 10));
+        Assert.AreEqual(0L, BlockLayout.NamePoolOffset(100, 100, 10) % BlockLayout.PageSize);
+    }
+
+    [TestMethod]
+    [DataRow(0u)]
+    [DataRow(1u)]
+    [DataRow(8192u)]
+    [DataRow(8193u)]
+    [DataRow(100_000u)]
+    public void LinkAndPostingRowRegions_FollowTheFixedNamePoolForEveryLinkCapacity(uint linkCapacity)
+    {
+        const uint slots = 1000;
+        const uint entries = 900;
+        const uint delta = 500;
+        const uint pool = 4096;
+        var linkOffset = BlockLayout.LinkRegionOffset(slots, entries, delta, pool);
+        var postingRowOffset = BlockLayout.PostingRowRegionOffset(slots, entries, delta, pool, linkCapacity);
+        var totalBytes = BlockLayout.TotalBlockBytes(slots, entries, delta, pool, linkCapacity);
+
+        Assert.AreEqual(0L, linkOffset % BlockLayout.PageSize);
+        Assert.AreEqual(linkOffset + LinkLayout.TotalBytes(linkCapacity), postingRowOffset);
+        Assert.AreEqual(0L, postingRowOffset % BlockLayout.PageSize);
+        Assert.AreEqual(postingRowOffset + BlockLayout.PostingRowRegionBytes(slots, linkCapacity), totalBytes);
+        Assert.AreEqual(0L, totalBytes % BlockLayout.PageSize);
     }
 
     [TestMethod]
@@ -108,15 +131,16 @@ public class BlockLayoutTests
             BlockLayout.PostingOffsetRegionOffset(slotCapacity, slotCapacity));
         Assert.AreEqual(BlockLayout.PostingOffsetRegionOffset(slotCapacity, slotCapacity) +
                         BlockLayout.PostingOffsetRegionBytes(slotCapacity),
-            BlockLayout.PostingRowRegionOffset(slotCapacity, slotCapacity));
-        Assert.AreEqual(BlockLayout.PostingRowRegionOffset(slotCapacity, slotCapacity) +
-                        BlockLayout.PostingRowRegionBytes(slotCapacity, 0),
-            BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity, 0));
-        Assert.AreEqual(BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity, 0) +
+            BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity));
+        Assert.AreEqual(BlockLayout.DeltaHeadRegionOffset(slotCapacity, slotCapacity) +
                         BlockLayout.DeltaHeadRegionBytes(slotCapacity),
-            BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity, 0));
-        Assert.AreEqual(BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity, 0) + BlockLayout.DeltaEntryRegionBytes(500),
-            BlockLayout.NamePoolOffset(slotCapacity, slotCapacity, 500, 0));
+            BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity));
+        Assert.AreEqual(BlockLayout.DeltaEntryRegionOffset(slotCapacity, slotCapacity) + BlockLayout.DeltaEntryRegionBytes(500),
+            BlockLayout.NamePoolOffset(slotCapacity, slotCapacity, 500));
+        var linkOffset = BlockLayout.LinkRegionOffset(slotCapacity, slotCapacity, 500, 4096);
+        Assert.AreEqual(BlockLayout.NamePoolOffset(slotCapacity, slotCapacity, 500) + BlockLayout.PageSize, linkOffset);
+        Assert.AreEqual(linkOffset + LinkLayout.TotalBytes(200),
+            BlockLayout.PostingRowRegionOffset(slotCapacity, slotCapacity, 500, 4096, 200));
     }
 
     [TestMethod]
@@ -217,7 +241,7 @@ public class BlockLayoutTests
     {
         var total = BlockLayout.TotalBlockBytes(100, 100, BlockLayout.ComputeDeltaCapacity(100), 1000, 0);
         Assert.AreEqual(0L, total % BlockLayout.PageSize);
-        Assert.IsGreaterThanOrEqualTo(BlockLayout.NamePoolOffset(100, 100, BlockLayout.ComputeDeltaCapacity(100), 0) + 1000, total);
+        Assert.IsGreaterThanOrEqualTo(BlockLayout.NamePoolOffset(100, 100, BlockLayout.ComputeDeltaCapacity(100)) + 1000, total);
     }
 
     [TestMethod]

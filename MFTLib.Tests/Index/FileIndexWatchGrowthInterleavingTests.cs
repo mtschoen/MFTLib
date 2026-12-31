@@ -273,7 +273,8 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
 
         Assert.HasCount(1, fixture.GrowthLines);
         Assert.AreEqual(5000L, fixture.Block.Header.UsnNextUsn);
-        Assert.AreEqual(BlockLayout.PlanCapacities(101, SmallCapacities), WatchGrowthPlan.CapacitiesOf(fixture.Block));
+        Assert.AreEqual(BlockLayout.PlanCapacities(101, SmallCapacities) with { LinkCapacity = SmallCapacities.LinkCapacity },
+            WatchGrowthPlan.CapacitiesOf(fixture.Block));
     }
 
     /// <summary>
@@ -316,7 +317,9 @@ public sealed class FileIndexWatchGrowthInterleavingTests : IndexTreeTestBase
         await using var reopened = await OpenAsync();
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Index.Status.Block!.Origin);
-        var expected = grown ? BlockLayout.PlanCapacities(101, SmallCapacities) : SmallCapacities;
+        var expected = grown
+            ? BlockLayout.PlanCapacities(101, SmallCapacities) with { LinkCapacity = SmallCapacities.LinkCapacity }
+            : SmallCapacities;
         Assert.AreEqual(expected, WatchGrowthPlan.CapacitiesOf(reopened.Block));
         Assert.Contains(reopened.Block.Header.UsnNextUsn, new[] { 4200L, 5000L });
         Assert.IsEmpty(CacheFiles("*.growing-*"));

@@ -25,6 +25,8 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
     /// <summary>Decides whether mapping the existing block at the path fails, and with what.</summary>
     public Func<string, Exception?>? FailOpenMapping { get; set; }
 
+    public Func<string, long, Exception?>? FailExtendMapping { get; set; }
+
     /// <summary>Observes a successfully opened mapping without taking its ownership.</summary>
     public Action<MemoryMappedViewAccessor>? MappingOpened { get; set; }
 
@@ -81,6 +83,11 @@ sealed class FaultingBlockStore(BlockStore inner) : BlockStore
             throw;
         }
     }
+
+    internal override BlockMappingParts ExtendMapping(BlockMappingParts current, string path, long length) =>
+        FailExtendMapping?.Invoke(path, length) is { } failure
+            ? throw failure
+            : inner.ExtendMapping(current, path, length);
 
     internal override void Move(string source, string destination)
     {

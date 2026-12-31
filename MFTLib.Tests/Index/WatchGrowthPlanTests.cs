@@ -40,7 +40,7 @@ public sealed class WatchGrowthPlanTests
     {
         var planned = Capacities(Small, WriteRefusal.Slots, rowCount: 64, recordNumber: 200);
 
-        Assert.AreEqual(BlockLayout.PlanCapacities(201, default), planned);
+        Assert.AreEqual(BlockLayout.PlanCapacities(201, default) with { LinkCapacity = 0 }, planned);
         Assert.IsGreaterThan(200u, planned.SlotCapacity);
     }
 
@@ -123,6 +123,21 @@ public sealed class WatchGrowthPlanTests
         Assert.AreEqual(Small with { DeltaCapacity = 64 }, twice);
         Assert.AreEqual(64u, capped.DeltaCapacity);
         Assert.AreEqual(65536u, stays.DeltaCapacity);
+    }
+
+    [TestMethod]
+    public void Links_GrowFromZeroTo4096ThenDouble_AndSlotGrowthDoesNotInflateThem()
+    {
+        var zeroLinkSlotGrowth = Capacities(Small, WriteRefusal.Slots, rowCount: 64, recordNumber: 200);
+        Assert.AreEqual(0u, zeroLinkSlotGrowth.LinkCapacity);
+
+        var grown = Capacities(Small, WriteRefusal.Links);
+        Assert.AreEqual(4096u, grown.LinkCapacity);
+        Assert.AreEqual(8192u, Capacities(grown, WriteRefusal.Links).LinkCapacity);
+
+        var slotGrowth = Capacities(grown, WriteRefusal.Slots, rowCount: 64, recordNumber: 200);
+        Assert.AreEqual(grown.LinkCapacity, slotGrowth.LinkCapacity);
+        Assert.IsLessThan(LinkLayout.ComputeLinkCapacity(slotGrowth.SlotCapacity), slotGrowth.LinkCapacity);
     }
 
     [TestMethod]

@@ -19,8 +19,8 @@ namespace MFTLib.Index;
 sealed unsafe partial class BlockFile : IDisposable
 {
     /// <summary>What keeps the mapping alive: the memory-mapped file, or a memory store's lease on its section.</summary>
-    readonly IDisposable _mappingOwner;
-    readonly MemoryMappedViewAccessor _view;
+    IDisposable _mappingOwner;
+    MemoryMappedViewAccessor _view;
 
     /// <summary>
     ///     The file under the mapping, closed by <see cref="_mappingOwner" />. Null for a block in a memory store and for
@@ -106,13 +106,13 @@ sealed unsafe partial class BlockFile : IDisposable
         _nameEntryRegionOffset = BlockLayout.NameEntryRegionOffset(layout.SlotCapacity);
         _bucketRegionOffset = BlockLayout.BucketRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
         _postingOffsetRegionOffset = BlockLayout.PostingOffsetRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
-        _postingRowRegionOffset = BlockLayout.PostingRowRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
-        _deltaHeadRegionOffset = BlockLayout.DeltaHeadRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.LinkCapacity);
-        _deltaEntryRegionOffset = BlockLayout.DeltaEntryRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.LinkCapacity);
-        _namePoolOffset = BlockLayout.NamePoolOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity,
-            layout.LinkCapacity);
-        _linkRowRegionOffset = BlockLayout.LinkRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity,
+        _postingRowRegionOffset = BlockLayout.PostingRowRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity,
             layout.DeltaCapacity, layout.NamePoolCapacity, layout.LinkCapacity);
+        _deltaHeadRegionOffset = BlockLayout.DeltaHeadRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
+        _deltaEntryRegionOffset = BlockLayout.DeltaEntryRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity);
+        _namePoolOffset = BlockLayout.NamePoolOffset(layout.SlotCapacity, layout.NameEntryCapacity, layout.DeltaCapacity);
+        _linkRowRegionOffset = BlockLayout.LinkRegionOffset(layout.SlotCapacity, layout.NameEntryCapacity,
+            layout.DeltaCapacity, layout.NamePoolCapacity);
         _linkEntryRegionOffset = _linkRowRegionOffset + LinkLayout.RowRegionBytes(layout.LinkCapacity);
         _linkBucketRegionOffset = _linkEntryRegionOffset + LinkLayout.EntryRegionBytes(layout.LinkCapacity);
         AdoptLinkCursors(layout);
@@ -135,10 +135,10 @@ sealed unsafe partial class BlockFile : IDisposable
     public string Path { get; private set; }
 
     /// <summary>
-    ///     Gets the fixed mapped-file length in bytes, including the header, rows, sequence
+    ///     Gets the current mapped-file length in bytes, including the header, rows, sequence
     ///     numbers, name entries, hash buckets, posting regions, name byte pool and link region.
     /// </summary>
-    public long Length { get; }
+    public long Length { get; private set; }
 
     /// <summary>
     ///     Takes one writer access, or reports that disposal has begun and the view is on its way

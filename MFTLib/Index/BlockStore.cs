@@ -57,6 +57,17 @@ abstract class BlockStore
     /// <summary>Maps the first <paramref name="length" /> bytes of the existing block at <paramref name="path" />.</summary>
     internal abstract BlockMappingParts OpenMapping(string path, long length);
 
+    /// <summary>Extends a mapped block and returns a view of its full new length.</summary>
+    internal virtual BlockMappingParts ExtendMapping(BlockMappingParts current, string path, long length)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            stream.SetLength(length);
+        }
+
+        return OpenMapping(path, length);
+    }
+
     /// <summary>Renames a block; an existing destination is refused with <see cref="IOException" />.</summary>
     internal abstract void Move(string source, string destination);
 
@@ -99,10 +110,14 @@ abstract class BlockStore
 }
 
 /// <summary>
-///     A block's mapping owner (released when the block is disposed), its view over the whole block, and the file under
-///     it, which the owner closes; null for a store that keeps its blocks in memory.
+///     A block's mapping owner (released when the block is disposed), its view over the whole block, the file under
+///     it, which the owner closes (null for a store that keeps its blocks in memory), and whether an extended mapping
+///     still depends on the previous mapping owner staying alive.
 /// </summary>
-readonly record struct BlockMappingParts(IDisposable Owner, MemoryMappedViewAccessor View, SafeFileHandle? File = null);
+readonly record struct BlockMappingParts(IDisposable Owner, MemoryMappedViewAccessor View, SafeFileHandle? File = null)
+{
+    internal bool RetainsPreviousOwner { get; init; }
+}
 
 /// <summary>One listed store entry: its full path, length and last write time.</summary>
 readonly record struct BlockStoreEntry(string Path, long Length, DateTime LastWriteTimeUtc);

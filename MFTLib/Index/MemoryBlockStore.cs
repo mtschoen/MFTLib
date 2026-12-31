@@ -1,5 +1,6 @@
 using System.IO.Enumeration;
 using System.IO.MemoryMappedFiles;
+using Microsoft.Win32.SafeHandles;
 
 namespace MFTLib.Index;
 
@@ -61,6 +62,14 @@ sealed class MemoryBlockStore(TimeProvider clock) : BlockStore, IDisposable
         }
     }
 
+    internal SafeMemoryMappedFileHandle? TryGetSectionHandle(string path)
+    {
+        lock (_gate)
+        {
+            return _entries.TryGetValue(path, out var entry) ? entry.Section?.File.SafeMemoryMappedFileHandle : null;
+        }
+    }
+
     internal override BlockMappingParts CreateMapping(string path, long length, bool deleteOnClose)
     {
         var section = new Section(MemoryMappedFile.CreateNew(null, length), length);
@@ -107,6 +116,46 @@ sealed class MemoryBlockStore(TimeProvider clock) : BlockStore, IDisposable
         {
             Release(section);
             throw;
+        }
+    }
+
+    internal override BlockMappingParts ExtendMapping(BlockMappingParts current, string path, long length)
+    {
+        var source = ((Lease)current.Owner).Section;
+        bool deleteOnClose;
+        lock (_gate)
+        {
+            deleteOnClose = !_entries.TryGetValue(path, out var entry) || !ReferenceEquals(entry.Section, source);
+        }
+
+        var replacement = CreateMapping(path, length, deleteOnClose);
+        try
+        {
+            Copy(source.File, replacement.View, source.Length);
+            return replacement;
+        }
+        catch
+        {
+            replacement.View.Dispose();
+            replacement.Owner.Dispose();
+            if (!deleteOnClose)
+            {
+                Delete(path);
+            }
+
+            throw;
+        }
+    }
+
+    static void Copy(MemoryMappedFile source, MemoryMappedViewAccessor target, long length)
+    {
+        using var input = source.CreateViewAccessor(0, length, MemoryMappedFileAccess.Read);
+        var buffer = new byte[1024 * 1024];
+        for (long offset = 0; offset < length; offset += buffer.Length)
+        {
+            var count = (int)Math.Min(buffer.Length, length - offset);
+            input.ReadArray(offset, buffer, 0, count);
+            target.WriteArray(offset, buffer, 0, count);
         }
     }
 
@@ -302,6 +351,7 @@ sealed class MemoryBlockStore(TimeProvider clock) : BlockStore, IDisposable
     /// <summary>A mapping's reference on its section, released once when the block is disposed.</summary>
     sealed class Lease(MemoryBlockStore store, Section section) : IDisposable
     {
+        internal Section Section => section;
         int _released;
 
         public void Dispose()

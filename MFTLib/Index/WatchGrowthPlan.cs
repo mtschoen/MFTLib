@@ -79,7 +79,7 @@ static class WatchGrowthPlan
                 $"Record {recordNumber} lies past the largest slot region a block can plan ({BlockLayout.MaximumEstimatedRowCount} rows)."));
         }
 
-        var planned = BlockLayout.PlanCapacities((uint)required, current);
+        var planned = BlockLayout.PlanCapacities((uint)required, current) with { LinkCapacity = current.LinkCapacity };
         if (planned.LinkCapacity > LinkLayout.LargestCapacityBeside(planned.SlotCapacity))
         {
             throw new InvalidOperationException(FormattableString.Invariant(

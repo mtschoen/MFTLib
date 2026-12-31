@@ -10,17 +10,17 @@ namespace MFTLib.Index;
 /// </summary>
 sealed unsafe partial class BlockFile
 {
-    readonly long _linkRowRegionOffset;
-    readonly long _linkEntryRegionOffset;
-    readonly long _linkBucketRegionOffset;
+    long _linkRowRegionOffset;
+    long _linkEntryRegionOffset;
+    long _linkBucketRegionOffset;
     uint _linkRowCount;
     uint _freeLinkRow;
 
     /// <summary>Link row capacity from the validated layout; zero for a block with no link region.</summary>
-    internal uint LinkCapacity { get; }
+    internal uint LinkCapacity { get; private set; }
 
     /// <summary>Link bucket heads, derived from <see cref="LinkCapacity" />.</summary>
-    internal uint LinkBucketCount { get; }
+    internal uint LinkBucketCount { get; private set; }
 
     /// <summary>Highest used link row plus one, removed rows included, as this block's writers have published it.</summary>
     internal uint LinkRowCount => Volatile.Read(ref _linkRowCount);

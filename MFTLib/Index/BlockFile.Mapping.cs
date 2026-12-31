@@ -2,7 +2,7 @@ using System.IO.MemoryMappedFiles;
 
 namespace MFTLib.Index;
 
-sealed partial class BlockFile
+sealed unsafe partial class BlockFile
 {
     /// <summary>
     ///     Creates and maps a new empty block whose layout is sized from <paramref name="options" />.
@@ -16,6 +16,81 @@ sealed partial class BlockFile
             options.NamePoolCapacity, options.LinkCapacity);
         return BuildAndInitialize(options, length,
             options.Store.CreateMapping(options.Path, length, options.DeleteOnClose));
+    }
+
+    /// <summary>Adds the link regions to an incomplete block that has no link rows yet.</summary>
+    internal void ExtendLinkCapacity(uint finalLinkCapacity)
+    {
+        using var access = TakeAccess();
+        ref var header = ref Header;
+        if (LinkCapacity != 0 || header.IsComplete || header.LinkRowCount != 0 || header.FreeLinkRow != 0 ||
+            header.LinkChangeNote != 0 || header.OpenBootIdentity != 0 || header.LinkChangeInProgress != 0)
+        {
+            throw new InvalidOperationException("Only an incomplete block with no link rows or link change state can be extended.");
+        }
+
+        if (finalLinkCapacity == 0)
+        {
+            return;
+        }
+
+        if (finalLinkCapacity > LinkLayout.LargestCapacityBeside(SlotCapacity))
+        {
+            throw new InvalidOperationException($"Link capacity {finalLinkCapacity} does not fit beside {SlotCapacity} record slots.");
+        }
+
+        var length = BlockLayout.TotalBlockBytes(SlotCapacity, NameEntryCapacity, DeltaCapacity, NamePoolCapacity,
+            finalLinkCapacity);
+        var replacement = Store.ExtendMapping(new BlockMappingParts(_mappingOwner, _view, _file), Path, length);
+        byte* pointer = null;
+        try
+        {
+            replacement.View.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+        }
+        catch
+        {
+            replacement.View.Dispose();
+            replacement.Owner.Dispose();
+            throw;
+        }
+
+        if (_base is not null)
+        {
+            _view.SafeMemoryMappedViewHandle.ReleasePointer();
+            _base = null;
+        }
+
+        ReleaseView();
+        var previousOwner = _mappingOwner;
+        _mappingOwner = replacement.RetainsPreviousOwner
+            ? new MappingOwners(previousOwner, replacement.Owner)
+            : replacement.Owner;
+        _view = replacement.View;
+        Length = length;
+        _base = pointer;
+        LinkCapacity = finalLinkCapacity;
+        LinkBucketCount = LinkLayout.ComputeBucketCount(finalLinkCapacity);
+        _postingRowRegionOffset = BlockLayout.PostingRowRegionOffset(SlotCapacity, NameEntryCapacity, DeltaCapacity,
+            NamePoolCapacity, finalLinkCapacity);
+        _linkRowRegionOffset = BlockLayout.LinkRegionOffset(SlotCapacity, NameEntryCapacity, DeltaCapacity,
+            NamePoolCapacity);
+        _linkEntryRegionOffset = _linkRowRegionOffset + LinkLayout.RowRegionBytes(finalLinkCapacity);
+        _linkBucketRegionOffset = _linkEntryRegionOffset + LinkLayout.EntryRegionBytes(finalLinkCapacity);
+        header = ref Header;
+        header.LinkCapacity = finalLinkCapacity;
+        if (!replacement.RetainsPreviousOwner)
+        {
+            previousOwner.Dispose();
+        }
+    }
+
+    sealed class MappingOwners(IDisposable first, IDisposable second) : IDisposable
+    {
+        public void Dispose()
+        {
+            second.Dispose();
+            first.Dispose();
+        }
     }
 
     static BlockHeader InitialHeader(BlockFileCreateOptions options)

@@ -34,7 +34,7 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
 
         CollectionAssert.AreEqual(new[] { "before.txt", "far.txt", "after.txt" },
             changes.Select(change => change.Entry.Name).ToArray());
-        var planned = BlockLayout.PlanCapacities(101, SmallCapacities);
+        var planned = BlockLayout.PlanCapacities(101, SmallCapacities) with { LinkCapacity = SmallCapacities.LinkCapacity };
         Assert.AreEqual(planned, WatchGrowthPlan.CapacitiesOf(fixture.Block));
         Assert.AreEqual(5000L, fixture.Block.Header.UsnNextUsn);
         Assert.IsFalse(fixture.Block.Header.IsCapacityExhausted);
@@ -286,7 +286,8 @@ public sealed class FileIndexWatchGrowthTests : IndexTreeTestBase
         Assert.HasCount(1, changes);
         Assert.IsTrue(fixture.Block.DeletesOnClose);
         Assert.AreNotEqual(before, fixture.Block.Path);
-        Assert.AreEqual(BlockLayout.PlanCapacities(101, SmallCapacities), WatchGrowthPlan.CapacitiesOf(fixture.Block));
+        Assert.AreEqual(BlockLayout.PlanCapacities(101, SmallCapacities) with { LinkCapacity = SmallCapacities.LinkCapacity },
+            WatchGrowthPlan.CapacitiesOf(fixture.Block));
     }
 
     /// <summary>

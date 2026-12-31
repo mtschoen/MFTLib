@@ -27,7 +27,7 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
     const uint EvilRow = 6;
 
     static readonly long SequenceRegionOffset = BlockLayout.SequenceRegionOffset(SlotCapacity);
-    static readonly long NamePoolOffset = BlockLayout.NamePoolOffset(SlotCapacity, SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity), 0);
+    static readonly long NamePoolOffset = BlockLayout.NamePoolOffset(SlotCapacity, SlotCapacity, BlockLayout.ComputeDeltaCapacity(SlotCapacity));
 
     TempDirectory _directory = null!;
     string _sectionName = null!;

@@ -15,7 +15,7 @@ static class BlockLayout
     public const uint Magic = 0x58494C4D;
 
     /// <summary>A mismatch means discard the block and rescan. There is no migration path.</summary>
-    public const uint FormatVersion = 16;
+    public const uint FormatVersion = 17;
 
     /// <summary>Alignment, in bytes, of each on-disk block region.</summary>
     public const int PageSize = 4096;
@@ -333,22 +333,16 @@ static class BlockLayout
         return AlignUp(((long)entryCapacity + 2) * PostingWordBytes, PageSize);
     }
 
-    /// <summary>Gets the byte offset of the posting rows, which follow the posting offsets.</summary>
-    internal static long PostingRowRegionOffset(uint slotCapacity, uint entryCapacity)
-    {
-        return PostingOffsetRegionOffset(slotCapacity, entryCapacity) + PostingOffsetRegionBytes(entryCapacity);
-    }
-
     /// <summary>Gets the page-aligned length of the posting rows: at most one row index per slot and per link row.</summary>
     internal static long PostingRowRegionBytes(uint slotCapacity, uint linkCapacity)
     {
         return AlignUp(((long)slotCapacity + linkCapacity) * PostingWordBytes, PageSize);
     }
 
-    /// <summary>Gets the byte offset of the delta heads, which follow the posting rows.</summary>
-    internal static long DeltaHeadRegionOffset(uint slotCapacity, uint entryCapacity, uint linkCapacity)
+    /// <summary>Gets the byte offset of the delta heads, which follow the posting offsets.</summary>
+    internal static long DeltaHeadRegionOffset(uint slotCapacity, uint entryCapacity)
     {
-        return PostingRowRegionOffset(slotCapacity, entryCapacity) + PostingRowRegionBytes(slotCapacity, linkCapacity);
+        return PostingOffsetRegionOffset(slotCapacity, entryCapacity) + PostingOffsetRegionBytes(entryCapacity);
     }
 
     /// <summary>Gets the page-aligned length of the delta heads, one per name bucket.</summary>
@@ -358,9 +352,9 @@ static class BlockLayout
     }
 
     /// <summary>Gets the byte offset of the delta entries, which follow the delta heads.</summary>
-    internal static long DeltaEntryRegionOffset(uint slotCapacity, uint entryCapacity, uint linkCapacity)
+    internal static long DeltaEntryRegionOffset(uint slotCapacity, uint entryCapacity)
     {
-        return DeltaHeadRegionOffset(slotCapacity, entryCapacity, linkCapacity) + DeltaHeadRegionBytes(entryCapacity);
+        return DeltaHeadRegionOffset(slotCapacity, entryCapacity) + DeltaHeadRegionBytes(entryCapacity);
     }
 
     /// <summary>Gets the page-aligned length of the delta entries, including reserved entry zero.</summary>
@@ -373,19 +367,25 @@ static class BlockLayout
     /// <param name="slotCapacity">Number of rows allocated in the block.</param>
     /// <param name="entryCapacity">Number of allocatable name entries.</param>
     /// <param name="deltaCapacity">Number of allocatable delta entries.</param>
-    /// <param name="linkCapacity">Number of link rows allocated in the block, which the posting rows also cover.</param>
     /// <returns>Byte offset from the beginning of the file.</returns>
-    public static long NamePoolOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity, uint linkCapacity)
+    public static long NamePoolOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity)
     {
-        return DeltaEntryRegionOffset(slotCapacity, entryCapacity, linkCapacity) + DeltaEntryRegionBytes(deltaCapacity);
+        return DeltaEntryRegionOffset(slotCapacity, entryCapacity) + DeltaEntryRegionBytes(deltaCapacity);
     }
 
     /// <summary>Gets the byte offset of the link region, which follows the name byte pool.</summary>
     internal static long LinkRegionOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity,
+        uint namePoolCapacity)
+    {
+        return NamePoolOffset(slotCapacity, entryCapacity, deltaCapacity) + AlignUp(namePoolCapacity, PageSize);
+    }
+
+    /// <summary>Gets the byte offset of the posting rows, which follow the link buckets.</summary>
+    internal static long PostingRowRegionOffset(uint slotCapacity, uint entryCapacity, uint deltaCapacity,
         uint namePoolCapacity, uint linkCapacity)
     {
-        return NamePoolOffset(slotCapacity, entryCapacity, deltaCapacity, linkCapacity) +
-               AlignUp(namePoolCapacity, PageSize);
+        return LinkRegionOffset(slotCapacity, entryCapacity, deltaCapacity, namePoolCapacity) +
+               LinkLayout.TotalBytes(linkCapacity);
     }
 
     /// <summary>Gets the total page-aligned block-file length required for the supplied capacities.</summary>
@@ -398,7 +398,7 @@ static class BlockLayout
     public static long TotalBlockBytes(uint slotCapacity, uint entryCapacity, uint deltaCapacity, uint namePoolCapacity,
         uint linkCapacity)
     {
-        return LinkRegionOffset(slotCapacity, entryCapacity, deltaCapacity, namePoolCapacity, linkCapacity) +
-               LinkLayout.TotalBytes(linkCapacity);
+        return PostingRowRegionOffset(slotCapacity, entryCapacity, deltaCapacity, namePoolCapacity, linkCapacity) +
+               PostingRowRegionBytes(slotCapacity, linkCapacity);
     }
 }

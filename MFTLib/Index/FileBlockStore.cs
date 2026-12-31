@@ -86,6 +86,13 @@ sealed class FileBlockStore : BlockStore
         return new BlockMappingParts(mappedFile, view, file);
     }
 
+    internal override BlockMappingParts ExtendMapping(BlockMappingParts current, string path, long length)
+    {
+        var file = current.File ?? throw new NotSupportedException("A section opened by name has no file handle to extend.");
+        var (mappedFile, view) = FileMapping.Extend(file, length);
+        return new BlockMappingParts(mappedFile, view) { RetainsPreviousOwner = true };
+    }
+
     internal override void Move(string source, string destination) => File.Move(source, destination);
 
     internal override void Delete(string path) => File.Delete(path);

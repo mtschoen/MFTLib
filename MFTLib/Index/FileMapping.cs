@@ -14,6 +14,28 @@ static class FileMapping
         string path, FileMode fileMode, long mappingCapacity, long viewLength, FileOptions fileOptions) =>
         Map(OpenStream(path, fileMode, fileOptions), sectionName: null, mappingCapacity, viewLength);
 
+    internal static (MemoryMappedFile MappedFile, MemoryMappedViewAccessor View) Extend(SafeFileHandle file, long length)
+    {
+        var (mappedFile, view, _) = Map(OpenExtendedStream(file, length), sectionName: null, mappingCapacity: length,
+            viewLength: length);
+        return (mappedFile, view);
+    }
+
+    static FileStream OpenExtendedStream(SafeFileHandle file, long length)
+    {
+        var stream = new FileStream(file, FileAccess.ReadWrite, 4096, isAsync: false);
+        try
+        {
+            stream.SetLength(length);
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
     internal static FileStream OpenStream(string path, FileMode fileMode, FileOptions fileOptions) =>
         new(path, fileMode, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 4096, options: fileOptions);

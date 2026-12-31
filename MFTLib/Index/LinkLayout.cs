@@ -44,6 +44,24 @@ static class LinkLayout
         return (uint)(((ulong)slotCapacity + SlotsPerLinkRow - 1) / SlotsPerLinkRow);
     }
 
+    const uint MinimumWatchGrowthCapacity = 4096;
+
+    /// <summary>Plans accepted scan links plus 4,096 free rows or 25 percent, whichever is larger.</summary>
+    internal static uint PlanScanCapacity(uint used, uint slotCapacity)
+    {
+        if (used == 0)
+        {
+            return 0;
+        }
+
+        checked
+        {
+            var proportional = (5UL * used + 3) / 4;
+            var wanted = Math.Max((ulong)used + MinimumWatchGrowthCapacity, proportional);
+            return (uint)Math.Min(wanted, LargestCapacityBeside(slotCapacity));
+        }
+    }
+
     /// <summary>The most link rows a block of <paramref name="slotCapacity" /> slots can have beside its record rows.</summary>
     internal static uint LargestCapacityBeside(uint slotCapacity)
     {
@@ -53,7 +71,7 @@ static class LinkLayout
     /// <summary>Doubles a link capacity, or plans one for a block that has none, clamped beside the record rows.</summary>
     internal static uint GrowCapacity(uint linkCapacity, uint slotCapacity)
     {
-        var wanted = linkCapacity == 0 ? ComputeLinkCapacity(slotCapacity) : linkCapacity * 2UL;
+        var wanted = linkCapacity == 0 ? MinimumWatchGrowthCapacity : linkCapacity * 2UL;
         return (uint)Math.Min(wanted, LargestCapacityBeside(slotCapacity));
     }
 

@@ -237,7 +237,7 @@ public class BlockHeaderTests
     }
 
     [TestMethod]
-    public void FormatVersion_IsSixteen()
+    public void FormatVersion_IsSeventeen()
     {
         using var builder = new SyntheticBlockBuilder();
         builder.AddRoot();
@@ -245,7 +245,7 @@ public class BlockHeaderTests
         using var block = builder.OpenForReading(out var validation);
         Assert.IsNull(validation);
         Assert.IsNotNull(block);
-        Assert.AreEqual(16u, block.Header.FormatVersion);
+        Assert.AreEqual(17u, block.Header.FormatVersion);
     }
 
     [TestMethod]
