@@ -12,7 +12,7 @@ public partial class BenchmarkRunner
     const int CatchUpBatchSize = 512;
     const uint CatchUpRootRow = 5;
     const uint CatchUpFirstFile = 6;
-    static readonly UsnJournalCursor CatchUpStart = new(7, 4096);
+    internal static readonly UsnJournalCursor CatchUpStart = new(7, 4096);
     static readonly VolumeKey CatchUpVolume = new('T');
     static readonly DateTime CatchUpTimestamp = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
 
@@ -108,7 +108,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    static void RequireCatchUpSuccess(RootOperationResult result)
+    internal static void RequireCatchUpSuccess(RootOperationResult result)
     {
         if (result.Outcome != RootOperationOutcome.Succeeded)
         {
@@ -116,7 +116,7 @@ public partial class BenchmarkRunner
         }
     }
 
-    static MftRecord[] MakeCatchUpScan(int count)
+    internal static MftRecord[] MakeCatchUpScan(int count)
     {
         var records = new MftRecord[count + 1];
         records[0] = new MftRecord(CatchUpRootRow, CatchUpRootRow,
@@ -129,7 +129,7 @@ public partial class BenchmarkRunner
         return records;
     }
 
-    static (UsnJournalEntry[] Entries, UsnJournalCursor Cursor)[] MakeCatchUpBatches(int count) =>
+    internal static (UsnJournalEntry[] Entries, UsnJournalCursor Cursor)[] MakeCatchUpBatches(int count) =>
         [.. Enumerable.Range(0, count).Chunk(CatchUpBatchSize).Select(batch =>
             (batch.Select(CreateCatchUpEntry).ToArray(),
                 CatchUpStart with { NextUsn = CatchUpStart.NextUsn + batch[^1] + 1 }))];
@@ -148,7 +148,7 @@ public partial class BenchmarkRunner
 
     static string CatchUpName(long record) => string.Create(CultureInfo.InvariantCulture, $"surviving-{record:D7}.txt");
 
-    sealed record CatchUpVolumeAccess(MftRecord[] Records,
+    internal sealed record CatchUpVolumeAccess(MftRecord[] Records,
         (UsnJournalEntry[] Entries, UsnJournalCursor Cursor)[] Batches, UsnJournalCursor Tip) : IVolumeAccess
     {
         public UsnJournalCursor QueryCursor(VolumeKey volume) => Tip;
@@ -189,8 +189,8 @@ public partial class BenchmarkRunner
 
         internal void Verify(FileIndex index)
         {
-            var block = index.CurrentBlock?.Block ??
-                throw new InvalidOperationException("The synthetic watch has no published index block.");
+            var block = (index.CurrentBlock ??
+                throw new InvalidOperationException("The synthetic watch has no published index block.")).Block;
             if (new UsnJournalCursor(block.Header.UsnJournalIdentifier, block.Header.UsnNextUsn) != Tip)
             {
                 throw new InvalidOperationException("The synthetic watch did not apply through its tip.");

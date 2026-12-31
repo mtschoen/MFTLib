@@ -46,7 +46,7 @@ internal sealed partial class ScanBlock(ScanContext context, CanonicalCacheSlot 
     internal int ConsecutiveLostCatchUpsLocked => _consecutiveLostCatchUps;
 
     /// <summary>Whether a live watch proved that the published block's journal cursor is lost.</summary>
-    internal bool HasProvenLiveWatchLossLocked => _published is { HasProvenLiveWatchLoss: true };
+    internal bool HasProvenLiveWatchLossLocked => _published.GetValueOrDefault().HasProvenLiveWatchLoss;
 
     /// <summary>
     ///     This volume's MFT-backed block, or null when it has none. The caller holds

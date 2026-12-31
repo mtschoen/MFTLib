@@ -101,10 +101,10 @@ internal sealed partial class ScanWatch
     {
         void Deliver(IReadOnlyList<ScanBlock.RoutedChanges> routed)
         {
-            Context.Hooks.WatchPumpStep?.Invoke();
+            PulseWatchPumpStep();
             Context.Hooks.BeforeWatchChanged?.Invoke();
             DeliverChanges(routed, instance);
-            Context.Hooks.WatchPumpStep?.Invoke();
+            PulseWatchPumpStep();
         }
 
         ScanBlock.JournalApplication application;
@@ -147,11 +147,8 @@ internal sealed partial class ScanWatch
         bool first;
         lock (Context.StateLock)
         {
-            if (!ReferenceEquals(Current, instance) && instance.State != WatchInstanceState.Retiring)
-            {
-                return;
-            }
-
+            // DeliverChanges runs only on a published instance's pump before CompleteInstanceDrain,
+            // so the instance is always either Current or Retiring.
             first = _watchRequests.RecordSubscriberFaultLocked(view, instance, exception);
             if (first)
             {
@@ -185,9 +182,9 @@ internal sealed partial class ScanWatch
             NoteChangeLocked();
         }
 
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
         RaiseChanges();
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
     }
 
     void CompleteWatchCatchUp(WatchInstance instance)
@@ -206,9 +203,9 @@ internal sealed partial class ScanWatch
             }
         }
 
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
         RaiseChanges();
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
     }
 
     /// <summary>
@@ -304,13 +301,15 @@ internal sealed partial class ScanWatch
             return;
         }
 
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
         WatchCatchUpSlot.ReleaseFault(faultedWaiter, fault.Exception);
         RaiseChanges();
-        Context.Hooks.WatchPumpStep?.Invoke();
+        PulseWatchPumpStep();
         if (recovery is not null)
         {
             _watchRecovery.Start(recovery);
         }
     }
+
+    void PulseWatchPumpStep() => Context.Hooks.WatchPumpStep?.Invoke();
 }

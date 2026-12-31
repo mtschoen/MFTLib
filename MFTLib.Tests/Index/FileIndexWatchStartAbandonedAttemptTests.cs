@@ -32,6 +32,7 @@ public sealed class FileIndexWatchStartAbandonedAttemptTests
 
         production.Release();
         await EndOfAsync(attempt);
+        Assert.ThrowsExactly<InvalidOperationException>(() => harness.Index.PendingStartAttemptForTest());
         await harness.Clock.WaitForPauseAsync(Token);
 
         Assert.AreEqual(WatchState.Recovering, harness.RootFor('T').Watch.State, "the paused recovery kept its ticket");

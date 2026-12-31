@@ -103,9 +103,12 @@ public partial class BenchmarkRunner
         log(Phase("Native fixup", fixup, total));
         log(Phase("Native parse", parse, total));
         log(Phase("Native total", total, total));
-        log($"  Bound: {(io > fixup + parse ? "the read (I/O) stage dominates" : "the parse (CPU) stage dominates")}");
+        log($"  Bound: {DescribeDominantStage(io, fixup, parse)}");
         log("  Note: the read is a buffered read, so a warm page cache makes it faster than the disk.");
     }
+
+    internal static string DescribeDominantStage(TimeSpan io, TimeSpan fixup, TimeSpan parse) =>
+        io > fixup + parse ? "the read (I/O) stage dominates" : "the parse (CPU) stage dominates";
 
     static string Phase(string label, TimeSpan duration, TimeSpan total)
     {

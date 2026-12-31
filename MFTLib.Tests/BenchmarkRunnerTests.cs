@@ -165,6 +165,16 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [DataRow(10, 4, 5, "the read (I/O) stage dominates")]
+    [DataRow(9, 4, 5, "the parse (CPU) stage dominates")]
+    public void DescribeDominantStage_IdentifiesWhetherIoExceedsFixupPlusParse(
+        int ioMilliseconds, int fixupMilliseconds, int parseMilliseconds, string expected) =>
+        Assert.AreEqual(expected, BenchmarkRunner.DescribeDominantStage(
+            TimeSpan.FromMilliseconds(ioMilliseconds),
+            TimeSpan.FromMilliseconds(fixupMilliseconds),
+            TimeSpan.FromMilliseconds(parseMilliseconds)));
+
+    [TestMethod]
     public async Task Run_NativeTimings_MissingDump_ReportsError()
     {
         using var missingDump = new TempFile("missing-dump", create: false);
