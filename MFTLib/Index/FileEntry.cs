@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace MFTLib.Index;
@@ -72,9 +73,21 @@ public readonly partial record struct FileEntry
         // for a call it does not make.
         return LinkLayout.IsLinkRowIndex(rowIndex)
             ? CreateOnLinkRow(pinned, rowIndex)
-            : new FileEntry(pinned.RootBlock, rowIndex,
-                pinned.RootBlock.ProducerKind == ProducerKind.Mft ? pinned.Block.SequenceNumbers[(int)rowIndex] : 0u);
+            : CreateVerifiedRecord(pinned, rowIndex);
     }
+
+    /// <summary>Mints a handle on a row already known to lie in the record region.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static FileEntry CreateRecord(PinnedRootBlock pinned, uint recordRowIndex)
+    {
+        ArgumentNullException.ThrowIfNull(pinned.RootBlock);
+        return CreateVerifiedRecord(pinned, recordRowIndex);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static FileEntry CreateVerifiedRecord(PinnedRootBlock pinned, uint recordRowIndex) =>
+        new(pinned.RootBlock, recordRowIndex,
+            pinned.RootBlock.ProducerKind == ProducerKind.Mft ? pinned.Block.SequenceNumbers[(int)recordRowIndex] : 0u);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static FileEntry CreateOnLinkRow(PinnedRootBlock pinned, uint rowIndex) =>
@@ -104,7 +117,7 @@ public readonly partial record struct FileEntry
             return !IsSupersededIn(pinned);
         }
 
-        (recordNumber, var reuseCounter, sequenceNumber) = pinned.Block.LinkIdentityAt(RowIndex);
+        recordNumber = pinned.Block.LinkIdentityAt(RowIndex, out var reuseCounter, out sequenceNumber);
         return reuseCounter == _incarnation;
     }
 
@@ -208,32 +221,42 @@ public readonly partial record struct FileEntry
         get
         {
             var rootBlock = RootBlock;
-            // One packed word, so both kinds of row reach the one construction below with their numbers in registers.
-            var reference = LinkLayout.IsLinkRowIndex(RowIndex)
-                ? ReadLinkReference(this)
-                : RowIndex | ((ulong)(ushort)_incarnation << 32);
+            var recordNumber = RowIndex;
+            var sequenceNumber = (ushort)_incarnation;
+            if (LinkLayout.IsLinkRowIndex(recordNumber))
+            {
+                ReadLinkRecordIdentity(rootBlock, recordNumber, _incarnation, out recordNumber, out sequenceNumber);
+            }
+
             return new IndexRecordKey
             {
                 Root = rootBlock.Root,
-                RecordNumber = (uint)reference,
+                RecordNumber = recordNumber,
                 ProducerKind = rootBlock.ProducerKind,
-                SequenceNumber = (ushort)(reference >> 32)
+                SequenceNumber = sequenceNumber
             };
         }
     }
 
-    // The record number of a link row's file in the low half and its sequence number above it. Static and by value, so
-    // the getter does not take the address of its handle and keeps the handle's fields in registers.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static ulong ReadLinkReference(FileEntry entry)
+    // Inlined with only non-returning throw calls so a caller loop keeps caller-saved registers across RecordKey.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void ReadLinkRecordIdentity(RootBlock rootBlock, uint rowIndex, uint incarnation,
+        out uint recordNumber, out ushort sequenceNumber)
     {
-        var (isCurrent, recordNumber, sequenceNumber) = entry.ReadFileReference();
-        return isCurrent
-            ? recordNumber | ((ulong)sequenceNumber << 32)
-            : throw new InvalidOperationException(
-                "This FileEntry names a hard link whose row slot another link has reused, so it no longer " +
-                "identifies a file. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
+        var mapping = rootBlock.Mapped.Current;
+        recordNumber = mapping.Block.LinkIdentityAt(rowIndex, out var reuseCounter, out sequenceNumber);
+        GC.KeepAlive(mapping);
+        if (reuseCounter != incarnation)
+        {
+            ThrowSupersededLinkRecordKey();
+        }
     }
+
+    [DoesNotReturn]
+    static void ThrowSupersededLinkRecordKey() =>
+        throw new InvalidOperationException(
+            "This FileEntry names a hard link whose row slot another link has reused, so it no longer " +
+            "identifies a file. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
 
     /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
     /// <exception cref="InvalidDataException">

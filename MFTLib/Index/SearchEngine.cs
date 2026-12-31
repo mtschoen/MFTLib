@@ -1,3 +1,6 @@
+using System.Collections;
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 /// <summary>
@@ -45,99 +48,8 @@ static partial class SearchEngine
     ///     pinned mapping mapped while it does.
     /// </summary>
     internal static IEnumerable<FileEntry> Enumerate(PinnedRootBlock? pinned, SearchQuery query,
-        uint? admittedViewRow, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var subtree = SubtreeAnchor.Resolve(pinned, query);
-        if (pinned is { } root)
-        {
-            using var scan = RootRowScan.ForQuery(root, query, subtree, admittedViewRow, cancellationToken);
-            var claims = FileClaims.For(scan, query);
-            var cursor = 0u;
-            var checkpoint = scan.CreateCheckpoint();
-            if (scan.Candidates is { } candidates)
-            {
-                while (TryPullNextCandidate(scan, candidates, query, ref cursor, ref checkpoint, out var candidateRow))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (claims is null || claims.TryClaim(candidateRow))
-                    {
-                        yield return FileEntry.Create(root, candidateRow);
-                    }
-                }
-            }
-            else
-            {
-                // A loop of its own: passing this row index to the candidate call would keep it out of a register here.
-                while (TryPullNextRecord(scan, query, ref cursor, ref checkpoint, out var recordRow))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (claims is null || claims.TryClaim(recordRow))
-                    {
-                        yield return FileEntry.Create(root, recordRow);
-                    }
-                }
-
-                var linkCursor = 0u;
-                while (scan.LinkRowCount != 0 &&
-                       TryPullNextLink(scan, query, ref linkCursor, ref checkpoint, out var linkRow))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (claims is null || claims.TryClaim(linkRow))
-                    {
-                        yield return FileEntry.Create(root, linkRow);
-                    }
-                }
-            }
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-    }
-
-    static bool TryPullNextRecord(RootRowScan scan, SearchQuery query, ref uint cursor,
-        ref ScanCheckpoint checkpoint, out uint rowIndex)
-    {
-        var rows = scan.Pinned.Block.Rows;
-        var sink = new FirstEntrySink();
-        bool found;
-        if (RowPredicates.QueryNeedsOnlyFlags(query) && scan.Membership is null)
-        {
-            var filter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
-                query.IsDirectory.GetValueOrDefault());
-            found = RowScanCore.PullNextRecord(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
-        }
-        else
-        {
-            var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
-            found = RowScanCore.PullNextRecord(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
-        }
-
-        rowIndex = sink._rowIndex;
-        return found;
-    }
-
-    static bool TryPullNextLink(RootRowScan scan, SearchQuery query, ref uint cursor,
-        ref ScanCheckpoint checkpoint, out uint rowIndex)
-    {
-        var links = scan.Pinned.Block.LinkRows[..(int)scan.LinkRowCount];
-        var sink = new FirstEntrySink();
-        bool found;
-        if (RowPredicates.QueryNeedsOnlyFlags(query) && scan.Membership is null)
-        {
-            var filter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
-                query.IsDirectory.GetValueOrDefault());
-            found = RowScanCore.PullNextLink(links, ref cursor, ref filter, ref sink, ref checkpoint);
-        }
-        else
-        {
-            var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
-            found = RowScanCore.PullNextLink(links, ref cursor, ref filter, ref sink, ref checkpoint);
-        }
-
-        rowIndex = sink._rowIndex;
-        return found;
-    }
+        uint? admittedViewRow, CancellationToken cancellationToken) =>
+        new EnumerateEnumerable(pinned, query, admittedViewRow, cancellationToken);
 
     static bool TryPullNextCandidate(RootRowScan scan, PostingCandidates candidates, SearchQuery query, ref uint cursor,
         ref ScanCheckpoint checkpoint, out uint rowIndex)
@@ -147,5 +59,252 @@ static partial class SearchEngine
         var found = RowScanCore.PullNextCandidate(scan, candidates, ref cursor, ref filter, ref sink, ref checkpoint);
         rowIndex = sink._rowIndex;
         return found;
+    }
+
+    sealed class EnumerateEnumerable(PinnedRootBlock? pinned, SearchQuery query, uint? admittedViewRow,
+        CancellationToken cancellationToken) : IEnumerable<FileEntry>
+    {
+        public IEnumerator<FileEntry> GetEnumerator() =>
+            new EnumerateEnumerator(pinned, query, admittedViewRow, cancellationToken);
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>
+    ///     Explicit enumerator for <see cref="Enumerate" />. Deciding the flags-only record pass once per scan replaces
+    ///     the multi-yield state switch, per-row predicate classification, per-row claim check, and per-row link-index
+    ///     test on blocks with no link rows.
+    /// </summary>
+    sealed class EnumerateEnumerator(PinnedRootBlock? pinned, SearchQuery query, uint? admittedViewRow,
+        CancellationToken cancellationToken) : IEnumerator<FileEntry>
+    {
+        const int StateReady = 0;
+        const int StateRunningGeneral = 1;
+        const int StateDone = -1;
+
+        int _state = StateReady;
+        bool _fastRecordFlags;
+        bool _flagsOnly;
+        bool _inLinkRegion;
+        VisibleRowFilter _visibleFilter;
+        PinnedRootBlock _root;
+        RootRowScan? _scan;
+        FileClaims? _claims;
+        ScanCheckpoint _checkpoint;
+        uint _cursor;
+        FileEntry _current;
+
+        public FileEntry Current => _current;
+
+        object IEnumerator.Current => _current;
+
+        public bool MoveNext()
+        {
+            if (!_fastRecordFlags || _scan is not { } scan)
+            {
+                return MoveNextSlow();
+            }
+
+            try
+            {
+                var rows = _root.Block.Rows;
+                var sink = new FirstEntrySink();
+                if (RowScanCore.PullNextRecord(scan, rows, ref _cursor, ref _visibleFilter, ref sink, ref _checkpoint))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _current = FileEntry.CreateRecord(_root, sink._rowIndex);
+                    return true;
+                }
+
+                _fastRecordFlags = false;
+                return FinishAfterRecordPass(scan);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        bool FinishAfterRecordPass(RootRowScan scan)
+        {
+            try
+            {
+                if (scan.LinkRowCount != 0)
+                {
+                    _inLinkRegion = true;
+                    _cursor = 0;
+                    return MoveNextGeneralLoop(scan);
+                }
+
+                Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+                return false;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        bool MoveNextSlow()
+        {
+            if (_state == StateDone)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (_state == StateReady)
+                {
+                    _state = StateDone;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var subtree = SubtreeAnchor.Resolve(pinned, query);
+                    if (pinned is not { } root)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return false;
+                    }
+
+                    _root = root;
+                    var initializedScan = RootRowScan.ForQuery(root, query, subtree, admittedViewRow, cancellationToken);
+                    _scan = initializedScan;
+                    _claims = FileClaims.For(initializedScan, query);
+                    _checkpoint = initializedScan.CreateCheckpoint();
+                    _cursor = 0;
+                    _inLinkRegion = false;
+                    _flagsOnly = !initializedScan.HasCandidates && RowPredicates.QueryNeedsOnlyFlags(query) &&
+                                 initializedScan.Membership is null;
+                    if (_flagsOnly)
+                    {
+                        _visibleFilter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
+                            query.IsDirectory.GetValueOrDefault());
+                    }
+
+                    _state = StateRunningGeneral;
+                    if (_flagsOnly && _claims is null)
+                    {
+                        _fastRecordFlags = true;
+                        return MoveNext();
+                    }
+                }
+
+                return _scan is { } activeScan && MoveNextGeneralLoop(activeScan);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        bool MoveNextGeneralLoop(RootRowScan scan)
+        {
+            if (scan.Candidates is { } candidates)
+            {
+                while (TryPullNextCandidate(scan, candidates, query, ref _cursor, ref _checkpoint, out var candidateRow))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (_claims is null || _claims.TryClaim(candidateRow))
+                    {
+                        _current = FileEntry.Create(_root, candidateRow);
+                        return true;
+                    }
+                }
+            }
+            else
+            {
+                if (!_inLinkRegion)
+                {
+                    while (TryPullNextRecord(scan, out var recordRow))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (_claims is null || _claims.TryClaim(recordRow))
+                        {
+                            _current = FileEntry.CreateRecord(_root, recordRow);
+                            return true;
+                        }
+                    }
+
+                    if (scan.LinkRowCount != 0)
+                    {
+                        _inLinkRegion = true;
+                        _cursor = 0;
+                    }
+                }
+
+                if (_inLinkRegion)
+                {
+                    while (TryPullNextLink(scan, out var linkRow))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (_claims is null || _claims.TryClaim(linkRow))
+                        {
+                            _current = FileEntry.Create(_root, linkRow);
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            Dispose();
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+
+        bool TryPullNextRecord(RootRowScan scan, out uint rowIndex)
+        {
+            var rows = scan.Pinned.Block.Rows;
+            var sink = new FirstEntrySink();
+            bool found;
+            if (_flagsOnly)
+            {
+                found = RowScanCore.PullNextRecord(scan, rows, ref _cursor, ref _visibleFilter, ref sink,
+                    ref _checkpoint);
+            }
+            else
+            {
+                var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
+                found = RowScanCore.PullNextRecord(scan, rows, ref _cursor, ref filter, ref sink, ref _checkpoint);
+            }
+
+            rowIndex = sink._rowIndex;
+            return found;
+        }
+
+        bool TryPullNextLink(RootRowScan scan, out uint rowIndex)
+        {
+            var links = scan.Pinned.Block.LinkRows[..(int)scan.LinkRowCount];
+            var sink = new FirstEntrySink();
+            bool found;
+            if (_flagsOnly)
+            {
+                found = RowScanCore.PullNextLink(links, ref _cursor, ref _visibleFilter, ref sink, ref _checkpoint);
+            }
+            else
+            {
+                var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
+                found = RowScanCore.PullNextLink(links, ref _cursor, ref filter, ref sink, ref _checkpoint);
+            }
+
+            rowIndex = sink._rowIndex;
+            return found;
+        }
+
+        public void Reset() => throw new NotSupportedException();
+
+        public void Dispose()
+        {
+            _fastRecordFlags = false;
+            _state = StateDone;
+            _claims = null;
+            var scan = _scan;
+            _scan = null;
+            scan?.Dispose();
+        }
     }
 }

@@ -31,6 +31,7 @@ sealed unsafe partial class BlockFile
     /// <summary>The whole link row region, <see cref="LinkCapacity" /> rows long. Element <c>i</c> is row <see cref="LinkLayout.FirstRowIndex" /> plus <c>i</c>.</summary>
     internal Span<FileRow> LinkRows
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -41,6 +42,7 @@ sealed unsafe partial class BlockFile
     /// <summary>The link entries, one per link row.</summary>
     internal Span<LinkEntry> LinkEntries
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -104,12 +106,14 @@ sealed unsafe partial class BlockFile
     ///     stores either number, so a caller that finds the counter it expects holds that occupant's numbers.
     /// </summary>
     /// <exception cref="IndexOutOfRangeException">The index is past the capacity of the link region.</exception>
-    internal (uint FileRecordNumber, uint ReuseCounter, ushort FileSequenceNumber) LinkIdentityAt(uint rowIndex)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal uint LinkIdentityAt(uint rowIndex, out uint reuseCounter, out ushort fileSequenceNumber)
     {
         ref var entry = ref LinkEntries[LinkOrdinal(rowIndex)];
-        var sequenceNumber = Volatile.Read(ref entry.FileSequenceNumber);
+        fileSequenceNumber = Volatile.Read(ref entry.FileSequenceNumber);
         var word = Volatile.Read(ref Unsafe.As<uint, ulong>(ref entry.FileRecordNumber));
-        return ((uint)word, (uint)(word >> 32), sequenceNumber);
+        reuseCounter = (uint)(word >> 32);
+        return (uint)word;
     }
 
     /// <summary>Whether a row index can be written in place: a record slot, or a link row already in use.</summary>

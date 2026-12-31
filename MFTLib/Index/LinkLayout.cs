@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace MFTLib.Index;
 
@@ -33,7 +34,9 @@ static class LinkLayout
     internal const uint MaximumCombinedRows = int.MaxValue;
 
     /// <summary>Whether <paramref name="rowIndex" /> lies in the link region's index range, whatever the block's capacity.</summary>
-    internal static bool IsLinkRowIndex(uint rowIndex) => rowIndex >= FirstRowIndex;
+    // FirstRowIndex is 0x80000000, the 32-bit sign bit, so a signed test avoids a four-byte immediate at every handle site.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsLinkRowIndex(uint rowIndex) => (int)rowIndex < 0;
 
     /// <summary>Plans link rows for a slot capacity: one per <see cref="SlotsPerLinkRow" /> slots, rounded up.</summary>
     internal static uint ComputeLinkCapacity(uint slotCapacity)

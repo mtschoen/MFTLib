@@ -92,9 +92,10 @@ static class RowScanCore
         where TFilter : struct, IRowFilter<EmptyMatch>
         where TSink : struct, IRowPullSink
     {
-        var boundedRecords = records[..(int)Math.Min(scan.RowCount, (uint)records.Length)];
+        var boundedCount = Math.Min(scan.RowCount, (uint)records.Length);
+        var boundedRecords = records[..(int)boundedCount];
         cursor = RunTable<TFilter, TSink, EmptyMatch>(
-            boundedRecords, 0, (cursor, scan.RowCount), ref filter, ref sink, ref checkpoint);
+            boundedRecords, 0, (cursor, boundedCount), ref filter, ref sink, ref checkpoint);
         return sink.Found;
     }
 
