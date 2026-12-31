@@ -23,6 +23,7 @@ Test support ships as the separate `MFTLib.TestExtensions` package.
 - The Watch sample's `scan`, `watch` and `rescan` take a repeatable `--prune-name NAME`, which sets `DirectoryWalkOptions.PrunedDirectoryNames` on walked roots. Its `--producer walk` needs no elevation and is accepted by `scan` and `rescan` only, because a walked root has no live watch and no USN journal.
 - `FileIndex` in `MFTLib.Index` holds one root: `OpenAsync`, `Status` for that root, and the queries `Search`, `Enumerate`, `EnumerateRows`, `Find` and `RootEntry`.
 - `FileIndexSet` answers `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and `Find` across several indexes, so an application that holds a volume, a walked folder and a dump together queries them as one.
+- Hard links in queries: `FileEntry.HasOtherLinks`, `IndexRow.HasOtherLinks` and `IndexRow.RecordKey` (the file's key, the same for every link of a file) tell which rows share a file, and `SearchQuery.OneRowPerFile` returns one matching row per file.
 - `FileEntry` handles with `Name`, `Path`, `Size`, `LastWriteTime`, `Attributes`, `Parent`, `Children()`, `Open` and `OpenStream`, with `IsSizeKnown` and `IsLastWriteTimeKnown` for values a scan could not observe.
 - `SearchQuery`: exact, substring and glob name matching, case sensitivity, subtree, file or directory, size and last-write bounds, and deleted rows.
 - `EnumerateRows` yields non-allocating `IndexRow` views for whole-root passes.

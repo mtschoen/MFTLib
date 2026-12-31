@@ -89,6 +89,19 @@ public readonly partial record struct FileEntry
             (FileAttributes)entry.RowIn(pinned).Attributes;
     }
 
+    readonly struct FileReferenceRead : IMappingRead<(bool, uint, ushort)>
+    {
+        public static (bool, uint, ushort) Read(in FileEntry entry, PinnedRootBlock pinned) =>
+            (entry.TryReadFileReference(pinned, out var recordNumber, out var sequenceNumber), recordNumber,
+                sequenceNumber);
+    }
+
+    readonly struct OtherLinksRead : IMappingRead<bool>
+    {
+        public static bool Read(in FileEntry entry, PinnedRootBlock pinned) =>
+            (entry.RowIn(pinned).Flags & RowFlags.HasOtherLinks) != 0;
+    }
+
     readonly struct DirectoryRead : IMappingRead<bool>
     {
         public static bool Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).IsDirectory;

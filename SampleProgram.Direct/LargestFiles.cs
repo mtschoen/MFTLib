@@ -2,7 +2,10 @@ using MFTLib.Index;
 
 namespace SampleProgram.Direct;
 
-/// <summary>The largest files in an index: one pass over the rows with a bounded heap, building no name or path.</summary>
+/// <summary>
+///     The largest files in an index: one pass over the rows with a bounded heap, building no name or path. It asks for
+///     one row per file, so a file with several hard links takes one place in the list.
+/// </summary>
 static class LargestFiles
 {
     internal static IReadOnlyList<FileEntry> Find(FileIndex index, int count, FileEntry? under,
@@ -17,7 +20,8 @@ static class LargestFiles
 
         // A min-heap of the best so far: once it holds count entries, each larger row evicts the smallest.
         var best = new PriorityQueue<FileEntry, long>();
-        foreach (var row in index.EnumerateRows(new SearchQuery(null) { Subtree = under, IsDirectory = false }, cancellationToken))
+        var files = new SearchQuery(null) { Subtree = under, IsDirectory = false, OneRowPerFile = true };
+        foreach (var row in index.EnumerateRows(files, cancellationToken))
         {
             if (!row.IsSizeKnown)
             {

@@ -139,12 +139,20 @@ partial class SampleHost
         var count = 0;
         foreach (var entry in entries)
         {
-            var size = entry.IsDirectory ? "<dir>" : entry.IsSizeKnown ? entry.Size.ToString(CultureInfo.InvariantCulture) : "?";
-            _output.WriteLine(parsed.IncludeFreed ? $"{entry.Path}  {size}  deleted={entry.IsDeleted}" : $"{entry.Path}  {size}");
+            _output.WriteLine(DescribeRow(entry, parsed.IncludeFreed));
             count++;
         }
 
         _output.WriteLine($"{count} entries");
+    }
+
+    // Every link of a hard-linked file is a row of its own, so the line says when the same bytes are listed under
+    // other paths too.
+    internal static string DescribeRow(FileEntry entry, bool includeFreed)
+    {
+        var size = entry.IsDirectory ? "<dir>" : entry.IsSizeKnown ? entry.Size.ToString(CultureInfo.InvariantCulture) : "?";
+        var line = entry.HasOtherLinks ? $"{entry.Path}  {size}  hard-linked" : $"{entry.Path}  {size}";
+        return includeFreed ? $"{line}  deleted={entry.IsDeleted}" : line;
     }
 
     /// <summary>Groups every row under its parent's record number in one pass, so a tree never rescans the drive per directory.</summary>

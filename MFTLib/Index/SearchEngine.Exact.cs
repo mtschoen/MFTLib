@@ -31,6 +31,10 @@ static partial class SearchEngine
             {
                 var rowFilter = new ExactNamesRowFilter(filter, requestsByIdentifier, scan.Membership);
                 RowScanCore.RunPushExactNames(scan, rowFilter, results);
+                foreach (var matches in results)
+                {
+                    FileClaims.For(scan, filter)?.RemoveClaimed(matches, scan.CreateCheckpoint());
+                }
             }
         }
 

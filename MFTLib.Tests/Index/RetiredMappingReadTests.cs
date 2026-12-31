@@ -163,7 +163,8 @@ public sealed class RetiredMappingReadTests : IndexTreeTestBase
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.NoInlining)]
     static SafeFileHandle OpenOptimized(FileEntry entry, string anyPathOnVolume) =>
-        entry.OpenHoldingTheMapping(entry.RootBlock.Mapped, anyPathOnVolume, FileAccess.Read);
+        FileEntry.OpenHoldingTheMapping(entry.RootBlock.Mapped, anyPathOnVolume, entry.RowIndex, sequenceNumber: 0,
+            FileAccess.Read);
 
     /// <summary>A trim holds an access scope, so releasing its mapping meanwhile would park the finalizer thread on it.</summary>
     [TestMethod]

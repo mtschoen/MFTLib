@@ -2,7 +2,7 @@ namespace MFTLib.Index;
 
 /// <summary>
 ///     Per-root scan ownership built on the borrowing thread and read-only while scanning: the pinned mapping,
-///     captured row bound, optional name pass, optional posting candidate list, optional subtree membership,
+///     captured row bounds of both regions, optional name pass, optional posting candidate list, optional subtree membership,
 ///     and cancellation token.
 /// </summary>
 sealed class RootRowScan : IDisposable
@@ -16,7 +16,7 @@ sealed class RootRowScan : IDisposable
     {
         Pinned = pinned;
         RowCount = candidates?.RowCount ?? pinned.Block.Header.RowCount;
-        LinkRowCount = candidates?.LinkRowCount ?? 0;
+        LinkRowCount = candidates?.LinkRowCount ?? pinned.Block.LinkRowCount;
         _names = names;
         _candidates = candidates;
         _membership = membership;
@@ -28,11 +28,8 @@ sealed class RootRowScan : IDisposable
     /// <summary>The row count captured once for this scan; rows at or beyond it are outside the scan.</summary>
     internal uint RowCount { get; }
 
-    /// <summary>
-    ///     The used link rows a candidate scan captured; link rows at or beyond it are outside the scan. Zero for a scan
-    ///     without candidates, which passes over the record rows only.
-    /// </summary>
-    uint LinkRowCount { get; }
+    /// <summary>The used link row count captured once for this scan; link rows at or beyond it are outside the scan.</summary>
+    internal uint LinkRowCount { get; }
 
     internal NameQueryMatches? Names => _names;
 

@@ -516,12 +516,15 @@ while link rows survive marks that row only: nothing is promoted. A freed or del
 The other row writers take an index of either region.
 
 **Handles.** A `FileEntry` holds the reuse counter of a link row where it holds the sequence number of a record row, so a
-handle to a removed link is superseded, not redirected, once the slot is reused.
+handle to a removed link is superseded, not redirected, once the slot is reused. It reads the file's record and sequence
+numbers from the entry when asked for them, the sequence number first and then the record number and the counter as one
+aligned word, and discards them when the counter has moved.
 
 **Counts.** A live link row counts in the live row count and, unless it is a directory, in the live file count.
 
-**Queries.** Postings list link rows, so an exact-name query, a sparse substring or glob query and a path lookup return
-them. A pass over the row table reads the record rows only.
+**Queries.** Every query returns link rows as ordinary rows. Postings list them, for exact-name queries, sparse substring
+and glob queries and path lookups; a pass over the row table reads the record rows and then the used link rows.
+`SearchQuery.OneRowPerFile` needs only the record number each link entry holds ([query lifetime](query-lifetime.md)).
 
 **Validation.** The writer trusts no chain. A head or next that is not a used link row, a row of another bucket, a
 removed row in a bucket, a cycle, a flag with no row, a row with no flag and a free head that names no removed row each

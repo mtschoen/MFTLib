@@ -22,7 +22,8 @@ sealed class SyntheticBlockBuilder : IDisposable
     uint _nextRow;
 
     public SyntheticBlockBuilder(char driveLetter = 'T', ulong volumeSerial = 0x0BADF00D,
-        uint slotCapacity = 256, uint namePoolCapacity = 4096, uint? nameEntryCapacity = null, bool onDisk = false)
+        uint slotCapacity = 256, uint namePoolCapacity = 4096, uint? nameEntryCapacity = null, bool onDisk = false,
+        ProducerKind producerKind = ProducerKind.Walk, uint linkCapacity = 0)
     {
         try
         {
@@ -41,12 +42,13 @@ sealed class SyntheticBlockBuilder : IDisposable
                 Path = BlockPath,
                 Root = new VolumeKey(driveLetter),
                 VolumeSerial = volumeSerial,
-                ProducerKind = ProducerKind.Walk,
+                ProducerKind = producerKind,
+                LinkCapacity = linkCapacity,
                 SlotCapacity = slotCapacity,
                 NameEntryCapacity = nameEntryCapacity ?? slotCapacity,
                 NamePoolCapacity = namePoolCapacity,
                 DeltaCapacity = BlockLayout.ComputeDeltaCapacity(slotCapacity),
-                ScanShape = SyntheticScanShape.Default(ProducerKind.Walk),
+                ScanShape = SyntheticScanShape.Default(producerKind),
                 Store = Store
             });
         }

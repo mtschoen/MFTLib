@@ -116,7 +116,7 @@ public class RowScanCoreTests
         var checkpoint = new ScanCheckpoint(TestContext.CancellationToken);
 
         RowScanCore.RunTable<AcceptAllFilter, CollectNamesSink, EmptyMatch>(
-            block.Rows[..(int)block.Header.RowCount], 0, block.Header.RowCount, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)block.Header.RowCount], 0, (0, block.Header.RowCount), ref filter, ref sink, ref checkpoint);
 
         Assert.AreSequenceEqual(["", "alpha.txt", "beta.txt", "gamma.txt"], names);
     }
@@ -130,7 +130,7 @@ public class RowScanCoreTests
         var checkpoint = new ScanCheckpoint(TestContext.CancellationToken);
 
         RowScanCore.RunTable<AcceptAllFilter, CountSink, EmptyMatch>(
-            block.Rows[..(int)block.Header.RowCount], 0, block.Header.RowCount, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)block.Header.RowCount], 0, (0, block.Header.RowCount), ref filter, ref sink, ref checkpoint);
 
         Assert.AreEqual(4, sink._count);
         Assert.IsGreaterThan(4u, block.SlotCapacity);
@@ -145,7 +145,7 @@ public class RowScanCoreTests
         var checkpoint = new ScanCheckpoint(TestContext.CancellationToken);
 
         var next = RowScanCore.RunTable<AcceptAllFilter, CaptureRowSizeSink, EmptyMatch>(
-            block.Rows[..(int)block.Header.RowCount], 0, block.Header.RowCount, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)block.Header.RowCount], 0, (0, block.Header.RowCount), ref filter, ref sink, ref checkpoint);
 
         Assert.IsTrue(sink._captured);
         Assert.AreEqual(1L, sink._capturedSize);
@@ -162,7 +162,7 @@ public class RowScanCoreTests
         var checkpoint = new ScanCheckpoint(TestContext.CancellationToken);
 
         RowScanCore.RunTable<AcceptAllFilter, CollectNamesSink, EmptyMatch>(
-            block.Rows[..(int)block.Header.RowCount], start: 2, end: 4, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)block.Header.RowCount], 0, (2, 4), ref filter, ref sink, ref checkpoint);
 
         Assert.AreSequenceEqual(["beta.txt", "gamma.txt"], names);
     }
@@ -176,7 +176,7 @@ public class RowScanCoreTests
         var checkpoint = new ScanCheckpoint(TestContext.CancellationToken);
 
         var next = RowScanCore.RunTable<AcceptAllFilter, CountSink, EmptyMatch>(
-            block.Rows[..(int)block.Header.RowCount], start: 3, end: 9999, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)block.Header.RowCount], 0, (3, 9999), ref filter, ref sink, ref checkpoint);
 
         Assert.AreEqual(1, sink._count);
         Assert.AreEqual(4u, next);
@@ -196,7 +196,7 @@ public class RowScanCoreTests
             var sink = new CountSink();
             var checkpoint = new ScanCheckpoint(token);
             RowScanCore.RunTable<AcceptAllFilter, CountSink, EmptyMatch>(
-                block.Rows, start: 0, end: 0, ref filter, ref sink, ref checkpoint);
+                block.Rows, 0, (0, 0), ref filter, ref sink, ref checkpoint);
         });
     }
 
@@ -259,7 +259,7 @@ public class RowScanCoreTests
 
         // Advance 1 step so the first checkpoint fires while uncancelled, then cancel.
         RowScanCore.RunTable<RejectAllFilter, CountSink, EmptyMatch>(
-            block.Rows[..(int)rowCount], start: 0, end: 1, ref filter, ref sink, ref checkpoint);
+            block.Rows[..(int)rowCount], 0, (0, 1), ref filter, ref sink, ref checkpoint);
         cancellation.Cancel();
 
         Assert.ThrowsExactly<OperationCanceledException>(() =>
@@ -268,7 +268,7 @@ public class RowScanCoreTests
             var localSink = new CountSink();
             var localCheckpoint = checkpoint;
             RowScanCore.RunTable<RejectAllFilter, CountSink, EmptyMatch>(
-                block.Rows[..(int)rowCount], start: 1, end: rowCount, ref localFilter, ref localSink, ref localCheckpoint);
+                block.Rows[..(int)rowCount], 0, (1, rowCount), ref localFilter, ref localSink, ref localCheckpoint);
         });
         Assert.AreEqual(0, sink._count);
     }

@@ -22,7 +22,10 @@
       check at least every 4096 examined rows, including rejected rows: rows of the table for substring and glob queries that scan,
       posting entries and candidate rows for exact queries and for substring and glob queries that read the postings. RootEntry resolves one row directly. `ScanCheckpoint` and
       `RowScanCore` supply the shared cadence for `Search`, `SearchExactNames`, `Enumerate`, `EnumerateRows` and
-      `Children`, and `PostingCandidates` shares `ScanCheckpoint` for posting gathers and each path segment of `Find`. Children uses
+      `Children`, and `PostingCandidates` shares `ScanCheckpoint` for posting gathers and each path segment of `Find`. A scan
+      of the row table passes the record rows and then the used link rows ([link region](index-format.md#link-region)) on
+      one borrow and one checkpoint, so the cadence carries across the boundary; the record count and the link row count
+      are both captured when the scan starts. Children uses
       only its caller's token because a handle holds no index reference, so disposal waits for that listing.
       Row-backed `FileEntry` reads take no borrow and retain the per-access `IsReleased`
       check; `Root` and `RecordKey` are also release-checked. Each such read loads the lineage's current mapping
@@ -225,9 +228,22 @@
       block is released or the operating system refuses. Pages come back by soft fault, so the next query pays for them.
       The per-block test seam is `BlockFile.Hooks._trimViewRange`.
 
+    - **One row per file**: a file with several hard links has one row per link, and every query returns each of them.
+      `SearchQuery.OneRowPerFile` keeps the first matching row of each file: a query passes rows in ascending order, record
+      rows before link rows, and keeps a bit per file record number (`FileClaims`). A record row that matches claims its
+      file; a link row is returned only when its file is unclaimed. The query reads the row index and the link entry's
+      record number and walks no chain, which is safe only under the write gate, so no writer state is needed beyond the
+      link entry itself. A file whose first name was removed, or does not match, is returned by one of its matching links.
+      A link removed or added while a query runs never makes a file that keeps an unchanged matching row appear twice or
+      not at all. Parallel scans collect every match and drop later rows of a file once the partitions are concatenated.
+      A scan that captured no link row, which includes every walk root, does none of this; a walk root has a key per path.
+      It is refused with `IncludeDeleted`, where a removed name of a live file would stand for the file.
+
     - **Handle incarnation**: a `FileEntry` captures the sequence number its row held when it was minted
-      (`ushort`, in the struct's tail padding, so it stays 16 bytes; a walk block, which the journal never
-      mutates, captures zero). `BlockWriter.TryWriteRow` stores the supplied NTFS sequence number exactly, publishing it
+      (`ushort`; a walk block, which the journal never mutates, captures zero). A handle on a link row captures the slot's
+      reuse counter instead. Its row index is only a slot, so `RecordKey`, `Open` and inline content reads take the file's
+      record and sequence numbers from the link entry at access time, and only while the counter still matches: a handle
+      whose link slot was reused throws from `RecordKey` rather than naming the new link's file. `BlockWriter.TryWriteRow` stores the supplied NTFS sequence number exactly, publishing it
       before it overwrites the columns. A `FileEntry` is bound to the NTFS file reference (record number plus
       sequence number) it was created from. Distinct file references never alias; a reference NTFS itself reuses
       (a freed record's incremented sequence number handed to the next file, which a scan with freed records
@@ -243,7 +259,7 @@
       superseded: `IsDeleted` is true, `Open` and `OpenStream` throw `FileNotFoundException` before any open-by-id call, `Children`
       returns an empty list, `Subtree` rejects it with `ArgumentException`, and every row column (`Name`, `Path`,
       `Parent`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`, `IsDirectory`) throws
-      `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
+      `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased, except `RecordKey` of a handle on a reused link slot. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
       compares the view's root block, row index and sequence number. A rename or move of the
       same file keeps its sequence number, so its handles keep tracking it. A `Deleted` `FileChange` whose slot was
       reused reports `Entry.IsDeleted`; `Name`, `Path`, `PreviousPath` and `Timestamp` carry the event facts.

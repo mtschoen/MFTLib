@@ -98,6 +98,20 @@ sealed unsafe partial class BlockFile
             : LinkEntryAt(rowIndex).ReuseCounter;
     }
 
+    /// <summary>
+    ///     The file a used link row names and the reuse counter of its slot. The record number and the counter are one
+    ///     aligned word, read at once and after the sequence number. A writer reusing the slot raises the counter before it
+    ///     stores either number, so a caller that finds the counter it expects holds that occupant's numbers.
+    /// </summary>
+    /// <exception cref="IndexOutOfRangeException">The index is past the capacity of the link region.</exception>
+    internal (uint FileRecordNumber, uint ReuseCounter, ushort FileSequenceNumber) LinkIdentityAt(uint rowIndex)
+    {
+        ref var entry = ref LinkEntries[LinkOrdinal(rowIndex)];
+        var sequenceNumber = Volatile.Read(ref entry.FileSequenceNumber);
+        var word = Volatile.Read(ref Unsafe.As<uint, ulong>(ref entry.FileRecordNumber));
+        return ((uint)word, (uint)(word >> 32), sequenceNumber);
+    }
+
     /// <summary>Whether a row index can be written in place: a record slot, or a link row already in use.</summary>
     internal bool HoldsRow(uint rowIndex) => rowIndex < SlotCapacity || IsUsedLinkRow(rowIndex);
 

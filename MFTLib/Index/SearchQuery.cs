@@ -64,4 +64,13 @@ public sealed record SearchQuery
     ///     Every other filter still applies. The default returns live rows only.
     /// </summary>
     public bool IncludeDeleted { get; init; }
+
+    /// <summary>
+    ///     True returns one row for each file among the rows the other filters match, so a file with several hard links
+    ///     counts once: its record row when that matches, otherwise one of its matching links. A file is one
+    ///     <see cref="IndexRecordKey" />, so it is counted once per root. The default returns one row per link.
+    ///     A walk root has a separate key for every path, so this changes nothing there.
+    ///     It cannot be combined with <see cref="IncludeDeleted" />: the query throws <see cref="ArgumentException" />.
+    /// </summary>
+    public bool OneRowPerFile { get; init; }
 }

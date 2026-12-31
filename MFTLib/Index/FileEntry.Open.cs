@@ -112,7 +112,8 @@ public readonly partial record struct FileEntry
     SafeFileHandle OpenEntry(FileAccess access, FileOptions options, bool preserveLastAccess, bool filesOnly)
     {
         var rootBlock = RootBlock;
-        if (IsSuperseded)
+        var (isCurrent, recordNumber, sequenceNumber) = ReadFileReference();
+        if (!isCurrent)
         {
             throw new FileNotFoundException($"{this}: The entry has been deleted.");
         }
@@ -148,7 +149,7 @@ public readonly partial record struct FileEntry
 
         try
         {
-            return OpenHoldingTheMapping(rootBlock.Mapped, anyPathOnVolume, mode);
+            return OpenHoldingTheMapping(rootBlock.Mapped, anyPathOnVolume, recordNumber, sequenceNumber, mode);
         }
         catch (ObjectDisposedException) when (rootBlock.IsReleased)
         {
@@ -201,11 +202,12 @@ public readonly partial record struct FileEntry
     ///     release closes that handle. Inlined, so a caller compiled optimized ends the mapping's life where this does.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal SafeFileHandle OpenHoldingTheMapping(MappedBlock lineage, string anyPathOnVolume, ByIdOpenMode mode)
+    internal static SafeFileHandle OpenHoldingTheMapping(MappedBlock lineage, string anyPathOnVolume, uint recordNumber,
+        ushort sequenceNumber, ByIdOpenMode mode)
     {
         var mapping = lineage.Current;
         var volume = new ByIdVolume(mapping.Block.VolumeReference, anyPathOnVolume, mapping.Block.Header.VolumeSerial);
-        var handle = Dependencies._openById(volume, RowIndex, SequenceNumber, mode);
+        var handle = Dependencies._openById(volume, recordNumber, sequenceNumber, mode);
         GC.KeepAlive(mapping);
         return handle;
     }

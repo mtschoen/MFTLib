@@ -29,6 +29,8 @@ static partial class SearchEngine
                 var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
                 RowScanCore.RunPush(scan, filter, results);
             }
+
+            FileClaims.For(scan, query)?.RemoveClaimed(results, scan.CreateCheckpoint());
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -51,6 +53,7 @@ static partial class SearchEngine
         if (pinned is { } root)
         {
             using var scan = RootRowScan.ForQuery(root, query, subtree, admittedViewRow, cancellationToken);
+            var claims = FileClaims.For(scan, query);
             var cursor = 0u;
             var checkpoint = scan.CreateCheckpoint();
             if (scan.Candidates is { } candidates)
@@ -58,7 +61,10 @@ static partial class SearchEngine
                 while (TryPullNextCandidate(scan, candidates, query, ref cursor, ref checkpoint, out var candidateRow))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    yield return FileEntry.Create(root, candidateRow);
+                    if (claims is null || claims.TryClaim(candidateRow))
+                    {
+                        yield return FileEntry.Create(root, candidateRow);
+                    }
                 }
             }
             else
@@ -67,7 +73,21 @@ static partial class SearchEngine
                 while (TryPullNextRecord(scan, query, ref cursor, ref checkpoint, out var recordRow))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    yield return FileEntry.Create(root, recordRow);
+                    if (claims is null || claims.TryClaim(recordRow))
+                    {
+                        yield return FileEntry.Create(root, recordRow);
+                    }
+                }
+
+                var linkCursor = 0u;
+                while (scan.LinkRowCount != 0 &&
+                       TryPullNextLink(scan, query, ref linkCursor, ref checkpoint, out var linkRow))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (claims is null || claims.TryClaim(linkRow))
+                    {
+                        yield return FileEntry.Create(root, linkRow);
+                    }
                 }
             }
         }
@@ -91,6 +111,28 @@ static partial class SearchEngine
         {
             var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
             found = RowScanCore.PullNextRecord(scan, rows, ref cursor, ref filter, ref sink, ref checkpoint);
+        }
+
+        rowIndex = sink._rowIndex;
+        return found;
+    }
+
+    static bool TryPullNextLink(RootRowScan scan, SearchQuery query, ref uint cursor,
+        ref ScanCheckpoint checkpoint, out uint rowIndex)
+    {
+        var links = scan.Pinned.Block.LinkRows[..(int)scan.LinkRowCount];
+        var sink = new FirstEntrySink();
+        bool found;
+        if (RowPredicates.QueryNeedsOnlyFlags(query) && scan.Membership is null)
+        {
+            var filter = new VisibleRowFilter(query.IncludeDeleted, query.IsDirectory.HasValue,
+                query.IsDirectory.GetValueOrDefault());
+            found = RowScanCore.PullNextLink(links, ref cursor, ref filter, ref sink, ref checkpoint);
+        }
+        else
+        {
+            var filter = new QueryRowFilter(query, scan.Names, scan.Membership);
+            found = RowScanCore.PullNextLink(links, ref cursor, ref filter, ref sink, ref checkpoint);
         }
 
         rowIndex = sink._rowIndex;

@@ -448,7 +448,7 @@ unchanged. The mechanism is in [query lifetime](query-lifetime.md), "Block linea
 
 A `FileEntry` holds its view's `RootBlock`, which holds one shared `MappedBlock` lineage. A held handle keeps that
 lineage's current mapping only: not a mapping the lineage replaced, the scan, other views or a later lineage. The
-16-byte layout holds (`RootBlock?`, `uint` row index, `ushort` sequence number); the root ordinal comes from
+16-byte layout holds (`RootBlock?`, `uint` row index, `uint` incarnation); the root ordinal comes from
 the block. Queries acquire their view's borrow counter before the mapping's counter and return in reverse.
 Closing a view invalidates its handles and drains only its borrows. Last-detach teardown drains and releases every
 current and retired mapping regardless of held handles; an unreachable retired MappedBlock finalizes independently.
@@ -466,9 +466,8 @@ hurt a consumer.
 ## FileEntry handles are bound to the row's sequence number
 
 **Decision:**
-`FileEntry` captures the row's `ushort` sequence number at construction, in its 16-byte struct
-(`RootBlock?`, `uint` row index, `ushort` sequence number, padded; `BlockFile` layout is
-unchanged, and a walk block, which the journal never mutates, captures zero). `BlockWriter.TryWriteRow`
+`FileEntry` captures the row's incarnation at construction (the `ushort` sequence number of a record row, the reuse
+counter of a link row; a walk block, which the journal never mutates, captures zero). `BlockWriter.TryWriteRow`
 stores the supplied NTFS sequence number exactly, publishing it before it overwrites the columns. A handle is
 bound to the NTFS file reference (record number plus sequence number) it was created from. Distinct references
 never alias; a reference NTFS itself reuses (a freed record's incremented sequence handed to the next file) is the
@@ -484,10 +483,9 @@ number. A rename or move of the same file keeps its sequence number, so its hand
 of a `Deleted` notification whose slot was later reused reports `IsDeleted`; callers read `FileChange.Name`, `Path`,
 `PreviousPath` and `Timestamp` for the event facts.
 
-**Reason:** NTFS reuses MFT segment numbers when creating new files after deletions. Because `FileEntry` already
-has 2 bytes of tail padding in its 16-byte layout and `BlockFile.SequenceNumbers` already stores a `ushort` per
-row, binding `FileEntry` to the row's sequence number prevents silent data corruption (opening or querying the
-wrong file through a retained handle) at zero struct-size cost. MFTLib issue 844 ruling 5 also requires two views
+**Reason:** NTFS reuses MFT segment numbers when creating new files after deletions, and `BlockFile.SequenceNumbers`
+already stores a `ushort` per row, so binding `FileEntry` to it prevents silent data corruption (opening or querying the
+wrong file through a retained handle). MFTLib issue 844 ruling 5 also requires two views
 of the same row to remain distinct handles, with their own root and anchor scope.
 
 **Revisit only if:** consumers require cached tombstone snapshots of overwritten columns on superseded handles
@@ -2247,3 +2245,38 @@ read `Path` without pause while indexes were opened and disposed, up to 1,000 ti
 
 **Revisit only if:** a consumer cannot stop its readers before disposal, or .NET gains a way to wait for running readers
 that costs a read nothing.
+
+## Every hard link is a row
+
+**Decision (owner rulings 2026-12-30 and 2026-12-31,
+[issue 1823](/schoen/MFTLib/issues/1823)):** the index holds one row per hard link for NTFS, in 0.3.
+
+- Every link is a visible row: queries return it and it appears in its folder. A query returns one row per link by
+  default; `SearchQuery.OneRowPerFile` returns one row per file for callers that count or hash.
+- Each link is a full row with its own copy of the file's data.
+- A write to a file with several links raises one `Modified` per link.
+- `LiveFileCount` counts a linked file once, however many links it has; `LiveRowCount` counts names.
+- file-wizard and git-wizard folder sizes count a linked file once per folder.
+
+**Reason:** the extra rows are "data we'd been erroneously throwing away the whole time", so they are not counted as a
+cost of the change; a hidden side list of names was offered and declined. The alternative layout of one file row plus
+small name entries (size and timestamps held once, a hop from each name to its file) was offered and declined: "stay with
+full rows". Every path of a written file changed and consumers filter by path, hence one `Modified` per link. Counting a
+linked file once per folder is what `du` does.
+
+**Revisit only if:** the owner reopens one of these.
+
+## A handle on a hard link reads the file's reference from the link entry
+
+**Decision (agent decision 2026-12-31, not an owner ruling, [issue 1823](/schoen/MFTLib/issues/1823)):** `FileEntry` stays
+16 bytes. A handle on a link row holds the slot's reuse counter, and reads the file's record and sequence numbers from
+the link entry when `RecordKey`, `Open` or an inline content read needs them. `RecordKey` of a handle whose link slot was
+reused throws `InvalidOperationException`; a handle on a file's first name keeps its key when superseded.
+
+**Reason:** a link row's index is its slot, and a 16-byte handle has no room for the file's numbers. Holding them made the
+handle 24 bytes, which raised the allocation of a 2-million-row `Search` from 185 to 278 MB and its time by about a third,
+on every block, linked or not. The entry of a removed link keeps its numbers until the slot is reused, so a deleted
+link's handle reads its key until then.
+
+**Revisit only if:** a consumer must read the key of a removed link after its slot was reused; a change event would then
+carry the key it captured, or the handle would grow.

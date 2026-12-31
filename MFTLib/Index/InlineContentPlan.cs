@@ -25,7 +25,8 @@ sealed class InlineContentPlan
     /// <summary>
     ///     Maps each entry to a record read, or decides it from the borrowed block: a deleted or superseded entry is
     ///     <see cref="InlineContentOutcome.Superseded" />, a directory <see cref="InlineContentOutcome.NotInline" />.
-    ///     A row index is the MFT record number of an MFT block, including in a directory view of the volume's block.
+    ///     A read names the file's record number, which every link of a file shares, including in a directory view of the
+    ///     volume's block.
     /// </summary>
     /// <exception cref="ArgumentException">An entry does not belong to <paramref name="pinned" />'s root block.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; observed every <see cref="QueryCancellation.Interval" /> entries.</exception>
@@ -38,7 +39,8 @@ sealed class InlineContentPlan
         {
             ObserveCancellation(position, cancellationToken);
             var entry = RequireOwnedEntry(pinned, entries, position);
-            if (entry.IsSupersededIn(pinned) || pinned.Block.RowAt(entry.RowIndex).IsDeleted)
+            if (!entry.TryReadFileReference(pinned, out var recordNumber, out var sequenceNumber) ||
+                pinned.Block.RowAt(entry.RowIndex).IsDeleted)
             {
                 decided.Add((position, InlineContentOutcome.Superseded));
             }
@@ -48,7 +50,7 @@ sealed class InlineContentPlan
             }
             else
             {
-                reads.Add((entry.RowIndex, entry.SequenceNumber, position));
+                reads.Add((recordNumber, sequenceNumber, position));
             }
         }
 

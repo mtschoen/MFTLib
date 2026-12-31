@@ -3,9 +3,10 @@ using System.Runtime.CompilerServices;
 namespace MFTLib.Index;
 
 /// <summary>
-///     A 16-byte value handle onto one file incarnation in one mapped block: an object reference to
+///     A 16-byte value handle onto one name of one file incarnation in one mapped block: an object reference to
 ///     the root block, whose current mapping stays mapped while the handle is held, plus a row index and the row's
-///     sequence number when the handle was minted. Row-backed property reads access the mapped
+///     incarnation when the handle was minted. A file with several hard links has one row, and so one handle, per link,
+///     all with the same <see cref="RecordKey" />. Row-backed property reads access the mapped
 ///     row. Only <see cref="Name" /> and <c>Path</c> allocate. Values are live, not frozen: a journal
 ///     batch that mutates the underlying row changes what this handle reports, and a deleted file
 ///     reads as <see cref="IsDeleted" /> rather than dangling.
@@ -22,11 +23,14 @@ namespace MFTLib.Index;
 ///     <see cref="FileNotFoundException" /> and is rejected as a <see cref="SearchQuery.Subtree" />
 ///     anchor. <see cref="Root" /> and <see cref="RecordKey" /> stay readable. A rename or move of
 ///     the same file keeps its sequence number, so the handle keeps tracking it.
+///     A handle on a link row is superseded the same way once that link is removed and its row slot is given to
+///     another link, of the same file or another. A link row's file is read from its slot, so <see cref="RecordKey" />
+///     of such a superseded handle throws <see cref="InvalidOperationException" /> instead of naming the new link's file.
 ///     Identity is validated per access, with no lock on the read path, and the writer publishes the new
 ///     sequence number before it overwrites the columns. A reader that pauses between its identity check and
 ///     a column read can observe the replacement's columns; re-check <see cref="IsDeleted" /> after a read that
 ///     must be exact, or read the <see cref="FileChange" /> event fields.
-///     Handles compare equal when they name the same view's root block, row and sequence number, whichever
+///     Handles compare equal when they name the same view's root block, row and incarnation, whichever
 ///     query minted them.
 /// </remarks>
 /// <remarks>
@@ -86,6 +90,29 @@ public readonly partial record struct FileEntry
     internal uint RowIndex { get; }
 
     /// <summary>
+    ///     The record and sequence number of the file this handle names, which a record read, an open by id and
+    ///     <see cref="RecordKey" /> use. A record row's index is the record number and its incarnation the sequence
+    ///     number, so the handle holds both. A link row's index is only its slot: the two are read from the slot's link
+    ///     entry, and false means the slot has since been given to another link, so they are not this handle's file.
+    /// </summary>
+    internal bool TryReadFileReference(PinnedRootBlock pinned, out uint recordNumber, out ushort sequenceNumber)
+    {
+        if (!LinkLayout.IsLinkRowIndex(RowIndex))
+        {
+            recordNumber = RowIndex;
+            sequenceNumber = (ushort)_incarnation;
+            return !IsSupersededIn(pinned);
+        }
+
+        (recordNumber, var reuseCounter, sequenceNumber) = pinned.Block.LinkIdentityAt(RowIndex);
+        return reuseCounter == _incarnation;
+    }
+
+    /// <summary><see cref="TryReadFileReference" /> on the current mapping, for a caller with no mapping of its own.</summary>
+    (bool IsCurrent, uint RecordNumber, ushort SequenceNumber) ReadFileReference() =>
+        Read<FileReferenceRead, (bool, uint, ushort)>();
+
+    /// <summary>
     ///     The root block for release-checked data access. Row-backed reads, Root and RecordKey
     ///     use this check; equality, hashing and the handle-state properties use the stored identity.
     /// </summary>
@@ -132,17 +159,18 @@ public readonly partial record struct FileEntry
     internal RootBlock? NamedRootBlock { get; }
 
     /// <summary>
-    ///     Compares the view's root block, row index and sequence number. A superseded handle never equals the
-    ///     handle of the file that reused its slot, and handles minted by different queries of one block
-    ///     are equal. Available after the block is released.
+    ///     Compares the view's root block, row index and incarnation. A superseded handle never equals the
+    ///     handle of the name that reused its slot, and handles minted by different queries of one block
+    ///     are equal. Two links of one file are different handles with equal <see cref="RecordKey" /> values.
+    ///     Available after the block is released.
     /// </summary>
     /// <param name="other">The handle to compare with.</param>
-    /// <returns>true when both name the same file incarnation in the same root block.</returns>
+    /// <returns>true when both name the same row incarnation in the same root block.</returns>
     public bool Equals(FileEntry other) =>
         ReferenceEquals(NamedRootBlock, other.NamedRootBlock) && RowIndex == other.RowIndex &&
         _incarnation == other._incarnation;
 
-    /// <summary>Hashes the same root block, row index and sequence number <see cref="Equals(FileEntry)" /> compares. Available after the block is released.</summary>
+    /// <summary>Hashes the same root block, row index and incarnation <see cref="Equals(FileEntry)" /> compares. Available after the block is released.</summary>
     /// <returns>The hash code.</returns>
     public override int GetHashCode() =>
         HashCode.Combine(NamedRootBlock is { } rootBlock ? RuntimeHelpers.GetHashCode(rootBlock) : 0, RowIndex,
@@ -165,22 +193,46 @@ public readonly partial record struct FileEntry
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public RootKey Root => RootBlock.Root;
 
-    /// <summary>Gets this entry's root, record number, producer and the sequence number this handle was bound to. A walk key holds only within one scan. See <see cref="IndexRecordKey" />.</summary>
-    /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
+    /// <summary>
+    ///     Gets the file's root, record number, producer and the sequence number this handle was bound to: the same key
+    ///     for every link of one file. A walk key names one path and holds only within one scan. See <see cref="IndexRecordKey" />.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     This is the default entry value, or it names a hard link whose row slot another link has since reused. A handle
+    ///     on a file's first name keeps its key when superseded.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public IndexRecordKey RecordKey
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
             var rootBlock = RootBlock;
+            // One packed word, so both kinds of row reach the one construction below with their numbers in registers.
+            var reference = LinkLayout.IsLinkRowIndex(RowIndex)
+                ? ReadLinkReference(this)
+                : RowIndex | ((ulong)(ushort)_incarnation << 32);
             return new IndexRecordKey
             {
                 Root = rootBlock.Root,
-                RecordNumber = RowIndex,
+                RecordNumber = (uint)reference,
                 ProducerKind = rootBlock.ProducerKind,
-                SequenceNumber = SequenceNumber
+                SequenceNumber = (ushort)(reference >> 32)
             };
         }
+    }
+
+    // The record number of a link row's file in the low half and its sequence number above it. Static and by value, so
+    // the getter does not take the address of its handle and keeps the handle's fields in registers.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static ulong ReadLinkReference(FileEntry entry)
+    {
+        var (isCurrent, recordNumber, sequenceNumber) = entry.ReadFileReference();
+        return isCurrent
+            ? recordNumber | ((ulong)sequenceNumber << 32)
+            : throw new InvalidOperationException(
+                "This FileEntry names a hard link whose row slot another link has reused, so it no longer " +
+                "identifies a file. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
     }
 
     /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
@@ -219,6 +271,16 @@ public readonly partial record struct FileEntry
 
     /// <summary>Gets the attribute flags captured in this snapshot, which can be stale after a later change.</summary>
     public FileAttributes Attributes => Read<AttributesRead, FileAttributes>();
+
+    /// <summary>
+    ///     Whether the file can have other rows: true on every link of a file with several hard links, so only those need
+    ///     comparing by <see cref="RecordKey" />. It stays true on the last link left after the others were removed
+    ///     when that link is not the file's first name. False means no other row names the file; a walk entry, which
+    ///     has a key of its own for every path, is always false.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This is the default entry value, or a newer file has reused this entry's row slot.</exception>
+    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
+    public bool HasOtherLinks => Read<OtherLinksRead, bool>();
 
     /// <summary>Determines whether the entry represents a directory.</summary>
     public bool IsDirectory => Read<DirectoryRead, bool>();
@@ -270,6 +332,11 @@ public readonly partial record struct FileEntry
         catch (ObjectDisposedException)
         {
             return "<disposed FileEntry>";
+        }
+        catch (InvalidOperationException)
+        {
+            // A reused link slot: the handle no longer identifies a file.
+            return "<superseded FileEntry>";
         }
     }
 

@@ -69,10 +69,14 @@ public ref struct IndexRowEnumerator
     PinnedRootBlock _pinned;
     ReadOnlySpan<FileRow> _rows;
     ReadOnlySpan<FileRow> _linkRows;
+    // The region a scan without candidates is passing: the record rows, then the link rows.
+    ReadOnlySpan<FileRow> _table;
     ScanCheckpoint _checkpoint;
+    FileClaims? _claims;
     uint _cursor;
     uint _currentRowIndex;
     uint _currentNameId;
+    uint _tableFirstRow;
     int _advanceVersion;
     bool _flagsOnly;
     bool _hasCurrent;
@@ -87,10 +91,13 @@ public ref struct IndexRowEnumerator
         _pinned = default;
         _rows = default;
         _linkRows = default;
+        _table = default;
         _checkpoint = default;
+        _claims = null;
         _cursor = 0;
         _currentRowIndex = 0;
         _currentNameId = 0;
+        _tableFirstRow = 0;
         _advanceVersion = 0;
         _flagsOnly = false;
         _hasCurrent = false;
@@ -150,8 +157,18 @@ public ref struct IndexRowEnumerator
                 // The scan reads the mapping the resources' borrow holds; ending the root below keeps them alive through it.
                 if (_flagsOnly ? MoveNextFlags() : MoveNextQuery(scan))
                 {
+                    if (_claims is { } claims && !claims.TryClaim(_currentRowIndex))
+                    {
+                        continue;
+                    }
+
                     _hasCurrent = true;
                     return true;
+                }
+
+                if (TryStartLinkPass(scan))
+                {
+                    continue;
                 }
 
                 _resources.EndRoot();
@@ -159,6 +176,7 @@ public ref struct IndexRowEnumerator
                 _pinned = default;
                 _rows = default;
                 _linkRows = default;
+                _table = default;
                 _hasCurrent = false;
             }
 
@@ -169,17 +187,33 @@ public ref struct IndexRowEnumerator
         }
     }
 
+    // After the record rows, a scan without candidates passes the link rows; candidates hold link rows themselves. The
+    // checkpoint carries over, so the cancellation cadence does not restart at the boundary.
+    bool TryStartLinkPass(RootRowScan scan)
+    {
+        if (scan.Candidates is not null || _tableFirstRow != 0 || _linkRows.IsEmpty)
+        {
+            return false;
+        }
+
+        _table = _linkRows;
+        _tableFirstRow = LinkLayout.FirstRowIndex;
+        _cursor = 0;
+        return true;
+    }
+
     bool MoveNextFlags()
     {
         var sink = new FirstRowSink();
+        // The flags filter reads no row index, so the pass counts within its region and the hot loop adds nothing per row.
         _cursor = RowScanCore.RunTable<VisibleRowFilter, FirstRowSink, EmptyMatch>(
-            _rows, _cursor, (uint)_rows.Length, ref _visibleFilter, ref sink, ref _checkpoint);
+            _table, 0, (_cursor, (uint)_table.Length), ref _visibleFilter, ref sink, ref _checkpoint);
         if (!sink.Found)
         {
             return false;
         }
 
-        _currentRowIndex = sink._rowIndex;
+        _currentRowIndex = _tableFirstRow + sink._rowIndex;
         _currentNameId = sink._nameId;
         return true;
     }
@@ -188,10 +222,17 @@ public ref struct IndexRowEnumerator
     {
         var filter = new QueryRowFilter(_query, scan.Names, scan.Membership);
         var sink = new FirstRowSink();
-        var found = scan.Candidates is { } candidates
-            ? RowScanCore.PullNextCandidate(scan, candidates, ref _cursor, ref filter, ref sink, ref _checkpoint)
-            : RowScanCore.PullNextRecord(scan, _rows, ref _cursor, ref filter, ref sink, ref _checkpoint);
-        if (!found)
+        if (scan.Candidates is { } candidates)
+        {
+            RowScanCore.PullNextCandidate(scan, candidates, ref _cursor, ref filter, ref sink, ref _checkpoint);
+        }
+        else
+        {
+            _cursor = RowScanCore.RunTable<QueryRowFilter, FirstRowSink, EmptyMatch>(
+                _table, _tableFirstRow, (_cursor, (uint)_table.Length), ref filter, ref sink, ref _checkpoint);
+        }
+
+        if (!sink.Found)
         {
             return false;
         }
@@ -211,7 +252,10 @@ public ref struct IndexRowEnumerator
             var captured = scan.CaptureRows();
             _rows = captured.Records;
             _linkRows = captured.Links;
+            _table = captured.Records;
+            _tableFirstRow = 0;
             _checkpoint = scan.CreateCheckpoint();
+            _claims = FileClaims.For(scan, _query);
             _cursor = 0;
             _flagsOnly = !scan.HasCandidates && RowPredicates.QueryNeedsOnlyFlags(_query) && scan.Membership is null;
             return true;
@@ -221,6 +265,7 @@ public ref struct IndexRowEnumerator
         _pinned = default;
         _rows = default;
         _linkRows = default;
+        _table = default;
         _hasCurrent = false;
         return false;
     }

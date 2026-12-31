@@ -58,7 +58,8 @@ partial class SampleHost
     }
 
     // Queries every index through the set: Find routes the first ready root's own path back to its index, Search
-    // materializes the directories, and EnumerateRows totals file sizes without allocating an entry per row.
+    // materializes the directories, and EnumerateRows totals file sizes without allocating an entry per row, counting a
+    // file with several hard links once.
     async Task ReportSetQueriesAsync(FileIndexSet indexSet, FileIndex selected, CancellationToken cancellationToken)
     {
         var rootPath = selected.RootEntry(cancellationToken).Path;
@@ -66,15 +67,29 @@ partial class SampleHost
         await _output.WriteLineAsync($"Find resolved {rootPath} to {(resolved is { } entry ? entry.Path : "nothing")}").ConfigureAwait(false);
         var directories = indexSet.Search(new SearchQuery(null) { IsDirectory = true }, cancellationToken).Count;
         await _output.WriteLineAsync($"Search found {directories} directories").ConfigureAwait(false);
+        var (fileCount, fileBytes) = TotalFiles(indexSet, cancellationToken);
+        await _output.WriteLineAsync($"EnumerateRows totalled {fileCount} files, {fileBytes} bytes").ConfigureAwait(false);
+    }
+
+    // A file with several hard links has a row per link and counts once; HasOtherLinks keeps every other row free of
+    // a lookup.
+    internal static (long Files, long Bytes) TotalFiles(FileIndexSet indexSet, CancellationToken cancellationToken)
+    {
         long fileCount = 0;
         long fileBytes = 0;
+        var linkedFiles = new HashSet<IndexRecordKey>();
         foreach (var row in indexSet.EnumerateRows(new SearchQuery(null) { IsDirectory = false }, cancellationToken))
         {
+            if (row.HasOtherLinks && !linkedFiles.Add(row.RecordKey))
+            {
+                continue;
+            }
+
             fileCount++;
             fileBytes += row.IsSizeKnown ? row.Size : 0;
         }
 
-        await _output.WriteLineAsync($"EnumerateRows totalled {fileCount} files, {fileBytes} bytes").ConfigureAwait(false);
+        return (fileCount, fileBytes);
     }
 
     bool IsInteractive => _interactive ?? !Console.IsInputRedirected;

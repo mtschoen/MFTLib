@@ -11,15 +11,19 @@ namespace MFTLib.Index;
 static class RowScanCore
 {
     /// <summary>
-    ///     Scans table rows in <c>[start, min(end, rows.Length))</c>, stepping <paramref name="checkpoint" />
-    ///     on every examined row (including rejects and empty ranges).
+    ///     Scans table rows in <c>[range.Start, min(range.End, rows.Length))</c> of one region, stepping <paramref name="checkpoint" />
+    ///     on every examined row (including rejects and empty ranges). Element <c>i</c> of <paramref name="rows" /> is row
+    ///     <paramref name="firstRowIndex" /> plus <c>i</c>: zero for the record rows,
+    ///     <see cref="LinkLayout.FirstRowIndex" /> for the link rows. <paramref name="range" />
+    ///     and the returned position count elements of the span, not row indexes.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static uint RunTable<TFilter, TSink, TMatch>(ReadOnlySpan<FileRow> rows, uint start, uint end,
-        ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
+    internal static uint RunTable<TFilter, TSink, TMatch>(ReadOnlySpan<FileRow> rows, uint firstRowIndex,
+        (uint Start, uint End) range, ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
         where TFilter : struct, IRowFilter<TMatch>
         where TSink : struct, IRowSink<TMatch>
     {
+        var (start, end) = range;
         var clampedEnd = (int)Math.Min(end, (uint)rows.Length);
         if (start >= (uint)clampedEnd)
         {
@@ -31,8 +35,8 @@ static class RowScanCore
         {
             checkpoint.Step();
             ref readonly var row = ref rows[rowIndex];
-            if (filter.TryMatch(in row, (uint)rowIndex, out var match) &&
-                !sink.Accept(in row, (uint)rowIndex, in match))
+            if (filter.TryMatch(in row, firstRowIndex + (uint)rowIndex, out var match) &&
+                !sink.Accept(in row, firstRowIndex + (uint)rowIndex, in match))
             {
                 return (uint)(rowIndex + 1);
             }
@@ -90,7 +94,22 @@ static class RowScanCore
     {
         var boundedRecords = records[..(int)Math.Min(scan.RowCount, (uint)records.Length)];
         cursor = RunTable<TFilter, TSink, EmptyMatch>(
-            boundedRecords, cursor, scan.RowCount, ref filter, ref sink, ref checkpoint);
+            boundedRecords, 0, (cursor, scan.RowCount), ref filter, ref sink, ref checkpoint);
+        return sink.Found;
+    }
+
+    /// <summary>
+    ///     Pulls the next matching link row for a scan without candidates, after its record rows; <paramref name="cursor" />
+    ///     counts the captured <paramref name="links" />. A loop of its own, so the record pull carries no code for it.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool PullNextLink<TFilter, TSink>(ReadOnlySpan<FileRow> links, ref uint cursor,
+        ref TFilter filter, ref TSink sink, ref ScanCheckpoint checkpoint)
+        where TFilter : struct, IRowFilter<EmptyMatch>
+        where TSink : struct, IRowPullSink
+    {
+        cursor = RunTable<TFilter, TSink, EmptyMatch>(
+            links, LinkLayout.FirstRowIndex, (cursor, (uint)links.Length), ref filter, ref sink, ref checkpoint);
         return sink.Found;
     }
 
@@ -166,36 +185,57 @@ static class RowScanCore
         }
     }
 
+    // The record rows and then the link rows are one range of positions, so partitions cover both regions and their
+    // lists concatenate in ascending row order.
     static void RunPushTable<TFilter>(RootRowScan scan, TFilter filter, List<FileEntry> destination)
         where TFilter : struct, IRowFilter<EmptyMatch>
     {
-        var partitionCount = ScanPartitioning.DefaultPartitionCount(scan.RowCount);
+        var positions = scan.RowCount + scan.LinkRowCount;
+        var partitionCount = ScanPartitioning.DefaultPartitionCount(positions);
         if (partitionCount == 1)
         {
-            var rows = scan.CaptureRows().Records;
             var checkpoint = scan.CreateCheckpoint();
             var sink = new EntryListSink(scan.Pinned, destination);
-            RunTable<TFilter, EntryListSink, EmptyMatch>(rows, 0, scan.RowCount, ref filter, ref sink, ref checkpoint);
+            RunRegions(scan.CaptureRows(), 0, positions, ref filter, ref sink, ref checkpoint);
             return;
         }
 
-        var partitions = ScanPartitioning.Partition(scan.RowCount, partitionCount);
+        var partitions = ScanPartitioning.Partition(positions, partitionCount);
         var perPartition = new List<FileEntry>[partitions.Count];
         RunParallel(partitions.Count, index =>
         {
             var (start, end) = partitions[index];
             var local = new List<FileEntry>();
-            var rows = scan.CaptureRows().Records;
             var localFilter = filter;
             var sink = new EntryListSink(scan.Pinned, local);
             var checkpoint = scan.CreateCheckpoint();
-            RunTable<TFilter, EntryListSink, EmptyMatch>(rows, start, end, ref localFilter, ref sink, ref checkpoint);
+            RunRegions(scan.CaptureRows(), start, end, ref localFilter, ref sink, ref checkpoint);
             perPartition[index] = local;
         }, scan.CancellationToken);
 
         foreach (var local in perPartition)
         {
             destination.AddRange(local);
+        }
+    }
+
+    /// <summary>Scans positions <c>[start, end)</c> of the record rows followed by the link rows.</summary>
+    // Inlined so the caller's sink and checkpoint stay in registers.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void RunRegions<TFilter>(CapturedRows rows, uint start, uint end, ref TFilter filter,
+        ref EntryListSink sink, ref ScanCheckpoint checkpoint)
+        where TFilter : struct, IRowFilter<EmptyMatch>
+    {
+        var recordCount = (uint)rows.Records.Length;
+        if (start < recordCount || rows.Links.IsEmpty)
+        {
+            RunTable<TFilter, EntryListSink, EmptyMatch>(rows.Records, 0, (start, end), ref filter, ref sink, ref checkpoint);
+        }
+
+        if (end > recordCount && !rows.Links.IsEmpty)
+        {
+            RunTable<TFilter, EntryListSink, EmptyMatch>(rows.Links, LinkLayout.FirstRowIndex,
+                (start > recordCount ? start - recordCount : 0, end - recordCount), ref filter, ref sink, ref checkpoint);
         }
     }
 

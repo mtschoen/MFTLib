@@ -45,6 +45,32 @@ public readonly ref struct IndexRow
     public RootKey Root => _pinned.RootBlock.Root;
 
     /// <summary>
+    ///     The identity of the file this row names, the same for every link of the file: what
+    ///     <see cref="FileEntry.RecordKey" /> of <see cref="ToEntry" /> reports.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
+    public IndexRecordKey RecordKey
+    {
+        get
+        {
+            var key = ToEntry().RecordKey;
+            GC.KeepAlive(_resources);
+            return key;
+        }
+    }
+
+    /// <summary>Whether the file can have other rows. Same value as <see cref="FileEntry.HasOtherLinks" />.</summary>
+    public bool HasOtherLinks
+    {
+        get
+        {
+            var value = (_row.Flags & RowFlags.HasOtherLinks) != 0;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
+
+    /// <summary>
     ///     The file length in bytes, or zero for directories and unknown sizes. This is the length the last
     ///     scan produced; a journal content change or a journal-created row makes it unknown instead.
     /// </summary>
