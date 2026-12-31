@@ -10,6 +10,12 @@ sealed partial class BlockWriter
         internal Action? _rowCaptured;
         internal Action? _completeAccessTaken;
 
+        /// <summary>
+        ///     Observes the block after each store of a journal change, so a test can take the image a process killed at
+        ///     that point would leave. The row scan path never raises it.
+        /// </summary>
+        internal Action? _stored;
+
         /// <summary>Observes a posting about to be appended for a row, with block access held.</summary>
         internal Action<uint>? _beforePostingAppend;
 

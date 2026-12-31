@@ -157,8 +157,8 @@ static class BlockCopier
     /// <summary>
     ///     Carries the identity, journal cursor, counts and flags a reader or a watch depends on from the source
     ///     header, and publishes the row count last among the cursors. The crash note and the open mark go with the
-    ///     journal cursor, because a watch that has the source open goes on with the target. The capacity-exhausted bit is carried only
-    ///     when the source had it; the complete flag is never carried.
+    ///     journal cursor, because a watch that has the source open goes on with the target. The capacity-exhausted and
+    ///     holds-every-name bits are carried when the source has them; the complete flag never is.
     /// </summary>
     internal static void CarryHeader(BlockFile source, BlockFile target)
     {
@@ -178,10 +178,7 @@ static class BlockCopier
         to.CacheTagVersion = from.CacheTagVersion;
         to.ScanShape = from.ScanShape;
         to.AccessDeniedSubtreeCount = from.AccessDeniedSubtreeCount;
-        if (from.IsCapacityExhausted)
-        {
-            to.Flags |= BlockFlags.CapacityExhausted;
-        }
+        to.Flags |= from.Flags & (BlockFlags.CapacityExhausted | BlockFlags.HoldsEveryName);
 
         target.PublishGeneration(source.Generation);
         target.PublishFreeLinkRow(source.FreeLinkRow);

@@ -28,7 +28,7 @@ public sealed class LinkRowTests
         Assert.IsTrue(block.IsFlagged(FirstFile));
         Assert.IsFalse(block.IsFlagged(FirstFile + 1));
         Assert.AreEqual($"file-{FirstFile}", block.NameOf(FirstFile));
-        Assert.AreEqual((8u, 5u), BlockHeader.ReadLiveCounts(in block.Header));
+        Assert.AreEqual((8u, 4u), BlockHeader.ReadLiveCounts(in block.Header), "another name is no other file");
         AssertSound(block);
     }
 
@@ -126,6 +126,32 @@ public sealed class LinkRowTests
         Assert.IsFalse(writer.TryFindFileRow(FirstFile, FolderA, $"file-{FirstFile}", out _), "the deleted name");
         var third = writer.AddLink(FirstFile, "three");
         Assert.AreEqual("three", block.NameOf(third));
+        AssertSound(block);
+    }
+
+    [TestMethod]
+    public void TheLiveFileCount_CountsAFileUntilItsLastLiveNameGoes()
+    {
+        using var block = Create();
+        var writer = new BlockWriter(block);
+        (uint Rows, uint Files) Counts() => BlockHeader.ReadLiveCounts(in block.Header);
+        var first = writer.AddLink(FirstFile, "one");
+        var second = writer.AddLink(FirstFile, "two");
+        Assert.AreEqual((9u, 4u), Counts());
+
+        Accept(writer.MarkTombstone(FirstFile));
+        Assert.AreEqual((8u, 4u), Counts(), "links survive the first name");
+        Accept(writer.MarkDeletePending(first, @"T:\B\one"));
+        Assert.AreEqual((7u, 4u), Counts());
+        Accept(writer.MarkDeletePending(second, @"T:\B\two"));
+        Assert.AreEqual((6u, 3u), Counts(), "a pending name is not live");
+        var third = writer.AddLink(FirstFile, "three");
+        Assert.AreEqual((7u, 4u), Counts());
+        Accept(writer.MarkTombstone(first));
+        Accept(writer.MarkTombstone(second));
+        Assert.AreEqual((7u, 4u), Counts());
+        Accept(writer.MarkTombstone(third));
+        Assert.AreEqual((6u, 3u), Counts());
         AssertSound(block);
     }
 

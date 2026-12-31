@@ -114,24 +114,28 @@ sealed partial class BlockWriter
         if (changed)
         {
             FileRow.WriteDescriptorWord(ref row, FileRow.DescriptorNameId(descriptor), updatedFlags);
+            Hooks._stored?.Invoke();
         }
 
         if (invalidatesLastWrite && row.ModifiedTicks != 0)
         {
             row.ModifiedTicks = 0;
             changed = true;
+            Hooks._stored?.Invoke();
         }
 
         if (invalidatesSize && row.Size != 0)
         {
             row.Size = 0;
             changed = true;
+            Hooks._stored?.Invoke();
         }
 
         if (row.Attributes != attributes)
         {
             row.Attributes = attributes;
             changed = true;
+            Hooks._stored?.Invoke();
         }
 
         return changed;
@@ -206,18 +210,35 @@ sealed partial class BlockWriter
         }
 
         var marksDeleted = (additionalFlags & FileRow.DeletedFlags) != 0;
+        // A deleted name waits for no new one, and the store that deletes it says so.
         var updatedFlags = (flags | additionalFlags) &
-            ((additionalFlags & RowFlags.Tombstone) != 0 ? ~RowFlags.DeletePending : ~RowFlags.None);
-        AdjustLiveCounts(flags, updatedFlags);
+            ((additionalFlags & RowFlags.Tombstone) != 0 ? ~RowFlags.DeletePending : ~RowFlags.None) &
+            (marksDeleted ? ~RowFlags.RenamePending : ~RowFlags.None);
+        // The counts and the row are two stores, so a linked file's are bracketed: a replay would count the name twice.
+        var isLinked = marksDeleted && (flags & RowFlags.HasOtherLinks) != 0;
+        var hasOtherLiveName = isLinked && HasOtherLiveName(rowIndex);
+        if (isLinked)
+        {
+            BeginLinkChange();
+        }
+
+        AdjustLiveCounts(flags, updatedFlags, hasOtherLiveName);
 
         if (marksDeleted && (flags & FileRow.DeletedFlags) == 0)
         {
             Block._deletedChildren?.AddDeletedRow(rowIndex, row.ParentRow);
         }
 
+        Hooks._stored?.Invoke();
         FileRow.WriteDescriptorWord(ref row,
             nameId,
             updatedFlags);
+        Hooks._stored?.Invoke();
+        if (isLinked)
+        {
+            EndLinkChange();
+        }
+
         return WriteRefusal.None;
     }
 
@@ -241,6 +262,7 @@ sealed partial class BlockWriter
             return internRefusal;
         }
 
+        Hooks._stored?.Invoke();
         PublishPosting(rowIndex, previousNameId, nameId);
         return WriteRefusal.None;
     }

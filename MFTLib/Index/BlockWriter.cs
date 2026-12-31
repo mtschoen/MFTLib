@@ -127,7 +127,8 @@ sealed partial class BlockWriter
         StoreColumns(ref row, nameId, in columns,
             (columns.Flags & ~RowFlags.HasOtherLinks) | (previousFlags & RowFlags.HasOtherLinks));
 
-        AdjustLiveCounts(previousFlags, columns.Flags);
+        AdjustLiveCounts(previousFlags, columns.Flags,
+            (previousFlags & RowFlags.HasOtherLinks) != 0 && HasOtherLiveName(rowIndex));
 
         if (rowIndex >= Block.RowCount)
         {
@@ -157,9 +158,10 @@ sealed partial class BlockWriter
     ///     Moves the live row and live file counts by the difference between a row's flags before and after a write. A
     ///     rewrite can change the directory flag of a row that stays live, so the file count compares its own before and
     ///     after rather than following the live row count. Both counts sit in one 8-byte-aligned header word and move
-    ///     together so a concurrent status read never mixes generations.
+    ///     together so a concurrent status read never mixes generations. A file with several names counts once, so a
+    ///     change of one of them moves the file count only when <paramref name="hasOtherLiveName" /> is false.
     /// </summary>
-    void AdjustLiveCounts(RowFlags previousFlags, RowFlags newFlags)
+    void AdjustLiveCounts(RowFlags previousFlags, RowFlags newFlags, bool hasOtherLiveName)
     {
         var wasLive = FileRow.IsLiveFlags(previousFlags);
         var isLive = FileRow.IsLiveFlags(newFlags);
@@ -177,7 +179,7 @@ sealed partial class BlockWriter
             liveRowCount = isLive ? liveRowCount + 1 : liveRowCount - 1;
         }
 
-        if (isLiveFile != wasLiveFile)
+        if (isLiveFile != wasLiveFile && !hasOtherLiveName)
         {
             liveFileCount = isLiveFile ? liveFileCount + 1 : liveFileCount - 1;
         }
@@ -192,6 +194,8 @@ sealed partial class BlockWriter
     ///     identifier and the flags as one atomic descriptor-word store. Peers that share the old
     ///     spelling keep it, because entries are immutable. That ordering plus the single store is
     ///     the format's guarantee that a concurrent reader sees the old name or the new one.
+    ///     <see cref="RowFlags.RenamePending" /> is cleared by the last store of either form, so a rename cut short by a
+    ///     crash still names its row.
     /// </summary>
     /// <param name="rowIndex">Record slot or used link row to rename or move.</param>
     /// <param name="name">New name, or the current name for a parent-only move.</param>
@@ -216,6 +220,9 @@ sealed partial class BlockWriter
         {
             row.ParentRow = parentRow;
             RelinkDeletedRow(rowIndex, wasDeleted, previousParentRow, parentRow);
+            Hooks._stored?.Invoke();
+            ReplaceFlag(ref row, RowFlags.RenamePending, isSet: false);
+            Hooks._stored?.Invoke();
             return WriteRefusal.None;
         }
 
@@ -231,13 +238,16 @@ sealed partial class BlockWriter
             return internRefusal;
         }
 
+        Hooks._stored?.Invoke();
         var previousDescriptor = FileRow.ReadDescriptorWord(in row);
         PublishPosting(rowIndex, FileRow.DescriptorNameId(previousDescriptor), nameId);
 
-        var flags = FileRow.DescriptorFlags(previousDescriptor);
+        var flags = FileRow.DescriptorFlags(previousDescriptor) & ~RowFlags.RenamePending;
         row.ParentRow = parentRow;
         RelinkDeletedRow(rowIndex, wasDeleted, previousParentRow, parentRow);
+        Hooks._stored?.Invoke();
         FileRow.WriteDescriptorWord(ref row, nameId, flags);
+        Hooks._stored?.Invoke();
         return WriteRefusal.None;
     }
 
@@ -256,6 +266,7 @@ sealed partial class BlockWriter
         ref var header = ref Block.Header;
         header.UsnJournalIdentifier = cursor.JournalIdentifier;
         header.UsnNextUsn = cursor.NextUsn;
+        Hooks._stored?.Invoke();
     }
 
     /// <summary>Stores the walk producer's count of subtrees it could not enter, so a warm start reports it.</summary>
@@ -351,6 +362,8 @@ sealed partial class BlockWriter
         {
             throw new InvalidOperationException("The posting delta filled after its room was checked.");
         }
+
+        Hooks._stored?.Invoke();
     }
 
     /// <summary>True when the posting base exists and every delta entry is used, so a name change cannot be recorded.</summary>

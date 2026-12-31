@@ -57,7 +57,7 @@ struct BlockHeader
     [FieldOffset(72)] public uint LiveRowCount;
 
     /// <summary>
-    ///     The rows <see cref="LiveRowCount" /> counts that are not directories. <see cref="BlockWriter" /> keeps it
+    ///     The files among the rows <see cref="LiveRowCount" /> counts; one with several live names counts once. <see cref="BlockWriter" /> keeps it
     ///     in the high half of the 8-byte-aligned word at offset 72 beside <see cref="LiveRowCount" />, so both counts
     ///     are published and sampled together without a pass over the rows.
     /// </summary>
@@ -145,6 +145,9 @@ struct BlockHeader
 
     /// <summary>Determines whether at least one change could not be stored in the block (<see cref="BlockFlags.CapacityExhausted" />).</summary>
     public readonly bool IsCapacityExhausted => (Flags & BlockFlags.CapacityExhausted) != 0;
+
+    /// <summary>Determines whether every name of every file has a row (<see cref="BlockFlags.HoldsEveryName" />).</summary>
+    public readonly bool HoldsEveryName => (Flags & BlockFlags.HoldsEveryName) != 0;
 
     /// <summary>Converts <see cref="ScanTimestampTicks" /> to a UTC <see cref="DateTime" />.</summary>
     public readonly DateTime ScanTimestampUtc => new(ScanTimestampTicks, DateTimeKind.Utc);

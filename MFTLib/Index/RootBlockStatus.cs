@@ -33,8 +33,8 @@ public sealed record RootBlockStatus
     public uint LiveRowCount { get; init; }
 
     /// <summary>
-    ///     The rows <see cref="LiveRowCount" /> counts that are not directories: the block's file count, read from the
-    ///     header without a pass over the rows. Like <see cref="LiveRowCount" />, it covers the shared block.
+    ///     The files among the rows <see cref="LiveRowCount" /> counts, a file with several names once: the block's file
+    ///     count, read from the header without a pass over the rows. Like <see cref="LiveRowCount" />, it covers the shared block.
     /// </summary>
     public uint LiveFileCount { get; init; }
 

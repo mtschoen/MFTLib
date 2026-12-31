@@ -7,6 +7,8 @@ namespace MFTLib.Index;
 /// </summary>
 sealed partial class BlockWriter
 {
+    int _openLinkChanges;
+
     /// <summary>Gets the crash note of the last hard-link journal record begun, or null when there is none.</summary>
     public LinkChangeNote? LinkChange
     {
@@ -64,6 +66,8 @@ sealed partial class BlockWriter
             return refusal;
         }
 
+        // The walk can find damage, so it comes before the first store.
+        var hasOtherLiveName = recordRow.IsLive || HasOtherLiveLinkRow(recordNumber, candidate);
         BeginLinkChange();
         ref var entry = ref LinkEntryOf(candidate);
         if (candidate == Block.FreeLinkRow)
@@ -80,7 +84,8 @@ sealed partial class BlockWriter
         var previousFlags = FileRow.DescriptorFlags(previousDescriptor);
         var previousParentRow = row.ParentRow;
         StoreColumns(ref row, nameId, in columns, columns.Flags | RowFlags.HasOtherLinks);
-        AdjustLiveCounts(previousFlags, columns.Flags);
+        Hooks._stored?.Invoke();
+        AdjustLiveCounts(previousFlags, columns.Flags, hasOtherLiveName);
         if (Block._deletedChildren is { } links)
         {
             RelinkRewrittenRow(links, candidate, previousFlags, previousParentRow, in columns);
@@ -91,8 +96,11 @@ sealed partial class BlockWriter
             Block.PublishLinkRowCount(Block.LinkRowCount + 1);
         }
 
+        Hooks._stored?.Invoke();
         Volatile.Write(ref head, candidate);
+        Hooks._stored?.Invoke();
         MarkRecordRow(recordNumber, hasLinks: true);
+        Hooks._stored?.Invoke();
         EndLinkChange();
         rowIndex = candidate;
         return WriteRefusal.None;
@@ -175,6 +183,7 @@ sealed partial class BlockWriter
         }
 
         ReplaceFlag(ref Block.RowAt(rowIndex), RowFlags.RenamePending, pending);
+        Hooks._stored?.Invoke();
         return WriteRefusal.None;
     }
 
@@ -192,13 +201,20 @@ sealed partial class BlockWriter
         SetJournalCursor(position);
         Volatile.Write(ref Block.Header.LinkChangeNote, stored);
         Volatile.WriteBarrier();
+        Hooks._stored?.Invoke();
     }
 
-    /// <summary>Marks the block open for link changes under the running boot, on the disk before it returns.</summary>
+    /// <summary>
+    ///     Marks the block open for link changes under the running boot, on the disk before it returns, unless it already
+    ///     is. Releasing the block clears the mark (<see cref="BlockFile.TryCloseCleanly" />).
+    /// </summary>
     public void MarkOpenForThisBoot()
     {
         using var access = Block.TakeAccess();
-        Block.MarkOpenForThisBoot();
+        if (Block.Header.OpenBootIdentity != BootIdentity.Current)
+        {
+            Block.MarkOpenForThisBoot();
+        }
     }
 
     /// <summary>Writes the whole block out and then clears the open mark, ending what <see cref="MarkOpenForThisBoot" /> began.</summary>
@@ -242,13 +258,17 @@ sealed partial class BlockWriter
                 ? ref Block.LinkBuckets[Block.LinkBucketOf(recordNumber)]
                 : ref LinkEntryOf(previous).Next;
             Volatile.Write(ref link, entry.Next);
+            Hooks._stored?.Invoke();
             if (!hasOtherLinkRows)
             {
                 MarkRecordRow(recordNumber, hasLinks: false);
+                Hooks._stored?.Invoke();
             }
 
             entry.Next = Block.FreeLinkRow;
+            Hooks._stored?.Invoke();
             Block.PublishFreeLinkRow(rowIndex);
+            Hooks._stored?.Invoke();
             return WriteRefusal.None;
         }
         finally
@@ -321,6 +341,30 @@ sealed partial class BlockWriter
         }
     }
 
+    /// <summary>Whether a linked file has a live name besides the one <paramref name="rowIndex" /> holds.</summary>
+    bool HasOtherLiveName(uint rowIndex)
+    {
+        var recordNumber = LinkLayout.IsLinkRowIndex(rowIndex) ? LinkEntryOf(rowIndex).FileRecordNumber : rowIndex;
+        return (recordNumber != rowIndex && Block.RowAt(recordNumber).IsLive) ||
+               HasOtherLiveLinkRow(recordNumber, rowIndex);
+    }
+
+    bool HasOtherLiveLinkRow(uint recordNumber, uint rowIndex)
+    {
+        var links = FileLinks(recordNumber, out var hasLinks);
+        while (hasLinks)
+        {
+            if (links.Row != rowIndex && Block.RowAt(links.Row).IsLive)
+            {
+                return true;
+            }
+
+            hasLinks = links.MoveNextOf(recordNumber);
+        }
+
+        return false;
+    }
+
     bool IsLiveAs(uint rowIndex, uint parentRow, uint nameId)
     {
         ref readonly var row = ref Block.RowAt(rowIndex);
@@ -346,13 +390,25 @@ sealed partial class BlockWriter
 
     /// <summary>
     ///     Brackets the stores of one link change. A process killed between the two leaves the header saying so, and the
-    ///     next open rejects the block instead of trusting a half-linked chain.
+    ///     next open rejects the block instead of trusting a half-linked chain. Removing a link row nests the bracket of
+    ///     deleting its name.
     /// </summary>
     void BeginLinkChange()
     {
-        Volatile.Write(ref Block.Header.LinkChangeInProgress, 1);
-        Volatile.WriteBarrier();
+        if (_openLinkChanges++ == 0)
+        {
+            Volatile.Write(ref Block.Header.LinkChangeInProgress, 1);
+            Volatile.WriteBarrier();
+            Hooks._stored?.Invoke();
+        }
     }
 
-    void EndLinkChange() => Volatile.Write(ref Block.Header.LinkChangeInProgress, 0);
+    void EndLinkChange()
+    {
+        if (--_openLinkChanges == 0)
+        {
+            Volatile.Write(ref Block.Header.LinkChangeInProgress, 0);
+            Hooks._stored?.Invoke();
+        }
+    }
 }

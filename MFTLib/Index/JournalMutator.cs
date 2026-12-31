@@ -23,6 +23,7 @@ namespace MFTLib.Index;
 ///     rename inside one open cycle (NTFS writes one record pair per rename and requires no
 ///     close between renames) carries a new name or parent and classifies again; only the
 ///     repetition of the applied name and parent is the echo.
+///     A file with several names has a row for each; its records go to <see cref="ApplyToLinkedFile" />.
 ///     Change sites come from <see cref="IndexNavigation.BuildChangeSite" />, which never fails on content: a parent
 ///     chain that cannot be rooted degrades that one change to its name without a path, so the batch still commits
 ///     and the cursor still advances.
@@ -32,6 +33,7 @@ sealed partial class JournalMutator
     internal delegate bool DeletePendingRenameDetector(BlockFile block, ulong newParentRecordNumber, string newName);
 
     readonly DeletePendingRenameDetector _isDeletePendingRename;
+    readonly bool _holdsEveryName;
 
     /// <summary>A mutator of the block <paramref name="writer" /> writes.</summary>
     /// <param name="writer">The writer of the block this mutator applies batches to.</param>
@@ -45,6 +47,7 @@ sealed partial class JournalMutator
     {
         ArgumentNullException.ThrowIfNull(writer);
         Writer = writer;
+        _holdsEveryName = writer.Block.Header.HoldsEveryName;
         _isDeletePendingRename = isDeletePendingRename ?? ExtendDeletedTarget.Matches;
         RememberFileNames(fileNames);
     }
@@ -91,12 +94,11 @@ sealed partial class JournalMutator
         // Writer methods protect only their own accesses. Keep incarnation reads, handle creation
         // and event path materialization mapped across the gaps between those methods as well.
         using var access = Writer.Block.TakeAccess();
-        var changes = new List<FileChange>();
-        var rowMutated = false;
+        var batch = BeginBatch(rootBlock, cursor);
         JournalRefusal? refusal = null;
         for (var index = firstIndex; index < entries.Count; index++)
         {
-            var outcome = ApplyOne(rootBlock, entries[index], ref rowMutated);
+            var outcome = ApplyOne(batch, entries[index]);
             if (outcome.Refusal != WriteRefusal.None)
             {
                 refusal = new JournalRefusal { Index = index, Reason = outcome.Refusal, Growable = outcome.Growable };
@@ -105,17 +107,17 @@ sealed partial class JournalMutator
 
             if (outcome.Change is not null)
             {
-                changes.Add(outcome.Change);
+                batch.Changes.Add(outcome.Change);
             }
         }
 
         Writer.SetJournalCursor(refusal is { } stopped ? cursor with { NextUsn = entries[stopped.Index].Usn } : cursor);
-        if (changes.Count > 0 || rowMutated)
+        if (batch.Changes.Count > 0 || batch.RowMutated)
         {
             Writer.BumpGeneration();
         }
 
-        return new JournalApplyResult(changes, refusal);
+        return new JournalApplyResult(batch.Changes, refusal) { SkippedLinkChanges = batch.SkippedLinkChanges };
     }
 
     /// <summary>The result of one record: the change it minted, or the refusal that left it unapplied.</summary>
@@ -127,7 +129,7 @@ sealed partial class JournalMutator
         public static ApplyOutcome Refused(WriteRefusal reason, bool growable = true) => new(null, reason, growable);
     }
 
-    ApplyOutcome ApplyOne(RootBlock rootBlock, UsnJournalEntry entry, ref bool rowMutated)
+    ApplyOutcome ApplyOne(BatchProgress batch, UsnJournalEntry entry)
     {
         var rowIndex = (uint)entry.RecordNumber;
         if (entry.RecordNumber > uint.MaxValue)
@@ -148,7 +150,7 @@ sealed partial class JournalMutator
         // cycle is part of the creation and raises nothing extra, so a cycle that reported
         // FileCreate treats all modification reasons as reported. RenameOldName never
         // classifies: it is the paired frame whose RenameNewName sibling carries the rename.
-        var cycles = rootBlock.ReportedCycles;
+        var cycles = batch.RootBlock.ReportedCycles;
         var reported = cycles.GetReportedReasons(rowIndex, entry.SequenceNumber);
         var meaningful = entry.Reason & ~(UsnReason.Close | UsnReason.RenameOldName);
         var classification = meaningful & ~reported;
@@ -163,7 +165,7 @@ sealed partial class JournalMutator
             classification |= UsnReason.RenameNewName;
         }
 
-        var outcome = ApplyClassified(rootBlock, entry, rowIndex, classification, meaningful, ref rowMutated);
+        var outcome = ApplyClassified(batch, entry, rowIndex, classification, meaningful);
 
         // A refused record is applied whole later, so its cycle must not read as reported: a later close record
         // of the same cycle would otherwise be taken for an echo.
@@ -186,9 +188,17 @@ sealed partial class JournalMutator
     }
 
     /// <summary>Applies one record by the first arm its classification selects.</summary>
-    ApplyOutcome ApplyClassified(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex, UsnReason classification,
-        UsnReason meaningful, ref bool rowMutated)
+    ApplyOutcome ApplyClassified(BatchProgress batch, UsnJournalEntry entry, uint rowIndex, UsnReason classification,
+        UsnReason meaningful)
     {
+        // The one test a file with one name pays. The flag outlives the record row's own name, so a file whose first
+        // name was deleted is still reached.
+        if ((Writer.Block.RowAt(rowIndex).Flags & RowFlags.HasOtherLinks) != 0)
+        {
+            return ApplyToLinkedFile(batch, entry, rowIndex, classification, meaningful);
+        }
+
+        var rootBlock = batch.RootBlock;
         if ((classification & UsnReason.FileCreate) == 0 && IsEarlierIncarnation(rowIndex, entry))
         {
             return ApplyOutcome.Applied(null);
@@ -201,7 +211,9 @@ sealed partial class JournalMutator
 
         if ((meaningful & UsnReason.HardLinkChange) != 0)
         {
-            return ApplyLinkChange(rootBlock, entry, rowIndex, classification, ref rowMutated);
+            return _holdsEveryName
+                ? ApplyToLinkedFile(batch, entry, rowIndex, classification, meaningful)
+                : ApplyLinkChange(batch, entry, rowIndex, classification);
         }
 
         if ((classification & UsnReason.FileCreate) != 0)
@@ -221,7 +233,7 @@ sealed partial class JournalMutator
 
         if (entry.IsClose && ApplyCloseMetadata(entry, rowIndex))
         {
-            rowMutated = true;
+            batch.RowMutated = true;
         }
 
         return ApplyOutcome.Applied(null);

@@ -23,4 +23,11 @@ readonly record struct JournalRefusal
 /// </summary>
 /// <param name="Changes">Changes minted by the applied records, in order.</param>
 /// <param name="Refusal">The record the apply stopped at, or null when the whole range applied.</param>
-readonly record struct JournalApplyResult(IReadOnlyList<FileChange> Changes, JournalRefusal? Refusal);
+readonly record struct JournalApplyResult(IReadOnlyList<FileChange> Changes, JournalRefusal? Refusal)
+{
+    /// <summary>
+    ///     Hard-link records of files the block has no row for. A row could name a link the record removed, so nothing is
+    ///     written; the file's next data change adds it.
+    /// </summary>
+    public int SkippedLinkChanges { get; init; }
+}

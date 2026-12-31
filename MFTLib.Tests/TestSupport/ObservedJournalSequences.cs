@@ -15,13 +15,15 @@ readonly record struct JournalLink(ulong ParentRecordNumber, string Name);
 ///         order of the records.
 ///     </para>
 ///     <para>
-///         Inferred for every sequence: the file names, which an unelevated read returns blank. In particular, that a
-///         <see cref="UsnReason.HardLinkChange" /> record names the affected link is inferred; only its parent was
-///         observed. The elevated probe of issue 1823 has not been run.
+///         Verified by the elevated probe of issue 1823 (C:, 2026-12-31): the names of a link added, a link removed
+///         (also under another case and by its 8.3 name, where the stored spelling is recorded), one name added and
+///         removed, a case-only rename, a move, a rename onto another link of the file and the removal of the last link.
 ///     </para>
-///     The multi-link sequences are here for the journal rules of issue 1823 step 5. Today's mutator tests assert only
-///     the sequences of a file with one link: <see cref="Create" />, <see cref="Rename" />, <see cref="Move" />,
-///     <see cref="CaseOnlyRename" /> and <see cref="RemoveLastLink" />.
+///     <para>
+///         Inferred: the names of a removal while a handle is held and of a link replaced by another file. No sequence
+///         for a held-handle removal of a file's last link was observed.
+///     </para>
+///     Every record carries the same USN; a test about journal positions numbers them (<see cref="LinkJournal.Number" />).
 /// </summary>
 static class ObservedJournalSequences
 {
@@ -57,24 +59,24 @@ static class ObservedJournalSequences
     public static UsnJournalEntry[] RenameOntoLinkOfSameFile(JournalFileReference file, JournalLink before,
         JournalLink target) => Rename(file, before, target);
 
-    /// <summary>A link is added. Verified: one record under the new link's parent. Inferred: its name.</summary>
+    /// <summary>A link is added. Verified: one record with the new link's parent and name.</summary>
     public static UsnJournalEntry[] AddHardLink(JournalFileReference file, JournalLink added) =>
         [Record(file, added, UsnReason.HardLinkChange | UsnReason.Close)];
 
     /// <summary>
-    ///     A link that is not the last is removed. Verified: one record under the removed link's parent, which no flag
-    ///     tells apart from an add. Inferred: its name.
+    ///     A link that is not the last is removed. Verified: one record with the removed link's parent and stored name, which
+    ///     no flag tells apart from an add.
     /// </summary>
     public static UsnJournalEntry[] RemoveHardLink(JournalFileReference file, JournalLink removed) =>
         [Record(file, removed, UsnReason.HardLinkChange | UsnReason.Close)];
 
-    /// <summary>One name is added and removed again. Verified: two records, not coalesced. Inferred: their names.</summary>
+    /// <summary>One name is added and removed again. Verified: two records, not coalesced.</summary>
     public static UsnJournalEntry[] AddThenRemoveHardLink(JournalFileReference file, JournalLink link) =>
         [.. AddHardLink(file, link), .. RemoveHardLink(file, link)];
 
     /// <summary>
     ///     A link that is not the last is removed while a handle opened through it is held: a rename pair into
-    ///     <c>$Extend\$Deleted</c>, then one record when the handle closes. Verified; the names are inferred.
+    ///     <c>$Extend\$Deleted</c>, then one record when the handle closes. Verified, except the names.
     /// </summary>
     public static UsnJournalEntry[] RemoveHardLinkWhileHeld(JournalFileReference file, JournalLink removed,
         JournalLink pendingDeletion) =>

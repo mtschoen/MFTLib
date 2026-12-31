@@ -116,6 +116,36 @@ sealed unsafe partial class BlockFile
         FlushRange(0, BlockLayout.HeaderRegionBytes);
     }
 
+    /// <summary>
+    ///     The last step before the block is released: clears an open mark with <see cref="FlushThenMarkClosed" />. A block
+    ///     without one is left alone. A failed flush keeps the mark and is reported, never thrown, because the release
+    ///     must go on: this boot still accepts the block, and another one scans again.
+    /// </summary>
+    internal void TryCloseCleanly()
+    {
+        if (!TryTakeAccess())
+        {
+            return;
+        }
+
+        try
+        {
+            if (Header.OpenBootIdentity != 0)
+            {
+                FlushThenMarkClosed();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            DiagnosticsReport.Send(Diagnostics,
+                $"Could not write out block file '{Path}' before closing it: {exception.Message} It stays marked open, so an open after a restart of the machine scans again.");
+        }
+        finally
+        {
+            ReturnAccess();
+        }
+    }
+
     void CommitFile()
     {
         // A section opened by name has no file here; its creator commits it.

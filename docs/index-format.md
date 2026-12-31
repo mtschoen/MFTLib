@@ -197,7 +197,7 @@ has no byte of them. The bucket count is the smallest power of two at least
 | 0 | magic | u32 | `MLIX`, stored as `0x58494C4D` |
 | 4 | format version | u32 | Mismatch means discard and rescan |
 | 8 | producer kind | u32 | 1 = MFT, 2 = walk |
-| 12 | flags | u32 | 1 = complete, 2 = capacity exhausted |
+| 12 | flags | u32 | 1 = complete, 2 = capacity exhausted, 4 = holds every name ([Journal rules for link rows](#journal-rules-for-link-rows)) |
 | 16 | volume serial | u64 | The full serial the file system reports; compared in all 64 bits |
 | 24 | scan timestamp | i64 | UTC ticks; a value outside the `DateTime` range reports `InconsistentRegions` |
 | 32 | row count | u32 | Highest used slot plus one |
@@ -250,7 +250,8 @@ different row transitions. A row write compares
 the row's flags before and after: a slot that becomes live, or stops being live, moves the live row count, and a slot
 that becomes or stops being a live non-directory row moves the live file count, including a live row rewritten in place
 with a different directory flag. Marking a live row deleted (tombstone or delete-pending) lowers the live row count and,
-for a non-directory row, the live file count in the same store. Every other writer member (rename, detach, metadata, scanned size,
+for a non-directory row, the live file count in the same store. A file with several names counts once
+([Link region](#link-region)). Every other writer member (rename, detach, metadata, scanned size,
 subtree skipped) leaves the in-use, deleted and directory flags as they were. A copy into a grown block carries both
 counts from the source header. Nothing computes either count by visiting the rows.
 
@@ -483,8 +484,8 @@ other block regions.
 ## Link region
 
 A file's first name is its record row. Every other name of the file is a link row, so one file can have several rows. The
-format and its writer support link rows; no scan or journal rule writes them yet, so every block MFTLib produces has a
-link row count of zero.
+format, its writer and the journal rules support link rows; no scan writes them yet and none sets the holds-every-name
+flag, so every block MFTLib produces has a link row count of zero.
 
 A link row's index is `0x80000000` plus its position in the region. Record slots stay below that value, so growing the
 record region renumbers no link row and a handle to one stays valid. No index reaches `0xFFFFFFFF`, the detached parent.
@@ -507,7 +508,7 @@ least `max(1024, ceil(L / 8))`.
 **Flags.** Has-other-links is set on a record row exactly while the file has link rows, also after the record row's own
 name was deleted, so a file with one name costs one bit test and no chain read. A rewrite of the slot keeps it. It is
 always set on a link row, even one that is the last name of its file. Rename-pending marks the row whose old name a
-rename record gave.
+rename record gave. The store that gives the row its new name, or deletes it, clears the flag.
 
 **Changes.** `BlockWriter.TryAddLinkRow` takes the newest removed slot, else the next unused one, and refuses with
 `WriteRefusal.Links` when there is neither. `BlockWriter.MarkTombstone` on a link row marks it deleted, unlinks it and
@@ -520,7 +521,8 @@ handle to a removed link is superseded, not redirected, once the slot is reused.
 numbers from the entry when asked for them, the sequence number first and then the record number and the counter as one
 aligned word, and discards them when the counter has moved.
 
-**Counts.** A live link row counts in the live row count and, unless it is a directory, in the live file count.
+**Counts.** A live link row counts in the live row count. The live file count counts a file once while any of its names
+is live, so only a file's first live name adds to it and only its last one takes from it.
 
 **Queries.** Every query returns link rows as ordinary rows. Postings list them, for exact-name queries, sparse substring
 and glob queries and path lookups; a pass over the row table reads the record rows and then the used link rows.
@@ -535,18 +537,73 @@ changes the region, so its caller holds the write gate. Tests run the full pass 
 ### Crash state
 
 NTFS writes the same journal record for an added and a removed link, so applying one again after a crash cannot be
-decided from the rows alone. Three header fields cover it; nothing sets the first two yet.
+decided from the rows alone. Three header fields cover it.
 
 - **Link change note.** Before a hard-link record is applied, `BlockWriter.NoteLinkChange` stores the journal position and
-  then the note, `(USN + 1) * 2` plus one for an add. A replay of that USN follows the note. Zero is no note.
-- **Open boot identity.** `BlockWriter.MarkOpenForThisBoot` stores the running boot and commits the header page;
-  `BlockWriter.MarkClosed` writes the block out, commits it and then clears the mark. A power loss can keep later pages and
+  then the note, `(USN + 1) * 2` plus one for an add. A batch follows the note for the record with that USN only when the
+  journal position still stands on it as the batch begins, which makes the batch a replay. Zero is no note.
+- **Journal position.** A new-name record of a file with several names also stores its own position before it changes
+  the rows. A replay therefore never starts before the last name change begun on such a file, and that one is safe to
+  repeat: a rename finds its row by the rename-pending flag, and without a flag it finds the new name in place. Records
+  of files with one name are safe to repeat from any earlier position.
+- **Open boot identity.** `BlockWriter.MarkOpenForThisBoot` stores the running boot and commits the header page. The
+  journal mutator calls it before the first record it applies to a block that holds every name. Releasing the block's
+  mapping clears it (`BlockFile.TryCloseCleanly`): the block is written out and committed first, and a failed flush keeps
+  the mark and sends a `Diagnostics` line. A power loss can keep later pages and
   lose earlier ones, so an open rejects a block marked by another boot as `Incomplete`. A killed process loses nothing it
   wrote to the mapping, so the same boot accepts it. The identity is `KUSER_SHARED_DATA.BootId` plus one on Windows and a
   fold of `/proc/sys/kernel/random/boot_id` on Linux. A boot that cannot be named never matches.
-- **Link change in progress.** Set around the stores of one add or remove. A process killed between them leaves it set, and
+- **Link change in progress.** Set around the stores of one add or remove, and around deleting any name of a file with
+  several, whose row and counts are separate stores. A process killed between them leaves it set, and
   validation rejects the block as `InconsistentRegions`. It is not a header flag, because a background flush sets those
   while a watch writes.
+
+### Journal rules for link rows
+
+A producer that writes a row for every name of every file creates its block with the holds-every-name flag
+(`BlockFileCreateOptions.HoldsEveryName`). Only then does a name without a row mean a name the file did not have, which
+the hard-link rule needs. A block without the flag follows the one-name rules under [MFT blocks](#mft-blocks), and so does
+a file whose record row lacks has-other-links, for every record but a hard-link change.
+
+A record finds its row by record number, then parent, then exact name: NTFS records the stored spelling, also of a link
+removed under another case or by its 8.3 name. A record whose sequence number differs from the file's changes nothing,
+unless it creates a file, which first deletes the link rows of the record's previous file and reports each.
+
+| Record | Effect on a file with several names |
+| --- | --- |
+| Hard-link change, the name has a row | Delete the row; `Deleted` |
+| Hard-link change, it has none | Add a link row with the size, times and attributes of another row of the file; `Created` |
+| Hard-link change of a file with no row | Nothing is written; counted and reported to `Diagnostics` |
+| Hard-link change under `$Extend\$Deleted` | Finish a delete-pending row of the file; `Deleted` |
+| Old name | Set rename-pending on that row and clear it on the others |
+| New name, a row is flagged | Move the row; `Renamed`. If another row has the name, delete the flagged row; `Deleted`. Under `$Extend\$Deleted`, make it delete-pending; `DeletePending` |
+| New name, no row is flagged | Add the name unless it has a row; `Created` |
+| Data, attribute or time change | Update every live row; one `Modified` for each |
+| Delete | Delete every remaining row; one `Deleted` for each |
+
+- A file with one name keeps the older rules: a new name renames its one row, whether or not an old name came first, so
+  an old name sets no flag on it.
+- A hard-link record is handled by that reason first, because it can repeat the create or new-name reason of its cycle.
+  Every one is a change, never an echo: NTFS closes the cycle with each.
+- A record that also brings a new data or attribute reason reports `Modified` for the rows its name change did not report.
+- The record that finishes a delete-pending name gives its name under `$Deleted`, which no row holds. With several such
+  names it finishes the first one found; all of them have left their folders by then.
+- With no flagged row the journal does not say which row lost its name, so none is touched. This happens only when an
+  earlier record of the file could not be stored.
+- A refusal in the middle of a delete keeps the events of the rows already deleted; the record applied again finds the rest.
+
+### Names at the armed position
+
+These rules are exact only from rows that match the journal position replay starts at, and a scan reads each file some
+time after the position it was armed at. `ScanWindowUndo.TryRestore` takes one file back: from the names NTFS gives for
+it, the file's last USN in the same answer, and its journal records since the armed position, it undoes each name record
+up to that USN. It does no I/O, and nothing calls it yet.
+
+- A create in the window leaves no name, and a file the scan wrote no row for stays without one.
+- An answer later than the records reach is `RecordsEndTooEarly`: the caller reads the journal further.
+- Whether a rename's target existed before it can stay open. The restored names then lack it, unless the file would be
+  without a name at some record. Replay ends in the same names either way.
+- Records that do not lead to the answer are `Contradictory`.
 
 ## Capacity
 
@@ -622,7 +679,7 @@ applies that record on the replacement. No region ever shrinks:
 The copy keeps row numbers and sequence numbers, and every link row with its index, reuse counter and place on the free
 chain (the buckets are copied when their count is unchanged and relinked otherwise). It carries every header field that describes the
 data (the journal cursor at the refused record, the link change note, the open boot identity, the generation, the counts, the scan timestamp, cache tag and scan
-shape, and the capacity-exhausted bit only when the old block already had it), and builds a fresh posting base. It
+shape, and the capacity-exhausted and holds-every-name bits only when the old block already had them), and builds a fresh posting base. It
 keeps name identifiers unless it compacts.
 
 **Name compaction.** Names are interned once and never removed from a block, so journal churn (temporary files,

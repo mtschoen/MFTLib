@@ -1,7 +1,7 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     The hard-link arm of the mutator (issue 1008): a row stores one link of its file, and a hard-link record does
+///     The hard-link arm of the mutator for a block that holds one name per file (issue 1008): a row stores one link of its file, and a hard-link record does
 ///     not say which of the file's links survives, so the row follows the source's re-read of the file's MFT record
 ///     instead of the record's own name.
 /// </summary>
@@ -29,9 +29,10 @@ sealed partial class JournalMutator
     ///     to the cycle's later records changes nothing. Scanned size and last-write observations are kept: a link
     ///     change alters names only.
     /// </summary>
-    ApplyOutcome ApplyLinkChange(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex,
-        UsnReason classification, ref bool rowMutated)
+    ApplyOutcome ApplyLinkChange(BatchProgress batch, UsnJournalEntry entry, uint rowIndex,
+        UsnReason classification)
     {
+        var rootBlock = batch.RootBlock;
         var lookup = _fileNames.TryGetValue((rowIndex, entry.SequenceNumber), out var answer)
             ? answer
             : FileNameResolution.Unreadable(entry.RecordNumber, entry.SequenceNumber);
@@ -90,7 +91,7 @@ sealed partial class JournalMutator
 
         if (entry.IsClose && ApplyCloseMetadata(entry, rowIndex))
         {
-            rowMutated = true;
+            batch.RowMutated = true;
         }
 
         return ApplyOutcome.Applied(null);

@@ -81,6 +81,12 @@ internal sealed partial class ScanBlock
             var mutator = new JournalMutator(new BlockWriter(rootBlock.Block), batch.FileNames);
             var result = mutator.ApplyUntilRefusal(rootBlock, batch.Entries, batch.NextIndex, batch.Cursor);
             changes.AddRange(result.Changes);
+            if (result.SkippedLinkChanges > 0)
+            {
+                DiagnosticsReport.Send(Context.Diagnostics, FormattableString.Invariant(
+                    $"Skipped {result.SkippedLinkChanges} hard-link journal records of files the index has no row for."));
+            }
+
             if (result.Refusal is not { } refusal)
             {
                 batch.NextIndex = batch.Entries.Count;

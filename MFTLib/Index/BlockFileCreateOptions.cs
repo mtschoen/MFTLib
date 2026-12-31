@@ -44,6 +44,12 @@ sealed record BlockFileCreateOptions
     public uint LinkCapacity { get; init; }
 
     /// <summary>
+    ///     True when the producer writes a row for every name of every file
+    ///     (<see cref="BlockFlags.HoldsEveryName" />). No producer does yet.
+    /// </summary>
+    public bool HoldsEveryName { get; init; }
+
+    /// <summary>
     ///     No-cache mode: the file is removed when the mapping closes, so whole-volume metadata
     ///     never persists on disk.
     /// </summary>
