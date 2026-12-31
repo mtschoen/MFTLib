@@ -257,6 +257,8 @@ public sealed class LinkRowTests
         Assert.ThrowsExactly<ArgumentException>(() => writer.TryAddLinkRow(4000, "x", FileColumns, out _));
         Assert.ThrowsExactly<ArgumentException>(() => writer.TryAddLinkRow(FirstFile, "x",
             FileColumns with { Flags = RowFlags.InUse | RowFlags.Tombstone }, out _));
+        Assert.ThrowsExactly<ArgumentException>(() => writer.TryAddLinkRow(FirstFile, "x",
+            FileColumns with { SequenceNumber = FileSequence + 1 }, out _));
     }
 
     [TestMethod]

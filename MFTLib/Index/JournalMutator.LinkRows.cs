@@ -42,7 +42,9 @@ sealed partial class JournalMutator
             return DeleteRows(batch, entry, recordNumber, includeRecordRow: true);
         }
 
-        if (isOtherFile && !isLinkChange)
+        var replacesUnsequenced = stored == 0 && entry.SequenceNumber != 0 &&
+                                  (classification & UsnReason.FileCreate) != 0;
+        if ((isOtherFile || replacesUnsequenced) && !isLinkChange)
         {
             // The record number belongs to a new file, so the old file's links are gone, whatever the journal lost.
             var removal = DeleteRows(batch, entry, recordNumber, includeRecordRow: false);
@@ -285,7 +287,7 @@ sealed partial class JournalMutator
     {
         var data = Writer.Block.RowAt(source);
         var columns = new RowColumns((uint)entry.ParentRecordNumber, data.Flags & CopiedFlags, data.Attributes,
-            data.Size, data.ModifiedTicks, entry.SequenceNumber);
+            data.Size, data.ModifiedTicks, Writer.Block.FileSequenceAt(recordNumber));
         var refusal = Writer.TryAddLinkRow(recordNumber, entry.FileName, in columns, out var row);
         if (refusal != WriteRefusal.None)
         {
@@ -333,6 +335,6 @@ sealed partial class JournalMutator
 
     void Report(BatchProgress batch, FileChangeKind kind, uint row, ChangeSite site, UsnJournalEntry entry,
         string? previousPath = null) =>
-        batch.Changes.Add(new FileChange(kind, FileEntry.Create(Written(batch.RootBlock), row), site,
+        batch.Changes.Add(new FileChange(kind, FileEntry.CreateForChange(Written(batch.RootBlock), row), site,
             entry.TimestampUtc, previousPath));
 }

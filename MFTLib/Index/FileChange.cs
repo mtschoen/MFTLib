@@ -45,9 +45,9 @@ public sealed record FileChange
 
     /// <summary>
     ///     A live handle to the changed entry; its values are current, not frozen. After the entry is deleted
-    ///     and a newer file reuses its row slot, the handle is superseded: <see cref="FileEntry.IsDeleted" /> is
-    ///     true and its row columns throw, while <see cref="Path" />, <see cref="PreviousPath" /> and
-    ///     <see cref="Timestamp" /> still describe the event.
+    ///     and a newer file or link reuses its row slot, the handle is superseded: <see cref="FileEntry.IsDeleted" /> is
+    ///     true and its row columns throw, while <see cref="FileEntry.RecordKey" />, <see cref="FileEntry.Root" />,
+    ///     <see cref="Path" />, <see cref="PreviousPath" /> and <see cref="Timestamp" /> still describe the event.
     /// </summary>
     public FileEntry Entry { get; init; }
 

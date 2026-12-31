@@ -510,16 +510,18 @@ name was deleted, so a file with one name costs one bit test and no chain read. 
 always set on a link row, even one that is the last name of its file. Rename-pending marks the row whose old name a
 rename record gave. The store that gives the row its new name, or deletes it, clears the flag.
 
-**Changes.** `BlockWriter.TryAddLinkRow` takes the newest removed slot, else the next unused one, and refuses with
-`WriteRefusal.Links` when there is neither. `BlockWriter.MarkTombstone` on a link row marks it deleted, unlinks it and
+**Changes.** `BlockWriter.TryAddLinkRow` requires the supplied sequence number to equal the file's record-row sequence
+number, takes the newest removed slot, else the next unused one, and refuses with `WriteRefusal.Links` when there is
+neither. `BlockWriter.MarkTombstone` on a link row marks it deleted, unlinks it and
 puts it on the free chain; its name, parent and file stay readable until the slot is reused. Deleting the record row
 while link rows survive marks that row only: nothing is promoted. A freed or deleted name is never added as a link row.
 The other row writers take an index of either region.
 
 **Handles.** A `FileEntry` holds the reuse counter of a link row where it holds the sequence number of a record row, so a
-handle to a removed link is superseded, not redirected, once the slot is reused. It reads the file's record and sequence
-numbers from the entry when asked for them, the sequence number first and then the record number and the counter as one
-aligned word, and discards them when the counter has moved.
+handle to a removed link is superseded, not redirected, once the slot is reused. A query handle reads the file's record
+and sequence numbers from the entry when asked for them, the sequence number first and then the record number and the
+counter as one aligned word, and discards them when the counter has moved; a handle minted for a `FileChange` on a link
+row captures the file's record and sequence numbers at the mutation so its `RecordKey` stays readable after slot reuse.
 
 **Counts.** A live link row counts in the live row count. The live file count counts a file once while any of its names
 is live, so only a file's first live name adds to it and only its last one takes from it.

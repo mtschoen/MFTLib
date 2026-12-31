@@ -47,7 +47,8 @@ static class LinkBlocks
     /// <summary>Adds a link in a folder and returns its row.</summary>
     internal static uint AddLink(this BlockWriter writer, uint record, string name, uint folder = FolderB)
     {
-        Accept(writer.TryAddLinkRow(record, name, FileColumns with { ParentRow = folder }, out var row));
+        Accept(writer.TryAddLinkRow(record, name,
+            FileColumns with { ParentRow = folder, SequenceNumber = writer.Block.FileSequenceAt(record) }, out var row));
         return row;
     }
 

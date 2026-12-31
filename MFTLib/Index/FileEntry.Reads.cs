@@ -4,6 +4,62 @@ namespace MFTLib.Index;
 
 public readonly partial record struct FileEntry
 {
+    /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
+    /// <exception cref="InvalidDataException">
+    ///     The block's name entry for this row is corrupt. <see cref="FileIndex.RescanAsync" /> rebuilds the block;
+    ///     query again for an entry of the new one.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
+    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
+    public string Name => Read<NameRead, string>();
+
+    /// <summary>
+    ///     Gets the file length in bytes, or zero for directories and unknown sizes. This is the length the
+    ///     last scan produced. A journal content change or a journal-created row makes the size unknown instead of
+    ///     leaving a stale value, so rescan or read the file for a current length.
+    /// </summary>
+    public long Size => Read<SizeRead, long>();
+
+    /// <summary>Determines whether <see cref="Size" /> is known.</summary>
+    public bool IsSizeKnown => Read<SizeKnownRead, bool>();
+
+    /// <summary>
+    ///     Gets the last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
+    ///     <see cref="IsLastWriteTimeKnown" /> is false. A journal event never writes its own time here: it marks the
+    ///     value unknown instead, so a known value is always a file system observation.
+    /// </summary>
+    public DateTime LastWriteTime => Read<LastWriteTimeRead, DateTime>();
+
+    /// <summary>
+    ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
+    ///     whose content or basic information the journal reported changed, whose last-write time the walk
+    ///     could not read or represent, or whose time an MFT scan could not read or represent is unknown until a
+    ///     rescan observes a valid value.
+    /// </summary>
+    public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
+
+    /// <summary>Gets the attribute flags captured in this snapshot, which can be stale after a later change.</summary>
+    public FileAttributes Attributes => Read<AttributesRead, FileAttributes>();
+
+    /// <summary>
+    ///     Whether the file can have other rows: true on every link of a file with several hard links, so only those need
+    ///     comparing by <see cref="RecordKey" />. It stays true on the last link left after the others were removed
+    ///     when that link is not the file's first name. False means no other row names the file; a walk entry, which
+    ///     has a key of its own for every path, is always false.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This is the default entry value, or a newer file has reused this entry's row slot.</exception>
+    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
+    public bool HasOtherLinks => Read<OtherLinksRead, bool>();
+
+    /// <summary>Determines whether the entry represents a directory.</summary>
+    public bool IsDirectory => Read<DirectoryRead, bool>();
+
+    /// <summary>
+    ///     Determines whether the entry is deleted: a retained deletion tombstone, a delete-pending row, or an
+    ///     entry whose row slot a newer file has since reused. Never throws for a superseded handle.
+    /// </summary>
+    public bool IsDeleted => Read<DeletedRead, bool>();
+
     /// <summary>What one unborrowed read takes from the mapping <see cref="Read{TRead,TResult}" /> holds for it.</summary>
     internal interface IMappingRead<out TResult>
     {

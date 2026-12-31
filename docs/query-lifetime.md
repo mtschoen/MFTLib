@@ -241,9 +241,11 @@
 
     - **Handle incarnation**: a `FileEntry` captures the sequence number its row held when it was minted
       (`ushort`; a walk block, which the journal never mutates, captures zero). A handle on a link row captures the slot's
-      reuse counter instead. Its row index is only a slot, so `RecordKey`, `Open` and inline content reads take the file's
-      record and sequence numbers from the link entry at access time, and only while the counter still matches: a handle
-      whose link slot was reused throws from `RecordKey` rather than naming the new link's file. `BlockWriter.TryWriteRow` stores the supplied NTFS sequence number exactly, publishing it
+      reuse counter instead. Its row index is only a slot, so `Open`, inline content reads and a query handle's
+      `RecordKey` take the file's record and sequence numbers from the link entry at access time, and only while the
+      counter still matches: a query handle whose link slot was reused throws from `RecordKey` rather than naming the new
+      link's file, while a `FileChange` handle on a link row captures the file's record and sequence numbers at the
+      mutation so its `RecordKey` stays readable after slot reuse. `BlockWriter.TryWriteRow` stores the supplied NTFS sequence number exactly, publishing it
       before it overwrites the columns. A `FileEntry` is bound to the NTFS file reference (record number plus
       sequence number) it was created from. Distinct file references never alias; a reference NTFS itself reuses
       (a freed record's incremented sequence number handed to the next file, which a scan with freed records
@@ -259,10 +261,10 @@
       superseded: `IsDeleted` is true, `Open` and `OpenStream` throw `FileNotFoundException` before any open-by-id call, `Children`
       returns an empty list, `Subtree` rejects it with `ArgumentException`, and every row column (`Name`, `Path`,
       `Parent`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`, `IsDirectory`) throws
-      `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased, except `RecordKey` of a handle on a reused link slot. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
+      `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased, except `RecordKey` of a query handle on a reused link slot. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
       compares the view's root block, row index and sequence number. A rename or move of the
       same file keeps its sequence number, so its handles keep tracking it. A `Deleted` `FileChange` whose slot was
-      reused reports `Entry.IsDeleted`; `Name`, `Path`, `PreviousPath` and `Timestamp` carry the event facts.
+      reused reports `Entry.IsDeleted`, `Entry.Root` and `Entry.RecordKey`; `Name`, `Path`, `PreviousPath` and `Timestamp` carry the event facts.
 
     - **Implicit subtree of a directory view**: a directory root on an NTFS volume reads the whole-volume block, so
       every row scan restricts rows to the view's subtree with a `SubtreeMembership` (an explicit `Subtree` anchor

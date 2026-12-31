@@ -25,8 +25,10 @@ namespace MFTLib.Index;
 ///     anchor. <see cref="Root" /> and <see cref="RecordKey" /> stay readable. A rename or move of
 ///     the same file keeps its sequence number, so the handle keeps tracking it.
 ///     A handle on a link row is superseded the same way once that link is removed and its row slot is given to
-///     another link, of the same file or another. A link row's file is read from its slot, so <see cref="RecordKey" />
-///     of such a superseded handle throws <see cref="InvalidOperationException" /> instead of naming the new link's file.
+///     another link, of the same file or another. A query handle reads a link row's file from its slot, so
+///     <see cref="RecordKey" /> of such a superseded handle throws <see cref="InvalidOperationException" /> instead of
+///     naming the new link's file; a handle delivered on a <see cref="FileChange" /> captures the file reference at the
+///     mutation, so its <see cref="RecordKey" /> stays readable like a record row's.
 ///     Identity is validated per access, with no lock on the read path, and the writer publishes the new
 ///     sequence number before it overwrites the columns. A reader that pauses between its identity check and
 ///     a column read can observe the replacement's columns; re-check <see cref="IsDeleted" /> after a read that
@@ -49,18 +51,30 @@ namespace MFTLib.Index;
 /// </remarks>
 public readonly partial record struct FileEntry
 {
+    // A RootBlock on every record-row handle and every query-minted link handle, or a LinkChangeIdentity on a link
+    // handle minted for a FileChange. On a record row (!LinkLayout.IsLinkRowIndex(RowIndex)) it is always RootBlock?,
+    // so record-row reads take no type check.
+    readonly object? _owner;
+
     // The file's sequence number for a record row, and the slot reuse counter for a link row (BlockFile.IncarnationAt).
     readonly uint _incarnation;
 
-    FileEntry(RootBlock rootBlock, uint rowIndex, uint incarnation)
+    FileEntry(object owner, uint rowIndex, uint incarnation)
     {
-        NamedRootBlock = rootBlock;
+        _owner = owner;
         RowIndex = rowIndex;
         _incarnation = incarnation;
     }
 
     /// <summary>Routes an event to a view without re-reading a row's possibly replaced incarnation.</summary>
-    internal FileEntry WithRootBlock(RootBlock rootBlock) => new(rootBlock, RowIndex, _incarnation);
+    internal FileEntry WithRootBlock(RootBlock rootBlock) =>
+        LinkLayout.IsLinkRowIndex(RowIndex) && _owner is LinkChangeIdentity captured
+            ? new FileEntry(
+                ReferenceEquals(captured.RootBlock, rootBlock)
+                    ? captured
+                    : new LinkChangeIdentity(rootBlock, captured.RecordNumber, captured.SequenceNumber),
+                RowIndex, _incarnation)
+            : new FileEntry(rootBlock, RowIndex, _incarnation);
 
     /// <summary>
     ///     Internal factory. Handles are only ever minted by the index and its query engines. The incarnation is read
@@ -92,6 +106,26 @@ public readonly partial record struct FileEntry
     [MethodImpl(MethodImplOptions.NoInlining)]
     static FileEntry CreateOnLinkRow(PinnedRootBlock pinned, uint rowIndex) =>
         new(pinned.RootBlock, rowIndex, IncarnationOf(pinned, rowIndex));
+
+    /// <summary>
+    ///     Mints a handle for an applied <see cref="FileChange" />. On a link row, captures the file's record and
+    ///     sequence numbers while the write gate is held, before any later mutation can reuse the slot.
+    /// </summary>
+    internal static FileEntry CreateForChange(PinnedRootBlock pinned, uint rowIndex)
+    {
+        ArgumentNullException.ThrowIfNull(pinned.RootBlock);
+        return LinkLayout.IsLinkRowIndex(rowIndex)
+            ? CreateOnLinkChangeRow(pinned, rowIndex)
+            : Create(pinned, rowIndex);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static FileEntry CreateOnLinkChangeRow(PinnedRootBlock pinned, uint rowIndex)
+    {
+        var recordNumber = pinned.Block.LinkIdentityAt(rowIndex, out var reuseCounter, out var sequenceNumber);
+        return new FileEntry(new LinkChangeIdentity(pinned.RootBlock, recordNumber, sequenceNumber), rowIndex,
+            reuseCounter);
+    }
 
     /// <summary>Mints a handle on the current mapping, for a caller that holds the write gate, where it cannot move.</summary>
     internal static FileEntry Create(RootBlock rootBlock, uint rowIndex)
@@ -129,18 +163,19 @@ public readonly partial record struct FileEntry
     ///     The root block for release-checked data access. Row-backed reads, Root and RecordKey
     ///     use this check; equality, hashing and the handle-state properties use the stored identity.
     /// </summary>
-    internal RootBlock RootBlock
+    internal RootBlock RootBlock => RequireRootBlock(NamedRootBlock);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static RootBlock RequireRootBlock(RootBlock? candidate)
     {
-        get
+        var rootBlock = candidate ?? throw new InvalidOperationException(
+            "<invalid FileEntry> does not reference a root block.");
+        if (rootBlock.IsReleased)
         {
-            var rootBlock = NamedRootBlock ?? throw new InvalidOperationException(
-                "<invalid FileEntry> does not reference a root block.");
-            if (rootBlock.IsReleased)
-            {
-                throw ReleasedRootBlock();
-            }
-            return rootBlock;
+            throw ReleasedRootBlock();
         }
+
+        return rootBlock;
     }
 
     static ObjectDisposedException ReleasedRootBlock() =>
@@ -169,7 +204,14 @@ public readonly partial record struct FileEntry
     ///     The root block this handle names, or null for the default value. Unlike <see cref="RootBlock" /> it
     ///     never throws, so equality holds for default and released handles.
     /// </summary>
-    internal RootBlock? NamedRootBlock { get; }
+    internal RootBlock? NamedRootBlock =>
+        !LinkLayout.IsLinkRowIndex(RowIndex)
+            ? Unsafe.As<RootBlock?>(_owner)
+            : UnwrapLinkRootBlock(_owner);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static RootBlock? UnwrapLinkRootBlock(object? owner) =>
+        owner is LinkChangeIdentity captured ? captured.RootBlock : (RootBlock?)owner;
 
     /// <summary>
     ///     Compares the view's root block, row index and incarnation. A superseded handle never equals the
@@ -180,8 +222,8 @@ public readonly partial record struct FileEntry
     /// <param name="other">The handle to compare with.</param>
     /// <returns>true when both name the same row incarnation in the same root block.</returns>
     public bool Equals(FileEntry other) =>
-        ReferenceEquals(NamedRootBlock, other.NamedRootBlock) && RowIndex == other.RowIndex &&
-        _incarnation == other._incarnation;
+        RowIndex == other.RowIndex && _incarnation == other._incarnation &&
+        ReferenceEquals(NamedRootBlock, other.NamedRootBlock);
 
     /// <summary>Hashes the same root block, row index and incarnation <see cref="Equals(FileEntry)" /> compares. Available after the block is released.</summary>
     /// <returns>The hash code.</returns>
@@ -211,8 +253,9 @@ public readonly partial record struct FileEntry
     ///     for every link of one file. A walk key names one path and holds only within one scan. See <see cref="IndexRecordKey" />.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    ///     This is the default entry value, or it names a hard link whose row slot another link has since reused. A handle
-    ///     on a file's first name keeps its key when superseded.
+    ///     This is the default entry value, or a query handle naming a hard link whose row slot another link has since
+    ///     reused. A handle on a file's first name, or delivered on a <see cref="FileChange" />, keeps its key when
+    ///     superseded.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
     public IndexRecordKey RecordKey
@@ -220,11 +263,24 @@ public readonly partial record struct FileEntry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            var rootBlock = RootBlock;
+            // A record row and a change-minted link handle answer from the handle; only a query handle on a link row
+            // reads its slot. No branch holds a call that returns, so a caller loop keeps its registers.
             var recordNumber = RowIndex;
             var sequenceNumber = (ushort)_incarnation;
-            if (LinkLayout.IsLinkRowIndex(recordNumber))
+            RootBlock rootBlock;
+            if (!LinkLayout.IsLinkRowIndex(recordNumber))
             {
+                rootBlock = RequireRootBlock(Unsafe.As<RootBlock?>(_owner));
+            }
+            else if (_owner is LinkChangeIdentity captured)
+            {
+                rootBlock = RequireRootBlock(captured.RootBlock);
+                recordNumber = captured.RecordNumber;
+                sequenceNumber = captured.SequenceNumber;
+            }
+            else
+            {
+                rootBlock = RequireRootBlock(Unsafe.As<RootBlock?>(_owner));
                 ReadLinkRecordIdentity(rootBlock, recordNumber, _incarnation, out recordNumber, out sequenceNumber);
             }
 
@@ -257,62 +313,6 @@ public readonly partial record struct FileEntry
         throw new InvalidOperationException(
             "This FileEntry names a hard link whose row slot another link has reused, so it no longer " +
             "identifies a file. Read FileChange.Path, PreviousPath and Timestamp for the facts of a change.");
-
-    /// <summary>Gets the current file or directory name. This allocates a managed string.</summary>
-    /// <exception cref="InvalidDataException">
-    ///     The block's name entry for this row is corrupt. <see cref="FileIndex.RescanAsync" /> rebuilds the block;
-    ///     query again for an entry of the new one.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">This is the default entry value.</exception>
-    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
-    public string Name => Read<NameRead, string>();
-
-    /// <summary>
-    ///     Gets the file length in bytes, or zero for directories and unknown sizes. This is the length the
-    ///     last scan produced. A journal content change or a journal-created row makes the size unknown instead of
-    ///     leaving a stale value, so rescan or read the file for a current length.
-    /// </summary>
-    public long Size => Read<SizeRead, long>();
-
-    /// <summary>Determines whether <see cref="Size" /> is known.</summary>
-    public bool IsSizeKnown => Read<SizeKnownRead, bool>();
-
-    /// <summary>
-    ///     Gets the last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
-    ///     <see cref="IsLastWriteTimeKnown" /> is false. A journal event never writes its own time here: it marks the
-    ///     value unknown instead, so a known value is always a file system observation.
-    /// </summary>
-    public DateTime LastWriteTime => Read<LastWriteTimeRead, DateTime>();
-
-    /// <summary>
-    ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
-    ///     whose content or basic information the journal reported changed, whose last-write time the walk
-    ///     could not read or represent, or whose time an MFT scan could not read or represent is unknown until a
-    ///     rescan observes a valid value.
-    /// </summary>
-    public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
-
-    /// <summary>Gets the attribute flags captured in this snapshot, which can be stale after a later change.</summary>
-    public FileAttributes Attributes => Read<AttributesRead, FileAttributes>();
-
-    /// <summary>
-    ///     Whether the file can have other rows: true on every link of a file with several hard links, so only those need
-    ///     comparing by <see cref="RecordKey" />. It stays true on the last link left after the others were removed
-    ///     when that link is not the file's first name. False means no other row names the file; a walk entry, which
-    ///     has a key of its own for every path, is always false.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">This is the default entry value, or a newer file has reused this entry's row slot.</exception>
-    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
-    public bool HasOtherLinks => Read<OtherLinksRead, bool>();
-
-    /// <summary>Determines whether the entry represents a directory.</summary>
-    public bool IsDirectory => Read<DirectoryRead, bool>();
-
-    /// <summary>
-    ///     Determines whether the entry is deleted: a retained deletion tombstone, a delete-pending row, or an
-    ///     entry whose row slot a newer file has since reused. Never throws for a superseded handle.
-    /// </summary>
-    public bool IsDeleted => Read<DeletedRead, bool>();
 
     /// <summary>Formats this entry for logs and debugger watches. It never throws, whatever state the handle is in.</summary>
     /// <returns>

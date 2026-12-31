@@ -29,7 +29,10 @@ sealed partial class BlockWriter
     /// <param name="columns">The link's parent directory, and the file's own attributes, size, times, flags and sequence number.</param>
     /// <param name="rowIndex">The index of the new row, or zero when it was refused.</param>
     /// <returns><see cref="WriteRefusal.None" />, or the full region with nothing changed.</returns>
-    /// <exception cref="ArgumentException">No producer wrote the file's record row, or the columns describe a deleted name.</exception>
+    /// <exception cref="ArgumentException">
+    ///     No producer wrote the file's record row, the columns describe a deleted name, or their sequence number differs
+    ///     from the record row's.
+    /// </exception>
     /// <exception cref="InvalidDataException">The link region is corrupt; nothing was changed.</exception>
     public WriteRefusal TryAddLinkRow(uint recordNumber, ReadOnlySpan<char> name, in RowColumns columns, out uint rowIndex)
     {
@@ -49,6 +52,14 @@ sealed partial class BlockWriter
         if (!FileRow.IsLiveFlags(columns.Flags))
         {
             throw new ArgumentException("Only a live name can be a link row.", nameof(columns));
+        }
+
+        var recordSequence = Block.FileSequenceAt(recordNumber);
+        if (columns.SequenceNumber != recordSequence)
+        {
+            throw new ArgumentException(
+                $"Link sequence {columns.SequenceNumber} does not match record {recordNumber} sequence {recordSequence}.",
+                nameof(columns));
         }
 
         var candidate = ChooseLinkRow();

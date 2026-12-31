@@ -2269,14 +2269,17 @@ linked file once per folder is what `du` does.
 ## A handle on a hard link reads the file's reference from the link entry
 
 **Decision (agent decision 2026-12-31, not an owner ruling, [issue 1823](/schoen/MFTLib/issues/1823)):** `FileEntry` stays
-16 bytes. A handle on a link row holds the slot's reuse counter, and reads the file's record and sequence numbers from
-the link entry when `RecordKey`, `Open` or an inline content read needs them. `RecordKey` of a handle whose link slot was
-reused throws `InvalidOperationException`; a handle on a file's first name keeps its key when superseded.
+16 bytes. A handle on a link row holds the slot's reuse counter. A query handle reads the file's record and sequence
+numbers from the link entry when `RecordKey`, `Open` or an inline content read needs them, and throws
+`InvalidOperationException` from `RecordKey` once its link slot is reused; a handle minted for a `FileChange` on a link
+row pairs its root block reference with the file's record and sequence numbers captured at the mutation, so
+`FileChange.Entry.RecordKey` keeps the record-row promise after slot reuse without growing `FileEntry`.
 
-**Reason:** a link row's index is its slot, and a 16-byte handle has no room for the file's numbers. Holding them made the
-handle 24 bytes, which raised the allocation of a 2-million-row `Search` from 185 to 278 MB and its time by about a third,
-on every block, linked or not. The entry of a removed link keeps its numbers until the slot is reused, so a deleted
-link's handle reads its key until then.
+**Reason:** a link row's index is its slot, and a 16-byte handle has no room for the file's numbers. Holding them inline
+made the handle 24 bytes, which raised the allocation of a 2-million-row `Search` from 185 to 278 MB and its time by
+about a third, on every block, linked or not. Query handles need no extra allocation because the entry of a removed link
+keeps its numbers until the slot is reused; change events already allocate `FileChange`, so pairing the handle's root
+block reference with the captured file reference keeps `FileChange.Entry.RecordKey` readable across slot reuse, growth
+and rescans until index disposal.
 
-**Revisit only if:** a consumer must read the key of a removed link after its slot was reused; a change event would then
-carry the key it captured, or the handle would grow.
+**Revisit only if:** a consumer must read `RecordKey` on a query-minted link handle after its link slot was reused.
