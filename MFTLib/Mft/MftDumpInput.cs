@@ -147,15 +147,17 @@ sealed class MftDumpInput : IDisposable
     /// <param name="progress">Receives native parse progress on the parse thread.</param>
     /// <param name="parseThreads">The admitted scan's allowance; null lets the native parser use every processor.</param>
     /// <param name="cancellationToken">Stops the native parse.</param>
+    /// <param name="scanOptions">Whether the parse streams every name of a file; a dump never yields freed records.</param>
     internal MftSliceStream OpenSliceStream(IProgress<MftScanProgress>? progress, ParseThreadAllowance? parseThreads,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, MftScanOptions? scanOptions = null)
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
         var bufferSizeRecords = MftVolume.HostScanChunkRecords(RecordSize);
         return new MftSliceStream(
             new MftStreamingParse((control, callback, sink) => MFTLibNative.ParseMftDumpInputStreaming(_handle,
                 bufferSizeRecords, control, callback, sink), "ParseMftDumpInputStreaming"),
-            progress, parseThreads, null, MftRowValidation.Dump, cancellationToken);
+            progress, parseThreads, null, MftRowValidation.Dump, cancellationToken)
+        { EveryName = scanOptions?.LinkRowSink is not null };
     }
 
     /// <summary>

@@ -38,3 +38,17 @@ readonly unsafe struct MftPackedEntry(byte* row)
 
     internal ushort Flags => Unsafe.ReadUnaligned<ushort>(row + 28);
 }
+
+/// <summary>Reads one packed <c>MftCompactLink</c> in place, at the offsets <c>mft_api.h</c> pins.</summary>
+readonly unsafe struct MftPackedLink(byte* row)
+{
+    internal ulong RecordNumber => Unsafe.ReadUnaligned<ulong>(row);
+
+    internal ulong ParentRecordNumber => Unsafe.ReadUnaligned<ulong>(row + 8);
+
+    internal ulong StringOffset => Unsafe.ReadUnaligned<ulong>(row + 16);
+
+    internal ushort StringLength => Unsafe.ReadUnaligned<ushort>(row + 24);
+
+    internal ushort SequenceNumber => Unsafe.ReadUnaligned<ushort>(row + 26);
+}

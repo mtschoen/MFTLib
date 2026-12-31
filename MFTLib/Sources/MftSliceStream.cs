@@ -57,6 +57,12 @@ sealed unsafe class MftSliceStream : IMftSliceSource
     public MftRowValidation Validation { get; }
 
     /// <summary>
+    ///     Whether the parse delivers every name of each file: link slices between and after the entry slices, and one
+    ///     slice carrying the extension data sizes before the links read from extension records.
+    /// </summary>
+    internal bool EveryName { get; init; }
+
+    /// <summary>
     ///     Starts the parse thread and returns the slices in record order, with an optional final slice naming base
     ///     records from extension records, ending when the parse returns.
     /// </summary>
@@ -129,10 +135,12 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         {
             delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &OnSlice;
             delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &OnExtensions;
+            delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int> links = &OnLinks;
             var sink = new MftParseSink
             {
                 Slice = (IntPtr)slice,
                 Extensions = (IntPtr)extensions,
+                Links = EveryName ? (IntPtr)links : IntPtr.Zero,
                 Context = GCHandle.ToIntPtr(_self)
             };
             var sinkAddress = (IntPtr)(&sink);
@@ -190,6 +198,42 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         try
         {
             stream._extensionDataSizes = new ReadOnlySpan<MftExtensionDataSize>(sizes, checked((int)count)).ToArray();
+            // The links that follow belong to rows whose sizes these complete, so they go ahead of them.
+            if (stream.EveryName && !stream._stopRequested)
+            {
+                stream._queue.Add(MftParsedSlice.ForExtensionDataSizes(stream._extensionDataSizes),
+                    CancellationToken.None);
+            }
+
+            return stream._stopRequested ? 1 : 0;
+        }
+        catch (Exception exception)
+        {
+            stream._failure ??= exception;
+            return 1;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static int OnLinks(IntPtr context, byte* links, ulong linkCount, uint linkStride, ushort* strings,
+        ulong stringUnits)
+    {
+        // The context is the handle Slices allocated, which outlives the parse.
+        if (GCHandle.FromIntPtr(context).Target is not MftSliceStream stream)
+        {
+            return 1;
+        }
+
+        try
+        {
+            if (stream._stopRequested)
+            {
+                return 1;
+            }
+
+            stream._queue.Add(
+                MftParsedSlice.CopyLinksFromNative(links, linkCount, linkStride, strings, stringUnits),
+                CancellationToken.None);
             return stream._stopRequested ? 1 : 0;
         }
         catch (Exception exception)

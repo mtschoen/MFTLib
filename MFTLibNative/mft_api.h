@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 18;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 19;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -71,6 +71,23 @@ static_assert(sizeof(MftCompactEntry) == 52, "MftCompactEntry is the 52-byte pac
 static_assert(offsetof(MftCompactEntry, parentSequenceNumber) == 50,
               "parentSequenceNumber is the last field of MftCompactEntry");
 
+// One more name of a file whose first name an MftCompactEntry carries. Only a streaming parse whose sink
+// takes links emits these: one per further non-DOS $FILE_NAME, so a file with one name emits none.
+struct MftCompactLink {
+    uint64_t recordNumber;  // the base record the name belongs to
+    uint64_t parentRecordNumber;
+    uint64_t stringOffset;  // UTF-16 code units from the selected pool base
+    uint16_t stringLength;
+    // The base record's sequence number, or for a name from an extension record the sequence that record's
+    // base reference carries: a consumer drops a link whose file has another sequence.
+    uint16_t sequenceNumber;
+    uint16_t parentSequenceNumber;
+};
+
+static_assert(sizeof(MftCompactLink) == 30, "MftCompactLink is the 30-byte packed row the managed side reads");
+static_assert(offsetof(MftCompactLink, parentSequenceNumber) == 28,
+              "parentSequenceNumber is the last field of MftCompactLink");
+
 struct MftParseResult {
     uint64_t totalRecords;
     uint64_t usedRecords;
@@ -111,15 +128,26 @@ static_assert(sizeof(MftExtensionDataSize) == 18, "MftExtensionDataSize is the 1
 // into the result. entries and strings are valid only for the duration of the call; a string
 // offset counts UTF-16 units from strings. Once every chunk is parsed, one last slice carries the
 // bases whose only non-DOS name lives in an extension record, then extensions receives the
-// extension data sizes. Either function returns nonzero to stop the parse, which then reports
-// cancelled. Both run on the thread that called the parse.
+// extension data sizes. A function that returns nonzero stops the parse, which then reports
+// cancelled. Every function runs on the thread that called the parse.
+//
+// A non-null links asks for every name of each file instead of one. A file's entry keeps the name the
+// parse would give it anyway, and each other non-DOS name is one link, delivered once per (record,
+// sequence, parent reference, name): the further names of a base record follow the slice that carries
+// its entry, and the names extension records hold follow the extension data sizes, in batches. A link
+// from an extension record may name a record that has no entry, is not in use or carries another
+// sequence, so the consumer keeps a link only for an in-use entry of that sequence. linkStride is
+// sizeof(MftCompactLink); links and strings are valid only for the duration of the call.
 using MftSliceSinkFunction = int32_t (*)(void* context, const MftCompactEntry* entries, uint64_t entryCount,
                                          const uint16_t* strings, uint64_t stringUnits);
 using MftExtensionSinkFunction = int32_t (*)(void* context, const MftExtensionDataSize* sizes, uint64_t count);
+using MftLinkSinkFunction = int32_t (*)(void* context, const MftCompactLink* links, uint64_t linkCount,
+                                        uint32_t linkStride, const uint16_t* strings, uint64_t stringUnits);
 
 struct MftParseSink {
     MftSliceSinkFunction slice;
     MftExtensionSinkFunction extensions;
+    MftLinkSinkFunction links;  // null: one name per file
     void* context;
 };
 

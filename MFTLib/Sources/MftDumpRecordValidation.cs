@@ -47,6 +47,13 @@ sealed class MftDumpRecordValidation
             throw new InvalidDataException(DuplicateRecordMessage);
         }
 
+        CheckParent(parentRecordNumber);
+    }
+
+    /// <summary>Checks the parent a row or a further name of a file records.</summary>
+    /// <exception cref="InvalidDataException">The parent does not fit the block.</exception>
+    internal void CheckParent(ulong parentRecordNumber)
+    {
         // A parent is required: the rows that name it are navigated through it.
         if (parentRecordNumber >= _slotCapacity)
         {

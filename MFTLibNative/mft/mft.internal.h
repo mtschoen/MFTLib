@@ -246,14 +246,20 @@ struct FileNameFacts {
     uint16_t nameLength = 0;
 };
 
-// The first non-DOS $FILE_NAME, in PrecedesLink order, that an in-use extension record carries for its
-// base. NTFS moves a base's names into extension records when the base fills up, so the base may hold
-// none of its own. The name is copied out because the record buffer is reused by the next read.
+// A non-DOS $FILE_NAME that an in-use extension record carries for its base: the first in PrecedesLink
+// order, or every one when the scan emits every name. NTFS moves a base's names into extension records
+// when the base fills up, so the base may hold none of its own. The name is copied into a name pool
+// because the record buffer is reused by the next read: nameOffset counts units in the pool that holds
+// this entry, and facts.name is unused.
 struct ExtensionName {
     uint64_t baseRecordNumber = 0;
-    uint16_t baseSequenceNumber = 0;
+    uint64_t nameOffset = 0;
     FileNameFacts facts{};
-    std::vector<WCHAR> name;
+    uint16_t baseSequenceNumber = 0;
+    // Every-name scans only: a row or link already carries this name, so no link is made for it. A base
+    // record that has an $ATTRIBUTE_LIST adds its own names so marked, in case an extension record read at
+    // another moment repeats one.
+    bool delivered = false;
 };
 
 // An eligible base record whose own attributes hold no non-DOS $FILE_NAME. Its row is complete except
@@ -271,6 +277,11 @@ struct SliceResult {
     std::vector<ExtensionDataSize> extensionDataSizes;
     std::vector<ExtensionName> extensionNames;
     std::vector<NamelessBase> namelessBases;
+    // The name pool of this worker's extensionNames. Only the worker that owns the slice appends to it.
+    std::vector<WCHAR> extensionNameUnits;
+    // Every-name scans only: the further names of this slice's base records, and their strings.
+    std::vector<MftCompactLink> links;
+    std::vector<uint16_t> linkStrings;
     // Allocated records this worker passed over because their fixup was invalid.
     uint64_t invalidFixupRecords = 0;
     // Allocated records this worker passed over for a signature other than FILE or a malformed attribute.
@@ -301,6 +312,9 @@ struct CompactOutput {
     std::vector<ExtensionDataSize> extensionDataSizes;
     std::vector<ExtensionName> extensionNames;
     std::vector<NamelessBase> namelessBases;
+    // The one name pool of extensionNames. Only the thread that called the parse appends to it, as it
+    // merges each slice once that slice's worker has joined, so it needs no lock.
+    std::vector<WCHAR> extensionNameUnits;
 };
 
 // Read-only inputs that steer record scanning, threaded through the scan pipeline as one
@@ -313,14 +327,20 @@ struct ScanContext {
     uint32_t recordSize = 0;
     const MftParseControl* control = nullptr;
     bool rejectInvalidFixup = false;
+    // Every non-DOS name of a file is kept, not one: see MftParseSink::links.
+    bool everyName = false;
 };
 
 bool AppendSlice(CompactOutput& output, const SliceResult& slice, MftMessageChar* errorMessage);
 // Keeps what a slice's extension records said about their bases, for the fix-ups after the last chunk.
 void KeepExtensionFacts(CompactOutput& output, const SliceResult& slice);
 // The rows of the nameless bases an in-use extension of the same base sequence names, in record order.
-// Of several naming extensions the one whose name is first in PrecedesLink order wins.
-SliceResult NameBasesFromExtensions(CompactOutput& output);
+// Of several naming extensions the one whose name is first in PrecedesLink order wins. An every-name scan
+// also leaves output.extensionNames ordered by record, sequence and link, and marks the names it gave rows.
+SliceResult NameBasesFromExtensions(CompactOutput& output, bool everyName);
+// Hands the extension names no row carries to sink->links in bounded batches, each link once. Needs the
+// order NameBasesFromExtensions left. False when the sink or the caller's cancellation stopped the parse.
+bool DeliverExtensionLinks(const CompactOutput& output, const MftParseSink& sink, const MftParseControl* control);
 // Appends NameBasesFromExtensions to the collected entries and keeps them in record order. False when
 // the entry array or string pool cannot grow (error set).
 bool AppendNamedBases(CompactOutput& output, MftMessageChar* errorMessage);

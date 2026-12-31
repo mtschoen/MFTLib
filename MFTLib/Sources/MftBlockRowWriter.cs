@@ -17,7 +17,8 @@ enum MftRowValidation
 ///     Writes a scan's slices straight from their packed entries into sparse block rows, while the source is still
 ///     parsing later chunks, without resolving paths or materializing records. A record not in use is dropped unless
 ///     the scan includes freed records, which <see cref="FreedRowTrust" /> then judges once every row is written; a
-///     record or parent number past 32 bits and an empty name are skipped and counted.
+///     record or parent number past 32 bits and an empty name are skipped and counted. A scan with a
+///     <see cref="MftScanOptions.LinkRowSink" /> also hands it every further name (<see cref="MftLinkRowWriter" />).
 /// </summary>
 static class MftBlockRowWriter
 {
@@ -52,35 +53,65 @@ static class MftBlockRowWriter
         cancellationToken.ThrowIfCancellationRequested();
         var block = writer.Block;
         var state = new WriteState(block, scanOptions, source.Validation);
+        using var links = scanOptions.LinkRowSink is { } sink
+            ? new MftLinkRowWriter(writer, sink, state._dumpValidation)
+            : null;
         foreach (var slice in source.Slices())
         {
+            var held = false;
             bool stoppedForGrowth;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 operation?.Processing(WriteStep);
-                using var access = block.TakeAccess();
-                stoppedForGrowth = WriteSlice(writer, access, slice, state);
+                if (slice.ExtensionDataSizes is { } sizes)
+                {
+                    // Every entry is written: apply the sizes, so the links that follow copy complete rows.
+                    ApplyExtensionDataSizes(writer, sizes);
+                    stoppedForGrowth = links?.WriteHeld() ?? false;
+                }
+                else if (slice.LinkCount > 0)
+                {
+                    held = links?.Hold(slice) ?? false;
+                    stoppedForGrowth = !held && (links?.Write(slice) ?? false);
+                }
+                else
+                {
+                    using var access = block.TakeAccess();
+                    stoppedForGrowth = WriteSlice(writer, access, slice, state);
+                }
             }
             finally
             {
-                slice.Return();
+                if (!held)
+                {
+                    slice.Return();
+                }
             }
 
             if (stoppedForGrowth)
             {
-                return new BlockWriteResult(writer.RowCount, block.NamePoolUsed, state._skippedRecordCount);
+                return Result(writer, state, links, 0);
             }
         }
 
         var completion = source.Finish();
         ApplyExtensionDataSizes(writer, completion.ExtensionDataSizes);
+        // A source that delivers no sizes slice leaves its links held until here.
+        if (links?.WriteHeld() ?? false)
+        {
+            return Result(writer, state, links, completion.RecordsOmitted);
+        }
+
         // A freed record's parent can arrive after it, so trust is decided once every row is written.
         state._freedRows?.DetachUntrusted(writer, cancellationToken);
         state._dumpValidation?.ThrowUnlessRootRowIsValid();
-        return new BlockWriteResult(writer.RowCount, block.NamePoolUsed,
-            state._skippedRecordCount + completion.RecordsOmitted);
+        return Result(writer, state, links, completion.RecordsOmitted);
     }
+
+    static BlockWriteResult Result(BlockWriter writer, WriteState state, MftLinkRowWriter? links, long omitted) =>
+        new(writer.RowCount, writer.Block.NamePoolUsed,
+            state._skippedRecordCount + (links?.SkippedCount ?? 0) + omitted);
 
     // The sizes extension records carry, applied to the rows they name once every row is written.
     static void ApplyExtensionDataSizes(BlockWriter writer, MftExtensionDataSize[] sizes)

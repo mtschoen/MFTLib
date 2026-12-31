@@ -151,7 +151,7 @@ sealed class MftVolume : IDisposable
     /// </summary>
     /// <param name="progress">Receives native parse progress on the parse thread, under the contract of <see cref="ReadRecordBatches" />.</param>
     /// <param name="parseThreads">The thread count the parse reads at every chunk; null uses every processor.</param>
-    /// <param name="options">Whether the parse also streams the base records NTFS has freed.</param>
+    /// <param name="options">Whether the parse also streams the base records NTFS has freed, and every name of a file.</param>
     /// <param name="cancellationToken">Stops the native parse between chunks and between 4096-record sub-slices.</param>
     internal MftSliceStream OpenSliceStream(IProgress<MftScanProgress>? progress, ParseThreadAllowance? parseThreads,
         MftScanOptions options, CancellationToken cancellationToken)
@@ -161,7 +161,8 @@ sealed class MftVolume : IDisposable
         return new MftSliceStream(
             new MftStreamingParse((control, callback, sink) => MFTLibNative.Hooks._parseMftRecordsStreaming(
                 _volumeHandle, includeFreed, _bufferSizeRecords, control, callback, sink), "ParseMftRecordsStreaming"),
-            progress, parseThreads, this, MftRowValidation.None, cancellationToken);
+            progress, parseThreads, this, MftRowValidation.None, cancellationToken)
+        { EveryName = options.LinkRowSink is not null };
     }
 
     /// <summary>

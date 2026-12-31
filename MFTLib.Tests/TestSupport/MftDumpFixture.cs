@@ -91,6 +91,9 @@ sealed record DumpRecord(string Name, ulong Parent)
 
     /// <summary>More names, each its own <c>$FILE_NAME</c> of the same namespace after the first, as hard links leave them.</summary>
     public IReadOnlyList<(string Name, ulong Parent)> FurtherNames { get; init; } = [];
+
+    /// <summary>A DOS 8.3 name the record holds after its other names, in the same directory as the first.</summary>
+    public string? ShortName { get; init; }
 }
 
 /// <summary>
@@ -178,6 +181,11 @@ static class MftDumpFixture
         foreach (var (name, parent) in values.FurtherNames)
         {
             offset += WriteFileName(record[offset..], values with { Name = name, Parent = parent });
+        }
+
+        if (values.ShortName is { } shortName)
+        {
+            offset += WriteFileName(record[offset..], values with { Name = shortName, FileNameNamespace = 2 });
         }
 
         if (values.NamedStreamBeforeData)

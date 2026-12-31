@@ -45,7 +45,7 @@ for offsets and lengths and a memory size for addresses, and fails every read br
 
 ### Compact ABI and streaming parse
 
-Results cross the P/Invoke boundary through compact ABI version 18 (`MFT_NATIVE_ABI_VERSION`):
+Results cross the P/Invoke boundary through compact ABI version 19 (`MFT_NATIVE_ABI_VERSION`):
 52-byte `MftCompactEntry` rows with int64 size at offset 32, int64 modified time (FILETIME) at
 offset 40, uint16 sequence number at offset 48, and uint16 parent sequence number (the sequence the
 record's name stores in its parent reference) at offset 50, plus separate UTF-16 string pools. Flags
@@ -60,6 +60,26 @@ data sizes (18-byte packed `MftExtensionDataSize`), and returns a result with no
 function that returns nonzero stops the parse, which reports cancelled. A dump chunk of at least 16
 MiB is read as up to eight concurrent parts, each through its own handle on the same open file
 (`reopen_read`), because a synchronous handle serializes the reads issued through it.
+
+### Every name of a file
+
+A scan gives each file one row under one name. A streaming sink with a `links` function asks for
+every name: the file's entry keeps the name a one-name scan gives it, and each other non-DOS
+`$FILE_NAME` arrives as one 30-byte `MftCompactLink` (record, sequence, parent reference and name),
+once per file, parent and name, with its stride passed beside each delivery. The further names of a
+base record follow the slice that carries its entry; after the slice of nameless bases come the
+extension data sizes, then the names held in extension records, in batches of at most 16,384. A
+whole-result parse never gives links. The record scan is instantiated once for each mode, chosen per
+slice, so a one-name scan has no every-name code in its record loop.
+
+Extension names are copied into name pools, not one allocation each. Each parse worker appends to
+its own slice's pool; the calling parse thread, the only writer of the one shared pool, appends each
+slice's pool to it after the workers have joined, so no lock is needed. The pool dies with the parse,
+cancelled or not.
+
+The option is internal (`MftScanOptions.LinkRowSink`) and no production scan sets it.
+`MftLinkRowWriter` hands each link to the sink once its file's row is complete (extension data sizes
+applied), and drops a link unless that row is in use with the same sequence number.
 
 ### Inline content
 
@@ -584,7 +604,7 @@ guarded by `_WIN32`. The volume and dump parse exports take a `MftProgressCallba
 merged chunk. The managed side passes one `[UnmanagedCallersOnly]` trampoline and a `GCHandle` to
 the caller's `IProgress` as the context (`NativeProgressRegistration`), so every parse import is a
 blittable `LibraryImport` and no delegate has to be kept alive. Native and managed binaries are
-built and deployed together from the same revision under ABI version 18.
+built and deployed together from the same revision under ABI version 19.
 
 ### Native parse demo
 

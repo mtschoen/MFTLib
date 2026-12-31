@@ -16,4 +16,10 @@ public sealed record MftScanOptions
     ///     block's scan shape, so changing it cold-scans without a <see cref="MFTLib.Index.CacheTag" /> change.
     /// </summary>
     public bool IncludeFreed { get; init; }
+
+    /// <summary>
+    ///     When set, the scan reads every non-DOS name of each file and hands each name beyond the one the file's
+    ///     row carries to this sink. Null, the production setting, scans one name per file.
+    /// </summary>
+    internal IMftLinkRowSink? LinkRowSink { get; init; }
 }

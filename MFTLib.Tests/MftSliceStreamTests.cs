@@ -333,7 +333,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
     public void NativeSinkStructs_HaveTheNativeLayout()
     {
         Assert.AreEqual(18, sizeof(MftExtensionDataSize));
-        Assert.AreEqual(3 * IntPtr.Size, sizeof(MftParseSink));
+        Assert.AreEqual(4 * IntPtr.Size, sizeof(MftParseSink));
         Assert.AreEqual(8, (int)Marshal.OffsetOf<MftExtensionDataSize>(nameof(MftExtensionDataSize.Size)));
         Assert.AreEqual(16, (int)Marshal.OffsetOf<MftExtensionDataSize>(nameof(MftExtensionDataSize.BaseSequenceNumber)));
     }

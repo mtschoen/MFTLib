@@ -46,8 +46,12 @@ bool DeliverSlice(ParseState& state, const SliceResult& slice, MftMessageChar* e
     if (slice.entries.empty()) {
         return true;
     }
+    // Only an every-name scan fills slice.links, and it has a links function.
     if (state.sink->slice(state.sink->context, slice.entries.data(), slice.entries.size(), slice.strings.data(),
-                          slice.strings.size()) != 0) {
+                          slice.strings.size()) != 0 ||
+        (!slice.links.empty() &&
+         state.sink->links(state.sink->context, slice.links.data(), slice.links.size(), sizeof(MftCompactLink),
+                           slice.linkStrings.data(), slice.linkStrings.size()) != 0)) {
         state.sinkStopped = true;
         return false;
     }
@@ -399,7 +403,9 @@ MftParseResult* ParseMftImpl(const ParseSource& source, const ParseRequest& requ
                 mftlib::platform::big_free(chunkBuffers[1], bufferSize);
             });
 
-            const ScanContext scan{request.includeFreed, totalRecords, recordSize, control, source.rejectInvalidFixup};
+            const bool everyName = request.sink != nullptr && request.sink->links != nullptr;
+            const ScanContext scan{request.includeFreed,      totalRecords, recordSize, control,
+                                   source.rejectInvalidFixup, everyName};
             ChunkReader reader{&source, &chunkBuffers};
             ProgressHook progress{request.callback, request.callbackContext, wallStart};
             const ParseOutcome outcome = ParseAllChunks(reader, scan, state, result, progress);
@@ -421,8 +427,9 @@ MftParseResult* ParseMftImpl(const ParseSource& source, const ParseRequest& requ
                     return FinishFailed(state, result);
                 }
                 ApplyExtensionDataSizes(state.output);
-            } else if (!DeliverSlice(state, NameBasesFromExtensions(state.output), result->errorMessage) ||
-                       !DeliverExtensionDataSizes(state)) {
+            } else if (!DeliverSlice(state, NameBasesFromExtensions(state.output, everyName), result->errorMessage) ||
+                       !DeliverExtensionDataSizes(state) ||
+                       (everyName && !DeliverExtensionLinks(state.output, *state.sink, control))) {
                 return FinishCancelled(state, result);
             } else {
                 // Every entry already went to the sink, so a streamed result carries none.

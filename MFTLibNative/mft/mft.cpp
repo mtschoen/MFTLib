@@ -7,6 +7,7 @@
 // without giving those helpers external linkage or declarations in a shared header.
 // ReSharper disable CppUnusedIncludeDirective -- fragments are compiled here, not headers
 #include "mft.ntfs_io.cpp"
+#include "mft.links.cpp"
 #include "mft.records.cpp"
 #include "mft.parse_core.cpp"
 #include "mft.layout.cpp"

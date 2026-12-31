@@ -6,8 +6,9 @@ namespace MFTLib;
 
 /// <summary>
 ///     One parsed slice in the native layout: packed <c>MftCompactEntry</c> rows and the UTF-16 units their string
-///     offsets count from. The arrays are pooled and may be longer than the counts; <see cref="Return" /> gives them
-///     back once the slice is written.
+///     offsets count from. An every-name scan also delivers slices with no rows that carry packed
+///     <c>MftCompactLink</c>s, or the extension data sizes. The arrays are pooled and may be longer than the counts;
+///     <see cref="Return" /> gives them back once the slice is written.
 /// </summary>
 sealed class MftParsedSlice
 {
@@ -26,6 +27,40 @@ sealed class MftParsedSlice
     internal int EntryCount { get; }
 
     internal int StringUnits { get; }
+
+    /// <summary>The packed links, <see cref="LinkCount" /> of them; their string offsets count in <see cref="Strings" />.</summary>
+    internal byte[] Links { get; private init; } = [];
+
+    internal int LinkCount { get; private init; }
+
+    /// <summary>The sizes extension records carry, on the slice that precedes the links read from them; else null.</summary>
+    internal MftExtensionDataSize[]? ExtensionDataSizes { get; private init; }
+
+    internal static MftParsedSlice ForExtensionDataSizes(MftExtensionDataSize[] sizes) =>
+        new(0, 0) { ExtensionDataSizes = sizes };
+
+    /// <summary>Copies the links the native parse handed its sink, which are valid only during that call.</summary>
+    /// <exception cref="InvalidOperationException">The native link stride is not the one this library reads.</exception>
+    internal static unsafe MftParsedSlice CopyLinksFromNative(byte* links, ulong linkCount, uint linkStride,
+        ushort* strings, ulong stringUnits)
+    {
+        if (linkStride != MFTLibNative.NativeCompactLinkSize)
+        {
+            throw new InvalidOperationException(
+                $"MFTLib managed/native ABI mismatch: managed expects link stride {MFTLibNative.NativeCompactLinkSize}, native reports {linkStride}.");
+        }
+
+        var count = checked((int)linkCount);
+        var bytes = checked(count * (int)MFTLibNative.NativeCompactLinkSize);
+        var slice = new MftParsedSlice(0, checked((int)stringUnits))
+        {
+            Links = ArrayPool<byte>.Shared.Rent(bytes),
+            LinkCount = count
+        };
+        new ReadOnlySpan<byte>(links, bytes).CopyTo(slice.Links);
+        new ReadOnlySpan<char>(strings, slice.StringUnits).CopyTo(slice.Strings);
+        return slice;
+    }
 
     /// <summary>Copies a slice the native parse handed its sink, which is valid only during that call.</summary>
     internal static unsafe MftParsedSlice CopyFromNative(byte* entries, ulong entryCount, ushort* strings,
@@ -84,5 +119,9 @@ sealed class MftParsedSlice
     {
         ArrayPool<byte>.Shared.Return(Entries);
         ArrayPool<char>.Shared.Return(Strings);
+        if (LinkCount > 0)
+        {
+            ArrayPool<byte>.Shared.Return(Links);
+        }
     }
 }
