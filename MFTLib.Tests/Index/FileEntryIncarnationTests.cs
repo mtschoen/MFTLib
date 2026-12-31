@@ -142,17 +142,20 @@ public class FileEntryIncarnationTests
     }
 
     [TestMethod]
-    public async Task RecordKey_AfterHardLinkChange_KeepsTheSameFileIdentity()
+    public void RecordKey_AfterHardLinkChange_KeepsTheSameFileIdentity()
     {
-        await using var fixture = SeededFixture();
-        var originalKey = FileEntry.Create(fixture.Snapshot[0], ChildRow).RecordKey;
+        using var journal = new LinkJournal();
+        var file = new JournalFileReference(LinkJournal.FirstFile, ChildSequence);
+        journal.Seed(file, LinkJournal.InA("notes.txt"));
+        var originalKey = FileEntry.Create(journal.Indexed, LinkJournal.FirstFile).RecordKey;
 
-        fixture.Apply([Record(ChildRow, UsnReason.HardLinkChange | UsnReason.Close, "second-link.txt",
-            DirectoryRow, ChildSequence)]);
-        var linkedKey = FileEntry.Create(fixture.Snapshot[0], ChildRow).RecordKey;
+        var changes = journal.ApplyNumbered(journal.Number(
+            ObservedJournalSequences.AddHardLink(file, LinkJournal.InA("second-link.txt"))));
+        var linkedKey = changes.Single().Entry.RecordKey;
 
         Assert.AreEqual(originalKey, linkedKey);
         Assert.AreEqual(ChildSequence, linkedKey.SequenceNumber);
+        Assert.AreEqual(originalKey, FileEntry.Create(journal.Indexed, LinkJournal.FirstFile).RecordKey);
     }
 
     [TestMethod]

@@ -13,7 +13,7 @@ internal sealed partial class ScanBlock
     ///     <paramref name="deliverBeforePark" /> with no gate or lock held, the apply waits for the scan to
     ///     publish or give up, and then resumes only if the same watch still runs over the same lineage.
     /// </summary>
-    /// <param name="journalBatch">The records to apply, their file names and the cursor after them.</param>
+    /// <param name="journalBatch">The records to apply and the cursor after them.</param>
     /// <param name="isStillRunning">
     ///     Whether the watch the batch was read from still runs, asked each time the write gate is taken and without
     ///     <see cref="ScanContext.StateLock" /> held; null for a direct apply, which has no watch.

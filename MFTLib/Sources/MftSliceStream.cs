@@ -17,14 +17,14 @@ readonly record struct MftStreamingParse(Func<IntPtr, NativeProgressCallback, In
 ///     parsed, and a slow consumer holds the parser back instead of growing memory. The native callbacks never throw:
 ///     a failure in one is kept, stops the parse, and is what <see cref="Finish" /> throws.
 /// </summary>
-sealed unsafe class MftSliceStream : IMftSliceSource
+sealed unsafe class MftSliceStream : IVolumeScan
 {
     const int QueueCapacity = 64;
 
     readonly MftStreamingParse _nativeParse;
     readonly IProgress<MftScanProgress>? _progress;
     readonly ParseThreadAllowance? _allowance;
-    readonly IDisposable? _owned;
+    readonly MftVolume? _owned;
     readonly CancellationToken _cancellationToken;
     readonly BlockingCollection<MftParsedSlice> _queue = new(QueueCapacity);
 
@@ -32,7 +32,6 @@ sealed unsafe class MftSliceStream : IMftSliceSource
     Thread? _parseThread;
     MftResult? _result;
     Exception? _failure;
-    MftExtensionDataSize[] _extensionDataSizes = [];
     volatile bool _stopRequested;
     bool _joined;
 
@@ -43,7 +42,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
     /// <param name="owned">Released once the parse has returned, such as the volume it reads; null owns nothing.</param>
     /// <param name="validation">The checks the parsed rows pass: a dump's are untrusted.</param>
     /// <param name="cancellationToken">Stops the native parse.</param>
-    internal MftSliceStream(MftStreamingParse nativeParse, IProgress<MftScanProgress>? progress, ParseThreadAllowance? allowance, IDisposable? owned,
+    internal MftSliceStream(MftStreamingParse nativeParse, IProgress<MftScanProgress>? progress, ParseThreadAllowance? allowance, MftVolume? owned,
         MftRowValidation validation, CancellationToken cancellationToken)
     {
         Validation = validation;
@@ -56,11 +55,9 @@ sealed unsafe class MftSliceStream : IMftSliceSource
 
     public MftRowValidation Validation { get; }
 
-    /// <summary>
-    ///     Whether the parse delivers every name of each file: link slices between and after the entry slices, and one
-    ///     slice carrying the extension data sizes before the links read from extension records.
-    /// </summary>
-    internal bool EveryName { get; init; }
+    public FileLayoutResult QueryLinks(ulong fileReference, CancellationToken cancellationToken) =>
+        (_owned ?? throw new NotSupportedException("A dump has no live file layout."))
+            .QueryLinks(fileReference, cancellationToken);
 
     /// <summary>
     ///     Starts the parse thread and returns the slices in record order, with an optional final slice naming base
@@ -94,7 +91,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
         }
 
         var result = _result ?? throw new InvalidOperationException("The parse stream was never started.");
-        return new MftSliceCompletion(checked((long)result.OmittedRecordCount), _extensionDataSizes);
+        return new MftSliceCompletion(checked((long)result.OmittedRecordCount), []);
     }
 
     /// <summary>Stops a parse the consumer abandoned, waits for it, then releases the result and what it owns.</summary>
@@ -140,7 +137,7 @@ sealed unsafe class MftSliceStream : IMftSliceSource
             {
                 Slice = (IntPtr)slice,
                 Extensions = (IntPtr)extensions,
-                Links = EveryName ? (IntPtr)links : IntPtr.Zero,
+                Links = (IntPtr)links,
                 Context = GCHandle.ToIntPtr(_self)
             };
             var sinkAddress = (IntPtr)(&sink);
@@ -197,11 +194,11 @@ sealed unsafe class MftSliceStream : IMftSliceSource
 
         try
         {
-            stream._extensionDataSizes = new ReadOnlySpan<MftExtensionDataSize>(sizes, checked((int)count)).ToArray();
+            var dataSizes = new ReadOnlySpan<MftExtensionDataSize>(sizes, checked((int)count)).ToArray();
             // The links that follow belong to rows whose sizes these complete, so they go ahead of them.
-            if (stream.EveryName && !stream._stopRequested)
+            if (!stream._stopRequested)
             {
-                stream._queue.Add(MftParsedSlice.ForExtensionDataSizes(stream._extensionDataSizes),
+                stream._queue.Add(MftParsedSlice.ForExtensionDataSizes(dataSizes),
                     CancellationToken.None);
             }
 

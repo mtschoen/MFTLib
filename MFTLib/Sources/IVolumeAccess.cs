@@ -19,7 +19,7 @@ interface IVolumeAccess
     ///     so that every scan checks it on the handle it parses, and a mismatch throws <see cref="IOException" />
     ///     before any row.
     /// </summary>
-    IMftSliceSource OpenVolumeScan(
+    IVolumeScan OpenVolumeScan(
         VolumeKey volume, ParseThreadAllowance parseThreads, BlockWriteReporting reporting,
         MftScanOptions scanOptions, ulong expectedVolumeSerial, CancellationToken cancellationToken);
 
@@ -47,9 +47,6 @@ interface IVolumeAccess
     void ReadInlineContent(VolumeKey volume, ulong volumeSerial, ReadOnlyMemory<MftRecordReadRequest> requests,
         MftRecordReadSink sink, CancellationToken cancellationToken);
 
-    /// <summary>Opens a volume for serial hard-link lookups. The caller owns the returned scope.</summary>
-    IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken);
-
     UsnJournalGrowthResult GrowUsnJournal(
         VolumeKey volume,
         long maximumSize,
@@ -57,14 +54,8 @@ interface IVolumeAccess
         bool allowAboveMaximumRecommendedSize);
 }
 
-/// <summary>Owns a volume opened for a watch's file name lookups.</summary>
-interface IFileNameLookup : IDisposable
+/// <summary>Queries the volume of a finished parse while its scan handle is still open.</summary>
+interface IVolumeScan : IMftSliceSource
 {
-    /// <summary>
-    ///     Reads the name and parent a scan gives each requested file, from the file system's current copy of its record.
-    ///     Requests are ascending by record number. A returned answer is the 8-byte parent file reference
-    ///     followed by the name's UTF-16 units; answers reach the sink serially on the calling thread.
-    /// </summary>
-    void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
-        CancellationToken cancellationToken);
+    FileLayoutResult QueryLinks(ulong fileReference, CancellationToken cancellationToken);
 }

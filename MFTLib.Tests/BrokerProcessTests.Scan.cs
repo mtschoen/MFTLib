@@ -116,7 +116,7 @@ public partial class BrokerProcessTests
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(Armed)),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0)),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
-                frame: new JournalBatchFrame(Armed, [], [])));
+                frame: new JournalBatchFrame(Armed, [])));
 
         Assert.AreEqual('C', lost.Volume);
         Assert.Contains("JournalBatch", lost.Message);

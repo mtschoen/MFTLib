@@ -10,7 +10,7 @@ sealed partial class JournalBrokerHost
     const string CatchUpStep = "journal catch-up";
 
     // At most 256 journal buffers (64 KB each, 16 MB) per catch-up read, so each read can report progress.
-    const int CatchUpBufferReadsPerCall = 256;
+    internal const int CatchUpBufferReadsPerCall = 256;
 
     // Frames, in order: Cursor, ScanProgress*, ScanReady, then one terminal frame - ScanCompleted
     // with no payload when catch-up held, or CatchUpLost when it failed and the live
@@ -110,9 +110,18 @@ sealed partial class JournalBrokerHost
             // The serial the client stamped on its block is checked on the handle this scan parses, before any row.
             using var source = _volumeAccess.OpenVolumeScan(channel.Volume, parseThreads, reporting, scanOptions,
                 request.ExpectedVolumeSerial, cancellationToken);
-            var result = blockSectionWriter.Write(new BlockSectionTarget(request.RequireSectionName(channel.Volume), request.DeleteOnClose), cursor, source,
-                scanOptions, reporting, cancellationToken);
-            return new ScanOutput(cursor, result);
+            var window = new ScanWindow(channel.Volume, cursor, _volumeAccess, source, channel.Pipe, cancellationToken);
+            var target = new BlockSectionTarget(request.RequireSectionName(channel.Volume), request.DeleteOnClose);
+            try
+            {
+                var result = blockSectionWriter.Write(target, cursor, source, scanOptions,
+                    reporting with { Window = window }, cancellationToken);
+                return new ScanOutput(cursor, result, window.Loss);
+            }
+            finally
+            {
+                window.LogLayoutQueries(channel.Tag);
+            }
         }
         finally
         {
@@ -179,7 +188,7 @@ sealed partial class JournalBrokerHost
     }
 
     // What a finished block scan hands to its completion frames.
-    readonly record struct ScanOutput(UsnJournalCursor Cursor, BlockWriteResult WriteResult);
+    readonly record struct ScanOutput(UsnJournalCursor Cursor, BlockWriteResult WriteResult, JournalCheckpointLoss? Loss);
 
     async Task EmitScanCompletionFramesAsync(VolumeChannel channel, ScanOutput output,
         CancellationToken cancellationToken)
@@ -187,6 +196,12 @@ sealed partial class JournalBrokerHost
         await channel.Pipe.WriteFrameAsync(
             new ScanReadyFrame(output.WriteResult.SkippedRecordCount),
             cancellationToken).ConfigureAwait(false);
+
+        if (output.Loss is { } loss)
+        {
+            await ReportLossAsync(channel, loss, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         try
         {
@@ -260,8 +275,15 @@ sealed partial class JournalBrokerHost
             return;
         }
 
-        await channel.Pipe.WriteFrameAsync(
-            new CatchUpLostFrame(new BrokerCatchUpLoss(loss.Cause, loss.CheckpointUsn, loss.FirstUsn, loss.NextUsn, loss.JournalSettings.AllocationDelta, loss.JournalSettings.MaximumSize, loss.BytesBehind, loss.SizeThatWouldHaveRetained)),
-            cancellationToken).ConfigureAwait(false);
+        await ReportLossAsync(channel, loss, cancellationToken).ConfigureAwait(false);
+    }
+
+    static Task ReportLossAsync(VolumeChannel channel, JournalCheckpointLoss loss,
+        CancellationToken cancellationToken)
+    {
+        var facts = new BrokerCatchUpLoss(loss.Cause, loss.CheckpointUsn, loss.FirstUsn, loss.NextUsn,
+            loss.JournalSettings.AllocationDelta, loss.JournalSettings.MaximumSize, loss.BytesBehind,
+            loss.SizeThatWouldHaveRetained);
+        return channel.Pipe.WriteFrameAsync(new CatchUpLostFrame(facts), cancellationToken);
     }
 }

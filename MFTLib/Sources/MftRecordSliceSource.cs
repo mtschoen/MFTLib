@@ -1,3 +1,5 @@
+using MFTLib.Index;
+
 namespace MFTLib;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace MFTLib;
 ///     a benchmark are written by the same writer as a native parse. The batches carry their final sizes, so the
 ///     completion has no extension data sizes.
 /// </summary>
-sealed class MftRecordSliceSource : IMftSliceSource
+sealed class MftRecordSliceSource : IVolumeScan
 {
     readonly Func<Action<long>, IEnumerable<IReadOnlyList<MftRecord>>> _batches;
     long _recordsOmitted;
@@ -23,6 +25,16 @@ sealed class MftRecordSliceSource : IMftSliceSource
     }
 
     public MftRowValidation Validation { get; }
+
+    internal Func<ulong, CancellationToken, FileLinksAnswer?>? LinkQuery { get; init; }
+
+    public FileLayoutResult QueryLinks(ulong fileReference, CancellationToken cancellationToken)
+    {
+        var query = LinkQuery ?? throw new NotSupportedException("The scan has no file layout source.");
+        return query(fileReference, cancellationToken) is { } answer
+            ? new FileLayoutResult(answer)
+            : new FileLayoutResult(null, FileLayoutMiss.NoEntry);
+    }
 
     /// <summary>Packs each nonempty batch into a slice as it is enumerated.</summary>
     public IEnumerable<MftParsedSlice> Slices()

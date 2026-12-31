@@ -17,8 +17,7 @@ enum MftRowValidation
 ///     Writes a scan's slices straight from their packed entries into sparse block rows, while the source is still
 ///     parsing later chunks, without resolving paths or materializing records. A record not in use is dropped unless
 ///     the scan includes freed records, which <see cref="FreedRowTrust" /> then judges once every row is written; a
-///     record or parent number past 32 bits and an empty name are skipped and counted. A scan with a
-///     <see cref="MftScanOptions.LinkRowSink" /> also hands it every further name (<see cref="MftLinkRowWriter" />).
+///     record or parent number past 32 bits and an empty name are skipped and counted.
 /// </summary>
 static class MftBlockRowWriter
 {
@@ -46,16 +45,17 @@ static class MftBlockRowWriter
     /// <returns>The row count, name pool usage, and records skipped or left out by the source.</returns>
     /// <exception cref="InvalidDataException">A dump check failed, or a packed entry's name lies outside its pool.</exception>
     internal static BlockWriteResult Write(BlockWriter writer, IMftSliceSource source, MftScanOptions scanOptions,
-        ISourceOperationReporter? operation, CancellationToken cancellationToken)
+        BlockWriteReporting? reporting, CancellationToken cancellationToken, IMftLinkRowSink? sink = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var block = writer.Block;
+        var operation = reporting?.Operation;
+        var window = reporting?.Window;
         var state = new WriteState(block, scanOptions, source.Validation);
-        using var links = scanOptions.LinkRowSink is { } sink
-            ? new MftLinkRowWriter(writer, sink, state._dumpValidation)
-            : null;
+        using var links = new MftLinkRowWriter(writer, sink ?? MftBlockLinkSink.Instance, state._dumpValidation,
+            window, operation, cancellationToken);
         foreach (var slice in source.Slices())
         {
             var held = false;
@@ -68,17 +68,17 @@ static class MftBlockRowWriter
                 {
                     // Every entry is written: apply the sizes, so the links that follow copy complete rows.
                     ApplyExtensionDataSizes(writer, sizes);
-                    stoppedForGrowth = links?.WriteHeld() ?? false;
+                    stoppedForGrowth = links.WriteHeld();
                 }
                 else if (slice.LinkCount > 0)
                 {
-                    held = links?.Hold(slice) ?? false;
-                    stoppedForGrowth = !held && (links?.Write(slice) ?? false);
+                    held = links.Hold(slice);
+                    stoppedForGrowth = !held && links.Write(slice, fromExtension: true);
                 }
                 else
                 {
                     using var access = block.TakeAccess();
-                    stoppedForGrowth = WriteSlice(writer, access, slice, state);
+                    stoppedForGrowth = WriteSlice(writer, access, slice, state, window);
                 }
             }
             finally
@@ -98,7 +98,7 @@ static class MftBlockRowWriter
         var completion = source.Finish();
         ApplyExtensionDataSizes(writer, completion.ExtensionDataSizes);
         // A source that delivers no sizes slice leaves its links held until here.
-        if (links?.WriteHeld() ?? false)
+        if (links.WriteHeld())
         {
             return Result(writer, state, links, completion.RecordsOmitted);
         }
@@ -109,9 +109,9 @@ static class MftBlockRowWriter
         return Result(writer, state, links, completion.RecordsOmitted);
     }
 
-    static BlockWriteResult Result(BlockWriter writer, WriteState state, MftLinkRowWriter? links, long omitted) =>
+    static BlockWriteResult Result(BlockWriter writer, WriteState state, MftLinkRowWriter links, long omitted) =>
         new(writer.RowCount, writer.Block.NamePoolUsed,
-            state._skippedRecordCount + (links?.SkippedCount ?? 0) + omitted);
+            state._skippedRecordCount + links.SkippedCount + omitted);
 
     // The sizes extension records carry, applied to the rows they name once every row is written.
     static void ApplyExtensionDataSizes(BlockWriter writer, MftExtensionDataSize[] sizes)
@@ -127,7 +127,8 @@ static class MftBlockRowWriter
     }
 
     // True when a failed write left the name regions needing a larger block, so the scan stops.
-    static unsafe bool WriteSlice(BlockWriter writer, BlockAccessScope access, MftParsedSlice slice, WriteState state)
+    static unsafe bool WriteSlice(BlockWriter writer, BlockAccessScope access, MftParsedSlice slice, WriteState state,
+        ScanWindow? window)
     {
         var poolUnits = (ulong)slice.StringUnits;
         fixed (byte* table = slice.Entries)
@@ -156,6 +157,10 @@ static class MftBlockRowWriter
                 if (TryWriteEntry(writer, access, entry, name))
                 {
                     state._freedRows?.Wrote(entry);
+                    if (entry.NameFromExtension)
+                    {
+                        window?.NoteExtension((uint)entry.RecordNumber);
+                    }
                 }
                 else
                 {

@@ -46,7 +46,6 @@ sealed partial class JournalBrokerHost
     {
         var volume = channel.Volume;
         var yieldedAny = false;
-        IFileNameLookup? lookup = null;
         try
         {
             // One journal query both bounds the backlog and resolves a sentinel start to the tip.
@@ -82,8 +81,7 @@ sealed partial class JournalBrokerHost
                 var filtered = logFilter?.Filter(volume, entries) ?? entries;
                 if (filtered.Length > 0)
                 {
-                    var batch = new JournalBatchFrame(cursor, filtered,
-                        ResolveLinkChanges(channel, filtered, ref lookup, cancellationToken));
+                    var batch = new JournalBatchFrame(cursor, filtered);
                     await channel.Pipe.WriteFrameAsync(batch, cancellationToken).ConfigureAwait(false);
                 }
 
@@ -112,10 +110,6 @@ sealed partial class JournalBrokerHost
             // diverge from the volume in silence. A rescan is the only recovery.
             await WriteChannelErrorAsync(channel, DescribeWatchFailure(volume, since, yieldedAny, exception),
                 cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            lookup?.Dispose();
         }
     }
 

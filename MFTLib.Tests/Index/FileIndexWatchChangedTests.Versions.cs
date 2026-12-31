@@ -14,7 +14,7 @@ public partial class FileIndexWatchChangedTests
 {
     static JournalBatch NewFileBatch(ulong recordNumber, long nextUsn) => new(
         [SharedScanFixture.Record(recordNumber, 30, $"new-{recordNumber}.txt", UsnReason.FileCreate)],
-        new UsnJournalCursor(7, nextUsn), []);
+        new UsnJournalCursor(7, nextUsn));
 
     [TestMethod]
     public async Task SubscriberFault_IsOneEventOfTheThrowingViewOnly_WithItsOwnVersion()

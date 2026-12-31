@@ -26,32 +26,6 @@ public sealed partial class InlineContentReaderStateTests
     }
 
     [TestMethod]
-    [DataRow(0u, 1u, DisplayName = "a file name request after a content request")]
-    [DataRow(1u, 0u, DisplayName = "a content request after a file name request")]
-    [DataRow(7u, 7u, DisplayName = "an unknown kind on every request")]
-    [DataRow(0u, 7u, DisplayName = "an unknown kind after a known one")]
-    public void Read_RequestsThatDoNotAllAskOneKnownKind_AreRefusedByTheNativeCall(uint firstKind, uint secondKind)
-    {
-        var path = WriteDump(1024, 64, Files(64, 32));
-        var native = MFTLibNative.Hooks._readMftInlineContent;
-        var answered = 0;
-        MFTLibNative.Hooks._readMftInlineContent = (reader, ref call, out result) =>
-        {
-            SetKinds(call.Requests, firstKind, secondKind);
-            native(reader, ref call, out result);
-        };
-        using var input = MftDumpInput.Open(path);
-        using var reader = input.OpenMftRecordReader();
-        var requests = new[] { new MftRecordReadRequest(20, 1), new MftRecordReadRequest(21, 1) };
-
-        var failure = Assert.ThrowsExactly<InvalidOperationException>(
-            () => reader.ReadContent(requests, (_, _, _) => answered++, CancellationToken.None));
-
-        Assert.AreEqual("The requests do not all ask one known kind", failure.Message);
-        Assert.AreEqual(0, answered, "nothing is answered from an array the call refused");
-    }
-
-    [TestMethod]
     public void Read_NativeCallWithNoRequests_AnswersNothingAndReadsNothing()
     {
         var path = WriteDump(1024, 64, Files(64, 32));
@@ -77,12 +51,5 @@ public sealed partial class InlineContentReaderStateTests
         Assert.AreEqual(0UL, emptyResult.NextRequest, "there is no request to answer");
         Assert.AreEqual(0UL, emptyResult.ReadCalls, "an empty array reads nothing");
         Assert.AreEqual(0UL, emptyResult.BytesUsed);
-    }
-
-    static unsafe void SetKinds(IntPtr requests, uint firstKind, uint secondKind)
-    {
-        var typed = (MftInlineRequest*)requests;
-        typed[0].Kind = (MftInlineKind)firstKind;
-        typed[1].Kind = (MftInlineKind)secondKind;
     }
 }

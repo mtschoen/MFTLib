@@ -366,7 +366,6 @@ public sealed class JournalMutatorLinkRuleTests : IDisposable
         Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Links, Growable = true }, result.Refusal);
         Assert.IsEmpty(result.Changes);
         journal.Grow(WriteRefusal.Links);
-        Assert.IsTrue(journal.Block.Header.HoldsEveryName);
         CollectionAssert.AreEqual(new[] { "Created B/c" }, Describe(journal.ApplyNumbered(records[..1])));
         CollectionAssert.AreEqual(new[] { "A/a", "B/b", "B/c" }, journal.NamesOf(FirstFile));
     }
@@ -403,19 +402,6 @@ public sealed class JournalMutatorLinkRuleTests : IDisposable
 
         Assert.AreEqual(new JournalRefusal { Index = 0, Reason = WriteRefusal.Slots, Growable = false }, _journal.ApplyUntilRefusal(records).Refusal);
         AssertNames("A/a", "B/b");
-    }
-
-    [TestMethod]
-    public void ABlockThatHoldsOneNamePerFile_KeepsTheLookupRule()
-    {
-        using var journal = new LinkJournal(holdsEveryName: false);
-        journal.Seed(Linked, InA("a"));
-
-        var changes = journal.Apply(AddHardLink(Linked, InB("b")));
-
-        CollectionAssert.AreEqual(new[] { "Renamed <no path> from A/a" }, changes, "no answer detaches the row, as before");
-        Assert.AreEqual(0u, journal.Block.LinkRowCount);
-        Assert.AreEqual(0ul, journal.Block.Header.OpenBootIdentity);
     }
 
     [TestMethod]

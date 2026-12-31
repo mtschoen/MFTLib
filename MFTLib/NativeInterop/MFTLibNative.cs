@@ -12,7 +12,7 @@ static partial class MFTLibNative
     //   macOS   -> libMFTLibNative.dylib (tests and development only; the package ships none)
     const string LibraryName = "MFTLibNative";
 
-    internal const uint ExpectedMftNativeAbiVersion = 19;
+    internal const uint ExpectedMftNativeAbiVersion = 20;
     internal const uint NativeCompactEntrySize = 52;
     internal const uint NativeCompactLinkSize = 30;
 

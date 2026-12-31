@@ -365,10 +365,16 @@ sealed unsafe partial class BlockFile : IDisposable
             _base = null;
         }
 
-        ReleaseView();
-        _mappingOwner.Dispose();
-        drained?.Dispose();
-        DumpContentReader?.Dispose();
+        try
+        {
+            ReleaseView();
+        }
+        finally
+        {
+            _mappingOwner.Dispose();
+            drained?.Dispose();
+            DumpContentReader?.Dispose();
+        }
 
         // File deletion follows the operating system contract. When created with
         // FileOptions.DeleteOnClose, the last handle closure removes the backing file.

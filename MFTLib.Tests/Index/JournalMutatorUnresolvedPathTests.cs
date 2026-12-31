@@ -113,11 +113,12 @@ public sealed class JournalMutatorUnresolvedPathTests : IAsyncDisposable
     [TestMethod]
     public void ChangeOfADetachedRow_ReportsTheNameWithoutAPath()
     {
-        var change = ApplyResolving([Entry(AbsentRow, DirectoryRow, "kept.txt", UsnReason.HardLinkChange | UsnReason.Close)],
-            FileNameResolution.Unreadable(AbsentRow, 0)).Single();
+        _writer.TryWriteRow(AbsentRow, "kept.txt", File(DirectoryRow));
+        _writer.DetachRow(AbsentRow);
+        var change = Apply(Entry(AbsentRow, DirectoryRow, "kept.txt", UsnReason.DataExtend | UsnReason.Close)).Single();
 
         Assert.AreEqual(BlockLayout.DetachedParentRow, _block.Rows[(int)AbsentRow].ParentRow);
-        Assert.AreEqual(FileChangeKind.Created, change.Kind);
+        Assert.AreEqual(FileChangeKind.Modified, change.Kind);
         Assert.IsNull(change.Path);
         Assert.AreEqual("kept.txt", change.Name);
     }
@@ -169,8 +170,6 @@ public sealed class JournalMutatorUnresolvedPathTests : IAsyncDisposable
     static UsnJournalEntry Entry(uint row, uint parentRow, string name, UsnReason reason) =>
         CreateEntry(row, parentRow, name, reason, ChangeMoment, sequenceNumber: 1);
 
-    IReadOnlyList<FileChange> Apply(params UsnJournalEntry[] entries) => ApplyResolving(entries);
-
-    IReadOnlyList<FileChange> ApplyResolving(UsnJournalEntry[] entries, params FileNameResolution[] fileNames) =>
-        new JournalMutator(_writer, fileNames).ApplyWhole(_snapshot[0], entries, journalIdentifier: 7, nextUsn: 2000);
+    IReadOnlyList<FileChange> Apply(params UsnJournalEntry[] entries) =>
+        new JournalMutator(_writer).ApplyWhole(_snapshot[0], entries, journalIdentifier: 7, nextUsn: 2000);
 }

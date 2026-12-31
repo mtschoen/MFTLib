@@ -146,9 +146,6 @@ struct BlockHeader
     /// <summary>Determines whether at least one change could not be stored in the block (<see cref="BlockFlags.CapacityExhausted" />).</summary>
     public readonly bool IsCapacityExhausted => (Flags & BlockFlags.CapacityExhausted) != 0;
 
-    /// <summary>Determines whether every name of every file has a row (<see cref="BlockFlags.HoldsEveryName" />).</summary>
-    public readonly bool HoldsEveryName => (Flags & BlockFlags.HoldsEveryName) != 0;
-
     /// <summary>Converts <see cref="ScanTimestampTicks" /> to a UTC <see cref="DateTime" />.</summary>
     public readonly DateTime ScanTimestampUtc => new(ScanTimestampTicks, DateTimeKind.Utc);
 

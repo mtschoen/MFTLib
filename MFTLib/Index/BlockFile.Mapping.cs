@@ -99,7 +99,7 @@ sealed unsafe partial class BlockFile
         header.Magic = BlockLayout.Magic;
         header.FormatVersion = BlockLayout.FormatVersion;
         header.ProducerKind = options.ProducerKind;
-        header.Flags = options.HoldsEveryName ? BlockFlags.HoldsEveryName : BlockFlags.None;
+        header.Flags = BlockFlags.None;
         header.VolumeSerial = options.VolumeSerial;
         header.RootRow = options.RootRow;
         header.SlotCapacity = options.SlotCapacity;

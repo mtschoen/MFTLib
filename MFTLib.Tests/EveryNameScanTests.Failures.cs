@@ -17,7 +17,7 @@ public sealed partial class EveryNameScanTests
         var sink = new RecordingLinkSink { Added = cancellation.Cancel };
 
         Assert.ThrowsExactly<OperationCanceledException>(() => ScanVolume(
-            HardLinkVolume.Build(HardLinkVolume.Records()), 4, new MftScanOptions { LinkRowSink = sink },
+            HardLinkVolume.Build(HardLinkVolume.Records()), 4, sink,
             cancellation: cancellation.Token));
 
         Assert.IsNotEmpty(sink.Links);
@@ -32,7 +32,7 @@ public sealed partial class EveryNameScanTests
         NativeTestHooks.NativeSetCancelCheckCountdown(12);
 
         Assert.ThrowsExactly<OperationCanceledException>(() => ScanVolume(
-            HardLinkVolume.Build(HardLinkVolume.Records()), 4, new MftScanOptions { LinkRowSink = sink }));
+            HardLinkVolume.Build(HardLinkVolume.Records()), 4, sink));
     }
 
     // The sink stops the parse at its first batch of extension names, which is not the last.
@@ -82,7 +82,7 @@ public sealed partial class EveryNameScanTests
 
         var failure = Assert.ThrowsExactly<InvalidOperationException>(() => ScanVolume(
             HardLinkVolume.Build(HardLinkVolume.Records()), 64,
-            new MftScanOptions { LinkRowSink = new RecordingLinkSink() }));
+            new RecordingLinkSink()));
 
         Assert.AreEqual("Out of memory in native operation", failure.Message);
     }
@@ -95,7 +95,7 @@ public sealed partial class EveryNameScanTests
         var sink = new RecordingLinkSink { Refusal = WriteRefusal.NamePool };
 
         using var scanned = ScanVolume(HardLinkVolume.Build(HardLinkVolume.Records()), 64,
-            new MftScanOptions { LinkRowSink = sink }, namePoolCapacity: namePoolCapacity);
+            sink, namePoolCapacity: namePoolCapacity);
 
         Assert.AreEqual(sink.Links.Count, scanned.Result.SkippedRecordCount);
         Assert.IsNotEmpty(sink.Links);
@@ -113,7 +113,7 @@ public sealed partial class EveryNameScanTests
         };
 
         var failure = Assert.ThrowsExactly<InvalidDataException>(() => ScanDump(HardLinkVolume.Build(records),
-            new MftScanOptions { LinkRowSink = new RecordingLinkSink() }));
+            new RecordingLinkSink()));
 
         Assert.Contains("outside the index range", failure.Message);
     }
@@ -124,12 +124,12 @@ public sealed partial class EveryNameScanTests
         using var block = CreateBlock();
         var sink = new RecordingLinkSink();
         using var source = new LinkSource(Link(8, 1, 0x1_0000_0000, "wide"), Link(8, 1, 5, ""), Link(8, 1, 5, "kept"),
-            Link(40, 1, 5, "past every row"), Link(8, 2, 5, "stale"));
+            Link(8, 1, 8, "under file"), Link(40, 1, 5, "past every row"), Link(8, 2, 5, "stale"));
 
         var result = MftBlockRowWriter.Write(new BlockWriter(block), source,
-            new MftScanOptions { LinkRowSink = sink }, null, TestContext.CancellationToken);
+            new MftScanOptions(), null, TestContext.CancellationToken, sink);
 
-        Assert.AreEqual(2L, result.SkippedRecordCount);
+        Assert.AreEqual(3L, result.SkippedRecordCount);
         Assert.AreSequenceEqual([new FileName(8, 1, 5, "kept")], sink.Links.ToArray());
     }
 
@@ -142,7 +142,7 @@ public sealed partial class EveryNameScanTests
         using var source = new LinkSource(link);
 
         Assert.ThrowsExactly<InvalidDataException>(() => MftBlockRowWriter.Write(new BlockWriter(block), source,
-            new MftScanOptions { LinkRowSink = new RecordingLinkSink() }, null, TestContext.CancellationToken));
+            new MftScanOptions(), null, TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -179,7 +179,8 @@ public sealed partial class EveryNameScanTests
 
         public IEnumerable<MftParsedSlice> Slices() =>
         [
-            MftParsedSlice.Pack([new MftRecord(8, 5, new MftRecordFields(1, 0, 0, 0, 1, 5), "file")]),
+            MftParsedSlice.Pack([new MftRecord(5, 5, new MftRecordFields(3, 0, 0, 0, 1, 5), "."),
+                new MftRecord(8, 5, new MftRecordFields(1, 0, 0, 0, 1, 5), "file")]),
             .. links
         ];
 

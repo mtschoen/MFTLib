@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using MFTLib;
 using MFTLib.Index;
 
@@ -143,7 +141,7 @@ public partial class BenchmarkRunner
         TimestampUtc = CatchUpTimestamp,
         Reason = (offset % CatchUpBatchSize == 0 ? UsnReason.HardLinkChange : UsnReason.RenameNewName) | UsnReason.Close,
         FileAttributes = FileAttributes.Archive,
-        FileName = offset % CatchUpBatchSize == 0 ? "removed.txt" : CatchUpName(CatchUpFirstFile + offset)
+        FileName = CatchUpName(CatchUpFirstFile + offset)
     });
 
     static string CatchUpName(long record) => string.Create(CultureInfo.InvariantCulture, $"surviving-{record:D7}.txt");
@@ -155,7 +153,7 @@ public partial class BenchmarkRunner
         public NtfsVolumeInformation QueryVolumeInformation(VolumeKey volume) =>
             new((Records.LongLength + CatchUpRootRow) * 1024, 1024);
 
-        public IMftSliceSource OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
+        public IVolumeScan OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
             BlockWriteReporting reporting, MftScanOptions options, ulong serial, CancellationToken token) =>
             new MftRecordSliceSource(_ => [Records]);
 
@@ -176,8 +174,6 @@ public partial class BenchmarkRunner
             await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(false);
         }
 
-        public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken token) => new CatchUpFileNames();
-
         public (UsnJournalEntry[] Entries, UsnJournalCursor Updated) ReadJournal(
             VolumeKey volume, UsnJournalCursor since, int maximumBufferReads) => throw new NotSupportedException();
 
@@ -196,33 +192,15 @@ public partial class BenchmarkRunner
                 throw new InvalidOperationException("The synthetic watch did not apply through its tip.");
             }
 
-            // Every input changes a different row. Checking them all verifies the consumed record count and names.
+            var writer = new BlockWriter(block);
             foreach (var entry in Batches.SelectMany(batch => batch.Entries))
             {
                 var row = (uint)entry.RecordNumber;
-                if (!NamePool.ReadRowName(block, row).EqualsOrdinal(CatchUpName(row)))
+                if (!writer.TryFindFileRow(row, CatchUpRootRow, CatchUpName(row), out _))
                 {
                     throw new InvalidOperationException($"Journal record {entry.Usn} left an unexpected name at row {row}.");
                 }
             }
         }
-    }
-
-    sealed class CatchUpFileNames : IFileNameLookup
-    {
-        public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken token)
-        {
-            for (var index = 0; index < requests.Length; index++)
-            {
-                token.ThrowIfCancellationRequested();
-                var name = CatchUpName(requests.Span[index].RecordNumber);
-                var answer = new byte[sizeof(ulong) + Encoding.Unicode.GetByteCount(name)];
-                BinaryPrimitives.WriteUInt64LittleEndian(answer, CatchUpRootRow | (1UL << 48));
-                Encoding.Unicode.GetBytes(name, answer.AsSpan(sizeof(ulong)));
-                sink(index, InlineContentOutcome.Returned, answer);
-            }
-        }
-
-        public void Dispose() { }
     }
 }

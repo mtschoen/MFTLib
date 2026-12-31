@@ -110,7 +110,7 @@ public class BrokerLiveWatchErrorTests
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: new HeartbeatFrame());
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: new CaughtUpFrame());
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: new HeartbeatFrame());
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: new JournalBatchFrame(new UsnJournalCursor(7, 110), [JournalEntries.Create(1, 105, "c.txt")], []));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: host, frame: new JournalBatchFrame(new UsnJournalCursor(7, 110), [JournalEntries.Create(1, 105, "c.txt")]));
 
         Assert.IsInstanceOfType<VolumeCaughtUp>(await WatchReads.NextAsync(reader, TestContext.CancellationToken));
         Assert.AreEqual(110L, (await WatchReads.NextBatchAsync(reader, TestContext.CancellationToken)).Cursor.NextUsn);

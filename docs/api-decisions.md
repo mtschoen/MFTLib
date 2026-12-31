@@ -1851,24 +1851,17 @@ consumer does next: take the bytes, open the file, drop the entry, or report a d
 **Revisit only if:** NTFS terminology or a second kind of inline data (for example in an attribute list) makes the name
 ambiguous.
 
-## The shared MFT record reader is named for record reads
+## The MFT record reader serves inline content
 
-**Decision (owner ruling 2026-12-04, issue 1108):** the shared managed reader of selected MFT records is named for what
-it does, a selective record read: `MftRecordReadRequest`, `MftRecordReadSink`, `NativeMftRecordReader`, the two open
-methods `MftVolume.OpenMftRecordReader` and `MftDumpInput.OpenMftRecordReader`, and the wrapper's `ReadContent` and
-`ReadFileNames` entries. The public inline content names above, the content-only `IInlineContentReader`, its adapters
-and the broker's inline content operation keep their names.
+**Decision:** `NativeMftRecordReader.ReadContent` reads resident data by record and sequence number.
 
-**Reason:** the same reader serves two operations through one request type, one sink, one native wrapper and one buffer:
-the bytes of a small resident file, and the parent reference and name of a surviving hard link for the watch's file name
-lookup. Names that say "inline content" told a reader the pieces always carry file content.
-
-**Revisit only if:** the file name lookup stops sharing this reader.
+**Reason:** the watch uses the journal's names. Scan reconciliation requires the complete link set
+and USN from one NTFS layout query, which raw record reads cannot supply.
 
 ## The block carries a live file count beside the live row count
 
-**Decision (owner ruling 2026-12-02, file-wizard issue 926):** `RootBlockStatus.LiveFileCount` reports the live rows
-that are not directories, read from the block header (`live file count`, offset 76) in one
+**Decision (owner ruling 2026-12-02, file-wizard issue 926):** `RootBlockStatus.LiveFileCount` reports live files,
+counting each MFT file once across all of its names, read from the block header (`live file count`, offset 76) in one
 8-byte-aligned atomic word with `LiveRowCount` (offset 72). `BlockWriter` publishes the pair together on every row
 transition, for both producers, the journal mutator and block growth; it is never computed by a pass over the rows, at
 scan end or on open. A block of an earlier format version is discarded and the root cold-scans. `RootRow` sits at
@@ -2261,8 +2254,8 @@ that costs a read nothing.
 **Reason:** the extra rows are "data we'd been erroneously throwing away the whole time", so they are not counted as a
 cost of the change; a hidden side list of names was offered and declined. The alternative layout of one file row plus
 small name entries (size and timestamps held once, a hop from each name to its file) was offered and declined: "stay with
-full rows". Every path of a written file changed and consumers filter by path, hence one `Modified` per link. Counting a
-linked file once per folder is what `du` does.
+full rows". Every path of a written file changed and consumers filter by path, hence one `Modified` per link. `LiveFileCount` measures files independently of the number of paths, while `LiveRowCount` measures
+the names a user can browse. Counting a linked file once per folder is what `du` does.
 
 **Revisit only if:** the owner reopens one of these.
 

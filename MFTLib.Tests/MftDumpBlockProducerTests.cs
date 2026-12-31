@@ -42,6 +42,31 @@ public sealed class MftDumpBlockProducerTests : IDisposable
     };
 
     [TestMethod]
+    public async Task Produce_IndexesEveryDistinctNonDosNameAndCountsEachFileOnce()
+    {
+        var records = HardLinkVolume.Records();
+        records[0] = records[0] with { OmitFileName = true };
+        records.Remove(16);
+        await File.WriteAllBytesAsync(_path, HardLinkVolume.Build(records), TestContext.CancellationToken);
+        var names = HardLinkVolume.Names(records);
+        var files = names.Select(name => name.RecordNumber).Distinct()
+            .Count(number => !records[(int)number].IsDirectory);
+
+        var result = await new MftDumpBlockProducer(_path, new FakeTimeProvider()).ProduceAsync(Request(),
+            TestContext.CancellationToken);
+        using var block = result.Block;
+        Assert.AreEqual(((uint)names.Length, (uint)files), BlockHeader.ReadLiveCounts(in block.Header));
+        var writer = new BlockWriter(block);
+        foreach (var name in names)
+        {
+            Assert.IsTrue(writer.TryFindFileRow((uint)name.RecordNumber, (uint)name.Parent, name.Name, out var row),
+                name.ToString());
+            Assert.AreEqual(name.SequenceNumber, block.FileSequenceAt(row));
+            Assert.AreEqual(block.RowAt((uint)name.RecordNumber).Size, block.RowAt(row).Size);
+        }
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task Produce_NativeParseUsesSharedBudget(bool liveScanRunning)

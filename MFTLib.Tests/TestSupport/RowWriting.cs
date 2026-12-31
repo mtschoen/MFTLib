@@ -24,6 +24,7 @@ static class RowWriting
         CancellationToken cancellationToken)
     {
         using var source = new MftRecordSliceSource(_ => batches, validation);
-        return MftBlockRowWriter.Write(writer, source, scanOptions, operation, cancellationToken);
+        return MftBlockRowWriter.Write(writer, source, scanOptions, new BlockWriteReporting(null, operation),
+            cancellationToken);
     }
 }

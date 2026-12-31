@@ -7,7 +7,7 @@ namespace MFTLib;
 public sealed record MftScanOptions
 {
     /// <summary>
-    ///     When true, the scan also imports MFT records that NTFS has freed: each becomes a row
+    ///     When true, the scan also imports MFT records that NTFS has freed: each keeps one name in a row
     ///     with <see cref="MFTLib.Index.FileEntry.IsDeleted" /> true that exists only for this scan, and a later
     ///     watch applies journal events to live rows only. A freed row whose parent chain still
     ///     verifies keeps its parent and full path; any other freed row is detached, so its path is
@@ -17,9 +17,4 @@ public sealed record MftScanOptions
     /// </summary>
     public bool IncludeFreed { get; init; }
 
-    /// <summary>
-    ///     When set, the scan reads every non-DOS name of each file and hands each name beyond the one the file's
-    ///     row carries to this sink. Null, the production setting, scans one name per file.
-    /// </summary>
-    internal IMftLinkRowSink? LinkRowSink { get; init; }
 }

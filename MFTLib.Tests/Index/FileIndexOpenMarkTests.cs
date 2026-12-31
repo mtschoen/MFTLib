@@ -8,8 +8,7 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     The open mark of a block that holds every name, over an index's life: set by the first batch it applies, cleared
-///     when the index closes, and trusted only under the boot that set it. The test sets the block's flag, as no
-///     producer does yet.
+///     when the index closes, and trusted only under the boot that set it.
 /// </summary>
 [TestClass]
 public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
@@ -38,7 +37,6 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
     {
         await using (var fixture = await OpenAsync())
         {
-            fixture.Block.SetFlags(BlockFlags.HoldsEveryName);
             Assert.AreEqual(0ul, fixture.Block.Header.OpenBootIdentity);
 
             var changes = await fixture.ApplyAsync(5000, Link("link.txt", 4100));
@@ -51,7 +49,6 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
 
         Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Index.Status.Block!.Origin);
         Assert.AreEqual(0ul, reopened.Block.Header.OpenBootIdentity);
-        Assert.IsTrue(reopened.Block.Header.HoldsEveryName);
         Assert.AreEqual(1u, reopened.Block.LinkRowCount);
     }
 
@@ -64,7 +61,6 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
         var snapshot = Path.Combine(killed.Path, "cache");
         await using (var fixture = await OpenAsync())
         {
-            fixture.Block.SetFlags(BlockFlags.HoldsEveryName);
             await fixture.ApplyAsync(5000, Link("link.txt", 4100));
             SnapshotCacheTo(CacheDirectoryPath, snapshot);
         }
@@ -86,14 +82,38 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task ABlockWithOneNamePerFile_IsNeverMarked()
+    public async Task AFileWithOneName_AlsoMarksTheBlockBeforeARename()
     {
         await using var fixture = await OpenAsync();
 
         await fixture.ApplyAsync(5000, JournalEntries.Create(WatchGrowthFixture.FileRow, 4100, "renamed.txt",
             UsnReason.RenameNewName | UsnReason.Close, FileAttributes.Archive, RootRow, sequenceNumber: 1));
 
-        Assert.AreEqual(0ul, fixture.Block.Header.OpenBootIdentity);
+        Assert.AreEqual(BootIdentity.Current, fixture.Block.Header.OpenBootIdentity);
+    }
+
+    [TestMethod]
+    public async Task UnexpectedCloseCommitFailure_ReleasesMappingAndOwnerBeforePropagating()
+    {
+        var fixture = await OpenAsync();
+        var block = fixture.Block;
+        var unmapped = false;
+        try
+        {
+            await fixture.ApplyAsync(5000, Link("link.txt", 4100));
+            block.Hooks._viewReleased = _ => unmapped = true;
+            block.Hooks._flushFile = () => throw new InvalidOperationException("commit failure");
+            var release = fixture.DisposeAsync().AsTask();
+            var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => release);
+            Assert.AreEqual("commit failure", failure.Message);
+            using var owner = BlockOwnerLock.TryAcquire(CanonicalPathIn(CacheDirectoryPath, UniqueVolumeSerial));
+            Assert.IsNotNull(owner);
+            Assert.IsTrue(unmapped, "The failed clean-close commit must still release the view.");
+        }
+        finally
+        {
+            block.Dispose();
+        }
     }
 
     [TestMethod]
@@ -102,7 +122,6 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
         var fixture = await OpenAsync();
         try
         {
-            fixture.Block.SetFlags(BlockFlags.HoldsEveryName);
             await fixture.ApplyAsync(5000, Link("link.txt", 4100));
             fixture.Block.Hooks._flushFile = () => throw new IOException("The disk is gone.");
         }
@@ -120,7 +139,6 @@ public sealed class FileIndexOpenMarkTests : IndexTreeTestBase
     public async Task AHardLinkRecordOfAFileWithNoRow_IsReportedToDiagnostics()
     {
         await using var fixture = await OpenAsync();
-        fixture.Block.SetFlags(BlockFlags.HoldsEveryName);
 
         var changes = await fixture.ApplyAsync(5000, JournalEntries.Create(20, 4100, "unknown.txt",
             UsnReason.HardLinkChange | UsnReason.Close, FileAttributes.Archive, RootRow, sequenceNumber: 1));

@@ -117,9 +117,7 @@ sealed partial class BrokerProcess
         }
     }
 
-    // The returned Lifetime is the MemoryMappedFile the Block already holds (see
-    // NamedBlockSection.Create), so disposing it once the section is written only unpublishes the
-    // name; the Block's own view keeps the mapping alive.
+    // Release the section handle at ScanReady. The block retains its view and backing file.
     [SupportedOSPlatform("windows")]
     internal static (string SectionName, BlockFile Block, IDisposable Lifetime) CreateRealVolumeBlockSection(
         VolumeKey volume, BlockFileCreateOptions options)

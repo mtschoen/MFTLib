@@ -32,7 +32,7 @@ sealed class BrokerWatchChannel(BrokerVolumeChannel channel) : IIndexVolumeWatch
                     break;
 
                 case JournalBatchFrame batch:
-                    yield return new JournalBatch(batch.Entries, batch.Cursor, batch.FileNames);
+                    yield return new JournalBatch(batch.Entries, batch.Cursor);
                     break;
 
                 case WatchCatchUpProgressFrame progress:

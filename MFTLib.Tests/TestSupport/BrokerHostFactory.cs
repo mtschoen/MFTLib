@@ -7,6 +7,7 @@ namespace MFTLib.Tests.TestSupport;
 sealed record BrokerHostOptions
 {
     public Func<VolumeKey, UsnJournalCursor>? QueryCursor { get; init; }
+    public Func<ulong, CancellationToken, FileLinksAnswer?>? QueryLinks { get; init; }
     public MftRecordBatchSource? ScanVolume { get; init; }
     public Func<VolumeKey, UsnJournalCursor, int,
         (UsnJournalEntry[] Entries, UsnJournalCursor Updated)>? ReadJournal
@@ -36,6 +37,7 @@ static class BrokerHostFactory
             JournalWatch = options.WatchVolume ?? ScriptedVolumeAccess.UnsupportedWatch,
             VolumeInformation = options.QueryVolumeInformation ?? (_ => new NtfsVolumeInformation(1024 * 1000, 1024)),
             ScanOpened = options.ScanOpened,
+            QueryLinks = options.QueryLinks,
             JournalGrow = options.GrowUsnJournal ?? ScriptedVolumeAccess.UnsupportedGrow,
             InlineContentRead = options.ReadInlineContent ?? ScriptedVolumeAccess.UnsupportedInlineContentRead
         }, options.TimeProvider ?? new FakeTimeProvider(), options.ProcessorCount);

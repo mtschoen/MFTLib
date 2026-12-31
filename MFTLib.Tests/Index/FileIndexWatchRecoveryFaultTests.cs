@@ -27,7 +27,7 @@ public class FileIndexWatchRecoveryFaultTests
         harness.SetNextProducedCursor('C', 13, 9000);
         if (applyFailure)
         {
-            await harness.Source.WatchFor('C').Queue(new JournalBatch(null!, new UsnJournalCursor(WatchHarness.JournalIdentifier, 5000), []));
+            await harness.Source.WatchFor('C').Queue(new JournalBatch(null!, new UsnJournalCursor(WatchHarness.JournalIdentifier, 5000)));
             await harness.WaitForFaultAsync(WatchFaultKind.Apply, 'C');
         }
         else

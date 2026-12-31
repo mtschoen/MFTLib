@@ -138,11 +138,31 @@ a scan channel. The host captures the journal cursor, opens the section, validat
 a private copy of its header against the mapped length and fails the request with
 an `Error` frame when the layout disagrees ([MFT blocks](index-format.md#mft-blocks)
 lists the checks), scans MFT records into the shared block using only that copy's
-geometry, builds its postings and flushes it, then reads the journal from the armed cursor
+geometry, restores link names at the armed position, builds its postings and flushes it, then reads the journal from the armed cursor
 to the catch-up target in bounded chunks, retaining none of those entries. It reports successful
 catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
 defines the volume query and capacity planning.
+
+Before postings, `ScanWindow` reads bounded journal chunks to a fixed tip. For each scanned file
+with a hard-link change, a rename among multiple names, or any change and a name in an extension,
+it uses the scan handle
+to ask `FSCTL_QUERY_FILE_LAYOUT` for every non-DOS name and the last USN together. It checks the
+full file reference, grows the buffer from 64 KiB up to 1 MiB, and reads through that USN, even
+past the fixed tip. A layout for another record number fails the scan. The same record number with
+another sequence, no file entry, no name entries and DOS-only names all leave the requested file
+without a usable answer. As for file-not-found or end-of-enumeration, the host reads to a tip taken
+after the query and requires a delete of the exact requested incarnation before undoing from that
+delete. A truncated or overlapping layout, or names without a usable USN, fail the scan. The error
+identifies the reference, any different returned reference and the failed check.
+`ScanWindowUndo` restores the names at the armed position. A contradiction gets one fresh query;
+a second fails the scan. A directory deletion in the window can establish a historical parent
+for a link moved out of that directory before the scan saw it. The host reports processing progress per read and file, with the same
+channel, parse registration and cancellation token as the scan. Direct and dump scans skip this step.
+
+All answers are resolved before changing rows. A failed read or query with independently proven
+checkpoint loss leaves the scanned snapshot intact and sends `ScanReady` then `CatchUpLost`.
+Otherwise the operation fails with `Error`. The watch replays from the armed cursor.
 
 The catch-up target is the journal's tip, queried once by the host after `ScanReady` and never moved. Changes
 that arrive while catch-up reads belong to the watch, so a busy volume cannot hold a finished scan open.
@@ -168,8 +188,9 @@ releases the section name and waits for catch-up, the terminal frame and channel
 before returning the block. A cached block (`ArmAndScan` delete-on-close byte 0) is
 explicitly flushed by the host and left incomplete, and its view disposal flushes the view again, before `ScanReady`.
 The host opened the section by name and has no handle to the file, so it cannot commit it. The client holds the file:
-on `ScanReady`, before it releases the section name (which closes that handle), it commits the file with
-`FlushFileBuffers`, sets the complete flag and flushes the header page ([index format](index-format.md)). The host's
+on `ScanReady` it commits the file with `FlushFileBuffers`, sets the complete flag and flushes the
+header page ([index format](index-format.md)). It then closes only the named section handle.
+The mapped block retains its backing file through the watch's boot and clean-close commits. The host's
 catch-up runs meanwhile. A client killed or a power loss before the flag is written leaves an incomplete file, which the
 next open rejects and scans again; a failed commit fails the scan. An
 uncached block (byte 1) is never read back from disk, so the host marks it complete itself, skips the explicit
@@ -187,7 +208,7 @@ The frame length limit is 16 MiB, checked before sending and before allocating a
 received frame. Every frame kind must consume its declared payload completely; any
 unconsumed bytes inside a frame's declared payload fail decoding with
 `InvalidDataException`, including for payload-free frames, while bytes after the
-declared frame length belong to subsequent frames in a combined input. A native-source watch `JournalBatch` is one 64 KiB journal read plus at most one file name answer per entry ([watch protocol](#watch-protocol));
+declared frame length belong to subsequent frames in a combined input. A native-source watch `JournalBatch` is one 64 KiB journal read of entries ([watch protocol](#watch-protocol));
 `Error` and `Stalled` text is truncated to 32,768 UTF-16 units. An oversized journal
 batch fails that watch with `Error`, like any source failure.
 
@@ -265,11 +286,8 @@ Control EOF still ends every channel with `BrokerChannelLostException`.
 ## Watch protocol
 
 A `JournalBatch` (kind 15) carries the cursor after the batch (journal identifier `u64`, next USN `i64`), the entry
-count `i32` and the entries, then the file name count `i32` and the file names. A file name is record number `u64`,
-sequence number `u16`, outcome byte (`Resolved` 0, `Superseded` 1, `Unreadable` 2), parent record number `u64` and the
-length-prefixed UTF-16 name; only `Resolved` carries a parent and a name, and it always carries a name, so any other
-shape, like an unknown outcome, is malformed (`InvalidDataException`). The index applies them as
-[journal mutation](index-format.md#mft-blocks) describes.
+count `i32` and the entries. Hard-link records carry the affected name and parent. The index
+applies the [link rules](index-format.md#journal-rules-for-link-rows) without a volume lookup.
 
 A `WatchCatchUpProgress` (kind 22) carries one little-endian binary64 fraction, finite and in `[0, 1]`.
 The host compares each yielded batch's next USN to the armed cursor and the fixed tip queried at `StartWatch`,
@@ -279,28 +297,6 @@ the journal source never yields supplies none. The first advancing sample is imm
 samples increase at most once per `ProgressThrottleInterval` on the host's monotonic clock. A successful
 nonempty replay sends `1.0` before `CaughtUp`, bypassing the throttle. Empty and sentinel starts send
 `CaughtUp` immediately without a sample. Heartbeats never send samples or count as processing progress.
-
-Before writing a batch, the host looks up each distinct (record number, sequence number) whose entries carry
-`USN_REASON_HARD_LINK_CHANGE`, once per batch and in ascending record order, through
-`IVolumeAccess.OpenFileNameLookup`, using `MftInlineKindFileName` requests. The first filtered hard-link batch opens
-the watch's one lookup volume, and every later batch, during catch-up and live, reuses it until the watch ends. The
-lookup never reads the raw volume: it asks NTFS for its current copy of each record
-(`FSCTL_GET_NTFS_FILE_RECORD`, [mounted record reader](architecture.md#inline-content)). A raw read on a held handle
-sees only what NTFS has written to disk, so it can return the old name of a file just relinked, and the first raw read
-on a new handle waits while NTFS writes its changed metadata out. For a file with no name in its base record and a
-nonresident `$ATTRIBUTE_LIST`, the lookup asks NTFS for the file's links (`FSCTL_QUERY_FILE_LAYOUT`) and takes the one
-a scan takes. Every batch opens and disposes a fresh native reader
-on the lookup handle, so it sees the MFT's current record count. Journal query and enumeration handles have their own lifetimes. A returned answer is
-the name and parent a scan gives the file (`MftInlineKind` in `MFTLibNative/mft_api.h`); a free or reused
-record is `Superseded`; any other shape, including a malformed record and a failed extension read or link query, is
-`Unreadable`. No serial is checked: the files are the ones the same volume's journal just reported. The lookup parses
-nothing and takes no part in the parse-thread budget. It runs while the batch's `Processing` step (`journal batch`) is
-published and republishes it per answer, so the 30-second processing limit measures the time between answers. A lookup
-that throws is logged to broker diagnostics with its message, never classified, and leaves every file it did not
-answer `Unreadable`. The watch releases a lookup volume whose lookup threw; the next hard-link batch opens another. A batch whose
-filtered entries carry no hard-link change makes no lookup. A 64 KiB
-journal read, minus its 8-byte header, holds at most 1,023 entries (a `USN_RECORD_V2` is at least 64 bytes), and an answer is at most 533 bytes
-(23 fixed bytes, including the 4-byte name length, plus 255 UTF-16 units), so the file names add at most about 546 KB to a frame.
 
 ## Control requests
 
@@ -338,6 +334,11 @@ discarded. A control write failure ends the process. A reply timeout throws
 `TimeoutException` without reusing the request identifier.
 
 ## Diagnostics configuration
+
+Each broker scan that reaches the section writer logs one `Scan layouts` line, even on failure.
+It counts logical layout queries (one contradiction retry is a new query, buffer growth is not),
+answers, failures and missing answers by reason: `FileNotFound`, `EndOfFile`, `NoEntry`,
+`ReusedRecord`, `NoNames` and `DosOnly`. No file names are logged by this summary.
 
 After early child dispatch, clients call `BrokerDiagnostics.Enable(role, logDirectory)`
 with an application-owned directory they create themselves. Environment-only opt-in

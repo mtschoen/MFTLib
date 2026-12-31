@@ -37,7 +37,12 @@ static class MftBlockScan
     {
         var writer = new BlockWriter(block);
         var operation = reporting.Operation;
-        var result = MftBlockRowWriter.Write(writer, source, scanOptions, operation, cancellationToken);
+        var result = MftBlockRowWriter.Write(writer, source, scanOptions, reporting, cancellationToken);
+        if (!writer.NameRegionsNeedGrowth && reporting.Window is { } window)
+        {
+            var skipped = window.Restore(writer);
+            result = new BlockWriteResult(writer.RowCount, block.NamePoolUsed, result.SkippedRecordCount + skipped);
+        }
         writer.SetJournalCursor(stamp.Cursor);
         // An attempt skips posting construction and the Indexing report only when it will be retried with a larger name
         // region and discarded; a clamped attempt cannot grow, so it builds postings and reports Indexing.

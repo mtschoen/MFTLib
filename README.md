@@ -44,14 +44,13 @@ subtrees during a walk. Walk pruning is not a privacy boundary.
 
 ## Where an MFT scan and a directory walk differ
 
-The same folder can give different rows depending on which producer built the index
-(`RootStatus.MftUnavailable` says why a root was walked):
+Both producers list each hard link in its directory. MFT rows for the same file share a `RecordKey`.
+Use `SearchQuery.OneRowPerFile` to count or hash files once, and count a linked file once per folder
+when computing folder sizes. Walk rows have a key per path.
 
-- **Hard links.** An MFT scan has one row per file and names one of its links. A directory walk has one
-  row per path, so a file with three links is three rows, and folder totals count its size three times.
-  A walk does not mark which rows are the same file.
-- **Sizes.** A walk stores what the directory listing says. NTFS updates a listing lazily, so a walked
-  row can show an older size or write time than the file itself.
+A walk stores what the directory listing says. NTFS updates a listing lazily, so a walked
+row can show an older size or write time than the file itself. `RootStatus.MftUnavailable` says
+why a root was walked.
 
 Name lookups follow one rule per platform, not the rule of each folder. On Windows, and in every MFT
 index, `Find` ignores case. In a folder that Windows has marked case-sensitive (as WSL does),

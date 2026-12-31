@@ -231,10 +231,9 @@ sealed record ScanReadyFrame(long SkippedRecordCount) : BrokerFrame
 }
 
 /// <summary>
-///     A journal batch, carrying the entries and the re-read of each file its entries report a hard-link change for,
-///     ascending by record.
+///     A journal batch and its resume position.
 /// </summary>
-sealed record JournalBatchFrame(UsnJournalCursor Cursor, UsnJournalEntry[] Entries, FileNameResolution[] FileNames) : BrokerFrame
+sealed record JournalBatchFrame(UsnJournalCursor Cursor, UsnJournalEntry[] Entries) : BrokerFrame
 {
     public override BrokerFrameKind Kind => BrokerFrameKind.JournalBatch;
 }

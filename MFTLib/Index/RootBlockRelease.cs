@@ -254,8 +254,14 @@ sealed class RootBlockRelease
             _block.DeletesOnClose = true;
         }
 
-        _block.TryCloseCleanly();
-        _block.Dispose();
+        try
+        {
+            _block.TryCloseCleanly();
+        }
+        finally
+        {
+            _block.Dispose();
+        }
         foreach (var (path, diagnostics) in scheduledDeletes)
         {
             try

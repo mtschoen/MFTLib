@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using MFTLib.NativeInterop;
 using MFTLib.Tests.TestSupport;
@@ -7,7 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace MFTLib.Tests;
 
 /// <summary>
-///     A scan that emits every name: each file's row keeps the name a one-name scan gives it, and every other non-DOS
+///     Each further non-DOS
 ///     name reaches the link sink once, through the native volume and dump parses over synthetic records.
 /// </summary>
 [TestClass]
@@ -38,7 +37,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         var sink = new RecordingLinkSink();
 
         using var scanned = ScanVolume(HardLinkVolume.Build(records), chunkRecords,
-            new MftScanOptions { LinkRowSink = sink });
+            sink);
 
         Assert.AreSequenceEqual(HardLinkVolume.Names(records),
             HardLinkVolume.Sorted(Rows(scanned.Block).Concat(sink.Links)));
@@ -54,49 +53,10 @@ public sealed partial class EveryNameScanTests : IDisposable
         records.Remove(16);
         var sink = new RecordingLinkSink();
 
-        using var scanned = ScanDump(HardLinkVolume.Build(records), new MftScanOptions { LinkRowSink = sink });
+        using var scanned = ScanDump(HardLinkVolume.Build(records), sink);
 
         Assert.AreSequenceEqual(HardLinkVolume.Names(records),
             HardLinkVolume.Sorted(Rows(scanned.Block).Concat(sink.Links)));
-    }
-
-    [TestMethod]
-    public void Volume_EveryName_KeepsTheRowsOfAOneNameScan()
-    {
-        var image = HardLinkVolume.Build(HardLinkVolume.Records());
-        var sink = new RecordingLinkSink();
-
-        using var oneName = ScanVolume(image, 4, new MftScanOptions());
-        using var everyName = ScanVolume(image, 4, new MftScanOptions { LinkRowSink = sink });
-
-        Assert.AreSequenceEqual(Describe(oneName.Block), Describe(everyName.Block));
-        Assert.AreEqual(oneName.Result, everyName.Result);
-        Assert.IsNotEmpty(sink.Links);
-    }
-
-    // The bytes a one-name parse of the mixed volume produced before the parser could emit every name.
-    [TestMethod]
-    [TestCategory("DumpFile")]
-    public void Dump_OneName_EntriesAndStringsAreUnchanged()
-    {
-        var path = MftDumpFixture.WriteFile(_directory.Path, HardLinkVolume.Build(HardLinkVolume.Records()));
-        using var input = MftDumpInput.Open(path);
-        // Entry string offsets are slice-local, so the byte baseline needs fixed slice boundaries.
-        using var stream = input.OpenSliceStream(null, new ParseThreadAllowance(1), TestContext.CancellationToken);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var linkSlices = 0;
-
-        foreach (var slice in stream.Slices())
-        {
-            hash.AppendData(slice.Entries, 0, slice.EntryCount * (int)MFTLibNative.NativeCompactEntrySize);
-            hash.AppendData(Encoding.Unicode.GetBytes(slice.Strings, 0, slice.StringUnits));
-            linkSlices += slice.LinkCount > 0 || slice.ExtensionDataSizes is not null ? 1 : 0;
-            slice.Return();
-        }
-
-        stream.Finish();
-        Assert.AreEqual(0, linkSlices);
-        Assert.AreEqual("9e4fbac30be3856b9223e522b49ef9bf44f9e84610b8f287662374d6f9e884ce", Convert.ToHexStringLower(hash.GetHashAndReset()));
     }
 
     [TestMethod]
@@ -105,7 +65,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         var sink = new RecordingLinkSink();
 
         using var scanned = ScanVolume(HardLinkVolume.Build(HardLinkVolume.Records()), 4,
-            new MftScanOptions { LinkRowSink = sink });
+            sink);
 
         var sizes = sink.Links.Zip(sink.RowSizes).Where(pair => pair.First.RecordNumber == 14).ToArray();
         Assert.AreSequenceEqual(["second.txt", "third.txt"], sizes.Select(pair => pair.First.Name).ToArray());
@@ -119,7 +79,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         var sink = new RecordingLinkSink();
 
         using var scanned = ScanVolume(HardLinkVolume.Build(HardLinkVolume.Records()), 64,
-            new MftScanOptions { IncludeFreed = true, LinkRowSink = sink });
+            sink, includeFreed: true);
 
         Assert.IsTrue(scanned.Block.Rows[16].IsDeleted);
         Assert.DoesNotContain(link => link.RecordNumber == 16, sink.Links);
@@ -143,7 +103,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         var sink = new RecordingLinkSink();
 
         using var scanned = ScanVolume(HardLinkVolume.Build(records, 256), 32,
-            new MftScanOptions { LinkRowSink = sink });
+            sink);
 
         Assert.HasCount(1023, sink.Links);
         Assert.AreSequenceEqual(HardLinkVolume.Names(records),
@@ -158,7 +118,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         var sink = new RecordingLinkSink();
 
         using var scanned = ScanVolume(HardLinkVolume.Build(records, 8192), 1024,
-            new MftScanOptions { LinkRowSink = sink });
+            sink);
 
         Assert.HasCount(ManyNameFiles * 5, sink.Links);
         Assert.AreSequenceEqual(HardLinkVolume.Names(records),
@@ -167,9 +127,7 @@ public sealed partial class EveryNameScanTests : IDisposable
 
     // The second name claims more characters than its attribute holds, so the record is not decoded at all.
     [TestMethod]
-    [DataRow(false, DisplayName = "one name")]
-    [DataRow(true, DisplayName = "every name")]
-    public void Volume_MalformedFurtherName_OmitsTheWholeRecord(bool everyName)
+    public void Volume_MalformedFurtherName_OmitsTheWholeRecord()
     {
         var records = HardLinkVolume.Records();
         var image = HardLinkVolume.Build(records);
@@ -178,7 +136,7 @@ public sealed partial class EveryNameScanTests : IDisposable
         record[record.IndexOf(needle) - 2] = 200;
         var sink = new RecordingLinkSink();
 
-        using var scanned = ScanVolume(image, 64, new MftScanOptions { LinkRowSink = everyName ? sink : null });
+        using var scanned = ScanVolume(image, 64, sink);
 
         Assert.IsFalse(scanned.Block.Rows[9].IsInUse);
         Assert.DoesNotContain(link => link.RecordNumber == 9, sink.Links);

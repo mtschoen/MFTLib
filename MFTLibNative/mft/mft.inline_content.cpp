@@ -1,8 +1,4 @@
-// Reads the resident $DATA, or the name and parent, of specific MFT records. A reader knows where the $MFT's bytes
-// live (segments) and how to read them; the volume, image and dump inputs differ only in that. Every record read is
-// untrusted input: nothing in it is believed before it is checked. Record classification lives in
-// mft.inline_classify.cpp, included below inside this translation unit's anonymous namespace; both request kinds
-// share the grouping, reread and answer machinery here, which stays private to this translation unit.
+// Reads the resident $DATA of selected records from a raw volume, image or dump.
 #include "pch.h"
 
 #include <algorithm>
@@ -36,7 +32,7 @@ constexpr uint64_t kMaximumRereadsPerCall = 256;
 #undef AISLOP_TU_FRAGMENT_INLINE_CLASSIFY
 
 // The requests [first, end) that one read serves, and the bytes it covers: records in one segment
-// whose gaps stay within the reader's coalesceGapBytes and whose span stays within kMaximumReadBytes.
+// whose gaps stay within kCoalesceGapBytes and whose span stays within kMaximumReadBytes.
 struct Group {
     uint64_t first = 0;
     uint64_t end = 0;
@@ -57,7 +53,6 @@ struct Call {
     uint64_t bufferLength = 0;
     const MftParseControl* control = nullptr;
     MftInlineReadResult* result = nullptr;
-    MftInlineKind kind = MftInlineKindContent;  // every request of a call asks the same
     uint64_t next = 0;
     uint64_t bytesUsed = 0;
     uint64_t salvageEnd = 0;  // the cursor the caller handed in: requests below it need single-record reads
@@ -108,7 +103,7 @@ Group BuildGroup(const Call* call, uint64_t endLimit) {
         const uint64_t start = number * recordSize;
         const uint64_t end = start + recordSize;
         const uint64_t gap = start > group.lastByte ? start - group.lastByte : 0;
-        if (end > segmentEnd || gap > call->reader->coalesceGapBytes || end - group.firstByte > kMaximumReadBytes) {
+        if (end > segmentEnd || gap > kCoalesceGapBytes || end - group.firstByte > kMaximumReadBytes) {
             break;
         }
         group.lastByte = (std::max)(group.lastByte, end);
@@ -134,160 +129,6 @@ uint64_t ReadGroupBytes(const Call* call, const Group& group, uint64_t firstByte
 uint64_t ReadGroup(const Call* call, const Group& group) {
     call->reader->scratch.Reserve(static_cast<size_t>(group.lastByte - group.firstByte));
     return group.firstByte + ReadGroupBytes(call, group, group.firstByte, group.lastByte - group.firstByte);
-}
-
-// A file name answer: the parent reference as the $FILE_NAME stores it, then the name's UTF-16 units.
-void KeepName(const LinkName& link, RecordEvaluation* evaluation) {
-    const uint32_t nameBytes = static_cast<uint32_t>(link.length) * sizeof(uint16_t);
-    memcpy(evaluation->nameContent, &link.parentReference, kParentReferenceBytes);
-    memcpy(evaluation->nameContent + kParentReferenceBytes, link.name, nameBytes);
-    evaluation->contentLength = kParentReferenceBytes + nameBytes;
-    evaluation->verdict = MftInlineReturned;
-}
-
-// Keeps the link unless the answer already holds one that precedes it.
-void KeepFirstName(const LinkName& link, RecordEvaluation* evaluation) {
-    if (evaluation->verdict == MftInlineReturned) {
-        LinkName kept;
-        memcpy(&kept.parentReference, evaluation->nameContent, kParentReferenceBytes);
-        kept.name = reinterpret_cast<const WCHAR*>(evaluation->nameContent + kParentReferenceBytes);
-        kept.length = static_cast<uint16_t>((evaluation->contentLength - kParentReferenceBytes) / sizeof(uint16_t));
-        if (!PrecedesLink(link, kept)) {
-            return;
-        }
-    }
-    KeepName(link, evaluation);
-}
-
-// The records other than the base that a resident attribute list names for $FILE_NAME, ascending and distinct. False
-// when an entry is shorter than the entry header or runs past the end of the list.
-bool NameExtensionRecords(const uint8_t* list, uint64_t listSize, uint64_t baseRecordNumber,
-                          std::vector<uint64_t>* records) {
-    constexpr size_t kEntryHeaderSize = offsetof(ATTRIBUTE_LIST_ENTRY, AttributeName);
-    uint64_t offset = 0;
-    while (offset + kEntryHeaderSize <= listSize) {
-        const auto* entry = reinterpret_cast<const ATTRIBUTE_LIST_ENTRY*>(list + offset);
-        if (entry->RecordLength == 0) {
-            break;
-        }
-        if (entry->RecordLength < kEntryHeaderSize || entry->RecordLength > listSize - offset) {
-            return false;
-        }
-        const uint64_t number = SegmentNumber(entry->SegmentReference);
-        if (entry->AttributeTypeCode == FileName && number != baseRecordNumber) {
-            records->push_back(number);
-        }
-        offset += entry->RecordLength;
-    }
-    std::sort(records->begin(), records->end());
-    records->erase(std::unique(records->begin(), records->end()), records->end());
-    return true;
-}
-
-// Reads one record into the reader's extension scratch buffer. Null when it does not lie inside one segment or its
-// read fails or comes up short.
-uint8_t* ReadExtensionRecord(const Call* call, uint64_t recordNumber) {
-    MftInlineReader& reader = *call->reader;
-    const uint64_t recordSize = call->RecordSize();
-    const uint64_t start = recordNumber * recordSize;
-    const Segment* segment = FindSegment(call, start, recordSize);
-    if (segment == nullptr) {
-        return nullptr;
-    }
-    reader.extensionScratch.Reserve(static_cast<size_t>(recordSize));
-    const uint64_t arrived = reader.read(reader, segment->sourceOffset + (start - segment->mftOffset),
-                                         reader.extensionScratch.data(), static_cast<size_t>(recordSize));
-    call->result->readCalls++;
-    call->result->bytesRead += arrived;
-    return arrived == recordSize ? reader.extensionScratch.data() : nullptr;
-}
-
-// The name of a base whose attribute list is nonresident. The list's clusters may hold what it was before the last
-// change, so the mounted file system is asked for the file's links instead.
-void FindLinkName(const Call* call, uint64_t baseRecordNumber, uint16_t baseSequence, RecordEvaluation* evaluation) {
-    MftInlineReader& reader = *call->reader;
-    if (reader.queryLinks == nullptr) {
-        return;
-    }
-    std::vector<LinkName> links;
-    call->result->readCalls++;
-    const LinkQueryOutcome outcome =
-        reader.queryLinks(reader, baseRecordNumber | (static_cast<uint64_t>(baseSequence) << 48), &links);
-    if (outcome == LinkQueryOutcome::Gone) {
-        evaluation->inUse = false;
-    } else if (outcome == LinkQueryOutcome::Listed) {
-        for (const LinkName& link : links) {
-            KeepFirstName(link, evaluation);
-        }
-    }
-}
-
-// The name of a base whose own attributes hold no non-DOS $FILE_NAME, as the scan names such a base: the first in
-// PrecedesLink order of the names its extension records hold. A resident attribute list names those records, and each
-// that is in use and refers back to this base incarnation counts. A slot past the MFT, without FILE magic or with a bad
-// fixup is passed over, as the scan passes it over. A malformed list, or an extension read that fails, leaves the
-// answer Unreadable, because a preceding name cannot be ruled out.
-void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumber, uint16_t baseSequence,
-                       RecordEvaluation* evaluation) {
-    const uint32_t recordSize = call->reader->recordSize;
-    const AttributeSearch search = FindAttribute(base, recordSize, AttributeList);
-    const ATTRIBUTE_RECORD_HEADER* list = search.attribute;
-    if (!search.malformed && list != nullptr && list->FormCode == 1) {
-        FindLinkName(call, baseRecordNumber, baseSequence, evaluation);
-        return;
-    }
-    if (search.malformed || list == nullptr || list->FormCode != 0 ||
-        list->Form.Resident.ValueOffset < kResidentAttributeHeaderSize ||
-        static_cast<uint64_t>(list->Form.Resident.ValueOffset) + list->Form.Resident.ValueLength > list->RecordLength) {
-        return;
-    }
-    std::vector<uint64_t> extensions;
-    if (!NameExtensionRecords(reinterpret_cast<const uint8_t*>(list) + list->Form.Resident.ValueOffset,
-                              list->Form.Resident.ValueLength, baseRecordNumber, &extensions)) {
-        return;
-    }
-    for (const uint64_t number : extensions) {
-        if (number >= call->reader->totalRecords) {
-            continue;
-        }
-        uint8_t* record = ReadExtensionRecord(call, number);
-        if (record == nullptr) {
-            evaluation->verdict = MftInlineUnreadable;
-            return;
-        }
-        auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
-        if (header->MultiSectorHeader.Magic != kFileRecordMagic || !HasValidFixup(*call->reader, record) ||
-            !IsExtensionOf(*header, baseRecordNumber, baseSequence)) {
-            continue;
-        }
-        const RecordName name = ScanRecordName(header, call->reader->recordSize);
-        if (name.readable && name.name != nullptr) {
-            KeepFirstName(LinkOf(*name.name), evaluation);
-        }
-    }
-}
-
-// Judges the record at record[0, recordSize) for the name and parent a scan gives it.
-RecordEvaluation EvaluateNameRecord(const Call* call, uint8_t* record, uint64_t recordNumber) {
-    RecordEvaluation evaluation;
-    uint32_t usedLength = 0;
-    if (!EvaluateHeader(*call->reader, record, &evaluation, &usedLength)) {
-        return evaluation;
-    }
-    auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
-    if (!IsBaseRecord(*header)) {
-        return evaluation;
-    }
-    const RecordName own = ScanRecordName(header, call->reader->recordSize);
-    if (!own.readable) {
-        return evaluation;
-    }
-    if (own.name != nullptr) {
-        KeepName(LinkOf(*own.name), &evaluation);
-    } else if (own.attributeListPresent) {
-        FindExtensionName(call, record, recordNumber, header->SequenceNumber, &evaluation);
-    }
-    return evaluation;
 }
 
 enum class RecordBytes : uint8_t {
@@ -333,9 +174,7 @@ void AnswerGroup(Call* call, const Group& group, uint64_t validEnd) {
             const RecordBytes bytes = HaveRecordBytes(call, group, validEnd, recordStart);
             if (bytes == RecordBytes::Present) {
                 uint8_t* record = call->reader->scratch.data() + (recordStart - group.firstByte);
-                evaluation = call->kind == MftInlineKindFileName
-                                 ? EvaluateNameRecord(call, record, request.recordNumber)
-                                 : EvaluateRecord(*call->reader, record);
+                evaluation = EvaluateRecord(*call->reader, record);
             } else if (bytes == RecordBytes::Cancelled) {
                 call->result->cancelled = 1;
                 return;
@@ -355,9 +194,7 @@ void AnswerGroup(Call* call, const Group& group, uint64_t validEnd) {
             request.contentOffset = call->bytesUsed;
             request.contentLength = evaluation.contentLength;
             if (evaluation.contentLength != 0) {
-                const uint8_t* content =
-                    call->kind == MftInlineKindFileName ? evaluation.nameContent : evaluation.content;
-                memcpy(call->buffer + call->bytesUsed, content, evaluation.contentLength);
+                memcpy(call->buffer + call->bytesUsed, evaluation.content, evaluation.contentLength);
             }
             call->bytesUsed += evaluation.contentLength;
         } else {
@@ -383,19 +220,6 @@ bool IsAscending(const MftInlineRequest* requests, uint64_t count) {
     return true;
 }
 
-// Whether every request asks the first request's kind, and that kind is one the reader answers.
-bool IsOneKnownKind(const MftInlineRequest* requests, uint64_t count) {
-    if (count == 0) {
-        return true;
-    }
-    const uint32_t kind = requests[0].kind;
-    if (kind != MftInlineKindContent && kind != MftInlineKindFileName) {
-        return false;
-    }
-    return std::all_of(requests + 1, requests + count,
-                       [kind](const MftInlineRequest& request) { return request.kind == kind; });
-}
-
 // Answers requests from startIndex until one group has been read, so a caller sees the answers of every read as soon
 // as it completes. Requests that need no read (past the end of the MFT, or straddling two runs) are answered on the
 // way, without I/O: a call makes one run lookup per distinct record it meets before its one group read, and a request
@@ -409,11 +233,6 @@ void ReadRequests(Call* call, uint64_t startIndex) {
     if (startIndex == 0 && !IsAscending(call->requests, call->requestCount)) {
         result->failed = 1;
         SetErrorMessage(result->errorMessage, L"The requests are not in ascending record order");
-        return;
-    }
-    if (startIndex == 0 && !IsOneKnownKind(call->requests, call->requestCount)) {
-        result->failed = 1;
-        SetErrorMessage(result->errorMessage, L"The requests do not all ask one known kind");
         return;
     }
     uint64_t straddlingRecord = (std::numeric_limits<uint64_t>::max)();
@@ -502,8 +321,6 @@ EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCal
             call.bufferLength = request->bufferLength;
             call.control = request->control;
             call.result = result;
-            call.kind = request->requestCount == 0 ? MftInlineKindContent
-                                                   : static_cast<MftInlineKind>(request->requests[0].kind);
             call.next = request->startIndex;
             call.salvageEnd = request->salvageEnd;
             ReadRequests(&call, request->startIndex);

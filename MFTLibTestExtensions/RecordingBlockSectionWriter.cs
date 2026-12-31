@@ -28,6 +28,7 @@ sealed class RecordingBlockSectionWriter : IBlockSectionWriter, IDisposable
             ProducerKind = ProducerKind.Mft,
             RootRow = 5,
             SlotCapacity = 256,
+            LinkCapacity = LinkLayout.ComputeLinkCapacity(256),
             NameEntryCapacity = 256,
             NamePoolCapacity = 4096,
             DeltaCapacity = BlockLayout.ComputeDeltaCapacity(256),

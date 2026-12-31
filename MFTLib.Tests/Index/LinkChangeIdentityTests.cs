@@ -193,7 +193,6 @@ public sealed class LinkChangeIdentityTests
                    namePoolCapacity: 1 << 16, nameEntryCapacity: 256, rootRow: RootRecord, deltaCapacity: 256,
                    linkCapacity: 8) with
         {
-            HoldsEveryName = true,
             ScanShape = SyntheticScanShape.Default(ProducerKind.Mft)
         }))
         using (var sliceSource = new SyntheticEveryNameSliceSource(
@@ -213,8 +212,7 @@ public sealed class LinkChangeIdentityTests
                    ]))
         {
             var writer = new BlockWriter(block);
-            var writeResult = MftBlockRowWriter.Write(writer, sliceSource,
-                new MftScanOptions { LinkRowSink = new BlockWriterLinkSink() }, null, Token);
+            var writeResult = MftBlockRowWriter.Write(writer, sliceSource, new MftScanOptions(), null, Token);
             Assert.AreEqual(0L, writeResult.SkippedRecordCount);
             writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, InitialNextUsn));
             writer.Complete(ScanMoment, null, cancellationToken: Token);
@@ -598,22 +596,6 @@ public sealed class LinkChangeIdentityTests
         }
     }
 
-    sealed class BlockWriterLinkSink : IMftLinkRowSink
-    {
-        const RowFlags CopiedFlags =
-            RowFlags.InUse | RowFlags.Directory | RowFlags.SizeUnknown | RowFlags.LastWriteTimeUnknown;
-
-        public WriteRefusal TryAddLink(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
-            ReadOnlySpan<char> name)
-        {
-            access.Validate(writer.Block);
-            var data = writer.Block.RowAt(link.RecordNumber);
-            var columns = new RowColumns(link.ParentRecordNumber, data.Flags & CopiedFlags, data.Attributes,
-                data.Size, data.ModifiedTicks, link.SequenceNumber);
-            return writer.TryAddLinkRow(link.RecordNumber, name, in columns, out _);
-        }
-    }
-
     sealed class SyntheticEveryNameSliceSource(IReadOnlyList<MftRecord> records, IReadOnlyList<MftParsedSlice> links)
         : IMftSliceSource
     {
@@ -728,7 +710,6 @@ public sealed class LinkChangeIdentityTests
                 NamePoolCapacity = namePoolCapacity,
                 DeltaCapacity = deltaCapacity,
                 LinkCapacity = plannedLinks,
-                HoldsEveryName = true,
                 DeleteOnClose = request.DeleteOnClose,
                 Diagnostics = request.Diagnostics,
                 CacheTag = request.CacheTag,

@@ -180,7 +180,7 @@ public partial class FileIndexWatchChangedTests
         var recorder = new WatchStateRecorder(harness.Index);
         await harness.IndexFor('T').StartWatchingAsync(Token).WaitAsync(TestContext.CancellationToken);
 
-        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, new UsnJournalCursor(WatchHarness.JournalIdentifier, 5000), []));
+        await harness.Source.WatchFor('T').Queue(new JournalBatch(null!, new UsnJournalCursor(WatchHarness.JournalIdentifier, 5000)));
         await recorder.WaitForFaultAsync(WatchFaultKind.Apply, 'T');
         await harness.WaitForRecoveryAsync('T');
 

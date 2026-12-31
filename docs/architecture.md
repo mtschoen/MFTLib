@@ -45,7 +45,7 @@ for offsets and lengths and a memory size for addresses, and fails every read br
 
 ### Compact ABI and streaming parse
 
-Results cross the P/Invoke boundary through compact ABI version 19 (`MFT_NATIVE_ABI_VERSION`):
+Results cross the P/Invoke boundary through compact ABI version 20 (`MFT_NATIVE_ABI_VERSION`):
 52-byte `MftCompactEntry` rows with int64 size at offset 32, int64 modified time (FILETIME) at
 offset 40, uint16 sequence number at offset 48, and uint16 parent sequence number (the sequence the
 record's name stores in its parent reference) at offset 50, plus separate UTF-16 string pools. Flags
@@ -63,60 +63,32 @@ MiB is read as up to eight concurrent parts, each through its own handle on the 
 
 ### Every name of a file
 
-A scan gives each file one row under one name. A streaming sink with a `links` function asks for
-every name: the file's entry keeps the name a one-name scan gives it, and each other non-DOS
-`$FILE_NAME` arrives as one 30-byte `MftCompactLink` (record, sequence, parent reference and name),
-once per file, parent and name, with its stride passed beside each delivery. The further names of a
-base record follow the slice that carries its entry; after the slice of nameless bases come the
-extension data sizes, then the names held in extension records, in batches of at most 16,384. A
-whole-result parse never gives links. The record scan is instantiated once for each mode, chosen per
-slice, so a one-name scan has no every-name code in its record loop.
+Each allocated file has one row per distinct non-DOS name and parent. The first name in the
+base record, or the first from a matching extension in record order, occupies the record slot.
+The whole-result parser returns compact entries for all the names, ordered by record number.
+The streaming parser delivers the other names through its required `links` callback as 30-byte
+`MftCompactLink` values with a checked stride. Further base names follow the entry slice. After
+the bases named by extensions (flag `0x4000`) come extension sizes and then extension names in
+batches of at most 16,384. A freed record has at most one name.
 
 Extension names are copied into name pools, not one allocation each. Each parse worker appends to
 its own slice's pool; the calling parse thread, the only writer of the one shared pool, appends each
 slice's pool to it after the workers have joined, so no lock is needed. The pool dies with the parse,
 cancelled or not.
 
-The option is internal (`MftScanOptions.LinkRowSink`) and no production scan sets it.
-`MftLinkRowWriter` hands each link to the sink once its file's row is complete (extension data sizes
-applied), and drops a link unless that row is in use with the same sequence number.
+`MftLinkRowWriter` waits for extension sizes before copying the file's metadata and sequence.
+It ignores stale extension references and counts empty names and invalid link parents as skipped.
+Before postings, the broker [restores names at the armed cursor](broker-lifetime.md#scan-protocol).
+The watch uses the journal alone.
 
 ### Inline content
 
-`OpenMftInlineReader` (a volume or image handle), `OpenMftFileRecordReader` (a mounted volume, Windows
-only) and `OpenMftDumpInlineReader` (an opened dump) build a reader of specific MFT records, `ReadMftInlineContent` answers an ascending array of
-`MftInlineRequest` (record number, expected sequence number, kind, outcome and the content's place
-in the caller's buffer), and `CloseMftInlineReader` frees it.
+`OpenMftInlineReader` discovers the volume or image layout with `LoadVolumeLayout` and retains the
+validated runs and record count. `OpenMftDumpInlineReader` reads an opened dump as one segment.
+`ReadMftInlineContent` answers ascending 28-byte `MftInlineRequest` records (record number, expected
+sequence number, outcome, offset and length). `CloseMftInlineReader` releases the reader.
 
-Every request of one call asks one kind (a mixed or unknown kind fails the call):
-`MftInlineKindContent` judges the resident `$DATA` as below, and `MftInlineKindFileName` returns the
-8-byte parent file reference and the UTF-16 name a scan gives the file, by the scan's own rule
-(`ScanRecordName` over `ScanRecordAttributes`: the first non-DOS `$FILE_NAME` of the in-use base
-record or, when it holds none, the first in `PrecedesLink` order, lowest parent file reference then
-lowest name, of those its extension records hold). A resident `$ATTRIBUTE_LIST` names those records;
-each that is in use and refers back to this base incarnation is read on its own into a second scratch
-buffer. For a nonresident list the mounted record reader asks NTFS for the file's links instead, and
-the same order picks among them. The answer is `MftInlineSuperseded` as for content, and
-`MftInlineUnreadable` for every other shape, including an extension record itself, a malformed
-attribute list, a failed extension read or link query, and a nonresident list met by a volume, image
-or dump reader, which has no mounted file system to ask; the broker's watch asks it of hard-link changes
-([watch protocol](broker-lifetime.md#watch-protocol)).
-
-A volume reader open reuses the layout discovery of the parse (`LoadVolumeLayout`: boot sector, record 0,
-its attribute list) and keeps the validated `$MFT` runs and record count for that reader; a dump is one segment.
-A mounted record reader (`mft.inline_records.cpp`) reads no volume bytes: it asks NTFS for its current copy of
-each wanted record with `FSCTL_GET_NTFS_FILE_RECORD`, one call per record and none for the gaps between them,
-so an answer includes changes not yet on disk. The call answers for a record that is not in use with the nearest
-lower one that is, so the reader compares the returned record number and treats any other number as a free slot;
-the expected sequence number then tells a reused record. Extension records are followed through the same call.
-A nonresident `$ATTRIBUTE_LIST` is never read from its clusters, which hold only what NTFS has written to disk.
-`FSCTL_QUERY_FILE_LAYOUT`, limited to the one file reference and to names, returns every link with its parent
-reference from NTFS's current state and opens no file. Its buffer starts at 64 KiB and doubles up to 1 MiB while NTFS
-reports it too small; a file has at most 1,024 links. An answer without the file is `MftInlineSuperseded` only when
-the record, read again, is free or carries another sequence number.
-NTFS returns records with their update sequence array already applied, and the reader never applies it again. The
-broker's watch holds one volume handle for these reads and creates one reader per hard-link batch, because the
-record count is a snapshot. A raw read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most
+A raw read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most
 64 KiB (`kCoalesceGapBytes`) and span at most 8 MiB, so a sparse request reads little of the MFT and
 a dense one reads it in bounded pieces. Each lookup finds a record's segment by a binary search of
 the sorted segments, so one lookup examines at most ceil(log2(runs + 1)) segments whatever the
@@ -307,7 +279,7 @@ call that drops the index's mapped pages from the working set; MFTLib never trim
 cancellationToken)` reads the resident `$DATA` of small files on demand and lends each answer (`InlineContentResult`: `Index`, `Outcome`, `Content` span) to an `InlineContentHandler`
 ([rulings](api-decisions.md#mftlib-returns-file-bytes-the-consumer-hashes-them)).
 
-Under a snapshot borrow it validates entry ownership, maps each entry to (row index = record number,
+Under a snapshot borrow it validates entry ownership, maps each entry to (file record number,
 sequence number) and answers a deleted or superseded entry `Superseded` and a directory `NotInline`
 without I/O; when other entries need a read, those answers wait for the reader's first answer, so a
 source refused at its open or identity check before the first answer calls the handler for nothing
@@ -504,7 +476,7 @@ be the one the list means, because a reused, freed or foreign record would map r
 file's clusters. Each of these fails the scan with its own reason:
 
 - the record is in use and its base reference is record zero with record zero's sequence number
-  (`IsExtensionOf`, the check the inline reader's name lookup makes too);
+  (`IsExtensionOf`);
 - its sequence number is the one in the list entry;
 - it holds an unnamed nonresident `$DATA` extent whose lowest VCN is the list entry's;
 - that VCN is where the runs merged so far end, so there is neither a gap nor an overlap.
@@ -558,7 +530,7 @@ opens `CacheMode.Disabled`.
 
 `FileIndexOptions.CacheTag` carries an opaque four-ASCII-character code plus a `uint` version;
 default is all zeros and compares exactly, not as a wildcard. The tag carries only meaning the
-consumer owns. The block stores the two values at offsets 80 and 84 in a 132-byte declared header,
+consumer owns. The block stores the two values at offsets 80 and 84 in a 164-byte declared header,
 and the block's root key text (the volume letter or the normalized directory path) in page 0 after
 it. The volume serial is the full 64-bit serial the file system reports, resolved once per open
 without elevation, stored at header offset 16 and written in the file name as sixteen hexadecimal
@@ -571,7 +543,7 @@ tag diagnostics.
 ### Scan-shape identity
 
 The library compares the options that shape a block's rows itself. Offset 88 stores a 64-bit scan
-shape, the first eight bytes of SHA-256 over a canonical encoding: `MftScanOptions.IncludeFreed` for
+shape, the first eight bytes of SHA-256 over a canonical encoding: `MftScanOptions.IncludeFreed` and a fixed one-row-per-link byte for
 an MFT block (the index reads `IncludeFreed` from an internal flag on the source), and
 `FileIndexOptions.DirectoryWalk` (`PrunedDirectoryNames`, `PrunedDirectoryNamePatterns` by pattern
 text and `RegexOptions` without `MatchTimeout`, `PrunedDirectoryAttributes`, `PruneDotDirectories`
@@ -607,7 +579,7 @@ guarded by `_WIN32`. The volume and dump parse exports take a `MftProgressCallba
 merged chunk. The managed side passes one `[UnmanagedCallersOnly]` trampoline and a `GCHandle` to
 the caller's `IProgress` as the context (`NativeProgressRegistration`), so every parse import is a
 blittable `LibraryImport` and no delegate has to be kept alive. Native and managed binaries are
-built and deployed together from the same revision under ABI version 19.
+built and deployed together from the same revision under ABI version 20.
 
 ### Native parse demo
 

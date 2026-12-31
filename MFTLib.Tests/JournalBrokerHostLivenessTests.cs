@@ -229,12 +229,12 @@ public partial class JournalBrokerHostLivenessTests
             Action<VolumeKey, ulong, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? readInlineContent = null,
             long? catchUpTarget = null)
         {
-            // A scan's first query arms it; the second is the target its catch-up reads to.
+            // The journal stays still through scan reconciliation and advances before the post-ready catch-up.
             var cursorQueries = 0;
             var host = new JournalBrokerHost(
                 new ScriptedVolumeAccess
                 {
-                    CursorQuery = _ => catchUpTarget is { } target && Interlocked.Increment(ref cursorQueries) > 1
+                    CursorQuery = _ => catchUpTarget is { } target && Interlocked.Increment(ref cursorQueries) > 2
                         ? Tip with { NextUsn = target }
                         : Tip,
                     RecordBatches = scanVolume ?? ((_, _, _, _, _, _) => []),

@@ -9,6 +9,20 @@ sealed partial class BlockWriter
 {
     int _openLinkChanges;
 
+    /// <summary>Undo a name seen during an unpublished scan. It was never a deleted search result.</summary>
+    internal void ForgetScannedName(uint rowIndex)
+    {
+        using var access = Block.TakeAccess();
+        if (Block.Header.IsComplete || MarkTombstone(rowIndex) != WriteRefusal.None)
+        {
+            throw new InvalidOperationException("Cannot discard a scanned name.");
+        }
+
+        ref var row = ref Block.RowAt(rowIndex);
+        var flags = LinkLayout.IsLinkRowIndex(rowIndex) ? RowFlags.Tombstone | RowFlags.HasOtherLinks : default;
+        FileRow.WriteDescriptorWord(ref row, 0, flags);
+    }
+
     /// <summary>Gets the crash note of the last hard-link journal record begun, or null when there is none.</summary>
     public LinkChangeNote? LinkChange
     {

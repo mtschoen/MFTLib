@@ -9,13 +9,9 @@ constexpr uint32_t kReparsePointType = 0xC0;
 // FILE_ATTRIBUTE_REPARSE_POINT, in the file attributes word of $STANDARD_INFORMATION (value offset 32).
 constexpr uint32_t kReparsePointFileAttribute = 0x0400;
 
-// The longest file name answer: the 8-byte parent reference and the 255 UTF-16 units a $FILE_NAME holds at most.
-constexpr uint32_t kParentReferenceBytes = 8;
-constexpr uint32_t kFileNameContentMaximum = kParentReferenceBytes + static_cast<uint32_t>(255 * sizeof(uint16_t));
-
 // What one record held, judged once however many requests name it. verdict is what the record is
 // when it is in use and carries the sequence number the request expects. A content answer points into
-// the record's bytes; a file name answer is assembled in nameContent.
+// the record's bytes.
 struct RecordEvaluation {
     bool readable = false;  // FILE magic and a valid update sequence array
     bool inUse = false;
@@ -23,7 +19,6 @@ struct RecordEvaluation {
     MftInlineOutcome verdict = MftInlineUnreadable;
     const uint8_t* content = nullptr;
     uint32_t contentLength = 0;
-    alignas(2) uint8_t nameContent[kFileNameContentMaximum] = {};
 };
 
 // The unnamed $DATA of a base file record as a verdict: resident, plain and inside its attribute is
@@ -129,14 +124,9 @@ bool IsAllZero(const uint8_t* bytes, uint32_t length) {
     return std::all_of(bytes, bytes + length, [](uint8_t value) { return value == 0; });
 }
 
-// Whether the record's sectors are whole, leaving the bytes their update sequence array saved in place.
-bool HasValidFixup(const MftInlineReader& reader, uint8_t* record) {
-    return reader.fixupsApplied || ApplyFixup(record, reader.recordSize);
-}
-
 // Checks the record at record[0, reader.recordSize) and reads its header: whether it is readable, in use and which
 // sequence number it carries. An in-use record whose used length exceeds the record is unreadable. Fixes the record up
-// in place, so it is judged once. True when an in-use, readable record is left for its kind to classify.
+// in place, so it is judged once. True when an in-use, readable record is left for classification.
 bool EvaluateHeader(const MftInlineReader& reader, uint8_t* record, RecordEvaluation* evaluation,
                     uint32_t* usedLength) {
     const uint32_t recordSize = reader.recordSize;
@@ -146,7 +136,7 @@ bool EvaluateHeader(const MftInlineReader& reader, uint8_t* record, RecordEvalua
         evaluation->readable = true;
         return false;
     }
-    if (header->MultiSectorHeader.Magic != kFileRecordMagic || !HasValidFixup(reader, record)) {
+    if (header->MultiSectorHeader.Magic != kFileRecordMagic || !ApplyFixup(record, recordSize)) {
         return false;
     }
     evaluation->readable = true;

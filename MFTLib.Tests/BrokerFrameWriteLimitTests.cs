@@ -19,7 +19,7 @@ public class BrokerFrameWriteLimitTests
         var buffer = new ArrayBufferWriter<byte>();
 
         Assert.ThrowsExactly<InvalidOperationException>(() =>
-            BrokerProtocol.Write(buffer, new JournalBatchFrame(Armed, entries, [])));
+            BrokerProtocol.Write(buffer, new JournalBatchFrame(Armed, entries)));
 
         Assert.AreEqual(0, buffer.WrittenCount);
     }

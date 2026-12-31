@@ -251,9 +251,9 @@ public sealed class FileIndexScanShapeTests : FileIndexScanShapeTestBase
     }
 
     [TestMethod]
-    public void ForMft_HashesTheProducerKindThenTheFlag()
+    public void ForMft_HashesTheProducerKindFreedFlagAndLinkShape()
     {
-        byte[] payload = [1, 0, 0, 0, 0];
+        byte[] payload = [1, 0, 0, 0, 0, 1];
         var expected = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(
             System.Security.Cryptography.SHA256.HashData(payload));
 

@@ -30,11 +30,6 @@ sealed partial class JournalMutator
     /// </summary>
     BatchProgress BeginBatch(RootBlock rootBlock, UsnJournalCursor cursor)
     {
-        if (!_holdsEveryName)
-        {
-            return new BatchProgress(rootBlock, cursor, null);
-        }
-
         Writer.MarkOpenForThisBoot();
         var note = Writer.LinkChange;
         return new BatchProgress(rootBlock, cursor, note?.Usn == Writer.Block.Header.UsnNextUsn ? note : null);

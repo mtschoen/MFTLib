@@ -166,7 +166,7 @@ public sealed class ConsumerJournalIsolationTests : TempDirectoryTestBase
         index.OnWatchFault(_ => announced.TrySetResult());
         await index.StartWatchingAsync(Token);
         var handle = source.WatchFor('T');
-        await handle.Queue(new JournalBatch([], Cursor: new UsnJournalCursor(7, 2_000), []));
+        await handle.Queue(new JournalBatch([], Cursor: new UsnJournalCursor(7, 2_000)));
         windows['T'] = observation switch
         {
             1 => new SyntheticJournalWindow(7, 2_500, 6_000, 64, 8_192),

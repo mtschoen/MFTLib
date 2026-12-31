@@ -174,5 +174,5 @@ public sealed partial class FileIndexSharedWatchTests
     }
 
     static JournalBatch CreationBatch(ulong row, long nextUsn) =>
-        new([SharedScanFixture.Record(row, 30, $"new{row}.txt", UsnReason.FileCreate)], new UsnJournalCursor(7, nextUsn), []);
+        new([SharedScanFixture.Record(row, 30, $"new{row}.txt", UsnReason.FileCreate)], new UsnJournalCursor(7, nextUsn));
 }

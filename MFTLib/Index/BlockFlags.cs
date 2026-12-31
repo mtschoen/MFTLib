@@ -12,10 +12,5 @@ enum BlockFlags : uint
     ///     A producer write did not fit at the region clamps, or a journal change was skipped because no growth could
     ///     store it; the block's inventory is incomplete until a rescan rebuilds it. A full region alone never sets it.
     /// </summary>
-    CapacityExhausted = 2,
-    /// <summary>
-    ///     The producer wrote a row for every name of every file, so a name without a row is a name the file did not
-    ///     have, and <see cref="JournalMutator" /> applies a hard-link record by whether its name has a row. Set at creation.
-    /// </summary>
-    HoldsEveryName = 4
+    CapacityExhausted = 2
 }

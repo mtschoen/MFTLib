@@ -32,6 +32,8 @@ readonly unsafe struct MftPackedEntry(byte* row)
 
     internal bool InUse => (Flags & InUseFlag) != 0;
 
+    internal bool NameFromExtension => (Flags & 0x4000) != 0;
+
     internal bool IsDirectory => (Flags & DirectoryFlag) != 0;
 
     internal bool SizeKnown => (Flags & SizeUnknownFlag) == 0;

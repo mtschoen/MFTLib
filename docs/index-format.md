@@ -197,7 +197,7 @@ has no byte of them. The bucket count is the smallest power of two at least
 | 0 | magic | u32 | `MLIX`, stored as `0x58494C4D` |
 | 4 | format version | u32 | Mismatch means discard and rescan |
 | 8 | producer kind | u32 | 1 = MFT, 2 = walk |
-| 12 | flags | u32 | 1 = complete, 2 = capacity exhausted, 4 = holds every name ([Journal rules for link rows](#journal-rules-for-link-rows)) |
+| 12 | flags | u32 | 1 = complete, 2 = capacity exhausted |
 | 16 | volume serial | u64 | The full serial the file system reports; compared in all 64 bits |
 | 24 | scan timestamp | i64 | UTC ticks; a value outside the `DateTime` range reports `InconsistentRegions` |
 | 32 | row count | u32 | Highest used slot plus one |
@@ -208,7 +208,7 @@ has no byte of them. The bucket count is the smallest power of two at least
 | 56 | USN next USN | i64 | |
 | 64 | generation | u64 | Change version: bumped once per applied mutation prefix that changes rows or emits changes (once per mutating batch normally, or once per mutating prefix when a refusal splits a batch across growth, parking, or a skipped unstorable record; a watch growth copies the current generation unchanged); a rescan starts its replacement block at the superseded block's value plus one (a first scan with no predecessor starts at 1); a warm start adopts the cached value. Read as `RootBlockStatus.Generation`; comparable only within one `FileIndex` |
 | 72 | live row count | u32 | Rows in use and neither tombstoned nor delete-pending; low half of the 8-byte-aligned live-count word maintained by `BlockWriter` |
-| 76 | live file count | u32 | The live rows that are not directories; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
+| 76 | live file count | u32 | Live files, counting each MFT file once; high half of the 8-byte-aligned live-count word beside the live row count, never computed by a pass over the rows |
 | 80 | consumer FourCC | u32 | Four ASCII bytes in source order; zero means unspecified when version is also zero |
 | 84 | consumer version | u32 | Opaque consumer-owned version; compared exactly |
 | 88 | scan shape | u64 | Library identity of the row-shaping options; see [Scan shape](#scan-shape) |
@@ -353,7 +353,7 @@ u32 (`MatchTimeout` is excluded).
 
 | Producer | Canonical encoding, in order |
 | --- | --- |
-| MFT | producer kind u32 (1); `MftScanOptions.IncludeFreed` flag |
+| MFT | producer kind u32 (1); `MftScanOptions.IncludeFreed` flag; one-row-per-link byte (1) |
 | Walk | producer kind u32 (2); pruned directory names; pruned directory attributes u32; `PruneDotDirectories` flag; pruned directory paths; pruned directory name patterns |
 
 For a walk block, exact pruned names and pruned paths fold to upper-invariant on
@@ -386,7 +386,7 @@ requested shapes as sixteen hexadecimal digits. The shape has no public accessor
 
 ## Row
 
-One 32-byte row per slot, dense by record number, so row i is record i and there
+A row represents one name in one directory. One 32-byte row per record slot, dense by record number, so row i is record i and there
 is no lookup table. Row indexes from `0x80000000` are link rows, which have the same 32 bytes in a region of their own
 ([Link region](#link-region)). A reader resolves an index of either region through `BlockFile.RowAt`, whose record path
 costs the one comparison a bounds check needs.
@@ -439,7 +439,7 @@ A held-handle delete into `$Extend\$Deleted` interns the pre-move full path into
 reuses a deleted row's slot; the journal never edits or renames a delete-pending or tombstoned row, and never deletes a tombstoned row again.
 
 Freed records are opt-in: `MftScanOptions.IncludeFreed` (default false) makes a cold scan of a
-live volume, direct or through the broker, import them, and the dump source never does. A freed
+live volume, direct or through the broker, import them, and the dump source never does. Each freed record keeps one name and has no link rows. A freed
 row's parent chain verifies when every parent through the root is a directory whose stored
 sequence equals the sequence the child's name referenced, or is one higher when that parent was
 freed too (16-bit wraparound), within 16383 components and without a cycle. Queries return
@@ -491,9 +491,8 @@ other block regions.
 
 ## Link region
 
-A file's first name is its record row. Every other name of the file is a link row, so one file can have several rows. The
-format, its writer and the journal rules support link rows; no scan writes them yet and none sets the holds-every-name
-flag, so every block MFTLib produces has a link row count of zero.
+A file's first name is its record row. Every other name of the file is a link row, so each name has
+its own parent, size, attributes and times. Every name of one file shares its record and sequence number.
 
 A link row's index is `0x80000000` plus its position in the region. Record slots stay below that value, so growing the
 record region renumbers no link row and a handle to one stays valid. No index reaches `0xFFFFFFFF`, the detached parent.
@@ -557,7 +556,7 @@ decided from the rows alone. Three header fields cover it.
   repeat: a rename finds its row by the rename-pending flag, and without a flag it finds the new name in place. Records
   of files with one name are safe to repeat from any earlier position.
 - **Open boot identity.** `BlockWriter.MarkOpenForThisBoot` stores the running boot and commits the header page. The
-  journal mutator calls it before the first record it applies to a block that holds every name. Releasing the block's
+  journal mutator calls it before the first record it applies. Releasing the block's
   mapping clears it (`BlockFile.TryCloseCleanly`): the block is written out and committed first, and a failed flush keeps
   the mark and sends a `Diagnostics` line. A power loss can keep later pages and
   lose earlier ones, so an open rejects a block marked by another boot as `Incomplete`. A killed process loses nothing it
@@ -570,10 +569,8 @@ decided from the rows alone. Three header fields cover it.
 
 ### Journal rules for link rows
 
-A producer that writes a row for every name of every file creates its block with the holds-every-name flag
-(`BlockFileCreateOptions.HoldsEveryName`). Only then does a name without a row mean a name the file did not have, which
-the hard-link rule needs. A block without the flag follows the one-name rules under [MFT blocks](#mft-blocks), and so does
-a file whose record row lacks has-other-links, for every record but a hard-link change.
+Every MFT scan writes every name, so a missing name identifies an addition. A file with only
+its record row takes the single-name path except on a hard-link change.
 
 A record finds its row by record number, then parent, then exact name: NTFS records the stored spelling, also of a link
 removed under another case or by its 8.3 name. A record whose sequence number differs from the file's changes nothing,
@@ -607,13 +604,13 @@ unless it creates a file, which first deletes the link rows of the record's prev
 These rules are exact only from rows that match the journal position replay starts at, and a scan reads each file some
 time after the position it was armed at. `ScanWindowUndo.TryRestore` takes one file back: from the names NTFS gives for
 it, the file's last USN in the same answer, and its journal records since the armed position, it undoes each name record
-up to that USN. It does no I/O, and nothing calls it yet.
+up to that USN. The broker supplies these inputs before posting construction.
 
 - A create in the window leaves no name, and a file the scan wrote no row for stays without one.
 - An answer later than the records reach is `RecordsEndTooEarly`: the caller reads the journal further.
 - Whether a rename's target existed before it can stay open. The restored names then lack it, unless the file would be
   without a name at some record. Replay ends in the same names either way.
-- Records that do not lead to the answer are `Contradictory`.
+- Records that do not lead to the answer are `Contradictory`. The broker retries that query once, then rejects a second contradiction.
 
 ## Capacity
 
@@ -664,10 +661,10 @@ and the walk continues from its frontier without reading a directory twice. Grow
 so copies are bounded. Only a tree that still cannot fit at the clamps publishes an exhausted block.
 
 A cold or rescan MFT production grows by running the scan again, because its records stream from the volume or dump
-and cannot be copied out of a half-written block. When the finished block is flagged with entries or pool exhausted
+and cannot be copied out of a half-written block. When the finished block is flagged with entries, pool or link slots exhausted
 and rows not exhausted (`RowCount < S`), the producer disposes the block, deletes its file (a delete-on-close block deletes
 itself), and scans again with minima of `E = S` (or `E` doubled when `E >= S`) for exhausted entries and `P` doubled for an
-exhausted pool; one retry always fits the entries, because every row interns at most one name. This covers the local, dump and
+exhausted pool and double the link slots when full, up to their clamps. This covers the local, dump and
 broker producers; for a broker the client creates a new section and sends a new ArmAndScan, so the retry arms a fresh journal
 cursor. The attempt that exhausts entries or pool
 stops consuming slices at once (the row writer stops, and disposing the slice source stops the streaming parse at its
@@ -695,7 +692,7 @@ applies that record on the replacement. No region ever shrinks:
 The copy keeps row numbers and sequence numbers, and every link row with its index, reuse counter and place on the free
 chain (the buckets are copied when their count is unchanged and relinked otherwise). It carries every header field that describes the
 data (the journal cursor at the refused record, the link change note, the open boot identity, the generation, the counts, the scan timestamp, cache tag and scan
-shape, and the capacity-exhausted and holds-every-name bits only when the old block already had them), and builds a fresh posting base. It
+shape, and the capacity-exhausted bit if set), and builds a fresh posting base. It
 keeps name identifiers unless it compacts.
 
 **Name compaction.** Names are interned once and never removed from a block, so journal churn (temporary files,
@@ -1018,30 +1015,25 @@ as other blocks. Walk blocks have no journal cursor and their
 `IndexRecordKey` reports `ProducerKind.Walk` and sequence number zero. Because traversal order can change between scans, its record number and key hold only within one scan.
 
 A walk writes one row per path. Each hard link of a file gets its own row with the full size, and nothing in the block
-says that two rows are one file; an MFT block has one row per file.
+says that two rows are one file; an MFT block identifies them by `RecordKey`.
 
 ## MFT blocks
 
 Rows are dense by NTFS record number: row i is record i, with unused slots left
 empty and the volume root at row 5 (`BlockHeader.RootRow`). `RowCount` is the
-highest written slot plus one. `LiveRowCount` counts records that are in use and
-neither tombstoned nor delete-pending, excluding free slots and deleted files. Use the live count when
-displaying a row count; `RootBlockStatus.LiveRowCount` reads it from the header. `LiveFileCount` counts
-the live rows that are not directories; use it when displaying a file count, and `RootBlockStatus.LiveFileCount`
-reads it from the header. A
-size-unknown row carries `RowFlags.SizeUnknown` and a zero size when no usable data size was
-found in the base record or in any in-use extension record of the same base and sequence (a named stream, a nonzero
-lowest VCN, a negative non-resident size or no $DATA at all), or when a journal event invalidated the scanned size. A known zero size means an
+highest written slot plus one. `LiveRowCount` counts live names, directories included.
+`LiveFileCount` counts a linked file once while any of its names is live. Both exclude tombstones
+and delete-pending names. A size-unknown row carries `RowFlags.SizeUnknown` and a zero size
+when no usable data size was found in the base record or any in-use extension of the same file
+(a named stream, a nonzero lowest VCN, a negative nonresident size or no `$DATA`), or when a journal
+event invalidated the scanned size. A known zero size means an
 empty file or a directory.
 
-A row takes its name and parent from the base record's first non-DOS `$FILE_NAME`.
-When a base with an `$ATTRIBUTE_LIST` holds none, because NTFS moved its names into
-extension records, they come from the in-use extension records whose reverse base
-reference names the row with the same sequence number: of all their non-DOS names, the
-one with the lowest parent file reference (compared as a 64-bit value) and, within one
-directory, the lowest name by UTF-16 unit. The choice depends on the file's links alone,
-so a watch that has only the links from NTFS makes the same one. Selection does not
-check the base's individual list entries. With no such name the base gets no row.
+The record row takes the first non-DOS `$FILE_NAME` in the base record. A base with an
+`$ATTRIBUTE_LIST` and no such name takes the first non-DOS name in extension record order.
+An extension must be in use and refer to the base's record and sequence number. Selection does
+not check the base's individual list entries. Each additional distinct parent and name goes in
+the [link region](#link-region). With no eligible name the base gets no row.
 
 The non-elevated client plans capacities from `NtfsVolumeInformation` and creates
 the block file and its named section. The elevated broker opens that section and
@@ -1081,29 +1073,8 @@ reason bit alone. The state is runtime-only - it is not part of this format, is 
 persisted, and is discarded with the block a rescan replaces. A sequence-number change on
 the row resets the cycle, since the MFT segment was reused by a new file.
 
-A row stores one link of its file: the name and parent a scan gives it, the first non-DOS
-`$FILE_NAME` of the base record or, for a base that holds none, the
-first link in the order above. A `USN_REASON_HARD_LINK_CHANGE` record does not say whether a link was
-added or removed, nor which link survives, so its name and parent do not identify the
-surviving link. For every distinct (record number, sequence number) a batch reports a
-hard-link change for, the broker re-reads the file's MFT record once and ships the answer
-with the batch (`FileNameResolution`, [broker lifetime](broker-lifetime.md#watch-protocol)).
-A classifying delete still deletes the row. A classifying create writes a fresh row and
-invalidates deleted descendants as usual: it uses the resolved name and parent, the
-journal name with a detached parent for an unreadable or missing answer, or the journal
-name and parent until deletion for a superseded answer. Otherwise, a resolved name and parent
-the row does not already show is a rename (`Renamed`, or `DeletePending` into
-`$Extend\$Deleted`, as for a rename record); a resolved answer the row already shows changes
-nothing beyond the record's attributes (`Modified` when the reason is new to the cycle); a
-superseded answer (the record is free or carries another sequence number) leaves the name
-and parent to the journal's later records, which delete the row; an unreadable answer, a
-lookup that failed or a batch with no answer for the file detaches the row
-(`BlockLayout.DetachedParentRow`, reported `Renamed` with the bare name and no path), because its parent
-can no longer be verified. A row the index never had is written with the resolved name and
-parent and reported `Created`. A link change keeps the row's size and last-write
-observations: adding or removing a link changes names only. A direct journal apply
-(`FileIndex.ApplyJournalEntriesAsync`, test access) has no source to ask and so detaches
-every row it reports a hard-link change for.
+The [journal rules for link rows](#journal-rules-for-link-rows) use the exact parent and name
+of the affected link. The watch opens no lookup handle.
 
 ## Watch catch-up
 

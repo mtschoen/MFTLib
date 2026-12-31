@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 19;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 20;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -30,6 +30,8 @@ constexpr size_t MFT_ERROR_MESSAGE_UNITS = 256;
 // no unnamed $DATA attribute in its base segment, so the size column holds zero
 // because the size is unknown rather than because the file is empty.
 constexpr uint16_t MFT_ENTRY_FLAG_SIZE_UNKNOWN = 0x8000;
+// This record's first name came from an extension record.
+constexpr uint16_t MFT_ENTRY_FLAG_EXTENSION_NAME = 0x4000;
 
 // Receives the callbackContext the caller passed beside it, unchanged, so the caller can route the
 // report without a closure.
@@ -131,9 +133,8 @@ static_assert(sizeof(MftExtensionDataSize) == 18, "MftExtensionDataSize is the 1
 // extension data sizes. A function that returns nonzero stops the parse, which then reports
 // cancelled. Every function runs on the thread that called the parse.
 //
-// A non-null links asks for every name of each file instead of one. A file's entry keeps the name the
-// parse would give it anyway, and each other non-DOS name is one link, delivered once per (record,
-// sequence, parent reference, name): the further names of a base record follow the slice that carries
+// Each further non-DOS name is delivered once per (record, sequence, parent and name).
+// The additional names held in a base record follow the slice carrying
 // its entry, and the names extension records hold follow the extension data sizes, in batches. A link
 // from an extension record may name a record that has no entry, is not in use or carries another
 // sequence, so the consumer keeps a link only for an in-use entry of that sequence. linkStride is
@@ -147,7 +148,7 @@ using MftLinkSinkFunction = int32_t (*)(void* context, const MftCompactLink* lin
 struct MftParseSink {
     MftSliceSinkFunction slice;
     MftExtensionSinkFunction extensions;
-    MftLinkSinkFunction links;  // null: one name per file
+    MftLinkSinkFunction links;
     void* context;
 };
 
@@ -180,21 +181,7 @@ enum MftInlineOutcome : uint8_t {
     MftInlineUnreadable = 3
 };
 
-// What a request asks of its record.
-enum MftInlineKind : uint8_t {
-    // The unnamed resident $DATA, judged as MftInlineOutcome describes.
-    MftInlineKindContent = 0,
-    // The name and parent a scan gives the file: the first non-DOS $FILE_NAME of the in-use base record or, when
-    // the base holds none, the one with the lowest parent file reference, then the lowest name by UTF-16 unit, of
-    // those in its extension records. The extension records come from a resident $ATTRIBUTE_LIST; for a nonresident
-    // one a mounted volume's reader asks NTFS for the file's links. MftInlineReturned content is the 8-byte parent
-    // file reference followed by the name's UTF-16 units; MftInlineSuperseded is as for content; every other shape,
-    // including an extension record read or link query that fails, and a nonresident $ATTRIBUTE_LIST met by any other
-    // reader, is MftInlineUnreadable.
-    MftInlineKindFileName = 1
-};
-
-// One wanted record. The caller fills recordNumber, expectedSequenceNumber and kind; the read fills
+// The caller fills recordNumber and expectedSequenceNumber; the read fills
 // outcome and, for MftInlineReturned, the content's place in the caller's buffer.
 struct MftInlineRequest {
     uint64_t recordNumber;
@@ -202,15 +189,14 @@ struct MftInlineRequest {
     uint32_t outcome;
     uint64_t contentOffset;
     uint32_t contentLength;
-    uint32_t kind;
 };
 
-static_assert(sizeof(MftInlineRequest) == 32, "MftInlineRequest is the 32-byte request the managed side fills");
+static_assert(sizeof(MftInlineRequest) == 28, "MftInlineRequest is the 28-byte request the managed side fills");
 static_assert(offsetof(MftInlineRequest, outcome) == 12, "outcome follows expectedSequenceNumber");
 static_assert(offsetof(MftInlineRequest, contentOffset) == 16, "contentOffset follows outcome");
 
 // An opened reader of specific MFT records: built by OpenMftInlineReader for a volume or image
-// handle, by OpenMftFileRecordReader for a mounted volume the file system answers for (Windows only), or by
+// handle or by
 // OpenMftDumpInlineReader for an opened dump, used by one thread at a time, and
 // released by CloseMftInlineReader. It borrows the handle or the dump input, which must outlive it.
 struct MftInlineReader;
@@ -320,7 +306,9 @@ EXPORT MftParseResult* ParseMftDumpInputStreaming(const MftDumpInput* input, uin
 EXPORT void CloseMftDumpInput(MftDumpInput* input);
 EXPORT MftInlineReader* OpenMftInlineReader(void* volumeHandle, MftInlineReaderInfo* info);
 #ifdef _WIN32
-EXPORT MftInlineReader* OpenMftFileRecordReader(void* volumeHandle, MftInlineReaderInfo* info);
+// Returns the Windows status and the FILE_LAYOUT buffer for one file, names and last USN together.
+EXPORT uint32_t QueryMftFileLayout(void* volumeHandle, uint64_t fileReference, void* buffer, uint32_t size,
+                                   uint32_t* bytesReturned);
 #endif
 EXPORT MftInlineReader* OpenMftDumpInlineReader(const MftDumpInput* input, MftInlineReaderInfo* info);
 EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCall* request,

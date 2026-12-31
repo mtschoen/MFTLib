@@ -56,7 +56,6 @@ public partial class BrokerProtocolTests
                     Assert.AreEqual(expectedEntry.FileName, actualEntry.FileName);
                 }
 
-                Assert.AreSequenceEqual(expectedBatch.FileNames, actualBatch.FileNames);
                 break;
 
             case (ReadInlineContentFrame expectedRead, ReadInlineContentFrame actualRead):

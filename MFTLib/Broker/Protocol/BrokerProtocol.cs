@@ -194,14 +194,7 @@ static partial class BrokerProtocol
             entries.Add(payload.Entry());
         }
 
-        var fileNameCount = payload.FileNameCount();
-        var fileNames = new List<FileNameResolution>(fileNameCount);
-        while (fileNames.Count < fileNameCount)
-        {
-            fileNames.Add(payload.FileName());
-        }
-
-        return new JournalBatchFrame(cursor, [.. entries], [.. fileNames]);
+        return new JournalBatchFrame(cursor, [.. entries]);
     }
 
     // Requests must ascend by record number, the order the native reader coalesces in, and name no negative record.

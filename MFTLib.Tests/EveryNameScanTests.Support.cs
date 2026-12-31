@@ -34,9 +34,10 @@ public sealed partial class EveryNameScanTests
     }
 
     // Writes the records as a volume image and scans it through the native volume parse.
-    Scanned ScanVolume(byte[] records, uint chunkRecords, MftScanOptions options,
+    Scanned ScanVolume(byte[] records, uint chunkRecords, IMftLinkRowSink sink, bool includeFreed = false,
         uint namePoolCapacity = 1 << 20, CancellationToken? cancellation = null)
     {
+        var options = new MftScanOptions { IncludeFreed = includeFreed };
         var cancellationToken = cancellation ?? TestContext.CancellationToken;
         var path = Path.Combine(_directory.Path, "volume.img");
         SyntheticNtfsImage.Write(path, records);
@@ -44,26 +45,26 @@ public sealed partial class EveryNameScanTests
         FileUtilities.Hooks._getVolumeHandle = _ => File.OpenHandle(path);
         using var volume = MftVolume.Open(new VolumeKey('C'), chunkRecords);
         using var source = volume.OpenSliceStream(null, null, options, cancellationToken);
-        return Write(source, records.Length / 1024, options, namePoolCapacity, cancellationToken);
+        return Write(source, records.Length / 1024, options, namePoolCapacity, sink, cancellationToken);
     }
 
-    Scanned ScanDump(byte[] records, MftScanOptions options)
+    Scanned ScanDump(byte[] records, IMftLinkRowSink sink)
     {
         var path = MftDumpFixture.WriteFile(_directory.Path, records);
         using var input = MftDumpInput.Open(path);
-        using var source = input.OpenSliceStream(null, null, TestContext.CancellationToken, options);
-        return Write(source, records.Length / 1024, options, 1 << 20, TestContext.CancellationToken);
+        using var source = input.OpenSliceStream(null, null, TestContext.CancellationToken);
+        return Write(source, records.Length / 1024, new MftScanOptions(), 1 << 20, sink, TestContext.CancellationToken);
     }
 
     static Scanned Write(IMftSliceSource source, int slots, MftScanOptions options, uint namePoolCapacity,
-        CancellationToken cancellationToken)
+        IMftLinkRowSink sink, CancellationToken cancellationToken)
     {
         // aislop-ignore-next-line dotnet/IDISP001 -- ownership moves to the returned Scanned, which disposes it
         var block = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: (uint)slots,
             namePoolCapacity: namePoolCapacity, volumeSerial: 0, rootRow: 5);
         try
         {
-            var result = MftBlockRowWriter.Write(new BlockWriter(block), source, options, null, cancellationToken);
+            var result = MftBlockRowWriter.Write(new BlockWriter(block), source, options, null, cancellationToken, sink);
             return new Scanned(block, result);
         }
         catch
@@ -85,21 +86,5 @@ public sealed partial class EveryNameScanTests
                     NamePool.ReadRowName(block, (uint)index).ToString());
             }
         }
-    }
-
-    static string[] Describe(BlockFile block)
-    {
-        var rows = new List<string>();
-        for (var index = 0; index < block.RowCount; index++)
-        {
-            var row = block.Rows[index];
-            if (row.IsInUse)
-            {
-                rows.Add($"{index} {block.SequenceNumbers[index]} {row.ParentRow} {row.Flags} {row.Size} " +
-                         $"{row.ModifiedTicks} {NamePool.ReadRowName(block, (uint)index).ToString()}");
-            }
-        }
-
-        return [.. rows];
     }
 }

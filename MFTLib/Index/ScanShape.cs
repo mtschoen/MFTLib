@@ -25,7 +25,7 @@ static class ScanShape
             ? ForWalk(options.DirectoryWalk, root.Root, root.RootDirectory)
             : ForMft(options.MftSource?.IncludeFreed ?? false);
 
-    /// <summary>The shape of an MFT block: producer kind, then freed-record inclusion.</summary>
+    /// <summary>The MFT producer, freed-record inclusion and the one-row-per-link layout.</summary>
     /// <param name="includeFreed">Whether freed records were written.</param>
     /// <returns>The scan shape.</returns>
     public static ulong ForMft(bool includeFreed)
@@ -33,6 +33,7 @@ static class ScanShape
         var buffer = new ArrayBufferWriter<byte>();
         WriteUInt32(buffer, (uint)ProducerKind.Mft);
         WriteFlag(buffer, includeFreed);
+        WriteFlag(buffer, true); // One row per non-DOS name.
         return Digest(buffer);
     }
 

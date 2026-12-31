@@ -17,6 +17,30 @@ public sealed class BlockCompletionFlushTests : IDisposable
     public void Dispose() => _tempDirectory.Dispose();
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public void ReleasedSectionName_StillAllowsTheWatchToCommitItsBootMark()
+    {
+        var section = NamedBlockSection.BuildSectionName('T');
+        var path = Path.Combine(_tempDirectory.Path, "watch.mlix");
+        var (block, lifetime) = NamedBlockSection.Create(
+            TestBlocks.Options(path, ProducerKind.Mft, deleteOnClose: false), section);
+        using (block)
+        {
+            lifetime.Dispose();
+            Assert.ThrowsExactly<FileNotFoundException>(() => NamedBlockSection.OpenExisting(section, false));
+            var writer = new BlockWriter(block);
+            writer.MarkOpenForThisBoot();
+            Assert.AreEqual(BootIdentity.Current, block.Header.OpenBootIdentity);
+            writer.MarkClosed();
+            Assert.AreEqual(0UL, block.Header.OpenBootIdentity);
+        }
+        using var exclusive = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.IsFalse(exclusive.IsInvalid);
+    }
+
+    [TestMethod]
     [DataRow(true, false, DisplayName = "delete-on-close skips the flush")]
     [DataRow(false, true, DisplayName = "a kept block flushes")]
     public void Complete_FlushesOnlyABlockAnotherOpenCanReadBack(bool deleteOnClose, bool expectFlush)

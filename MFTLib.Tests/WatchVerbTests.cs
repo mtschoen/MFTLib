@@ -110,7 +110,7 @@ public sealed partial class WatchVerbTests : IDisposable
         var cursorQueries = 0;
         await using var handle = BrokerTestHarness.StartInProcess(Volumes() with
         {
-            QueryJournalCursor = _ => Interlocked.Increment(ref cursorQueries) == 1
+            QueryJournalCursor = _ => Interlocked.Increment(ref cursorQueries) <= 2
                 ? Armed
                 : new SyntheticJournalCursor(7, 1400),
             WatchVolume = (_, _, cancellationToken) => ScriptedJournalStreams.BatchesThenQuiet(

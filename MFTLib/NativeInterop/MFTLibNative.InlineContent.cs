@@ -5,7 +5,7 @@ namespace MFTLib.NativeInterop;
 
 static partial class MFTLibNative
 {
-    /// <summary>One native record read by kind: file content, or a parent reference and UTF-16 name; answers the call's requests from its start index on.</summary>
+    /// <summary>Reads resident file content starting at the specified request.</summary>
     internal delegate void ReadInlineContentFunction(MftInlineReaderHandle reader, ref MftInlineReadCall call,
         out MftInlineReadResult result);
 
@@ -16,16 +16,6 @@ static partial class MFTLibNative
     internal static MftInlineReaderHandle OpenMftInlineReader(SafeHandle volumeHandle, out MftInlineReaderInfo info)
     {
         return NativeOpenMftInlineReader(volumeHandle, out info);
-    }
-
-    /// <summary>
-    ///     Opens a reader that asks the mounted file system for its current copy of each record; the volume handle must
-    ///     outlive the reader.
-    /// </summary>
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal static MftInlineReaderHandle OpenMftFileRecordReader(SafeHandle volumeHandle, out MftInlineReaderInfo info)
-    {
-        return NativeOpenMftFileRecordReader(volumeHandle, out info);
     }
 
     /// <summary>Opens a reader on an opened dump's records; the dump input must outlive the reader.</summary>
@@ -47,10 +37,10 @@ static partial class MFTLibNative
         out MftInlineReaderInfo info);
 
     [WindowsOnlyLibraryImport]
-    [LibraryImport(LibraryName, EntryPoint = "OpenMftFileRecordReader")]
+    [LibraryImport(LibraryName, EntryPoint = "QueryMftFileLayout")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial MftInlineReaderHandle NativeOpenMftFileRecordReader(SafeHandle volumeHandle,
-        out MftInlineReaderInfo info);
+    internal static unsafe partial uint QueryMftFileLayout(SafeHandle volumeHandle, ulong fileReference,
+        byte* buffer, uint size, out uint bytesReturned);
 
     [LibraryImport(LibraryName, EntryPoint = "OpenMftDumpInlineReader")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

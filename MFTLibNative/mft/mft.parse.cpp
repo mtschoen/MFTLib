@@ -115,7 +115,7 @@ EXPORT MftParseResult* ParseMftRecordsStreaming(HANDLE volumeHandle, uint32_t in
                                                 const MftParseControl* control, MftProgressCallback callback,
                                                 void* callbackContext, const MftParseSink* sink) {
     return ParseAtBoundary([&](MftParseResult* result) {
-        if (sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
+        if (sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr || sink->links == nullptr) {
             SetErrorMessage(result->errorMessage, L"Parse sink is invalid");
             return result;
         }

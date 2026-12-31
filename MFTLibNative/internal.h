@@ -126,7 +126,7 @@ EXPORT void SetVolumeMemorySource(void* handle, const uint8_t* image, uint64_t s
 using MountedValidDataLengthSource = uint64_t (*)();
 EXPORT void SetMountedValidDataLengthSource(MountedValidDataLengthSource source);
 #ifdef _WIN32
-// Answers each control code a file record reader (OpenMftFileRecordReader) issues in place of the volume
+// Answers FSCTL_QUERY_FILE_LAYOUT in place of the volume
 // (core/test_hooks_volume_reads.cpp): fills output, sets *returned and returns ERROR_SUCCESS, or returns the error the
 // call fails with. Null disarms.
 using FileRecordControlSource = unsigned long (*)(unsigned long controlCode, const void* input, unsigned long inputSize,

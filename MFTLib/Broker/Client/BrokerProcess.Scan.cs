@@ -75,7 +75,7 @@ sealed partial class BrokerProcess
         var ready = await collector.ReadToScanReadyAsync(cancellationToken).ConfigureAwait(false);
 
         // The host cannot commit the file under a section it opened by name, so it leaves a cached block flushed but
-        // incomplete. This side holds the file until the lifetime is released, so it finishes the block first.
+        // incomplete. The client owns the backing file for the lifetime of the block.
         if (section.Block.FlushesOnCompletion)
         {
             await Task.Run(section.Block.CommitAndMarkComplete, cancellationToken).ConfigureAwait(false);

@@ -301,7 +301,8 @@ EXPORT MftParseResult* ParseMftDumpInputStreaming(const MftDumpInput* input, con
                                                   const MftParseControl* control, const MftProgressCallback callback,
                                                   void* const callbackContext, const MftParseSink* sink) {
     return ParseAtBoundary([&](MftParseResult* result) {
-        if (input == nullptr || sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr) {
+        if (input == nullptr || sink == nullptr || sink->slice == nullptr || sink->extensions == nullptr ||
+            sink->links == nullptr) {
             SetErrorMessage(result->errorMessage, L"Dump input or sink is invalid");
             return result;
         }

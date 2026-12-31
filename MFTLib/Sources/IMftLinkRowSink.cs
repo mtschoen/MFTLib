@@ -26,3 +26,19 @@ interface IMftLinkRowSink
     WriteRefusal TryAddLink(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
         ReadOnlySpan<char> name);
 }
+
+/// <summary>Copies the completed record's metadata into each additional name's row.</summary>
+sealed class MftBlockLinkSink : IMftLinkRowSink
+{
+    internal static MftBlockLinkSink Instance { get; } = new();
+
+    public WriteRefusal TryAddLink(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
+        ReadOnlySpan<char> name)
+    {
+        access.Validate(writer.Block);
+        ref var row = ref writer.Block.RowAt(link.RecordNumber);
+        var columns = new RowColumns(link.ParentRecordNumber, row.Flags, row.Attributes, row.Size,
+            row.ModifiedTicks, writer.Block.FileSequenceAt(link.RecordNumber));
+        return writer.TryAddLinkRow(link.RecordNumber, name, in columns, out _);
+    }
+}

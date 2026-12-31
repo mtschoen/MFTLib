@@ -3,8 +3,7 @@
     #error "mft.links.cpp is a fragment included by mft.cpp; do not compile it directly"
 #endif
 
-// The names of a file: what one $FILE_NAME says, and, for an every-name scan (MftParseSink::links), the
-// names beyond the one that gives the file its entry.
+// The non-DOS names of a file beyond the one that gives it its record row.
 
 #include <algorithm>
 #include <cstddef>
@@ -141,7 +140,13 @@ void SortExtensionNamesByLink(CompactOutput& output) {
                   if (left.baseSequenceNumber != right.baseSequenceNumber) {
                       return left.baseSequenceNumber < right.baseSequenceNumber;
                   }
-                  return PrecedesLink(PooledLinkOf(left, units), PooledLinkOf(right, units));
+                  const auto a = PooledLinkOf(left, units);
+                  const auto b = PooledLinkOf(right, units);
+                  if (a.length != b.length) {
+                      return a.length < b.length;
+                  }
+                  const int order = std::memcmp(a.name, b.name, a.length * sizeof(WCHAR));
+                  return order != 0 ? order < 0 : a.parentReference < b.parentReference;
               });
 }
 

@@ -65,6 +65,29 @@ public sealed class FileIndexScanShapeMftTests : FileIndexScanShapeTestBase
     }
 
     [TestMethod]
+    public async Task OneNameCache_RecordsWrongScanShapeAndColdScans()
+    {
+        var diagnostics = new List<string>();
+        var options = MftOptions(false, diagnostics);
+        MemoryCache.Store.PrepareDirectory(Cache);
+        byte[] oneNameShape = [1, 0, 0, 0, 0];
+        var previous = await ProduceMft(new MftBlockProduceRequest
+        {
+            Store = MemoryCache.Store,
+            Volume = 'T',
+            VolumeSerial = 123,
+            BlockPath = TestBlocks.CanonicalPath(Cache, new VolumeKey('T'), 123),
+            ScanShape = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(
+                System.Security.Cryptography.SHA256.HashData(oneNameShape))
+        }, TestContext.CancellationToken);
+        previous.Block.Dispose();
+
+        await using var reopened = await FileIndex.OpenAsync(options, TestContext.CancellationToken);
+        Assert.IsTrue(RecordedWrongScanShape(diagnostics));
+        Assert.AreEqual(BlockOrigin.ProducedByScan, reopened.Status.Block?.Origin);
+    }
+
+    [TestMethod]
     [DataRow(true, DisplayName = "IncludeFreed")]
     public async Task ChangingAnMftOption_RecordsWrongScanShapeAndColdScans(bool includeFreed)
     {

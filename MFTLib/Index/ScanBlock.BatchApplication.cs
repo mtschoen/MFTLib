@@ -10,9 +10,6 @@ internal sealed partial class ScanBlock
     sealed class BatchApplication(JournalBatch batch)
     {
         public IReadOnlyList<UsnJournalEntry> Entries { get; } = batch.Entries;
-
-        /// <summary>The source's answers for the files the batch reports a hard-link change for.</summary>
-        public IReadOnlyList<FileNameResolution> FileNames { get; } = batch.FileNames;
         public UsnJournalCursor Cursor { get; } = batch.Cursor;
 
         /// <summary>
@@ -78,7 +75,7 @@ internal sealed partial class ScanBlock
         var changes = new List<FileChange>();
         while (true)
         {
-            var mutator = new JournalMutator(new BlockWriter(rootBlock.Block), batch.FileNames);
+            var mutator = new JournalMutator(new BlockWriter(rootBlock.Block));
             var result = mutator.ApplyUntilRefusal(rootBlock, batch.Entries, batch.NextIndex, batch.Cursor);
             changes.AddRange(result.Changes);
             if (result.SkippedLinkChanges > 0)

@@ -230,6 +230,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
             {
                 Slice = (IntPtr)slice,
                 Extensions = (IntPtr)extensions,
+                Links = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int>)&RejectUnexpectedLinks,
                 Context = GCHandle.ToIntPtr(context)
             };
             var sinkAddress = (IntPtr)(&sink);
@@ -273,6 +274,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
             {
                 Slice = (IntPtr)slice,
                 Extensions = (IntPtr)extensions,
+                Links = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int>)&RejectUnexpectedLinks,
                 Context = GCHandle.ToIntPtr(context)
             };
 
@@ -310,6 +312,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
             {
                 Slice = (IntPtr)slice,
                 Extensions = (IntPtr)extensions,
+                Links = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int>)&RejectUnexpectedLinks,
                 Context = GCHandle.ToIntPtr(context)
             };
 
@@ -337,6 +340,10 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
         Assert.AreEqual(8, (int)Marshal.OffsetOf<MftExtensionDataSize>(nameof(MftExtensionDataSize.Size)));
         Assert.AreEqual(16, (int)Marshal.OffsetOf<MftExtensionDataSize>(nameof(MftExtensionDataSize.BaseSequenceNumber)));
     }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    static int RejectUnexpectedLinks(IntPtr context, byte* links, ulong count, uint stride, ushort* strings,
+        ulong units) => 1;
 
     string WriteSynthetic(ulong recordCount)
     {

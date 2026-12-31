@@ -156,21 +156,6 @@ struct LinkName {
 };
 LinkName LinkOf(const FILE_NAME& name);
 
-// The order that decides which link names a file whose base record holds no name: the lowest parent file reference,
-// then the lowest name by UTF-16 unit. It depends on the links alone, never on the extension records that hold them,
-// so a scan and a caller that has only the links from NTFS pick the same one.
-bool PrecedesLink(const LinkName& left, const LinkName& right);
-
-// What a fixed-up record's own attributes say about its name, by the rule the scan applies (mft.records.cpp): of the
-// $FILE_NAMEs that are not DOS-only, a base record's first and an extension record's first in PrecedesLink order, null
-// when it holds none, and whether it carries an $ATTRIBUTE_LIST. readable is false when a $STANDARD_INFORMATION, a
-// $FILE_NAME or the attribute chain is malformed.
-struct RecordName {
-    const FILE_NAME* name = nullptr;
-    bool attributeListPresent = false;
-    bool readable = false;
-};
-RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize);
 }  // namespace detail
 }  // namespace mftlib::ntfs
 
@@ -246,8 +231,7 @@ struct FileNameFacts {
     uint16_t nameLength = 0;
 };
 
-// A non-DOS $FILE_NAME that an in-use extension record carries for its base: the first in PrecedesLink
-// order, or every one when the scan emits every name. NTFS moves a base's names into extension records
+// A non-DOS $FILE_NAME for a base. NTFS moves a base's names into extension records
 // when the base fills up, so the base may hold none of its own. The name is copied into a name pool
 // because the record buffer is reused by the next read: nameOffset counts units in the pool that holds
 // this entry, and facts.name is unused.
@@ -256,7 +240,7 @@ struct ExtensionName {
     uint64_t nameOffset = 0;
     FileNameFacts facts{};
     uint16_t baseSequenceNumber = 0;
-    // Every-name scans only: a row or link already carries this name, so no link is made for it. A base
+    // A row or link already carries this name, so no link is made for it. A base
     // record that has an $ATTRIBUTE_LIST adds its own names so marked, in case an extension record read at
     // another moment repeats one.
     bool delivered = false;
@@ -279,7 +263,7 @@ struct SliceResult {
     std::vector<NamelessBase> namelessBases;
     // The name pool of this worker's extensionNames. Only the worker that owns the slice appends to it.
     std::vector<WCHAR> extensionNameUnits;
-    // Every-name scans only: the further names of this slice's base records, and their strings.
+    // The further names of this slice's base records, and their strings.
     std::vector<MftCompactLink> links;
     std::vector<uint16_t> linkStrings;
     // Allocated records this worker passed over because their fixup was invalid.
@@ -303,6 +287,7 @@ struct SliceResult {
 
 // Growable compact output bookkeeping.
 struct CompactOutput {
+    SliceResult additionalRows;
     MftCompactEntry* entries = nullptr;
     uint64_t entryCount = 0;
     uint64_t entryCapacity = 0;
@@ -327,17 +312,14 @@ struct ScanContext {
     uint32_t recordSize = 0;
     const MftParseControl* control = nullptr;
     bool rejectInvalidFixup = false;
-    // Every non-DOS name of a file is kept, not one: see MftParseSink::links.
-    bool everyName = false;
 };
 
 bool AppendSlice(CompactOutput& output, const SliceResult& slice, MftMessageChar* errorMessage);
 // Keeps what a slice's extension records said about their bases, for the fix-ups after the last chunk.
 void KeepExtensionFacts(CompactOutput& output, const SliceResult& slice);
 // The rows of the nameless bases an in-use extension of the same base sequence names, in record order.
-// Of several naming extensions the one whose name is first in PrecedesLink order wins. An every-name scan
-// also leaves output.extensionNames ordered by record, sequence and link, and marks the names it gave rows.
-SliceResult NameBasesFromExtensions(CompactOutput& output, bool everyName);
+// The first name in record order gets the record row. Equal names are adjacent for link delivery.
+SliceResult NameBasesFromExtensions(CompactOutput& output);
 // Hands the extension names no row carries to sink->links in bounded batches, each link once. Needs the
 // order NameBasesFromExtensions left. False when the sink or the caller's cancellation stopped the parse.
 bool DeliverExtensionLinks(const CompactOutput& output, const MftParseSink& sink, const MftParseControl* control);

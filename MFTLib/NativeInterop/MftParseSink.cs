@@ -4,8 +4,7 @@ namespace MFTLib.NativeInterop;
 
 /// <summary>
 ///     The native <c>MftParseSink</c> a streaming parse delivers to: the slice, extension and link functions and the
-///     context each receives. A zero <see cref="Links" /> asks for one name per file; a link function asks for every
-///     name. The caller keeps it in place for the whole parse call.
+///     context each receives. All three functions are required for the whole parse call.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 struct MftParseSink

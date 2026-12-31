@@ -14,14 +14,17 @@ sealed partial class MountedMftFake
     /// <summary>The file reference and buffer size of every link query, in call order.</summary>
     internal List<(ulong FileReference, uint BufferBytes)> LinkQueries { get; } = [];
 
-    /// <summary>Runs before a link query is answered; a test changes the volume here, after the base record was read.</summary>
-    internal Action<MountedMftFake>? BeforeLinkQuery { get; init; }
+    internal long LastUsn { get; init; } = 1111;
+
+    internal byte[]? LayoutAnswer { get; init; }
 
     /// <summary>The error every link query fails with; zero answers it.</summary>
     internal uint LinkQueryError { get; init; }
 
     /// <summary>The smallest buffer a link query is answered into, as for a file with that much to say.</summary>
     internal uint LinkBufferBytesNeeded { get; init; }
+
+    internal uint ShortBufferError { get; init; } = 122;
 
     /// <summary>Corrupts the answer of a link query before it is returned; the result is the length it reports.</summary>
     internal Func<byte[], int>? CorruptLinkAnswer { get; init; }
@@ -31,13 +34,12 @@ sealed partial class MountedMftFake
         const uint handleEndOfFile = 38;
         const uint insufficientBuffer = 122;
         const uint invalidParameter = 87;
-        const int restartAndNames = 3;
+        const int restartNamesAndExtraInfo = 0x13;
         const int filterByFileReference = 2;
         returned = 0;
-        BeforeLinkQuery?.Invoke(this);
         var reference = (ulong)Marshal.ReadInt64(input, 16);
         LinkQueries.Add((reference, outputSize));
-        if (Marshal.ReadInt32(input) != 1 || Marshal.ReadInt32(input, 4) != restartAndNames ||
+        if (Marshal.ReadInt32(input) != 1 || Marshal.ReadInt32(input, 4) != restartNamesAndExtraInfo ||
             Marshal.ReadInt32(input, 8) != filterByFileReference || (ulong)Marshal.ReadInt64(input, 24) != reference)
         {
             return invalidParameter;
@@ -50,7 +52,13 @@ sealed partial class MountedMftFake
 
         if (outputSize < LinkBufferBytesNeeded)
         {
-            return insufficientBuffer;
+            // ERROR_MORE_DATA can leave an incomplete file entry in the supplied buffer.
+            if (ShortBufferError == 234)
+            {
+                Marshal.WriteInt32(output, 1);
+                returned = LayoutHeaderBytes;
+            }
+            return ShortBufferError;
         }
 
         var number = (long)(reference & 0xFFFFFFFFFFFF);
@@ -59,7 +67,11 @@ sealed partial class MountedMftFake
             return handleEndOfFile;
         }
 
-        var answer = LayoutOf(number);
+        var answer = LayoutAnswer ?? LayoutOf(number);
+        if (answer.Length > outputSize)
+        {
+            return insufficientBuffer;
+        }
         var length = CorruptLinkAnswer?.Invoke(answer) ?? answer.Length;
         Marshal.Copy(answer, 0, output, answer.Length);
         returned = (uint)length;
@@ -95,7 +107,10 @@ sealed partial class MountedMftFake
         BinaryPrimitives.WriteInt32LittleEndian(file, 1);
         BinaryPrimitives.WriteUInt64LittleEndian(file[16..], reference);
         BinaryPrimitives.WriteInt32LittleEndian(file[24..], entries.Length == 0 ? 0 : LayoutFileBytes);
-        return [.. header, .. names];
+        BinaryPrimitives.WriteInt32LittleEndian(file[32..], LayoutFileBytes + names.Count);
+        var extra = new byte[64];
+        BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(48), LastUsn);
+        return [.. header, .. names, .. extra];
     }
 
     ulong BaseReferenceOf(int record) =>

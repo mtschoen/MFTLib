@@ -9,7 +9,8 @@ namespace MFTLib;
 ///     those are applied. A name is kept only for a row in use under the same sequence number: an extension record can
 ///     outlive the file it was written for, and a freed row keeps one name.
 /// </summary>
-sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpRecordValidation? dumpValidation)
+sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpRecordValidation? dumpValidation,
+    ScanWindow? window, ISourceOperationReporter? operation, CancellationToken cancellationToken)
     : IDisposable
 {
     const string StringOutsidePoolMessage = "Native MFT link string offset is outside its pool";
@@ -39,7 +40,8 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
         _sizesApplied = true;
         foreach (var slice in _held)
         {
-            if (Write(slice))
+            operation?.Processing(MftBlockRowWriter.WriteStep);
+            if (Write(slice, fromExtension: false))
             {
                 return true;
             }
@@ -52,7 +54,7 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
     /// <summary>Hands one slice's links to the sink.</summary>
     /// <returns>True when the name regions need a larger block, so the scan stops.</returns>
     /// <exception cref="InvalidDataException">A dump check failed, or a link's name lies outside its pool.</exception>
-    internal unsafe bool Write(MftParsedSlice slice)
+    internal unsafe bool Write(MftParsedSlice slice, bool fromExtension)
     {
         using var access = writer.Block.TakeAccess();
         var poolUnits = (ulong)slice.StringUnits;
@@ -61,6 +63,7 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
         {
             for (var index = 0; index < slice.LinkCount; index++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var link = new MftPackedLink(table + (index * (int)MFTLibNative.NativeCompactLinkSize));
                 var stringOffset = link.StringOffset;
                 var stringLength = link.StringLength;
@@ -74,8 +77,13 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
                     continue;
                 }
 
+                if (fromExtension)
+                {
+                    window?.NoteExtension((uint)link.RecordNumber);
+                }
                 dumpValidation?.CheckParent(link.ParentRecordNumber);
-                if (link.ParentRecordNumber > uint.MaxValue || stringLength == 0)
+                if (link.ParentRecordNumber >= writer.Block.RowCount || stringLength == 0 ||
+                    writer.Block.RowAt((uint)link.ParentRecordNumber) is not { IsLive: true, IsDirectory: true })
                 {
                     SkippedCount++;
                     continue;
@@ -120,9 +128,9 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
             return false;
         }
 
-        ref var row = ref block.Rows[(int)recordNumber];
+        ref var row = ref block.RowAt((uint)recordNumber);
         var flags = FileRow.DescriptorFlags(FileRow.ReadDescriptorWord(in row));
         return (flags & (RowFlags.InUse | RowFlags.Tombstone)) == RowFlags.InUse &&
-               block.SequenceNumbers[(int)recordNumber] == sequenceNumber;
+               block.FileSequenceAt((uint)recordNumber) == sequenceNumber;
     }
 }

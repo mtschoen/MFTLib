@@ -45,8 +45,6 @@ sealed class ScriptedWatchBrokerHarness : IAsyncDisposable
                 JournalRead = seams.ReadJournal ?? ((_, since, _) => ([], since)),
                 JournalWatch = seams.WatchJournal ?? ((volume, since, operation, token) =>
                     Watch(volume.Letter).RunAsync(since, operation, token)),
-                FileNameRead = seams.ReadFileNames ?? ScriptedVolumeAccess.UnsupportedFileNameRead,
-                FileNameLookup = seams.OpenFileNameLookup,
                 VolumeInformation = _ => new NtfsVolumeInformation(1024 * 100, 1024)
             },
             seams.HostClock ?? new FakeTimeProvider(),
@@ -145,18 +143,6 @@ sealed record ScriptedBrokerSeams
     public Func<VolumeKey, UsnJournalCursor, ISourceOperationReporter, CancellationToken,
         IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)>>? WatchJournal
     { get; init; }
-
-    /// <summary>
-    ///     The host's file name lookup for a batch's hard-link changes, answering as the native record reader does; the
-    ///     default throws, so every such file reads as unresolved.
-    /// </summary>
-    public Action<VolumeKey, ReadOnlyMemory<MftRecordReadRequest>, MftRecordReadSink, CancellationToken>? ReadFileNames
-    {
-        get;
-        init;
-    }
-
-    public Func<VolumeKey, CancellationToken, IFileNameLookup>? OpenFileNameLookup { get; init; }
 
     /// <summary>The host's clock; null reads the system clock.</summary>
     public TimeProvider? HostClock { get; init; }

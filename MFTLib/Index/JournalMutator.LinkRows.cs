@@ -3,7 +3,7 @@ namespace MFTLib.Index;
 /// <summary>
 ///     The rules of a file with several rows, one per hard link (<c>docs/index-format.md</c>, "Journal rules for link
 ///     rows"). A file whose record row has no <see cref="RowFlags.HasOtherLinks" /> flag never reaches them, except with
-///     a hard-link record of a block that <see cref="BlockHeader.HoldsEveryName" />. Names are compared exactly, because
+///     a hard-link record. Names are compared exactly, because
 ///     NTFS records the stored spelling whatever spelling the caller used.
 ///     <para>
 ///         Applying a name change twice is not harmless here, so each one first stores its own journal position: a replay
@@ -50,7 +50,7 @@ sealed partial class JournalMutator
             var removal = DeleteRows(batch, entry, recordNumber, includeRecordRow: false);
             return removal.Refusal != WriteRefusal.None
                 ? removal
-                : ApplyCreate(batch.RootBlock, entry, recordNumber, entry.FileName, entry.ParentRecordNumber);
+                : ApplyCreate(batch.RootBlock, entry, recordNumber);
         }
 
         if (isOtherFile || !TryFindRowToCopy(recordNumber, out var source))

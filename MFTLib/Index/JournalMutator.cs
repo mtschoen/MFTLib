@@ -33,23 +33,16 @@ sealed partial class JournalMutator
     internal delegate bool DeletePendingRenameDetector(BlockFile block, ulong newParentRecordNumber, string newName);
 
     readonly DeletePendingRenameDetector _isDeletePendingRename;
-    readonly bool _holdsEveryName;
 
     /// <summary>A mutator of the block <paramref name="writer" /> writes.</summary>
     /// <param name="writer">The writer of the block this mutator applies batches to.</param>
-    /// <param name="fileNames">
-    ///     The source's re-read of each file the batch reports a hard-link change for; a link change of a file it does
-    ///     not answer for is applied as unreadable.
-    /// </param>
     /// <param name="isDeletePendingRename">Recognizes a rename into <c>\$Extend\$Deleted</c>; null is the NTFS default.</param>
-    public JournalMutator(BlockWriter writer, IReadOnlyList<FileNameResolution>? fileNames = null,
+    public JournalMutator(BlockWriter writer,
         DeletePendingRenameDetector? isDeletePendingRename = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         Writer = writer;
-        _holdsEveryName = writer.Block.Header.HoldsEveryName;
         _isDeletePendingRename = isDeletePendingRename ?? ExtendDeletedTarget.Matches;
-        RememberFileNames(fileNames);
     }
 
     public BlockWriter Writer { get; }
@@ -211,14 +204,12 @@ sealed partial class JournalMutator
 
         if ((meaningful & UsnReason.HardLinkChange) != 0)
         {
-            return _holdsEveryName
-                ? ApplyToLinkedFile(batch, entry, rowIndex, classification, meaningful)
-                : ApplyLinkChange(batch, entry, rowIndex, classification);
+            return ApplyToLinkedFile(batch, entry, rowIndex, classification, meaningful);
         }
 
         if ((classification & UsnReason.FileCreate) != 0)
         {
-            return ApplyCreate(rootBlock, entry, rowIndex, entry.FileName, entry.ParentRecordNumber);
+            return ApplyCreate(rootBlock, entry, rowIndex);
         }
 
         if ((classification & UsnReason.RenameNewName) != 0)
@@ -291,7 +282,7 @@ sealed partial class JournalMutator
                 entry.TimestampUtc));
         }
 
-        return ApplyRename(rootBlock, entry, rowIndex, classification, entry.FileName, entry.ParentRecordNumber);
+        return ApplyRename(rootBlock, entry, rowIndex, classification);
     }
 
     /// <summary>
@@ -304,16 +295,16 @@ sealed partial class JournalMutator
         return Writer.UpdateRowMetadata(rowIndex, (uint)entry.FileAttributes, RowFreshness.Unchanged);
     }
 
-    ApplyOutcome ApplyCreate(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex, string name,
-        ulong parentRecordNumber)
+    ApplyOutcome ApplyCreate(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex)
     {
+        var parentRecordNumber = entry.ParentRecordNumber;
         if (parentRecordNumber > uint.MaxValue)
         {
             return ApplyOutcome.Refused(WriteRefusal.Slots, growable: false);
         }
 
         var columns = BuildColumns(entry, (uint)parentRecordNumber);
-        var refusal = Writer.TryWriteRow(rowIndex, name, in columns);
+        var refusal = Writer.TryWriteRow(rowIndex, entry.FileName, in columns);
         if (refusal != WriteRefusal.None)
         {
             return ApplyOutcome.Refused(refusal);
@@ -325,10 +316,10 @@ sealed partial class JournalMutator
             IndexNavigation.BuildChangeSite(Written(rootBlock), rowIndex), entry.TimestampUtc));
     }
 
-    /// <summary>Moves the row to <paramref name="name" /> under <paramref name="parentRecordNumber" />.</summary>
-    ApplyOutcome ApplyRename(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex,
-        UsnReason classification, string name, ulong parentRecordNumber)
+    ApplyOutcome ApplyRename(RootBlock rootBlock, UsnJournalEntry entry, uint rowIndex, UsnReason classification)
     {
+        var parentRecordNumber = entry.ParentRecordNumber;
+        var name = entry.FileName;
         if (parentRecordNumber > uint.MaxValue)
         {
             return ApplyOutcome.Refused(WriteRefusal.Slots, growable: false);

@@ -30,6 +30,8 @@ nonzero; read the report for the verdict.
 
 ## What it compares
 
+Both passes list one row per non-DOS name, including each hard link in its own directory.
+
 1. MFTLib pass: the tool opens a `CacheMode.Disabled`, `MftOnly` index of the volume and reads every live row's path,
    directory flag, size (when known), record number and last-write time (when known).
 2. Walk pass: a recursive listing through `FileSystemEnumerable` from the index's root directory, with
@@ -62,7 +64,7 @@ examples.
 | --- | --- | --- |
 | `matched` | agreement | Both passes list the path with the same kind and size. |
 | `ntfs-metafile` | explained | MFT records 0 to 15 (the metafiles and the root directory itself) and everything under `$Extend`; directory listings never show them. |
-| `hard-link-alias` | explained | A walk-only path whose open file has more than one link and whose record another walked path for that MFTLib row also restats to: a row stores one link of its file. |
+| `hard-link-alias` | explained | A walk-only path whose open file has more than one link and whose record another walked path for that MFTLib row also restats to. This diagnostic deserves investigation even when the file identity agrees. |
 | `reparse-point-not-descended` | explained | A reparse-point directory the walk listed but did not enter (coverage obstacle; the directory path itself is still compared). |
 | `under-reparse-point` | explained | An MFTLib-only row below such a directory. |
 | `inaccessible-directory` | explained | A child directory the walk could not list, with the error; its contents are unverified (coverage obstacle; the directory path itself is still compared). |

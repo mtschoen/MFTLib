@@ -98,7 +98,7 @@
     <ClCompile Include="mft\mft.inline_content.cpp">
       <Filter>Source Files\mft</Filter>
     </ClCompile>
-    <ClCompile Include="mft\mft.inline_records.cpp">
+    <ClCompile Include="mft\mft.file_layout.cpp">
       <Filter>Source Files\mft</Filter>
     <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>
     <ClCompile Include="mft\mft.inline_volume.cpp">

@@ -23,7 +23,7 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
 
         public UsnJournalCursor QueryCursor(VolumeKey volume) => new(7, 4096);
 
-        public IMftSliceSource OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
+        public IVolumeScan OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
             BlockWriteReporting reporting, MftScanOptions scanOptions, ulong expectedVolumeSerial,
             CancellationToken cancellationToken) =>
             Live.OpenVolumeScan(volume, parseThreads, reporting, scanOptions, expectedVolumeSerial, cancellationToken);
@@ -41,9 +41,6 @@ public sealed partial class LiveVolumeAccessIncludeFreedTests
         public void ReadInlineContent(VolumeKey volume, ulong volumeSerial,
             ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink, CancellationToken cancellationToken) =>
             Live.ReadInlineContent(volume, volumeSerial, requests, sink, cancellationToken);
-
-        public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken) =>
-            throw new AssertFailedException("These tests watch no journal.");
 
         public UsnJournalGrowthResult GrowUsnJournal(VolumeKey volume, long maximumSize, long allocationDelta,
             bool allowAboveMaximumRecommendedSize) =>

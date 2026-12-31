@@ -54,7 +54,7 @@ sealed class MftDumpBlockProducer
             var plan = new MftBlockProducerPipeline.WritePlan(input.VolumeInformation,
                 new BlockStamp(default, _timeProvider), new MftScanOptions());
             var result = MftBlockProducerPipeline.Write(request, plan,
-                () => input.OpenSliceStream(progress, allowance, cancellationToken, plan.ScanOptions), blockProgress,
+                () => input.OpenSliceStream(progress, allowance, cancellationToken), blockProgress,
                 cancellationToken);
             // The block keeps the file it was parsed from open for its inline content reads and closes it on release.
             result.Block.DumpContentReader = new DumpInlineContentReader(input);

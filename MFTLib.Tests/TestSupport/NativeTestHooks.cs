@@ -101,7 +101,7 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "SetMountedValidDataLengthSource", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetMountedValidDataLengthSource(MountedValidDataLengthSource? source);
 
-    // Answers each control code a file record reader issues in place of the volume, returning zero or the error the call
+    // Answers the scan's file layout query in place of the volume, returning zero or the error the call
     // fails with; null (or NativeResetTestState) disarms. MountedMftFake owns the arming and keeps the delegate alive.
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate uint FileRecordControlSource(uint controlCode, IntPtr input, uint inputSize, IntPtr output,

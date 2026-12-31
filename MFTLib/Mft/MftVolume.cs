@@ -40,6 +40,10 @@ sealed class MftVolume : IDisposable
 
     readonly uint _bufferSizeRecords;
     readonly SafeFileHandle _volumeHandle;
+    MftFileLayout? _layout;
+
+    internal FileLayoutResult QueryLinks(ulong reference, CancellationToken cancellationToken) =>
+        (_layout ??= new MftFileLayout(_volumeHandle)).Query(reference, cancellationToken);
     bool _disposed;
 
     internal UsnJournalVolume Journal { get; }
@@ -151,7 +155,7 @@ sealed class MftVolume : IDisposable
     /// </summary>
     /// <param name="progress">Receives native parse progress on the parse thread, under the contract of <see cref="ReadRecordBatches" />.</param>
     /// <param name="parseThreads">The thread count the parse reads at every chunk; null uses every processor.</param>
-    /// <param name="options">Whether the parse also streams the base records NTFS has freed, and every name of a file.</param>
+    /// <param name="options">Whether the parse also streams the base records NTFS has freed.</param>
     /// <param name="cancellationToken">Stops the native parse between chunks and between 4096-record sub-slices.</param>
     internal MftSliceStream OpenSliceStream(IProgress<MftScanProgress>? progress, ParseThreadAllowance? parseThreads,
         MftScanOptions options, CancellationToken cancellationToken)
@@ -161,8 +165,7 @@ sealed class MftVolume : IDisposable
         return new MftSliceStream(
             new MftStreamingParse((control, callback, sink) => MFTLibNative.Hooks._parseMftRecordsStreaming(
                 _volumeHandle, includeFreed, _bufferSizeRecords, control, callback, sink), "ParseMftRecordsStreaming"),
-            progress, parseThreads, this, MftRowValidation.None, cancellationToken)
-        { EveryName = options.LinkRowSink is not null };
+            progress, parseThreads, this, MftRowValidation.None, cancellationToken);
     }
 
     /// <summary>
@@ -175,19 +178,6 @@ sealed class MftVolume : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return NativeMftRecordReader.Open(_volumeHandle);
-    }
-
-    /// <summary>
-    ///     Opens a native reader that asks the mounted file system for each MFT record instead of reading the volume.
-    ///     The reader borrows the volume handle, so the caller disposes it before this volume.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">This volume has been disposed.</exception>
-    /// <exception cref="IOException">The volume is not a mounted NTFS volume; the message says why.</exception>
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal NativeMftRecordReader OpenMountedRecordReader()
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return NativeMftRecordReader.OpenMounted(_volumeHandle);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

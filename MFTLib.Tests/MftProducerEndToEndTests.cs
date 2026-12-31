@@ -38,6 +38,68 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
     public void Dispose() => Cleanup();
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task PersistentBrokerScan_FirstWatchBatchCommitsBootMarkAndCloseClearsIt()
+    {
+        var token = TestContext.CancellationToken;
+        var clock = new FakeTimeProvider();
+        var watch = new ScriptedHostWatch(token);
+        var host = BrokerHostFactory.Create(new()
+        {
+            QueryCursor = _ => ArmedCursor,
+            ScanVolume = (_, _, _, _, _, _) => Records(),
+            WatchVolume = (_, since, operation, stop) => watch.RunAsync(since, operation, stop),
+            TimeProvider = clock
+        });
+        var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = clock }, null);
+        var (client, server) = pipes.CreatePair(InMemoryBrokerPipes.ControlPipeName);
+        var serving = host.ServeAsync(server, pipes.ConnectAsync, new RealBlockSectionWriter(clock), token);
+        try
+        {
+            await using var process = new BrokerProcess(client, pipes, BrokerProcess.CreateRealVolumeBlockSection, clock);
+            var options = new FileIndexOptions
+            {
+                MftSource = new BrokerMftBlockProducer(Connect(process)).CreateIndexSource(),
+                CacheMode = CacheMode.Persistent,
+                CacheDirectory = At("cache")
+            }.WithSyntheticRoot(SyntheticRoot.Create(new VolumeKey('C'), _rootDirectory, 123));
+            await using (var index = await FileIndex.OpenAsync(options, token))
+            {
+                AssertReady(index);
+                Assert.AreEqual(BlockOrigin.ProducedByScan, index.Status.Block!.Origin);
+                var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                index.Changed += change =>
+                {
+                    if (change.Name == "added.txt")
+                    {
+                        applied.TrySetResult();
+                    }
+                };
+                index.OnWatchFault(fault => applied.TrySetException(fault.Exception));
+                Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StartWatchingAsync(token)).Outcome);
+                var run = await watch.RunAsync(1);
+                run.Push([JournalEntry(20, "added.txt", UsnReason.HardLinkChange | UsnReason.Close, 12400)],
+                    AdvancedCursor.NextUsn);
+                await applied.Task.WaitAsync(token);
+                Assert.AreEqual(BootIdentity.Current, index.CurrentBlock!.Block.Header.OpenBootIdentity);
+                Assert.AreEqual(RootOperationOutcome.Succeeded, (await index.StopWatchingAsync(token)).Outcome);
+            }
+            await using var reopened = await FileIndex.OpenAsync(options with { CacheMode = CacheMode.ExistingOnly }, token);
+            Assert.AreEqual(BlockOrigin.WarmStartedFromCache, reopened.Status.Block?.Origin);
+            Assert.AreEqual(0UL, reopened.CurrentBlock!.Block.Header.OpenBootIdentity);
+            Assert.AreEqual(20UL, reopened.Find(At("documents", "added.txt"), token)!.Value.RecordKey.RecordNumber);
+        }
+        finally
+        {
+            watch.ReleaseAll();
+            pipes.CloseHostEnds();
+            await serving.WaitAsync(token);
+        }
+    }
+
+    [TestMethod]
     public async Task OpenAsync_AdoptsBrokerBlockAndAppliesCatchUpAtRecordNumbers()
     {
         await using var broker = new InProcessBroker(BrokerHostFactory.Create(new()

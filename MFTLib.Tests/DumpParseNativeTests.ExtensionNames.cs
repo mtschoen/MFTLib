@@ -67,12 +67,36 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
-    [DataRow(20, 5, "Second", DisplayName = "FirstNameInTheLowerExtension")]
-    [DataRow(28, 5, "Second", DisplayName = "FirstNameInTheHigherExtension")]
-    [DataRow(20, 6, ExtensionNameFixture.DirectoryName, DisplayName = "FirstNameInALaterDirectory")]
+    [DataRow("resident")]
+    [DataRow("nonresident")]
+    [DataRow("malformed-entry")]
     [TestCategory("DumpFile")]
-    public void Parse_SeveralExtensionNames_TakeTheLowestParentThenTheLowestName(int secondExtensionRecordNumber,
-        int secondParent, string expectedName)
+    public void Parse_BaseAndExtensionNames_UseTheReverseReferenceRegardlessOfListStorage(string storage)
+    {
+        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, ExtensionNameFixture.Build(
+            new ExtensionNameFixture.Options
+            {
+                File = true,
+                BaseOwnName = "base.txt",
+                ListsExtensions = true,
+                NonresidentList = storage == "nonresident",
+                RawAttributeList = storage == "malformed-entry" ? ExtensionNameFixture.ListEntry(0x30, 1, 24) : null,
+                SecondExtensionRecordNumber = 25,
+                SecondExtensionNamespace = 2
+            }));
+        var rows = DirectParse.ParseFile(path, out _, 8);
+        Assert.AreSequenceEqual(["base.txt", ExtensionNameFixture.DirectoryName],
+            rows.Where(row => row.RecordNumber == ExtensionNameFixture.BaseRecordNumber)
+                .Select(row => row.FileName).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(20, 5)]
+    [DataRow(28, 5)]
+    [DataRow(20, 6)]
+    [TestCategory("DumpFile")]
+    public void Parse_SeveralExtensionNames_ReturnsBothParentsAndNames(int secondExtensionRecordNumber,
+        int secondParent)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, ExtensionNameFixture.Build(
             new ExtensionNameFixture.Options
@@ -84,13 +108,14 @@ public partial class DumpParseNativeTests
 
         var records = DirectParse.ParseFile(path, out _, 8);
 
-        Assert.AreEqual(expectedName,
-            records.Single(record => record.RecordNumber == ExtensionNameFixture.BaseRecordNumber).FileName);
+        Assert.AreSequenceEqual([(5UL, ExtensionNameFixture.DirectoryName), ((ulong)secondParent, "Second")],
+            records.Where(record => record.RecordNumber == ExtensionNameFixture.BaseRecordNumber)
+                .Select(record => (record.ParentRecordNumber, record.FileName)).ToArray(), SequenceOrder.InAnyOrder);
     }
 
     [TestMethod]
     [TestCategory("DumpFile")]
-    public void Parse_SeveralNamesInOneExtension_TakeTheFirstInLinkOrderAndTheBasesFirstStays()
+    public void Parse_SeveralNamesInOneExtension_ReturnsAllExtensionAndBaseNames()
     {
         var records = MftDumpFixture.StandardRecords();
         records[7] = records[7] with { FurtherNames = [("Earlier.txt", 5)] };
@@ -104,8 +129,11 @@ public partial class DumpParseNativeTests
 
         var rows = DirectParse.ParseFile(path, out _, 8);
 
-        Assert.AreEqual("Spill", rows.Single(row => row.RecordNumber == ExtensionNameFixture.BaseRecordNumber).FileName);
-        Assert.AreEqual("Notes.txt", rows.Single(row => row.RecordNumber == 7).FileName, "a base's own first name wins");
+        Assert.AreSequenceEqual([ExtensionNameFixture.DirectoryName, "Spilled later", "Spill", "Another"],
+            rows.Where(row => row.RecordNumber == ExtensionNameFixture.BaseRecordNumber)
+                .Select(row => row.FileName).ToArray(), SequenceOrder.InAnyOrder);
+        Assert.AreSequenceEqual(["Notes.txt", "Earlier.txt"],
+            rows.Where(row => row.RecordNumber == 7).Select(row => row.FileName).ToArray());
     }
 
     [TestMethod]

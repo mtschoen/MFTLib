@@ -13,7 +13,7 @@ sealed class LiveVolumeAccess : IVolumeAccess
     // allowance and token reach the native parse, so a rebalance takes effect at its next chunk and a closed pipe
     // stops it. The returned source owns the volume. The full serial of the scan handle must equal the one the block
     // records, so the block's header serial proves which volume its rows came from.
-    public IMftSliceSource OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
+    public IVolumeScan OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
         BlockWriteReporting reporting, MftScanOptions scanOptions, ulong expectedVolumeSerial,
         CancellationToken cancellationToken)
     {
@@ -57,33 +57,6 @@ sealed class LiveVolumeAccess : IVolumeAccess
         RequireVolumeSerial(mftVolume, volume, volumeSerial);
         using var reader = mftVolume.OpenMftRecordReader();
         reader.ReadContent(requests.Span, sink, cancellationToken);
-    }
-
-    // No serial is checked: the caller asks about files the same volume's journal just reported.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public IFileNameLookup OpenFileNameLookup(VolumeKey volume, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return new VolumeFileNameLookup(volume);
-    }
-
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    sealed class VolumeFileNameLookup(VolumeKey volume) : IFileNameLookup
-    {
-        readonly MftVolume _volume = MftVolume.Open(volume);
-
-        public void Read(ReadOnlyMemory<MftRecordReadRequest> requests, MftRecordReadSink sink,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            // NTFS answers with its current copy of each record, so one handle stays right for a whole watch. A raw read
-            // would see only what is on disk: the old name of a file just relinked. The record count is a snapshot, so
-            // each batch opens a reader.
-            using var reader = _volume.OpenMountedRecordReader();
-            reader.ReadFileNames(requests.Span, sink, cancellationToken);
-        }
-
-        public void Dispose() => _volume.Dispose();
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

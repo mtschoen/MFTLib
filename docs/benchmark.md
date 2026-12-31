@@ -51,10 +51,10 @@ The `native-parse-timings` block exposes the native-total median as `Median:` in
 `Benchmark.exe index-catch-up --synthetic N [--iterations K]` compares a cold index scan with replay of N
 journal records (1 to 1,000,000; K defaults to 3). Each sample builds a persistent index in an empty temporary
 cache from prepared scan records, then starts the production broker watch with one hard-link record per
-512-record batch (including the last partial batch). Journal and lookup I/O are scripted. The replay timer
+512-record batch (including the last partial batch). Journal I/O is scripted. Each hard-link record adds a name. The replay timer
 ends when the index consumes `CaughtUp`; fixture generation, final cursor and name checks, and cleanup are
 outside the timer. The command reports counts, both medians, and replay records per second. These are
-in-process transport, resolution and apply timings; they do not measure physical NTFS reads or volume-open latency.
+in-process transport and apply timings; they do not measure physical NTFS reads or volume-open latency.
 
 ## Name storage and write transfer
 

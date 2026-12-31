@@ -8,13 +8,9 @@ sealed partial class JournalMutator
     ///     nothing; otherwise the outcome is applied with no change and <paramref name="hydrated" /> says whether a row
     ///     was written.
     /// </summary>
-    ApplyOutcome TryHydrateRow(UsnJournalEntry entry, uint rowIndex, out bool hydrated) =>
-        TryHydrateRow(entry, rowIndex, entry.FileName, entry.ParentRecordNumber, out hydrated);
-
-    /// <summary>As the record's own hydration, with <paramref name="name" /> under <paramref name="parentRecordNumber" />.</summary>
-    ApplyOutcome TryHydrateRow(UsnJournalEntry entry, uint rowIndex, string name, ulong parentRecordNumber,
-        out bool hydrated)
+    ApplyOutcome TryHydrateRow(UsnJournalEntry entry, uint rowIndex, out bool hydrated)
     {
+        var parentRecordNumber = entry.ParentRecordNumber;
         hydrated = false;
         if ((Writer.ReadRowFlags(rowIndex) & RowFlags.InUse) != 0)
         {
@@ -27,7 +23,7 @@ sealed partial class JournalMutator
         }
 
         var columns = BuildColumns(entry, (uint)parentRecordNumber);
-        var refusal = Writer.TryWriteRow(rowIndex, name, in columns);
+        var refusal = Writer.TryWriteRow(rowIndex, entry.FileName, in columns);
         hydrated = refusal == WriteRefusal.None;
         return refusal == WriteRefusal.None ? ApplyOutcome.Applied(null) : ApplyOutcome.Refused(refusal);
     }

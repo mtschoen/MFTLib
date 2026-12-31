@@ -37,13 +37,12 @@ sealed class LinkJournal : IDisposable
     long _nextUsn = 1000;
 
     internal LinkJournal(uint linkCapacity = 64, uint slotCapacity = 64, uint? deltaCapacity = null,
-        uint namePoolCapacity = 1 << 16, bool holdsEveryName = true)
+        uint namePoolCapacity = 1 << 16)
     {
         _path = PathOf(FileName);
         _root = RootOver(BlockFile.Create(TestBlocks.Options(_path, ProducerKind.Mft, slotCapacity,
             namePoolCapacity, nameEntryCapacity: 1024, rootRow: Root, deltaCapacity: deltaCapacity ?? 1024,
-            linkCapacity: linkCapacity) with
-        { HoldsEveryName = holdsEveryName }));
+            linkCapacity: linkCapacity)));
         var folder = new RowColumns(Root, RowFlags.InUse | RowFlags.Directory, 0, 0, Moment.Ticks, 1);
         LinkBlocks.Accept(Writer.TryWriteRow(Root, ".", folder));
         LinkBlocks.Accept(Writer.TryWriteRow(FolderA, "A", folder));

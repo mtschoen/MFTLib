@@ -13,18 +13,9 @@ static class NamedBlockSection
 {
     /// <summary>Creates an initialized block and the lifetime of its published section name.</summary>
     /// <remarks>
-    ///     The returned Lifetime is not an independent resource: it is the very
-    ///     <see cref="MemoryMappedFile" /> instance already passed to
-    ///     <see cref="BlockFile.BuildAndInitialize" /> and stored by the returned
-    ///     <see cref="BlockFile" />, which is an owner-confirmed design rather than an oversight.
-    ///     Disposing the Lifetime early only unpublishes the named section, preventing further
-    ///     opens by name; it does not tear down the mapping, because the Block's own view
-    ///     accessor holds its own reference and Windows keeps a memory-mapped section alive while
-    ///     any view of it remains mapped. The Block also disposes this same
-    ///     <see cref="MemoryMappedFile" /> in its own Dispose, which is safe because a second
-    ///     dispose of an already-disposed safe handle is a no-op. Disposing the Lifetime also closes the block's file
-    ///     handle, so a section another process filled is marked complete
-    ///     (<see cref="BlockFile.CommitAndMarkComplete" />) before the Lifetime goes.
+    ///     The section handle publishes the name. Windows keeps the view mapped after that handle closes.
+    ///     The block owns the enclosing <see cref="MemoryMappedFile" /> until unmapping: disposing it also
+    ///     closes the backing file used to commit the watch's open and clean-close marks.
     /// </remarks>
     [SupportedOSPlatform("windows")]
     public static (BlockFile Block, IDisposable Lifetime) Create(BlockFileCreateOptions options, string sectionName)
@@ -36,7 +27,8 @@ static class NamedBlockSection
             options.NamePoolCapacity, options.LinkCapacity);
         var (owner, view, file) = options.Store.CreateNamedMapping(options.Path, length, options.DeleteOnClose,
             sectionName, options.Diagnostics);
-        return (BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file)), owner);
+        var block = BlockFile.BuildAndInitialize(options, length, new BlockMappingParts(owner, view, file));
+        return (block, owner.SafeMemoryMappedFileHandle);
     }
 
     /// <summary>

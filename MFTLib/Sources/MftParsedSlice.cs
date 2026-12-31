@@ -6,7 +6,7 @@ namespace MFTLib;
 
 /// <summary>
 ///     One parsed slice in the native layout: packed <c>MftCompactEntry</c> rows and the UTF-16 units their string
-///     offsets count from. An every-name scan also delivers slices with no rows that carry packed
+///     offsets count from. A scan also delivers slices with no rows that carry packed
 ///     <c>MftCompactLink</c>s, or the extension data sizes. The arrays are pooled and may be longer than the counts;
 ///     <see cref="Return" /> gives them back once the slice is written.
 /// </summary>

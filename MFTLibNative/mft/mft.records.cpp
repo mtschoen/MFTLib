@@ -33,7 +33,7 @@ struct RecordAttributes {
     int64_t dataSize = 0;
     bool dataPresent = false;
     bool attributeListPresent = false;
-    // Non-DOS $FILE_NAME attributes; counted by every-name scans only.
+    // Non-DOS $FILE_NAME attributes.
     uint32_t nameCount = 0;
 };
 
@@ -110,8 +110,6 @@ DataSizeExtractionResult TryExtractDataSize(const ATTRIBUTE_RECORD_HEADER* attri
     return DataSizeExtractionResult::Present;
 }
 
-// CountNames is a template argument so a one-name scan carries no trace of the count.
-template <bool CountNames>
 bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize, RecordAttributes* recordAttributes) {
     *recordAttributes = {};
     auto* recordPointer = reinterpret_cast<uint8_t*>(record);
@@ -129,13 +127,7 @@ bool ScanRecordAttributes(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSiz
             if (!TryExtractFileName(attribute, &nameAttribute)) {
                 return false;
             }
-            if constexpr (CountNames) {
-                recordAttributes->nameCount += nameAttribute->Flags != kDosOnlyNamespace ? 1 : 0;
-            }
-            if (nameAttribute->Flags != kDosOnlyNamespace &&
-                (recordAttributes->nameAttribute == nullptr ||
-                 (!IsBaseRecord(*record) &&
-                  PrecedesLink(LinkOf(*nameAttribute), LinkOf(*recordAttributes->nameAttribute))))) {
+            if (nameAttribute->Flags != kDosOnlyNamespace && recordAttributes->nameCount++ == 0) {
                 recordAttributes->nameAttribute = nameAttribute;
             }
         } else if (attribute->TypeCode == Data && !recordAttributes->dataPresent) {
@@ -186,15 +178,13 @@ void NoteUndecodable(const FILE_RECORD_SEGMENT_HEADER* recordHeader, SliceResult
     slice->undecodableRecords += (recordHeader->Flags & kRecordInUse) != 0 ? 1 : 0;
 }
 
-// Keep what an in-use extension record says about its base: an unnamed $DATA size and a non-DOS name,
-// or every non-DOS name.
-template <bool EveryName>
+// Keep every non-DOS name and the unnamed data size of an allocated extension.
 void KeepExtensionRecord(PFILE_RECORD_SEGMENT_HEADER recordHeader, const ScanContext& scan, SliceResult* slice) {
     RecordAttributes attributes{};
     if ((recordHeader->Flags & kRecordInUse) == 0) {
         return;
     }
-    if (!ScanRecordAttributes<EveryName>(recordHeader, scan.recordSize, &attributes)) {
+    if (!ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
         NoteUndecodable(recordHeader, slice);
         return;
     }
@@ -203,20 +193,14 @@ void KeepExtensionRecord(PFILE_RECORD_SEGMENT_HEADER recordHeader, const ScanCon
     if (attributes.dataPresent) {
         slice->extensionDataSizes.push_back({baseReference, baseSequence, attributes.dataSize});
     }
-    if constexpr (EveryName) {
-        ForEachLinkName(recordHeader, scan.recordSize, [&](const FILE_NAME* nameAttribute) {
-            KeepExtensionName(*slice, {baseReference, baseSequence}, nameAttribute, false);
-        });
-    } else if (attributes.nameAttribute != nullptr) {
-        KeepExtensionName(*slice, {baseReference, baseSequence}, attributes.nameAttribute, false);
-    }
+    ForEachLinkName(recordHeader, scan.recordSize, [&](const FILE_NAME* nameAttribute) {
+        KeepExtensionName(*slice, {baseReference, baseSequence}, nameAttribute, false);
+    });
 }
 
 // Scan one eligible base record. If it has a validated non-DOS FileName, fill *outEntry and return
 // true; a base whose names all live in extension records is kept in slice->namelessBases instead. A
-// freed base record is eligible only when the scan includes freed rows. An every-name scan also keeps the
-// further names of an in-use base record.
-template <bool EveryName>
+// freed base record is eligible only when the scan includes freed rows.
 bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const ScanContext& scan, ParsedEntry* outEntry,
                         SliceResult* slice) {
     auto* recordHeader = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(recordPointer);
@@ -230,12 +214,12 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
     }
 
     if (!IsBaseRecord(*recordHeader)) {
-        KeepExtensionRecord<EveryName>(recordHeader, scan, slice);
+        KeepExtensionRecord(recordHeader, scan, slice);
         return false;
     }
 
     RecordAttributes attributes{};
-    if (!ScanRecordAttributes<EveryName>(recordHeader, scan.recordSize, &attributes)) {
+    if (!ScanRecordAttributes(recordHeader, scan.recordSize, &attributes)) {
         NoteUndecodable(recordHeader, slice);
         return false;
     }
@@ -247,12 +231,9 @@ bool ScanRecordForEntry(uint8_t* recordPointer, uint64_t recordIndex, const Scan
         return false;
     }
     ApplyFileName(FactsOf(attributes.nameAttribute), attributes.standardInformation.present, outEntry);
-    if constexpr (EveryName) {
-        if ((attributes.nameCount > 1 || attributes.attributeListPresent) &&
-            (recordHeader->Flags & kRecordInUse) != 0) {
-            KeepBaseLinks(recordHeader, scan.recordSize,
-                          {*outEntry, attributes.nameAttribute, attributes.attributeListPresent}, *slice);
-        }
+    if ((attributes.nameCount > 1 || attributes.attributeListPresent) && (recordHeader->Flags & kRecordInUse) != 0) {
+        KeepBaseLinks(recordHeader, scan.recordSize,
+                      {*outEntry, attributes.nameAttribute, attributes.attributeListPresent}, *slice);
     }
     return true;
 }
@@ -306,30 +287,6 @@ LinkName LinkOf(const FILE_NAME& name) {
     link.length = name.FileNameLength;
     return link;
 }
-
-bool PrecedesLink(const LinkName& left, const LinkName& right) {
-    if (left.parentReference != right.parentReference) {
-        return left.parentReference < right.parentReference;
-    }
-    const uint16_t common = left.length < right.length ? left.length : right.length;
-    for (uint16_t i = 0; i < common; ++i) {
-        if (left.name[i] != right.name[i]) {
-            return left.name[i] < right.name[i];
-        }
-    }
-    return left.length < right.length;
-}
-
-RecordName ScanRecordName(PFILE_RECORD_SEGMENT_HEADER record, uint32_t recordSize) {
-    RecordAttributes attributes{};
-    RecordName result;
-    result.readable = ScanRecordAttributes<false>(record, recordSize, &attributes);
-    if (result.readable) {
-        result.name = attributes.nameAttribute;
-        result.attributeListPresent = attributes.attributeListPresent;
-    }
-    return result;
-}
 }  // namespace mftlib::ntfs::detail
 
 void KeepExtensionFacts(CompactOutput& output, const SliceResult& slice) {
@@ -346,21 +303,14 @@ void KeepExtensionFacts(CompactOutput& output, const SliceResult& slice) {
     output.namelessBases.insert(output.namelessBases.end(), slice.namelessBases.begin(), slice.namelessBases.end());
 }
 
-SliceResult NameBasesFromExtensions(CompactOutput& output, const bool everyName) {
+SliceResult NameBasesFromExtensions(CompactOutput& output) {
     SliceResult named;
     auto& names = output.extensionNames;
     auto& bases = output.namelessBases;
     const WCHAR* units = output.extensionNameUnits.data();
-    if (everyName) {
-        SortExtensionNamesByLink(output);
-    }
+    SortExtensionNamesByLink(output);
     if (names.empty() || bases.empty()) {
         return named;
-    }
-    if (!everyName) {
-        std::sort(names.begin(), names.end(), [](const ExtensionName& left, const ExtensionName& right) {
-            return left.baseRecordNumber < right.baseRecordNumber;
-        });
     }
     std::sort(bases.begin(), bases.end(), [](const NamelessBase& left, const NamelessBase& right) {
         return left.entry.recordNumber < right.entry.recordNumber;
@@ -372,7 +322,7 @@ SliceResult NameBasesFromExtensions(CompactOutput& output, const bool everyName)
         ExtensionName* first = nullptr;
         for (; candidate != names.end() && candidate->baseRecordNumber == base.entry.recordNumber; ++candidate) {
             if (candidate->baseSequenceNumber == base.entry.sequenceNumber &&
-                (first == nullptr || PrecedesLink(PooledLinkOf(*candidate, units), PooledLinkOf(*first, units)))) {
+                (first == nullptr || candidate->nameOffset < first->nameOffset)) {
                 first = &*candidate;
             }
         }
@@ -381,6 +331,7 @@ SliceResult NameBasesFromExtensions(CompactOutput& output, const bool everyName)
         }
         first->delivered = true;
         ParsedEntry entry = base.entry;
+        entry.flags |= MFT_ENTRY_FLAG_EXTENSION_NAME;
         FileNameFacts facts = first->facts;
         facts.name = units + first->nameOffset;
         ApplyFileName(facts, base.standardInformationPresent, &entry);
@@ -390,7 +341,7 @@ SliceResult NameBasesFromExtensions(CompactOutput& output, const bool everyName)
 }
 
 bool AppendNamedBases(CompactOutput& output, MftMessageChar* errorMessage) {
-    const SliceResult named = NameBasesFromExtensions(output, false);
+    const SliceResult named = NameBasesFromExtensions(output);
     const uint64_t scannedEntries = output.entryCount;
     if (!AppendSlice(output, named, errorMessage)) {
         return false;
@@ -398,6 +349,33 @@ bool AppendNamedBases(CompactOutput& output, MftMessageChar* errorMessage) {
     std::inplace_merge(output.entries, output.entries + scannedEntries, output.entries + output.entryCount,
                        RecordNumberBefore);
     return true;
+}
+
+// Whole-result callers get the same names as the streaming sink, in record order.
+int32_t CollectLinkRows(void* context, const MftCompactLink* links, uint64_t count, uint32_t, const uint16_t* strings,
+                        uint64_t) {
+    auto& output = *static_cast<CompactOutput*>(context);
+    auto& rows = output.additionalRows;
+    const auto* end = output.entries + output.entryCount;
+    for (uint64_t index = 0; index < count; ++index) {
+        const auto& link = links[index];
+        const auto* first =
+            std::lower_bound(static_cast<const MftCompactEntry*>(output.entries), end, link.recordNumber,
+                             [](const MftCompactEntry& row, uint64_t number) { return row.recordNumber < number; });
+        if (first == end || first->recordNumber != link.recordNumber || first->sequenceNumber != link.sequenceNumber ||
+            (first->flags & kRecordInUse) == 0) {
+            continue;
+        }
+        auto row = *first;
+        row.parentRecordNumber = link.parentRecordNumber;
+        row.parentSequenceNumber = link.parentSequenceNumber;
+        row.stringLength = link.stringLength;
+        row.stringOffset = rows.strings.size();
+        const auto* name = strings + link.stringOffset;
+        rows.strings.insert(rows.strings.end(), name, name + link.stringLength);
+        rows.entries.push_back(row);
+    }
+    return 0;
 }
 
 bool AppendSlice(CompactOutput& output, const SliceResult& slice, MftMessageChar* errorMessage) {
@@ -433,6 +411,25 @@ bool AppendSlice(CompactOutput& output, const SliceResult& slice, MftMessageChar
         output.entries[output.entryCount++] = patched;
     }
 
+    if (!slice.links.empty()) {
+        CollectLinkRows(&output, slice.links.data(), slice.links.size(), sizeof(MftCompactLink),
+                        slice.linkStrings.data(), slice.linkStrings.size());
+    }
+    return true;
+}
+
+bool AppendLinkRows(CompactOutput& output, MftMessageChar* errorMessage) {
+    auto& extra = output.additionalRows;
+    if (extra.entries.empty()) {
+        return true;
+    }
+    const uint64_t original = output.entryCount;
+    std::stable_sort(extra.entries.begin(), extra.entries.end(), RecordNumberBefore);
+    if (!AppendSlice(output, extra, errorMessage)) {
+        return false;
+    }
+    std::inplace_merge(output.entries, output.entries + original, output.entries + output.entryCount,
+                       RecordNumberBefore);
     return true;
 }
 
@@ -444,37 +441,24 @@ void ApplyExtensionDataSizes(CompactOutput& output) {
         auto* entry =
             std::lower_bound(output.entries, end, extension.baseRecordNumber,
                              [](const MftCompactEntry& row, uint64_t number) { return row.recordNumber < number; });
-        if (entry != end && entry->recordNumber == extension.baseRecordNumber &&
-            entry->sequenceNumber == extension.baseSequenceNumber &&
-            (entry->flags & (MFT_ENTRY_FLAG_SIZE_UNKNOWN | kRecordDirectory)) == MFT_ENTRY_FLAG_SIZE_UNKNOWN) {
+        for (; entry != end && entry->recordNumber == extension.baseRecordNumber; ++entry) {
+            if (entry->sequenceNumber != extension.baseSequenceNumber ||
+                (entry->flags & (MFT_ENTRY_FLAG_SIZE_UNKNOWN | kRecordDirectory)) != MFT_ENTRY_FLAG_SIZE_UNKNOWN) {
+                continue;
+            }
             entry->size = extension.size;
             entry->flags &= static_cast<uint16_t>(~MFT_ENTRY_FLAG_SIZE_UNKNOWN);
         }
     }
 }
 
-namespace {
-
-template <bool EveryName>
-void ProcessRecords(uint8_t* buffer, SliceRange range, uint64_t recordBase, SliceResult* slice,
-                    const ScanContext& scan) {
-    for (uint64_t i = range.start; i < range.end; i++) {
-        ParsedEntry entry{};
-        if (ScanRecordForEntry<EveryName>(buffer + (static_cast<size_t>(scan.recordSize) * i), recordBase + i, scan,
-                                          &entry, slice)) {
-            slice->append(entry);
-        }
-    }
-}
-
-}  // namespace
-
 void ProcessRecordSlice(uint8_t* buffer, SliceRange range, uint64_t recordBase, SliceResult* slice,
                         const ScanContext& scan) {
-    // Chosen once per slice, so the record loop of a one-name scan has no every-name branch.
-    if (scan.everyName) {
-        ProcessRecords<true>(buffer, range, recordBase, slice, scan);
-    } else {
-        ProcessRecords<false>(buffer, range, recordBase, slice, scan);
+    for (uint64_t i = range.start; i < range.end; i++) {
+        ParsedEntry entry{};
+        if (ScanRecordForEntry(buffer + (static_cast<size_t>(scan.recordSize) * i), recordBase + i, scan, &entry,
+                               slice)) {
+            slice->append(entry);
+        }
     }
 }
