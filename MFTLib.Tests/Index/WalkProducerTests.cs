@@ -112,6 +112,36 @@ public sealed partial class WalkProducerTests : WalkProducerTestBase
     }
 
     [TestMethod]
+    public async Task Produce_GivesEveryPathOneRowWithOnlyItsInUseAndDirectoryFlags()
+    {
+        var snapshot = Produce(out var block);
+        try
+        {
+            var names = new List<string>();
+            for (uint row = 1; row < block.Header.RowCount; row++)
+            {
+                var name = NamePool.ReadRowName(block, row).ToString();
+                names.Add(name);
+                Assert.AreEqual(Path.HasExtension(name) ? RowFlags.InUse : RowFlags.InUse | RowFlags.Directory,
+                    block.Rows[(int)row].Flags, name);
+                var key = FileEntry.Create(snapshot[0], row).RecordKey;
+                Assert.AreEqual(row, key.RecordNumber);
+                Assert.AreEqual((ushort)0, key.SequenceNumber);
+            }
+
+            Assert.AreSequenceEqual(
+                ["Documents", "Pictures", "Projects", "holiday.jpg", "readme.md", "report.pdf"],
+                [.. names.Order(StringComparer.Ordinal)]);
+            Assert.AreEqual((uint)names.Count + 1, block.Header.LiveRowCount);
+            Assert.AreEqual(3u, block.Header.LiveFileCount);
+        }
+        finally
+        {
+            await snapshot.ReleaseNowAsync();
+        }
+    }
+
+    [TestMethod]
     public async Task Produce_UnreadableRoot_MarksTheRootLastWriteTimeUnknownInsteadOfStampingTheClock()
     {
         var existingRoot = _treeRoot;
