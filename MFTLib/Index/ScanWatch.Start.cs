@@ -81,7 +81,7 @@ internal sealed partial class ScanWatch
 
                 if (Block.WatchableLocked is not { } armedBlock)
                 {
-                    var noBlockFailure = StartWithoutWatchableBlockFailure();
+                    var noBlockFailure = _watchCatchUp.StartWithoutWatchableBlockFailure();
                     if (restart)
                     {
                         WithdrawRestartedWatchLocked(noBlockFailure);
@@ -90,10 +90,9 @@ internal sealed partial class ScanWatch
                     throw noBlockFailure;
                 }
 
-                if (Block.UnresumableReasonLocked is { } because)
+                if (_watchCatchUp.TryRefuseUnresumableBlockLocked(armedBlock) is { } refusal)
                 {
-                    var refusal = UnresumableCheckpointFailure(armedBlock, because);
-                    RecordRefusedStartLocked(refusal);
+                    _watchFailureMessage = refusal.Message;
                     throw refusal;
                 }
 
@@ -207,21 +206,48 @@ internal sealed partial class ScanWatch
 
             var currentRecovery = recovery is not null && _watchRecovery.IsCurrentLocked(recovery) ? recovery : null;
             var instance = new WatchInstance(Context.Root, _nextGeneration++, armedBlock,
-                TakeRestartPendingWaiterLocked(), Context.ClosingToken)
+                _watchCatchUp.TakeRestartPendingWaiterLocked(), Context.ClosingToken)
             {
                 RecoveredFault = currentRecovery?.FailedInstance.Fault
             };
             Current = instance;
-            _refusedStartFault = null;
+            _watchCatchUp.ClearRefusedStartLocked();
             _watchRecovery.RestartRegisteredLocked(currentRecovery);
             _watchFailureMessage = null;
             NoteChangeLocked();
-            return new RegisteredWatchStart(instance, BuildWatchTarget(armedBlock), consumerStart);
+            return new RegisteredWatchStart(instance, _watchCatchUp.BuildWatchTarget(armedBlock), consumerStart);
         }
     }
 
     bool IsRestartStillRequestedLocked(RecoveryTicket? recovery) =>
         _watchRequests.AnyLocked && (recovery is null || _watchRecovery.IsCurrentLocked(recovery));
+
+    void RefuseProvenLiveWatchLossLocked(bool restart)
+    {
+        if (_watchCatchUp.TryRefuseProvenLiveWatchLossLocked(restart, _watchRecovery.IsPendingLocked) is { } failure)
+        {
+            _watchFailureMessage = failure.Message;
+            NoteChangeLocked();
+            throw failure;
+        }
+    }
+
+    /// <summary>
+    ///     A restart whose rescan replaced the block with one that cannot be watched withdraws the
+    ///     watch request, faults any restart-pending wait, and supersedes any retained faulted watch
+    ///     so the root reads <see cref="WatchState.NotStarted" />. The caller holds
+    ///     <see cref="ScanContext.StateLock" />.
+    /// </summary>
+    void WithdrawRestartedWatchLocked(InvalidOperationException failure)
+    {
+        _watchRequests.ClearLocked();
+        _watchCatchUp.ClearRefusedStartLocked();
+        WatchRequests.ClearFaultsLocked(Context.ViewsLocked);
+        _watchCatchUp.FaultRestartPendingWaiterLocked(failure);
+        _ = RetireCurrentLocked();
+
+        _watchFailureMessage = null;
+    }
 
     void AbandonFailedStart(WatchInstance instance, Exception exception,
         RecoveryTicket? recovery, CancellationToken cancellationToken)
@@ -238,7 +264,7 @@ internal sealed partial class ScanWatch
                 }
                 else
                 {
-                    _refusedStartFault = exception;
+                    _watchCatchUp.RecordFailedStartLocked(exception);
                     instance.CatchUp.Fault(exception);
                     _watchFailureMessage = exception.Message;
                     // A stop, a consumer start or disposal that cleared the recovery's ticket also

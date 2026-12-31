@@ -165,8 +165,7 @@ internal sealed partial class ScanWatch
     internal WatchHandoff WithdrawEveryRequestLocked()
     {
         _watchRequests.WithdrawEveryLocked();
-        _refusedStartFault = null;
-        CancelRestartPendingWaiterLocked();
+        _watchCatchUp.WithdrawEveryRequestLocked();
         _watchRecovery.ClearLocked();
         var retired = RetireCurrentLocked();
         var drain = (retired ?? _retiring)?.Drained ?? Task.CompletedTask;

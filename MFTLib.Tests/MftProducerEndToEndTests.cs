@@ -158,7 +158,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
     public async Task BlockSession_ReplacesParkedWatchCursorAndIndexRescanPreservesOldHandles()
     {
         // The watch a root runs is armed from its published block's cursor, not from the cursor
-        // catch-up advanced to (ScanWatch.CheckpointLoss.cs, BuildWatchTarget). A rescan publishes a
+        // catch-up advanced to (WatchCatchUp.cs, BuildWatchTarget). A rescan publishes a
         // block with a fresh armed cursor, and the restarted watch follows it.
         var rearmed = new StrongBox<int>();
         var scanCount = new StrongBox<int>();

@@ -14,7 +14,7 @@ internal sealed partial class ScanWatch
     /// </summary>
     WatchState GetWatchStateLocked()
     {
-        if (_retriedLostCatchUp is not null || _watchRecovery.IsRecoveringLocked)
+        if (_watchCatchUp.IsRetryingLostCatchUpLocked || _watchRecovery.IsRecoveringLocked)
         {
             return WatchState.Recovering;
         }
@@ -24,7 +24,7 @@ internal sealed partial class ScanWatch
             return instance.CatchUp.State;
         }
 
-        if (_refusedStartFault is not null)
+        if (_watchCatchUp.HasRefusedStartLocked)
         {
             return WatchState.Faulted;
         }
@@ -53,13 +53,16 @@ internal sealed partial class ScanWatch
             Version = _watchVersion,
             FailureMessage = _watchFailureMessage,
             ConsecutiveLostCatchUps = Block.ConsecutiveLostCatchUpsLocked,
-            IsRecoveryStopped = IsRecoveryStoppedLocked,
+            IsRecoveryStopped = _watchCatchUp.IsRecoveryStoppedLocked,
             CheckpointLoss = Block.CheckpointLossLocked
         };
     }
 
     public bool HasWatchableBlockLocked() =>
         Context.WatchSourceOrNull is not null && Block.WatchableLocked is not null;
+
+    /// <summary>The task a catch-up wait on the root follows, or null when the root has none.</summary>
+    public Task? GetCatchUpWaitLocked() => _watchCatchUp.GetWaitLocked(Current, _watchRequests.AnyLocked);
 
     bool IsWatchingLocked(IndexView view) => _watchRequests.IsRequestedLocked(view) ||
         (!_watchRequests.AnyLocked && _retiring is not null);

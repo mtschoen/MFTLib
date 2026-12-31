@@ -223,7 +223,7 @@ internal sealed partial class ScanWatch
         JournalCheckpointLoss? loss = null;
         try
         {
-            loss = FindCheckpointLossOfEndedWatch(instance);
+            loss = _watchCatchUp.FindEndedWatchLoss(instance, IsCurrentWatchOverItsBlockLocked);
         }
         finally
         {
@@ -310,6 +310,10 @@ internal sealed partial class ScanWatch
             _watchRecovery.Start(recovery);
         }
     }
+
+    bool IsCurrentWatchOverItsBlockLocked(WatchInstance instance) =>
+        ReferenceEquals(Current, instance) &&
+        ReferenceEquals(Block.WatchableLocked, instance.ArmedBlock);
 
     void PulseWatchPumpStep() => Context.Hooks.WatchPumpStep?.Invoke();
 }

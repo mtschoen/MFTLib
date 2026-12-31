@@ -1,15 +1,17 @@
 # Watch lifetime
 
 Eligible views with one share key attach to one `VolumeScan`; walks and dumps own private scans.
-Three classes of the scan hold the watch. `ScanWatch` runs it: start, pump, stop, catch-up, derived
-state and events. `WatchRequests` records every view's request, the pending starts and the
+Four classes of the scan hold the watch. `ScanWatch` runs it: start, pump, stop, derived
+state and events. `WatchCatchUp` checks and refuses unresumable checkpoints, tracks lost-catch-up
+retries and failed starts without an instance, and resolves catch-up waits between instances.
+`WatchRequests` records every view's request, the pending starts and the
 outstanding faults, and is the only writer of the per-view fault and drain records, which stay on the
 view. `WatchRecovery` runs the automatic recovery and owns its ticket, its phase and the
-volume-arrival subscription. All three keep their state under the scan's `StateLock`. The pump writes
+volume-arrival subscription. All four keep their state under the scan's `StateLock`. The pump writes
 the block only through `ScanBlock`, which owns the checkpoint facts; `VolumeScan` runs the rescan a
 recovery asks for, through `BlockProduction` and the same commit as any scan. Each `IndexView` owns
 its delivery lock. See [scan and view ownership](architecture.md#scan-and-view-ownership) for all
-seven classes and what each takes, and [volume scan sharing](api-decisions.md#volume-scan-sharing)
+eight classes and what each takes, and [volume scan sharing](api-decisions.md#volume-scan-sharing)
 for the key and open/close rules.
 
 Manual RescanAsync calls join the pending request until it takes the lifecycle gate. A call after that point queues
@@ -421,7 +423,9 @@ Automatic recovery is one ticket per scan and does not join manual requests.
           recovery's restart run under the gate their operation already holds.
         - The write gate is taken by `VolumeScan` to attach a view, to commit and to close, and by
           `ScanBlock` to begin a production and to apply a batch.
-        - `ScanContext` takes `StateLock` to read or change the view list. `WatchRequests` takes no
+        - `ScanContext` takes `StateLock` to read or change the view list. `WatchCatchUp` takes
+          `StateLock` only to snapshot an ended watch's armed cursor before reading the live journal
+          outside it, and otherwise expects `ScanWatch` to hold `StateLock`. `WatchRequests` takes no
           lock; `ScanWatch` calls it with `StateLock` held. `BlockProduction` takes none of the
           three.
       Disposal of the scan takes the lifecycle gate and then the write gate. Production holds the

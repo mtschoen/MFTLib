@@ -215,7 +215,7 @@ Each `FileIndex` owns one `IndexView`. Eligible live MFT views with the same sou
 volume, serial, normalized cache directory and tag attach through `VolumeScanRegistry` to one
 `VolumeScan`. Walks, dumps and roots ineligible or missing at open own private scans.
 
-A scan is seven classes. Each of their mutable fields has one owner, and another class changes it
+A scan is eight classes. Each of their mutable fields has one owner, and another class changes it
 only through the owner's members. The caller of a member whose name ends in `Locked` holds the scan's
 `StateLock`.
 
@@ -225,7 +225,8 @@ only through the owner's members. The caller of a member whose name ends in `Loc
 | `ScanContext` | Holds what the parts share: the inputs, the three locks, the closing signal, the attached views and the fan-out of diagnostics and progress to them. | the closing flag, the view list, the scan progress order |
 | `ScanBlock` | Owns the published block and is its only writer: journal batches, growth and the block's part of a commit. | the published block and its facts, the scan failure, the blockless state, the checkpoint report, the lost catch-up count, the production marker, the retired blocks, the last growth flush |
 | `BlockProduction` | Produces one unpublished block from the MFT or a walk. | none |
-| `ScanWatch` | Runs the one watch: start, pump, stop, catch-up, the derived state and the events. | the current and retiring watch instances, the instance numbering, the restart catch-up waiter, the refused start, the failure message, the retried lost catch-up, the noted state, fraction and version |
+| `ScanWatch` | Runs the one watch: start, pump, stop, the derived state and the events. | the current and retiring watch instances, the instance numbering, the failure message, the noted state, fraction and version |
+| `WatchCatchUp` | Checks and refuses unresumable checkpoints, tracks lost-catch-up retries and failed starts without an instance, and resolves catch-up waits between instances. | the restart catch-up waiter, the refused or failed start, the retried lost catch-up |
 | `WatchRequests` | Records who wants the watch, which starts are pending and which fault each view has outstanding. | the request map, the joinable start attempt, the per-view fault and drain records |
 | `WatchRecovery` | Runs at most one automatic recovery, with its retry pauses and volume-arrival revival. | the recovery ticket and its phase, the recovery completions, the recovery given up on an absent volume, the arrival subscription |
 
@@ -239,9 +240,10 @@ Who calls whom:
   withdraw a departing view. Root queries read `ScanBlock`'s blockless state, and a direct journal
   apply (test access) calls `ScanBlock.ApplyBatchAsync`.
 - `VolumeScan` calls `BlockProduction`, `ScanBlock` and `ScanWatch`. It never calls
-  `WatchRequests` or `WatchRecovery`.
-- `ScanWatch` constructs `WatchRequests` and `WatchRecovery` and is their only caller. It calls
-  `ScanBlock` to apply a batch, to record a live-watch checkpoint loss and to read the block.
+  `WatchCatchUp`, `WatchRequests` or `WatchRecovery`.
+- `ScanWatch` constructs `WatchCatchUp`, `WatchRequests` and `WatchRecovery` and is their only caller.
+  It calls `ScanBlock` to apply a batch, to record a live-watch checkpoint loss and to read the block.
+- `WatchCatchUp` reads `ScanBlock` and calls none of `ScanWatch`, `WatchRequests` or `WatchRecovery`.
 - `WatchRecovery` calls back into `ScanWatch`, and runs the scan's own rescan through a delegate
   that `VolumeScan` passes to `ScanWatch`.
 - `ScanBlock` never calls the watch. A batch brings its own check of whether its watch still runs,
@@ -260,6 +262,7 @@ Who takes what:
 | `ScanBlock` | never | begin production, apply a batch | yes |
 | `ScanWatch` | consumer start | never | yes |
 | `WatchRecovery` | each recovery attempt | never | yes |
+| `WatchCatchUp` | never | never | ended-watch cursor snapshot; otherwise the caller holds it |
 | `WatchRequests` | never | never | the caller holds it |
 | `ScanContext` | never | never | view list only |
 | `BlockProduction` | never | never | none of its own |

@@ -1,7 +1,7 @@
 namespace MFTLib.Index;
 
 /// <summary>
-///     Runs the one watch over a scan's block: its start, pump, stop and catch-up, its derived state and its events.
+///     Runs the one watch over a scan's block: its start, pump and stop, its derived state and its events.
 /// </summary>
 /// <remarks>
 ///     It takes the lifecycle gate only for a consumer start, and never the write gate: a batch reaches the block
@@ -17,6 +17,7 @@ internal sealed partial class ScanWatch
     {
         Context = context;
         Block = block;
+        _watchCatchUp = new WatchCatchUp(context, block);
         _watchRecovery = new WatchRecovery(context, this, rescanWithGateHeld);
     }
 
@@ -27,6 +28,9 @@ internal sealed partial class ScanWatch
 
     /// <summary>Who wants the watch, which starts are pending and which fault each view has outstanding.</summary>
     readonly WatchRequests _watchRequests = new();
+
+    /// <summary>Checkpoint refusals, lost-catch-up retries and between-instance catch-up waits.</summary>
+    readonly WatchCatchUp _watchCatchUp;
 
     /// <summary>The root's automatic recovery and its revival by a volume arrival.</summary>
     readonly WatchRecovery _watchRecovery;
@@ -54,28 +58,20 @@ internal sealed partial class ScanWatch
     /// <summary>Completes once every recovery queued until now has ended; the scan's teardown waits for it.</summary>
     internal Task RecoveriesLocked => _watchRecovery.CompletionsLocked;
 
+    /// <summary>
+    ///     Whether <paramref name="instance" /> is still the root's current watch and faulted, and
+    ///     <paramref name="block" /> still the root's MFT-backed block. The caller holds
+    ///     <see cref="ScanContext.StateLock" />.
+    /// </summary>
+    internal bool IsFaultedOverLocked(WatchInstance instance, RootBlock block) =>
+        ReferenceEquals(Current, instance) && instance.IsFaulted &&
+        ReferenceEquals(Block.WatchableLocked, block);
+
     /// <summary>The root's current watch instance, or none.</summary>
     WatchInstance? Current { get; set; }
 
     /// <summary>The previous instance until its <see cref="WatchInstance.Drained" /> completes.</summary>
     WatchInstance? _retiring;
 
-    /// <summary>
-    ///     A catch-up wait issued while the watch is requested and no instance is current, the
-    ///     window between a rescan retiring the old watch and registering its replacement. The
-    ///     replacement instance adopts it as its own catch-up waiter; a refusal or lost catch-up
-    ///     faults it, and a stop or disposal cancels it.
-    /// </summary>
-    TaskCompletionSource? _restartPendingWaiter;
-
     long _nextGeneration;
-
-    /// <summary>
-    ///     The failure of the root's last start when that start left no current instance: the
-    ///     source threw, or the root's block cannot be resumed. It is what makes the root read
-    ///     <see cref="WatchState.Faulted" /> with no instance, and what a catch-up wait
-    ///     then faults with. The start already threw it to its caller, so a stop never rethrows
-    ///     it; the root's next start, a stop, or a rescan that replaces the block clears it.
-    /// </summary>
-    Exception? _refusedStartFault;
 }

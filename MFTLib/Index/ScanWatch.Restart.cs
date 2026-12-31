@@ -47,14 +47,9 @@ internal sealed partial class ScanWatch
         {
             lock (Context.StateLock)
             {
-                if (Block.WatchableLocked is not { } rootBlock || Block.UnresumableReasonLocked is not { } because)
+                if (_watchCatchUp.TryRefuseOverUnresumableBlockLocked(_watchRequests.AnyLocked) is { } refusal)
                 {
-                    return;
-                }
-
-                if (_watchRequests.AnyLocked)
-                {
-                    RecordRefusedStartLocked(UnresumableCheckpointFailure(rootBlock, because));
+                    _watchFailureMessage = refusal.Message;
                     NoteChangeLocked();
                 }
             }
@@ -79,7 +74,7 @@ internal sealed partial class ScanWatch
                 return;
             }
 
-            _refusedStartFault = null;
+            _watchCatchUp.ClearRefusedStartLocked();
             _watchFailureMessage = null;
             NoteChangeLocked();
         }
@@ -141,5 +136,48 @@ internal sealed partial class ScanWatch
         // Raises the event noted above once the drain is complete.
         CompleteInstanceDrain(instance);
         return true;
+    }
+
+    /// <summary>
+    ///     Publishes what a lost catch-up means for the root, records it as the outstanding fault of the
+    ///     views requesting the watch now, and raises its one event. Returns the loss that stopped
+    ///     automatic recovery, or null when another scan follows.
+    /// </summary>
+    internal JournalCatchUpLostException? RecordLostCatchUp(JournalCheckpointLoss catchUpLoss)
+    {
+        JournalCatchUpLostException? stoppedLoss;
+        lock (Context.StateLock)
+        {
+            var fault = _watchCatchUp.RecordLostCatchUpLocked(catchUpLoss, _watchRequests.AnyLocked, out stoppedLoss);
+            if (stoppedLoss is not null)
+            {
+                // A recovery that reaches the limit ends here, so the root reads Faulted with
+                // this loss as its cause now, before the loss is reported, rather than when the
+                // recovery returns.
+                _watchRecovery.StopAtLimitLocked();
+                _watchFailureMessage = stoppedLoss.Message;
+            }
+
+            _watchRequests.RecordFaultLocked(fault, Current);
+            NoteChangeLocked(fault);
+        }
+
+        RaiseChanges();
+        return stoppedLoss;
+    }
+
+    /// <summary>
+    ///     Ends the retry a lost catch-up began, on every exit of the scan operation, and raises the change of state
+    ///     that follows. Called without the state lock.
+    /// </summary>
+    internal void EndLostCatchUpRetry()
+    {
+        lock (Context.StateLock)
+        {
+            _watchCatchUp.EndLostCatchUpRetryLocked();
+            NoteChangeLocked();
+        }
+
+        RaiseChanges();
     }
 }
