@@ -137,12 +137,26 @@ uint64_t ReadGroup(const Call* call, const Group& group) {
 }
 
 // A file name answer: the parent reference as the $FILE_NAME stores it, then the name's UTF-16 units.
-void KeepName(const FILE_NAME* name, RecordEvaluation* evaluation) {
-    const uint32_t nameBytes = static_cast<uint32_t>(name->FileNameLength) * sizeof(uint16_t);
-    memcpy(evaluation->nameContent, &name->ParentDirectory, kParentReferenceBytes);
-    memcpy(evaluation->nameContent + kParentReferenceBytes, name->FileName, nameBytes);
+void KeepName(const LinkName& link, RecordEvaluation* evaluation) {
+    const uint32_t nameBytes = static_cast<uint32_t>(link.length) * sizeof(uint16_t);
+    memcpy(evaluation->nameContent, &link.parentReference, kParentReferenceBytes);
+    memcpy(evaluation->nameContent + kParentReferenceBytes, link.name, nameBytes);
     evaluation->contentLength = kParentReferenceBytes + nameBytes;
     evaluation->verdict = MftInlineReturned;
+}
+
+// Keeps the link unless the answer already holds one that precedes it.
+void KeepFirstName(const LinkName& link, RecordEvaluation* evaluation) {
+    if (evaluation->verdict == MftInlineReturned) {
+        LinkName kept;
+        memcpy(&kept.parentReference, evaluation->nameContent, kParentReferenceBytes);
+        kept.name = reinterpret_cast<const WCHAR*>(evaluation->nameContent + kParentReferenceBytes);
+        kept.length = static_cast<uint16_t>((evaluation->contentLength - kParentReferenceBytes) / sizeof(uint16_t));
+        if (!PrecedesLink(link, kept)) {
+            return;
+        }
+    }
+    KeepName(link, evaluation);
 }
 
 // The records other than the base that a resident attribute list names for $FILE_NAME, ascending and distinct. False
@@ -188,16 +202,40 @@ uint8_t* ReadExtensionRecord(const Call* call, uint64_t recordNumber) {
     return arrived == recordSize ? reader.extensionScratch.data() : nullptr;
 }
 
-// The name of a base whose own attributes hold no non-DOS $FILE_NAME, from the extension records its resident
-// attribute list names, as the scan names such a base: the lowest-numbered one that is in use, refers back to this
-// base incarnation and holds a non-DOS name. A slot past the MFT, without FILE magic or with a bad fixup is passed
-// over, as the scan passes it over. A nonresident or malformed list, or an extension read that fails, leaves the
-// answer Unreadable, because a lower-numbered candidate cannot be ruled out.
+// The name of a base whose attribute list is nonresident. The list's clusters may hold what it was before the last
+// change, so the mounted file system is asked for the file's links instead.
+void FindLinkName(const Call* call, uint64_t baseRecordNumber, uint16_t baseSequence, RecordEvaluation* evaluation) {
+    MftInlineReader& reader = *call->reader;
+    if (reader.queryLinks == nullptr) {
+        return;
+    }
+    std::vector<LinkName> links;
+    call->result->readCalls++;
+    const LinkQueryOutcome outcome =
+        reader.queryLinks(reader, baseRecordNumber | (static_cast<uint64_t>(baseSequence) << 48), &links);
+    if (outcome == LinkQueryOutcome::Gone) {
+        evaluation->inUse = false;
+    } else if (outcome == LinkQueryOutcome::Listed) {
+        for (const LinkName& link : links) {
+            KeepFirstName(link, evaluation);
+        }
+    }
+}
+
+// The name of a base whose own attributes hold no non-DOS $FILE_NAME, as the scan names such a base: the first in
+// PrecedesLink order of the names its extension records hold. A resident attribute list names those records, and each
+// that is in use and refers back to this base incarnation counts. A slot past the MFT, without FILE magic or with a bad
+// fixup is passed over, as the scan passes it over. A malformed list, or an extension read that fails, leaves the
+// answer Unreadable, because a preceding name cannot be ruled out.
 void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumber, uint16_t baseSequence,
                        RecordEvaluation* evaluation) {
     const uint32_t recordSize = call->reader->recordSize;
     const AttributeSearch search = FindAttribute(base, recordSize, AttributeList);
     const ATTRIBUTE_RECORD_HEADER* list = search.attribute;
+    if (!search.malformed && list != nullptr && list->FormCode == 1) {
+        FindLinkName(call, baseRecordNumber, baseSequence, evaluation);
+        return;
+    }
     if (search.malformed || list == nullptr || list->FormCode != 0 ||
         list->Form.Resident.ValueOffset < kResidentAttributeHeaderSize ||
         static_cast<uint64_t>(list->Form.Resident.ValueOffset) + list->Form.Resident.ValueLength > list->RecordLength) {
@@ -214,6 +252,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
         }
         uint8_t* record = ReadExtensionRecord(call, number);
         if (record == nullptr) {
+            evaluation->verdict = MftInlineUnreadable;
             return;
         }
         auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
@@ -223,8 +262,7 @@ void FindExtensionName(const Call* call, uint8_t* base, uint64_t baseRecordNumbe
         }
         const RecordName name = ScanRecordName(header, call->reader->recordSize);
         if (name.readable && name.name != nullptr) {
-            KeepName(name.name, evaluation);
-            return;
+            KeepFirstName(LinkOf(*name.name), evaluation);
         }
     }
 }
@@ -245,7 +283,7 @@ RecordEvaluation EvaluateNameRecord(const Call* call, uint8_t* record, uint64_t 
         return evaluation;
     }
     if (own.name != nullptr) {
-        KeepName(own.name, &evaluation);
+        KeepName(LinkOf(*own.name), &evaluation);
     } else if (own.attributeListPresent) {
         FindExtensionName(call, record, recordNumber, header->SequenceNumber, &evaluation);
     }

@@ -11,6 +11,7 @@
     #include <memory>
     #include <new>
     #include <optional>
+    #include <vector>
 
     #include "../framework.h"
     #include "../ntfs.h"
@@ -21,7 +22,15 @@
 
 namespace {
 
+constexpr size_t kMaximumNameUnits = 255;
 constexpr size_t kFileRecordOutputHeaderBytes = offsetof(NTFS_FILE_RECORD_OUTPUT_BUFFER, FileRecordBuffer);
+
+// The first and the largest buffer one file's links are asked into. NTFS allows a file 1,024 links of at most 255
+// UTF-16 units, which with their entry headers fit well inside the largest.
+constexpr DWORD kFirstLinkBufferBytes = 64 * 1024;
+constexpr DWORD kMaximumLinkBufferBytes = 1024 * 1024;
+
+using mftlib::inline_content::LinkQueryOutcome;
 
 struct ControlBuffer {
     void* data = nullptr;
@@ -79,6 +88,88 @@ size_t ReadFileRecords(const MftInlineReader& reader, uint64_t sourceOffset, uin
     return arrived;
 }
 
+// Copies the structure at offset out of an answer of size bytes. False when it does not lie inside the answer.
+template <typename Structure>
+bool CopyAt(const uint8_t* answer, size_t size, size_t offset, size_t structureBytes, Structure* structure) {
+    if (offset > size || structureBytes > size - offset) {
+        return false;
+    }
+    memcpy(structure, answer + offset, structureBytes);
+    return true;
+}
+
+// Collects the links of the one file entry at entryOffset. False when an entry does not lie inside the answer.
+bool CollectLinks(const uint8_t* answer, size_t size, size_t entryOffset, const FILE_LAYOUT_ENTRY& entry,
+                  std::vector<LinkName>* links) {
+    constexpr size_t kNameHeaderBytes = offsetof(FILE_LAYOUT_NAME_ENTRY, FileName);
+    size_t offset = entryOffset;
+    size_t step = entry.FirstNameOffset;
+    while (step != 0) {
+        offset += step;
+        FILE_LAYOUT_NAME_ENTRY name{};
+        if (!CopyAt(answer, size, offset, kNameHeaderBytes, &name) || name.FileNameLength % sizeof(WCHAR) != 0 ||
+            name.FileNameLength > kMaximumNameUnits * sizeof(WCHAR) ||
+            name.FileNameLength > size - offset - kNameHeaderBytes) {
+            return false;
+        }
+        if (name.Flags != kDosOnlyNamespace) {
+            links->push_back({name.ParentFileReferenceNumber,
+                              reinterpret_cast<const WCHAR*>(answer + offset + kNameHeaderBytes),
+                              static_cast<uint16_t>(name.FileNameLength / sizeof(WCHAR))});
+        }
+        step = name.NextNameOffset;
+    }
+    return true;
+}
+
+// Whether the record a file reference names is free or carries another sequence number by now.
+bool IsFileGone(MftInlineReader& reader, uint64_t fileReference) {
+    reader.extensionScratch.Reserve(reader.recordSize);
+    MFT_SEGMENT_REFERENCE reference{};
+    memcpy(&reference, &fileReference, sizeof(reference));
+    if (!QueryFileRecord(reader, SegmentNumber(reference), reader.extensionScratch.data())) {
+        return false;
+    }
+    const auto* header = reinterpret_cast<const FILE_RECORD_SEGMENT_HEADER*>(reader.extensionScratch.data());
+    return (header->Flags & kRecordInUse) == 0 || header->SequenceNumber != reference.SequenceNumber;
+}
+
+// Asks the mounted file system for the links of one file (FSCTL_QUERY_FILE_LAYOUT limited to its file reference), which
+// it answers from its current state without opening the file. An answer about no file, or about another one, is Gone
+// only when the record itself confirms it.
+LinkQueryOutcome QueryLinks(MftInlineReader& reader, uint64_t fileReference, std::vector<LinkName>* links) {
+    QUERY_FILE_LAYOUT_INPUT input{};
+    input.FilterEntryCount = 1;
+    input.Flags = QUERY_FILE_LAYOUT_RESTART | QUERY_FILE_LAYOUT_INCLUDE_NAMES;
+    input.FilterType = QUERY_FILE_LAYOUT_FILTER_TYPE_FILEID;
+    input.Filter.FileReferenceRanges[0] = {fileReference, fileReference};
+    DWORD error = ERROR_INSUFFICIENT_BUFFER;
+    DWORD returned = 0;
+    for (DWORD size = kFirstLinkBufferBytes; error == ERROR_INSUFFICIENT_BUFFER && size <= kMaximumLinkBufferBytes;
+         size *= 2) {
+        reader.linkOutput.Reserve(size);
+        error = QueryVolumeControl(reader.volume.handle, FSCTL_QUERY_FILE_LAYOUT, {&input, sizeof(input)},
+                                   {reader.linkOutput.data(), size}, &returned);
+    }
+    const uint8_t* answer = reader.linkOutput.data();
+    QUERY_FILE_LAYOUT_OUTPUT output{};
+    if (error != ERROR_SUCCESS && error != ERROR_HANDLE_EOF) {
+        return LinkQueryOutcome::Failed;
+    }
+    if (error == ERROR_SUCCESS && !CopyAt(answer, returned, 0, sizeof(output), &output)) {
+        return LinkQueryOutcome::Failed;
+    }
+    FILE_LAYOUT_ENTRY entry{};
+    if (output.FileEntryCount != 0 && !CopyAt(answer, returned, output.FirstFileOffset, sizeof(entry), &entry)) {
+        return LinkQueryOutcome::Failed;
+    }
+    if (output.FileEntryCount == 0 || entry.FileReferenceNumber != fileReference) {
+        return IsFileGone(reader, fileReference) ? LinkQueryOutcome::Gone : LinkQueryOutcome::Failed;
+    }
+    return CollectLinks(answer, returned, output.FirstFileOffset, entry, links) ? LinkQueryOutcome::Listed
+                                                                                : LinkQueryOutcome::Failed;
+}
+
 MftInlineReader* OpenFileRecordReader(HANDLE volumeHandle, MftInlineReaderInfo* info) {
     NTFS_VOLUME_DATA_BUFFER volumeData{};
     DWORD returned = 0;
@@ -107,6 +198,7 @@ MftInlineReader* OpenFileRecordReader(HANDLE volumeHandle, MftInlineReaderInfo* 
     reader->fixupsApplied = true;
     reader->controlOutput.Reserve(kFileRecordOutputHeaderBytes + reader->recordSize);
     reader->read = ReadFileRecords;
+    reader->queryLinks = QueryLinks;
     reader->volume.handle = volumeHandle;
     info->totalRecords = reader->totalRecords;
     return reader.release();

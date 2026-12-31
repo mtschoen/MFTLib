@@ -6,8 +6,8 @@ namespace MFTLib.Tests;
 
 /// <summary>
 ///     The native record reader's file name lookup, through a dump file so the same records exist on Windows and Linux.
-///     It answers the name and parent a scan gives a file (the first non-DOS <c>$FILE_NAME</c> of the base record, or of
-///     the lowest-numbered extension record the base's attribute list names), and never a stale answer for a record that
+///     It answers the name and parent a scan gives a file (the first non-DOS <c>$FILE_NAME</c> of the base record, or the
+///     first in link order of the extension records the base's attribute list names), and never a stale answer for a record that
 ///     is free or carries another sequence number
 ///     (issue 1008).
 /// </summary>
@@ -68,17 +68,36 @@ public sealed class FileNameLookupNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Lookup_TwoExtensionRecordsWithNames_TakesTheLowerNumberedOneAsTheScanDoes()
+    [DataRow(8, 5, "Second", DisplayName = "lower record, first name")]
+    [DataRow(28, 5, "Second", DisplayName = "higher record, first name")]
+    [DataRow(8, 6, ExtensionNameFixture.DirectoryName, DisplayName = "first name in a later directory")]
+    public void Lookup_TwoExtensionRecordsWithNames_TakesTheOneTheScanTakes(int secondRecord, int secondParent,
+        string expected)
     {
         var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(new ExtensionNameFixture.Options
         {
-            SecondExtensionRecordNumber = 8,
+            SecondExtensionRecordNumber = secondRecord,
+            SecondExtensionParent = (ulong)secondParent,
             ListsExtensions = true
         }));
 
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
-        Assert.AreEqual("Second", answer.Name);
+        Assert.AreEqual(expected, answer.Name);
+        Assert.AreEqual(expected, DirectParse.ParseFile(path, out _, 8)
+            .Single(row => row.RecordNumber == ExtensionNameFixture.BaseRecordNumber).FileName);
+    }
+
+    /// <summary>Only a mounted file system can say what a nonresident list holds now, and a dump has none.</summary>
+    [TestMethod]
+    public void Lookup_NonresidentAttributeListInADump_IsUnreadable()
+    {
+        var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(
+            new ExtensionNameFixture.Options { ListsExtensions = true, NonresidentList = true }));
+
+        var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
+
+        Assert.AreEqual(FileNameLookupOutcome.Unreadable, answer.Outcome);
     }
 
     /// <summary>An extension that does not refer back to this incarnation, and a list with no entries, name nothing.</summary>
@@ -131,11 +150,13 @@ public sealed class FileNameLookupNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Lookup_ExtensionReadFails_IsUnreadable()
+    [DataRow(2, DisplayName = "the first extension")]
+    [DataRow(3, DisplayName = "an extension after one that already gave a name")]
+    public void Lookup_ExtensionReadFails_IsUnreadable(int failingRead)
     {
         var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(
             new ExtensionNameFixture.Options { SecondExtensionRecordNumber = 28, ListsExtensions = true }));
-        NativeTestHooks.NativeSetReadFailCountdown(2);
+        NativeTestHooks.NativeSetReadFailCountdown(failingRead);
 
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
@@ -144,19 +165,19 @@ public sealed class FileNameLookupNativeTests : IDisposable
     }
 
     [TestMethod]
-    public void Lookup_LowerExtensionHasOnlyADosName_UsesTheNextExtension()
+    public void Lookup_ExtensionWithTheFirstNameHasOnlyADosName_UsesTheOther()
     {
         var path = MftDumpFixture.WriteFile(_directory.Path, ExtensionNameFixture.Build(
             new ExtensionNameFixture.Options
             {
-                ExtensionNamespace = 2,
+                SecondExtensionNamespace = 2,
                 SecondExtensionRecordNumber = 28,
                 ListsExtensions = true
             }));
 
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
-        Assert.AreEqual("Second", answer.Name);
+        Assert.AreEqual(ExtensionNameFixture.DirectoryName, answer.Name);
         Assert.AreEqual(FileNameLookupOutcome.Resolved, answer.Outcome);
     }
 
@@ -174,7 +195,7 @@ public sealed class FileNameLookupNativeTests : IDisposable
     }
 
     // The entries of a base's attribute list name the extension records that may hold its name; a list that cannot
-    // be walked leaves the answer unreadable, because a lower-numbered candidate cannot be ruled out.
+    // be walked leaves the answer unreadable, because a preceding name cannot be ruled out.
     [TestMethod]
     [DataRow(8, DisplayName = "entry shorter than its header")]
     [DataRow(0x40, DisplayName = "entry running past the end of the list")]
@@ -210,19 +231,19 @@ public sealed class FileNameLookupNativeTests : IDisposable
         Assert.AreEqual(nameFirst ? ExtensionNameFixture.DirectoryName : string.Empty, answer.Name);
     }
 
-    // The lower extension record cannot name the base, so the lookup takes the next one, as the scan does.
+    // The extension record with the first name cannot name the base, so the lookup takes the other, as the scan does.
     [TestMethod]
     [DataRow("signature", DisplayName = "extension without the FILE signature")]
     [DataRow("fixup", DisplayName = "extension with a bad fixup")]
     [DataRow("base", DisplayName = "extension of another base")]
-    public void Lookup_ExtensionRecordThatCannotNameTheBase_IsPassedOverForTheNextOne(string scenario)
+    public void Lookup_ExtensionRecordThatCannotNameTheBase_IsPassedOverForTheOther(string scenario)
     {
         var dump = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
         {
             SecondExtensionRecordNumber = 28,
             ListsExtensions = true
         });
-        var first = dump.AsSpan(24 * 1024, 1024);
+        var first = dump.AsSpan(28 * 1024, 1024);
         switch (scenario)
         {
             case "signature":
@@ -242,7 +263,7 @@ public sealed class FileNameLookupNativeTests : IDisposable
         var answer = Read(path, (ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber)).Single();
 
         Assert.AreEqual(new FileNameResolution(ExtensionNameFixture.BaseRecordNumber, ExtensionNameFixture.BaseSequenceNumber,
-            FileNameLookupOutcome.Resolved, 5, "Second"), answer);
+            FileNameLookupOutcome.Resolved, 5, ExtensionNameFixture.DirectoryName), answer);
     }
 
     [TestMethod]

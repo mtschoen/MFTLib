@@ -24,6 +24,9 @@ static class ExtensionNameFixture
         /// <summary>The base keeps only the DOS 8.3 name, as a base keeps the short one of a pair it split.</summary>
         internal bool BaseKeepsDosName { get; init; }
 
+        /// <summary>A Win32 name the base keeps in its own record beside the ones its extension records hold.</summary>
+        internal string? BaseOwnName { get; init; }
+
         internal bool BaseHasAttributeList { get; init; } = true;
 
         /// <summary>The base sequence the extension's base reference carries.</summary>
@@ -36,6 +39,18 @@ static class ExtensionNameFixture
 
         /// <summary>A second extension, at this record, carries the name <c>Second</c>.</summary>
         internal int? SecondExtensionRecordNumber { get; init; }
+
+        /// <summary>The directory the second extension's name is in.</summary>
+        internal ulong SecondExtensionParent { get; init; } = 5;
+
+        /// <summary>The namespace of the second extension's name; 2 is DOS only.</summary>
+        internal byte SecondExtensionNamespace { get; init; } = 1;
+
+        /// <summary>More names the first extension carries after its own.</summary>
+        internal IReadOnlyList<(string Name, ulong Parent)> FurtherExtensionNames { get; init; } = [];
+
+        /// <summary>The base's <c>$ATTRIBUTE_LIST</c> is nonresident, so its entries are not in the record.</summary>
+        internal bool NonresidentList { get; init; }
 
         /// <summary>The raw value of the base's <c>$ATTRIBUTE_LIST</c>, replacing the entries the other options build.</summary>
         internal byte[]? RawAttributeList { get; init; }
@@ -66,7 +81,7 @@ static class ExtensionNameFixture
     {
         options ??= new Options();
         var records = MftDumpFixture.StandardRecords();
-        records[BaseRecordNumber] = new DumpRecord(options.BaseKeepsDosName ? "SPILLE~1" : DirectoryName, 5)
+        records[BaseRecordNumber] = new DumpRecord(options.BaseOwnName ?? (options.BaseKeepsDosName ? "SPILLE~1" : DirectoryName), 5)
         {
             IsDirectory = !options.File,
             Size = null,
@@ -74,15 +89,22 @@ static class ExtensionNameFixture
             AttributeList = options.BaseHasAttributeList,
             AttributeListEntries = options.ListsExtensions ? ListEntries(options) : null,
             AttributeListBytes = options.RawAttributeList,
-            OmitFileName = !options.BaseKeepsDosName,
+            AttributeListFormCode = options.NonresidentList ? (byte)1 : (byte)0,
+            OmitFileName = !options.BaseKeepsDosName && options.BaseOwnName is null,
             OmitStandardInformation = options.BaseOmitsStandardInformation,
-            FileNameNamespace = 2
+            FileNameNamespace = options.BaseOwnName is null ? (byte)2 : (byte)1
         };
         records[ChildRecordNumber] = new DumpRecord("inside.txt", BaseRecordNumber) { Size = 5 };
-        records[options.ExtensionRecordNumber] = Extension(DirectoryName, options, options.ExtensionNamespace);
+        records[options.ExtensionRecordNumber] = Extension(DirectoryName, options, options.ExtensionNamespace) with
+        {
+            FurtherNames = options.FurtherExtensionNames
+        };
         if (options.SecondExtensionRecordNumber is { } second)
         {
-            records[second] = Extension("Second", options, 1);
+            records[second] = Extension("Second", options, options.SecondExtensionNamespace) with
+            {
+                Parent = options.SecondExtensionParent
+            };
         }
 
         if (options.SecondSpilledBase)

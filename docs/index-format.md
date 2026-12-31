@@ -878,10 +878,12 @@ empty file or a directory.
 
 A row takes its name and parent from the base record's first non-DOS `$FILE_NAME`.
 When a base with an `$ATTRIBUTE_LIST` holds none, because NTFS moved its names into
-extension records, they come from the lowest-numbered in-use extension record whose
-reverse base reference names the row with the same sequence number. Selection does
-not check the base's individual list entries. With no such extension the base gets
-no row.
+extension records, they come from the in-use extension records whose reverse base
+reference names the row with the same sequence number: of all their non-DOS names, the
+one with the lowest parent file reference (compared as a 64-bit value) and, within one
+directory, the lowest name by UTF-16 unit. The choice depends on the file's links alone,
+so a watch that has only the links from NTFS makes the same one. Selection does not
+check the base's individual list entries. With no such name the base gets no row.
 
 The non-elevated client plans capacities from `NtfsVolumeInformation` and creates
 the block file and its named section. The elevated broker opens that section and
@@ -922,8 +924,8 @@ persisted, and is discarded with the block a rescan replaces. A sequence-number 
 the row resets the cycle, since the MFT segment was reused by a new file.
 
 A row stores one link of its file: the name and parent a scan gives it, the first non-DOS
-`$FILE_NAME` of the base record or, for a base that holds none, of its lowest-numbered
-extension record. A `USN_REASON_HARD_LINK_CHANGE` record does not say whether a link was
+`$FILE_NAME` of the base record or, for a base that holds none, the
+first link in the order above. A `USN_REASON_HARD_LINK_CHANGE` record does not say whether a link was
 added or removed, nor which link survives, so its name and parent do not identify the
 surviving link. For every distinct (record number, sequence number) a batch reports a
 hard-link change for, the broker re-reads the file's MFT record once and ships the answer

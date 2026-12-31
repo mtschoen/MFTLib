@@ -67,20 +67,45 @@ public partial class DumpParseNativeTests
     }
 
     [TestMethod]
-    [DataRow(20, "Second", DisplayName = "Issue998_LowerExtensionNameWins")]
-    [DataRow(28, ExtensionNameFixture.DirectoryName, DisplayName = "Issue998_HigherExtensionNameLoses")]
+    [DataRow(20, 5, "Second", DisplayName = "FirstNameInTheLowerExtension")]
+    [DataRow(28, 5, "Second", DisplayName = "FirstNameInTheHigherExtension")]
+    [DataRow(20, 6, ExtensionNameFixture.DirectoryName, DisplayName = "FirstNameInALaterDirectory")]
     [TestCategory("DumpFile")]
-    public void Parse_SeveralExtensionNames_TakeTheLowestExtensionRecord(int secondExtensionRecordNumber,
-        string expectedName)
+    public void Parse_SeveralExtensionNames_TakeTheLowestParentThenTheLowestName(int secondExtensionRecordNumber,
+        int secondParent, string expectedName)
     {
         var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, ExtensionNameFixture.Build(
-            new ExtensionNameFixture.Options { SecondExtensionRecordNumber = secondExtensionRecordNumber }));
+            new ExtensionNameFixture.Options
+            {
+                SecondExtensionRecordNumber = secondExtensionRecordNumber,
+                SecondExtensionParent = (ulong)secondParent
+            }));
         NativeTestHooks.NativeSetMaxThreads(2);
 
         var records = DirectParse.ParseFile(path, out _, 8);
 
         Assert.AreEqual(expectedName,
             records.Single(record => record.RecordNumber == ExtensionNameFixture.BaseRecordNumber).FileName);
+    }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public void Parse_SeveralNamesInOneExtension_TakeTheFirstInLinkOrderAndTheBasesFirstStays()
+    {
+        var records = MftDumpFixture.StandardRecords();
+        records[7] = records[7] with { FurtherNames = [("Earlier.txt", 5)] };
+        var spilled = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
+        {
+            FurtherExtensionNames = [("Spilled later", 5), ("Spill", 5), ("Another", 6)]
+        });
+        MftDumpFixture.Build(1024, 8, new Dictionary<int, DumpRecord> { [7] = records[7] }).AsSpan(7 * 1024, 1024)
+            .CopyTo(spilled.AsSpan(7 * 1024));
+        var path = MftDumpFixture.WriteFile(TemporaryDirectoryPath, spilled);
+
+        var rows = DirectParse.ParseFile(path, out _, 8);
+
+        Assert.AreEqual("Spill", rows.Single(row => row.RecordNumber == ExtensionNameFixture.BaseRecordNumber).FileName);
+        Assert.AreEqual("Notes.txt", rows.Single(row => row.RecordNumber == 7).FileName, "a base's own first name wins");
     }
 
     [TestMethod]

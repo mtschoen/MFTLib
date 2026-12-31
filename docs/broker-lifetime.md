@@ -287,10 +287,12 @@ the watch's one lookup volume, and every later batch, during catch-up and live, 
 lookup never reads the raw volume: it asks NTFS for its current copy of each record
 (`FSCTL_GET_NTFS_FILE_RECORD`, [mounted record reader](architecture.md#inline-content)). A raw read on a held handle
 sees only what NTFS has written to disk, so it can return the old name of a file just relinked, and the first raw read
-on a new handle waits while NTFS writes its changed metadata out. Every batch opens and disposes a fresh native reader
+on a new handle waits while NTFS writes its changed metadata out. For a file with no name in its base record and a
+nonresident `$ATTRIBUTE_LIST`, the lookup asks NTFS for the file's links (`FSCTL_QUERY_FILE_LAYOUT`) and takes the one
+a scan takes. Every batch opens and disposes a fresh native reader
 on the lookup handle, so it sees the MFT's current record count. Journal query and enumeration handles have their own lifetimes. A returned answer is
 the name and parent a scan gives the file (`MftInlineKind` in `MFTLibNative/mft_api.h`); a free or reused
-record is `Superseded`; any other shape, including a nonresident `$ATTRIBUTE_LIST` and a failed extension read, is
+record is `Superseded`; any other shape, including a malformed record and a failed extension read or link query, is
 `Unreadable`. No serial is checked: the files are the ones the same volume's journal just reported. The lookup parses
 nothing and takes no part in the parse-thread budget. It runs while the batch's `Processing` step (`journal batch`) is
 published and republishes it per answer, so the 30-second processing limit measures the time between answers. A lookup

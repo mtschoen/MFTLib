@@ -157,11 +157,12 @@ enum MftInlineKind : uint8_t {
     // The unnamed resident $DATA, judged as MftInlineOutcome describes.
     MftInlineKindContent = 0,
     // The name and parent a scan gives the file: the first non-DOS $FILE_NAME of the in-use base record or, when
-    // the base holds none, of the lowest-numbered extension record its resident $ATTRIBUTE_LIST names for
-    // $FILE_NAME that is in use, refers back to this base incarnation and holds one. MftInlineReturned content is
-    // the 8-byte parent file reference followed by the name's UTF-16 units; MftInlineSuperseded is as for content;
-    // every other shape, including a nonresident $ATTRIBUTE_LIST and an extension record read that fails, is
-    // MftInlineUnreadable.
+    // the base holds none, the one with the lowest parent file reference, then the lowest name by UTF-16 unit, of
+    // those in its extension records. The extension records come from a resident $ATTRIBUTE_LIST; for a nonresident
+    // one a mounted volume's reader asks NTFS for the file's links. MftInlineReturned content is the 8-byte parent
+    // file reference followed by the name's UTF-16 units; MftInlineSuperseded is as for content; every other shape,
+    // including an extension record read or link query that fails, and a nonresident $ATTRIBUTE_LIST met by any other
+    // reader, is MftInlineUnreadable.
     MftInlineKindFileName = 1
 };
 

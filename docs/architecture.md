@@ -72,11 +72,14 @@ Every request of one call asks one kind (a mixed or unknown kind fails the call)
 `MftInlineKindContent` judges the resident `$DATA` as below, and `MftInlineKindFileName` returns the
 8-byte parent file reference and the UTF-16 name a scan gives the file, by the scan's own rule
 (`ScanRecordName` over `ScanRecordAttributes`: the first non-DOS `$FILE_NAME` of the in-use base
-record or, when it holds none, of the lowest-numbered extension record its resident
-`$ATTRIBUTE_LIST` names that is in use and refers back to this base incarnation, each read on its
-own into a second scratch buffer), `MftInlineSuperseded` as for content, and `MftInlineUnreadable`
-for every other shape, including an extension record itself, a nonresident attribute list and a
-failed extension read; the broker's watch asks it of hard-link changes
+record or, when it holds none, the first in `PrecedesLink` order, lowest parent file reference then
+lowest name, of those its extension records hold). A resident `$ATTRIBUTE_LIST` names those records;
+each that is in use and refers back to this base incarnation is read on its own into a second scratch
+buffer. For a nonresident list the mounted record reader asks NTFS for the file's links instead, and
+the same order picks among them. The answer is `MftInlineSuperseded` as for content, and
+`MftInlineUnreadable` for every other shape, including an extension record itself, a malformed
+attribute list, a failed extension read or link query, and a nonresident list met by a volume, image
+or dump reader, which has no mounted file system to ask; the broker's watch asks it of hard-link changes
 ([watch protocol](broker-lifetime.md#watch-protocol)).
 
 A volume reader open reuses the layout discovery of the parse (`LoadVolumeLayout`: boot sector, record 0,
@@ -86,6 +89,11 @@ each wanted record with `FSCTL_GET_NTFS_FILE_RECORD`, one call per record and no
 so an answer includes changes not yet on disk. The call answers for a record that is not in use with the nearest
 lower one that is, so the reader compares the returned record number and treats any other number as a free slot;
 the expected sequence number then tells a reused record. Extension records are followed through the same call.
+A nonresident `$ATTRIBUTE_LIST` is never read from its clusters, which hold only what NTFS has written to disk.
+`FSCTL_QUERY_FILE_LAYOUT`, limited to the one file reference and to names, returns every link with its parent
+reference from NTFS's current state and opens no file. Its buffer starts at 64 KiB and doubles up to 1 MiB while NTFS
+reports it too small; a file has at most 1,024 links. An answer without the file is `MftInlineSuperseded` only when
+the record, read again, is free or carries another sequence number.
 NTFS returns records with their update sequence array already applied, and the reader never applies it again. The
 broker's watch holds one volume handle for these reads and creates one reader per hard-link batch, because the
 record count is a snapshot. A raw read call coalesces wanted records into reads that stay inside one segment, bridge gaps of at most

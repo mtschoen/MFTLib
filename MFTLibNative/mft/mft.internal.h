@@ -145,9 +145,26 @@ bool ReadNonResidentData(const RawVolume& volume, const ATTRIBUTE_RECORD_HEADER*
 const wchar_t* ReadMFTRecord(const RawVolume& volume, const std::vector<DataRun>& mftRuns, uint32_t bytesPerCluster,
                              uint32_t recordSize, uint8_t* buffer, uint64_t recordNumber);
 
-// What a fixed-up record's own attributes say about its name, by the rule the scan applies (mft.records.cpp): the
-// first $FILE_NAME that is not DOS-only, null when it holds none, and whether it carries an $ATTRIBUTE_LIST. readable
-// is false when a $STANDARD_INFORMATION, a $FILE_NAME or the attribute chain is malformed.
+// The namespace of a $FILE_NAME that only holds a file's 8.3 name. Such a name never names a row.
+constexpr uint32_t kDosOnlyNamespace = 2;
+
+// One link of a file: the directory that holds it, as its file reference, and its name there.
+struct LinkName {
+    uint64_t parentReference = 0;
+    const WCHAR* name = nullptr;
+    uint16_t length = 0;
+};
+LinkName LinkOf(const FILE_NAME& name);
+
+// The order that decides which link names a file whose base record holds no name: the lowest parent file reference,
+// then the lowest name by UTF-16 unit. It depends on the links alone, never on the extension records that hold them,
+// so a scan and a caller that has only the links from NTFS pick the same one.
+bool PrecedesLink(const LinkName& left, const LinkName& right);
+
+// What a fixed-up record's own attributes say about its name, by the rule the scan applies (mft.records.cpp): of the
+// $FILE_NAMEs that are not DOS-only, a base record's first and an extension record's first in PrecedesLink order, null
+// when it holds none, and whether it carries an $ATTRIBUTE_LIST. readable is false when a $STANDARD_INFORMATION, a
+// $FILE_NAME or the attribute chain is malformed.
 struct RecordName {
     const FILE_NAME* name = nullptr;
     bool attributeListPresent = false;
@@ -229,12 +246,11 @@ struct FileNameFacts {
     uint16_t nameLength = 0;
 };
 
-// A non-DOS $FILE_NAME an in-use extension record carries for its base. NTFS moves a base's names
-// into extension records when the base fills up, so the base may hold none of its own. The name is
-// copied out because the record buffer is reused by the next read.
+// The first non-DOS $FILE_NAME, in PrecedesLink order, that an in-use extension record carries for its
+// base. NTFS moves a base's names into extension records when the base fills up, so the base may hold
+// none of its own. The name is copied out because the record buffer is reused by the next read.
 struct ExtensionName {
     uint64_t baseRecordNumber = 0;
-    uint64_t extensionRecordNumber = 0;
     uint16_t baseSequenceNumber = 0;
     FileNameFacts facts{};
     std::vector<WCHAR> name;
@@ -303,7 +319,7 @@ bool AppendSlice(CompactOutput& output, const SliceResult& slice, MftMessageChar
 // Keeps what a slice's extension records said about their bases, for the fix-ups after the last chunk.
 void KeepExtensionFacts(CompactOutput& output, const SliceResult& slice);
 // The rows of the nameless bases an in-use extension of the same base sequence names, in record order.
-// Of several naming extensions the lowest-numbered one wins.
+// Of several naming extensions the one whose name is first in PrecedesLink order wins.
 SliceResult NameBasesFromExtensions(CompactOutput& output);
 // Appends NameBasesFromExtensions to the collected entries and keeps them in record order. False when
 // the entry array or string pool cannot grow (error set).

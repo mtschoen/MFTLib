@@ -23,7 +23,7 @@ struct RecordEvaluation {
     MftInlineOutcome verdict = MftInlineUnreadable;
     const uint8_t* content = nullptr;
     uint32_t contentLength = 0;
-    uint8_t nameContent[kFileNameContentMaximum] = {};
+    alignas(2) uint8_t nameContent[kFileNameContentMaximum] = {};
 };
 
 // The unnamed $DATA of a base file record as a verdict: resident, plain and inside its attribute is

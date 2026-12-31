@@ -68,18 +68,19 @@ public sealed class MountedFileNameLookupTests
     }
 
     [TestMethod]
-    [DataRow(true, ExtensionNameFixture.DirectoryName, DisplayName = "the lowest extension names the file")]
-    [DataRow(false, "Second", DisplayName = "a free extension is passed over for the next")]
-    public void Lookup_NameOnlyInExtensionRecords_FollowsThemThroughTheSameCall(bool lowestInUse, string expected)
+    [DataRow(null, "Second", DisplayName = "the first name in link order names the file")]
+    [DataRow(24, "Second", DisplayName = "the lower extension is free")]
+    [DataRow(28, ExtensionNameFixture.DirectoryName, DisplayName = "the extension with the first name is free")]
+    public void Lookup_NameOnlyInExtensionRecords_FollowsThemThroughTheSameCall(int? freeExtension, string expected)
     {
         var dump = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
         {
             ListsExtensions = true,
             SecondExtensionRecordNumber = 28
         });
-        if (!lowestInUse)
+        if (freeExtension is { } free)
         {
-            dump[(24 * MountedMftFake.RecordSize) + 0x16] = 0;
+            dump[(free * MountedMftFake.RecordSize) + 0x16] = 0;
         }
 
         using var volume = new MountedMftFake(dump);
@@ -87,11 +88,13 @@ public sealed class MountedFileNameLookupTests
         var answer = Read((BaseRecord, BaseSequence)).Single();
 
         Assert.AreEqual(new FileNameResolution(BaseRecord, BaseSequence, FileNameLookupOutcome.Resolved, 5, expected), answer);
-        Assert.AreSequenceEqual(lowestInUse ? [BaseRecord, 24L] : [BaseRecord, 24L, 28L], volume.Queried);
+        Assert.AreSequenceEqual([BaseRecord, 24L, 28L], volume.Queried);
     }
 
     [TestMethod]
-    public void Lookup_ExtensionRecordCallFails_IsUnreadable()
+    [DataRow(24L, DisplayName = "the first extension read")]
+    [DataRow(28L, DisplayName = "an extension after one that already gave a name")]
+    public void Lookup_ExtensionRecordCallFails_IsUnreadable(long corruptExtension)
     {
         using var volume = new MountedMftFake(ExtensionNameFixture.Build(new ExtensionNameFixture.Options
         {
@@ -99,29 +102,11 @@ public sealed class MountedFileNameLookupTests
             SecondExtensionRecordNumber = 28
         }))
         {
-            CorruptRecords = new HashSet<long> { 24 }
+            CorruptRecords = new HashSet<long> { corruptExtension }
         };
 
         Assert.AreEqual(FileNameLookupOutcome.Unreadable, Read((BaseRecord, BaseSequence)).Single().Outcome,
-            "the lower extension may hold the name, so the next one is no answer");
-    }
-
-    [TestMethod]
-    public void Lookup_NonresidentAttributeList_IsUnreadable()
-    {
-        var dump = ExtensionNameFixture.Build(new ExtensionNameFixture.Options
-        {
-            BaseOmitsStandardInformation = true,
-            ListsExtensions = true
-        });
-        var record = dump.AsSpan(BaseRecord * MountedMftFake.RecordSize, MountedMftFake.RecordSize);
-        var list = record[MftDumpFixture.FirstAttributeOffset(record)..];
-        Assert.AreEqual(0x20u, BinaryPrimitives.ReadUInt32LittleEndian(list), "the list is the base's first attribute");
-        const int formCodeOffset = 8;
-        list[formCodeOffset] = 1;
-        using var volume = new MountedMftFake(dump);
-
-        Assert.AreEqual(FileNameLookupOutcome.Unreadable, Read((BaseRecord, BaseSequence)).Single().Outcome);
+            "the unread extension may hold the first name, so the other one is no answer");
     }
 
     /// <summary>

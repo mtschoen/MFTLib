@@ -56,6 +56,9 @@ sealed record DumpRecord(string Name, ulong Parent)
     /// </summary>
     public byte[]? AttributeListBytes { get; init; }
 
+    /// <summary>The form code the <c>$ATTRIBUTE_LIST</c> declares; 0 is resident and 1 nonresident.</summary>
+    public byte AttributeListFormCode { get; init; }
+
     /// <summary>The record carries a second unnamed data attribute after the first.</summary>
     public bool SecondUnnamedData { get; init; }
 
@@ -85,6 +88,9 @@ sealed record DumpRecord(string Name, ulong Parent)
 
     /// <summary>The <c>$FILE_NAME</c> namespace: 0 POSIX, 1 Win32, 2 DOS, 3 Win32 and DOS.</summary>
     public byte FileNameNamespace { get; init; } = 1;
+
+    /// <summary>More names, each its own <c>$FILE_NAME</c> of the same namespace after the first, as hard links leave them.</summary>
+    public IReadOnlyList<(string Name, ulong Parent)> FurtherNames { get; init; } = [];
 }
 
 /// <summary>
@@ -169,6 +175,11 @@ static class MftDumpFixture
             offset += WriteFileName(record[offset..], values);
         }
 
+        foreach (var (name, parent) in values.FurtherNames)
+        {
+            offset += WriteFileName(record[offset..], values with { Name = name, Parent = parent });
+        }
+
         if (values.NamedStreamBeforeData)
         {
             offset += WriteResidentData(record[offset..], values with { Content = [0xAA, 0xBB], ValueLengthExcess = 0 }, name: "ads");
@@ -186,9 +197,11 @@ static class MftDumpFixture
 
         if (values.AttributeList || values.AttributeListBytes is not null)
         {
+            var list = record[offset..];
             offset += values.AttributeListBytes is { } rawList
-                ? WriteRawAttributeList(record[offset..], rawList)
-                : WriteAttributeList(record[offset..], values.AttributeListEntries);
+                ? WriteRawAttributeList(list, rawList)
+                : WriteAttributeList(list, values.AttributeListEntries);
+            list[8] = values.AttributeListFormCode;
         }
 
         if (values.ReparsePoint)

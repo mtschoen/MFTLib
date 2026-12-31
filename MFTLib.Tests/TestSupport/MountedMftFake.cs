@@ -5,12 +5,12 @@ using MFTLib.NativeInterop;
 namespace MFTLib.Tests.TestSupport;
 
 /// <summary>
-///     Answers the two control codes a file record reader issues, from the records of a synthetic dump, as a mounted
-///     NTFS volume does: a record that is not in use is answered with the nearest lower one that is, and every record
-///     arrives with its update sequence array already applied. A class that uses it is nonparallel and calls
+///     Answers the control codes a file record reader issues, from the records of a synthetic dump, as a mounted
+///     NTFS volume does: a record that is not in use is answered with the nearest lower one that is, every record
+///     arrives with its update sequence array already applied, and a file's links are the names its records hold. A class that uses it is nonparallel and calls
 ///     <see cref="NativeTestHooks.NativeResetTestState" /> in its cleanup.
 /// </summary>
-sealed class MountedMftFake : IDisposable
+sealed partial class MountedMftFake : IDisposable
 {
     internal const int RecordSize = 1024;
     const uint GetNtfsVolumeData = 0x00090064;
@@ -52,7 +52,7 @@ sealed class MountedMftFake : IDisposable
         GC.KeepAlive(_source);
     }
 
-    // The one dispatcher for both control codes. An exception cannot cross the native frame, so an unexpected code
+    // The one dispatcher for every control code. An exception cannot cross the native frame, so an unexpected code
     // fails the call and the test sees the error.
     uint Answer(uint controlCode, IntPtr input, uint inputSize, IntPtr output, uint outputSize, out uint returned)
     {
@@ -61,6 +61,7 @@ sealed class MountedMftFake : IDisposable
         {
             GetNtfsVolumeData => AnswerVolumeData(output, out returned),
             GetNtfsFileRecord => AnswerFileRecord(Marshal.ReadInt64(input), output, outputSize, out returned),
+            QueryFileLayout => AnswerFileLayout(input, output, outputSize, out returned),
             _ => InvalidFunction
         };
     }
