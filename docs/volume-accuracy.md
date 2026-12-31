@@ -42,9 +42,8 @@ Both passes list one row per non-DOS name, including each hard link in its own d
    A pair is compared by directory flag and, for files, by logical size: the end-of-file size, which is what both the
    unnamed `$DATA` size MFTLib reads and the directory listing report. Allocated size differs by cluster rounding,
    compression and sparseness, so it is not compared.
-4. Restat: differences (and the walked MFT path of any hard-link candidate) are looked at again, once per path, by
-   opening the path itself (attributes only, without following a reparse point) and reading its size, times, link count
-   and file index from the handle.
+4. Restat: differences are looked at again, once per path, by opening the path itself (attributes only, without
+   following a reparse point) and reading its kind, size and times from the handle.
 
 The run starts its clock before the MFTLib pass. Anything whose creation, last-write or change time is at or after
 that moment, and any walked path that disappeared, is volatile; so is a path only one pass listed whose parent
@@ -52,7 +51,7 @@ directory still exists and changed at or after that moment (a create, delete or 
 
 ## Classes
 
-Each distinct path gets one comparison outcome (`matched`, `ntfs-metafile`, `hard-link-alias`, `under-reparse-point`,
+Each distinct path gets one comparison outcome (`matched`, `ntfs-metafile`, `under-reparse-point`,
 `under-inaccessible-directory`, `stale-directory-listing`, `volatile`, `walk-only`, `mftlib-only`,
 `mftlib-detached-row`, `size-mismatch`, `kind-mismatch`, `last-write-mismatch` or `mftlib-size-unknown`). In addition,
 `reparse-point-not-descended` and `inaccessible-directory` report walk-coverage obstacles on directories that are also
@@ -64,7 +63,6 @@ examples.
 | --- | --- | --- |
 | `matched` | agreement | Both passes list the path with the same kind and size. |
 | `ntfs-metafile` | explained | MFT records 0 to 15 (the metafiles and the root directory itself) and everything under `$Extend`; directory listings never show them. |
-| `hard-link-alias` | explained | A walk-only path whose open file has more than one link and whose record another walked path for that MFTLib row also restats to. This diagnostic deserves investigation even when the file identity agrees. |
 | `reparse-point-not-descended` | explained | A reparse-point directory the walk listed but did not enter (coverage obstacle; the directory path itself is still compared). |
 | `under-reparse-point` | explained | An MFTLib-only row below such a directory. |
 | `inaccessible-directory` | explained | A child directory the walk could not list, with the error; its contents are unverified (coverage obstacle; the directory path itself is still compared). |

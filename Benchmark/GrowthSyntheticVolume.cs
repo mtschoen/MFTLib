@@ -30,7 +30,9 @@ sealed class GrowthSyntheticVolume
     static readonly DateTime Moment = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
     internal static readonly VolumeKey Volume = new('T');
 
-    internal GrowthSyntheticVolume(uint rows)
+    readonly SyntheticLinkOptions _linkOptions;
+
+    internal GrowthSyntheticVolume(uint rows, SyntheticLinkOptions linkOptions = default)
     {
         if (rows < MinimumRows)
         {
@@ -38,12 +40,36 @@ sealed class GrowthSyntheticVolume
         }
 
         Rows = rows;
-        Capacities = BlockLayout.PlanCapacities(rows, default);
-        DistinctNames = Math.Min((rows - FirstFileRow) / 2, Capacities.NameEntryCapacity / 2);
+        _linkOptions = linkOptions;
+        uint linkedFiles = 0;
+        for (uint ordinal = 0; ordinal < rows - FirstFileRow; ordinal++)
+        {
+            if (linkOptions.SelectsFile(ordinal))
+            {
+                linkedFiles++;
+            }
+        }
+
+        LinkRows = checked(linkedFiles * linkOptions.ExtraNamesPerLinkedFile);
+        var planned = BlockLayout.PlanCapacities(rows, default);
+        var extraNames = LinkRows > 0 ? linkOptions.ExtraNamesPerLinkedFile : 0u;
+        Capacities = planned with
+        {
+            LinkCapacity = Math.Max(planned.LinkCapacity, LinkRows),
+            NameEntryCapacity = Math.Max(planned.NameEntryCapacity, checked(rows + extraNames)),
+            NamePoolCapacity = Math.Max(planned.NamePoolCapacity, checked(planned.NamePoolCapacity + extraNames * 16))
+        };
+        DistinctNames = Math.Min((rows - FirstFileRow) / 2, planned.NameEntryCapacity / 2);
     }
 
     /// <summary>Rows written, the root's included.</summary>
     internal uint Rows { get; }
+
+    /// <summary>Initial link rows written into the volume block.</summary>
+    internal uint LinkRows { get; }
+
+    /// <summary>Total initial live rows (root, files, and initial hard-link rows).</summary>
+    internal uint InitialLiveRows => checked((Rows - FirstFileRow) + 1 + LinkRows);
 
     /// <summary>The volume plan of <see cref="Rows" />.</summary>
     internal BlockCapacities Capacities { get; }
@@ -81,8 +107,18 @@ sealed class GrowthSyntheticVolume
         var names = Enumerable.Range(0, (int)DistinctNames).Select(index => BaseName((uint)index)).ToArray();
         for (var row = FirstFileRow; row < Rows; row++)
         {
+            var ordinal = row - FirstFileRow;
             var file = new RowColumns(RootRow, RowFlags.InUse, (uint)FileAttributes.Archive, row, Moment.Ticks, 1);
-            Require(writer.TryWriteRow(row, names[(row - FirstFileRow) % DistinctNames], in file));
+            Require(writer.TryWriteRow(row, names[ordinal % DistinctNames], in file));
+            if (!_linkOptions.SelectsFile(ordinal))
+            {
+                continue;
+            }
+
+            for (uint extra = 1; extra <= _linkOptions.ExtraNamesPerLinkedFile; extra++)
+            {
+                Require(writer.TryAddLinkRow(row, SyntheticLinkOptions.LinkName(extra), in file, out _));
+            }
         }
 
         writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, StartUsn));
@@ -91,17 +127,29 @@ sealed class GrowthSyntheticVolume
 
     /// <summary>
     ///     The measured mix, one name change per delta entry, so the block's delta is exactly full afterwards: half the
-    ///     changes create a file under a new name, the other half rename a file to an existing name. Creates cycle over
-    ///     as many headroom records as keep the measured share of new names referenced, so the rest end unused.
+    ///     changes create a file under a new name, the other half rename a file to an existing name (using an old-name and
+    ///     new-name pair when the target file has hard links). Creates cycle over as many headroom records as keep the
+    ///     measured share of new names referenced, so the rest end unused.
     /// </summary>
     internal IEnumerable<UsnJournalEntry[]> MixBatches()
     {
         var changes = Capacities.DeltaCapacity;
         var creates = (changes + 1) / 2;
         var records = (uint)Math.Max(1, (ulong)creates * (MeasuredNewNames - MeasuredUnusedNames) / MeasuredNewNames);
-        return Batch(changes, (change, usn) => change % 2 == 0
-            ? Create(change / 2, records, NewName("temp", change / 2), usn)
-            : RenameToExistingName(change / 2, usn));
+        var entries = new List<UsnJournalEntry>(checked((int)changes));
+        var nextUsn = StartUsn + 1;
+        for (uint change = 0; change < changes; change++)
+        {
+            if (change % 2 == 0)
+            {
+                entries.Add(Create(change / 2, records, NewName("temp", change / 2), nextUsn++));
+                continue;
+            }
+
+            AppendRenameToExistingName(change / 2, entries, ref nextUsn);
+        }
+
+        return entries.Chunk(BatchSize);
     }
 
     /// <summary>
@@ -111,6 +159,17 @@ sealed class GrowthSyntheticVolume
     internal IEnumerable<UsnJournalEntry[]> BurstBatches(uint creates) =>
         Batch(creates, (create, usn) => Create(create, HeadroomRows,
             create % 2 == 0 ? NewName("burst", create) : BaseName(create % DistinctNames), usn));
+
+    /// <summary>
+    ///     A burst of hard-link adds past <see cref="BlockCapacities.LinkCapacity" />, forcing a watch link-region growth copy.
+    /// </summary>
+    internal IEnumerable<UsnJournalEntry[]> LinkBurstBatches()
+    {
+        var adds = checked(Capacities.LinkCapacity - LinkRows + 64u);
+        var fileCount = Rows - FirstFileRow;
+        return Batch(adds, (index, usn) => Entry(FirstFileRow + (index % fileCount), 1,
+            NewName("burst-link", index), UsnReason.HardLinkChange | UsnReason.Close, usn));
+    }
 
     static string BaseName(uint index) => string.Create(CultureInfo.InvariantCulture, $"file-{index:D10}");
 
@@ -144,14 +203,22 @@ sealed class GrowthSyntheticVolume
 
     /// <summary>
     ///     Rename number <paramref name="rename" /> of a file that shares its name, so neither the name it leaves nor the
-    ///     one it takes becomes unused: it alternates between its next neighbour's name and its own.
+    ///     one it takes becomes unused: it alternates between its next neighbour's name and its own. Multi-link files emit
+    ///     the NTFS old-name/new-name pair so the primary row moves rather than adding another link.
     /// </summary>
-    UsnJournalEntry RenameToExistingName(uint rename, long usn)
+    void AppendRenameToExistingName(uint rename, List<UsnJournalEntry> entries, ref long nextUsn)
     {
         var name = rename % DistinctNames;
         var pass = rename / DistinctNames;
+        var current = pass % 2 == 0 ? name : (name + 1) % DistinctNames;
         var target = pass % 2 == 0 ? (name + 1) % DistinctNames : name;
-        return Entry(FirstFileRow + name, 1, BaseName(target), UsnReason.RenameNewName | UsnReason.Close, usn);
+        var record = FirstFileRow + name;
+        if (_linkOptions.SelectsFile(name))
+        {
+            entries.Add(Entry(record, 1, BaseName(current), UsnReason.RenameOldName, nextUsn++));
+        }
+
+        entries.Add(Entry(record, 1, BaseName(target), UsnReason.RenameNewName | UsnReason.Close, nextUsn++));
     }
 
     static UsnJournalEntry Entry(uint record, ushort sequence, string name, UsnReason reason, long usn) =>

@@ -5,6 +5,52 @@ using Microsoft.Win32.SafeHandles;
 namespace MFTLib;
 
 /// <summary>
+///     Controls hard-link generation and seeding for <see cref="MftVolume.GenerateSyntheticMFT" />.
+///     The default produces zero extra names and preserves the legacy single-name layout.
+/// </summary>
+/// <param name="LinkedFileShare">Share of generated files in [0, 1] that receive extra names.</param>
+/// <param name="ExtraNamesPerLinkedFile">Extra non-DOS names per linked file in [0, 1023] (up to 1,024 total names).</param>
+/// <param name="Seed">Deterministic seed; zero with zero links keeps the legacy layout.</param>
+readonly record struct MftSyntheticOptions(
+    double LinkedFileShare = 0.0,
+    uint ExtraNamesPerLinkedFile = 0,
+    ulong Seed = 0)
+{
+    internal const uint MaximumExtraNamesPerLinkedFile = 1023;
+    internal const uint PartsPerMillionScale = 1_000_000;
+
+    void Validate()
+    {
+        if (!double.IsFinite(LinkedFileShare) || LinkedFileShare is < 0.0 or > 1.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LinkedFileShare), LinkedFileShare,
+                "Linked file share must be a finite value between 0 and 1.");
+        }
+
+        if (ExtraNamesPerLinkedFile > MaximumExtraNamesPerLinkedFile)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ExtraNamesPerLinkedFile), ExtraNamesPerLinkedFile,
+                $"Extra names per linked file must be at most {MaximumExtraNamesPerLinkedFile}.");
+        }
+
+        if ((LinkedFileShare > 0.0) != (ExtraNamesPerLinkedFile > 0))
+        {
+            throw new ArgumentException(
+                "LinkedFileShare and ExtraNamesPerLinkedFile must either both be zero or both be positive.");
+        }
+    }
+
+    internal MFTLibNative.MftSyntheticNativeOptions ToNative()
+    {
+        Validate();
+        return new MFTLibNative.MftSyntheticNativeOptions(Seed, LinkedFileShare <= 0.0
+            ? 0u
+            : Math.Clamp((uint)Math.Round(LinkedFileShare * PartsPerMillionScale, MidpointRounding.AwayFromZero), 1u,
+                PartsPerMillionScale), ExtraNamesPerLinkedFile);
+    }
+}
+
+/// <summary>
 ///     Optional execution controls for <see cref="MftDumpInput.Parse" />: progress reporting, thread
 ///     allowance, chunk buffer size, and cancellation.
 /// </summary>
@@ -212,9 +258,12 @@ sealed class MftVolume : IDisposable
     const uint DefaultSyntheticRecordSize = 1024;
 
     internal static void GenerateSyntheticMFT(string filePath, ulong recordCount,
-        uint bufferSizeRecords = DefaultBufferSizeRecords, uint recordSize = DefaultSyntheticRecordSize)
+        uint bufferSizeRecords = DefaultBufferSizeRecords, uint recordSize = DefaultSyntheticRecordSize,
+        MftSyntheticOptions options = default)
     {
-        if (!MFTLibNative.GenerateSyntheticMftSized(filePath, recordCount, bufferSizeRecords, recordSize))
+        var nativeOptions = options.ToNative();
+        if (!MFTLibNative.GenerateSyntheticMftSized(filePath, recordCount, bufferSizeRecords, recordSize,
+                in nativeOptions))
         {
             throw new InvalidOperationException("Failed to generate synthetic MFT file");
         }

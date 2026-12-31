@@ -86,6 +86,9 @@
     <ClCompile Include="mft\mft_synthetic.fixture.cpp">
       <Filter>Source Files\mft</Filter>
     <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>
+    <ClCompile Include="mft\mft_synthetic.links.cpp">
+      <Filter>Source Files\mft</Filter>
+    <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>
     <ClCompile Include="mft\mft.inline_classify.cpp">
       <Filter>Source Files\mft</Filter>
     <ExcludedFromBuild>true</ExcludedFromBuild></ClCompile>

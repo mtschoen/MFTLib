@@ -15,6 +15,24 @@ static partial class NativeTestHooks
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool NativeGenerateFixtureMftUtf8(byte[] filePathUtf8);
 
+    [DllImport(LibraryName, EntryPoint = "GenerateSyntheticMftBuffer", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool NativeGenerateSyntheticMftBuffer(byte[]? buffer, ulong recordCount, uint recordSize,
+        in MFTLib.NativeInterop.MFTLibNative.MftSyntheticNativeOptions options);
+
+    internal static byte[] GenerateSyntheticMftBytes(ulong recordCount, uint recordSize = 1024,
+        MftSyntheticOptions options = default)
+    {
+        var nativeOptions = options.ToNative();
+        var buffer = new byte[checked((int)(recordCount * recordSize))];
+        if (!NativeGenerateSyntheticMftBuffer(buffer, recordCount, recordSize, in nativeOptions))
+        {
+            throw new InvalidOperationException("Failed to generate synthetic MFT buffer.");
+        }
+
+        return buffer;
+    }
+
     // Native test-only exports (MFTLibNative/core/test_hooks.cpp): failure injection and observation.
     [DllImport(LibraryName, EntryPoint = "SetMaxThreads", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeSetMaxThreads(uint maxThreads);

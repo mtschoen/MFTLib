@@ -178,7 +178,7 @@ public sealed partial class DirectHostTests : IDisposable
         Assert.AreEqual(0, result);
         Assert.Contains(line => line.StartsWith("Index holds ", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("Catch-up held; watch supported: False", lines);
-        Assert.Contains("D: 4 live files, 3 live directories, 0 retained deleted rows", lines, string.Join(Environment.NewLine, lines));
+        Assert.Contains("D: 4 live files (4 file names), 3 live directories, 0 retained deleted rows", lines, string.Join(Environment.NewLine, lines));
         Assert.Contains("D: 1 files with unknown size, 0 with unknown last-write time, 0 hidden, newest known last write 2019-04-17 18:40:01Z", lines,
             string.Join(Environment.NewLine, lines));
     }
@@ -202,7 +202,7 @@ public sealed partial class DirectHostTests : IDisposable
 
         await host.RunSourceAsync(parsed!, ScriptedSource(), new VolumeKey('C'), CancellationToken.None);
 
-        Assert.Contains("C: 2 live files, 2 live directories, 1 retained deleted rows", output.ToString());
+        Assert.Contains("C: 2 live files (2 file names), 2 live directories, 1 retained deleted rows", output.ToString());
     }
 
     [TestMethod]

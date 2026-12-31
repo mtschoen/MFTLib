@@ -7,6 +7,7 @@ internal static class MftEnumerationScenario
     internal const string MftEnumerationSubstringName = "config";
     internal const string MftEnumerationScan = "mft-enumeration-scan";
     internal const string MftEnumerationRows = "mft-enumeration-rows";
+    internal const string MftEnumerationRowsOnePerFile = "mft-enumeration-rows-one-per-file";
     internal const string MftEnumerationExact = "mft-enumeration-exact-name";
     internal const string MftEnumerationSubstring = "mft-enumeration-substring-name";
     internal const string MftEnumerationRowsFiltered = "mft-enumeration-rows-filtered";
@@ -39,8 +40,8 @@ internal static class MftEnumerationScenario
     /// <summary>The scenarios that run on the one input of the command: the generated dump or the caller's saved dump.</summary>
     internal static readonly string[] MftEnumerationScenarios =
     [
-        MftEnumerationScan, MftEnumerationRows, MftEnumerationExact, MftEnumerationSubstring,
-        MftEnumerationRowsFiltered, MftEnumerationRowsExact, MftEnumerationRowsSubtree,
+        MftEnumerationScan, MftEnumerationRows, MftEnumerationRowsOnePerFile, MftEnumerationExact,
+        MftEnumerationSubstring, MftEnumerationRowsFiltered, MftEnumerationRowsExact, MftEnumerationRowsSubtree,
         MftEnumerationSearchSubtree, MftEnumerationSearchAll, MftEnumerationChildrenLarge
     ];
 
@@ -63,6 +64,7 @@ internal static class MftEnumerationScenario
 
     /// <summary>True when the block reports a row pass (rows and a name checksum) rather than a match count.</summary>
     internal static bool IsMftEnumerationRowPass(string scenario) =>
-        scenario is MftEnumerationRows or MftEnumerationRowsFiltered or MftEnumerationRowsExact
-            or MftEnumerationRowsSubtree || scenario.StartsWith(MftEnumerationSmallIndexRowsPrefix, StringComparison.Ordinal);
+        scenario is MftEnumerationRows or MftEnumerationRowsOnePerFile or MftEnumerationRowsFiltered
+            or MftEnumerationRowsExact or MftEnumerationRowsSubtree ||
+        scenario.StartsWith(MftEnumerationSmallIndexRowsPrefix, StringComparison.Ordinal);
 }

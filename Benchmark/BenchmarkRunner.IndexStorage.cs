@@ -8,9 +8,10 @@ public partial class BenchmarkRunner
 {
     async Task<int> RunIndexStorageAsync(string[] arguments)
     {
-        if (!TryParseIndexStorageArguments(arguments, out var records))
+        if (!TryParseIndexStorageArguments(arguments, out var records, out var linkOptions))
         {
-            await _output.WriteLineAsync("Usage: Benchmark.exe index-storage --synthetic N").ConfigureAwait(false);
+            await _output.WriteLineAsync(
+                "Usage: Benchmark.exe index-storage --synthetic N [--linked-file-share S --extra-names M]").ConfigureAwait(false);
             return 1;
         }
 
@@ -21,7 +22,7 @@ public partial class BenchmarkRunner
             await _output.WriteLineAsync($"Input records: {records}");
             await _output.WriteLineAsync("Names: seed 42; random 20-character ASCII; 10% directories; .git and HEAD once per 100 records; root at 5");
             await _output.WriteLineAsync("Timing: managed input generation and production row writes; excludes block allocation and completion");
-            var (block, timings) = ProduceStorageBlock(records, directory.FullName);
+            var (block, timings) = ProduceStorageBlock(records, linkOptions, directory.FullName);
             using (block)
             {
                 if (timings.SkippedRecordCount != 0 || block.Header.IsCapacityExhausted)
@@ -45,7 +46,8 @@ public partial class BenchmarkRunner
         }
     }
 
-    (BlockFile Block, StorageTimings Timings) ProduceStorageBlock(uint records, string directoryPath)
+    (BlockFile Block, StorageTimings Timings) ProduceStorageBlock(uint records, SyntheticLinkOptions linkOptions,
+        string directoryPath)
     {
         var geometry = new NtfsVolumeInformation(records * 1024L, 1024);
         var identity = new BlockContentIdentity(default, ScanShape.ForMft(includeFreed: false));
@@ -63,7 +65,7 @@ public partial class BenchmarkRunner
         var elapsed = 0.0;
         var skippedRecordCount = 0u;
         var completeMilliseconds = 0.0;
-        // The scan reruns into a larger block when the planned name entries run out, as every producer does.
+        // The scan reruns into a larger block when the planned regions run out, as every producer does.
         var block = MftBlockGrowth.ProduceUntilFit(request, attempt =>
         {
             // aislop-ignore-next-line dotnet/IDISP001 -- the produce result owns the block and ProduceUntilFit returns or disposes it
@@ -71,7 +73,7 @@ public partial class BenchmarkRunner
                 attempt.MinimumCapacities));
             var writer = new BlockWriter(attemptBlock);
             var started = _timeProvider.GetTimestamp();
-            using var source = new MftRecordSliceSource(_ => StorageBatches(records));
+            using var source = new StorageSliceSource(records, linkOptions);
             var attemptResult = MftBlockRowWriter.Write(writer, source, new MftScanOptions(), null, CancellationToken.None);
             elapsed = _timeProvider.GetElapsedTime(started).TotalMilliseconds;
             var completeStarted = _timeProvider.GetTimestamp();
@@ -88,8 +90,14 @@ public partial class BenchmarkRunner
 
     void WriteStorageReport(BlockFile block, StorageTimings timings)
     {
+        var (liveRows, liveFiles) = BlockHeader.ReadLiveCounts(in block.Header);
         _output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Scan write time: {timings.ScanMilliseconds:F3} ms"));
-        _output.WriteLine($"Live rows: {block.Header.LiveRowCount}");
+        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(timings.ScanMilliseconds, liveRows,
+            "Scan write time per row", indent: false));
+        _output.WriteLine($"Live rows: {liveRows}");
+        _output.WriteLine($"Live files: {liveFiles}");
+        _output.WriteLine($"Link rows: {block.LinkRowCount}");
+        _output.WriteLine($"Link capacity: {block.LinkCapacity}");
         _output.WriteLine($"Skipped records: {timings.SkippedRecordCount}");
         _output.WriteLine($"Slot capacity: {block.SlotCapacity}");
         _output.WriteLine($"Name entry capacity: {block.NameEntryCapacity}");
@@ -99,10 +107,17 @@ public partial class BenchmarkRunner
         _output.WriteLine($"Name-entry used bytes: {(long)block.NameEntryCount * NameEntry.Bytes}");
         _output.WriteLine($"Name-entry reserved bytes: {BlockLayout.NameEntryRegionBytes(block.NameEntryCapacity)}");
         _output.WriteLine($"Bucket bytes: {BlockLayout.BucketRegionBytes(block.NameEntryCapacity)}");
+        _output.WriteLine($"Link row bytes: {LinkLayout.RowRegionBytes(block.LinkCapacity)}");
+        _output.WriteLine($"Link entry bytes: {LinkLayout.EntryRegionBytes(block.LinkCapacity)}");
+        _output.WriteLine($"Link bucket bytes: {LinkLayout.BucketRegionBytes(block.LinkCapacity)}");
         _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Complete time (posting build, flag and flush): {timings.CompleteMilliseconds:F3} ms"));
+        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(timings.CompleteMilliseconds, liveRows,
+            "Complete time per row", indent: false));
         _output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Posting build time (rebuild over the resident block): {timings.BuildMilliseconds:F3} ms"));
+        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(timings.BuildMilliseconds, liveRows,
+            "Posting build time per row", indent: false));
         _output.WriteLine($"Posting base names: {block.PostingBaseNameCount}");
         _output.WriteLine($"Posting base rows: {block.PostingBaseRowCount}");
         _output.WriteLine($"Posting offset bytes: {BlockLayout.PostingOffsetRegionBytes(block.NameEntryCapacity)}");
@@ -115,12 +130,78 @@ public partial class BenchmarkRunner
 
     readonly record struct StorageTimings(double ScanMilliseconds, double CompleteMilliseconds, double BuildMilliseconds, uint SkippedRecordCount);
 
-    static bool TryParseIndexStorageArguments(string[] arguments, out uint records)
+    static bool TryParseIndexStorageArguments(string[] arguments, out uint records, out SyntheticLinkOptions linkOptions)
     {
         records = 0;
-        return arguments.Length == 2 &&
-               arguments[0].Equals("--synthetic", StringComparison.OrdinalIgnoreCase) &&
-               uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out records) && records is >= 6 and <= 100_000_000;
+        linkOptions = default;
+        if (arguments.Length < 2 || !arguments[0].Equals("--synthetic", StringComparison.OrdinalIgnoreCase) ||
+            !uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out records) || records is < 6 or > 100_000_000)
+        {
+            return false;
+        }
+
+        var tail = arguments.AsSpan(2);
+        return !tail.Contains("--iterations", StringComparer.OrdinalIgnoreCase) &&
+               TryReadOptionPairs(tail, StringComparison.OrdinalIgnoreCase, 1, out _, out var options) &&
+               SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: false, out linkOptions) &&
+               options.Count == 0;
+    }
+
+    sealed class StorageSliceSource(uint records, SyntheticLinkOptions linkOptions) : IMftSliceSource
+    {
+        public MftRowValidation Validation => MftRowValidation.None;
+
+        public IEnumerable<MftParsedSlice> Slices()
+        {
+            var baseLinks = new List<MftSyntheticLink>();
+            var extensionLinks = new List<MftSyntheticLink>();
+            uint fileOrdinal = 0;
+            foreach (var batch in StorageBatches(records))
+            {
+                yield return MftParsedSlice.Pack(batch);
+                if (!linkOptions.HasLinks)
+                {
+                    continue;
+                }
+
+                foreach (var record in batch)
+                {
+                    if (record.IsDirectory || !linkOptions.SelectsFile(fileOrdinal++))
+                    {
+                        continue;
+                    }
+
+                    for (uint extra = 1; extra <= linkOptions.ExtraNamesPerLinkedFile; extra++)
+                    {
+                        var link = new MftSyntheticLink(record.RecordNumber, record.SequenceNumber, 5, 1,
+                            SyntheticLinkOptions.LinkName(extra));
+                        (extra <= 2 ? baseLinks : extensionLinks).Add(link);
+                    }
+                }
+            }
+
+            if (!linkOptions.HasLinks)
+            {
+                yield break;
+            }
+
+            foreach (var chunk in baseLinks.Chunk(4096))
+            {
+                yield return MftParsedSlice.PackLinks(chunk);
+            }
+
+            yield return MftParsedSlice.ForExtensionDataSizes([]);
+            foreach (var chunk in extensionLinks.Chunk(4096))
+            {
+                yield return MftParsedSlice.PackLinks(chunk);
+            }
+        }
+
+        public MftSliceCompletion Finish() => new(0, []);
+
+        public void Dispose()
+        {
+        }
     }
 
     static IEnumerable<IReadOnlyList<MftRecord>> StorageBatches(uint records)
@@ -146,7 +227,7 @@ public partial class BenchmarkRunner
                     })
                 };
                 var directory = row == 5 || row % 10 == 0;
-                record = new MftRecord(row, 5, new MftRecordFields((ushort)(directory ? 3 : 1)), name);
+                record = new MftRecord(row, 5, new MftRecordFields((ushort)(directory ? 3 : 1), sequenceNumber: 1), name);
             }
             yield return batch;
         }

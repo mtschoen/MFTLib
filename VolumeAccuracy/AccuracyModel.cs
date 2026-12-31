@@ -21,11 +21,8 @@ internal sealed record MftObservation(string Path, bool IsDirectory, long? Size,
 /// <summary>
 ///     A fresh look at one path, taken after both passes: what the file system says now. <paramref name="LatestChangeUtc" />
 ///     is the latest of the creation, last-write and change times, so a rename or create after the first pass shows.
-///     <paramref name="LinkCount" /> and <paramref name="RecordNumber" /> come from the open file and are 1 and null
-///     where the platform does not report them.
 /// </summary>
-internal sealed record EntryProbeResult(bool IsDirectory, long Size, DateTime LastWriteTimeUtc, DateTime LatestChangeUtc,
-    uint LinkCount, ulong? RecordNumber);
+internal sealed record EntryProbeResult(bool IsDirectory, long Size, DateTime LastWriteTimeUtc, DateTime LatestChangeUtc);
 
 /// <summary>How the comparison runs.</summary>
 /// <param name="RootPath">The volume root both passes start at.</param>
@@ -51,7 +48,6 @@ internal enum AccuracyClass
 {
     Matched,
     NtfsMetafile,
-    HardLinkAlias,
     ReparsePointNotDescended,
     UnderReparsePoint,
     InaccessibleDirectory,
@@ -76,7 +72,7 @@ internal static class AccuracyClasses
     internal static AccuracyStanding Standing(AccuracyClass outcome) => outcome switch
     {
         AccuracyClass.Matched => AccuracyStanding.Agreement,
-        AccuracyClass.NtfsMetafile or AccuracyClass.HardLinkAlias or AccuracyClass.ReparsePointNotDescended
+        AccuracyClass.NtfsMetafile or AccuracyClass.ReparsePointNotDescended
             or AccuracyClass.UnderReparsePoint or AccuracyClass.InaccessibleDirectory or AccuracyClass.UnderInaccessibleDirectory
             or AccuracyClass.StaleDirectoryListing or AccuracyClass.Volatile => AccuracyStanding.Explained,
         _ => AccuracyStanding.Unexplained
@@ -86,7 +82,6 @@ internal static class AccuracyClasses
     {
         AccuracyClass.Matched => "matched",
         AccuracyClass.NtfsMetafile => "ntfs-metafile",
-        AccuracyClass.HardLinkAlias => "hard-link-alias",
         AccuracyClass.ReparsePointNotDescended => "reparse-point-not-descended",
         AccuracyClass.UnderReparsePoint => "under-reparse-point",
         AccuracyClass.InaccessibleDirectory => "inaccessible-directory",

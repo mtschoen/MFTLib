@@ -45,14 +45,37 @@ struct SyntheticRecordSpec {
 struct BatchParameters {
     uint64_t batchSize = 0;
     uint64_t baseIndex = 0;
+    uint64_t totalRecords = 0;
     unsigned threadCount = 0;
     uint32_t recordSize = 0;
+    MftSyntheticOptions options{};
 };
 
 // Strong type for a total record count, kept distinct from the per-buffer size.
 struct RecordCount {
     uint64_t value;
 };
+
+constexpr uint32_t kMaximumPartsPerMillion = 1'000'000U;
+constexpr uint32_t kMaximumExtraNamesPerFile = 1023U;
+
+bool NormalizeSyntheticOptions(const MftSyntheticOptions* options, MftSyntheticOptions* normalized) {
+    if (options == nullptr) {
+        *normalized = {};
+        return true;
+    }
+    if (options->linkedFilePartsPerMillion > kMaximumPartsPerMillion ||
+        options->extraNamesPerLinkedFile > kMaximumExtraNamesPerFile ||
+        ((options->linkedFilePartsPerMillion > 0U) != (options->extraNamesPerLinkedFile > 0U))) {
+        return false;
+    }
+    *normalized = *options;
+    return true;
+}
+
+bool UsesLegacyLayout(const MftSyntheticOptions& options) {
+    return options.seed == 0ULL && options.extraNamesPerLinkedFile == 0U;
+}
 
 void ApplyUSAProtection(uint8_t* record, const uint16_t usn) {
     const auto* header = reinterpret_cast<PFILE_RECORD_SEGMENT_HEADER>(record);
@@ -243,6 +266,11 @@ void BuildSyntheticRecord(uint8_t* record, const SyntheticRecordSpec& spec, uint
     ApplyUSAProtection(record, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
 }
 
+#define AISLOP_TU_FRAGMENT_SYNTHETIC
+// NOLINTNEXTLINE(bugprone-suspicious-include) -- component-as-TU pattern, see mft.cpp
+#include "mft_synthetic.links.cpp"
+#undef AISLOP_TU_FRAGMENT_SYNTHETIC
+
 // Build one synthetic record at recordIndex into `record`. The local PRNG is
 // seeded deterministically from recordIndex, so each record is reproducible and
 // independent (workers need no shared state). The exact order of nextRandom() calls
@@ -286,10 +314,18 @@ void BuildRecordForIndex(uint8_t* record, const uint32_t recordSize, const uint6
 }
 
 void GenerateBatch(uint8_t* buffer, const BatchParameters& parameters) {
+    if (parameters.batchSize == 0 || parameters.totalRecords == 0) {
+        return;
+    }
+    const bool legacy = UsesLegacyLayout(parameters.options);
     ForEachRange(parameters.batchSize, parameters.threadCount, [&](unsigned, const SliceRange range) {
-        for (uint64_t i = range.start; i < range.end; i++) {
-            BuildRecordForIndex(buffer + static_cast<size_t>(parameters.recordSize) * i, parameters.recordSize,
-                                parameters.baseIndex + i);
+        if (legacy) {
+            for (uint64_t i = range.start; i < range.end; i++) {
+                BuildRecordForIndex(buffer + static_cast<size_t>(parameters.recordSize) * i, parameters.recordSize,
+                                    parameters.baseIndex + i);
+            }
+        } else {
+            BuildSeededRange(buffer, parameters, range);
         }
     });
 }
@@ -328,9 +364,10 @@ class SyntheticMftWriter {
 
     bool IsReady() const { return chunkBuffers[0] != nullptr && chunkBuffers[1] != nullptr; }
 
-    bool Write(uint64_t recordIndex, const uint64_t batchSize, const unsigned threadCount) {
+    bool Write(uint64_t recordIndex, const uint64_t batchSize, const uint64_t totalRecords, const unsigned threadCount,
+               const MftSyntheticOptions& options) {
         uint8_t* buffer = chunkBuffers[currentBufferIndex];
-        GenerateBatch(buffer, BatchParameters{batchSize, recordIndex, threadCount, recordSize});
+        GenerateBatch(buffer, BatchParameters{batchSize, recordIndex, totalRecords, threadCount, recordSize, options});
         if (!Finish()) {
             return false;
         }
@@ -372,8 +409,10 @@ class SyntheticMftWriter {
 };
 
 bool GenerateSyntheticMftImpl(const char* filePath, const RecordCount recordCount, const uint32_t bufferSizeRecords,
-                              uint32_t recordSize) {
-    if (!IsSupportedRecordSize(recordSize) || bufferSizeRecords == 0) {
+                              const uint32_t recordSize, const MftSyntheticOptions* options) {
+    MftSyntheticOptions normalized{};
+    if (!IsSupportedRecordSize(recordSize) || bufferSizeRecords == 0 ||
+        !NormalizeSyntheticOptions(options, &normalized)) {
         return false;
     }
     SyntheticMftWriter writer(filePath, bufferSizeRecords, recordSize);
@@ -387,7 +426,7 @@ bool GenerateSyntheticMftImpl(const char* filePath, const RecordCount recordCoun
     while (remaining > 0) {
         const uint64_t batchSize =
             remaining < static_cast<uint64_t>(bufferSizeRecords) ? remaining : static_cast<uint64_t>(bufferSizeRecords);
-        if (!writer.Write(recordIndex, batchSize, threadCount)) {
+        if (!writer.Write(recordIndex, batchSize, recordCount.value, threadCount, normalized)) {
             break;
         }
         recordIndex += batchSize;
@@ -405,9 +444,30 @@ bool GenerateSyntheticMftImpl(const char* filePath, const RecordCount recordCoun
 extern "C" {
 // Path is UTF-8 on every platform.
 EXPORT bool GenerateSyntheticMftSizedUtf8(const char* filePath, const uint64_t recordCount,
-                                          const uint32_t bufferSizeRecords, const uint32_t recordSize) {
+                                          const uint32_t bufferSizeRecords, const uint32_t recordSize,
+                                          const MftSyntheticOptions* options) {
     return NativeBoundary(
-        [&] { return GenerateSyntheticMftImpl(filePath, RecordCount{recordCount}, bufferSizeRecords, recordSize); },
+        [&] {
+            return GenerateSyntheticMftImpl(filePath, RecordCount{recordCount}, bufferSizeRecords, recordSize, options);
+        },
+        [](const wchar_t*) { return false; });
+}
+
+EXPORT bool GenerateSyntheticMftBuffer(uint8_t* buffer, const uint64_t recordCount, const uint32_t recordSize,
+                                       const MftSyntheticOptions* options) {
+    return NativeBoundary(
+        [&] {
+            MftSyntheticOptions normalized{};
+            if (buffer == nullptr || !IsSupportedRecordSize(recordSize) ||
+                !NormalizeSyntheticOptions(options, &normalized)) {
+                return false;
+            }
+            if (recordCount > 0) {
+                GenerateBatch(buffer, BatchParameters{recordCount, 0, recordCount, EffectiveThreadCount(nullptr),
+                                                      recordSize, normalized});
+            }
+            return true;
+        },
         [](const wchar_t*) { return false; });
 }
 

@@ -51,7 +51,7 @@ partial class SampleHost
         operations.AddRange(Report("stop", await Task.WhenAll(ready.Select(index => index.StopWatchingAsync(cancellationToken))).ConfigureAwait(false)));
         var finalSet = new FileIndexSet(ready);
         var rows = finalSet.Enumerate(new SearchQuery(null), cancellationToken).Count();
-        await _output.WriteLineAsync($"Saw {counter.Count} changes {waited}; the index now holds {rows} entries").ConfigureAwait(false);
+        await _output.WriteLineAsync($"Saw {counter.Count} changes {waited}; the index now holds {rows} name rows").ConfigureAwait(false);
         await ReportSetQueriesAsync(finalSet, ready[0], cancellationToken).ConfigureAwait(false);
 
         return failureCount + run.FailedAdds + operations.Count(result => result.Outcome is RootOperationOutcome.Failed);

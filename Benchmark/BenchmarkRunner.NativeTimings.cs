@@ -7,13 +7,14 @@ namespace Benchmark;
 public partial class BenchmarkRunner
 {
     const string NativeTimingsUsage =
-        "Usage: Benchmark.exe native-timings <--synthetic N|--dump path> [--iterations K]";
+        "Usage: Benchmark.exe native-timings <--synthetic N|--dump path> [--linked-file-share S --extra-names M] [--seed U] [--iterations K]";
 
     const uint MinimumSyntheticRecords = 16;
 
     async Task<int> RunNativeTimingsAsync(string[] arguments)
     {
-        if (!TryParseNativeTimingsArguments(arguments, out var records, out var dumpPath, out var iterations))
+        if (!TryParseNativeTimingsArguments(arguments, out var records, out var dumpPath, out var iterations,
+                out var linkOptions))
         {
             await _output.WriteLineAsync(NativeTimingsUsage).ConfigureAwait(false);
             return 1;
@@ -28,7 +29,9 @@ public partial class BenchmarkRunner
                 Directory.CreateDirectory(directory);
                 dumpPath = Path.Combine(directory, "synthetic.mft");
                 var syntheticPath = dumpPath;
-                await Task.Run(() => MftVolume.GenerateSyntheticMFT(syntheticPath, records)).ConfigureAwait(false);
+                var nativeOptions = linkOptions.ToMftSyntheticOptions();
+                await Task.Run(() => MftVolume.GenerateSyntheticMFT(syntheticPath, records, options: nativeOptions))
+                    .ConfigureAwait(false);
             }
 
             LogSystemInfo(_output.WriteLine);
@@ -56,24 +59,29 @@ public partial class BenchmarkRunner
     }
 
     static bool TryParseNativeTimingsArguments(string[] arguments, out uint records, out string? dumpPath,
-        out int iterations)
+        out int iterations, out SyntheticLinkOptions linkOptions)
     {
         records = 0;
         dumpPath = null;
-        if (!TryParseTrailingIterations(arguments, 3, out iterations))
+        iterations = 3;
+        linkOptions = default;
+        if (arguments.Length < 2 || !TryReadOptionPairs(arguments, StringComparison.OrdinalIgnoreCase,
+                defaultIterations: 3, out iterations, out var options))
         {
             return false;
         }
 
-        if (arguments[0].Equals("--dump", StringComparison.OrdinalIgnoreCase))
+        var hasDump = options.ContainsKey("--dump");
+        var hasSynthetic = options.ContainsKey("--synthetic");
+        if (hasDump == hasSynthetic || !TryTakeTextOption(options, "--dump", out dumpPath) ||
+            !TryTakeUIntOption(options, "--synthetic", MinimumSyntheticRecords, 10_000_000, ref records) ||
+            !SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: true, out linkOptions) ||
+            options.Count != 0)
         {
-            dumpPath = arguments[1];
-            return !string.IsNullOrWhiteSpace(dumpPath);
+            return false;
         }
 
-        return arguments[0].Equals("--synthetic", StringComparison.OrdinalIgnoreCase) &&
-               uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out records) &&
-               records >= MinimumSyntheticRecords && records <= 10_000_000;
+        return dumpPath is null || linkOptions.IsDefault;
     }
 
     // The native parse reads the next chunk while it fixes up and parses the current one, so the phases overlap:
@@ -99,6 +107,7 @@ public partial class BenchmarkRunner
         log("--- native-parse-timings ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {total.TotalMilliseconds:F3} ms"));
         log($"  Records: {totalRecords} examined, {usedRecords} returned (median of {iterations} runs)");
+        log(SyntheticLinkOptions.FormatTimePerRow(total.TotalMilliseconds, usedRecords));
         log(Phase("Native I/O", io, total));
         log(Phase("Native fixup", fixup, total));
         log(Phase("Native parse", parse, total));

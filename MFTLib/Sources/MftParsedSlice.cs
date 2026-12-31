@@ -4,6 +4,14 @@ using MFTLib.NativeInterop;
 
 namespace MFTLib;
 
+/// <summary>One synthetic hard link to pack into an <see cref="MftParsedSlice" />.</summary>
+readonly record struct MftSyntheticLink(
+    ulong RecordNumber,
+    ushort SequenceNumber,
+    ulong ParentRecordNumber,
+    ushort ParentSequenceNumber,
+    string FileName);
+
 /// <summary>
 ///     One parsed slice in the native layout: packed <c>MftCompactEntry</c> rows and the UTF-16 units their string
 ///     offsets count from. A scan also delivers slices with no rows that carry packed
@@ -110,6 +118,45 @@ sealed class MftParsedSlice
             Unsafe.WriteUnaligned(ref row[50], record.ParentSequenceNumber);
             record.FileName.CopyTo(slice.Strings.AsSpan(stringOffset));
             stringOffset += record.FileName.Length;
+        }
+
+        return slice;
+    }
+
+    /// <summary>Packs synthetic hard links into the native 30-byte <c>MftCompactLink</c> layout.</summary>
+    internal static MftParsedSlice PackLinks(IReadOnlyList<MftSyntheticLink> links)
+    {
+        var stringUnits = 0;
+        foreach (var link in links)
+        {
+            if (link.FileName.Length > ushort.MaxValue)
+            {
+                throw new ArgumentException($"Link on record {link.RecordNumber} exceeds {ushort.MaxValue} UTF-16 units.",
+                    nameof(links));
+            }
+
+            stringUnits += link.FileName.Length;
+        }
+
+        var bytes = checked(links.Count * (int)MFTLibNative.NativeCompactLinkSize);
+        var slice = new MftParsedSlice(0, stringUnits)
+        {
+            Links = ArrayPool<byte>.Shared.Rent(Math.Max(bytes, 1)),
+            LinkCount = links.Count
+        };
+        var stringOffset = 0;
+        for (var index = 0; index < links.Count; index++)
+        {
+            var link = links[index];
+            var row = slice.Links.AsSpan(index * (int)MFTLibNative.NativeCompactLinkSize);
+            Unsafe.WriteUnaligned(ref row[0], link.RecordNumber);
+            Unsafe.WriteUnaligned(ref row[8], link.ParentRecordNumber);
+            Unsafe.WriteUnaligned(ref row[16], (ulong)stringOffset);
+            Unsafe.WriteUnaligned(ref row[24], (ushort)link.FileName.Length);
+            Unsafe.WriteUnaligned(ref row[26], link.SequenceNumber);
+            Unsafe.WriteUnaligned(ref row[28], link.ParentSequenceNumber);
+            link.FileName.CopyTo(slice.Strings.AsSpan(stringOffset));
+            stringOffset += link.FileName.Length;
         }
 
         return slice;

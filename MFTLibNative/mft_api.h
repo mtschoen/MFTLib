@@ -10,7 +10,7 @@
     #endif
 #endif
 
-constexpr uint32_t MFT_NATIVE_ABI_VERSION = 20;
+constexpr uint32_t MFT_NATIVE_ABI_VERSION = 21;
 
 // One UTF-16 code unit of a native error message. wchar_t is 16 bits on Windows and 32 bits
 // elsewhere, so the result structs declare their message buffers in this type and keep one
@@ -252,6 +252,18 @@ static_assert(sizeof(MftInlineReaderInfo) == 8 + 2 * MFT_ERROR_MESSAGE_UNITS,
 static_assert(sizeof(MftInlineReadResult) == 48 + 2 * MFT_ERROR_MESSAGE_UNITS,
               "MftInlineReadResult is five 64-bit counters, two 32-bit fields and 256 UTF-16 message units");
 
+// Options for the synthetic MFT generator. All-zero values preserve the single-name output.
+struct MftSyntheticOptions {
+    uint64_t seed;
+    // Share of files that receive extra names, in parts per million [0, 1000000].
+    uint32_t linkedFilePartsPerMillion;
+    // Extra non-DOS names per linked file [0, 1023]. Zero produces one name per file.
+    uint32_t extraNamesPerLinkedFile;
+};
+
+static_assert(sizeof(MftSyntheticOptions) == 16,
+              "MftSyntheticOptions is a 64-bit seed and two 32-bit link configuration fields");
+
 struct UsnJournalEntry {
     uint64_t recordNumber;        // file reference number (lower 48 bits)
     uint64_t parentRecordNumber;  // parent file reference number (lower 48 bits)
@@ -315,7 +327,9 @@ EXPORT void ReadMftInlineContent(MftInlineReader* reader, const MftInlineReadCal
                                  MftInlineReadResult* result);
 EXPORT void CloseMftInlineReader(MftInlineReader* reader);
 EXPORT bool GenerateSyntheticMftSizedUtf8(const char* filePath, uint64_t recordCount, uint32_t bufferSizeRecords,
-                                          uint32_t recordSize);
+                                          uint32_t recordSize, const MftSyntheticOptions* options);
+EXPORT bool GenerateSyntheticMftBuffer(uint8_t* buffer, uint64_t recordCount, uint32_t recordSize,
+                                       const MftSyntheticOptions* options);
 EXPORT bool GenerateFixtureMftUtf8(const char* filePath);
 
 #ifdef _WIN32

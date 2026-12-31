@@ -16,12 +16,14 @@ static class GrowthCopyPhases
     /// <param name="targetPath">Where the replacement is created, as a persistent file so the flush writes it out.</param>
     /// <param name="compacting">True stores only referenced names (<see cref="NameCompaction" />); false copies every name.</param>
     /// <param name="clock">The clock every phase is timed with.</param>
-    internal static GrowthPhaseTimings Measure(BlockFile source, string targetPath, bool compacting, TimeProvider clock)
+    /// <param name="refusal">The growable region whose capacity plan the replacement uses.</param>
+    internal static GrowthPhaseTimings Measure(BlockFile source, string targetPath, bool compacting, TimeProvider clock,
+        WriteRefusal refusal = WriteRefusal.Delta)
     {
         var lap = new Lap(clock);
         using var references = NameReferences.Count(source);
         var count = lap.Next();
-        var plan = WatchGrowthPlan.Plan(WatchGrowthPlan.CapacitiesOf(source), source.RowCount, WriteRefusal.Delta, 0,
+        var plan = WatchGrowthPlan.Plan(WatchGrowthPlan.CapacitiesOf(source), source.RowCount, refusal, 0,
             references.Usage);
         try
         {
@@ -76,9 +78,15 @@ static class GrowthCopyPhases
     {
         long rows = block.RowCount;
         long names = block.NameEntryCount;
-        return rows * (Unsafe.SizeOf<FileRow>() + sizeof(ushort)) + (names + 1) * Unsafe.SizeOf<NameEntry>() +
-               block.NamePoolUsed + (long)block.BucketCount * sizeof(uint) + (names + 2) * sizeof(uint) +
-               rows * sizeof(uint);
+        long links = block.LinkRowCount;
+        var baseBytes = rows * (Unsafe.SizeOf<FileRow>() + sizeof(ushort)) +
+                        (names + 1) * Unsafe.SizeOf<NameEntry>() + block.NamePoolUsed +
+                        (long)block.BucketCount * sizeof(uint) + (names + 2) * sizeof(uint) +
+                        rows * sizeof(uint);
+        return links == 0
+            ? baseBytes
+            : baseBytes + links * (Unsafe.SizeOf<FileRow>() + Unsafe.SizeOf<LinkEntry>() + sizeof(uint)) +
+              (long)block.LinkBucketCount * sizeof(uint);
     }
 
     static BlockFile CreateReplacement(BlockFile source, string path, BlockCapacities capacities) =>

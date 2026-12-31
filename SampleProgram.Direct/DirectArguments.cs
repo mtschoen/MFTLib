@@ -28,6 +28,7 @@ sealed partial record DirectArguments(DirectVerb Verb, VolumeKey Volume)
 
     internal static string Usage => string.Join(Environment.NewLine,
         "Usage: SampleProgram.Direct VERB DRIVE [--source local|dump --dump-file PATH]",
+        "  Rows are names (one row per hard link); file counts and largest count each linked file once.",
         "  search DRIVE [--name P] [--exact] [--case-sensitive] [--under PATH] [--directories|--files]",
         "               [--min-size N] [--max-size N] [--after D] [--before D] [--stream] [--limit N] [--include-freed]",
         "  --after and --before are inclusive UTC bounds; use a timestamp ending in Z, such as 2026-08-01T00:00:00Z. No Kind conversion is performed.",

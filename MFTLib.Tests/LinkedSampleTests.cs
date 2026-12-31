@@ -49,4 +49,55 @@ public class LinkedSampleTests
         Assert.AreEqual($"{linked.Entry(9).Path}  100  deleted=False",
             SampleProgram.Direct.SampleHost.DescribeRow(linked.Entry(9), includeFreed: true));
     }
+
+    [TestMethod]
+    public async Task DirectScan_CountsLinkedFilesOnceAndReportsAllFileNames()
+    {
+        var linked = new LinkedIndex();
+        var unknownHidden = new RowColumns(LinkedIndex.FolderA, RowFlags.InUse | RowFlags.SizeUnknown,
+            (uint)(FileAttributes.Archive | FileAttributes.Hidden), 0, 0, 1);
+        Assert.AreEqual(WriteRefusal.None, linked.Writer.TryWriteRow(8, "linked.bin", in unknownHidden));
+        Assert.AreEqual(WriteRefusal.None, linked.Writer.TryAddLinkRow(8, "linked-two.bin",
+            unknownHidden with { ParentRow = LinkedIndex.FolderB }, out _));
+        Assert.AreEqual(WriteRefusal.None, linked.Writer.TryAddLinkRow(8, "linked-three.bin",
+            unknownHidden with { ParentRow = LinkedIndex.FolderB }, out _));
+        linked.File(9, "plain.bin", size: 100);
+        await using var opened = await linked.OpenAsync();
+
+        Assert.IsTrue(SampleProgram.Direct.DirectArguments.TryParse(["scan", "T"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleProgram.Direct.SampleHost(output, TextReader.Null, AppContext.BaseDirectory,
+            new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        host.WriteVerb(opened.Index, parsed!, TestContext.CancellationToken);
+
+        var text = output.ToString();
+        Assert.Contains("Index holds 7 name rows, 2 files; 0 records skipped", text);
+        Assert.Contains("T: 2 live files (4 file names), 3 live directories, 0 retained deleted rows", text);
+        Assert.Contains("T: 1 files with unknown size, 0 with unknown last-write time, 1 hidden,", text);
+    }
+
+    [TestMethod]
+    public async Task DirectDuplicateNames_CountsOneLinkedFileAcrossTwoFoldersOnce()
+    {
+        var linked = new LinkedIndex().File(8, "shared.bin", folder: LinkedIndex.FolderA, size: 900);
+        linked.Link(8, "shared.bin", folder: LinkedIndex.FolderB);
+        await using var opened = await linked.OpenAsync();
+
+        Assert.IsTrue(SampleProgram.Direct.DirectArguments.TryParse(["duplicate-names", "T"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleProgram.Direct.SampleHost(output, TextReader.Null, AppContext.BaseDirectory,
+            new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        host.WriteVerb(opened.Index, parsed!, TestContext.CancellationToken);
+
+        Assert.Contains("shared.bin: 2 entries (1 files), first ", output.ToString());
+    }
+
+    [TestMethod]
+    public void SampleUsage_DescribesNameRowsAndDistinctFileCounts()
+    {
+        Assert.Contains("one row per hard link", SampleProgram.Direct.DirectArguments.Usage);
+        Assert.Contains("count each linked file once", SampleProgram.Direct.DirectArguments.Usage);
+        Assert.Contains("one row per hard link", SampleProgram.Watch.WatchArguments.Usage);
+        Assert.Contains("count each linked file once", SampleProgram.Watch.WatchArguments.Usage);
+    }
 }

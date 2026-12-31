@@ -28,7 +28,7 @@ partial class SampleHost
         }
     }
 
-    void WriteVerb(FileIndex index, DirectArguments parsed, CancellationToken cancellationToken)
+    internal void WriteVerb(FileIndex index, DirectArguments parsed, CancellationToken cancellationToken)
     {
         switch (parsed.Verb)
         {
@@ -58,7 +58,8 @@ partial class SampleHost
             case DirectVerb.DuplicateNames:
                 foreach (var group in DuplicateNameSieve.Find(index, cancellationToken).Take(parsed.Count))
                 {
-                    _output.WriteLine($"{group.Name}: {group.Entries.Count} entries, first {group.Entries[0].Path}");
+                    var groupFiles = group.Entries.Select(entry => entry.RecordKey).Distinct().Count();
+                    _output.WriteLine($"{group.Name}: {group.Entries.Count} entries ({groupFiles} files), first {group.Entries[0].Path}");
                 }
 
                 break;
@@ -68,9 +69,10 @@ partial class SampleHost
     // One mixed-row pass explains what the scan retained without materializing names or entry lists.
     void WriteInventory(FileIndex index, CancellationToken cancellationToken)
     {
-        long files = 0, directories = 0, deleted = 0;
+        long files = 0, fileNames = 0, directories = 0, deleted = 0;
         long unknownSize = 0, unknownLastWrite = 0, hidden = 0;
         var newest = DateTime.MinValue;
+        var linkedFiles = new HashSet<IndexRecordKey>();
         foreach (var row in index.EnumerateRows(new SearchQuery(null) { IncludeDeleted = true }, cancellationToken))
         {
             if (row.IsDeleted)
@@ -83,6 +85,12 @@ partial class SampleHost
             }
             else
             {
+                fileNames++;
+                if (row.HasOtherLinks && !linkedFiles.Add(row.RecordKey))
+                {
+                    continue;
+                }
+
                 files++;
                 unknownSize += row.IsSizeKnown ? 0 : 1;
                 unknownLastWrite += row.IsLastWriteTimeKnown ? 0 : 1;
@@ -93,7 +101,7 @@ partial class SampleHost
 
         var root = index.Status.Root;
         cancellationToken.ThrowIfCancellationRequested();
-        _output.WriteLine($"{root}: {files} live files, {directories} live directories, {deleted} retained deleted rows");
+        _output.WriteLine($"{root}: {files} live files ({fileNames} file names), {directories} live directories, {deleted} retained deleted rows");
         _output.WriteLine($"{root}: {unknownSize} files with unknown size, {unknownLastWrite} with unknown last-write time, {hidden} hidden, newest known last write {newest:u}");
     }
 

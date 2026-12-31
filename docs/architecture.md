@@ -45,7 +45,7 @@ for offsets and lengths and a memory size for addresses, and fails every read br
 
 ### Compact ABI and streaming parse
 
-Results cross the P/Invoke boundary through compact ABI version 20 (`MFT_NATIVE_ABI_VERSION`):
+Results cross the P/Invoke boundary through compact ABI version 21 (`MFT_NATIVE_ABI_VERSION`):
 52-byte `MftCompactEntry` rows with int64 size at offset 32, int64 modified time (FILETIME) at
 offset 40, uint16 sequence number at offset 48, and uint16 parent sequence number (the sequence the
 record's name stores in its parent reference) at offset 50, plus separate UTF-16 string pools. Flags
@@ -579,7 +579,7 @@ guarded by `_WIN32`. The volume and dump parse exports take a `MftProgressCallba
 merged chunk. The managed side passes one `[UnmanagedCallersOnly]` trampoline and a `GCHandle` to
 the caller's `IProgress` as the context (`NativeProgressRegistration`), so every parse import is a
 blittable `LibraryImport` and no delegate has to be kept alive. Native and managed binaries are
-built and deployed together from the same revision under ABI version 20.
+built and deployed together from the same revision under ABI version 21.
 
 ### Native parse demo
 
@@ -874,20 +874,21 @@ block in the cache directory, prints each deletion outcome once, and returns 1 i
 
 ### Direct row algorithms
 
-`largest` and `duplicate-names` are implemented in the sample over `EnumerateRows`. `LargestFiles`
-keeps a bounded heap of live, known-size files and prints paths and sizes followed by an entry
+The common status line prints `LiveRowCount` as name rows and `LiveFileCount` as files (counting each
+linked file once). `largest` and `duplicate-names` are implemented in the sample over `EnumerateRows`. `LargestFiles`
+keeps a bounded heap of live, known-size files (`OneRowPerFile = true`) and prints paths and sizes followed by an entry
 count. `DuplicateNameSieve` and `SieveBitmap` make several hash passes, then group real names
 without regard to case. The query selects live files; the sample excludes empty names. Members keep
-enumeration order; the verb prints each name, member count and first member's path. Only the bitmaps
+enumeration order; the verb prints each name, entry count, distinct file count by `RecordKey`, and first member's path. Only the bitmaps
 are bounded (about 80 MiB at maximum bucket count); final candidate and duplicate-group storage
 depends on surviving rows. Each pass takes its own snapshot and may see concurrent changes.
 
 The `scan` verb adds a per-root inventory in one `EnumerateRows` pass with `IncludeDeleted: true`:
-live files, live directories (including the root), and retained deleted rows. Deleted files and
+live files (counting each linked file once through `HasOtherLinks` and `RecordKey`), live file names, live directories (including the root), and retained deleted rows. Deleted files and
 directories count only as deleted; free slots are excluded. `IsDeleted` separates retained history,
 and `IsDirectory` classifies the live inventory. A second per-root line reads `IsSizeKnown`,
-`IsLastWriteTimeKnown`, `Attributes` and `LastWriteTime` from the same rows to report unknown-size,
-unknown-last-write, hidden and newest-known-last-write figures for the live files.
+`IsLastWriteTimeKnown`, `Attributes` and `LastWriteTime` from the same deduplicated live files to report unknown-size,
+unknown-last-write, hidden and newest-known-last-write figures.
 
 ### Elevation
 
@@ -916,7 +917,7 @@ growth paths. Commands, report contract, comparison rules and the committed rele
 
 ## VolumeAccuracy (C# Console App, developer tool)
 
-`VolumeAccuracy.exe DRIVE [--examples N] [--report PATH] [--compare-last-write]` compares what
+`VolumeAccuracy.exe DRIVE [--examples N] [--report PATH] [--compare-last-write] [--include-freed]` compares what
 MFTLib reads from a real NTFS volume with an independent directory walk and exits 3 on an
 unexplained difference ([volume accuracy check](volume-accuracy.md)). It is not packed and not a
 sample: it opens a `CacheMode.Disabled`, `MftOnly` `FileIndex`, self-elevates like Direct
@@ -1016,9 +1017,9 @@ change or disappear in any release. Their managed `DllImport` declarations live 
 `MFTLib.Tests.TestSupport.MftFixture.Generate` calls that fixture export with a null-terminated
 UTF-8 path. The only native test-support export MFTLib itself declares is
 `GenerateSyntheticMftSizedUtf8`, reached from `MftVolume.GenerateSyntheticMFT`, also taking a UTF-8
-path on every platform. `Benchmark.exe native-timings --synthetic N` uses that bulk generator
+path and optional `MftSyntheticOptions` (deterministic seed, share of files with extra names, and up to 1,023 extra names per linked file across base and extension records; default zero links) on every platform. `Benchmark.exe native-timings --synthetic N` and `Benchmark.exe mft-enumeration --synthetic N` use that bulk generator
 through the same method (Benchmark has `InternalsVisibleTo`), so Benchmark keeps no managed copy of
-it.
+it. `MFTLib.Tests` also calls `GenerateSyntheticMftBuffer` to produce synthetic MFT bytes directly in memory.
 
 Why they stay:
 

@@ -20,6 +20,7 @@ sealed partial record WatchArguments(WatchVerb Verb, IReadOnlyList<RootKey> Root
     internal static string Usage =>
         "Usage: SampleProgram.Watch [verb] [root ...] [--producer automatic|mft|walk] [--connect-timeout N]" + Environment.NewLine +
         "  verbs: " + string.Join(", ", WatchVerbs.Names.Keys) + " (default watch); a root is a drive letter or a full directory path; with no root, every ready local NTFS drive" + Environment.NewLine +
+        "  rows are names (one row per hard link); file counts count each linked file once" + Environment.NewLine +
         "  --producer picks how a root is read: automatic (default) scans the MFT when the volume allows it and otherwise walks, mft never walks, walk never reads the MFT, needs no elevation and is accepted by scan and rescan only (a walked root has no live watch and no USN journal)" + Environment.NewLine +
         "  --prune-name NAME (repeatable; scan, watch, rescan) records a directory with that exact name but does not walk into it; only walked roots prune, so on NTFS scan or rescan with --producer walk" + Environment.NewLine +
         "  watch [--seconds N] [--cache-directory D]  (without --seconds an attended watch accepts add-root <path> until Enter, an unattended elevated one for " + DefaultSeconds + " seconds; an unattended run that is not elevated exits 1 without watching)" + Environment.NewLine +

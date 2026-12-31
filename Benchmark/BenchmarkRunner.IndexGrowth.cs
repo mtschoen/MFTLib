@@ -7,10 +7,10 @@ public partial class BenchmarkRunner
 {
     async Task<int> RunIndexGrowthAsync(string[] arguments)
     {
-        if (!TryParseGrowthArguments(arguments, out var rows, out var iterations))
+        if (!TryParseGrowthArguments(arguments, out var rows, out var iterations, out var linkOptions))
         {
             await _output.WriteLineAsync(
-                $"Usage: Benchmark.exe index-growth --synthetic N [--iterations K] (N from {GrowthSyntheticVolume.MinimumRows} to 20000000)")
+                $"Usage: Benchmark.exe index-growth --synthetic N [--linked-file-share S --extra-names M] [--iterations K] (N from {GrowthSyntheticVolume.MinimumRows} to 20000000)")
                 .ConfigureAwait(false);
             return 1;
         }
@@ -18,7 +18,7 @@ public partial class BenchmarkRunner
         var directory = Directory.CreateTempSubdirectory("mftlib-index-growth-");
         try
         {
-            var volume = new GrowthSyntheticVolume(rows);
+            var volume = new GrowthSyntheticVolume(rows, linkOptions);
             LogSystemInfo(_output.WriteLine);
             LogGrowthVolume(volume);
             var basePath = Path.Combine(Directory.CreateDirectory(Path.Combine(directory.FullName, "base")).FullName,
@@ -28,7 +28,10 @@ public partial class BenchmarkRunner
             using (var source = BlockFile.Open(basePath, 0, out var validation) ??
                                 throw new InvalidOperationException($"The synthetic growth block did not open: {validation}."))
             {
-                LogPhases("growth-verbatim", MeasureGrowths(source, targetPath, false, iterations));
+                var liveRows = source.Header.LiveRowCount;
+                LogPhases("growth-verbatim", MeasureGrowths(source, targetPath, false, iterations), liveRows);
+                LogPhases("growth-links", MeasureGrowths(source, targetPath, false, iterations, WriteRefusal.Links),
+                    liveRows);
             }
 
             await MeasureMixAsync(volume, basePath, WorkDirectory(directory, "mix"), targetPath, iterations)
@@ -42,7 +45,20 @@ public partial class BenchmarkRunner
                     .ConfigureAwait(false));
             }
 
-            LogBurst(bursts);
+            LogBurst("growth-burst", "Creates", bursts);
+            if (linkOptions.HasLinks)
+            {
+                var linkBursts = new List<BurstResult>();
+                for (var iteration = 0; iteration < iterations; iteration++)
+                {
+                    await using var session = await GrowthSession.OpenAsync(basePath,
+                        WorkDirectory(directory, $"link-burst-{iteration}"), _timeProvider).ConfigureAwait(false);
+                    linkBursts.Add(await session.ApplyAsync(volume.LinkBurstBatches()).ConfigureAwait(false));
+                }
+
+                LogBurst("growth-links-burst", "Link adds", linkBursts);
+            }
+
             return 0;
         }
         finally
@@ -71,16 +87,18 @@ public partial class BenchmarkRunner
 
         await _output.WriteLineAsync(FormattableString.Invariant(
             $"Mix: {mix.Changes} name changes through the journal path, half creating a file under a new name on reused headroom records, half renaming a file to an existing name; the delta is full"));
-        LogPhases("growth-compacting", MeasureGrowths(session.Block, targetPath, true, iterations));
-        LogPhases("growth-mix-verbatim", MeasureGrowths(session.Block, targetPath, false, iterations));
+        var liveRows = session.Block.Header.LiveRowCount;
+        LogPhases("growth-compacting", MeasureGrowths(session.Block, targetPath, true, iterations), liveRows);
+        LogPhases("growth-mix-verbatim", MeasureGrowths(session.Block, targetPath, false, iterations), liveRows);
     }
 
     /// <summary>One untimed warm-up growth, then <paramref name="iterations" /> measured ones.</summary>
-    List<GrowthPhaseTimings> MeasureGrowths(BlockFile source, string targetPath, bool compacting, int iterations)
+    List<GrowthPhaseTimings> MeasureGrowths(BlockFile source, string targetPath, bool compacting, int iterations,
+        WriteRefusal refusal = WriteRefusal.Delta)
     {
-        GrowthCopyPhases.Measure(source, targetPath, compacting, _timeProvider);
+        GrowthCopyPhases.Measure(source, targetPath, compacting, _timeProvider, refusal);
         return [.. Enumerable.Range(0, iterations)
-            .Select(_ => GrowthCopyPhases.Measure(source, targetPath, compacting, _timeProvider))];
+            .Select(_ => GrowthCopyPhases.Measure(source, targetPath, compacting, _timeProvider, refusal))];
     }
 
     void LogGrowthVolume(GrowthSyntheticVolume volume)
@@ -89,11 +107,13 @@ public partial class BenchmarkRunner
         _output.WriteLine(FormattableString.Invariant(
             $"Synthetic block: {volume.Rows} rows, {volume.DistinctNames} distinct file names; {capacities.SlotCapacity} slots, {capacities.NameEntryCapacity} name entries, {capacities.NamePoolCapacity} name-pool bytes, {capacities.DeltaCapacity} delta entries"));
         _output.WriteLine(FormattableString.Invariant(
+            $"Link region: {volume.LinkRows} link rows, {capacities.LinkCapacity} link capacity; {volume.InitialLiveRows} initial live rows"));
+        _output.WriteLine(FormattableString.Invariant(
             $"Thresholds: compact at unused names >= 1/{WatchGrowthPlan.UnusedNameShareDenominator} of stored; double a name region above 1/{WatchGrowthPlan.FullNameRegionShareDenominator} full"));
         _output.WriteLine("Each growth is one delta growth composed from the copier's phases; one warm-up, then the median (minimum; maximum) of the runs");
     }
 
-    void LogPhases(string label, List<GrowthPhaseTimings> runs)
+    void LogPhases(string label, List<GrowthPhaseTimings> runs, uint liveRows)
     {
         var names = runs[0].Names;
         _output.WriteLine($"--- {label} ---");
@@ -106,7 +126,9 @@ public partial class BenchmarkRunner
         LogMedian("Copy names", runs.Select(run => run.CopyNames));
         LogMedian("Carry header", runs.Select(run => run.CarryHeader));
         LogMedian("Posting build", runs.Select(run => run.PostingBuild));
-        LogMedian("Pause", runs.Select(run => run.Pause));
+        var pauseSamples = runs.Select(run => run.Pause).ToArray();
+        LogMedian("Pause", pauseSamples);
+        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(Median(pauseSamples), liveRows));
         LogMedian("Flush (off the pause)", runs.Select(run => run.Flush));
         if (runs[0].BucketRebuild is not null)
         {
@@ -117,12 +139,12 @@ public partial class BenchmarkRunner
         _output.WriteLine($"  Bytes written: {runs[0].BytesWritten}");
     }
 
-    void LogBurst(List<BurstResult> bursts)
+    void LogBurst(string label, string operationLabel, List<BurstResult> bursts)
     {
         var first = bursts[0];
-        _output.WriteLine("--- growth-burst ---");
+        _output.WriteLine($"--- {label} ---");
         _output.WriteLine(FormattableString.Invariant(
-            $"  Creates: {first.Changes} through the journal path over the slot headroom, every other one under a new name"));
+            $"  {operationLabel}: {first.Changes} through the journal path{(operationLabel == "Creates" ? " over the slot headroom, every other one under a new name" : "")}"));
         _output.WriteLine(FormattableString.Invariant(
             $"  Growths: {first.Growths.Length}; bytes copied: {first.BytesCopied}; bytes copied per name change: {(double)first.BytesCopied / first.Changes:F1}"));
         foreach (var line in first.GrowthLines)
@@ -145,7 +167,9 @@ public partial class BenchmarkRunner
         var final = first.Final;
         _output.WriteLine(FormattableString.Invariant(
             $"  Final: {final.SlotCapacity} slots, {final.NameEntryCapacity} name entries, {final.NamePoolCapacity} name-pool bytes, {final.DeltaCapacity} delta entries; capacity exhausted: {(first.CapacityExhausted ? "yes" : "no")}"));
-        LogMedian("Total pause (growing batches beyond the median plain batch)", bursts.Select(burst => burst.PauseMilliseconds));
+        var totalPauses = bursts.Select(burst => burst.PauseMilliseconds).ToArray();
+        LogMedian("Total pause (growing batches beyond the median plain batch)", totalPauses);
+        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(Median(totalPauses), (ulong)Math.Max(1, first.Changes)));
     }
 
     /// <summary>The part of a growth diagnostics line after the block path: the refused region, any compaction and the new capacities.</summary>
@@ -167,13 +191,20 @@ public partial class BenchmarkRunner
     static string Share(uint part, uint whole) =>
         whole == 0 ? "none stored" : string.Create(CultureInfo.InvariantCulture, $"{100.0 * part / whole:F1}%");
 
-    static bool TryParseGrowthArguments(string[] arguments, out uint rows, out int iterations)
+    static bool TryParseGrowthArguments(string[] arguments, out uint rows, out int iterations,
+        out SyntheticLinkOptions linkOptions)
     {
         rows = 0;
-        return TryParseTrailingIterations(arguments, defaultIterations: 3, out iterations,
-                   StringComparison.Ordinal, maximum: 100) &&
+        iterations = 3;
+        linkOptions = default;
+        return arguments.Length >= 2 &&
                arguments[0] == "--synthetic" &&
                uint.TryParse(arguments[1], CultureInfo.InvariantCulture, out rows) &&
-               rows is >= GrowthSyntheticVolume.MinimumRows and <= 20_000_000;
+               rows is >= GrowthSyntheticVolume.MinimumRows and <= 20_000_000 &&
+               TryReadOptionPairs(arguments.AsSpan(2), StringComparison.Ordinal, defaultIterations: 3,
+                   out iterations, out var options) &&
+               iterations <= 100 &&
+               SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: false, out linkOptions) &&
+               options.Count == 0;
     }
 }

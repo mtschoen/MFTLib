@@ -26,8 +26,8 @@ public sealed class AccuracyComparerTests
 
     static MftObservation MftDirectory(string path, ulong record) => new(path, true, null, record, Before);
 
-    static EntryProbeResult Unchanged(long size = 0, uint links = 1, ulong? record = null, bool isDirectory = false) =>
-        new(isDirectory, size, Before, Before, links, record);
+    static EntryProbeResult Unchanged(long size = 0, bool isDirectory = false) =>
+        new(isDirectory, size, Before, Before);
 
     static AccuracyOptions Options(bool caseInsensitive = true, int examples = 5, bool compareLastWrite = false) =>
         new(Root, caseInsensitive, PassStart, examples, compareLastWrite);
@@ -198,11 +198,11 @@ public sealed class AccuracyComparerTests
             [MftFile(changed, 5, 20), MftFile(deleted, 1, 21)],
             new()
             {
-                [changed] = new EntryProbeResult(false, 12, After, After, 1, 20),
+                [changed] = new EntryProbeResult(false, 12, After, After),
                 [vanished] = null,
                 [deleted] = null,
-                [At("new")] = new EntryProbeResult(true, 0, After, After, 1, 23),
-                [At("old")] = new EntryProbeResult(true, 0, After, After, 1, 22)
+                [At("new")] = new EntryProbeResult(true, 0, After, After),
+                [At("old")] = new EntryProbeResult(true, 0, After, After)
             });
 
         AssertOnly(report, AccuracyClass.Volatile, 4);
@@ -210,50 +210,53 @@ public sealed class AccuracyComparerTests
     }
 
     [TestMethod]
-    public void Compare_AWalkOnlyLinkOfAFileMftLibListsUnderAnotherName_IsAHardLinkAlias()
+    public void Compare_AWalkOnlyLinkOfAFileMftLibListsUnderAnotherName_IsWalkOnly()
     {
         var listed = At("one.txt");
-        var alias = At("two.txt");
-        var stranger = At("three.txt");
+        var missingLink = At("two.txt");
+        var bothFirst = At("both-a.txt");
+        var bothSecond = At("both-b.txt");
 
         var report = Compare(
-            [WalkFile(alias, 4), WalkFile(listed, 4), WalkFile(stranger, 4)],
-            [MftFile(listed, 4, 20)],
+            [WalkFile(missingLink, 4), WalkFile(listed, 4), WalkFile(bothFirst, 9), WalkFile(bothSecond, 9)],
+            [MftFile(listed, 4, 20), MftFile(bothFirst, 9, 25), MftFile(bothSecond, 9, 25)],
             new()
             {
-                [listed] = Unchanged(4, links: 2, record: 20),
-                [alias] = Unchanged(4, links: 2, record: 20),
-                [stranger] = Unchanged(4, links: 2, record: 99)
+                [listed] = Unchanged(4),
+                [missingLink] = Unchanged(4),
+                [bothFirst] = Unchanged(9),
+                [bothSecond] = Unchanged(9)
             });
 
-        Assert.AreEqual((1L, 1L, 1L), (report.Count(AccuracyClass.Matched), report.Count(AccuracyClass.HardLinkAlias), report.Count(AccuracyClass.WalkOnly)));
-        Assert.AreEqual($"{alias}: record 20, 2 links; MFTLib lists one", report.Examples(AccuracyClass.HardLinkAlias).Single());
+        Assert.DoesNotContain("hard-link-alias", AccuracyClasses.All.Select(AccuracyClasses.Name).ToArray());
+        Assert.AreEqual((3L, 1L), (report.Count(AccuracyClass.Matched), report.Count(AccuracyClass.WalkOnly)));
+        Assert.AreEqual($"{missingLink} (4 bytes)", report.Examples(AccuracyClass.WalkOnly).Single());
+        Assert.AreEqual(1, report.UnexplainedCount);
     }
 
     [TestMethod]
-    public void Compare_AWalkOnlyHardLinkWithoutAVerifiedWalkedMftName_IsWalkOnly()
+    public void Compare_AWalkOnlyPathBesidePhantomAndMisattributedMftRows_IsWalkOnly()
     {
         var linkOne = At("link-one.txt");
         var linkTwo = At("link-two.txt");
         var unopened = At("unopened");
         var phantom = Path.Combine(unopened, "ghost.txt");
         var misattributed = At("other.txt");
-        var unverifiedAlias = At("unverified-alias.txt");
+        var unlisted = At("unlisted.txt");
 
         var report = Compare(
-            [WalkFile(linkOne, 4), WalkFile(linkTwo, 4), WalkFile(misattributed, 4), WalkFile(unverifiedAlias, 4)],
+            [WalkFile(linkOne, 4), WalkFile(linkTwo, 4), WalkFile(misattributed, 4), WalkFile(unlisted, 4)],
             [MftFile(phantom, 4, 20), MftFile(misattributed, 4, 30)],
             new()
             {
-                [linkOne] = Unchanged(4, links: 2, record: 20),
-                [linkTwo] = Unchanged(4, links: 2, record: 20),
+                [linkOne] = Unchanged(4),
+                [linkTwo] = Unchanged(4),
                 [phantom] = null,
                 [unopened] = null,
                 [misattributed] = null,
-                [unverifiedAlias] = Unchanged(4, links: 2, record: 30)
+                [unlisted] = Unchanged(4)
             });
 
-        Assert.AreEqual(0, report.Count(AccuracyClass.HardLinkAlias));
         Assert.AreEqual(0, report.Count(AccuracyClass.Volatile));
         Assert.AreEqual(3, report.Count(AccuracyClass.WalkOnly));
         Assert.AreEqual(1, report.Count(AccuracyClass.MftOnly));
@@ -332,7 +335,7 @@ public sealed class AccuracyComparerTests
         var restat = Before.AddHours(-1);
 
         var report = Compare([WalkFile(path, 5, walked)], [MftFile(path, 5, 20, inIndex)],
-            new() { [path] = new EntryProbeResult(false, 5, restat, Before, 1, 20) },
+            new() { [path] = new EntryProbeResult(false, 5, restat, Before) },
             Options(compareLastWrite: true));
 
         AssertOnly(report, AccuracyClass.LastWriteMismatch);
@@ -360,24 +363,6 @@ public sealed class AccuracyComparerTests
         Assert.AreEqual($"{onDisk} (directory)", report.Examples(AccuracyClass.WalkOnly).Single());
         Assert.AreEqual($"{inIndex}: record 30, directory, present now", report.Examples(AccuracyClass.MftOnly).Single());
         Assert.AreEqual(2, report.UnexplainedCount);
-    }
-
-    [TestMethod]
-    public void Compare_AWalkOnlyLinkWhoseRecordIsNoLongerBehindTheWalkedName_IsNotAnAlias()
-    {
-        var listed = At("one.txt");
-        var alias = At("two.txt");
-
-        var report = Compare([WalkFile(alias, 4), WalkFile(listed, 4)], [MftFile(listed, 4, 20)],
-            new()
-            {
-                [listed] = Unchanged(4, links: 2, record: 77),
-                [alias] = Unchanged(4, links: 2, record: 20)
-            });
-
-        Assert.AreEqual(0, report.Count(AccuracyClass.HardLinkAlias));
-        Assert.AreEqual(1, report.Count(AccuracyClass.WalkOnly));
-        Assert.AreEqual(1, report.UnexplainedCount);
     }
 
     [TestMethod]

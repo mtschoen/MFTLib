@@ -12,7 +12,7 @@ static partial class MFTLibNative
     //   macOS   -> libMFTLibNative.dylib (tests and development only; the package ships none)
     const string LibraryName = "MFTLibNative";
 
-    internal const uint ExpectedMftNativeAbiVersion = 20;
+    internal const uint ExpectedMftNativeAbiVersion = 21;
     internal const uint NativeCompactEntrySize = 52;
     internal const uint NativeCompactLinkSize = 30;
 
@@ -67,11 +67,22 @@ static partial class MFTLibNative
             progress.Context, sink);
     }
 
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal readonly struct MftSyntheticNativeOptions(
+        ulong seed,
+        uint linkedFilePartsPerMillion,
+        uint extraNamesPerLinkedFile)
+    {
+        internal readonly ulong Seed = seed;
+        internal readonly uint LinkedFilePartsPerMillion = linkedFilePartsPerMillion;
+        internal readonly uint ExtraNamesPerLinkedFile = extraNamesPerLinkedFile;
+    }
+
     internal static bool GenerateSyntheticMftSized(string filePath, ulong recordCount, uint bufferSizeRecords,
-        uint recordSize)
+        uint recordSize, in MftSyntheticNativeOptions options = default)
     {
         return NativeGenerateSyntheticMftSizedUtf8(NullTerminatedUtf8(filePath), recordCount, bufferSizeRecords,
-            recordSize);
+            recordSize, in options);
     }
 
     // The UTF-8 exports read the path up to its first null byte.
@@ -104,7 +115,7 @@ static partial class MFTLibNative
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [return: MarshalAs(UnmanagedType.I1)]
     private static partial bool NativeGenerateSyntheticMftSizedUtf8([In] byte[] filePathUtf8, ulong recordCount,
-        uint bufferSizeRecords, uint recordSize);
+        uint bufferSizeRecords, uint recordSize, in MftSyntheticNativeOptions options);
 
     // The dump input exports exist on every platform and take the path as null-terminated UTF-8
     // bytes. They have no swappable field: a dump is exercised with real files, never a

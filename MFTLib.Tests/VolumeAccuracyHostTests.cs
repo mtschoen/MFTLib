@@ -257,8 +257,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         var directory = EntryProbe.Probe(At("docs"));
 
         Assert.IsNotNull(file);
-        Assert.AreEqual((false, 100L, 1u), (file.IsDirectory, file.Size, file.LinkCount));
-        Assert.AreEqual(OperatingSystem.IsWindows(), file.RecordNumber is not null);
+        Assert.AreEqual((false, 100L), (file.IsDirectory, file.Size));
         Assert.IsTrue(file.LatestChangeUtc >= file.LastWriteTimeUtc);
         Assert.AreEqual(true, directory?.IsDirectory);
         Assert.IsNull(EntryProbe.Probe(At("absent.txt")));
@@ -283,8 +282,7 @@ public sealed class VolumeAccuracyHostTests : IDisposable
         Assert.AreEqual(File.GetCreationTimeUtc(copied), copiedProbe.LatestChangeUtc, "a copied file keeps an old write time but was created now");
         Assert.AreEqual(File.GetLastWriteTimeUtc(copied), copiedProbe.LastWriteTimeUtc);
         Assert.AreEqual(File.GetLastWriteTimeUtc(edited), editedProbe.LatestChangeUtc);
-        Assert.AreEqual((false, 4L, 1u), (editedProbe.IsDirectory, editedProbe.Size, editedProbe.LinkCount));
-        Assert.IsNull(editedProbe.RecordNumber);
+        Assert.AreEqual((false, 4L), (editedProbe.IsDirectory, editedProbe.Size));
     }
 
     [TestMethod]

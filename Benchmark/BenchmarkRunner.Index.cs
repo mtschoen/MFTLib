@@ -19,10 +19,11 @@ public partial class BenchmarkRunner
         }
 
         if ((outputIndex >= 0 && outputPath is null) ||
-            !TryParseIndexArguments(arguments, out var rows, out var cacheDirectory, out var iterations))
+            !TryParseIndexArguments(arguments, out var rows, out var cacheDirectory, out var iterations,
+                out var linkOptions))
         {
             await _output.WriteLineAsync(
-                "Usage: Benchmark.exe index <--synthetic N|--cache-directory path> [--iterations K] [--out report.txt]").ConfigureAwait(false);
+                "Usage: Benchmark.exe index <--synthetic N|--cache-directory path> [--linked-file-share S --extra-names M] [--iterations K] [--out report.txt]").ConfigureAwait(false);
             return 1;
         }
 
@@ -32,7 +33,7 @@ public partial class BenchmarkRunner
         {
             LogSystemInfo(report.Log);
             var exitCode = cacheDirectory is null
-                ? await RunSyntheticIndexAsync(rows, iterations, report.Log)
+                ? await RunSyntheticIndexAsync(rows, linkOptions, iterations, report.Log)
                 : await RunCachedIndexAsync(cacheDirectory, iterations, report.Log);
             if (exitCode == 0)
             {
@@ -87,18 +88,25 @@ public partial class BenchmarkRunner
     }
 
     static bool TryParseIndexArguments(string[] arguments, out uint rows, out string? cacheDirectory,
-        out int iterations)
+        out int iterations, out SyntheticLinkOptions linkOptions)
     {
         rows = 0;
         cacheDirectory = null;
-        if (!TryParseTrailingIterations(arguments, 3, out iterations))
+        iterations = 3;
+        linkOptions = default;
+        if (arguments.Length < 2 ||
+            !TryReadOptionPairs(arguments.AsSpan(2), StringComparison.OrdinalIgnoreCase, defaultIterations: 3,
+                out iterations, out var options) ||
+            !SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: false, out linkOptions) ||
+            options.Count != 0)
         {
             return false;
         }
+
         if (arguments[0].Equals("--cache-directory", StringComparison.OrdinalIgnoreCase))
         {
             cacheDirectory = arguments[1];
-            return !string.IsNullOrWhiteSpace(cacheDirectory);
+            return !string.IsNullOrWhiteSpace(cacheDirectory) && linkOptions.IsDefault;
         }
 
         // Both mapped spans and the UTF-16 pool must fit their existing format limits.
@@ -107,13 +115,27 @@ public partial class BenchmarkRunner
                rows <= 100_000_000;
     }
 
-    async Task<int> RunSyntheticIndexAsync(uint rows, int iterations, Action<string> log)
+    async Task<int> RunSyntheticIndexAsync(uint rows, SyntheticLinkOptions linkOptions, int iterations,
+        Action<string> log)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"mftlib-index-benchmark-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         try
         {
-            using (var block = BlockFile.Create(new BlockFileCreateOptions
+            WriteSyntheticIndexBlock(directory, rows, linkOptions);
+            return await RunCachedIndexAsync(directory, iterations, log, syntheticRootDirectory: directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    static void WriteSyntheticIndexBlock(string directory, uint rows, SyntheticLinkOptions linkOptions)
+    {
+        if (!linkOptions.HasLinks)
+        {
+            using var walkBlock = BlockFile.Create(new BlockFileCreateOptions
             {
                 Path = Path.Combine(directory, "T-0000000000000000.mlix"),
                 Root = new VolumeKey('T'),
@@ -124,26 +146,70 @@ public partial class BenchmarkRunner
                 NamePoolCapacity = BlockLayout.ComputeNamePoolCapacity(BlockLayout.ComputeSlotCapacity(rows)),
                 DeltaCapacity = BlockLayout.ComputeDeltaCapacity(BlockLayout.ComputeSlotCapacity(rows)),
                 ScanShape = ScanShape.ForWalk(new DirectoryWalkOptions(), RootKey.FromDirectory(directory), directory)
-            }))
+            });
+            var walkWriter = new BlockWriter(walkBlock);
+            walkWriter.TryWriteRow(0, directory, new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0));
+            for (uint row = 1; row < rows; row++)
             {
-                var writer = new BlockWriter(block);
-                writer.TryWriteRow(0, directory, new RowColumns(0, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 0));
-                for (uint row = 1; row < rows; row++)
-                {
-                    var name = string.Create(CultureInfo.InvariantCulture, $"file-{row:D10}");
-                    writer.TryWriteRow(row, name, new RowColumns(0, RowFlags.InUse, 0, row, 0, 0));
-                }
-                writer.Complete(DateTime.UtcNow, null);
+                var name = string.Create(CultureInfo.InvariantCulture, $"file-{row:D10}");
+                walkWriter.TryWriteRow(row, name, new RowColumns(0, RowFlags.InUse, 0, row, 0, 0));
             }
-            return await RunCachedIndexAsync(directory, iterations, log);
+
+            walkWriter.Complete(DateTime.UtcNow, null);
+            return;
         }
-        finally
+
+        uint linkedFiles = 0;
+        for (uint ordinal = 0; ordinal + 1 < rows; ordinal++)
         {
-            Directory.Delete(directory, recursive: true);
+            if (linkOptions.SelectsFile(ordinal))
+            {
+                linkedFiles++;
+            }
         }
+
+        var linkRows = checked(linkedFiles * linkOptions.ExtraNamesPerLinkedFile);
+        var slotCapacity = BlockLayout.ComputeSlotCapacity(rows + 5);
+        var nameEntries = checked(slotCapacity + linkOptions.ExtraNamesPerLinkedFile);
+        using var mftBlock = BlockFile.Create(new BlockFileCreateOptions
+        {
+            Path = Path.Combine(directory, "T-0000000000000000.mlix"),
+            Root = new VolumeKey('T'),
+            VolumeSerial = 0,
+            ProducerKind = ProducerKind.Mft,
+            RootRow = 5,
+            SlotCapacity = slotCapacity,
+            NameEntryCapacity = nameEntries,
+            NamePoolCapacity = checked(BlockLayout.ComputeNamePoolCapacity(slotCapacity) +
+                                       linkOptions.ExtraNamesPerLinkedFile * 16),
+            DeltaCapacity = BlockLayout.ComputeDeltaCapacity(slotCapacity),
+            LinkCapacity = linkRows,
+            ScanShape = ScanShape.ForMft(includeFreed: false)
+        });
+        var mftWriter = new BlockWriter(mftBlock);
+        mftWriter.TryWriteRow(5, ".", new RowColumns(5, RowFlags.InUse | RowFlags.Directory, 0, 0, 0, 1));
+        for (uint ordinal = 0; ordinal + 1 < rows; ordinal++)
+        {
+            var record = 6 + ordinal;
+            var name = string.Create(CultureInfo.InvariantCulture, $"file-{ordinal + 1:D10}");
+            var columns = new RowColumns(5, RowFlags.InUse, 0, ordinal + 1, 0, 1);
+            mftWriter.TryWriteRow(record, name, in columns);
+            if (!linkOptions.SelectsFile(ordinal))
+            {
+                continue;
+            }
+
+            for (uint extra = 1; extra <= linkOptions.ExtraNamesPerLinkedFile; extra++)
+            {
+                mftWriter.TryAddLinkRow(record, SyntheticLinkOptions.LinkName(extra), in columns, out _);
+            }
+        }
+
+        mftWriter.Complete(DateTime.UtcNow, null);
     }
 
-    async Task<int> RunCachedIndexAsync(string directory, int iterations, Action<string> log)
+    async Task<int> RunCachedIndexAsync(string directory, int iterations, Action<string> log,
+        string? syntheticRootDirectory = null)
     {
         var cached = CacheDirectory.InspectCached(directory);
         if (cached.Count == 0)
@@ -177,9 +243,10 @@ public partial class BenchmarkRunner
                 continue;
             }
 
+            var effectiveRootDirectory = syntheticRootDirectory ?? candidate.RootDirectory;
             var lines = new List<string>();
             await using (var index = await FileIndex.OpenAsync(CachedBlockOptionsFactory.Create(candidate.File.Root,
-                candidate.RootDirectory, candidate.File.VolumeSerial, producer) with
+                effectiveRootDirectory, candidate.File.VolumeSerial, producer) with
             {
                 CacheDirectory = directory,
                 CacheMode = CacheMode.ExistingOnly,
@@ -198,7 +265,7 @@ public partial class BenchmarkRunner
                 PrintIndexMetrics(index, root, iterations, lines.Add);
             }
 
-            var input = new IndexMemoryInput(candidate.File.Root.ToString(), candidate.RootDirectory,
+            var input = new IndexMemoryInput(candidate.File.Root.ToString(), effectiveRootDirectory,
                 candidate.File.VolumeSerial, producer, cacheTag.PackedFourCc, cacheTag.Version, storedShape);
             await AppendIndexMemoryAsync(lines, directory, iterations, input, log).ConfigureAwait(false);
         }
@@ -253,10 +320,12 @@ public partial class BenchmarkRunner
         index.Search(substringQuery, CancellationToken.None);
         PrintMultiNameExactMedian(index, iterations, log);
         PrintIndexMedian("exact-search", () => index.Search(exactQuery, CancellationToken.None), iterations, log);
-        PrintIndexMedian("substring-search", () => index.Search(substringQuery, CancellationToken.None), iterations, log);
+        PrintIndexMedian("substring-search", () => index.Search(substringQuery, CancellationToken.None), iterations,
+            log, header.LiveRowCount);
     }
 
-    internal void PrintIndexMedian(string label, Func<IReadOnlyList<FileEntry>> query, int iterations, Action<string> log)
+    internal void PrintIndexMedian(string label, Func<IReadOnlyList<FileEntry>> query, int iterations,
+        Action<string> log, uint? coveredRows = null)
     {
         var samples = new double[iterations];
         var matches = 0;
@@ -269,5 +338,6 @@ public partial class BenchmarkRunner
         var median = Median(samples);
         log($"--- {label} ---");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Matches: {matches}"));
+        log(SyntheticLinkOptions.FormatTimePerRow(median, coveredRows ?? (ulong)Math.Max(0, matches)));
     }
 }

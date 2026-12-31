@@ -16,13 +16,11 @@ public partial class BenchmarkRunner
 
     async Task<int> RunIndexCatchUpAsync(string[] arguments)
     {
-        if (!TryParseTrailingIterations(arguments, 3, out var iterations, maximum: 100) ||
-            !arguments[0].Equals("--synthetic", StringComparison.OrdinalIgnoreCase) ||
-            !int.TryParse(arguments[1], CultureInfo.InvariantCulture, out var count) ||
-            count is < 1 or > 1_000_000)
+        if (!TryParseCatchUpArguments(arguments, out var count, out var iterations, out var linkOptions,
+                out var hardLinkShare))
         {
             await _output.WriteLineAsync(
-                "Usage: Benchmark.exe index-catch-up --synthetic N [--iterations K] (N from 1 to 1000000)")
+                "Usage: Benchmark.exe index-catch-up --synthetic N [--linked-file-share S --extra-names M] [--hard-link-share H] [--iterations K] (N from 1 to 1000000)")
                 .ConfigureAwait(false);
             return 1;
         }
@@ -30,8 +28,11 @@ public partial class BenchmarkRunner
         var directory = Directory.CreateTempSubdirectory("mftlib-index-catch-up-");
         try
         {
-            var batches = MakeCatchUpBatches(count);
-            var fixture = new CatchUpVolumeAccess(MakeCatchUpScan(count), batches, batches[^1].Cursor);
+            var useLinkPlan = linkOptions.HasLinks || hardLinkShare is not null;
+            var linkPlan = useLinkPlan ? CatchUpLinkPlan.Build(count, linkOptions, hardLinkShare ?? 0.5) : null;
+            var batches = linkPlan?.Batches ?? MakeCatchUpBatches(count);
+            var fixture = new CatchUpVolumeAccess(linkPlan?.BaseRecords ?? MakeCatchUpScan(count), batches,
+                batches[^1].Cursor, linkPlan);
             var cold = new double[iterations];
             var replay = new double[iterations];
             for (var iteration = 0; iteration < iterations; iteration++)
@@ -42,12 +43,20 @@ public partial class BenchmarkRunner
                 sample.Delete(recursive: true);
             }
 
-            await _output.WriteLineAsync(FormattableString.Invariant(
-                $"{count} journal records, {batches.Length} batches, {batches.Length} hard-link records"))
+            await _output.WriteLineAsync(linkPlan is null
+                ? FormattableString.Invariant(
+                    $"{count} journal records, {batches.Length} batches, {batches.Length} hard-link records")
+                : FormattableString.Invariant(
+                    $"{count} journal records, {batches.Length} batches, {linkPlan.HardLinkRecords} hard-link records ({linkPlan.LinkAdds} link adds, {linkPlan.LinkRemoves} link removes)"))
                 .ConfigureAwait(false);
+            var initialRows = linkPlan?.InitialLiveRows ?? (uint)(count + 1);
             LogMedian("Cold index scan", cold);
+            await _output.WriteLineAsync(SyntheticLinkOptions.FormatTimePerRow(Median(cold), initialRows,
+                "Cold index scan time per row"));
             LogMedian("Catch-up", replay);
             var median = Median(replay);
+            await _output.WriteLineAsync(SyntheticLinkOptions.FormatTimePerRow(median, (ulong)count,
+                "Catch-up time per row")).ConfigureAwait(false);
             await _output.WriteLineAsync(median > 0
                 ? FormattableString.Invariant($"  Catch-up throughput: {count * 1000.0 / median:F0} records/s")
                 : "  Catch-up throughput: elapsed time below clock resolution").ConfigureAwait(false);
@@ -57,6 +66,36 @@ public partial class BenchmarkRunner
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    static bool TryParseCatchUpArguments(string[] arguments, out int count, out int iterations,
+        out SyntheticLinkOptions linkOptions, out double? hardLinkShare)
+    {
+        count = 0;
+        iterations = 3;
+        linkOptions = default;
+        hardLinkShare = null;
+        if (arguments.Length < 2 || !arguments[0].Equals("--synthetic", StringComparison.OrdinalIgnoreCase) ||
+            !int.TryParse(arguments[1], CultureInfo.InvariantCulture, out count) || count is < 1 or > 1_000_000 ||
+            !TryReadOptionPairs(arguments.AsSpan(2), StringComparison.OrdinalIgnoreCase, defaultIterations: 3,
+                out iterations, out var options) || iterations > 100 ||
+            !SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: false, out linkOptions))
+        {
+            return false;
+        }
+
+        if (options.Remove("--hard-link-share", out var rawHardLinkShare))
+        {
+            if (!double.TryParse(rawHardLinkShare, CultureInfo.InvariantCulture, out var parsed) ||
+                !double.IsFinite(parsed) || parsed is < 0.0 or > 1.0)
+            {
+                return false;
+            }
+
+            hardLinkShare = parsed;
+        }
+
+        return options.Count == 0;
     }
 
     async Task<(double Cold, double Replay)> MeasureCatchUpAsync(CatchUpVolumeAccess fixture, string directory)
@@ -147,15 +186,16 @@ public partial class BenchmarkRunner
     static string CatchUpName(long record) => string.Create(CultureInfo.InvariantCulture, $"surviving-{record:D7}.txt");
 
     internal sealed record CatchUpVolumeAccess(MftRecord[] Records,
-        (UsnJournalEntry[] Entries, UsnJournalCursor Cursor)[] Batches, UsnJournalCursor Tip) : IVolumeAccess
+        (UsnJournalEntry[] Entries, UsnJournalCursor Cursor)[] Batches, UsnJournalCursor Tip,
+        CatchUpLinkPlan? LinkPlan = null) : IVolumeAccess
     {
         public UsnJournalCursor QueryCursor(VolumeKey volume) => Tip;
         public NtfsVolumeInformation QueryVolumeInformation(VolumeKey volume) =>
-            new((Records.LongLength + CatchUpRootRow) * 1024, 1024);
+            new((Records.LongLength + (LinkPlan?.InitialLinks.LongLength ?? 0L) + CatchUpRootRow) * 1024, 1024);
 
         public IVolumeScan OpenVolumeScan(VolumeKey volume, ParseThreadAllowance parseThreads,
             BlockWriteReporting reporting, MftScanOptions options, ulong serial, CancellationToken token) =>
-            new MftRecordSliceSource(_ => [Records]);
+            LinkPlan?.OpenScan() ?? new MftRecordSliceSource(_ => [Records]);
 
         public async IAsyncEnumerable<(UsnJournalEntry[] Entries, UsnJournalCursor Cursor)> WatchVolume(
             VolumeKey volume, UsnJournalCursor since, ISourceOperationReporter operation,
@@ -190,6 +230,12 @@ public partial class BenchmarkRunner
             if (new UsnJournalCursor(block.Header.UsnJournalIdentifier, block.Header.UsnNextUsn) != Tip)
             {
                 throw new InvalidOperationException("The synthetic watch did not apply through its tip.");
+            }
+
+            if (LinkPlan is not null)
+            {
+                LinkPlan.Verify(block);
+                return;
             }
 
             var writer = new BlockWriter(block);

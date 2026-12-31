@@ -14,6 +14,7 @@ public partial class BenchmarkRunnerTests
     /// <summary>The blocks D4 lists as missing, spelled out so a rename in the benchmark fails here.</summary>
     internal static string[] MftEnumerationShapeBlocks =>
     [
+        "mft-enumeration-rows-one-per-file",
         "mft-enumeration-rows-filtered", "mft-enumeration-rows-exact-name", "mft-enumeration-rows-subtree",
         "mft-enumeration-search-subtree", "mft-enumeration-search-all", "mft-enumeration-children-large",
         "mft-enumeration-exact-many",

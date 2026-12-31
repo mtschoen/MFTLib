@@ -875,24 +875,24 @@ buffers are returned on completion, disposal and failed setup. See
 
 ## Measuring name storage
 
-`Benchmark.exe index-storage --synthetic 3000000` measures managed synthetic input generation and the production MFT
-row writer. The run uses seed 42: random 20-character ASCII names, every tenth record a directory, `.git` and `HEAD`
-once per hundred records, and root record 5. These mostly distinct random names give little deduplication benefit;
+`Benchmark.exe index-storage --synthetic 3000000 [--linked-file-share S --extra-names M]` measures managed synthetic input generation and the production MFT
+row and link writers. The run uses seed 42: random 20-character ASCII names, every tenth record a directory, `.git` and `HEAD`
+once per hundred records, root record 5, and optional hard-link slices across base and extension deliveries. These mostly distinct random names give little deduplication benefit;
 real-drive name repetition is a different workload.
 
-The reported scan write time excludes block allocation, completion flush and cleanup. Storage output separates pool
+The reported scan write time (total and per row) excludes block allocation, completion flush and cleanup. Storage output separates live rows, live files, link rows and link-region bytes, pool
 usage, occupied name entries (12 bytes per entry, excluding reserved entry zero), page-rounded reserved entry storage
 and the whole bucket directory. A single run is a throughput observation, not a statistical performance comparison.
 The temporary block is deleted after measurement.
 
 ### Separating completion from row consumption
 
-`Benchmark.exe index-pipeline --synthetic 14000000 --distinct-names 1000000 --iterations 5`
+`Benchmark.exe index-pipeline --synthetic 14000000 --distinct-names 1000000 [--linked-file-share S --extra-names M] --iterations 5`
 measures a larger, deduplicated block; omit `--distinct-names` for one distinct name per row.
 The default iteration count is five. Rows and distinct names are positive, at most 100 million,
 and distinct names cannot exceed rows. Names are fixed-length, 13-character ASCII text.
 The first vocabulary-sized prefix interns every name, and subsequent rows select names by
-`row * 2654435761 % distinctNames`, computed with 64-bit arithmetic. This is synthetic input,
+`row * 2654435761 % distinctNames`, computed with 64-bit arithmetic; optional link flags add `M` extra names on share `S` of files. This is synthetic input,
 not a model of NTFS record gaps, watch churn, name lengths or directory structure.
 
 The runner warms up one fresh block, then measures each iteration in another fresh,
@@ -901,10 +901,10 @@ the flush and the complete flag. `posting-rebuild` separately times the posting 
 completed block. These observations do not isolate flush by subtraction: their page conditions differ.
 Input generation, row writing, allocation and disposal are outside both timed intervals.
 
-`rows-metadata` and `rows-names` exercise the production row enumerator with a snapshot borrow
-and no query predicate. Both paths warm their pages once before measurement. The former sums
-non-directory sizes; the latter hashes every name character without allocating strings. Checksums
-are printed so a faster run cannot silently omit consumption.
+`rows-metadata`, `rows-names` and `rows-one-per-file` exercise the production row enumerator with a snapshot borrow
+and no name predicate (`rows-one-per-file` sets `SearchQuery.OneRowPerFile = true`). All passes warm their pages once before measurement. `rows-metadata` sums
+non-directory sizes; `rows-names` and `rows-one-per-file` hash every name character without allocating strings. Checksums
+are printed so a faster run cannot silently omit consumption, and each block reports `Time per row` alongside its median.
 
 `rows-paths` uses a separate block with the requested row count: each group of 128 rows has
 a twelve-directory spine, leaves under directory depths six through twelve, and a mix of ASCII
@@ -919,9 +919,9 @@ Use a fresh process for each comparison, identical arguments and at least five i
 same quiet machine. Repeat or alternate baseline/candidate runs to assess environmental noise.
 Temporary blocks are delete-on-close and the temporary directory is removed after the run.
 
-`Benchmark.exe index-write --synthetic 2000000 --iterations 5 --unique-names 200000` isolates transfer with
-prebuilt 4096-row batches and deterministic 20-character ASCII spellings. The distinct-name count controls repetition.
-After one warmup it reports medians and ranges for the production MFT transfer, name interning under one scope,
+`Benchmark.exe index-write --synthetic 2000000 --iterations 5 --unique-names 200000 [--linked-file-share S --extra-names M]` isolates transfer with
+prebuilt 4096-row entry and link batches and deterministic ASCII spellings. The distinct-name count controls repetition.
+After one warmup it reports medians, ranges and time per row for the production MFT transfer, name interning under one scope,
 empty-name row writes (including per-row access and publication), access scopes alone, and the UTF-16 append/copy
 algorithm. These are independent workloads, not additive sub-step instrumentation. The append comparison is not a
 run of the former complete writer. Allocation, native parse, completion and flush are outside the timing windows.
@@ -930,29 +930,32 @@ generation and all phases; use fresh processes when comparing peak private bytes
 
 ### Measuring watch growth
 
-`Benchmark.exe index-growth --synthetic N [--iterations K]` measures what a [watch growth](watch-lifetime.md) costs.
+`Benchmark.exe index-growth --synthetic N [--linked-file-share S --extra-names M] [--iterations K]` measures what a [watch growth](watch-lifetime.md) costs.
 It is reported only. It is not in the release comparison set, `compare` does not read it, and it never goes into
-`Benchmark/baselines/`. The block is a synthetic MFT block of N rows with the volume plan for N, so `D = max(65536, ceil(S / 8))`. The
+`Benchmark/baselines/`. The block is a synthetic MFT block of N base rows (plus optional initial hard-link rows) with the volume plan for N, so `D = max(65536, ceil(S / 8))`. The
 root is row 5, and rows 6 onward are files under it. Their 15-character ASCII names are shared in pairs or more:
-there are half as many distinct names as file rows, capped at half of `E`. The scenario has three runs:
+there are half as many distinct names as file rows, capped at half of `E`. Each phase block reports `Time per row` alongside its median pause:
 
 - `growth-verbatim`: a delta growth of the fresh block, which has no unused names. It runs the copier's phases
   (`NameReferences.Count`, `BlockFile.Create`, `BlockCopier.CopyRows`, `CopyNames`, `CarryHeader`,
   `PostingBuilder.Build`, then the flush) with one clock read between phases. A delta growth keeps `E`, so it
   copies the bucket region. `NamePool.RebuildBuckets`, which a growth that changes `E` runs instead, is timed
   separately on the same replacement and is not in the pause.
+- `growth-links`: a `WriteRefusal.Links` growth of the fresh block that doubles `LinkCapacity`, copies link rows and
+  link entries alongside record rows, rebuilds link buckets when the link bucket count changes, and builds a fresh
+  posting base over record and link rows.
 - `growth-compacting`, plus `growth-mix-verbatim` on the same source: the block is first opened cache-only through
   `FileIndex`, and its delta is filled through the journal apply path with the mix measured on a real volume. Half
   the name changes create a file under a new name on a reused headroom record, so about 56 percent of the new names
   end unused (77,452 new and 43,571 unused on the real block). The other half rename a file to a name already
   stored. The phases are then timed with `NameCompaction.CopyNames` and with the verbatim name copy. Each block
   states whether the default plan compacts this growth.
-- `growth-burst`: S creates through the journal apply path (`FileIndex.ApplyJournalEntriesAsync`, the core a pump
-  runs), in 4,096-record batches over the slot headroom. Every other create interns a new name. The block grows
-  each time the delta fills, and `D` doubles toward `S`. A growth's pause is the time its batch took beyond the
+- `growth-burst` (plus `growth-links-burst` when link options are supplied): S creates through the journal apply path (`FileIndex.ApplyJournalEntriesAsync`, the core a pump
+  runs), in 4,096-record batches over the slot headroom (and hard-link adds past `LinkCapacity` for `growth-links-burst`). Every other create interns a new name. The block grows
+  each time the delta (or link region) fills. A growth's pause is the time its batch took beyond the
   median batch that did not grow. The growth-step hooks split out the copy (replacement created to copied) and the
   renames and publication. The report lists each growth's diagnostics line, the bytes copied (the used bytes written
-  into each replacement: rows, sequence numbers, entries, pool, buckets and posting base) and the bytes per name
+  into each replacement: rows, sequence numbers, link rows, link entries, link buckets, entries, pool, buckets and posting base) and the bytes per
   change.
 
 The pause is every phase except the flush, which a watch growth runs on a background task. The flush phase includes the

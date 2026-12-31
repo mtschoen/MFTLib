@@ -13,9 +13,9 @@ public sealed class WatchHostPruneTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [DataRow(new string[0], "Index holds 6 rows, 3 files; 0 records skipped")]
-    [DataRow(new[] { "--prune-name", "node_modules" }, "Index holds 5 rows, 2 files; 0 records skipped")]
-    [DataRow(new[] { "--prune-name", "node_modules", "--prune-name", "bin" }, "Index holds 4 rows, 1 files; 0 records skipped")]
+    [DataRow(new string[0], "Index holds 6 name rows, 3 files; 0 records skipped")]
+    [DataRow(new[] { "--prune-name", "node_modules" }, "Index holds 5 name rows, 2 files; 0 records skipped")]
+    [DataRow(new[] { "--prune-name", "node_modules", "--prune-name", "bin" }, "Index holds 4 name rows, 1 files; 0 records skipped")]
     public async Task Scan_PruneName_RecordsThePrunedDirectoryButNotItsChildren(string[] pruneOptions, string expected)
     {
         using var directory = new TempDirectory("watchHostPrune");

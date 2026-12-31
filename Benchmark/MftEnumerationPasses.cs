@@ -19,6 +19,7 @@ internal sealed class MftEnumerationPasses
     internal const uint SmallIndexCallsPerSample = 100;
 
     static readonly SearchQuery AllRows = new(null);
+    static readonly SearchQuery AllRowsOnePerFile = new(null) { OneRowPerFile = true };
     static readonly SearchQuery Directories = new(null) { IsDirectory = true };
     static readonly SearchQuery ExactName = new(MftEnumerationExactName, NameMatchMode.Exact);
     static readonly SearchQuery SubstringName = new(MftEnumerationSubstringName);
@@ -83,6 +84,7 @@ internal sealed class MftEnumerationPasses
         return scenario switch
         {
             MftEnumerationRows => ConsumeRows(_index.EnumerateRows(AllRows, CancellationToken.None)),
+            MftEnumerationRowsOnePerFile => ConsumeRows(_index.EnumerateRows(AllRowsOnePerFile, CancellationToken.None)),
             MftEnumerationExact => new MftEnumerationPassResult(_index.Search(ExactName, CancellationToken.None).Count, 0),
             MftEnumerationSubstring =>
                 new MftEnumerationPassResult(_index.Search(SubstringName, CancellationToken.None).Count, 0),

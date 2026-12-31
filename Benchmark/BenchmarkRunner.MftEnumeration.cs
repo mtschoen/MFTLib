@@ -9,18 +9,32 @@ namespace Benchmark;
 public partial class BenchmarkRunner
 {
     const string MftEnumerationUsage =
-        "Usage: Benchmark.exe mft-enumeration [--synthetic N|--dump path] [--exact-many-records N] [--iterations K] [--out report.txt]";
+        "Usage: Benchmark.exe mft-enumeration [--synthetic N|--dump path] [--linked-file-share S --extra-names M] [--seed U] [--exact-many-records N] [--iterations K] [--out report.txt]";
 
     const uint DefaultMftEnumerationRecords = 1_000_000;
 
+    readonly record struct MftEnumerationArguments(
+        uint Records,
+        string? DumpPath,
+        int Iterations,
+        string? OutputPath,
+        uint ExactManyRecords,
+        SyntheticLinkOptions LinkOptions);
+
     async Task<int> RunMftEnumerationAsync(string[] arguments)
     {
-        if (!TryParseMftEnumerationArguments(arguments, out var records, out var dumpPath, out var iterations,
-                out var outputPath, out var exactManyRecords))
+        if (!TryParseMftEnumerationArguments(arguments, out var parsed))
         {
             await _output.WriteLineAsync(MftEnumerationUsage).ConfigureAwait(false);
             return 1;
         }
+
+        var records = parsed.Records;
+        var dumpPath = parsed.DumpPath;
+        var iterations = parsed.Iterations;
+        var outputPath = parsed.OutputPath;
+        var exactManyRecords = parsed.ExactManyRecords;
+        var linkOptions = parsed.LinkOptions;
 
         var report = new ReportWriter(_output);
         DirectoryInfo? temporary = null;
@@ -32,7 +46,9 @@ public partial class BenchmarkRunner
             {
                 temporary = Directory.CreateTempSubdirectory("mftlib-mft-enumeration-");
                 var syntheticPath = Path.Combine(temporary.FullName, "synthetic.mft");
-                await Task.Run(() => MftVolume.GenerateSyntheticMFT(syntheticPath, records)).ConfigureAwait(false);
+                var nativeOptions = linkOptions.ToMftSyntheticOptions();
+                await Task.Run(() => MftVolume.GenerateSyntheticMFT(syntheticPath, records, options: nativeOptions))
+                    .ConfigureAwait(false);
                 dumpPath = syntheticPath;
                 inputDescription = "synthetic dump from the native bulk generator";
             }
@@ -41,8 +57,8 @@ public partial class BenchmarkRunner
             await MeasureMftEnumerationAsync(Path.GetFullPath(dumpPath), inputDescription, iterations, report.Log)
                 .ConfigureAwait(false);
             ownInputs = Directory.CreateTempSubdirectory("mftlib-mft-enumeration-shapes-");
-            await MeasureMftEnumerationOwnInputsAsync(ownInputs.FullName, exactManyRecords, iterations, report.Log)
-                .ConfigureAwait(false);
+            await MeasureMftEnumerationOwnInputsAsync(ownInputs.FullName, exactManyRecords, linkOptions, iterations,
+                report.Log).ConfigureAwait(false);
             await report.SaveAsync(outputPath).ConfigureAwait(false);
             return 0;
         }
@@ -60,27 +76,33 @@ public partial class BenchmarkRunner
         }
     }
 
-    static bool TryParseMftEnumerationArguments(string[] arguments, out uint records, out string? dumpPath,
-        out int iterations, out string? outputPath, out uint exactManyRecords)
+    static bool TryParseMftEnumerationArguments(string[] arguments, out MftEnumerationArguments parsed)
     {
-        records = DefaultMftEnumerationRecords;
-        exactManyRecords = DefaultExactManyRecords;
-        dumpPath = null;
-        outputPath = null;
+        parsed = default;
+        var records = DefaultMftEnumerationRecords;
+        var exactManyRecords = DefaultExactManyRecords;
         if (!TryReadOptionPairs(arguments, StringComparison.OrdinalIgnoreCase, defaultIterations: 5,
-                out iterations, out var options))
+                out var iterations, out var options))
         {
             return false;
         }
 
         var hasSynthetic = options.ContainsKey("--synthetic");
-        return TryTakeUIntOption(options, "--synthetic", MinimumSyntheticRecords, 10_000_000, ref records) &&
-               TryTakeUIntOption(options, "--exact-many-records", MinimumSyntheticRecords, 10_000_000, ref exactManyRecords) &&
-               TryTakeTextOption(options, "--dump", out dumpPath) &&
-               TryTakeTextOption(options, "--out", out outputPath) &&
-               options.Count == 0 &&
-               // A run reads exactly one input: the generated synthetic dump or the caller's saved dump.
-               !(hasSynthetic && dumpPath is not null);
+        if (!TryTakeUIntOption(options, "--synthetic", MinimumSyntheticRecords, 10_000_000, ref records) ||
+            !TryTakeUIntOption(options, "--exact-many-records", MinimumSyntheticRecords, 10_000_000, ref exactManyRecords) ||
+            !TryTakeTextOption(options, "--dump", out var dumpPath) ||
+            !TryTakeTextOption(options, "--out", out var outputPath) ||
+            !SyntheticLinkOptions.TryTakeLinkOptions(options, allowSeed: true, out var linkOptions) ||
+            options.Count != 0 ||
+            // A run reads exactly one input: the generated synthetic dump or the caller's saved dump.
+            (hasSynthetic && dumpPath is not null) ||
+            (dumpPath is not null && !linkOptions.IsDefault))
+        {
+            return false;
+        }
+
+        parsed = new MftEnumerationArguments(records, dumpPath, iterations, outputPath, exactManyRecords, linkOptions);
+        return true;
     }
 
     Task MeasureMftEnumerationAsync(string dumpPath, string inputDescription, int iterations,
@@ -114,6 +136,7 @@ public partial class BenchmarkRunner
         var results = new MftEnumerationPassResult[scenarios.Length];
         uint slots = 0;
         uint liveRows = 0;
+        uint liveFiles = 0;
         for (var iteration = -1; iteration < iterations; iteration++)
         {
             var started = _timeProvider.GetTimestamp();
@@ -123,7 +146,7 @@ public partial class BenchmarkRunner
                 RecordPipelineSample(samples[0], iteration, started);
             }
 
-            (slots, liveRows) = MftEnumerationRowCounts(index);
+            (slots, liveRows, liveFiles) = MftEnumerationRowCounts(index);
             var passes = MftEnumerationPasses.Prepare(index);
             for (var scenario = timesScan ? 1 : 0; scenario < scenarios.Length; scenario++)
             {
@@ -150,6 +173,17 @@ public partial class BenchmarkRunner
                 : MftEnumerationResultSuffix(name, result);
             log(string.Create(CultureInfo.InvariantCulture, $"  Median: {median:F3} ms; Records: {covered}{suffix}"));
             log(RecordsPerSecond(covered, median));
+            if (name == MftEnumerationScan)
+            {
+                log($"  Live files: {liveFiles}");
+                log(SyntheticLinkOptions.FormatTimePerRow(median, liveRows));
+            }
+            else
+            {
+                var measuredRows = (ulong)Math.Max(0, result.Count) * CallsPerSample(name);
+                log(SyntheticLinkOptions.FormatTimePerRow(median, measuredRows));
+            }
+
             PrintMemory(memory[name], log);
         }
     }
@@ -197,12 +231,13 @@ public partial class BenchmarkRunner
     }
 
     /// <summary>The index's row slots (record numbers up to the highest one in use) and how many hold live rows.</summary>
-    static (uint Slots, uint LiveRows) MftEnumerationRowCounts(FileIndex index)
+    static (uint Slots, uint LiveRows, uint LiveFiles) MftEnumerationRowCounts(FileIndex index)
     {
         using var borrow = index.BorrowCurrentSnapshot();
         var header = borrow.Pinned?.Block.Header
                      ?? throw new InvalidOperationException("The scanned index has no snapshot.");
-        return (header.RowCount, header.LiveRowCount);
+        var (liveRows, liveFiles) = BlockHeader.ReadLiveCounts(in header);
+        return (header.RowCount, liveRows, liveFiles);
     }
 
     static async Task<ScenarioMemoryResult> MeasureMftEnumerationMemoryAsync(

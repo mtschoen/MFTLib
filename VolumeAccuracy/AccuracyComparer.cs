@@ -6,7 +6,7 @@ namespace VolumeAccuracy;
 ///     Compares MFTLib's live rows of a volume with a directory walk of the same volume and classifies every path's
 ///     comparison outcome in <see cref="AccuracyClass" />, alongside obstacle counts for reparse-point and inaccessible
 ///     directories and any duplicate paths. Paths are keyed by their full text (without a trailing separator) under the
-///     options' case rule. Only differences and hard-link candidates are looked at again, through <paramref name="probe" />,
+///     options' case rule. Only differences are looked at again, through <paramref name="probe" />,
 ///     once per path, so a path that changed between the passes is reported as volatile rather than as a defect.
 /// </summary>
 internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, EntryProbeResult?> probe)
@@ -21,7 +21,6 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
     readonly string _rootKey = Key(options.RootPath);
     readonly HashSet<string> _inaccessible = new(options.Comparer);
     readonly HashSet<string> _reparseDirectories = new(options.Comparer);
-    readonly Dictionary<ulong, string> _walkedMftPaths = [];
 
     internal static AccuracyReport Compare(WalkSnapshot walk, IEnumerable<MftObservation> mftRows,
         Func<string, EntryProbeResult?> probe, AccuracyOptions options)
@@ -46,7 +45,6 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
 
             if (mftByPath.Remove(key, out var row))
             {
-                _walkedMftPaths[row.RecordNumber] = entry.Path;
                 ComparePair(entry, row);
             }
             else
@@ -180,10 +178,6 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
         {
             _report.Add(AccuracyClass.Volatile, $"{entry.Path}: {DescribeChange(now)} after the first pass started (walk only)");
         }
-        else if (now is { LinkCount: > 1, RecordNumber: { } record } && HasVerifiedMftName(record))
-        {
-            _report.Add(AccuracyClass.HardLinkAlias, $"{entry.Path}: record {record}, {now.LinkCount} links; MFTLib lists one");
-        }
         else
         {
             _report.Add(AccuracyClass.WalkOnly, entry.IsDirectory ? $"{entry.Path} (directory)" : $"{entry.Path} ({entry.Size} bytes)");
@@ -227,9 +221,6 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
         var now = Probe(parent);
         return now is not null && ChangedSincePassStart(now);
     }
-
-    bool HasVerifiedMftName(ulong record) =>
-        _walkedMftPaths.TryGetValue(record, out var path) && Probe(path)?.RecordNumber == record;
 
     bool ChangedSincePassStart(EntryProbeResult now) => now.LatestChangeUtc >= options.PassStartUtc;
 
