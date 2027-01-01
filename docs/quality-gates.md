@@ -423,8 +423,9 @@ is `on`, and is otherwise skipped, needing no runner. `NIGHTLY_CI` set to `off` 
 
 The workflow's second job, `macos-alert` on `ubuntu-latest`, runs after every scheduled run on main while `MACOS_CI` is
 `on` and `NIGHTLY_CI` is not `off`. When `Test (macOS)` failed or was cancelled, `tools/nightly_alert_issue.py macos`
-files the issue "Nightly macOS test run failed" with the run link, or comments on it when it is already open; a passing
-run comments on the open issue and closes it. It uses `CI_REPORT_TOKEN`.
+files the issue "Nightly macOS test run failed" with the run link and the existing `queue:wait` label to keep it out
+of crew planning, or comments on it when it is already open. If the label lookup fails, the notifier reports the
+error and creates no issue. A passing run comments on the open issue and closes it. The notifier uses `CI_REPORT_TOKEN`.
 
 ### Nightly switch
 
@@ -473,7 +474,9 @@ Steps (the build is a separate workflow step; the rest run through `scripts/benc
    when busy. The gate does not pause the runner's own process, services or other runners.
 4. **Busy box.** The run files the issue titled exactly `Benchmark needed when the box is quiet`
    (`scripts/benchmark-report-issue.ps1`; Mechanism, Evidence with the observed peaks and the run link, Detection,
-   Done when), or comments on the open one with that exact title, and ends successfully with no commit.
+   Done when) with the existing `queue:wait` label to keep it out of crew planning, or comments on the open one
+   with that exact title. If the label lookup fails, the run reports the error and creates no issue. Otherwise
+   this path ends successfully with no commit.
 5. **Capture** (`scripts/benchmark-report-capture.ps1`). It runs the three commands of the
    [release benchmark checklist](handoff-release-0.3.0.md#benchmark-release-checklist) in that order, combines their
    reports, runs `Benchmark.exe compare` of the candidate against the committed report for the eight recipe

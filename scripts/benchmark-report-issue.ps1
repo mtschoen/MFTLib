@@ -53,6 +53,24 @@ function Assert-BenchmarkIssueAccess {
     }
 }
 
+function Get-BenchmarkHoldLabelId {
+    param([Parameter(Mandatory)][scriptblock] $InvokeApi)
+    $pageSize = 50
+    for ($page = 1; $page -le 40; $page++) {
+        $response = & $InvokeApi 'GET' "/labels?limit=$pageSize&page=$page" $null
+        $labels = @($response | Where-Object { $null -ne $_ })
+        foreach ($label in $labels) {
+            if ($label.name -ceq 'queue:wait') {
+                $labelId = $label.id
+                if (($labelId -is [int] -or $labelId -is [long]) -and $labelId -gt 0) { return $labelId }
+                throw 'Repository label queue:wait has an invalid ID'
+            }
+        }
+        if ($labels.Count -lt $pageSize) { break }
+    }
+    throw 'Repository label queue:wait was not found'
+}
+
 function Publish-BenchmarkNeededIssue {
     param(
         [Parameter(Mandatory)][scriptblock] $InvokeApi,
@@ -67,6 +85,7 @@ function Publish-BenchmarkNeededIssue {
         & $InvokeApi 'POST' "/issues/$($existing.number)/comments" @{ body = "Still busy.`n`n$evidence" } | Out-Null
         return [pscustomobject]@{ Action = 'commented'; Number = $existing.number }
     }
+    $labelId = Get-BenchmarkHoldLabelId -InvokeApi $InvokeApi
     $body = @"
 ## Mechanism
 
@@ -84,7 +103,7 @@ The refresh workflow files this issue, or comments on it, each time the quiet ga
 
 A refresh run captures a report on a quiet box and publishes it. That run comments with the new report name and closes this issue.
 "@
-    $created = & $InvokeApi 'POST' '/issues' @{ title = $script:BenchmarkNeededIssueTitle; body = $body }
+    $created = & $InvokeApi 'POST' '/issues' @{ title = $script:BenchmarkNeededIssueTitle; body = $body; labels = @($labelId) }
     [pscustomobject]@{ Action = 'created'; Number = $created.number }
 }
 

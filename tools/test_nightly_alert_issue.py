@@ -24,11 +24,21 @@ MACOS_MARKER = [{"number": 15, "title": "Nightly macOS test run failed"}]
 
 
 class FakeForge:
-    """Records every call and answers issue listings from `pages` (page number to issues)."""
+    """Records every call and serves separate issue and label pages."""
 
-    def __init__(self, first_page=(), pages=None, failure=None):
+    def __init__(
+        self,
+        first_page=(),
+        pages=None,
+        failure=None,
+        *,
+        label_pages=None,
+        label_failure=None,
+    ):
         self.pages = dict(pages or {1: list(first_page)})
         self.failure = failure
+        self.label_pages = label_pages or {}
+        self.label_failure = label_failure
         self.calls = []
 
     def __call__(self, method, path, body=None):
@@ -37,7 +47,13 @@ class FakeForge:
             raise self.failure
         if method == "GET":
             page = int(path.rsplit("page=", 1)[1])
-            return self.pages.get(page, [])
+            if path.startswith("/issues?"):
+                return self.pages.get(page, [])
+            if path.startswith("/labels?"):
+                if self.label_failure is not None:
+                    raise self.label_failure
+                return self.label_pages.get(page, [])
+            raise AssertionError(f"Unexpected GET {path}")
         if (method, path) == ("POST", "/issues"):
             return {"number": 77}
         return {}
@@ -62,9 +78,11 @@ class ResultsTests(unittest.TestCase):
             "windows-coverage=success linux-coverage=failure docs=success publish-report=skipped",
         )
         self.assertEqual("created 77", outcome)
-        self.assertEqual(FIRST_PAGE, " ".join(forge.calls[0][:2]))
-        method, path, body = forge.calls[1]
-        self.assertEqual(("POST", "/issues"), (method, path))
+        self.assertEqual(
+            [FIRST_PAGE, "POST /issues"], [" ".join(call[:2]) for call in forge.calls]
+        )
+        body = forge.calls[1][2]
+        self.assertNotIn("labels", body)
         self.assertEqual("Nightly test run failed", body["title"])
         self.assertIn(
             "- 2026-12-08: failed jobs: linux-coverage\n- Run: https://forge.example/run/9",
@@ -176,7 +194,11 @@ class DecreaseTests(unittest.TestCase):
     def test_a_decrease_with_no_open_issue_files_one(self):
         forge = FakeForge()
         self.assertEqual("created 77", decrease(forge, DECREASES))
-        _, _, body = forge.calls[1]
+        self.assertEqual(
+            [FIRST_PAGE, "POST /issues"], [" ".join(call[:2]) for call in forge.calls]
+        )
+        body = forge.calls[1][2]
+        self.assertNotIn("labels", body)
         self.assertEqual("Nightly coverage decreased", body["title"])
         self.assertIn(
             "  - Linux managed line: 92.01% -> 91.00% (-1.01)\n- Run: https://forge.example/run/9",
@@ -229,10 +251,25 @@ class MacosTests(unittest.TestCase):
         return tool.run("macos", environment, forge)
 
     def test_a_failure_with_no_open_issue_files_the_macos_issue(self):
-        forge = FakeForge()
+        full_page = [{"id": 1, "name": "Queue:wait"}] + [
+            {"id": index, "name": f"other:{index}"} for index in range(2, 51)
+        ]
+        forge = FakeForge(
+            label_pages={1: full_page, 2: [{"id": 57, "name": "queue:wait"}]}
+        )
         self.assertEqual("created 77", self.macos(forge, "test-macos=failure"))
-        method, path, body = forge.calls[1]
-        self.assertEqual(("POST", "/issues"), (method, path))
+        self.assertEqual(1, len(forge.writes()))
+        _, _, body = forge.writes()[0]
+        self.assertEqual("[57]", json.dumps(body.get("labels")))
+        self.assertEqual(
+            [
+                FIRST_PAGE,
+                "GET /labels?limit=50&page=1",
+                "GET /labels?limit=50&page=2",
+                "POST /issues",
+            ],
+            [" ".join(call[:2]) for call in forge.calls],
+        )
         self.assertEqual("Nightly macOS test run failed", body["title"])
         self.assertIn(
             "- 2026-12-08: failed jobs: test-macos\n- Run: https://forge.example/run/9",
@@ -248,18 +285,42 @@ class MacosTests(unittest.TestCase):
             self.assertIn(text, body["body"])
         self.assertNotIn("Coverage below threshold", body["body"])
 
+    def test_an_unusable_hold_label_fails_without_writing(self):
+        for label in (
+            {"id": 57, "name": "Queue:wait"},
+            {"name": "queue:wait"},
+            {"id": 0, "name": "queue:wait"},
+            {"id": True, "name": "queue:wait"},
+            {"id": "57", "name": "queue:wait"},
+        ):
+            with self.subTest(label=label):
+                forge = FakeForge(label_pages={1: [label]})
+                with self.assertRaisesRegex(tool.ForgeError, "queue:wait"):
+                    self.macos(forge, "test-macos=failure")
+                self.assertEqual([], forge.writes())
+
+    def test_a_label_read_error_fails_without_writing(self):
+        forge = FakeForge(label_failure=tool.ForgeError("GET /labels: HTTP 403"))
+        with self.assertRaisesRegex(tool.ForgeError, "GET /labels: HTTP 403"):
+            self.macos(forge, "test-macos=failure")
+        self.assertEqual([], forge.writes())
+
     def test_a_failure_with_the_issue_open_comments_on_it(self):
-        forge = FakeForge(MACOS_MARKER)
+        forge = FakeForge(FAILURE_MARKER + MACOS_MARKER)
         self.assertEqual("commented 15", self.macos(forge, "test-macos=cancelled"))
-        method, path, body = forge.calls[1]
-        self.assertEqual(("POST", "/issues/15/comments"), (method, path))
+        self.assertEqual(
+            [FIRST_PAGE, "POST /issues/15/comments"],
+            [" ".join(call[:2]) for call in forge.calls],
+        )
+        body = forge.calls[1][2]
         self.assertTrue(body["body"].startswith("Failed again.\n\n"))
 
     def test_a_pass_closes_the_open_issue(self):
-        forge = FakeForge(MACOS_MARKER)
+        forge = FakeForge(FAILURE_MARKER + MACOS_MARKER)
         self.assertEqual("closed 15", self.macos(forge, "test-macos=success"))
         self.assertEqual(
             [
+                ("GET", FIRST_PAGE.removeprefix("GET "), None),
                 (
                     "POST",
                     "/issues/15/comments",
@@ -269,7 +330,7 @@ class MacosTests(unittest.TestCase):
                 ),
                 ("PATCH", "/issues/15", {"state": "closed"}),
             ],
-            forge.writes(),
+            forge.calls,
         )
 
     def test_a_pass_with_no_open_issue_does_nothing(self):

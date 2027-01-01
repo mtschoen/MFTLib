@@ -31,7 +31,7 @@ from typing import NamedTuple
 FAILURE_TITLE = "Nightly test run failed"
 DECREASE_TITLE = "Nightly coverage decreased"
 MACOS_FAILURE_TITLE = "Nightly macOS test run failed"
-ISSUES_PER_PAGE = 50
+PAGE_SIZE = 50
 MAXIMUM_PAGES = 40
 
 FAILURE_BODY = """## Mechanism
@@ -132,14 +132,29 @@ def find_open_issue(api, title):
     for page in range(1, MAXIMUM_PAGES + 1):
         issues = api(
             "GET",
-            f"/issues?state=open&type=issues&limit={ISSUES_PER_PAGE}&page={page}",
+            f"/issues?state=open&type=issues&limit={PAGE_SIZE}&page={page}",
         )
         for issue in issues:
             if issue["title"] == title:
                 return issue["number"]
-        if len(issues) < ISSUES_PER_PAGE:
+        if len(issues) < PAGE_SIZE:
             return None
     return None
+
+
+def require_hold_label_id(api):
+    """Resolve the existing repository label before creating a self-closing macOS notice."""
+    for page in range(1, MAXIMUM_PAGES + 1):
+        labels = api("GET", f"/labels?limit={PAGE_SIZE}&page={page}")
+        for label in labels:
+            if label.get("name") == "queue:wait":
+                label_id = label.get("id")
+                if type(label_id) is int and label_id > 0:
+                    return label_id
+                raise ForgeError("Repository label queue:wait has an invalid ID")
+        if len(labels) < PAGE_SIZE:
+            break
+    raise ForgeError("Repository label queue:wait was not found")
 
 
 def failed_jobs(results):
@@ -161,7 +176,10 @@ def file_or_comment(api, title, comment, body):
     if number is not None:
         api("POST", f"/issues/{number}/comments", {"body": comment})
         return f"commented {number}"
-    created = api("POST", "/issues", {"title": title, "body": body})
+    payload = {"title": title, "body": body}
+    if title == MACOS_ALERT.title:
+        payload["labels"] = [require_hold_label_id(api)]
+    created = api("POST", "/issues", payload)
     return f"created {created['number']}"
 
 

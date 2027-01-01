@@ -245,7 +245,7 @@ $defaultBot = $refreshAst.ParamBlock.Parameters.Where({ $_.Name.VariablePath.Use
 Assert-Equal $defaultBot 'test-report-bot' 'the refresh command defaults to the publish-report bot'
 
 # Issue helper.
-function New-FakeApi($OpenIssues = @()) {
+function New-FakeApi($OpenIssues = @(), $Labels = @(), [string] $LabelError) {
     $calls = [System.Collections.Generic.List[string]]::new()
     $bodies = [System.Collections.Generic.List[object]]::new()
     $api = {
@@ -253,10 +253,18 @@ function New-FakeApi($OpenIssues = @()) {
         $calls.Add("$Method $Path")
         $bodies.Add($Body)
         if ($Method -eq 'GET') {
+            if ($Path.StartsWith('/labels?')) {
+                if ($LabelError) { throw $LabelError }
+                $entries = $Labels
+            } elseif ($Path.StartsWith('/issues?')) {
+                $entries = $OpenIssues
+            } else {
+                throw "Unexpected GET $Path"
+            }
             if ($Path -match 'page=(\d+)') {
                 $start = ([int] $Matches[1] - 1) * 50
-                if ($start -lt $OpenIssues.Count) {
-                    Write-Output -NoEnumerate @($OpenIssues[$start..([Math]::Min($start + 49, $OpenIssues.Count - 1))])
+                if ($start -lt $entries.Count) {
+                    Write-Output -NoEnumerate @($entries[$start..([Math]::Min($start + 49, $entries.Count - 1))])
                     return
                 }
             }
@@ -271,14 +279,34 @@ function New-FakeApi($OpenIssues = @()) {
 $firstPageRequest = 'GET /issues?state=open&type=issues&limit=50&page=1'
 $secondPageRequest = 'GET /issues?state=open&type=issues&limit=50&page=2'
 $title = 'Benchmark needed when the box is quiet'
-$api = New-FakeApi
+$hold = [pscustomobject]@{ id = 57; name = 'queue:wait' }
+$caseOnlyLabel = [pscustomobject]@{ id = 1; name = 'Queue:wait' }
+$labelPages = @($caseOnlyLabel) + @(2..50 | ForEach-Object { [pscustomobject]@{ id = $_; name = "other:$_" } }) + @($hold)
+$api = New-FakeApi -Labels $labelPages
 $outcome = Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'peak CPU 80 percent' -Date '2026-11-27' -RunUrl 'https://forge.example/run/1'
 Assert-Equal $outcome.Action 'created' 'no open issue creates one'
-Assert-Equal $api.Calls[$api.Calls.Count - 1] 'POST /issues' 'create call'
+Assert-Equal ($api.Calls -join '|') "$firstPageRequest|GET /labels?limit=50&page=1|GET /labels?limit=50&page=2|POST /issues" 'look up the hold before the only create'
 $created = $api.Bodies[$api.Bodies.Count - 1]
+Assert-Equal (ConvertTo-Json -InputObject $created.labels -Compress) '[57]' 'create sends one numeric hold ID as a JSON array'
 Assert-Equal $created.title $title 'fixed title'
 foreach ($heading in @('## Mechanism', '## Evidence', '## Detection', '## Done when', 'peak CPU 80 percent')) {
     Assert-Contains $created.body $heading "issue body $heading"
+}
+$labelFailures = @(
+    @{ Name = 'missing exact label'; Labels = @($caseOnlyLabel); Expected = 'queue:wait' }
+    @{ Name = 'missing ID'; Labels = @([pscustomobject]@{ name = 'queue:wait' }); Expected = 'queue:wait' }
+    @{ Name = 'zero ID'; Labels = @([pscustomobject]@{ id = 0; name = 'queue:wait' }); Expected = 'queue:wait' }
+    @{ Name = 'string ID'; Labels = @([pscustomobject]@{ id = '57'; name = 'queue:wait' }); Expected = 'queue:wait' }
+    @{ Name = 'label read error'; ReadError = 'GET /labels: HTTP 403'; Expected = 'GET /labels: HTTP 403' }
+)
+foreach ($case in $labelFailures) {
+    $api = New-FakeApi -Labels @($case.Labels) -LabelError $case.ReadError
+    $message = ''
+    try {
+        Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'busy' -Date '2026-11-27' | Out-Null
+    } catch { $message = $_.Exception.Message }
+    Assert-Contains $message $case.Expected "$($case.Name) surfaces an error"
+    Assert-Equal ($api.Calls -join '|') "$firstPageRequest|GET /labels?limit=50&page=1" "$($case.Name) makes no issue write"
 }
 $existing = @([pscustomobject]@{ number = 5; title = 'Benchmark needed when the box is quiet soon' }, [pscustomobject]@{ number = 6; title = $title })
 $api = New-FakeApi $existing
@@ -296,7 +324,7 @@ Assert-Equal ($outcome.Number -is [array]) $false 'issue 1064: mixed-page close 
 Assert-Equal $outcome.Number 6 'issue 1064: mixed-page close number'
 Assert-Equal ($api.Calls -join '|') "$firstPageRequest|POST /issues/6/comments|PATCH /issues/6" 'issue 1064: mixed-page close requests'
 $near = @([pscustomobject]@{ number = 5; title = 'benchmark needed when the box is quiet' })
-Assert-Equal (Publish-BenchmarkNeededIssue -InvokeApi (New-FakeApi $near).Invoke -Observation 'x' -Date '2026-11-27').Action 'created' 'a near-miss title is not the marker'
+Assert-Equal (Publish-BenchmarkNeededIssue -InvokeApi (New-FakeApi $near -Labels @($hold)).Invoke -Observation 'x' -Date '2026-11-27').Action 'created' 'a near-miss title is not the marker'
 $crowded = @(1..50 | ForEach-Object { [pscustomobject]@{ number = $_; title = "other $_" } }) + @([pscustomobject]@{ number = 90; title = $title })
 $api = New-FakeApi $crowded
 $outcome = Publish-BenchmarkNeededIssue -InvokeApi $api.Invoke -Observation 'x' -Date '2026-11-27'
