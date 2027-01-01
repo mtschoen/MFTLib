@@ -13,6 +13,10 @@ sealed class WindowsOnlyLibraryImportAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class PosixOnlyLibraryImportAttribute : Attribute;
 
+// Marks source-generated LibraryImport stubs whose native entry point is used only on macOS.
+[AttributeUsage(AttributeTargets.Method)]
+sealed class MacOsOnlyLibraryImportAttribute : Attribute;
+
 // Seam delegate for NativeDeviceIoControl: DeviceIoControl's out parameter rules out a
 // plain Func<...>, so it uses a named delegate type for the swappable field, as
 // Win32Hooks._createFile does with a Func.

@@ -93,9 +93,16 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         }
         finally
         {
-            watch.ReleaseAll();
-            pipes.CloseHostEnds();
-            await serving.WaitAsync(token);
+            try
+            {
+                watch.ReleaseAll();
+                await client.DisposeAsync();
+                await serving.WaitAsync(token);
+            }
+            finally
+            {
+                pipes.CloseHostEnds();
+            }
         }
     }
 

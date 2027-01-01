@@ -581,8 +581,9 @@ decided from the rows alone. Three header fields cover it.
   mapping clears it (`BlockFile.TryCloseCleanly`): the block is written out and committed first, and a failed flush keeps
   the mark and sends a `Diagnostics` line. A power loss can keep later pages and
   lose earlier ones, so an open rejects a block marked by another boot as `Incomplete`. A killed process loses nothing it
-  wrote to the mapping, so the same boot accepts it. The identity is `KUSER_SHARED_DATA.BootId` plus one on Windows and a
-  fold of `/proc/sys/kernel/random/boot_id` on Linux. A boot that cannot be named never matches.
+  wrote to the mapping, so the same boot accepts it. The identity is `KUSER_SHARED_DATA.BootId` plus one on Windows.
+  Linux folds the UUID from `/proc/sys/kernel/random/boot_id`, and macOS folds the UUID from
+  `sysctlbyname("kern.bootsessionuuid")`. A boot that cannot be named never matches.
 - **Link change in progress.** Set around the stores of one add or remove, and around deleting any name of a file with
   several, whose row and counts are separate stores. A process killed between them leaves it set, and
   validation rejects the block as `InconsistentRegions`. It is not a header flag, because a background flush sets those

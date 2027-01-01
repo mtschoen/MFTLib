@@ -98,8 +98,9 @@
        prevented passing -p:Include on the command line. -->
   <PropertyGroup Condition="'$(CollectCoverage)' == 'true'">
     <Include>[MFTLib]*,[SampleProgram.Direct]*,[SampleProgram.Watch]*,[Benchmark]*,[VolumeAccuracy]*,[MFTLibTestExtensions]*</Include>
-    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' == 'true'">PosixOnlyLibraryImportAttribute</ExcludeByAttribute>
-    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' != 'true'">WindowsOnlyLibraryImportAttribute</ExcludeByAttribute>
+    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' == 'true'">PosixOnlyLibraryImportAttribute,MacOsOnlyLibraryImportAttribute</ExcludeByAttribute>
+    <ExcludeByAttribute Condition="'$(MFTLibHostIsWindows)' != 'true' And !$([MSBuild]::IsOSPlatform('OSX'))">WindowsOnlyLibraryImportAttribute,MacOsOnlyLibraryImportAttribute</ExcludeByAttribute>
+    <ExcludeByAttribute Condition="$([MSBuild]::IsOSPlatform('OSX'))">WindowsOnlyLibraryImportAttribute</ExcludeByAttribute>
   </PropertyGroup>
 
   <Import Project="..\MFTLibNative.Linux.props" />

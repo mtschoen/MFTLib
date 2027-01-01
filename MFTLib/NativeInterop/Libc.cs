@@ -58,4 +58,8 @@ static partial class Libc
     [PosixOnlyLibraryImport]
     [LibraryImport("libc", EntryPoint = "madvise", SetLastError = true)]
     internal static unsafe partial int MemoryAdvise(byte* address, nuint length, int advice);
+
+    [MacOsOnlyLibraryImport]
+    [LibraryImport("libc", EntryPoint = "sysctlbyname", SetLastError = true)]
+    internal static unsafe partial int SysctlByName(byte* name, byte* oldBuffer, nuint* oldLength, byte* newBuffer, nuint newLength);
 }

@@ -165,11 +165,74 @@ public sealed class LinkCrashStateTests : IDisposable
         Assert.IsTrue(BootIdentity.IsLeftOpenByAnotherBoot(BootIdentity.Unknown));
         Assert.IsFalse(BootIdentity.IsLeftOpenByAnotherBoot(0));
         Assert.IsFalse(BootIdentity.IsLeftOpenByAnotherBoot(BootIdentity.Current == BootIdentity.Unknown ? 0 : BootIdentity.Current));
-        Assert.AreEqual(BootIdentity.Unknown, BootIdentity.FromLinuxText("not an identifier"));
-        var first = BootIdentity.FromLinuxText("6d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b\n");
-        Assert.AreEqual(first, BootIdentity.FromLinuxText("6d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b"));
-        Assert.AreNotEqual(first, BootIdentity.FromLinuxText("7d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b"));
+        Assert.AreEqual(BootIdentity.Unknown, BootIdentity.FromBootUuidText("not an identifier"));
+        var first = BootIdentity.FromBootUuidText("6d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b\n");
+        Assert.AreEqual(first, BootIdentity.FromBootUuidText("6d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b"));
+        Assert.AreNotEqual(first, BootIdentity.FromBootUuidText("7d8d9b3c-1f0a-4d2e-9f6b-0c1d2e3f4a5b"));
         Assert.AreNotEqual(0ul, first);
+        Assert.AreEqual(BootIdentity.Unknown ^ 2, BootIdentity.FromBootUuidText("ffffffff-ffff-ffff-0000-000000000000"));
+    }
+
+    [TestMethod]
+    public void CurrentBoot_IsKnownOnSupportedHosts()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            Assert.AreNotEqual(0ul, BootIdentity.Current);
+            Assert.AreNotEqual(BootIdentity.Unknown, BootIdentity.Current);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, false, false, 11ul, DisplayName = "Windows")]
+    [DataRow(false, true, false, 13ul, DisplayName = "Linux")]
+    [DataRow(false, false, true, 5ul, DisplayName = "macOS")]
+    [DataRow(false, false, false, BootIdentity.Unknown, DisplayName = "Unsupported host")]
+    public unsafe void Read_SelectsTheHostBootIdentity(bool isWindows, bool isLinux, bool isMacOs, ulong expected)
+    {
+        Assert.AreEqual(expected, BootIdentity.Read(isWindows, isLinux, isMacOs, () => 11, () => 13,
+            (_, buffer, length, _, _) => CopySysctlText("00000004-0000-0000-0000-000000000000\0", buffer, length)));
+    }
+
+    [TestMethod]
+    [DataRow("00000004-0000-0000-0000-000000000000\0", 5ul)]
+    [DataRow("00000008-0000-0000-0000-000000000000\0\0", 9ul)]
+    public unsafe void ReadMacOs_FoldsTheBootUuid(string text, ulong expected)
+    {
+        var actual = BootIdentity.ReadMacOs((name, buffer, length, replacement, replacementLength) =>
+        {
+            Assert.IsTrue(new ReadOnlySpan<byte>(name, "kern.bootsessionuuid\0"u8.Length)
+                .SequenceEqual("kern.bootsessionuuid\0"u8));
+            Assert.IsTrue(replacement == null);
+            Assert.AreEqual((nuint)0, replacementLength);
+            return CopySysctlText(text, buffer, length);
+        });
+
+        Assert.AreEqual(expected, actual);
+        Assert.AreEqual(BootIdentity.FromBootUuidText(text.TrimEnd('\0')), actual);
+    }
+
+    [TestMethod]
+    [DataRow(-1, 37, "00000004-0000-0000-0000-000000000000\0", DisplayName = "Sysctl failed")]
+    [DataRow(0, 0, "00000004-0000-0000-0000-000000000000\0", DisplayName = "Empty response")]
+    [DataRow(0, 65, "00000004-0000-0000-0000-000000000000\0", DisplayName = "Oversized response")]
+    [DataRow(0, 4, "bad\0", DisplayName = "Invalid UUID")]
+    public unsafe void ReadMacOs_RejectsAnUnusableResponse(int status, int returnedLength, string text)
+    {
+        var actual = BootIdentity.ReadMacOs((_, buffer, length, _, _) =>
+        {
+            CopySysctlText(text, buffer, length);
+            *length = (nuint)returnedLength;
+            return status;
+        });
+
+        Assert.AreEqual(BootIdentity.Unknown, actual);
+    }
+
+    static unsafe int CopySysctlText(string text, byte* buffer, nuint* length)
+    {
+        *length = (nuint)System.Text.Encoding.ASCII.GetBytes(text, new Span<byte>(buffer, (int)*length));
+        return 0;
     }
 
     [TestMethod]

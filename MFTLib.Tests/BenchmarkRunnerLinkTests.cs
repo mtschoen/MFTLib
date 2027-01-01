@@ -72,6 +72,8 @@ public sealed class BenchmarkRunnerLinkTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task Run_IndexWriteAndStorage_WithLinks_WriteLinkRowsAndReportTimePerRow()
     {
         await using var writeOut = new StringWriter();
