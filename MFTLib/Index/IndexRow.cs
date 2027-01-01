@@ -72,7 +72,10 @@ public readonly ref struct IndexRow
 
     /// <summary>
     ///     The file length in bytes, or zero for directories and unknown sizes. This is the length the last
-    ///     scan produced; a journal content change or a journal-created row makes it unknown instead.
+    ///     scan produced; a journal content change or a journal-created row makes it unknown instead, while a file
+    ///     held open by a writer can change length on disk with no further journal record until close, so a watched
+    ///     row and a fresh scan can each hold a different known length. Read the file or rescan after writers close
+    ///     when the current length is required. Same value as <see cref="FileEntry.Size" />.
     /// </summary>
     public long Size
     {
@@ -84,7 +87,10 @@ public readonly ref struct IndexRow
         }
     }
 
-    /// <summary>Whether <see cref="Size" /> is known.</summary>
+    /// <summary>
+    ///     Whether <see cref="Size" /> is a scan observation that no applied journal content change has invalidated.
+    ///     Same value as <see cref="FileEntry.IsSizeKnown" />.
+    /// </summary>
     public bool IsSizeKnown
     {
         get
@@ -109,7 +115,14 @@ public readonly ref struct IndexRow
         }
     }
 
-    /// <summary>Whether <see cref="LastWriteTime" /> is a file system observation rather than unknown.</summary>
+    /// <summary>
+    ///     Whether <see cref="LastWriteTime" /> is a file system observation rather than unknown. Creating,
+    ///     renaming or deleting a child without a journal record for the parent leaves the directory's time and
+    ///     known flag unchanged. A file held open by a writer can keep its scanned observation across coalesced
+    ///     writes until an applied record, including a close, reports a new data or basic-information reason for
+    ///     that open cycle. Stat the path or rescan after writers close when the current time is required.
+    ///     Same value as <see cref="FileEntry.IsLastWriteTimeKnown" />.
+    /// </summary>
     public bool IsLastWriteTimeKnown
     {
         get

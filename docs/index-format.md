@@ -425,6 +425,23 @@ last-write-time-unknown, and a walk root or entry whose
 last-write time cannot be read or represented remains last-write-time-unknown. A last-write range
 query excludes every row flagged last-write-unknown, as a size range query excludes size-unknown rows.
 
+Two freshness limits follow from what NTFS writes to the journal:
+
+- **Parent directory last-write time.** Each journal record applies to its own `RecordNumber`; the record's
+  `ParentFileReferenceNumber` locates the parent directory for path and child attachment, never to update or
+  invalidate the parent row, and a child's event timestamp is never substituted into the parent's modified column.
+  Creating, renaming or deleting a child need not emit a separate journal record for the parent directory, so a
+  watched directory's `LastWriteTime` and `IsLastWriteTimeKnown` stay unchanged even when NTFS updates the
+  directory's modification time on disk. A consumer that needs the current directory time must stat the
+  directory or rescan.
+- **Open-handle write coalescing.** NTFS coalesces repeated changes of the same kind on an open handle until
+  close. When a writer's initial modification preceded the armed or applied cursor, further writes on that handle
+  can change the file's size and last-write time on disk with no further journal record until close, so a watched
+  row and a fresh scan can each hold a different known size or time. When a close record carrying data or
+  basic-information reasons arrives as the first relevant record for that open cycle after the cursor, it
+  invalidates the affected columns as the table above says. Where current metadata is required, take a fresh
+  observation or rescan after writers close.
+
 A deleted row has the in-use and tombstone flags together, whatever deleted it: a journal delete sets
 tombstone on a live row, and a scan that imports freed records writes the same two flags, so
 `LiveRowCount` and `LiveFileCount` exclude both. A freed row whose parent chain verified at scan time keeps its parent
@@ -1098,6 +1115,13 @@ cursor and that tip are streamed and applied to the block in place, advancing th
 `VolumeCaughtUp` item transitions `RootWatchStatus.State` from
 `WatchState.CatchingUp` to `WatchState.CaughtUp`. Live mutations continue on
 the same watch instance.
+
+Catch-up reaches that sampled journal position, not an atomic metadata snapshot of the volume. A file held open by
+a writer can change size and last-write time on disk with no further journal record until close, so a caught-up
+watched row and a fresh scan can each hold a different known size or time. An applied close invalidates only the
+fields affected by new data or basic-information reasons for that open cycle (see [Row](#row)). A watched
+directory's last-write time and its known flag stay unchanged when a child is created, renamed or deleted without
+a journal record for the parent. Stat the path or rescan after writers close when current metadata is required.
 
 `FileIndex.WaitForCatchUpAsync(cancellationToken)` returns one `RootOperationResult` for the
 index's root, following its current watch instance or pending replacement. Its result succeeds

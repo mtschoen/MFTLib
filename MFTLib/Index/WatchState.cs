@@ -27,7 +27,10 @@ public enum WatchState
 
     /// <summary>
     ///     The backlog present at start has been applied; every batch the root applies now is a
-    ///     live entry.
+    ///     live entry. Reaching this state marks a journal position, not an atomic metadata
+    ///     snapshot: a file held open by a writer can change size and last-write time with no
+    ///     further journal record until close, and a directory keeps the last observation of its
+    ///     own record when a child changes without a parent record.
     /// </summary>
     CaughtUp,
 

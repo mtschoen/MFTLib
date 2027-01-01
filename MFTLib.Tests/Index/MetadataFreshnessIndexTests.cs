@@ -7,10 +7,12 @@ namespace MFTLib.Tests.Index;
 
 /// <summary>
 ///     Through a real <see cref="FileIndex" /> over a seeded cache block: a journal event never replaces a scanned
-///     last-write time with its own time, invalidated and journal-created metadata reads as unknown, a last-write
-///     range query excludes unknown rows, <see cref="IndexRow" /> exposes the same columns as
-///     <see cref="FileEntry" />, and the flags survive a cache reopen and are replaced by a rescan's observations.
-///     The index has no watch and no live journal: batches are applied through the test extensions.
+///     last-write time with its own time, child changes without a parent record leave the parent directory's time
+///     and known flag unchanged, a known row survives an unrelated batch until a relevant close carrying data
+///     reasons invalidates it, invalidated and journal-created metadata reads as unknown, a last-write range query
+///     excludes unknown rows, <see cref="IndexRow" /> exposes the same columns as <see cref="FileEntry" />, and the
+///     flags survive a cache reopen and are replaced by a rescan's observations. The index has no watch and no live
+///     journal: batches are applied through the test extensions.
 /// </summary>
 [TestClass]
 public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
@@ -252,5 +254,72 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Assert.AreEqual(ScannedMoment, rescanned.LastWriteTime);
         Assert.AreEqual(1234, rescanned.Size);
         Assert.IsTrue(Named(index, "stamped-by-journal.txt").IsLastWriteTimeKnown);
+    }
+
+    [TestMethod]
+    public async Task ChildCreateRenameAndDeleteWithoutParentRecord_KeepParentDirectoryLastWriteTime()
+    {
+        Seed();
+        await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
+
+        var changes = await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
+        [
+            Record(10, 6, "child.txt", SyntheticJournalReason.FileCreate | SyntheticJournalReason.Close) with { Usn = 4100 },
+            Record(10, 6, "child.txt", SyntheticJournalReason.RenameOldName) with { Usn = 4101 },
+            Record(10, 6, "renamed-child.txt", SyntheticJournalReason.RenameNewName | SyntheticJournalReason.Close) with { Usn = 4102 },
+            Record(10, 6, "renamed-child.txt", SyntheticJournalReason.FileDelete | SyntheticJournalReason.Close) with { Usn = 4103 }
+        ], new SyntheticJournalCursor(Cursor.JournalIdentifier, 4104));
+
+        Assert.AreSequenceEqual(
+            [FileChangeKind.Created, FileChangeKind.Renamed, FileChangeKind.Deleted],
+            [.. changes.Select(change => change.Kind)]);
+
+        var parent = Named(index, "documents");
+        Assert.IsTrue(parent.IsLastWriteTimeKnown);
+        Assert.AreEqual(ScannedMoment, parent.LastWriteTime);
+
+        var matchedRows = 0;
+        foreach (var row in index.EnumerateRows(new SearchQuery("documents", NameMatchMode.Exact), Token))
+        {
+            Assert.IsTrue(row.IsLastWriteTimeKnown);
+            Assert.AreEqual(ScannedMoment, row.LastWriteTime);
+            matchedRows++;
+        }
+
+        Assert.AreEqual(1, matchedRows);
+    }
+
+    [TestMethod]
+    public async Task KnownRowAcrossUnmatchedBatch_StaysKnownUntilFirstCloseWithDataReasonsInvalidatesIt()
+    {
+        Seed();
+        await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
+
+        await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
+        [
+            Record(9, 6, "other-renamed.txt", SyntheticJournalReason.RenameNewName | SyntheticJournalReason.Close) with { Usn = 4100 }
+        ], new SyntheticJournalCursor(Cursor.JournalIdentifier, 4101));
+
+        var kept = Named(index, "report.txt");
+        Assert.IsTrue(kept.IsSizeKnown);
+        Assert.AreEqual(1234, kept.Size);
+        Assert.IsTrue(kept.IsLastWriteTimeKnown);
+        Assert.AreEqual(ScannedMoment, kept.LastWriteTime);
+
+        var closeChanges = await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
+        [
+            Record(7, 6, "report.txt",
+                SyntheticJournalReason.DataOverwrite | SyntheticJournalReason.DataExtend | SyntheticJournalReason.Close) with
+            {
+                Usn = 4102
+            }
+        ], new SyntheticJournalCursor(Cursor.JournalIdentifier, 4103));
+
+        Assert.AreEqual(FileChangeKind.Modified, closeChanges.Single().Kind);
+        var invalidated = Named(index, "report.txt");
+        Assert.IsFalse(invalidated.IsSizeKnown);
+        Assert.AreEqual(0, invalidated.Size);
+        Assert.IsFalse(invalidated.IsLastWriteTimeKnown);
+        Assert.AreEqual(DateTime.MinValue, invalidated.LastWriteTime);
     }
 }

@@ -16,17 +16,26 @@ public readonly partial record struct FileEntry
     /// <summary>
     ///     Gets the file length in bytes, or zero for directories and unknown sizes. This is the length the
     ///     last scan produced. A journal content change or a journal-created row makes the size unknown instead of
-    ///     leaving a stale value, so rescan or read the file for a current length.
+    ///     leaving a stale value, while a file held open by a writer can change length on disk with no further
+    ///     journal record until close, so a watched row and a fresh scan can each hold a different known length.
+    ///     Read the file or rescan after writers close when the current length is required.
     /// </summary>
     public long Size => Read<SizeRead, long>();
 
-    /// <summary>Determines whether <see cref="Size" /> is known.</summary>
+    /// <summary>
+    ///     Determines whether <see cref="Size" /> is a scan observation that no applied journal content change has
+    ///     invalidated. An open writer can change the file on disk before its close record arrives, so true means
+    ///     observed and not yet invalidated by the journal, not freshly queried from the file system.
+    /// </summary>
     public bool IsSizeKnown => Read<SizeKnownRead, bool>();
 
     /// <summary>
     ///     Gets the last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
-    ///     <see cref="IsLastWriteTimeKnown" /> is false. A journal event never writes its own time here: it marks the
-    ///     value unknown instead, so a known value is always a file system observation.
+    ///     <see cref="IsLastWriteTimeKnown" /> is false. A journal event never writes its own time here: it can
+    ///     mark the value unknown, so a known value is always a file system observation. A file held open by a writer
+    ///     can change time on disk with no further journal record until close, and a watched directory keeps its
+    ///     time and known flag when a child changes without a parent record. Stat the path or rescan after writers
+    ///     close when the current time is required.
     /// </summary>
     public DateTime LastWriteTime => Read<LastWriteTimeRead, DateTime>();
 
@@ -34,7 +43,11 @@ public readonly partial record struct FileEntry
     ///     Determines whether <see cref="LastWriteTime" /> is a file system observation. A row the journal created,
     ///     whose content or basic information the journal reported changed, whose last-write time the walk
     ///     could not read or represent, or whose time an MFT scan could not read or represent is unknown until a
-    ///     rescan observes a valid value.
+    ///     rescan observes a valid value. Creating, renaming or deleting a child without a journal record for the
+    ///     parent leaves the directory's time and known flag unchanged; stat the directory or rescan when the
+    ///     current directory time is required. A file held open by a writer can likewise keep its scanned
+    ///     observation across coalesced writes until an applied record, including a close, reports a new data or
+    ///     basic-information reason for that open cycle.
     /// </summary>
     public bool IsLastWriteTimeKnown => Read<LastWriteTimeKnownRead, bool>();
 

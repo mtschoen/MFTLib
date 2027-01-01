@@ -227,7 +227,13 @@ Console.ReadLine();
   observation unknown until a rescan observes it again. Content changes (overwrite, extend,
   truncate) invalidate both; a basic-information change invalidates only the last-write time;
   rename, move and other reasons keep both. Check `IsSizeKnown` and `IsLastWriteTimeKnown`
-  independently.
+  independently. Catch-up reaches a journal position, not an atomic metadata snapshot: a file
+  held open by a writer can change size and time with no further journal record until close
+  (so a watched row and a fresh scan can each hold a different known size or time), and a
+  watched directory's `LastWriteTime` is the last observation of the directory's own record
+  and does not move when a child is created, renamed or deleted without a journal record for
+  the parent. Take a fresh observation (such as a stat) or rescan after writers close where
+  current metadata is required.
 - When `BrokerSession.Ended` completes, the elevated process is gone. Dispose the indexes
   built over that session, then the session, and create new ones.
 

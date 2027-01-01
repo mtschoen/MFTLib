@@ -194,6 +194,13 @@ Use `StopWatchingAsync(cancellationToken)` and `RescanAsync(cancellationToken)` 
 [watch lifetime](watch-lifetime.md) for admission, start readiness, catch-up waits,
 fault consumption and block replacement.
 
+Check that `catchUp.Outcome` is `RootOperationOutcome.Succeeded` before relying on replay having reached the
+journal position sampled when the watch started. Even then, a file held open by a writer can change size and
+last-write time with no further journal record until close, so a watched row and a fresh scan can hold different
+known values. A watched directory's `LastWriteTime` and `IsLastWriteTimeKnown` stay unchanged when a child is
+created, renamed or deleted without a parent record. Take a fresh file system observation or rescan after writers
+close where current metadata is required.
+
 ## 5. Handle faults and recovery
 
 Subscribe before starting a watch:

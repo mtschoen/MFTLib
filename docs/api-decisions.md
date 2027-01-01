@@ -192,6 +192,17 @@ for a row and field whose producer obtains a known value. An MFT record with
 no usable size remains size-unknown, one whose last-write time cannot be read or represented is stored
 last-write-time-unknown, and a walk root whose metadata cannot be read remains last-write-time-unknown.
 
+Journal invalidation acts on the record's own file reference only, and catch-up reaches a journal position rather
+than an atomic metadata snapshot. Creating, renaming or deleting a child need not emit a journal record for the
+parent directory, and the mutator neither invalidates the parent nor substitutes the child's event time, so a
+watched directory's `LastWriteTime` remains the last observation of its own record until a parent record or rescan
+changes it; callers that need the current directory time stat the directory or rescan. Because NTFS coalesces
+repeated writes on an open handle until close, a file held open by a writer whose initial record preceded the
+armed cursor can change size and time on disk with no further journal record until close, allowing a watched row
+and a fresh scan to hold different known values. An applied close invalidates only the fields affected by new
+data or basic-information reasons for that open cycle; callers that need current file metadata take a fresh
+observation or rescan after writers close.
+
 **Reason:** the owner wants fast read-only queries and explicitly chose honest freshness over hidden reads, plus
 full `IndexRow` column parity so row loops never need `ToEntry()` just to inspect `LastWriteTime`,
 `IsLastWriteTimeKnown`, or `Attributes`. Replacing a scanned last-write value with a rename's

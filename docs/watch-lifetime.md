@@ -164,6 +164,17 @@ Automatic recovery is one ticket per scan and does not join manual requests.
       replacement and the failed watch start. The root stays `Faulted` without automatic
       recovery until a consumer starts or rescans it; stop returns that fault once as `Failed`.
       A failed automatic recovery, including its restart, reports `Recovery`.
+    - **Watch metadata freshness**: reaching `CaughtUp` means replay has reached the journal position sampled when
+      the watch started, not an atomic metadata snapshot of the volume. When awaiting `WaitForCatchUpAsync`, check
+      that the result's `Outcome` is `RootOperationOutcome.Succeeded`.
+      Row `Size` and `LastWriteTime` hold producer observations and are invalidated only by applied journal
+      records for that row ([Row](index-format.md#row)). Creating, renaming or deleting a child without a parent
+      journal record leaves the directory's `LastWriteTime` and `IsLastWriteTimeKnown` unchanged; stat the
+      directory or rescan when the current directory time is required. Because NTFS coalesces repeated writes on
+      an open handle until close, a file a writer holds open can change size and last-write time on disk with no
+      further journal record until close, so a watched row and a fresh scan can each hold a different known size
+      or time. An applied close invalidates only the fields affected by new data or basic-information reasons
+      for that open cycle; take a fresh observation or rescan after writers close where current metadata is required.
     - **Watch request**: `RootWatchStatus.IsRequested` exposes whether the view is a key of the request map
       in the watch's `WatchRequests`, the one store of membership; each key's value is the request object its start admitted. A
       consumer start sets it before invoking the source, and it stays set when the source throws

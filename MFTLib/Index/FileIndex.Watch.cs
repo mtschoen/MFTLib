@@ -92,6 +92,15 @@ public sealed partial class FileIndex
     ///     cancellation and index disposal cancel this wait without stopping the watch.
     ///     An unsettled wait rejects callback reentrancy; settled waits remain readable.
     /// </summary>
+    /// <remarks>
+    ///     A result with <see cref="RootOperationOutcome.Succeeded" /> confirms replay reached the journal
+    ///     position sampled when the watch started, not that metadata is an atomic snapshot.
+    ///     A file held open by a writer can change size and last-write time with no further journal record until
+    ///     close, so a watched row and a fresh scan can each hold a different known size or time, and a watched
+    ///     directory keeps its last-write time and known flag when a child is created, renamed or deleted without
+    ///     a journal record for the parent. Take a fresh file system observation or
+    ///     rescan after writers close when current metadata is required.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The index has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was cancelled.</exception>
     /// <exception cref="InvalidOperationException">A wait that is not yet settled was requested from inside a Changed or WatchChanged handler of any index.</exception>
