@@ -12,7 +12,7 @@ public sealed partial class BlockWriterTests : IDisposable
     static readonly RowColumns RootColumns = new(
         ParentRow: 0,
         Flags: RowFlags.InUse | RowFlags.Directory,
-        Attributes: 16,
+        Attributes: 0,
         Size: 0,
         ModifiedTicks: Moment.Ticks,
         SequenceNumber: 0);
@@ -44,12 +44,59 @@ public sealed partial class BlockWriterTests : IDisposable
         var writer = new BlockWriter(block);
 
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "", RootColumns));
-        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "report.pdf", FileColumns(0, size: 4096, attributes: 32)));
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "report.pdf",
+            FileColumns(0, size: 4096, attributes: (uint)(FileAttributes.Directory | FileAttributes.ReadOnly))));
 
         Assert.AreEqual(2u, writer.RowCount);
         Assert.AreEqual("report.pdf", NamePool.ReadRowName(block, 1).ToString());
         Assert.AreEqual(4096L, block.Rows[1].Size);
         Assert.AreEqual(0u, block.Rows[1].ParentRow);
+        Assert.AreEqual((uint)FileAttributes.Directory, block.Rows[0].Attributes);
+        Assert.AreEqual((uint)FileAttributes.ReadOnly, block.Rows[1].Attributes);
+    }
+
+    [TestMethod]
+    [DataRow(true, 0u, 0x10u)]
+    [DataRow(true, 0x06u, 0x16u)]
+    [DataRow(true, 0x10000000u, 0x10000010u)]
+    [DataRow(false, 0x20u, 0x20u)]
+    [DataRow(false, 0x10u, 0u)]
+    [DataRow(false, 0x16u, 0x06u)]
+    [DataRow(false, 0x10000010u, 0x10000000u)]
+    public void ProjectAttributes_ChangesOnlyTheDirectoryBit(bool isDirectory, uint source, uint expected)
+    {
+        var flags = isDirectory ? RowFlags.InUse | RowFlags.Directory : RowFlags.InUse;
+        Assert.AreEqual(expected, FileRow.ProjectAttributes(source, flags));
+    }
+
+    [TestMethod]
+    public void UpdateRowMetadata_ComparesProjectedAttributes()
+    {
+        using var block = TestBlocks.Create(_blockPath);
+        var writer = new BlockWriter(block);
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(0, "", RootColumns));
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "file.txt", FileColumns(0)));
+        const FileAttributes hiddenSystem = FileAttributes.Hidden | FileAttributes.System;
+
+        Assert.IsFalse(writer.UpdateRowMetadata(0, (uint)FileAttributes.Directory, RowFreshness.Unchanged));
+        Assert.IsTrue(writer.UpdateRowMetadata(0, (uint)hiddenSystem, RowFreshness.Unchanged));
+        Assert.AreEqual((uint)(FileAttributes.Directory | hiddenSystem), block.Rows[0].Attributes);
+        Assert.IsTrue(writer.UpdateRowMetadata(1, (uint)(FileAttributes.Directory | FileAttributes.ReadOnly), RowFreshness.Unchanged));
+        Assert.AreEqual((uint)FileAttributes.ReadOnly, block.Rows[1].Attributes);
+    }
+
+    [TestMethod]
+    public void TryAddLinkRow_ClearsDirectoryBitForFile()
+    {
+        using var block = TestBlocks.Create(_blockPath, linkCapacity: 4);
+        var writer = new BlockWriter(block);
+        Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(1, "file.txt", FileColumns(0)));
+
+        var result = writer.TryAddLinkRow(1, "link.txt",
+            FileColumns(0, attributes: (uint)(FileAttributes.Directory | FileAttributes.ReadOnly)), out var link);
+
+        Assert.AreEqual(WriteRefusal.None, result);
+        Assert.AreEqual((uint)FileAttributes.ReadOnly, block.RowAt(link).Attributes);
     }
 
     [TestMethod]

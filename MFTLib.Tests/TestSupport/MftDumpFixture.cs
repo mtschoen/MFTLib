@@ -10,6 +10,9 @@ sealed record DumpRecord(string Name, ulong Parent)
 
     public bool IsDirectory { get; init; }
 
+    /// <summary>Overrides the raw attribute word in <c>$STANDARD_INFORMATION</c> and <c>$FILE_NAME</c>.</summary>
+    public uint? FileAttributes { get; init; }
+
     /// <summary>The resident data size; null leaves a file without a data attribute, so its size is unknown.</summary>
     public long? Size { get; init; } = 0;
 
@@ -367,6 +370,6 @@ static class MftDumpFixture
     }
 
     static uint FileAttributesOf(DumpRecord values) =>
-        (uint)((values.IsDirectory ? FileAttributes.Directory : FileAttributes.Archive) |
+        values.FileAttributes ?? (uint)((values.IsDirectory ? FileAttributes.Directory : FileAttributes.Archive) |
                (values.ReparseFileAttribute ? FileAttributes.ReparsePoint : 0));
 }

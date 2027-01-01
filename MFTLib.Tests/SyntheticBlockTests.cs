@@ -33,8 +33,8 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
     static SyntheticRow[] SampleRows() =>
     [
         new SyntheticRow(0, "$MFT", 0) { LastWriteTime = Moment },
-        new SyntheticRow(5, ".", 5) { IsDirectory = true, LastWriteTime = Moment },
-        new SyntheticRow(6, "docs", 5) { IsDirectory = true, LastWriteTime = Moment },
+        new SyntheticRow(5, ".", 5) { IsDirectory = true, Attributes = FileAttributes.Directory, LastWriteTime = Moment },
+        new SyntheticRow(6, "docs", 5) { IsDirectory = true, Attributes = FileAttributes.Directory, LastWriteTime = Moment },
         new SyntheticRow(7, "report.txt", 6)
         {
             Size = 1234,
@@ -188,7 +188,9 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
             Assert.AreEqual("report.txt", editor.ReadRow(7).Name);
             editor.WriteRow(new SyntheticRow(7, "renamed.txt", 6) { Size = 77, LastWriteTime = Moment });
             editor.WriteRow(new SyntheticRow(10, "added.txt", 6) { Size = 1, LastWriteTime = Moment });
-            editor.SetAttributes(6, FileAttributes.Hidden | FileAttributes.Directory);
+            editor.WriteRow(new SyntheticRow(11, "new-dir", 5) { IsDirectory = true, LastWriteTime = Moment });
+            editor.SetAttributes(6, FileAttributes.Hidden | FileAttributes.System);
+            editor.SetAttributes(10, FileAttributes.Directory | FileAttributes.Hidden);
         });
 
         await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
@@ -196,7 +198,10 @@ public sealed partial class SyntheticBlockTests : IndexTreeTestBase
         Assert.IsEmpty(index.Search(new SearchQuery("report.txt", NameMatchMode.Exact), TestContext.CancellationToken));
         Assert.AreEqual(77, index.Search(new SearchQuery("renamed.txt", NameMatchMode.Exact), TestContext.CancellationToken).Single().Size);
         Assert.AreEqual(1, index.Search(new SearchQuery("added.txt", NameMatchMode.Exact), TestContext.CancellationToken).Single().Size);
-        Assert.AreEqual(FileAttributes.Hidden | FileAttributes.Directory, index.Search(new SearchQuery("docs", NameMatchMode.Exact), TestContext.CancellationToken).Single().Attributes);
+        Assert.AreEqual(FileAttributes.Hidden | FileAttributes.System | FileAttributes.Directory,
+            index.Search(new SearchQuery("docs", NameMatchMode.Exact), Token).Single().Attributes);
+        Assert.AreEqual(FileAttributes.Directory, index.Search(new SearchQuery("new-dir", NameMatchMode.Exact), Token).Single().Attributes);
+        Assert.AreEqual(FileAttributes.Hidden, index.Search(new SearchQuery("added.txt", NameMatchMode.Exact), Token).Single().Attributes);
     }
 
     [TestMethod]

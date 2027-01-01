@@ -21,7 +21,7 @@ struct FileRow
     /// <summary>Row index of the parent directory. The volume root points at itself.</summary>
     [FieldOffset(0)] public uint ParentRow;
 
-    /// <summary>Raw NTFS file attributes, castable to <see cref="System.IO.FileAttributes" />.</summary>
+    /// <summary>File attributes with the Win32 directory bit derived from <see cref="RowFlags.Directory" />.</summary>
     [FieldOffset(4)] public uint Attributes;
 
     /// <summary>Identifier of the interned name entry. Low half of the descriptor word.</summary>
@@ -50,6 +50,11 @@ struct FileRow
 
     /// <summary>Determines whether this row represents a directory.</summary>
     public readonly bool IsDirectory => (Flags & RowFlags.Directory) != 0;
+
+    internal static uint ProjectAttributes(uint attributes, RowFlags flags) =>
+        (flags & RowFlags.Directory) != 0
+            ? attributes | (uint)FileAttributes.Directory
+            : attributes & ~(uint)FileAttributes.Directory;
 
     /// <summary>Determines whether this row was deleted or is delete-pending.</summary>
     public readonly bool IsDeleted => (Flags & DeletedFlags) != 0;

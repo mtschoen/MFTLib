@@ -49,12 +49,13 @@ public sealed class SyntheticBlockEditor
 
     /// <summary>Replaces the NTFS attributes of a row in use.</summary>
     /// <param name="row">The row number.</param>
-    /// <param name="attributes">The new attributes.</param>
+    /// <param name="attributes">The new attributes. The directory bit is derived from the stored row kind; all other bits are preserved.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="row" /> is not in use.</exception>
     public void SetAttributes(uint row, FileAttributes attributes)
     {
         RequireRow(row);
-        _block.RowAt(row).Attributes = (uint)attributes;
+        ref var stored = ref _block.RowAt(row);
+        stored.Attributes = FileRow.ProjectAttributes((uint)attributes, stored.Flags);
     }
 
     /// <summary>

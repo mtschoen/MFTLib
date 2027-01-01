@@ -107,6 +107,25 @@ public sealed class MftBlockRowWriterTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow((FileAttributes)0, FileAttributes.Directory)]
+    [DataRow(FileAttributes.Hidden | FileAttributes.System, FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System)]
+    [DataRow((FileAttributes)0x10000000, (FileAttributes)0x10000010)]
+    public void WriteBatches_ProjectsAttributesFromRecordKind(FileAttributes source, FileAttributes expected)
+    {
+        using var block = TestBlocks.Create(_blockPath, ProducerKind.Mft, rootRow: 5);
+        MftRecord[] records =
+        [
+            new(5, 5, new MftRecordFields(3, source), "."),
+            new(6, 5, new MftRecordFields(1, FileAttributes.Directory | FileAttributes.Archive), "file.txt")
+        ];
+
+        RowWriting.WriteBatches(new BlockWriter(block), [records], new MftScanOptions(), CancellationToken.None);
+
+        Assert.AreEqual((uint)expected, block.Rows[5].Attributes);
+        Assert.AreEqual((uint)FileAttributes.Archive, block.Rows[6].Attributes);
+    }
+
+    [TestMethod]
     [DataRow(0L)]
     [DataRow(-1L)]
     [DataRow(long.MaxValue)]

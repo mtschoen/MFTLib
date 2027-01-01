@@ -394,7 +394,7 @@ costs the one comparison a bounds check needs.
 | Offset | Field | Type | Notes |
 | --- | --- | --- | --- |
 | 0 | parent row | u32 | Row index of the parent; the root points at itself |
-| 4 | attributes | u32 | NTFS file attributes |
+| 4 | attributes | u32 | Source attributes with the Win32 directory bit derived from the row flags |
 | 8 | name identifier | u32 | Index into the name entry table; zero means no name (descriptor word low 32 bits) |
 | 12 | reserved | u16 | Zero (descriptor word bits 32..47) |
 | 14 | row flags | u16 | 1 in use, 2 directory, 4 tombstone, 8 size unknown, 16 subtree skipped, 32 last-write time unknown, 64 delete-pending, 128 has other links, 256 rename pending (descriptor word bits 48..63) |
@@ -412,6 +412,10 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 | `DataOverwrite`, `DataExtend` or `DataTruncation` | zero, size unknown | zero, last-write unknown | from the record |
 | `BasicInfoChange` | kept, with its flag | zero, last-write unknown | from the record |
 | Rename, move or close alone, or any reason not listed above | kept, with its flag | kept, with its flag | from the record |
+
+Both scan and journal writes derive `FileAttributes.Directory` (`0x10`) from `RowFlags.Directory`.
+All other attribute bits, including raw high bits, are preserved. A cold scan or rescan applies this
+projection to directories in existing caches written before the projection was introduced.
 
 A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
 only refreshes the attributes. A rescan writes the producer's observations and clears an unknown flag only

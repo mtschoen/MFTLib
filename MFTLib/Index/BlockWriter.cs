@@ -148,7 +148,7 @@ sealed partial class BlockWriter
     static void StoreColumns(ref FileRow row, uint nameId, in RowColumns columns, RowFlags flags)
     {
         row.ParentRow = columns.ParentRow;
-        row.Attributes = columns.Attributes;
+        row.Attributes = FileRow.ProjectAttributes(columns.Attributes, flags);
         row.Size = columns.Size;
         row.ModifiedTicks = columns.ModifiedTicks;
         FileRow.WriteDescriptorWord(ref row, nameId, flags);

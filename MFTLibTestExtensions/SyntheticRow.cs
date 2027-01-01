@@ -23,7 +23,7 @@ public sealed record SyntheticRow(uint Row, string Name, uint ParentRow)
     /// </summary>
     public bool IsFree { get; init; }
 
-    /// <summary>Stored as the raw attribute word, so any combination a search or filter inspects can be seeded.</summary>
+    /// <summary>Attributes to store. The directory bit is derived from <see cref="IsDirectory" />; all other bits are preserved.</summary>
     public FileAttributes Attributes { get; init; }
 
     /// <summary>The size in bytes, or null when the producer could not determine it.</summary>

@@ -77,7 +77,7 @@ sealed partial class BlockWriter
     ///     callers range-check the index first, because this member never refuses.
     /// </summary>
     /// <param name="rowIndex">Zero-based row slot to update.</param>
-    /// <param name="attributes">Raw NTFS file attributes the journal record captured.</param>
+    /// <param name="attributes">Journal attributes. The writer derives the directory bit from the stored row kind and preserves all other bits.</param>
     /// <param name="freshness">Which of the row's observations the event invalidates.</param>
     /// <returns>true when any column or flag changed.</returns>
     public bool UpdateRowMetadata(uint rowIndex, uint attributes, RowFreshness freshness)
@@ -131,9 +131,10 @@ sealed partial class BlockWriter
             Hooks._stored?.Invoke();
         }
 
-        if (row.Attributes != attributes)
+        var projectedAttributes = FileRow.ProjectAttributes(attributes, flags);
+        if (row.Attributes != projectedAttributes)
         {
-            row.Attributes = attributes;
+            row.Attributes = projectedAttributes;
             changed = true;
             Hooks._stored?.Invoke();
         }
