@@ -10,7 +10,6 @@ query the `ship:mftlib-0.4.0` label across MFTLib, file-wizard and git-wizard fo
 ## Packed Index Follow-Ups (deferred)
 
 - **Children table (CSR)**: revisit when measured tree UI expand latency exceeds 50 ms.
-- **Hard links as multiple rows per record**: revisit when a consumer needs the second name.
 
 ## CI / Build Follow-Ups (deferred)
 

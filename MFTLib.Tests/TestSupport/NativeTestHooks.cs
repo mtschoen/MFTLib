@@ -188,9 +188,6 @@ static partial class NativeTestHooks
     [DllImport(LibraryName, EntryPoint = "OpenMftInlineReader", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr NativeOpenMftInlineReaderRaw(IntPtr volumeHandle, IntPtr info);
 
-    [DllImport(LibraryName, EntryPoint = "OpenMftFileRecordReader", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr NativeOpenMftFileRecordReaderRaw(IntPtr volumeHandle, IntPtr info);
-
     [DllImport(LibraryName, EntryPoint = "ReadMftInlineContent", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void NativeReadMftInlineContentRaw(IntPtr reader, IntPtr request, IntPtr result);
 
