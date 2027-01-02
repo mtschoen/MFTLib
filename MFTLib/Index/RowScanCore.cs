@@ -276,7 +276,7 @@ static class RowScanCore
         }
     }
 
-    static void RunParallel(int partitionCount, Action<int> runPartition, CancellationToken cancellationToken)
+    internal static void RunParallel(int partitionCount, Action<int> runPartition, CancellationToken cancellationToken)
     {
         // Pass the token on ParallelOptions so cancellation propagates as one OperationCanceledException,
         // and unwrap non-cancellation worker faults from AggregateException so parallel and serial paths throw identically.
