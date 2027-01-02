@@ -33,7 +33,7 @@ internal sealed record EntryProbeResult(bool IsDirectory, long Size, DateTime La
 /// <summary>How the comparison runs.</summary>
 /// <param name="RootPath">The volume root both passes start at.</param>
 /// <param name="CaseInsensitive">Whether paths compare without regard to case (true on Windows).</param>
-/// <param name="PassStartUtc">When the first pass started; anything changed at or after it is volatile.</param>
+/// <param name="PassStartUtc">When the first pass started; changes at or after it can explain differences.</param>
 /// <param name="ExampleLimit">How many example paths each class keeps.</param>
 /// <param name="CompareLastWrite">Whether a differing last-write time is a difference.</param>
 internal sealed record AccuracyOptions(string RootPath, bool CaseInsensitive, DateTime PassStartUtc, int ExampleLimit, bool CompareLastWrite)
@@ -47,8 +47,8 @@ internal sealed record AccuracyOptions(string RootPath, bool CaseInsensitive, Da
 internal enum AccuracyStanding { Agreement, Explained, Unexplained }
 
 /// <summary>
-///     Every outcome and walk-coverage obstacle the comparison counts. Each compared path gets one comparison outcome;
-///     inaccessible and reparse-point directories are also counted as obstacles, and extra occurrences of a path count as duplicates.
+///     Every outcome and walk-coverage obstacle the comparison counts. A path can count as both size unknown and
+///     volatile when a change explains another difference. Walk obstacles and extra occurrences also count separately.
 /// </summary>
 internal enum AccuracyClass
 {

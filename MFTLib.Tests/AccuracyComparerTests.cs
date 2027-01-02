@@ -164,14 +164,30 @@ public sealed class AccuracyComparerTests
     }
 
     [TestMethod]
-    public void Compare_AFileWithNoKnownSizeInMftLib_IsSizeUnknown()
+    [DataRow(false, DisplayName = "the file is unchanged")]
+    [DataRow(true, DisplayName = "the file disappeared after the walk (issue 1835)")]
+    public void Compare_AFileWithNoKnownSizeInMftLib_IsSizeUnknown(bool vanished)
     {
         var path = At("sparse.bin");
 
-        var report = Compare([WalkFile(path, 9)], [MftFile(path, null, 20)]);
+        var report = Compare([WalkFile(path, 9)], [MftFile(path, null, 20)],
+            new() { [path] = vanished ? null : Unchanged(9) });
 
         AssertOnly(report, AccuracyClass.SizeUnknown);
         Assert.Contains("MFTLib unknown", report.Examples(AccuracyClass.SizeUnknown).Single());
+    }
+
+    [TestMethod]
+    public void Compare_AChangingFileWithUnknownSizeThatTheWalkListedAsADirectory_ReportsBoth()
+    {
+        var path = At("replaced");
+
+        var report = Compare([WalkDirectory(path)], [MftFile(path, null, 20)], new() { [path] = Written });
+
+        Assert.AreEqual(1, report.Count(AccuracyClass.SizeUnknown));
+        Assert.AreEqual(1, report.Count(AccuracyClass.Volatile));
+        Assert.AreEqual(1, report.UnexplainedCount);
+        Assert.AreEqual(2, AccuracyClasses.All.Sum(report.Count));
     }
 
     [TestMethod]

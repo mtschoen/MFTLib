@@ -53,6 +53,8 @@ on disk.
 The run starts its clock before the MFTLib pass. Anything whose creation, last-write or change time is at or after
 that moment, and any walked path that disappeared, is volatile; so is a path only one pass listed whose parent
 directory still exists and changed at or after that moment (a create, delete or rename moves the parent's change time).
+For paths listed by both passes, this can explain a difference between observations, but a missing MFTLib file size
+still counts as `mftlib-size-unknown`.
 
 Four differences have a class of their own, each with evidence taken at the restat:
 
@@ -80,13 +82,15 @@ path to restat) and a repeated row whose path shows no change.
 
 ## Classes
 
-Each distinct path gets one comparison outcome (`matched`, `ntfs-metafile`, `under-reparse-point`,
+Each distinct path gets a comparison outcome (`matched`, `ntfs-metafile`, `under-reparse-point`,
 `under-inaccessible-directory`, `stale-directory-listing`, `volatile`, `deleted-after-scan`, `moved-after-scan`,
 `size-changing`, `walk-only`, `mftlib-only`,
-`mftlib-detached-row`, `size-mismatch`, `kind-mismatch`, `last-write-mismatch` or `mftlib-size-unknown`). In addition,
+`mftlib-detached-row`, `size-mismatch`, `kind-mismatch`, `last-write-mismatch` or `mftlib-size-unknown`).
+A path can count in both `mftlib-size-unknown` and `volatile` if a change explains another difference.
+An unknown size still counts as one unexplained difference toward the verdict. In addition,
 `reparse-point-not-descended` and `inaccessible-directory` report walk-coverage obstacles on directories that are also
 compared as paths themselves, and `duplicate-path` and `replaced-during-scan` count extra occurrences of an
-already-seen path, so the class counts do not sum to the number of distinct paths. The report prints every class, its count and its standing, then the
+already-seen path, so the class counts can sum to more than the number of distinct paths. The report prints every class, its count and its standing, then the
 examples.
 
 | Class | Standing | Meaning |
@@ -98,7 +102,7 @@ examples.
 | `inaccessible-directory` | explained | A child directory the walk could not list, with the error; its contents are unverified (coverage obstacle; the directory path itself is still compared). |
 | `under-inaccessible-directory` | explained | An MFTLib-only row below such a directory. |
 | `stale-directory-listing` | explained | The listing's size or last write differs from MFTLib's, but the open file agrees with MFTLib: NTFS refreshes a directory entry lazily, and only for the link used. |
-| `volatile` | explained | The path changed between the passes (see above). |
+| `volatile` | explained | A change between the passes explains a difference other than an unknown MFTLib size (see above). |
 | `deleted-after-scan` | explained | An MFTLib-only row, absent now, below a directory that changed during the run. |
 | `moved-after-scan` | explained | A walk-only entry below a directory whose timestamps are consistent with a rename or move during the run (heuristic). |
 | `size-changing` | explained | The size now differs from both the walk's and MFTLib's (heuristic; a stale listing plus an incorrect MFTLib size also yields three distinct sizes). |
@@ -109,7 +113,7 @@ examples.
 | `size-mismatch` | unexplained | The open file's size differs from MFTLib's and matches the walk's (or cannot be read). |
 | `kind-mismatch` | unexplained | One pass calls the path a directory and the other a file. |
 | `last-write-mismatch` | unexplained | With `--compare-last-write`, the open file's last write differs from MFTLib's. |
-| `mftlib-size-unknown` | unexplained | MFTLib has no known size for a file both passes list. |
+| `mftlib-size-unknown` | unexplained | MFTLib reports a file without a known size at a path both passes list, even if it changed or disappeared. Directories have no size by design. |
 | `duplicate-path` | unexplained | One pass produced the same path twice. |
 
 Alternate data streams and 8.3 short names are not compared by construction: neither pass lists a stream as a path,

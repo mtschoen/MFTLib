@@ -7,7 +7,7 @@ namespace VolumeAccuracy;
 ///     comparison outcome in <see cref="AccuracyClass" />, alongside obstacle counts for reparse-point and inaccessible
 ///     directories and any duplicate paths. Paths are keyed by their full text (without a trailing separator) under the
 ///     options' case rule. Only differences are looked at again, through <paramref name="probe" />,
-///     once per path, so a path that changed between the passes is reported as volatile rather than as a defect.
+///     once per path, so a change between the passes can explain differences without hiding an unknown file size.
 /// </summary>
 internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, EntryProbeResult?> probe)
 {
@@ -138,7 +138,16 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
         var now = Probe(entry.Path);
         if (now is null || ChangedSincePassStart(now))
         {
-            _report.Add(AccuracyClass.Volatile, $"{entry.Path}: {DescribeChange(now)} after the first pass started");
+            if (row is { IsDirectory: false, Size: null })
+            {
+                _report.Add(AccuracyClass.SizeUnknown, $"{entry.Path}: MFTLib unknown size in record {row.RecordNumber}");
+            }
+
+            if (differences is not [AccuracyClass.SizeUnknown])
+            {
+                _report.Add(AccuracyClass.Volatile, $"{entry.Path}: {DescribeChange(now)} after the first pass started");
+            }
+
             return;
         }
 

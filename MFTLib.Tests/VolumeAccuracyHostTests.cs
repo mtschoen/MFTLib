@@ -93,16 +93,29 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Accuracy_ARowWithNoKnownSize_FailsAsSizeUnknownInsteadOfPassing()
+    [DataRow(false, false, 0, DisplayName = "unchanged file with unknown size")]
+    [DataRow(true, false, 0, DisplayName = "changing file with unknown size (issue 1835)")]
+    [DataRow(true, true, 1, DisplayName = "changing file with unknown size and a last-write difference (issue 1835)")]
+    public async Task Accuracy_ARowWithNoKnownSize_FailsAsSizeUnknownInsteadOfPassing(
+        bool changed, bool lastWriteDiffers, int expectedVolatile)
     {
         WriteVolume();
-        var rows = AgreeingRows();
-        rows[2] = new SyntheticRow(21, "a.txt", 20) { Size = null, LastWriteTime = rows[2].LastWriteTime };
+        if (changed)
+        {
+            File.SetLastWriteTimeUtc(At("docs", "a.txt"), ScanStart.UtcDateTime.AddMinutes(1));
+        }
 
-        var (exitCode, output) = await RunAsync(rows);
+        var rows = AgreeingRows();
+        var lastWrite = lastWriteDiffers ? ScanStart.UtcDateTime.AddDays(-1) : rows[2].LastWriteTime;
+        rows[2] = new SyntheticRow(21, "a.txt", 20) { Size = null, LastWriteTime = lastWrite };
+
+        var (exitCode, output) = await RunAsync(rows, "--compare-last-write");
 
         Assert.AreEqual(SampleHost.UnexplainedDifferencesExitCode, exitCode, output);
-        Assert.Contains($"{"mftlib-size-unknown",-30} {1,12}", output);
+        Assert.Contains($"{"mftlib-size-unknown",-30} {1,12}  UNEXPLAINED", output);
+        Assert.Contains($"{"volatile",-30} {expectedVolatile,12}  explained", output);
+        Assert.Contains($"{"last-write-mismatch",-30} {0,12}  UNEXPLAINED", output);
+        Assert.Contains($"{"matched",-30} {2,12}  agreement", output);
         Assert.Contains("Result: FAIL, 1 unexplained differences.", output);
     }
 
