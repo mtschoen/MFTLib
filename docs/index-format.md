@@ -414,7 +414,8 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 | Rename, move or close alone, or any reason not listed above | kept, with its flag | kept, with its flag | from the record |
 
 Both scan and journal writes derive `FileAttributes.Directory` (`0x10`) from `RowFlags.Directory`.
-All other attribute bits, including raw high bits, are preserved. A cold scan or rescan applies this
+All other attribute bits, including raw high bits, are preserved. Some directories carry `0x10000000` in
+`$STANDARD_INFORMATION`, so a scan stores it; journal records do not carry that bit, so an applied record drops it. A cold scan or rescan applies this
 projection to directories in existing caches written before the projection was introduced.
 
 A rename record that also carries a content or `BasicInfoChange` reason invalidates as that row says. A reason a record repeats from its open cycle never invalidates twice, and a close record that reports nothing new
