@@ -39,6 +39,6 @@ sealed class MftBlockLinkSink : IMftLinkRowSink
         ref var row = ref writer.Block.RowAt(link.RecordNumber);
         var columns = new RowColumns(link.ParentRecordNumber, row.Flags, row.Attributes, row.Size,
             row.ModifiedTicks, writer.Block.FileSequenceAt(link.RecordNumber));
-        return writer.TryAddLinkRow(link.RecordNumber, name, in columns, out _);
+        return writer.TryAddScannedLinkRow(link.RecordNumber, name, in columns);
     }
 }
