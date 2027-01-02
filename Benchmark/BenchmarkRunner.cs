@@ -32,6 +32,7 @@ public partial class BenchmarkRunner
         ("index", (runner, arguments) => runner.RunIndexAsync(arguments)),
         ("index-storage", (runner, arguments) => runner.RunIndexStorageAsync(arguments)),
         ("index-pipeline", (runner, arguments) => runner.RunIndexPipelineAsync(arguments)),
+        ("index-flush", (runner, arguments) => Task.FromResult(runner.RunIndexFlush(arguments))),
         ("index-write", (runner, arguments) => runner.RunIndexWriteAsync(arguments)),
         ("index-growth", (runner, arguments) => runner.RunIndexGrowthAsync(arguments)),
         ("index-catch-up", (runner, arguments) => runner.RunIndexCatchUpAsync(arguments)),

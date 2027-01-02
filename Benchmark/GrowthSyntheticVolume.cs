@@ -91,7 +91,14 @@ sealed class GrowthSyntheticVolume
     /// </summary>
     internal void Write(string path)
     {
-        using var block = BlockFile.Create(new BlockFileCreateOptions
+        using var block = CreateBlock(path);
+        var writer = new BlockWriter(block);
+        Fill(writer);
+        writer.Complete(Moment, null);
+    }
+
+    internal BlockFile CreateBlock(string path) =>
+        BlockFile.Create(new BlockFileCreateOptions
         {
             Path = path,
             Root = Volume,
@@ -105,7 +112,9 @@ sealed class GrowthSyntheticVolume
             LinkCapacity = Capacities.LinkCapacity,
             ScanShape = ScanShape.ForMft(includeFreed: false)
         });
-        var writer = new BlockWriter(block);
+
+    internal void Fill(BlockWriter writer)
+    {
         var directory = new RowColumns(RootRow, RowFlags.InUse | RowFlags.Directory,
             (uint)FileAttributes.Directory, 0, Moment.Ticks, 1);
         Require(writer.TryWriteRow(RootRow, ".", in directory));
@@ -127,7 +136,6 @@ sealed class GrowthSyntheticVolume
         }
 
         writer.SetJournalCursor(new UsnJournalCursor(JournalIdentifier, StartUsn));
-        writer.Complete(Moment, null);
     }
 
     /// <summary>
