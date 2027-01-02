@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MFTLib.Index;
 
 /// <summary>
@@ -82,7 +84,8 @@ static class IndexNavigation
     }
 
     // The rendered path, or null when the parent chain does not end within the depth limit.
-    static string? TryBuildPath(PinnedRootBlock pinned, uint rowIndex, bool requireRoot = false)
+    [SkipLocalsInit]
+    static unsafe string? TryBuildPath(PinnedRootBlock pinned, uint rowIndex, bool requireRoot = false)
     {
         var (rootBlock, block) = pinned;
         if (block.IsPublishedRow(rowIndex))
@@ -132,7 +135,8 @@ static class IndexNavigation
 
     // Collects the name chain upward until a root, a broken link (an out-of-range parent or a row that cannot be a
     // parent) or a repeated row ends it, isLooped telling a repeat or a non-root self-parent from the root; false when the chain is still made of new rows after the depth limit.
-    static bool TryCollectSegments(BlockFile block, uint rowIndex, ref ParentChainBuffer segments,
+    [SkipLocalsInit]
+    static unsafe bool TryCollectSegments(BlockFile block, uint rowIndex, ref ParentChainBuffer segments,
         out bool isDetached, out bool isLooped)
     {
         isLooped = false;

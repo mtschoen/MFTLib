@@ -84,6 +84,7 @@ public class SubtreeMembershipTests
                 Moment, sequenceNumber: 0));
         }
 
+        builder.AddRow("root.txt", root, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
         var detached = builder.AddRow("detached", (uint)rows.Count + 900, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
         var cycleFirst = builder.AddRow("cycleA", detached + 2, Directory, 0, Moment, sequenceNumber: 0);
         var cycleSecond = builder.AddRow("cycleB", cycleFirst, Directory, 0, Moment, sequenceNumber: 0);
@@ -240,6 +241,7 @@ public class SubtreeMembershipTests
             builder.AddRow($"f{file}", directory, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
         }
 
+        var directChild = builder.AddRow("root.txt", root, RowFlags.InUse, 1, Moment, sequenceNumber: 0);
         using var block = Open(builder);
         using var membership = new SubtreeMembership(block, root);
         var rowCount = block.Header.RowCount;
@@ -249,6 +251,11 @@ public class SubtreeMembershipTests
         }
 
         Assert.IsLessThanOrEqualTo(rowCount + 100, membership.ParentReads);
+
+        var readsBefore = membership.ParentReads;
+        Assert.IsTrue(membership.Contains(directChild));
+        Assert.AreEqual(readsBefore + 1, membership.ParentReads,
+            "File rows must read their parent on each visit because only directories are cached.");
     }
 #endif
 

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 
 namespace MFTLib.Index;
 
@@ -85,9 +86,50 @@ sealed class SubtreeMembership : IDisposable
 
     bool ContainsBelowAnchor(uint row)
     {
-        // The rows this climb visited, to record one verdict for all of them once it is known.
+        if (TryReadVerdict(row, out var verdict, out var distance))
+        {
+            return distance == SaturatedDistance ? ClimbWithoutCache(row) : verdict;
+        }
+
+        var isDirectory = row < _rowCount && IndexNavigation.IsParentRow(in _block.RowAt(row));
+        if (!TryReadParent(row, out var parent))
+        {
+            if (isDirectory)
+            {
+                Record(row, verdict: false, distance: 0);
+            }
+
+            return false;
+        }
+
+        if (!TryReadVerdict(parent, out verdict, out distance))
+        {
+            return ClimbAndRecord(row, parent, isDirectory);
+        }
+
+        if (distance == SaturatedDistance)
+        {
+            return ClimbWithoutCache(row);
+        }
+
+        if (isDirectory)
+        {
+            Record(row, verdict, distance + 1);
+        }
+
+        return verdict;
+    }
+
+    [SkipLocalsInit]
+    unsafe bool ClimbAndRecord(uint row, uint parent, bool isDirectory)
+    {
         var visited = new ParentChainBuffer(stackalloc uint[ParentChainBuffer.StackCapacity]);
-        if (!TryClimbToVerdict(row, ref visited, out var verdict, out var endDistance) ||
+        if (isDirectory)
+        {
+            visited.Add(row);
+        }
+
+        if (!TryClimbToVerdict(parent, ref visited, out var verdict, out var endDistance) ||
             endDistance > BlockLayout.MaximumPathDepth)
         {
             // A climb that ran out of hops, met a cycle, reached a row whose cached distance saturated, or whose
@@ -97,40 +139,67 @@ sealed class SubtreeMembership : IDisposable
             return ClimbWithoutCache(row);
         }
 
-        Record(visited.Values, verdict, endDistance);
+        // The first recorded directory is one hop in when the starting row was not recorded.
+        var distance = isDirectory ? endDistance : endDistance - 1;
+        foreach (var directory in visited.Values)
+        {
+            if (directory < _rowCount)
+            {
+                Record(directory, verdict, distance);
+            }
+
+            distance--;
+        }
+
         return verdict;
     }
 
-    // Climbs until the anchor, a top or a row with a cached verdict decides; false when the climb cannot decide.
-    // endDistance is the hops from the start to where the climb stopped, plus the stopping row's cached distance.
-    bool TryClimbToVerdict(uint row, ref ParentChainBuffer visited, out bool verdict, out int endDistance)
+    bool TryReadVerdict(uint row, out bool verdict, out int distance)
     {
         var known = _known ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
-        var inside = _inside ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
-        var depth = _depth ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
-        var current = row;
-        verdict = false;
-        endDistance = 0;
-        for (var hops = 0; hops <= BlockLayout.MaximumPathDepth; hops++)
+        distance = 0;
+        if (row == _anchorRow)
         {
-            if (current == _anchorRow)
+            verdict = true;
+            return true;
+        }
+
+        if (row < _rowCount)
+        {
+            var bit = 1UL << (int)(row & 63);
+            var word = (int)(row >> 6);
+            if ((Volatile.Read(ref known[word]) & bit) != 0)
             {
-                visited.Add(current);
-                verdict = true;
-                endDistance = hops;
+                var inside = _inside ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
+                var depth = _depth ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
+                verdict = (Volatile.Read(ref inside[word]) & bit) != 0;
+                distance = depth[row];
                 return true;
             }
+        }
 
-            if (current < _rowCount)
+        verdict = false;
+        return false;
+    }
+
+    bool TryReadParent(uint row, out uint parent)
+    {
+#if QUERY_TEST_INSTRUMENTATION
+        _parentReads++;
+#endif
+        return IndexNavigation.TryGetParentRow(_block, row, out parent);
+    }
+
+    // Starts one hop in, at the first parent. endDistance includes that hop and any cached tail.
+    bool TryClimbToVerdict(uint current, ref ParentChainBuffer visited, out bool verdict, out int endDistance)
+    {
+        endDistance = 0;
+        for (var hops = 1; hops <= BlockLayout.MaximumPathDepth; hops++)
+        {
+            if (TryReadVerdict(current, out verdict, out var distance))
             {
-                var bit = 1UL << (int)(current & 63);
-                var word = (int)(current >> 6);
-                if ((Volatile.Read(ref known[word]) & bit) != 0)
-                {
-                    verdict = (Volatile.Read(ref inside[word]) & bit) != 0;
-                    endDistance = hops + depth[current];
-                    return depth[current] != SaturatedDistance;
-                }
+                endDistance = hops + distance;
+                return distance != SaturatedDistance;
             }
 
             // Past the stack storage a repeat is a cycle; a shorter cycle is caught once the climb reaches that length.
@@ -141,24 +210,21 @@ sealed class SubtreeMembership : IDisposable
             }
 
             visited.Add(current);
-#if QUERY_TEST_INSTRUMENTATION
-            _parentReads++;
-#endif
-            if (!IndexNavigation.TryGetParentRow(_block, current, out var parent))
+            if (!TryReadParent(current, out current))
             {
                 endDistance = hops;
                 return true;
             }
-
-            current = parent;
         }
 
+        verdict = false;
         return false;
     }
 
     // The uncached climb: the anchor within the cap is inside, a top is outside, a row repeating within the cap is a
     // cycle and outside, and a chain still made of new rows after the cap throws.
-    bool ClimbWithoutCache(uint row)
+    [SkipLocalsInit]
+    unsafe bool ClimbWithoutCache(uint row)
     {
         var seen = new ParentChainBuffer(stackalloc uint[ParentChainBuffer.StackCapacity]);
         var current = row;
@@ -195,35 +261,24 @@ sealed class SubtreeMembership : IDisposable
             $"Parent chain for row {row} exceeds the supported depth of {BlockLayout.MaximumPathDepth} hops.");
     }
 
-    // Each visited row's distance to the chain's end is the total minus its own position, saturating at
-    // SaturatedDistance, which reads back as "at least this far" and sends a later climb through it uncached.
-    void Record(ReadOnlySpan<uint> rows, bool verdict, int endDistance)
+    void Record(uint row, bool verdict, int distance)
     {
         var known = _known ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
         var inside = _inside ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
         var depth = _depth ?? throw new ObjectDisposedException(nameof(SubtreeMembership));
-        for (var position = 0; position < rows.Length; position++)
+        depth[row] = (byte)Math.Min(distance, SaturatedDistance);
+        var bit = 1UL << (int)(row & 63);
+        var word = (int)(row >> 6);
+        if (verdict)
         {
-            var visitedRow = rows[position];
-            if (visitedRow >= _rowCount)
-            {
-                continue;
-            }
-
-            depth[visitedRow] = (byte)Math.Clamp(endDistance - position, 0, SaturatedDistance);
-            var bit = 1UL << (int)(visitedRow & 63);
-            var word = (int)(visitedRow >> 6);
-            if (verdict)
-            {
-                Interlocked.Or(ref inside[word], bit);
-            }
+            Interlocked.Or(ref inside[word], bit);
+        }
 
 #if QUERY_TEST_INSTRUMENTATION
-            BeforeKnownPublication?.Invoke(visitedRow);
+        BeforeKnownPublication?.Invoke(row);
 #endif
-            // The depth byte is written before `known` is published, and read only after `known` is seen.
-            Interlocked.Or(ref known[word], bit);
-        }
+        // The depth byte is written before `known` is published, and read only after `known` is seen.
+        Interlocked.Or(ref known[word], bit);
     }
 
     public void Dispose()
