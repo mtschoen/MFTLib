@@ -16,9 +16,16 @@ public partial class BenchmarkRunnerTests
         int milliseconds, string median, string rate)
     {
         await using var output = new StringWriter();
+        using var temporaryParent = new TempDirectory("benchmark-catch-up");
+        var parentPath = temporaryParent.Path;
+        var created = new List<string>();
         var clock = new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(milliseconds) };
-        var runner = new BenchmarkRunner(output, clock);
-        var priorDirectories = Directory.GetDirectories(Path.GetTempPath(), "mftlib-index-catch-up-*");
+        var runner = new BenchmarkRunner(output, clock, FixedMemoryAsync, prefix =>
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(parentPath, $"{prefix}{Guid.NewGuid():N}"));
+            created.Add(directory.FullName);
+            return directory;
+        });
 
         Assert.AreEqual(0, await runner.RunAsync(["index-catch-up", "--synthetic", "513", "--iterations", "1"]),
             output.ToString());
@@ -28,7 +35,10 @@ public partial class BenchmarkRunnerTests
         Assert.Contains($"Catch-up median: {median} ms", report);
         Assert.Contains(rate, report);
         Assert.Contains($"Cold index scan median: {median} ms", report);
-        Assert.IsEmpty(Directory.GetDirectories(Path.GetTempPath(), "mftlib-index-catch-up-*").Except(priorDirectories));
+        Assert.HasCount(1, created);
+        Assert.StartsWith("mftlib-index-catch-up-", Path.GetFileName(created[0]));
+        Assert.IsFalse(Directory.Exists(created[0]));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(temporaryParent.Path));
     }
 
     [TestMethod]

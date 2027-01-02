@@ -25,7 +25,7 @@ public partial class BenchmarkRunner
             return 1;
         }
 
-        var directory = Directory.CreateTempSubdirectory("mftlib-index-catch-up-");
+        var directory = _createTemporaryDirectory("mftlib-index-catch-up-");
         try
         {
             var useLinkPlan = linkOptions.HasLinks || hardLinkShare is not null;

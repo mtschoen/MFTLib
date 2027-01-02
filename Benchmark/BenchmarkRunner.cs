@@ -7,6 +7,7 @@ public partial class BenchmarkRunner
     readonly TextWriter _output;
     readonly TimeProvider _timeProvider;
     readonly Func<ScenarioMemoryRequest, Task<ScenarioMemoryResult>> _measureMemory;
+    readonly Func<string, DirectoryInfo> _createTemporaryDirectory;
 
     public BenchmarkRunner(TextWriter output, TimeProvider timeProvider)
         : this(output, timeProvider, request => ScenarioMemoryProcess.MeasureAsync(request))
@@ -14,7 +15,8 @@ public partial class BenchmarkRunner
     }
 
     internal BenchmarkRunner(TextWriter output, TimeProvider timeProvider,
-        Func<ScenarioMemoryRequest, Task<ScenarioMemoryResult>> measureMemory)
+        Func<ScenarioMemoryRequest, Task<ScenarioMemoryResult>> measureMemory,
+        Func<string, DirectoryInfo>? createTemporaryDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -22,6 +24,7 @@ public partial class BenchmarkRunner
         _output = TextWriter.Synchronized(output);
         _timeProvider = timeProvider;
         _measureMemory = measureMemory;
+        _createTemporaryDirectory = createTemporaryDirectory ?? Directory.CreateTempSubdirectory;
     }
 
     static readonly (string Name, Func<BenchmarkRunner, string[], Task<int>> Handler)[] Verbs =
