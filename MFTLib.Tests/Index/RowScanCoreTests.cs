@@ -474,4 +474,151 @@ public class RowScanCoreTests
             staleCopy.Dispose();
         }
     }
+
+    [TestMethod]
+    public async Task MergePartitions_ReservesExactCapacityOnceForUnequalPartitionsAndPreservesOrder()
+    {
+        const int totalEntries = 301;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: totalEntries + 16, namePoolCapacity: totalEntries * 16);
+        var root = builder.AddRoot();
+        for (var i = 0; i < totalEntries; i++)
+        {
+            builder.AddRow("e.txt", root, RowFlags.InUse, i, Moment, sequenceNumber: 0);
+        }
+
+        await WithRootBlockAsync(builder, pinned =>
+        {
+            var nextRow = 1u;
+            var perPartition = new[] { 1, 100, 100, 100 }
+                .Select(size => Enumerable.Range(0, size).Select(_ => FileEntry.CreateRecord(pinned, nextRow++)).ToList())
+                .ToArray();
+            var destination = new List<FileEntry>();
+            RowScanCore.MergePartitions(perPartition, destination);
+
+            Assert.AreEqual(totalEntries, destination.Count);
+            Assert.AreEqual(destination.Count, destination.Capacity);
+            Assert.AreSequenceEqual(Enumerable.Range(1, totalEntries).Select(i => (uint)i),
+                destination.Select(e => e.RowIndex));
+        });
+    }
+
+    [TestMethod]
+    public void MergePartitions_WithAllEmptyPartitions_LeavesDestinationEmptyWithZeroCapacity()
+    {
+        var destination = new List<FileEntry>();
+        RowScanCore.MergePartitions([[], [], []], destination);
+        Assert.AreEqual(0, destination.Count);
+        Assert.AreEqual(0, destination.Capacity);
+    }
+
+    [TestMethod]
+    public void MergePartitions_WithPrePopulatedDestination_PreservesPrefixAndOnlyGrowsWhenNeeded()
+    {
+        var pinned = PinnedRootBlock.Current(_snapshot[0]);
+        var (e1, e2, e3) = (FileEntry.CreateRecord(pinned, 1), FileEntry.CreateRecord(pinned, 2), FileEntry.CreateRecord(pinned, 3));
+        List<FileEntry>[] perPartition = [[e3], [e1, e2, e3, e1, e2, e3, e1, e2, e3, e1]];
+        uint[] expected = [1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1];
+
+        var growing = new List<FileEntry>(4) { e1, e2 };
+        RowScanCore.MergePartitions(perPartition, growing);
+        Assert.AreEqual(13, growing.Capacity);
+        Assert.AreSequenceEqual(expected, growing.Select(e => e.RowIndex));
+
+        var preSized = new List<FileEntry>(64) { e1, e2 };
+        RowScanCore.MergePartitions(perPartition, preSized);
+        Assert.AreEqual(64, preSized.Capacity);
+        Assert.AreSequenceEqual(expected, preSized.Select(e => e.RowIndex));
+    }
+
+    [TestMethod]
+    public async Task ParallelSearch_TablePath_ReservesExactCapacityForNonUniformPartitions()
+    {
+        const int totalRows = (int)ScanPartitioning.SingleThreadedRowThreshold + 512;
+        const int matchStart = totalRows / 2;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: (uint)totalRows + 16, namePoolCapacity: (uint)totalRows * 16);
+        var root = builder.AddRoot();
+        var expected = new List<uint> { builder.AddRow("match.txt", root, RowFlags.InUse, 1, Moment, sequenceNumber: 0) };
+        for (var i = 2; i < totalRows; i++)
+        {
+            var isMatch = i >= matchStart && i < matchStart + 5000;
+            var row = builder.AddRow(isMatch ? "match.txt" : "miss.txt", root, RowFlags.InUse, i, Moment, sequenceNumber: 0);
+            if (isMatch) expected.Add(row);
+        }
+
+        await WithRootBlockAsync(builder, pinned =>
+        {
+            var results = SearchEngine.Search(pinned, new SearchQuery("match"), admittedViewRow: null, TestContext.CancellationToken);
+            Assert.AreSequenceEqual(expected, results.Select(e => e.RowIndex));
+            if (Environment.ProcessorCount > 1) Assert.AreEqual(results.Count, results.Capacity);
+        });
+    }
+
+    [TestMethod]
+    public async Task ParallelSearch_CandidatePath_ReservesExactCapacityForNonUniformPartitions()
+    {
+        const int totalCandidates = PostingCandidates.ParallelVerificationThreshold + 512;
+        const int matchStart = totalCandidates / 2;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: (uint)totalCandidates + 16, namePoolCapacity: (uint)totalCandidates * 16);
+        var root = builder.AddRoot();
+        var expected = new List<uint> { builder.AddRow("target.txt", root, RowFlags.InUse | RowFlags.Directory, 0, Moment, sequenceNumber: 0) };
+        for (var i = 1; i < totalCandidates; i++)
+        {
+            var isMatch = i >= matchStart && i < matchStart + 5000;
+            var row = builder.AddRow("target.txt", root, isMatch ? RowFlags.InUse | RowFlags.Directory : RowFlags.InUse, i, Moment, sequenceNumber: 0);
+            if (isMatch) expected.Add(row);
+        }
+
+        await WithRootBlockAsync(builder, pinned =>
+        {
+            var results = SearchEngine.Search(pinned, new SearchQuery("target.txt", NameMatchMode.Exact) { IsDirectory = true },
+                admittedViewRow: null, TestContext.CancellationToken);
+            Assert.AreSequenceEqual(expected, results.Select(e => e.RowIndex));
+            if (Environment.ProcessorCount > 1) Assert.AreEqual(results.Count, results.Capacity);
+        });
+    }
+
+    [TestMethod]
+    public async Task ParallelSearchExactNames_ReservesExactCapacityForNonUniformPartitions()
+    {
+        const int totalCandidates = PostingCandidates.ParallelVerificationThreshold + 512;
+        const int matchStart = totalCandidates / 2;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: (uint)totalCandidates + 64, namePoolCapacity: (uint)totalCandidates * 16);
+        var root = builder.AddRoot();
+        builder.AddRow("target-a.txt", root, RowFlags.InUse | RowFlags.Directory, 0, Moment, sequenceNumber: 0);
+        builder.AddRow("target-b.txt", root, RowFlags.InUse | RowFlags.Directory, 0, Moment, sequenceNumber: 0);
+        for (var i = 2; i < totalCandidates; i++)
+        {
+            var isMatch = i >= matchStart && i < matchStart + 6000;
+            builder.AddRow((i & 1) == 0 ? "target-a.txt" : "target-b.txt", root,
+                isMatch ? RowFlags.InUse | RowFlags.Directory : RowFlags.InUse, i, Moment, sequenceNumber: 0);
+        }
+
+        await WithRootBlockAsync(builder, pinned =>
+        {
+            var requested = new[] { "target-a.txt", "target-b.txt", "target-a.txt" };
+            var multi = SearchEngine.SearchExactNames(pinned, requested, new SearchQuery(null) { IsDirectory = true },
+                admittedViewRow: null, TestContext.CancellationToken);
+            var singleA = SearchEngine.Search(pinned, new SearchQuery("target-a.txt", NameMatchMode.Exact) { IsDirectory = true },
+                admittedViewRow: null, TestContext.CancellationToken);
+            var singleB = SearchEngine.Search(pinned, new SearchQuery("target-b.txt", NameMatchMode.Exact) { IsDirectory = true },
+                admittedViewRow: null, TestContext.CancellationToken);
+
+            Assert.AreSequenceEqual(singleA.Select(e => e.RowIndex), multi[0].Select(e => e.RowIndex));
+            Assert.AreSequenceEqual(singleB.Select(e => e.RowIndex), multi[1].Select(e => e.RowIndex));
+            Assert.AreSequenceEqual(singleA.Select(e => e.RowIndex), multi[2].Select(e => e.RowIndex));
+            if (Environment.ProcessorCount > 1)
+            {
+                foreach (var result in multi) Assert.AreEqual(result.Count, result.Capacity);
+            }
+        });
+    }
+
+    static async Task WithRootBlockAsync(SyntheticBlockBuilder builder, Action<PinnedRootBlock> action)
+    {
+        builder.Complete(Moment);
+        var block = builder.OpenForReading(out _)!;
+        var rootBlock = new RootBlock(new VolumeKey('T'), block, rootDirectoryPath: TestRootDirectory.For('T'));
+        try { action(PinnedRootBlock.Current(rootBlock)); }
+        finally { await new[] { rootBlock }.ReleaseNowAsync(); }
+    }
 }

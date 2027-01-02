@@ -177,12 +177,46 @@ static class RowScanCore
             perPartition[index] = local;
         }, scan.CancellationToken);
 
+        foreach (var (request, destination) in destinations.Index())
+        {
+            var total = destination.Count;
+            foreach (var local in perPartition)
+            {
+                total = checked(total + local[request].Count);
+            }
+
+            if (total > destination.Capacity)
+            {
+                destination.Capacity = total;
+            }
+
+            foreach (var local in perPartition)
+            {
+                destination.AddRange(local[request]);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Reserves exact capacity once on <paramref name="destination" /> and appends each partition list in order,
+    ///     avoiding repeated <see cref="List{T}" /> array doubling during multi-million-row merges.
+    /// </summary>
+    internal static void MergePartitions(List<FileEntry>[] perPartition, List<FileEntry> destination)
+    {
+        var total = destination.Count;
         foreach (var local in perPartition)
         {
-            foreach (var (merged, partitionEntries) in destinations.Zip(local))
-            {
-                merged.AddRange(partitionEntries);
-            }
+            total = checked(total + local.Count);
+        }
+
+        if (total > destination.Capacity)
+        {
+            destination.Capacity = total;
+        }
+
+        foreach (var local in perPartition)
+        {
+            destination.AddRange(local);
         }
     }
 
@@ -214,10 +248,7 @@ static class RowScanCore
             perPartition[index] = local;
         }, scan.CancellationToken);
 
-        foreach (var local in perPartition)
-        {
-            destination.AddRange(local);
-        }
+        MergePartitions(perPartition, destination);
     }
 
     /// <summary>Scans positions <c>[start, end)</c> of the record rows followed by the link rows.</summary>
@@ -270,10 +301,7 @@ static class RowScanCore
             perPartition[index] = local;
         }, scan.CancellationToken);
 
-        foreach (var local in perPartition)
-        {
-            destination.AddRange(local);
-        }
+        MergePartitions(perPartition, destination);
     }
 
     static void RunParallel(int partitionCount, Action<int> runPartition, CancellationToken cancellationToken)
