@@ -175,14 +175,17 @@ public sealed class AccuracyComparerTests
     }
 
     [TestMethod]
-    public void Compare_AFileOneSideCallsADirectory_IsAKindMismatch()
+    [DataRow(false, "file", DisplayName = "readable restat reports the observed kind")]
+    [DataRow(true, "unreadable", DisplayName = "unreadable restat reports unreadable instead of the sentinel kind")]
+    public void Compare_AFileOneSideCallsADirectory_IsAKindMismatch(bool unreadable, string expectedNow)
     {
         var path = At("thing");
 
-        var report = Compare([WalkFile(path, 0)], [MftDirectory(path, 20)], new() { [path] = Unchanged() });
+        var report = Compare([WalkFile(path, 0)], [MftDirectory(path, 20)],
+            new() { [path] = unreadable ? EntryProbeResult.Unreadable : Unchanged() });
 
         AssertOnly(report, AccuracyClass.KindMismatch);
-        Assert.AreEqual($"{path}: walk file, MFTLib directory, now file", report.Examples(AccuracyClass.KindMismatch).Single());
+        Assert.AreEqual($"{path}: walk file, MFTLib directory, now {expectedNow}", report.Examples(AccuracyClass.KindMismatch).Single());
     }
 
     [TestMethod]
@@ -191,22 +194,227 @@ public sealed class AccuracyComparerTests
         var changed = At("changed.txt");
         var vanished = At("vanished.txt");
         var created = At("new", "created.txt");
-        var deleted = At("old", "deleted.txt");
+        var rewritten = At("old", "rewritten.txt");
 
         var report = Compare(
             [WalkFile(changed, 9), WalkFile(vanished, 1), WalkFile(created, 1)],
-            [MftFile(changed, 5, 20), MftFile(deleted, 1, 21)],
+            [MftFile(changed, 5, 20), MftFile(rewritten, 1, 21)],
             new()
             {
                 [changed] = new EntryProbeResult(false, 12, After, After),
                 [vanished] = null,
-                [deleted] = null,
                 [At("new")] = new EntryProbeResult(true, 0, After, After),
                 [At("old")] = new EntryProbeResult(true, 0, After, After)
             });
 
         AssertOnly(report, AccuracyClass.Volatile, 4);
         Assert.Contains(example => example.StartsWith($"{vanished}: gone", StringComparison.Ordinal), report.Examples(AccuracyClass.Volatile));
+    }
+
+    [TestMethod]
+    [DataRow("parent", DisplayName = "the parent directory survived and changed")]
+    [DataRow("grandparent", DisplayName = "the parent was deleted too, and the directory above changed")]
+    public void Compare_AScanOnlyRowGoneBelowADirectoryChangedAfterThePassStarted_IsDeletedAfterScan(string survivor)
+    {
+        var parent = At("old", "tree");
+        var path = Path.Combine(parent, "deleted.txt");
+        var changed = new EntryProbeResult(true, 0, After, After);
+        var probes = new Dictionary<string, EntryProbeResult?> { [path] = null };
+        if (survivor == "parent")
+        {
+            probes[parent] = changed;
+        }
+        else
+        {
+            probes[parent] = null;
+            probes[At("old")] = changed;
+        }
+
+        var report = Compare([], [MftFile(path, 1, 21)], probes);
+
+        AssertOnly(report, AccuracyClass.DeletedAfterScan);
+        Assert.AreEqual(0, report.UnexplainedCount);
+        var example = report.Examples(AccuracyClass.DeletedAfterScan).Single();
+        Assert.StartsWith($"{path}: record 21, file, absent now; {(survivor == "parent" ? parent : At("old"))} changed at ", example);
+    }
+
+    [TestMethod]
+    public void Compare_AScanOnlyRowGoneBelowAQuietDirectoryUnderAChangedOne_StaysUnexplained()
+    {
+        var path = At("busy", "quiet", "ghost.txt");
+
+        var report = Compare([], [MftFile(path, 1, 21)], new()
+        {
+            [path] = null,
+            [At("busy")] = new EntryProbeResult(true, 0, After, After)
+        });
+
+        AssertOnly(report, AccuracyClass.MftOnly);
+    }
+
+    [TestMethod]
+    public void Compare_APathTheRestatCannotRead_IsNeverTakenForDeletedOrExplained()
+    {
+        var hidden = At("busy", "hidden.txt");
+        var below = At("sealed", "gone.txt");
+        var sized = At("sized.bin");
+
+        var report = Compare([WalkFile(sized, 9)], [MftFile(hidden, 1, 21), MftFile(below, 1, 22), MftFile(sized, 5, 23)], new()
+        {
+            [hidden] = EntryProbeResult.Unreadable,
+            [below] = null,
+            [At("sealed")] = EntryProbeResult.Unreadable,
+            [sized] = EntryProbeResult.Unreadable
+        });
+
+        Assert.AreEqual((2L, 1L), (report.Count(AccuracyClass.MftOnly), report.Count(AccuracyClass.SizeMismatch)));
+        Assert.AreEqual(3, report.UnexplainedCount);
+        Assert.Contains($"{hidden}: record 21, file, cannot be read now", report.Examples(AccuracyClass.MftOnly));
+        Assert.Contains("now unreadable", report.Examples(AccuracyClass.SizeMismatch).Single());
+    }
+
+    [TestMethod]
+    public void Compare_ASizeThatNeitherPassSawNow_IsSizeChanging()
+    {
+        var path = At("SYSTEM.LOG2");
+
+        var report = Compare([WalkFile(path, 9)], [MftFile(path, 5, 20)], new() { [path] = Unchanged(12) });
+
+        AssertOnly(report, AccuracyClass.SizeChanging);
+        Assert.AreEqual(0, report.UnexplainedCount);
+        Assert.Contains("size walk 9, MFTLib 5, now 12;", report.Examples(AccuracyClass.SizeChanging).Single());
+    }
+
+    [TestMethod]
+    public void Compare_AChangingSizeBesideAnUnexplainedLastWrite_ReportsTheLastWrite()
+    {
+        var path = At("SYSTEM.LOG2");
+
+        var report = Compare([WalkFile(path, 9, Before)], [MftFile(path, 5, 20, Before.AddHours(-3))],
+            new() { [path] = new EntryProbeResult(false, 12, Before.AddHours(-1), Before) }, Options(compareLastWrite: true));
+
+        AssertOnly(report, AccuracyClass.LastWriteMismatch);
+    }
+
+    [TestMethod]
+    [DataRow("absent", DisplayName = "the path is gone from a directory changed after the pass started")]
+    [DataRow("rewritten", DisplayName = "the path changed after the pass started")]
+    public void Compare_TwoRecordsWithOnePathThatChangedUnderTheScan_AreReplacedDuringScan(string fate)
+    {
+        var path = At("state", "peer.tmp");
+        var changed = new EntryProbeResult(false, 1, After, After);
+        var probes = new Dictionary<string, EntryProbeResult?>
+        {
+            [path] = fate == "absent" ? null : changed,
+            [At("state")] = new EntryProbeResult(true, 0, After, After)
+        };
+
+        var report = Compare([], [MftFile(path, 1, 20), MftFile(path, 1, 21)], probes);
+
+        Assert.AreEqual(1, report.Count(AccuracyClass.ReplacedDuringScan));
+        Assert.AreEqual(0, report.UnexplainedCount);
+        Assert.AreEqual($"{path}: records 20 and 21", report.Examples(AccuracyClass.ReplacedDuringScan).Single());
+    }
+
+    [TestMethod]
+    public void Compare_ARepeatedLaterRecordOnAReplacedPath_StaysADuplicate()
+    {
+        var path = At("state", "peer.tmp");
+        var probes = new Dictionary<string, EntryProbeResult?>
+        {
+            [path] = new EntryProbeResult(false, 1, After, After)
+        };
+
+        var report = Compare([WalkFile(path, 1)], [MftFile(path, 1, 20), MftFile(path, 1, 21), MftFile(path, 1, 21)], probes);
+
+        Assert.AreEqual((1L, 1L, 1L), (report.Count(AccuracyClass.Matched), report.Count(AccuracyClass.ReplacedDuringScan), report.Count(AccuracyClass.DuplicatePath)));
+        Assert.AreEqual(1, report.UnexplainedCount);
+        Assert.AreEqual($"{path}: records 20 and 21", report.Examples(AccuracyClass.ReplacedDuringScan).Single());
+        Assert.AreEqual($"{path}: records 21 and 21", report.Examples(AccuracyClass.DuplicatePath).Single());
+    }
+
+    [TestMethod]
+    [DataRow(20UL, "rewritten", DisplayName = "one record listed twice is never a replacement")]
+    [DataRow(21UL, "quiet", DisplayName = "gone, but its directory did not change")]
+    [DataRow(21UL, "unreadable", DisplayName = "cannot be read")]
+    public void Compare_ARepeatedRowWithoutEvidenceOfAReplacement_StaysADuplicate(ulong secondRecord, string fate)
+    {
+        var path = At("state", "peer.tmp");
+        var probes = new Dictionary<string, EntryProbeResult?>
+        {
+            [path] = fate switch
+            {
+                "rewritten" => new EntryProbeResult(false, 1, After, After),
+                "unreadable" => EntryProbeResult.Unreadable,
+                _ => null
+            }
+        };
+
+        var report = Compare([], [MftFile(path, 1, 20), MftFile(path, 1, secondRecord)], probes);
+
+        Assert.AreEqual((1L, 0L), (report.Count(AccuracyClass.DuplicatePath), report.Count(AccuracyClass.ReplacedDuringScan)));
+    }
+
+    static readonly EntryProbeResult Renamed = new(true, 0, Before, After);
+    static readonly EntryProbeResult Written = new(true, 0, After, After);
+
+    [TestMethod]
+    public void Compare_AWalkOnlyEntryFarBelowARenamedDirectory_IsMovedAfterScan()
+    {
+        var path = At("home", "renamed", "docs", "specs", "design.md");
+
+        var report = Compare([WalkFile(path, 1)], [], new()
+        {
+            [At("home")] = Written,
+            [At("home", "renamed")] = Renamed
+        });
+
+        AssertOnly(report, AccuracyClass.MovedAfterScan);
+        Assert.AreEqual(0, report.UnexplainedCount);
+        Assert.StartsWith($"{path}: {At("home", "renamed")} timestamps consistent with a move (observed ", report.Examples(AccuracyClass.MovedAfterScan).Single());
+    }
+
+    [TestMethod]
+    [DataRow("quiet", DisplayName = "no ancestor changed")]
+    [DataRow("gained-a-child", DisplayName = "an ancestor's content changed, which also moves its last write")]
+    [DataRow("attributes", DisplayName = "an ancestor changed but nothing was written into its parent")]
+    [DataRow("unreadable", DisplayName = "the ancestor cannot be read")]
+    public void Compare_AWalkOnlyEntryWithNoMovedAncestor_StaysWalkOnly(string shape)
+    {
+        var path = At("home", "folder", "docs", "specs", "design.md");
+        var probes = new Dictionary<string, EntryProbeResult?>();
+        switch (shape)
+        {
+            case "gained-a-child":
+                probes[At("home")] = Written;
+                probes[At("home", "folder")] = Written;
+                break;
+            case "attributes":
+                probes[At("home", "folder")] = Renamed;
+                break;
+            case "unreadable":
+                probes[At("home")] = Written;
+                probes[At("home", "folder")] = EntryProbeResult.Unreadable;
+                break;
+        }
+
+        var report = Compare([WalkFile(path, 1)], [], probes);
+
+        AssertOnly(report, AccuracyClass.WalkOnly);
+    }
+
+    [TestMethod]
+    public void Compare_AnEntryExplainedByItsDirectoryChanging_NamesThatDirectoryAndItsTime()
+    {
+        var walked = At("busy", "walked.txt");
+        var scanned = At("busy", "scanned.txt");
+
+        var report = Compare([WalkFile(walked, 1)], [MftFile(scanned, 1, 20)], new() { [At("busy")] = Written });
+
+        AssertOnly(report, AccuracyClass.Volatile, 2);
+        var cause = $"its directory {At("busy")} changed at {After:O}, after the first pass started";
+        Assert.AreSequenceEqual([$"{walked}: {cause} (walk only)", $"{scanned}: {cause} (MFTLib only)"],
+            report.Examples(AccuracyClass.Volatile).ToArray());
     }
 
     [TestMethod]

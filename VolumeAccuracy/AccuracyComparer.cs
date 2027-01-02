@@ -69,6 +69,7 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
     Dictionary<string, MftObservation> IndexMftRows(IEnumerable<MftObservation> mftRows)
     {
         var byPath = new Dictionary<string, MftObservation>(options.Comparer);
+        var seenRecords = new Dictionary<string, HashSet<ulong>>(options.Comparer);
         foreach (var row in mftRows)
         {
             _report.MftRowCount++;
@@ -83,11 +84,30 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
             }
             else if (!byPath.TryAdd(key, row))
             {
-                _report.Add(AccuracyClass.DuplicatePath, $"{row.Path}: records {byPath[key].RecordNumber} and {row.RecordNumber}");
+                var first = byPath[key];
+                if (!seenRecords.TryGetValue(key, out var records))
+                {
+                    records = [first.RecordNumber];
+                    seenRecords[key] = records;
+                }
+
+                ClassifyRepeatedRow(first, row, key, records.Add(row.RecordNumber));
             }
         }
 
         return byPath;
+    }
+
+    // Two distinct records under one name is what a raw read sees when a file is replaced while it reads: explained
+    // only when the file system shows that the name did change under the run and the record number was not already seen.
+    void ClassifyRepeatedRow(MftObservation first, MftObservation second, string key, bool isNewRecord)
+    {
+        var now = Probe(second.Path);
+        var replaced = isNewRecord
+                       && (now is null ? ChangedSurvivingAncestor(key) is not null : ChangedSincePassStart(now));
+        var priorRecord = isNewRecord ? first.RecordNumber : second.RecordNumber;
+        _report.Add(replaced ? AccuracyClass.ReplacedDuringScan : AccuracyClass.DuplicatePath,
+            $"{second.Path}: records {priorRecord} and {second.RecordNumber}");
     }
 
     void IndexWalkObstacles(WalkSnapshot walk)
@@ -122,11 +142,15 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
             return;
         }
 
-        var unexplained = differences
-            .Where(outcome => !RestatAgreesWithMft(outcome, row, now))
-            .DefaultIfEmpty(AccuracyClass.StaleDirectoryListing)
+        // Heuristic: three distinct sizes suggest a file growing without moving its timestamps (limit: a stale listing
+        // plus an incorrect MFTLib size also yields three distinct sizes).
+        var sizeChanging = differences.Contains(AccuracyClass.SizeMismatch) && !now.IsUnreadable && !now.IsDirectory
+                           && now.Size != entry.Size && now.Size != row.Size;
+        var result = differences
+            .Where(outcome => !(sizeChanging && outcome is AccuracyClass.SizeMismatch) && !RestatAgreesWithMft(outcome, row, now))
+            .DefaultIfEmpty(sizeChanging ? AccuracyClass.SizeChanging : AccuracyClass.StaleDirectoryListing)
             .First();
-        _report.Add(unexplained, DescribePair(entry, row, now));
+        _report.Add(result, DescribePair(entry, row, now));
     }
 
     // The aspects in which the walk's listing and the MFTLib row disagree, most fundamental first. An MFTLib file with
@@ -174,9 +198,14 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
         }
 
         var now = Probe(entry.Path);
-        if (now is null || ChangedSincePassStart(now) || ParentChanged(key))
+        if (VolatileReason(now, key) is { } reason)
         {
-            _report.Add(AccuracyClass.Volatile, $"{entry.Path}: {DescribeChange(now)} after the first pass started (walk only)");
+            _report.Add(AccuracyClass.Volatile, $"{entry.Path}: {reason} (walk only)");
+        }
+        else if (MovedAncestor(key) is { } moved)
+        {
+            _report.Add(AccuracyClass.MovedAfterScan, string.Create(CultureInfo.InvariantCulture,
+                $"{entry.Path}: {moved.Path} timestamps consistent with a move (observed {moved.Now.LatestChangeUtc:O})"));
         }
         else
         {
@@ -199,27 +228,81 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
         }
 
         var now = Probe(row.Path);
-        if ((now is not null && ChangedSincePassStart(now)) || ParentChanged(key))
+        var description = $"{row.Path}: record {row.RecordNumber}, {Kind(row.IsDirectory)}";
+        if (now is null && ChangedSurvivingAncestor(key) is { } ancestor)
         {
-            _report.Add(AccuracyClass.Volatile, $"{row.Path}: {DescribeChange(now)} after the first pass started (MFTLib only)");
+            _report.Add(AccuracyClass.DeletedAfterScan, string.Create(CultureInfo.InvariantCulture,
+                $"{description}, absent now; {ancestor.Path} changed at {ancestor.Now.LatestChangeUtc:O}"));
             return;
         }
 
-        var state = now is null ? "absent now" : "present now";
-        _report.Add(AccuracyClass.MftOnly, $"{row.Path}: record {row.RecordNumber}, {(row.IsDirectory ? "directory" : "file")}, {state}");
-    }
-
-    // A create, delete or rename inside a directory moves the directory's own change time.
-    bool ParentChanged(string key)
-    {
-        var parent = Path.GetDirectoryName(key);
-        if (parent is null || !IsUnderRoot(Key(parent)))
+        if (now is not null && VolatileReason(now, key) is { } reason)
         {
-            return false;
+            _report.Add(AccuracyClass.Volatile, $"{row.Path}: {reason} (MFTLib only)");
+            return;
         }
 
-        var now = Probe(parent);
-        return now is not null && ChangedSincePassStart(now);
+        var state = now switch
+        {
+            null => "absent now",
+            { IsUnreadable: true } => "cannot be read now",
+            _ => "present now"
+        };
+        _report.Add(AccuracyClass.MftOnly, $"{description}, {state}");
+    }
+
+    // The nearest directory above an absent path that is still there, if it changed during the run: removing anything
+    // below it (the path itself, or a directory on the way to it) moves its change time.
+    (string Path, EntryProbeResult Now)? ChangedSurvivingAncestor(string key)
+    {
+        for (var parent = Path.GetDirectoryName(key); parent is not null && IsUnderRoot(Key(parent)); parent = Path.GetDirectoryName(parent))
+        {
+            if (Probe(parent) is { } now)
+            {
+                return ChangedSincePassStart(now) ? (parent, now) : null;
+            }
+        }
+
+        return null;
+    }
+
+    // Why a path only one pass listed counts as changed under the run, naming whose change time says so: the path's
+    // own, or its directory's (a create, delete or rename inside a directory moves that directory's change time).
+    string? VolatileReason(EntryProbeResult? now, string key)
+    {
+        if (now is null || ChangedSincePassStart(now))
+        {
+            return $"{DescribeChange(now)} after the first pass started";
+        }
+
+        var parent = Path.GetDirectoryName(key);
+        return parent is not null && IsUnderRoot(Key(parent)) && Probe(parent) is { } above && ChangedSincePassStart(above)
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"its directory {parent} changed at {above.LatestChangeUtc:O}, after the first pass started")
+            : null;
+    }
+
+    // Renaming or moving a directory takes its whole subtree to new paths without touching a descendant. The moved
+    // directory gets a new change time and keeps its old last write; the directory receiving it is written. A directory
+    // that merely gained or lost a child has a new last write, so a busy ancestor explains nothing here.
+    (string Path, EntryProbeResult Now)? MovedAncestor(string key)
+    {
+        for (var moved = Path.GetDirectoryName(key); moved is not null; moved = Path.GetDirectoryName(moved))
+        {
+            var into = Path.GetDirectoryName(moved);
+            if (into is null || !IsUnderRoot(Key(into)))
+            {
+                break;
+            }
+
+            if (Probe(moved) is { } now && ChangedSincePassStart(now) && now.LastWriteTimeUtc < options.PassStartUtc
+                && Probe(into) is { } receiving && receiving.LastWriteTimeUtc >= options.PassStartUtc)
+            {
+                return (moved, now);
+            }
+        }
+
+        return null;
     }
 
     bool ChangedSincePassStart(EntryProbeResult now) => now.LatestChangeUtc >= options.PassStartUtc;
@@ -267,12 +350,15 @@ internal sealed class AccuracyComparer(AccuracyOptions options, Func<string, Ent
     {
         if (entry.IsDirectory != row.IsDirectory)
         {
-            return $"{entry.Path}: walk {Kind(entry.IsDirectory)}, MFTLib {Kind(row.IsDirectory)}, now {Kind(now.IsDirectory)}";
+            var kindNow = now.IsUnreadable ? "unreadable" : Kind(now.IsDirectory);
+            return $"{entry.Path}: walk {Kind(entry.IsDirectory)}, MFTLib {Kind(row.IsDirectory)}, now {kindNow}";
         }
 
         var size = row.Size?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+        var sizeNow = now.IsUnreadable ? "unreadable" : now.Size.ToString(CultureInfo.InvariantCulture);
+        var lastWriteNow = now.IsUnreadable ? "unreadable" : now.LastWriteTimeUtc.ToString("O", CultureInfo.InvariantCulture);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{entry.Path}: size walk {entry.Size}, MFTLib {size}, now {now.Size}; last write walk {entry.LastWriteTimeUtc:O}, MFTLib {row.LastWriteTimeUtc:O}, now {now.LastWriteTimeUtc:O}");
+            $"{entry.Path}: size walk {entry.Size}, MFTLib {size}, now {sizeNow}; last write walk {entry.LastWriteTimeUtc:O}, MFTLib {row.LastWriteTimeUtc:O}, now {lastWriteNow}");
     }
 
     static string Kind(bool isDirectory) => isDirectory ? "directory" : "file";

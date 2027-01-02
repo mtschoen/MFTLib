@@ -22,7 +22,13 @@ internal sealed record MftObservation(string Path, bool IsDirectory, long? Size,
 ///     A fresh look at one path, taken after both passes: what the file system says now. <paramref name="LatestChangeUtc" />
 ///     is the latest of the creation, last-write and change times, so a rename or create after the first pass shows.
 /// </summary>
-internal sealed record EntryProbeResult(bool IsDirectory, long Size, DateTime LastWriteTimeUtc, DateTime LatestChangeUtc);
+internal sealed record EntryProbeResult(bool IsDirectory, long Size, DateTime LastWriteTimeUtc, DateTime LatestChangeUtc)
+{
+    /// <summary>The path could not be queried: it is evidence of neither presence nor absence, and agrees with nothing.</summary>
+    internal static EntryProbeResult Unreadable { get; } = new(false, -1, DateTime.MinValue, DateTime.MinValue);
+
+    internal bool IsUnreadable => ReferenceEquals(this, Unreadable);
+}
 
 /// <summary>How the comparison runs.</summary>
 /// <param name="RootPath">The volume root both passes start at.</param>
@@ -54,6 +60,10 @@ internal enum AccuracyClass
     UnderInaccessibleDirectory,
     StaleDirectoryListing,
     Volatile,
+    DeletedAfterScan,
+    MovedAfterScan,
+    SizeChanging,
+    ReplacedDuringScan,
     WalkOnly,
     MftOnly,
     DetachedRow,
@@ -74,7 +84,9 @@ internal static class AccuracyClasses
         AccuracyClass.Matched => AccuracyStanding.Agreement,
         AccuracyClass.NtfsMetafile or AccuracyClass.ReparsePointNotDescended
             or AccuracyClass.UnderReparsePoint or AccuracyClass.InaccessibleDirectory or AccuracyClass.UnderInaccessibleDirectory
-            or AccuracyClass.StaleDirectoryListing or AccuracyClass.Volatile => AccuracyStanding.Explained,
+            or AccuracyClass.StaleDirectoryListing or AccuracyClass.Volatile
+            or AccuracyClass.DeletedAfterScan or AccuracyClass.MovedAfterScan or AccuracyClass.SizeChanging
+            or AccuracyClass.ReplacedDuringScan => AccuracyStanding.Explained,
         _ => AccuracyStanding.Unexplained
     };
 
@@ -88,6 +100,10 @@ internal static class AccuracyClasses
         AccuracyClass.UnderInaccessibleDirectory => "under-inaccessible-directory",
         AccuracyClass.StaleDirectoryListing => "stale-directory-listing",
         AccuracyClass.Volatile => "volatile",
+        AccuracyClass.DeletedAfterScan => "deleted-after-scan",
+        AccuracyClass.MovedAfterScan => "moved-after-scan",
+        AccuracyClass.SizeChanging => "size-changing",
+        AccuracyClass.ReplacedDuringScan => "replaced-during-scan",
         AccuracyClass.WalkOnly => "walk-only",
         AccuracyClass.MftOnly => "mftlib-only",
         AccuracyClass.DetachedRow => "mftlib-detached-row",

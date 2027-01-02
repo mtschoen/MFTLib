@@ -178,6 +178,132 @@ public sealed class VolumeAccuracyHostTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Accuracy_ARowDeletedBelowADirectoryChangedAfterTheScanStarted_IsExplainedAsDeleted()
+    {
+        WriteVolume();
+        Directory.SetLastWriteTimeUtc(At("docs"), ScanStart.UtcDateTime.AddMinutes(1));
+        SyntheticRow[] rows =
+        [
+            .. AgreeingRows(),
+            new(23, "work", 20) { IsDirectory = true },
+            new(24, "deleted.txt", 23) { Size = 1 }
+        ];
+
+        var (exitCode, output) = await RunAsync(rows);
+
+        Assert.AreEqual(0, exitCode, output);
+        Assert.Contains($"{"deleted-after-scan",-30} {2,12}  explained", output);
+        Assert.Contains($"    {At("docs", "work", "deleted.txt")}: record 24, file, absent now; {At("docs")} changed at ", output);
+    }
+
+    [TestMethod]
+    public async Task Accuracy_AScanOnlyRowWhoseFileIsPresent_StaysUnexplained()
+    {
+        WriteVolume();
+        var rows = AgreeingRows();
+        var walkMissed = new SyntheticRow(23, "c.txt", 20) { Size = 1 };
+
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options))
+        {
+            _probeEntry = path => path == At("docs", "c.txt") ? new EntryProbeResult(false, 1, default, default) : EntryProbe.Probe(path)
+        };
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => [.. rows, walkMissed]));
+
+        var exitCode = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), TestContext.CancellationToken);
+
+        Assert.AreEqual(SampleHost.UnexplainedDifferencesExitCode, exitCode, output.ToString());
+        Assert.Contains($"    {At("docs", "c.txt")}: record 23, file, present now", output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Accuracy_ASizeThatNeitherPassSawAtTheRestat_IsSizeChanging()
+    {
+        WriteVolume();
+        var rows = AgreeingRows();
+        rows[3] = new SyntheticRow(22, "b.txt", 5) { Size = 2 };
+        Assert.IsTrue(VolumeAccuracyArguments.TryParse(["C"], out var parsed, out var error), error);
+        await using var output = new StringWriter();
+        var host = new SampleHost(output, TextReader.Null, _volume.Path, new FakeTimeProvider(ScanStart), prepareOptions: options => SyntheticRoot.Create(new VolumeKey('C'), _volume.Path, 4242).Apply(options))
+        {
+            // The file grows between the walk and the restat.
+            _probeEntry = path =>
+            {
+                File.WriteAllBytes(path, new byte[8]);
+                return EntryProbe.Probe(path);
+            }
+        };
+        var source = SyntheticIndexSource.Create(new SyntheticMftProducer(_ => rows));
+
+        var exitCode = await host.RunSourceAsync(parsed!, source, new VolumeKey('C'), TestContext.CancellationToken);
+
+        Assert.AreEqual(0, exitCode, output.ToString());
+        Assert.Contains($"{"size-changing",-30} {1,12}  explained", output.ToString());
+    }
+
+    [TestMethod]
+    public async Task Accuracy_AStableSizeMismatch_StaysUnexplained()
+    {
+        WriteVolume();
+        var rows = AgreeingRows();
+        rows[3] = new SyntheticRow(22, "b.txt", 5) { Size = 2 };
+
+        var (exitCode, output) = await RunAsync(rows);
+
+        Assert.AreEqual(SampleHost.UnexplainedDifferencesExitCode, exitCode, output);
+        Assert.Contains($"{"size-mismatch",-30} {1,12}  UNEXPLAINED", output);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)] // only Win32 path handling strips a trailing space or dot
+    [TestCategory("OsSpecific")]
+    public async Task Accuracy_NamesEndingInASpaceOrADot_AreWalkedAndRestatedAsTheyAreOnDisk()
+    {
+        const string extended = @"\\?\";
+        string[] names = ["leaf", "leaf ", "dot", "dot."];
+        try
+        {
+            List<SyntheticRow> rows = [new(5, ".", 5) { IsDirectory = true }];
+            uint record = 20;
+            foreach (var name in names)
+            {
+                Directory.CreateDirectory(extended + At(name));
+                rows.Add(new SyntheticRow(record, name, 5) { IsDirectory = true });
+                // A different length per directory, so reading a sibling instead shows as a size mismatch.
+                var size = name.Length + (int)(record - 20) * 10;
+                await File.WriteAllBytesAsync(extended + At(name, "inner. "), new byte[size], TestContext.CancellationToken);
+                rows.Add(new SyntheticRow(record + 1, "inner. ", record) { Size = size });
+                record += 2;
+            }
+
+            var (exitCode, output) = await RunAsync([.. rows]);
+
+            Assert.AreEqual(0, exitCode, output);
+            Assert.Contains($"{"matched",-30} {8,12}  agreement", output);
+            Assert.AreEqual((false, 64L), (EntryProbe.Probe(At("dot.", "inner. "))!.IsDirectory, EntryProbe.Probe(At("dot.", "inner. "))!.Size));
+            Assert.AreEqual(64L, EntryProbe.ProbeManaged(At("dot.", "inner. "))!.Size);
+        }
+        finally
+        {
+            foreach (var name in names.Where(name => Directory.Exists(extended + At(name))))
+            {
+                Directory.Delete(extended + At(name), recursive: true);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Probe_APathThatCannotBeQueried_IsUnreadableRatherThanAbsent()
+    {
+        var tooLong = At(new string('n', 300));
+
+        Assert.AreSame(EntryProbeResult.Unreadable, EntryProbe.Probe(tooLong));
+        Assert.AreSame(EntryProbeResult.Unreadable, EntryProbe.ProbeManaged(tooLong));
+        Assert.IsNull(EntryProbe.Probe(At("no-directory", "absent.txt")));
+    }
+
+    [TestMethod]
     public async Task Accuracy_WithAReportPath_WritesTheSameReportToThatFile()
     {
         WriteVolume();

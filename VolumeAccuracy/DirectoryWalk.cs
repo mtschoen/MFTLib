@@ -7,6 +7,7 @@ namespace VolumeAccuracy;
 ///     enumeration, sharing no code with MFTLib. It skips no attributes (hidden and system entries are listed), never
 ///     descends into a reparse point (a junction or symbolic link would lead off the volume or loop), fails when the
 ///     root itself cannot be listed, and records each child directory it cannot list instead of skipping it silently.
+///     It lists through <see cref="ExtendedPath" />, so a name ending in a space or a dot is entered as itself.
 /// </summary>
 internal static class DirectoryWalk
 {
@@ -57,7 +58,8 @@ internal static class DirectoryWalk
     }
 
     internal static List<WalkEntry> List(string directory) =>
-        [.. new FileSystemEnumerable<WalkEntry>(directory, ToWalkEntry, ListingOptions)];
+        [.. new FileSystemEnumerable<WalkEntry>(ExtendedPath.Of(directory),
+            (ref entry) => ToWalkEntry(directory, ref entry), ListingOptions)];
 
     // One child directory's listing, whole or not at all: a listing that fails part way reports the directory as
     // inaccessible, so its children are counted as unverified rather than half compared.
@@ -77,9 +79,10 @@ internal static class DirectoryWalk
         }
     }
 
-    static WalkEntry ToWalkEntry(ref FileSystemEntry entry)
+    // The path is built from the directory as given, without the extended-length prefix the listing used.
+    static WalkEntry ToWalkEntry(string directory, ref FileSystemEntry entry)
     {
-        return new WalkEntry(entry.ToFullPath(), entry.IsDirectory, entry.IsDirectory ? 0 : entry.Length, entry.Attributes,
+        return new WalkEntry(Path.Join(directory, entry.FileName), entry.IsDirectory, entry.IsDirectory ? 0 : entry.Length, entry.Attributes,
             entry.LastWriteTimeUtc.UtcDateTime);
     }
 }
