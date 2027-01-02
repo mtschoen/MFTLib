@@ -11,6 +11,8 @@ namespace MFTLib.Index;
 /// </summary>
 sealed class NameQueryMatches : IDisposable
 {
+    internal const uint SingleThreadedNameThreshold = 32768;
+
     readonly uint _entryCount;
     readonly bool _usesBitset;
 #if QUERY_TEST_INSTRUMENTATION
@@ -181,19 +183,37 @@ sealed class NameQueryMatches : IDisposable
         bits.AsSpan(0, wordCount).Clear();
         try
         {
-            var scratch = Array.Empty<char>();
-            for (var nameId = 0u; nameId <= _entryCount; nameId++)
+            void ScanRange(uint start, uint end)
             {
-                if (nameId % QueryCancellation.Interval == 0 && nameId != 0)
+                var scratch = Array.Empty<char>();
+                for (var nameId = start; nameId < end; nameId++)
                 {
-                    Checkpoint(cancellationToken);
-                }
+                    if ((nameId - start) % QueryCancellation.Interval == 0 && nameId != start)
+                    {
+                        Checkpoint(cancellationToken);
+                    }
 
-                var view = nameId == 0 ? default : NamePool.Read(block, nameId);
-                if (pattern.Matches(view, ref scratch))
-                {
-                    bits[(int)(nameId >> 6)] |= 1UL << (int)(nameId & 63);
+                    var view = nameId == 0 ? default : NamePool.Read(block, nameId);
+                    if (pattern.Matches(view, ref scratch))
+                    {
+                        bits[(int)(nameId >> 6)] |= 1UL << (int)(nameId & 63);
+                    }
                 }
+            }
+
+            var nameCount = _entryCount + 1;
+            if (nameCount < SingleThreadedNameThreshold)
+            {
+                ScanRange(0, nameCount);
+            }
+            else
+            {
+                var partitions = ScanPartitioning.Partition((uint)wordCount, Environment.ProcessorCount);
+                RowScanCore.RunParallel(partitions.Count, index =>
+                {
+                    var (startWord, endWord) = partitions[index];
+                    ScanRange(startWord * 64, Math.Min(nameCount, endWord * 64));
+                }, cancellationToken);
             }
 
             Checkpoint(cancellationToken);

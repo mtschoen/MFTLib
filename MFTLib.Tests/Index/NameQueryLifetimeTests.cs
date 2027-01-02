@@ -15,11 +15,11 @@ public sealed class NameQueryLifetimeTests
 
     public TestContext TestContext { get; set; } = null!;
 
-    static SyntheticBlockBuilder BuildBlock()
+    static SyntheticBlockBuilder BuildBlock(int nameCount = NameCount)
     {
-        var builder = new SyntheticBlockBuilder(slotCapacity: 16384, namePoolCapacity: 1 << 20);
+        var builder = new SyntheticBlockBuilder(slotCapacity: (uint)nameCount + 64, namePoolCapacity: 1 << 26);
         var root = builder.AddRoot();
-        for (var index = 0; index < NameCount; index++)
+        for (var index = 0; index < nameCount; index++)
         {
             builder.AddRow($"file-{index}.dat", root, RowFlags.InUse, 1, Moment, 0);
         }
@@ -63,6 +63,25 @@ public sealed class NameQueryLifetimeTests
         Assert.ThrowsExactly<OperationCanceledException>(() =>
             new NameQueryMatches(block, new SearchQuery("dat"), source.Token, checkpointObserver: Observe));
         Assert.AreEqual(3, checks);
+    }
+
+    [TestMethod]
+    [TestCategory("QueryInstrumentation")]
+    public void EntryPass_AboveTheParallelThreshold_ChecksCancellationInEveryPartition()
+    {
+        const int nameCount = 300_000;
+        using var builder = BuildBlock(nameCount);
+        var block = builder.OpenForWriting();
+        var checks = 0;
+
+        using var names = new NameQueryMatches(block, new SearchQuery("dat"), TestContext.CancellationToken,
+            checkpointObserver: () => Interlocked.Increment(ref checks));
+
+        // Identifier 0 stands for an unnamed row. Two checks come before the pass and one after it.
+        const int identifierCount = nameCount + 1;
+        var expected = ScanPartitioning.Partition((identifierCount + 63) / 64, Environment.ProcessorCount)
+            .Sum(words => (int)((Math.Min(identifierCount, words.EndRowExclusive * 64) - (words.StartRow * 64) - 1) / QueryCancellation.Interval)) + 3;
+        Assert.AreEqual(expected, checks);
     }
 
     [TestMethod]
@@ -113,7 +132,60 @@ public sealed class NameQueryLifetimeTests
         Assert.IsFalse(names.Matches(in block.Rows[(int)renamedRow]));
         Assert.IsNull(SyntheticNamePool.CheckIntegrity(block));
     }
+
+    [TestMethod]
+    [TestCategory("QueryInstrumentation")]
+    public void EntryPass_CancelledMidParallelPass_Throws()
+    {
+        using var builder = BuildBlock(300_000);
+        var block = builder.OpenForWriting();
+        using var source = new CancellationTokenSource();
+        var checks = 0;
+        void Observe()
+        {
+            if (Interlocked.Increment(ref checks) == 3)
+            {
+                source.Cancel();
+            }
+        }
+
+        Assert.ThrowsExactly<OperationCanceledException>(() =>
+            new NameQueryMatches(block, new SearchQuery("dat"), source.Token, checkpointObserver: Observe));
+        Assert.IsGreaterThanOrEqualTo(3, checks);
+    }
 #endif
+
+    [TestMethod]
+    public void SubstringPass_AroundWordAndParallelBoundaries_MatchesTheSerialAnswer()
+    {
+        int[] nameCounts =
+        [
+            0, 63, 64, 65,
+            (int)NameQueryMatches.SingleThreadedNameThreshold - 1,
+            (int)NameQueryMatches.SingleThreadedNameThreshold + 1
+        ];
+        foreach (var nameCount in nameCounts)
+        {
+            using var builder = new SyntheticBlockBuilder(slotCapacity: (uint)nameCount + 64, namePoolCapacity: 1 << 22);
+            var root = builder.AddRoot();
+            var expected = new List<uint>();
+            for (var index = 0; index < nameCount; index++)
+            {
+                var matches = index % 3 == 0;
+                builder.AddRow(matches ? $"match-{index}" : $"other-{index}", root, RowFlags.InUse, 1, Moment, 0);
+                if (matches)
+                {
+                    expected.Add((uint)index + 1);
+                }
+            }
+
+            var block = builder.OpenForWriting();
+            using var names = new NameQueryMatches(block, new SearchQuery("match"), TestContext.CancellationToken);
+
+            Assert.AreSequenceEqual(expected, names.MatchedIdentifiers(), $"nameCount={nameCount}");
+            Assert.IsFalse(names.MatchesUnnamed, $"nameCount={nameCount}");
+        }
+    }
 
     [TestMethod]
     public void EntryPass_QueryWithoutANamePattern_IsRejected()
